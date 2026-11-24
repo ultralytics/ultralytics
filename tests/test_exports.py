@@ -463,6 +463,52 @@ def test_export_mnn_rejects_unsupported_nms(model, kwargs, error):
         YOLO(model).export(format="mnn", imgsz=32, **kwargs)
 
 
+def test_export_axelera_rejects_unknown_device():
+    """Test Axelera export rejects a device name it cannot compile for before calibrating."""
+    with pytest.raises(ValueError, match="Invalid Axelera device 'metis2'"):
+        YOLO("yolo26n.yaml").export(format="axelera", imgsz=32, name="metis2")
+
+
+@pytest.mark.parametrize(
+    "target,chips,error",
+    [
+        ("metis", ["metis", "metis"], None),
+        ("europa", ["europa"], None),
+        ("metis", [], None),
+        ("metis", ["unknown"], None),
+        ("metis", ["europa"], "name='europa'"),
+        ("europa", ["metis"], "name='metis'"),
+        ("metis", ["metis", "europa"], "both Metis and Europa"),
+        ("omega", ["europa"], None),
+    ],
+)
+def test_axelera_check_device(monkeypatch, target, chips, error):
+    """Test the Axelera backend refuses a model whose chip differs from the machine's devices, before loading it."""
+    from types import ModuleType
+
+    from ultralytics.nn.backends.axelera import AxeleraBackend
+
+    class Context:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def list_devices(self, load_firmware=True):
+            return [SimpleNamespace(hw_generation=SimpleNamespace(name=c)) for c in chips]
+
+    runtime = ModuleType("axelera.runtime")
+    runtime.objects = SimpleNamespace(Context=Context)
+    monkeypatch.setitem(sys.modules, "axelera", ModuleType("axelera"))
+    monkeypatch.setitem(sys.modules, "axelera.runtime", runtime)
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            AxeleraBackend.check_device(Path("m_axelera_model"), target)
+    else:
+        AxeleraBackend.check_device(Path("m_axelera_model"), target)
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(
     "model,task,kwargs",

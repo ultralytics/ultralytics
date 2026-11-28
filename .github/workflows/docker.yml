@@ -10,14 +10,12 @@ permissions:
 on:
   push:
     branches: [main]
-    paths: # what the images and their tests are built from
-      - "ultralytics/**"
-      - "docker/**"
-      - "tests/**"
-      - "pyproject.toml"
-      - ".dockerignore"
+    paths: # images COPY the whole repo; only docs and other workflows can't change them
+      - "**"
+      - "!docs/**"
+      - "!mkdocs.yml"
+      - "!.github/workflows/**"
       - ".github/workflows/docker.yml"
-      - ".github/actions/ci-assets/**"
   workflow_dispatch:
     inputs:
       Dockerfile:
@@ -77,7 +75,6 @@ jobs:
     if: github.repository == 'ultralytics/ultralytics'
     needs: Assets
     name: Build
-    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 10

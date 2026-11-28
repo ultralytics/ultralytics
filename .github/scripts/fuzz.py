@@ -212,7 +212,6 @@ EXPECTED_MODULES = (
     "ultralytics/utils/torch_utils.py:select_device",  # the device-validation layer; its ValueError is intentional
     "ultralytics/data/utils.py",
     "ultralytics/data/augment.py:classify_augmentations",
-    "ultralytics/utils/__init__.py:load",  # YAML.load raises the intentional YAML syntax/mapping error
     "ultralytics/data/loaders.py:__init__",  # source loaders ARE the source-validation layer; their raises are clean
     "ultralytics/data/base.py:get_img_files",  # the image-discovery validation layer
     "ultralytics/data/dataset.py:cache_labels",  # raises the clean "No labels found" summary; get_labels does not
@@ -691,10 +690,10 @@ def classify(trial, rc, stderr):
         or (exc == "ValueError" and "masks to zero size" in stderr)  # Format.apply_instances mask_ratio check
         or (exc == "AssertionError" and "ONNX export requires opset>=" in stderr)
         or (exc == "RuntimeError" and "opset" in trial["mutated"] and "Unsupported onnx_opset_version" in stderr)
-        # The trainer wraps missing requested splits or datasets in RuntimeError; classify the original validation error.
+        # The trainer wraps missing requested splits in RuntimeError; classify the original validation error.
         or (
             exc == "RuntimeError"
-            and ("split" in trial["mutated"] or "data" in trial["mutated"])
+            and "split" in trial["mutated"]
             and frames
             and frames[-1] == "ultralytics/engine/trainer.py:get_dataset"
             and cause_exc in EXPECTED_TYPES
@@ -705,13 +704,18 @@ def classify(trial, rc, stderr):
         # deepest frame: get_dataset re-raises YAML errors, and get_labels reports the per-file reasons once the
         # label cache exists (an uncached first trial raises ValueError from cache_labels instead). Excused only
         # for trials that deliberately supplied an unsupported dataset: a supported one failing here, or a
-        # malformed one failing anywhere else, still reports.
+        # malformed one failing anywhere else, still reports. Val has no trainer wrapper, so YAML.load raises directly.
         or (
-            exc == "RuntimeError"
+            exc in {"RuntimeError", "ValueError"}
             and trial.get("strategy") == "dataset"
             and not trial.get("valid_input", True)
             and frames
-            and frames[-1] in {"ultralytics/engine/trainer.py:get_dataset", "ultralytics/data/dataset.py:get_labels"}
+            and frames[-1]
+            in {
+                "ultralytics/engine/trainer.py:get_dataset",
+                "ultralytics/data/dataset.py:get_labels",
+                "ultralytics/utils/__init__.py:load",
+            }
         )
         or (exc in EXPECTED_TYPES and frames and frames[-1].startswith(EXPECTED_MODULES))
     ):

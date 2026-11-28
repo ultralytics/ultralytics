@@ -1034,12 +1034,14 @@ def save_dataset_cache_file(prefix: str, path: Path, x: dict, version: str):
     """
     x["version"] = version  # add cache version
     if is_dir_writeable(path.parent):
+        tmp = path.with_name(f"{path.name}.{uuid4().hex}.tmp")  # readers never see a partly written cache
         try:
-            path.unlink(missing_ok=True)  # replace any existing *.cache; loaders rebuild a truncated one
-            with open(str(path), "wb") as file:  # context manager here fixes windows async np.save bug
+            with open(tmp, "wb") as file:  # context manager here fixes windows async np.save bug
                 np.save(file, x)
+            os.replace(tmp, path)
             LOGGER.info(f"{prefix}New cache created: {path}")
-        except Exception as e:  # e.g. Windows denies replacing a cache another process has open
+        except Exception as e:  # e.g. disk full, or Windows denies replacing a cache another process has open
+            tmp.unlink(missing_ok=True)
             LOGGER.warning(f"{prefix}Failed to save cache to {path}: {e}")
     else:
         LOGGER.warning(f"{prefix}Cache directory {path.parent} is not writable, cache not saved.")

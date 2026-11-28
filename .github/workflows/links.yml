@@ -7,6 +7,7 @@
 #   - 429(Instagram, 'too many requests')
 #   - 500(Zenodo, 'cached')
 #   - 502(Zenodo, 'bad gateway')
+#   - 503(GitHub, 'service unavailable' when throttling blob pages)
 #   - 999(LinkedIn, 'unknown status code')
 
 name: Check Broken links
@@ -43,8 +44,9 @@ jobs:
             lychee \
             --scheme https \
             --timeout 60 \
+            --accept-timeouts \
             --insecure \
-            --accept 100..=103,200..=299,401,403,429,500,502,999 \
+            --accept 100..=103,200..=299,401,403,429,500,502,503,999 \
             --exclude-all-private \
             --exclude 'https?://(www\.)?(linkedin\.com|twitter\.com|instagram\.com|kaggle\.com|fonts\.gstatic\.com|url\.com|neptune\.ai|gnu\.org/software/make|survey\.stackoverflow\.co|clear\.ml|gitee\.com|st\.com|image-net\.org|img\.shields\.io)' \
             --exclude-path docs/zh \
@@ -75,8 +77,9 @@ jobs:
             lychee \
             --scheme https \
             --timeout 60 \
+            --accept-timeouts \
             --insecure \
-            --accept 100..=103,200..=299,401,403,429,500,502,999 \
+            --accept 100..=103,200..=299,401,403,429,500,502,503,999 \
             --exclude-all-private \
             --exclude 'https?://(www\.)?(linkedin\.com|twitter\.com|instagram\.com|kaggle\.com|fonts\.gstatic\.com|url\.com|neptune\.ai|gnu\.org/software/make|survey\.stackoverflow\.co|clear\.ml|gitee\.com|st\.com|image-net\.org|img\.shields\.io)' \
             --exclude 'https?://[^[:space:]]*(%7B|%7D|\{|\}|sentry\.io|google-analytics\.com/mp/collect|storage\.googleapis\.com|packages\.cloud\.google\.com/apt)(/.*)?' \

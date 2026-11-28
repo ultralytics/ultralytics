@@ -15,6 +15,7 @@ on:
       - "docker/**"
       - "tests/**"
       - "pyproject.toml"
+      - ".dockerignore"
       - ".github/workflows/docker.yml"
       - ".github/actions/ci-assets/**"
   workflow_dispatch:

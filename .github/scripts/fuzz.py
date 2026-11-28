@@ -212,7 +212,6 @@ EXPECTED_MODULES = (
     "ultralytics/utils/torch_utils.py:select_device",  # the device-validation layer; its ValueError is intentional
     "ultralytics/data/utils.py",
     "ultralytics/data/augment.py:classify_augmentations",
-    "ultralytics/data/augment.py:apply_instances",  # raises the intentional mask_ratio-too-large error
     "ultralytics/utils/__init__.py:load",  # YAML.load raises the intentional YAML syntax/mapping error
     "ultralytics/data/loaders.py:__init__",  # source loaders ARE the source-validation layer; their raises are clean
     "ultralytics/data/base.py:get_img_files",  # the image-discovery validation layer
@@ -689,6 +688,7 @@ def classify(trial, rc, stderr):
         (exc == "NotImplementedError" and re.search(r"not supported|(?:doesn't|does not) support", stderr))
         or (exc == "NotImplementedError" and "not found in list of available optimizers" in stderr)
         or (exc == "ValueError" and "Expected `mode` to be `flip` or `mixup`" in stderr)
+        or (exc == "ValueError" and "masks to zero size" in stderr)  # Format.apply_instances mask_ratio check
         or (exc == "AssertionError" and "ONNX export requires opset>=" in stderr)
         or (exc == "RuntimeError" and "opset" in trial["mutated"] and "Unsupported onnx_opset_version" in stderr)
         # The trainer wraps missing requested splits or datasets in RuntimeError; classify the original validation error.

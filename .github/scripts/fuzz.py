@@ -600,7 +600,7 @@ def run_trial(trial, timeout=None):
     from ultralytics.cfg import _YOLO_CLI_COMMAND  # same invocation trainer/tuner use to respawn the CLI
 
     cmd = [*_YOLO_CLI_COMMAND, *argv]
-    env = {**os.environ, "YOLO_AUTOINSTALL": "false", "PYTHONFAULTHANDLER": "1"}
+    env = {**os.environ, "YOLO_AUTOINSTALL": "false", "PYTHONFAULTHANDLER": "1", "PYTHONIOENCODING": "utf-8"}
     env["PYTHONPATH"] = os.pathsep.join(
         filter(None, (str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH")))
     )
@@ -609,10 +609,10 @@ def run_trial(trial, timeout=None):
     group = (
         {"start_new_session": True} if os.name == "posix" else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
     )
-    proc = subprocess.Popen(  # utf-8 so Windows' cp1252 reader threads don't crash on the CLI's emoji output
+    proc = subprocess.Popen(
         cmd,
         cwd=workdir,
-        stdout=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         encoding="utf-8",
         errors="replace",
@@ -682,42 +682,50 @@ def classify(trial, rc, stderr):
     if any(marker in stderr for marker in NETWORK_MARKERS):
         return "flake", None, None
     cause_exc, cause_frames = parse_traceback(stderr.rsplit("The above exception was the direct cause", 1)[0])
+    frame = frames[-1] if frames else ""
+    # Both dataset-validation layers summarise as RuntimeError, so the wrapper — not data/utils.py — is the deepest
+    # frame: get_dataset re-raises YAML errors, and get_labels reports the per-file reasons once the label cache exists
+    # (an uncached first trial raises ValueError from cache_labels instead). Val has no trainer wrapper, so YAML.load
+    # raises the syntax error directly. Excused only for trials that deliberately supplied an unsupported dataset: a
+    # supported one failing here, or a malformed one failing anywhere else, still reports.
+    dataset_error = (
+        trial.get("strategy") == "dataset"
+        and not trial.get("valid_input", True)
+        and (
+            (
+                exc == "RuntimeError"
+                and frame in {"ultralytics/engine/trainer.py:get_dataset", "ultralytics/data/dataset.py:get_labels"}
+            )
+            or (
+                exc == "ValueError"
+                and frames[-2:] == ["ultralytics/data/utils.py:check_det_dataset", "ultralytics/utils/__init__.py:load"]
+            )
+        )
+    )
     if trial.get("mutated") and (
         # Intentional unsupported-choice errors are expected; abstract "not implemented" gaps keep their signatures
         (exc == "NotImplementedError" and re.search(r"not supported|(?:doesn't|does not) support", stderr))
         or (exc == "NotImplementedError" and "not found in list of available optimizers" in stderr)
         or (exc == "ValueError" and "Expected `mode` to be `flip` or `mixup`" in stderr)
-        or (exc == "ValueError" and "mask_ratio" in trial["mutated"] and "masks to zero size" in stderr)
+        or (
+            exc == "ValueError"
+            and "mask_ratio" in trial["mutated"]
+            and (ratio := re.search(r"ValueError: mask_ratio=(\d+) downsamples .* masks to zero size", stderr))
+            and not probe_supported("mask_ratio", ratio[1])
+        )
         or (exc == "AssertionError" and "ONNX export requires opset>=" in stderr)
         or (exc == "RuntimeError" and "opset" in trial["mutated"] and "Unsupported onnx_opset_version" in stderr)
         # The trainer wraps missing requested splits in RuntimeError; classify the original validation error.
         or (
             exc == "RuntimeError"
             and "split" in trial["mutated"]
-            and frames
-            and frames[-1] == "ultralytics/engine/trainer.py:get_dataset"
+            and frame == "ultralytics/engine/trainer.py:get_dataset"
             and cause_exc in EXPECTED_TYPES
             and cause_frames
             and cause_frames[-1].startswith(EXPECTED_MODULES)
         )
-        # Both dataset-validation layers summarise as RuntimeError, so the wrapper — not data/utils.py — is the
-        # deepest frame: get_dataset re-raises YAML errors, and get_labels reports the per-file reasons once the
-        # label cache exists (an uncached first trial raises ValueError from cache_labels instead). Excused only
-        # for trials that deliberately supplied an unsupported dataset: a supported one failing here, or a
-        # malformed one failing anywhere else, still reports. Val has no trainer wrapper, so YAML.load raises directly.
-        or (
-            exc in {"RuntimeError", "ValueError"}
-            and trial.get("strategy") == "dataset"
-            and not trial.get("valid_input", True)
-            and frames
-            and frames[-1]
-            in {
-                "ultralytics/engine/trainer.py:get_dataset",
-                "ultralytics/data/dataset.py:get_labels",
-                "ultralytics/utils/__init__.py:load",
-            }
-        )
-        or (exc in EXPECTED_TYPES and frames and frames[-1].startswith(EXPECTED_MODULES))
+        or dataset_error
+        or (exc in EXPECTED_TYPES and frame.startswith(EXPECTED_MODULES))
     ):
         return "expected", None, None  # clean validation errors are expected only for trials we actually mutated
     sig, human = make_signature(exc, frames, trial["mode"], trial["task"])

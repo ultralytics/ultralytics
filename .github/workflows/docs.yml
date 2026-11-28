@@ -49,11 +49,11 @@ jobs:
           git config --global user.name "UltralyticsAssistant"
           git config --global user.email "web@ultralytics.com"
           python docs/build_reference.py
+          [[ "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]] || exit 0
           git pull origin "$BRANCH"
           git add .
           git reset HEAD -- .github/workflows/  # workflow changes are not permitted with default token
-          # Same-repo PRs only: fork PRs get a read-only token, so their pushes are always rejected
-          if [[ "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]] && ! git diff --staged --quiet; then
+          if ! git diff --staged --quiet; then
             git commit -m "Auto-update Ultralytics Docs Reference by https://ultralytics.com/actions"
             git push
           else
@@ -102,12 +102,12 @@ jobs:
         run: python docs/build_docs.py
       - name: Commit and Push Docs changes
         continue-on-error: true
-        if: always()
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
         run: |
           git pull origin "$BRANCH"
           git add --update  # only add updated files
           git reset HEAD -- .github/workflows/  # workflow changes are not permitted with default token
-          if [[ "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]] && ! git diff --staged --quiet; then
+          if ! git diff --staged --quiet; then
             git commit -m "Auto-update Ultralytics Docs by https://ultralytics.com/actions"
             git push
           else

@@ -282,9 +282,11 @@ jobs:
             test_images+=("latest-python")
           fi
           tests="tests"
+          pytest_package="pytest"
           if [[ "${{ matrix.dockerfile }}" == "Dockerfile-jetson-jetpack4" ]]; then
             tests="tests/test_cli.py" # its GPU-only torch 1.11 wheel runs CPU inference ~50x slower than other images
           elif [[ "${{ matrix.platforms }}" == "linux/amd64" ]]; then
+            pytest_package="pytest-xdist"
             tests="-n auto --dist=loadfile --max-worker-restart=0 tests" # parallel like ci.yml's ubuntu Tests
           fi
           for image in "${test_images[@]}"; do
@@ -292,7 +294,7 @@ jobs:
             if [[ "$image" == "latest-python" ]]; then
               test_extras="export-base,export-openvino,solutions"
             fi
-            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" ultralytics/ultralytics:$image /bin/bash -c "uv pip install --system --break-system-packages -e '.[$test_extras]' aiohttp pytest pytest-xdist 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
+            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" "ultralytics/ultralytics:$image" /bin/bash -c "uv pip install --system --break-system-packages -e '.[$test_extras]' aiohttp $pytest_package 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
           done
 
       - name: Run Benchmarks

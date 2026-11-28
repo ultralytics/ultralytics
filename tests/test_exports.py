@@ -503,13 +503,12 @@ def test_export_ncnn_matrix(task):
 @pytest.mark.skipif(
     IS_RASPBERRYPI, reason="Test disabled as IMX export suffers from OOM (Out of Memory) on Raspberry Pi 5 16GB"
 )
-@pytest.mark.parametrize("conf,expected", [(0.0, 0.0), (None, 0.25)])
-def test_export_imx(tmp_path, conf, expected):
-    """Test IMX export and inference, preserving zero confidence and the public export default."""
+def test_export_imx(tmp_path):
+    """Test IMX export and inference, preserving zero confidence (the env smoke export covers the default)."""
     import onnx
 
     model = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / "yolo11n.pt"))
-    output_dir = model.export(format="imx", imgsz=32, data="coco8.yaml", conf=conf)
+    output_dir = model.export(format="imx", imgsz=32, data="coco8.yaml", conf=0.0)
     nodes = [
         n
         for n in onnx.load(str(Path(output_dir) / "model_imx.onnx")).graph.node
@@ -517,7 +516,7 @@ def test_export_imx(tmp_path, conf, expected):
     ]
     assert len(nodes) == 1, "MultiClassNMSWithIndices node missing from the exported ONNX"
     attrs = {a.name: a.f for a in nodes[0].attribute}
-    assert attrs["score_threshold"] == pytest.approx(expected)
+    assert attrs["score_threshold"] == 0.0
     YOLO(output_dir)(SOURCE, imgsz=32)
 
 

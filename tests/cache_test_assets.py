@@ -26,6 +26,8 @@ WEIGHTS = [
     "rtdetr-l.pt",
     "FastSAM-s.pt",
     "mobile_sam.pt",
+    "sam2.1_t.pt",
+    "yolo26n-reid.onnx",
     "mobileclip2_b.ts",
     "clip_b32_datacomp.ts",
     "yoloe-26n-seg.pt",

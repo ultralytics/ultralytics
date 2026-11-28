@@ -253,38 +253,54 @@ def test_utils_benchmarks(isolated_model):
     ).run()
 
 
-@pytest.mark.slow
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
-def test_predict_sam():
-    """Test SAM model predictions using different prompts."""
+def test_predict_sam(tmp_path):
+    """Run the SAM 2 and SAM 3 image, video and interactive predictors with each documented prompt type."""
+    import cv2
+
     from ultralytics import SAM
-    from ultralytics.models.sam import Predictor as SAMPredictor
-
-    model = SAM(WEIGHTS_DIR / "sam2.1_b.pt")
-    model.info()
-
-    # Run inference with various prompts
-    model(SOURCE, device=DEVICES[0])
-    model(SOURCE, bboxes=[439, 437, 524, 709], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[900, 370], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[900, 370], labels=[1], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[[900, 370]], labels=[1], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[[400, 370], [900, 370]], labels=[1, 1], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[[[900, 370], [1000, 100]]], labels=[[1, 1]], device=DEVICES[0])
-
-    # Test predictor
-    predictor = SAMPredictor(
-        overrides={
-            "conf": 0.25,
-            "task": "segment",
-            "mode": "predict",
-            "imgsz": 1024,
-            "model": WEIGHTS_DIR / "mobile_sam.pt",
-            "device": DEVICES[0],
-            "quantize": 16,
-        }
+    from ultralytics.models.sam import (
+        SAM2DynamicInteractivePredictor,
+        SAM2VideoPredictor,
+        SAM3SemanticPredictor,
+        SAM3VideoPredictor,
+        SAM3VideoSemanticPredictor,
     )
-    predictor.set_image(ASSETS / "zidane.jpg")
-    # predictor(bboxes=[439, 437, 524, 709])
-    # predictor(points=[900, 370], labels=[1])
-    predictor.reset_image()
+
+    device, box, zidane = DEVICES[0], [439, 437, 524, 709], ASSETS / "zidane.jpg"
+    video = str(tmp_path / "video.mp4")
+    writer = cv2.VideoWriter(video, cv2.VideoWriter_fourcc(*"mp4v"), 30, (810, 1080))
+    for _ in range(3):
+        writer.write(cv2.imread(str(SOURCE)))
+    writer.release()
+
+    model = SAM(WEIGHTS_DIR / "sam2.1_t.pt")
+    model.info()
+    model(SOURCE, device=device)  # segment everything
+    model(SOURCE, bboxes=box, device=device)
+    model(zidane, points=[900, 370], labels=[1], device=device)
+    model(zidane, points=[[400, 370], [900, 370]], labels=[1, 0], device=device)
+    model(zidane, points=[[[900, 370], [1000, 100]]], labels=[[1, 1]], device=device)
+
+    overrides = {"model": WEIGHTS_DIR / "sam2.1_t.pt", "device": device, "quantize": 16, "save": False}
+    predictor = SAM2VideoPredictor(overrides=overrides)
+    assert len(predictor(source=video, points=[[400, 600], [100, 300]], labels=[1, 1])) == 3  # two objects
+    state = predictor.inference_state
+    predictor.clear_all_points_in_frame(state, 0, obj_id=0)
+    predictor.remove_object(state, 1)
+    assert list(state["obj_id_to_idx"]) == [0]
+    predictor.clear_all_points_in_video(state)
+    predictor = SAM2DynamicInteractivePredictor(overrides=overrides)
+    predictor(source=SOURCE, bboxes=[box], obj_ids=[0], update_memory=True)
+    assert predictor(source=zidane)[0].masks is not None
+
+    # SAM 3 weights are gated, so an empty checkpoint gives a randomly initialized model with identical code paths
+    overrides["model"] = tmp_path / "sam3.pt"
+    torch.save({}, overrides["model"])
+    SAM(overrides["model"])(SOURCE, points=[400, 600], labels=[1], device=device)
+    predictor = SAM3SemanticPredictor(overrides=overrides)
+    predictor.set_image(SOURCE)
+    predictor(text=["person", "bus"])
+    predictor(bboxes=[box])
+    SAM3VideoPredictor(overrides=overrides)(source=video, bboxes=[box])
+    SAM3VideoSemanticPredictor(overrides=overrides)(source=video, text=["person"])

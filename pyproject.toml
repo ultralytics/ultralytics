@@ -223,7 +223,16 @@ norecursedirs = [".git", "dist", "build"]
 [tool.coverage.run]
 source = ["ultralytics/"]
 data_file = "tests/.coverage"
-omit = ["ultralytics/utils/callbacks/*"]
+omit = [
+    "ultralytics/utils/callbacks/*", # third-party logger integrations
+    # inference runtimes that only run on vendor NPUs no CI runner has (their exporters stay measured)
+    "ultralytics/nn/backends/ascend.py",
+    "ultralytics/nn/backends/axelera.py",
+    "ultralytics/nn/backends/deepx.py",
+    "ultralytics/nn/backends/hailo.py",
+    "ultralytics/nn/backends/rknn.py",
+]
+core = "sysmon" # Python>=3.12 sys.monitoring: ~4x less tracing overhead than the default C tracer
 
 [tool.isort]
 line_length = 120

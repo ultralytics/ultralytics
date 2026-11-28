@@ -177,7 +177,6 @@ jobs:
       - name: Install requirements
         shell: bash # for Windows compatibility
         run: |
-          slow=""
           torch=""
           if [ "${{ matrix.torch }}" != "latest" ]; then
               torch="torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }}"
@@ -225,6 +224,9 @@ jobs:
   SlowTests:
     needs: Assets
     if: (github.event_name == 'workflow_dispatch' && github.event.inputs.tests == 'true') || github.event_name == 'schedule'
+    permissions:
+      contents: read
+      id-token: write
     timeout-minutes: 90
     runs-on: ${{ matrix.os }}
     strategy:
@@ -363,45 +365,79 @@ jobs:
         # single-process to avoid xdist worker overhead and runner disconnects during long slow-test runs.
         run: |
           workers=${{ endsWith(matrix.os, '-arm') && '0' || '2' }}
-          PYTHONUNBUFFERED=1 pytest -n "$workers" --dist=loadfile --max-worker-restart=0 -vv -s --slow --durations=50 --durations-min=1 tests/ --export-env base
+          PYTHONUNBUFFERED=1 pytest -n "$workers" --dist=loadfile --max-worker-restart=0 -vv -s --slow --durations=50 --durations-min=1 --cov=ultralytics/ --cov-report=xml tests/ --export-env base
         env:
           YOLO_AUTOINSTALL: "false"
+      - name: Upload Coverage Reports to CodeCov
+        if: github.repository == 'ultralytics/ultralytics'
+        continue-on-error: true
+        uses: codecov/codecov-action@v7
+        with:
+          flags: SlowTests
+          fail_ci_if_error: false
+          use_oidc: true
 
-  # Export recipes that need their own environments are validated here so the shared CI jobs stay lean.
-  IsolatedExports:
-    needs: Assets
+  # Lists the export environments that need their own virtualenv (EXPORT_ENVS in ultralytics/engine/exporter.py)
+  ExportEnvs:
     if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tests == 'true') || github.event_name == 'schedule'
-    timeout-minutes: 360
     runs-on: ubuntu-latest
+    outputs:
+      envs: ${{ steps.list.outputs.envs }}
     steps:
       - uses: actions/checkout@v7
       - uses: ultralytics/actions/setup-uv@main
         with:
           python-version: "3.13"
-      - name: Install export system dependencies
+      - run: uv pip install -e . --torch-backend cpu
+      - id: list
+        run: echo "envs=$(python .github/scripts/create-export-env.py --list | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  # Export recipes that need their own environments are validated here, one parallel job each, so the shared CI jobs
+  # stay lean and the slowest environment (IMX) sets the wall time instead of the sum of all of them.
+  IsolatedExports:
+    needs: [Assets, ExportEnvs]
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(needs.ExportEnvs.outputs.envs) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ultralytics/actions/setup-uv@main
+        with:
+          python-version: "3.13"
+      - name: Install Java for IMX export
+        if: matrix.env == 'isolated-imx'
         uses: ultralytics/actions/retry@main
         with:
           retries: 3
           retry_delay_seconds: 60
           timeout_minutes: 10
-          run: sudo apt-get update && sudo apt-get install -y openjdk-21-jre-headless # Java for IMX export
+          run: sudo apt-get update && sudo apt-get install -y openjdk-21-jre-headless
       - name: Install base package
-        run: uv pip install -e ".[export-base]" pytest "git+https://github.com/ultralytics/CLIP.git" --torch-backend cpu
+        run: uv pip install -e . --torch-backend cpu
       - uses: ./.github/actions/ci-assets
-      - name: Build and run export tests in isolated environments
+      - name: Build environment and run export tests
         env:
           ULTRALYTICS_ISOLATED_VENVS: ${{ runner.temp }}/venvs
           YOLO_AUTOINSTALL: "false"
         run: |
-          slow_arg=""
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            slow_arg="--slow"
-          fi
-          for env in $(python .github/scripts/create-export-env.py --list); do
-            python .github/scripts/create-export-env.py --env "$env"
-            "${ULTRALYTICS_ISOLATED_VENVS}/${env}/bin/python" -m pytest -vv -s $slow_arg tests/test_exports.py --export-env "$env"
-            rm -rf "${ULTRALYTICS_ISOLATED_VENVS:?}/${env}"
-          done
+          python .github/scripts/create-export-env.py --env "${{ matrix.env }}"
+          "${ULTRALYTICS_ISOLATED_VENVS}/${{ matrix.env }}/bin/python" -m pytest -vv -s tests/test_exports.py \
+            --export-env "${{ matrix.env }}" --cov=ultralytics/ --cov-report=xml \
+            ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--slow' || '' }}
+      - name: Upload Coverage Reports to CodeCov
+        if: github.repository == 'ultralytics/ultralytics'
+        continue-on-error: true
+        uses: codecov/codecov-action@v7
+        with:
+          flags: IsolatedExports
+          fail_ci_if_error: false
+          use_oidc: true
 
   GPU:
     needs: Assets
@@ -422,7 +458,7 @@ jobs:
         run: |
           sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml  # headless OpenCV
           # Use the CUDA 13 ONNX Runtime wheel; ModelOpt still pins its CUDA 12 predecessor.
-          uv pip install --system -e ".[export-base]" pytest-cov onnxruntime-gpu tensorrt-cu13 "nvidia-modelopt[onnx]>=0.44" lap cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime) --overrides <(echo "onnxruntime-gpu[cuda]>=1.30.0")
+          uv pip install --system -e ".[export-base]" pytest-cov timm onnxruntime-gpu tensorrt-cu13 "nvidia-modelopt[onnx]>=0.44" lap cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime) --overrides <(echo "onnxruntime-gpu[cuda]>=1.30.0")
       - name: Check environment
         run: |
           yolo checks
@@ -556,8 +592,7 @@ jobs:
         run: python -m ultralytics.cfg.__init__ benchmark model='yolo26n-sem.pt' imgsz=160 verbose=0.189
       - name: Benchmark Summary
         run: |
-          cat benchmarks.log
-          echo "$(cat benchmarks.log)" >> $GITHUB_STEP_SUMMARY
+          tee -a "$GITHUB_STEP_SUMMARY" < benchmarks.log
       - name: Clean up runner
         uses: eviden-actions/clean-self-hosted-runner@v1.4.44
 

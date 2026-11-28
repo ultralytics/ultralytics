@@ -1085,16 +1085,7 @@ def test_ndjson_conversion_concurrency_and_resume(monkeypatch, tmp_path, task):
 def test_train_scratch():
     """Test training the YOLO model from scratch on 12 different image types in the COCO12-Formats dataset."""
     model = YOLO(CFG)
-    model.train(
-        data="coco12-formats.yaml",
-        epochs=2,
-        imgsz=32,
-        cache="disk",
-        batch=-1,
-        close_mosaic=1,
-        name="model",
-        optimizer="MuSGD",
-    )
+    model.train(data="coco12-formats.yaml", epochs=2, imgsz=32, cache="disk", batch=-1, close_mosaic=1, name="model")
     head = model.trainer.model.model[-1]
     assert head.cv2 is not None and head.one2one_cv2 is not None  # both heads remain trained
     assert hasattr(model.trainer.model.criterion, "one2many") and hasattr(model.trainer.model.criterion, "one2one")
@@ -1147,7 +1138,7 @@ def test_workflow(isolated_model, tmp_path):
     console = ConsoleLogger(tmp_path / "console.log")  # stream console output as Ultralytics Platform training does
     console.start_capture()
     model = YOLO(isolated_model)
-    model.train(data="coco8.yaml", epochs=1, imgsz=32, optimizer="SGD")
+    model.train(data="coco8.yaml", epochs=1, imgsz=32, optimizer="MuSGD")
     model.val(imgsz=32)
     model.predict(SOURCE, imgsz=32)
     model.export(format="torchscript")  # WARNING: Windows slow CI export bug

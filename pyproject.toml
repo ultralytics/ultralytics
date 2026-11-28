@@ -246,6 +246,15 @@ target-version = "py38"
 [tool.ruff.format]
 docstring-code-format = true
 
+[tool.ruff.lint]
+extend-select = ["F", "I", "D", "UP", "RUF", "FA"]
+ignore = [
+    "BLE001", "RUF001", "RUF002", "RUF012", "S110",
+    # Google-style docstrings: D100/D104 missing module/package docstring, D203 blank line before class docstring,
+    # D205 blank line after summary, D212/D213 summary line position, D401 imperative mood, D406/D407/D413 numpy sections
+    "D100", "D104", "D203", "D205", "D212", "D213", "D401", "D406", "D407", "D413",
+]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 

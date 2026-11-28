@@ -390,6 +390,8 @@ jobs:
           python-version: "3.13"
       - run: uv pip install -e . --torch-backend cpu
       - id: list
+        env:
+          YOLO_VERBOSE: "False" # keep first-run settings messages out of the list
         run: echo "envs=$(python .github/scripts/create-export-env.py --list | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
 
   # Export recipes that need their own environments are validated here, one parallel job each, so the shared CI jobs
@@ -458,7 +460,7 @@ jobs:
         run: |
           sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml  # headless OpenCV
           # Use the CUDA 13 ONNX Runtime wheel; ModelOpt still pins its CUDA 12 predecessor.
-          uv pip install --system -e ".[export-base]" pytest-cov timm onnxruntime-gpu tensorrt-cu13 "nvidia-modelopt[onnx]>=0.44" lap cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime) --overrides <(echo "onnxruntime-gpu[cuda]>=1.30.0")
+          uv pip install --system -e ".[export-base]" pytest-cov timm "git+https://github.com/ultralytics/CLIP.git" onnxruntime-gpu tensorrt-cu13 "nvidia-modelopt[onnx]>=0.44" lap cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime) --overrides <(echo "onnxruntime-gpu[cuda]>=1.30.0")
       - name: Check environment
         run: |
           yolo checks

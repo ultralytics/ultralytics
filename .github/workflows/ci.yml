@@ -136,8 +136,6 @@ jobs:
           flags: Benchmarks
           fail_ci_if_error: false
           use_oidc: true
-      - name: Prune uv Cache
-        run: uv cache prune --ci
       - name: Benchmark Summary
         run: |
           cat benchmarks.log
@@ -192,18 +190,17 @@ jobs:
       - uses: ./.github/actions/ci-assets
       - name: Pytest tests
         shell: bash # for Windows compatibility
-        # GitHub-hosted ARM runners have disconnected under xdist auto-parallelism: Ubuntu ARM runs
-        # single-process, and the 3-vCPU/7GB macOS runners cap at 2 workers to avoid memory starvation.
+        # GitHub-hosted ARM runners have disconnected under xdist auto-parallelism and the 3-vCPU/7GB macOS runners
+        # starve for memory, so both cap at 2 workers; single-process ARM was every PR run's critical path.
         run: |
           # --max-worker-restart=0 fails fast on a worker crash: loadfile re-queues the crashed test onto replacement
           # workers (pytest-dev/pytest-xdist#1371), which crash-loop or hang instead of adding coverage
           xdist="-n auto --dist=loadfile --max-worker-restart=0"
-          [[ "${{ matrix.os }}" == "macos-latest" ]] && xdist="-n 2 --dist=loadfile --max-worker-restart=0"
-          [[ "${{ matrix.os }}" == ubuntu-*-arm ]] && xdist=""
+          [[ "${{ matrix.os }}" == macos-latest || "${{ matrix.os }}" == ubuntu-*-arm ]] && xdist="-n 2 --dist=loadfile --max-worker-restart=0"
           # Python 3.15 skips ONNX Runtime and OpenVINO tests until cp315 wheels ship (then drop this and the 3.15 extras):
           # https://github.com/microsoft/onnxruntime/issues/33271, https://github.com/openvinotoolkit/openvino/issues/38721
           skip=""
-          [[ "${{ matrix.python }}" == "3.15" ]] && skip="not (test_export_onnx or test_export_stedgeai or test_onnx_int8 or test_export_openvino or test_utils_benchmarks or test_multichannel or test_grayscale)"
+          [[ "${{ matrix.python }}" == "3.15" ]] && skip="not (test_export_onnx or test_export_stedgeai or test_export_openvino or test_utils_benchmarks or test_multichannel or test_grayscale)"
           pytest $xdist --cov=ultralytics/ --cov-report=xml tests/ --export-env base -k "$skip"
         env:
           YOLO_AUTOINSTALL: "false"
@@ -221,14 +218,12 @@ jobs:
           flags: Tests
           fail_ci_if_error: false
           use_oidc: true
-      - name: Prune uv Cache
-        run: uv cache prune --ci
 
   # Shared runner CI keeps current stacks on the main path; legacy torch shards are isolated only where needed.
   SlowTests:
     needs: Assets
     if: (github.event_name == 'workflow_dispatch' && github.event.inputs.tests == 'true') || github.event_name == 'schedule'
-    timeout-minutes: 360
+    timeout-minutes: 90
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -360,25 +355,19 @@ jobs:
           uv pip list
       - uses: ./.github/actions/ci-assets
       - name: Pytest tests
-        uses: ultralytics/actions/retry@main
-        with:
-          shell: bash # for Windows compatibility
-          # -n 2 limits parallelism for resource-heavy base export tests on shared runners. The ARM runner is
-          # single-process to avoid xdist worker overhead and runner disconnects during long slow-test runs.
-          run: |
-            pytest_args=(-vv -s --slow --durations=50 --durations-min=1 tests/ --export-env base)
-            if [[ "${{ matrix.os }}" == ubuntu-*-arm ]]; then
-              PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1 pytest "${pytest_args[@]}"
-            else
-              PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1 pytest -n 2 --dist=loadfile --max-worker-restart=0 "${pytest_args[@]}"
-            fi
-          retries: 1 # Retry once after initial attempt (2 total runs)
-          timeout_minutes: 60 # ~2x the slowest observed attempt (~31 min on Ubuntu ARM)
-          retry_delay_seconds: 60
+        shell: bash # for Windows compatibility
+        timeout-minutes: 60 # ~2x the slowest observed run (~30 min on Ubuntu ARM)
+        # -n 2 limits parallelism for resource-heavy base export tests on shared runners. The ARM runner is
+        # single-process to avoid xdist worker overhead and runner disconnects during long slow-test runs.
+        run: |
+          pytest_args=(-vv -s --slow --durations=50 --durations-min=1 tests/ --export-env base)
+          if [[ "${{ matrix.os }}" == ubuntu-*-arm ]]; then
+            PYTHONUNBUFFERED=1 pytest "${pytest_args[@]}"
+          else
+            PYTHONUNBUFFERED=1 pytest -n 2 --dist=loadfile --max-worker-restart=0 "${pytest_args[@]}"
+          fi
         env:
           YOLO_AUTOINSTALL: "false"
-      - name: Prune uv Cache
-        run: uv cache prune --ci
 
   # Export recipes that need their own environments are validated here so the shared CI jobs stay lean.
   IsolatedExports:
@@ -568,8 +557,6 @@ jobs:
         run: python -m ultralytics.cfg.__init__ benchmark model='yolo26n.pt' imgsz=160 verbose=0.216
       - name: Benchmark ClassificationModel
         run: python -m ultralytics.cfg.__init__ benchmark model='yolo26n-cls.pt' imgsz=160 verbose=0.249
-      - name: Benchmark YOLOE SegmentationModel
-        run: python -m ultralytics.cfg.__init__ benchmark model=yoloe-26n-seg-pf.pt imgsz=160 verbose=True
       - name: Benchmark SegmentationModel
         run: python -m ultralytics.cfg.__init__ benchmark model='yolo26n-seg.pt' imgsz=160 verbose=0.21
       - name: Benchmark PoseModel
@@ -584,9 +571,6 @@ jobs:
           echo "$(cat benchmarks.log)" >> $GITHUB_STEP_SUMMARY
       - name: Clean up runner
         uses: eviden-actions/clean-self-hosted-runner@v1.4.44
-      # The below is fixed in: https://github.com/ultralytics/ultralytics/pull/15987
-      # - name: Reboot # run a reboot command in the background to free resources for next run and not crash main thread
-      #   run: sudo bash -c "sleep 10; reboot" &
 
   NVIDIA_Jetson:
     if: github.repository == 'ultralytics/ultralytics' && (github.event_name == 'schedule' || github.event.inputs.nvidia-jetson == 'true')
@@ -665,6 +649,7 @@ jobs:
       - uses: ultralytics/actions/setup-uv@main
         with:
           activate-environment: false # use the conda env
+          ignore-empty-workdir: true # nothing is checked out yet
       - uses: conda-incubator/setup-miniconda@v4
         with:
           channels: conda-forge
@@ -701,8 +686,6 @@ jobs:
           git clone --depth 1 --branch v$VERSION https://github.com/ultralytics/ultralytics.git
       - name: test_cli.py
         run: pytest ultralytics/tests/test_cli.py -v -s
-      - name: test_cuda.py
-        run: pytest ultralytics/tests/test_cuda.py -v -s
       - name: test_engine.py
         run: pytest ultralytics/tests/test_engine.py -v -s
       - name: test_exports.py

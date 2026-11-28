@@ -246,11 +246,12 @@ class Analytics(BaseSolution):
         self.ax.set_xlabel(self.x_label, color=self.fg_color, fontsize=self.fontsize - 3)
         self.ax.set_ylabel(self.y_label, color=self.fg_color, fontsize=self.fontsize - 3)
 
-        # Add and format legend
-        legend = self.ax.get_legend() or self.ax.legend(
-            loc="upper left", fontsize=13, facecolor=self.bg_color, edgecolor=self.bg_color
+        # Add and format legend, unless the frame has nothing labeled to list (no detections yet)
+        legend = self.ax.get_legend() or (
+            self.ax.get_legend_handles_labels()[0]
+            and self.ax.legend(loc="upper left", fontsize=13, facecolor=self.bg_color, edgecolor=self.bg_color)
         )
-        for text in legend.get_texts():
+        for text in legend.get_texts() if legend else ():
             text.set_color(self.fg_color)
 
         # Redraw graph, update view, capture, and display the updated plot

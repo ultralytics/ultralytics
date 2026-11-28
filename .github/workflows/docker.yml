@@ -10,9 +10,13 @@ permissions:
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "mkdocs.yml"
+    paths: # what the images and their tests are built from
+      - "ultralytics/**"
+      - "docker/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/docker.yml"
+      - ".github/actions/ci-assets/**"
   workflow_dispatch:
     inputs:
       Dockerfile:
@@ -72,6 +76,7 @@ jobs:
     if: github.repository == 'ultralytics/ultralytics'
     needs: Assets
     name: Build
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 10
@@ -127,7 +132,7 @@ jobs:
     runs-on: ${{ matrix.runs_on }}
     steps:
       - name: Cleanup disk space
-        if: ${{ !startsWith(matrix.dockerfile, 'Dockerfile-jetson-') }}
+        if: matrix.runs_on == 'ubuntu-latest'
         uses: ultralytics/actions/cleanup-disk@main
 
       - name: Checkout repo
@@ -281,16 +286,15 @@ jobs:
           tests="tests"
           if [[ "${{ matrix.dockerfile }}" == "Dockerfile-jetson-jetpack4" ]]; then
             tests="tests/test_cli.py" # its GPU-only torch 1.11 wheel runs CPU inference ~50x slower than other images
+          elif [[ "${{ matrix.platforms }}" == "linux/amd64" ]]; then
+            tests="-n auto --dist=loadfile --max-worker-restart=0 tests" # parallel like ci.yml's ubuntu Tests
           fi
           for image in "${test_images[@]}"; do
-            test_torch=""
             test_extras="solutions"
-            if [[ "$image" == "latest-python-export" ]]; then
-              test_torch="'torch<2.7'"
-            elif [[ "$image" == "latest-python" ]]; then
+            if [[ "$image" == "latest-python" ]]; then
               test_extras="export-base,export-openvino,solutions"
             fi
-            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" ultralytics/ultralytics:$image /bin/bash -c "uv pip install --system --break-system-packages -e '.[$test_extras]' aiohttp pytest $test_torch 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
+            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" ultralytics/ultralytics:$image /bin/bash -c "uv pip install --system --break-system-packages -e '.[$test_extras]' aiohttp pytest pytest-xdist 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
           done
 
       - name: Run Benchmarks

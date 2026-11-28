@@ -17,9 +17,6 @@ jobs:
   check-prs:
     runs-on: ubuntu-latest
     steps:
-      - name: Install dependencies
-        run: pip install requests
-
       - name: Check PR status
         id: check-prs
         shell: python

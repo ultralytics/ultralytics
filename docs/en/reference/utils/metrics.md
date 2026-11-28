@@ -92,6 +92,10 @@ keywords: Ultralytics, metrics, model validation, performance analysis, IoU, con
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.metrics.batch_rotated_iou
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.metrics.smooth_bce
 
 <br><br><hr><br>

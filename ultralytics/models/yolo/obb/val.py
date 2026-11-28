@@ -10,7 +10,7 @@ import torch
 
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import LOGGER, ops
-from ultralytics.utils.metrics import OBBMetrics, batch_probiou
+from ultralytics.utils.metrics import OBBMetrics, batch_probiou, batch_rotated_iou
 from ultralytics.utils.nms import TorchNMS
 from ultralytics.utils.plotting import plot_images
 
@@ -92,7 +92,7 @@ class OBBValidator(DetectionValidator):
         """
         if batch["cls"].shape[0] == 0 or preds["cls"].shape[0] == 0:
             return {"tp": np.zeros((preds["cls"].shape[0], self.niou), dtype=bool)}
-        iou = batch_probiou(batch["bboxes"], preds["bboxes"])
+        iou = batch_rotated_iou(batch["bboxes"], preds["bboxes"])
         return {"tp": self.match_predictions(preds["cls"], batch["cls"], iou).cpu().numpy()}
 
     def postprocess(self, preds: torch.Tensor) -> list[dict[str, torch.Tensor]]:

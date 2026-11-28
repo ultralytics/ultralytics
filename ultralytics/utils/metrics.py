@@ -9,10 +9,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 import torch
 
 from ultralytics.utils import LOGGER, DataExportMixin, SimpleClass, TryExcept, plt_settings
+from ultralytics.utils.ops import xywhr2xyxyxyxy
 from ultralytics.utils.plotting import colors
 from ultralytics.utils.torch_utils import autocast
 
@@ -362,6 +364,30 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     return 1 - hd
 
 
+def batch_rotated_iou(obb1: torch.Tensor, obb2: torch.Tensor, eps: float = 1e-7) -> torch.Tensor:
+    """Calculate the exact IoU between oriented bounding boxes from the area of their polygon intersection.
+
+    Unlike `batch_probiou`, which compares Gaussian approximations and cannot see the rotation of square boxes, this is
+    the polygon IoU used by the DOTA evaluation.
+
+    Args:
+        obb1 (torch.Tensor): A tensor of shape (N, 5) representing ground truth obbs, with xywhr format.
+        obb2 (torch.Tensor): A tensor of shape (M, 5) representing predicted obbs, with xywhr format.
+        eps (float, optional): A small value to avoid division by zero.
+
+    Returns:
+        (torch.Tensor): A tensor of shape (N, M) representing obb IoUs.
+    """
+    p1, p2 = (xywhr2xyxyxyxy(b.detach().float().cpu()).numpy() for b in (obb1, obb2))
+    a1, a2 = (b[:, 2:4].detach().double().cpu().prod(1).numpy() for b in (obb1, obb2))
+    lo, hi = np.maximum(p1.min(1)[:, None], p2.min(1)), np.minimum(p1.max(1)[:, None], p2.max(1))
+    iou = np.zeros((len(p1), len(p2)), dtype=np.float32)
+    for i, j in zip(*(hi > lo).all(-1).nonzero()):  # only pairs whose axis-aligned extents overlap
+        inter = cv2.intersectConvexConvex(p1[i], p2[j])[0]
+        iou[i, j] = inter / (a1[i] + a2[j] - inter + eps)
+    return torch.from_numpy(iou).to(obb1.device)
+
+
 def smooth_bce(eps: float = 0.1) -> tuple[float, float]:
     """Compute smoothed positive and negative Binary Cross-Entropy targets.
 
@@ -496,7 +522,7 @@ class ConfusionMatrix(DataExportMixin):
         gt_classes = gt_cls.int().tolist()
         detection_classes = detections["cls"].int().tolist()
         bboxes = detections["bboxes"]
-        iou = batch_probiou(gt_bboxes, bboxes) if is_obb else box_iou(gt_bboxes, bboxes)
+        iou = batch_rotated_iou(gt_bboxes, bboxes) if is_obb else box_iou(gt_bboxes, bboxes)
 
         iou = iou.cpu().numpy()
         gt_match = np.full(len(gt_classes), -1)

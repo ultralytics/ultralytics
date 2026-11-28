@@ -212,6 +212,8 @@ EXPECTED_MODULES = (
     "ultralytics/utils/torch_utils.py:select_device",  # the device-validation layer; its ValueError is intentional
     "ultralytics/data/utils.py",
     "ultralytics/data/augment.py:classify_augmentations",
+    "ultralytics/data/augment.py:apply_instances",  # raises the intentional mask_ratio-too-large error
+    "ultralytics/utils/__init__.py:load",  # YAML.load raises the intentional YAML syntax/mapping error
     "ultralytics/data/loaders.py:__init__",  # source loaders ARE the source-validation layer; their raises are clean
     "ultralytics/data/base.py:get_img_files",  # the image-discovery validation layer
     "ultralytics/data/dataset.py:cache_labels",  # raises the clean "No labels found" summary; get_labels does not
@@ -609,8 +611,15 @@ def run_trial(trial, timeout=None):
     group = (
         {"start_new_session": True} if os.name == "posix" else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
     )
-    proc = subprocess.Popen(
-        cmd, cwd=workdir, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, **group
+    proc = subprocess.Popen(  # utf-8 so Windows' cp1252 reader threads don't crash on the CLI's emoji output
+        cmd,
+        cwd=workdir,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        **group,
     )
     try:
         _, stderr = proc.communicate(timeout=timeout)
@@ -682,10 +691,10 @@ def classify(trial, rc, stderr):
         or (exc == "ValueError" and "Expected `mode` to be `flip` or `mixup`" in stderr)
         or (exc == "AssertionError" and "ONNX export requires opset>=" in stderr)
         or (exc == "RuntimeError" and "opset" in trial["mutated"] and "Unsupported onnx_opset_version" in stderr)
-        # The trainer wraps missing requested splits in RuntimeError; classify the original validation error.
+        # The trainer wraps missing requested splits or datasets in RuntimeError; classify the original validation error.
         or (
             exc == "RuntimeError"
-            and "split" in trial["mutated"]
+            and ("split" in trial["mutated"] or "data" in trial["mutated"])
             and frames
             and frames[-1] == "ultralytics/engine/trainer.py:get_dataset"
             and cause_exc in EXPECTED_TYPES

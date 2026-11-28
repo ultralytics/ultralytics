@@ -687,7 +687,7 @@ def classify(trial, rc, stderr):
         (exc == "NotImplementedError" and re.search(r"not supported|(?:doesn't|does not) support", stderr))
         or (exc == "NotImplementedError" and "not found in list of available optimizers" in stderr)
         or (exc == "ValueError" and "Expected `mode` to be `flip` or `mixup`" in stderr)
-        or (exc == "ValueError" and "masks to zero size" in stderr)  # Format.apply_instances mask_ratio check
+        or (exc == "ValueError" and "mask_ratio" in trial["mutated"] and "masks to zero size" in stderr)
         or (exc == "AssertionError" and "ONNX export requires opset>=" in stderr)
         or (exc == "RuntimeError" and "opset" in trial["mutated"] and "Unsupported onnx_opset_version" in stderr)
         # The trainer wraps missing requested splits in RuntimeError; classify the original validation error.

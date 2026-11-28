@@ -1034,7 +1034,7 @@ def save_dataset_cache_file(prefix: str, path: Path, x: dict, version: str):
     """
     x["version"] = version  # add cache version
     if is_dir_writeable(path.parent):
-        tmp = path.with_name(f"{path.name}.{uuid4().hex}.tmp")  # readers never see a partly written cache
+        tmp = path.with_name(f"{uuid4().hex}.tmp")  # short sibling name; readers never see a partly written cache
         try:
             with open(tmp, "wb") as file:  # context manager here fixes windows async np.save bug
                 np.save(file, x)

@@ -64,10 +64,16 @@ class SegmentationValidator(DetectionValidator):
         if self.training and self.args.overlap_mask:
             masks, idx = batch["masks"], batch["batch_idx"].long()
             n = torch.bincount(idx, minlength=len(batch["img"]))
-            slots = masks.new_zeros(len(n), int(n.max()) + 1, *masks.shape[1:])  # slot j + 1 holds object j
-            area = masks.sum((1, 2), keepdim=True).clamp(min=1)
-            slots[idx, torch.arange(len(idx), device=idx.device) - (n.cumsum(0) - n)[idx] + 1] = masks / area
-            batch.update(masks=slots.argmax(1).float(), instance_masks=masks)  # smallest covering object, 0 if none
+            starts = n.cumsum(0) - n  # flat index of each image's first object
+            area = masks.sum((1, 2)).clamp(min=1)
+            best = masks.new_zeros(len(n), *masks.shape[1:])  # best mask / area value seen per pixel
+            overlap = masks.new_zeros(len(n), *masks.shape[1:])  # loss layout, j + 1 marks object j
+            for j in range(len(masks)):  # one (h, w) candidate at a time, not a (B, n_max + 1, h, w) slot stack
+                cand = masks[j] / area[j]
+                sel = cand > best[idx[j]]  # strict > keeps the earliest object on ties, like argmax
+                best[idx[j]][sel] = cand[sel]
+                overlap[idx[j]][sel] = j - starts[idx[j]] + 1
+            batch.update(masks=overlap, instance_masks=masks)  # smallest covering object, 0 if none
         return batch
 
     def init_metrics(self, model: torch.nn.Module) -> None:

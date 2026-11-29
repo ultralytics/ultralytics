@@ -556,6 +556,9 @@ class DepthDataset(YOLODataset):
     def verify_labels(self, labels: list[dict], cache_path: Path) -> None:
         """Skip box and segment checks; depth datasets carry no box or segment annotations."""
 
+    def update_labels(self, include_class: list[int] | None) -> None:
+        """Depth targets have no class IDs to filter or remap."""
+
     def _load_depth(self, index: int, full: bool = False) -> np.ndarray:
         """Return the native-resolution depth map for an image."""
         path = self.depth_files_by_image[self.im_files[index]]

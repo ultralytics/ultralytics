@@ -26,14 +26,13 @@ WEIGHTS = [
     "rtdetr-l.pt",
     "FastSAM-s.pt",
     "mobile_sam.pt",
+    "sam2.1_t.pt",
+    "yolo26n-reid.onnx",
     "mobileclip2_b.ts",
     "clip_b32_datacomp.ts",
     "yoloe-26n-seg.pt",
     "yoloe-26n-seg-pf.pt",
     "yolo26s.pt",
-    "yolo26s-seg.pt",
-    "yolo26s-pose.pt",
-    "yolo26s-obb.pt",
 ]
 
 DATASETS = [

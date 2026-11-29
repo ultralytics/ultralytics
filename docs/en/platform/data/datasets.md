@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 title: Dataset Management
 comments: true
-description: Upload, browse, version, and export computer vision datasets in Ultralytics Platform, with YOLO, COCO, NDJSON, and video import and automatic statistics.
-keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, YOLO, data upload, training data, computer vision, machine learning
+description: Upload, browse, split, version, and export computer vision datasets in Ultralytics Platform, with YOLO, COCO, NDJSON, and video import and automatic statistics.
+keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, train val test split, split redistribution, YOLO, data upload, training data, computer vision, machine learning
 ---
 
 # Datasets
@@ -797,7 +797,11 @@ The dialog provides three ways to set your target split ratios:
 | **Type** | Edit the percentage input for any split (the other two splits auto-rebalance proportionally) |
 | **Auto** | One-click to instantly set an 80/20 train/validation split with the test split set to 0%     |
 
-A live preview shows exactly how many images will land in each split before you apply.
+A live preview shows how many images will land in each split before you apply.
+
+!!! note "Class balance and duplicate images"
+
+    Redistribution shuffles all images together, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). Redistribution also deletes all but one copy of an image that appears in more than one split, along with those copies' annotations, so the final counts can be lower than the preview.
 
 !!! tip "Quick 80/20 Split"
 

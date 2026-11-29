@@ -121,8 +121,6 @@ jobs:
         with:
           name: fuzz-${{ matrix.personality }}
           path: fuzz-out/
-      - name: Prune uv Cache
-        run: uv cache prune --ci
 
   Report:
     needs: Fuzz

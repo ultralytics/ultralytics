@@ -354,7 +354,7 @@ class YOLODataset(BaseDataset):
                 return_obb=self.use_obb,
                 batch_idx=True,
                 mask_ratio=hyp.mask_ratio,
-                mask_overlap=hyp.overlap_mask,
+                mask_overlap=hyp.overlap_mask and self.augment,  # validation scores each object's full mask
                 bgr=hyp.bgr if self.augment else 0.0,  # only affect training.
             )
         )
@@ -555,6 +555,9 @@ class DepthDataset(YOLODataset):
 
     def verify_labels(self, labels: list[dict], cache_path: Path) -> None:
         """Skip box and segment checks; depth datasets carry no box or segment annotations."""
+
+    def update_labels(self, include_class: list[int] | None) -> None:
+        """Depth targets have no class IDs to filter or remap."""
 
     def _load_depth(self, index: int, full: bool = False) -> np.ndarray:
         """Return the native-resolution depth map for an image."""

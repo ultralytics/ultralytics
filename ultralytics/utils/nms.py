@@ -202,8 +202,8 @@ class TorchNMS:
                 iou_func is batch_probiou.
             scores (torch.Tensor): Confidence scores with shape (N,).
             iou_threshold (float): IoU threshold for suppression.
-            use_triu (bool): Whether to use torch.triu operator for upper triangular matrix operations. If False, an
-                export-friendly path zeroes suppressed scores in place and returns all N indices sorted by score.
+            use_triu (bool): Whether to use torch.triu operator for upper triangular matrix operations. If False, the
+                lower triangle is masked by index instead, which exports without Trilu and traces device-agnostically.
             iou_func (callable): Function to compute IoU between boxes.
             exit_early (bool): Whether to return early if there are no boxes.
 
@@ -224,20 +224,11 @@ class TorchNMS:
         ious = iou_func(boxes, boxes)
         if use_triu:
             ious = ious.triu_(diagonal=1)
-            # NOTE: no if-else on len(boxes), keeping this path exportable
-            pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
         else:
-            n = boxes.shape[0]
-            row_idx = torch.arange(n, device=boxes.device).view(-1, 1).expand(-1, n)
-            col_idx = torch.arange(n, device=boxes.device).view(1, -1).expand(n, -1)
-            upper_mask = row_idx < col_idx
-            ious = ious * upper_mask
-            # Zeroing these scores ensures the additional indices would not affect the final results
-            scores_ = scores[sorted_idx]
-            scores_[~((ious > iou_threshold).sum(0) <= 0)] = 0
-            scores[sorted_idx] = scores_  # update original tensor for NMSModel
-            # NOTE: return indices with fixed length to avoid TFLite reshape error
-            pick = torch.topk(scores_, scores_.shape[0]).indices
+            i = torch.ones_like(sorted_idx).cumsum(0)
+            ious = ious * (i.view(-1, 1) < i.view(1, -1))
+        # NOTE: no if-else on len(boxes), keeping this path exportable
+        pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
         return sorted_idx[pick]
 
     @staticmethod

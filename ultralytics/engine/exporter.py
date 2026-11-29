@@ -1243,9 +1243,6 @@ class Exporter:
                 dynamic["output0"] = {0: "batch", 2: "anchors"}  # shape(1, 84, 8400)
             if self.args.nms:
                 dynamic["output0"].pop(2)
-        if self.args.nms and self.model.task == "obb":
-            self.args.opset = opset  # for NMSModel
-            self.args.simplify = True  # fix OBB runtime error related to topk
 
         model = NMSModel(self.model, self.args) if self.args.nms else self.model
         with arange_patch(dynamic=bool(dynamic), quantize=self.args.quantize, fmt=self.args.format):
@@ -2062,7 +2059,6 @@ class NMSModel(torch.nn.Module):
         self.model = model
         self.args = args
         self.obb = model.task == "obb"
-        self.is_tf = self.args.format == "saved_model"
 
     def forward(self, x):
         """Perform inference with NMS post-processing. Supports Detect, Segment, OBB and Pose.
@@ -2086,22 +2082,15 @@ class NMSModel(torch.nn.Module):
             pred = torch.cat((pred, pad))
         boxes, scores, extras = pred.split([4, len(self.model.names), extra_shape], dim=2)
         scores, classes = scores.max(dim=-1)
+        # Every image keeps its last anchor, score zeroed below conf, so no candidate set is empty (CoreML aborts on an
+        # empty gather, ONNX Runtime CUDA on an empty reduce) and zero-padded batch rows run NMS on that one anchor
+        keep = scores > self.args.conf
+        masks, scores = torch.cat((keep[:, :-1], torch.ones_like(keep[:, -1:])), 1), torch.where(keep, scores, 0.0)
         # (N, max_det, 4 coords + 1 class score + 1 class label + extra_shape).
         out = pred.new_zeros(pred.shape[0], self.args.max_det, boxes.shape[-1] + 2 + extra_shape)
         for i in range(bs):
-            box, cls, score, extra = boxes[i], classes[i], scores[i], extras[i]
-            mask = score > self.args.conf
-            if self.is_tf:
-                # TFLite GatherND error if mask is empty
-                score *= mask
-                # Explicit length otherwise reshape error, hardcoded to `self.args.max_det * 5`
-                mask = score.topk(min(self.args.max_det * 5, score.shape[0])).indices
-            elif self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
-                # Keep one anchor with its score zeroed: CoreML aborts on an empty gather and ONNX Runtime CUDA on an
-                # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
-                top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
-                mask, score = torch.logical_or(mask, top), score * mask
-            box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
+            mask = masks[i]
+            box, cls, score, extra = boxes[i][mask], classes[i][mask], scores[i][mask], extras[i][mask]
             nmsbox = box.float() if self.obb else box.clone()
             # `8` is the minimum value experimented to get correct NMS results for obb
             multiplier = 8 if self.obb else 1 / max(len(self.model.names), 1)
@@ -2114,16 +2103,7 @@ class NMSModel(torch.nn.Module):
                 offbox = nmsbox[:, :end] + cls_offset * multiplier
                 nmsbox = torch.cat((offbox, nmsbox[:, end:]), dim=-1)
             nms_fn = (
-                partial(
-                    TorchNMS.fast_nms,
-                    use_triu=not (
-                        self.is_tf
-                        or (self.args.opset or 14) < 14
-                        or (self.args.format == "openvino" and self.args.quantize == 8)  # OpenVINO INT8 error with triu
-                    ),
-                    iou_func=batch_probiou,
-                    exit_early=False,
-                )
+                partial(TorchNMS.fast_nms, use_triu=False, iou_func=batch_probiou, exit_early=False)
                 if self.obb
                 else nms
             )

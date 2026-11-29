@@ -65,6 +65,11 @@ def torch2openvino(
                     for op in operations
                     if op.get_type_name() == "Sigmoid"
                     or op.get_friendly_name().startswith((f"{head_scope}/", f"{head_scope}.dfl"))
+                    # NMSModel ops sit outside the wrapped model: quantized IoU math wrongly suppresses boxes
+                    or (
+                        not op.get_friendly_name().startswith("__module.")
+                        and op.get_type_name() not in {"Parameter", "Constant", "Result"}
+                    )
                 ]
             )
         ov_model = nncf.quantize(

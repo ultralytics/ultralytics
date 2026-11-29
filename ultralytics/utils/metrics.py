@@ -134,8 +134,9 @@ def box_iou(box1: torch.Tensor, box2: torch.Tensor, eps: float = 1e-7) -> torch.
     """
     if box1.shape[-1] == 5:
         b1, b2 = box1.float().cpu(), box2.float().cpu()
-        inter = torch.from_numpy(_polygon_intersection(xywhr2xyxyxyxy(b1).numpy(), xywhr2xyxyxyxy(b2).numpy()))
-        return (inter / (b1[:, None, 2:4].prod(-1) + b2[:, 2:4].prod(-1) - inter + eps)).to(box1.device)
+        inter = _polygon_intersection(xywhr2xyxyxyxy(b1).numpy(), xywhr2xyxyxyxy(b2).numpy())
+        a1, a2 = b1[:, 2:4].prod(1).numpy(), b2[:, 2:4].prod(1).numpy()  # numpy: dense torch CPU ops are slower here
+        return torch.from_numpy(inter / (a1[:, None] + a2 - inter + eps)).to(box1.device)
     # NOTE: Need .float() to get accurate iou values
     (a1, a2), (b1, b2) = box1.float().unsqueeze(1).chunk(2, 2), box2.float().unsqueeze(0).chunk(2, 2)
     wh, wh1, wh2 = (torch.min(a2, b2) - torch.max(a1, b1)).clamp_(0), a2 - a1, b2 - b1

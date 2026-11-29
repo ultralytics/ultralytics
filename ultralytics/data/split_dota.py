@@ -30,7 +30,7 @@ def bbox_iof(polygon1: np.ndarray, bbox2: np.ndarray, eps: float = 1e-6) -> np.n
         (np.ndarray): IoF scores with shape (N, M).
 
     Notes:
-        Polygon format: [x1, y1, x2, y2, x3, y3, x4, y4].
+        Polygon format: [x1, y1, x2, y2, x3, y3, x4, y4], intersected as a convex quadrilateral like DOTA labels.
         Bounding box format: [x_min, y_min, x_max, y_max].
     """
     polygon1 = polygon1.reshape(-1, 4, 2).astype(np.float32)

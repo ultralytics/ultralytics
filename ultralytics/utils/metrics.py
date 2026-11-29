@@ -378,8 +378,9 @@ def batch_rotated_iou(obb1: torch.Tensor, obb2: torch.Tensor, eps: float = 1e-7)
     Returns:
         (torch.Tensor): A tensor of shape (N, M) representing obb IoUs.
     """
-    p1, p2 = (xywhr2xyxyxyxy(b.detach().float().cpu()).numpy() for b in (obb1, obb2))
-    a1, a2 = (b[:, 2:4].detach().double().cpu().prod(1).numpy() for b in (obb1, obb2))
+    b1, b2 = obb1.float().cpu(), obb2.float().cpu()
+    p1, p2 = (xywhr2xyxyxyxy(b).numpy() for b in (b1, b2))
+    a1, a2 = (b[:, 2:4].double().prod(1).numpy() for b in (b1, b2))
     lo, hi = np.maximum(p1.min(1)[:, None], p2.min(1)), np.minimum(p1.max(1)[:, None], p2.max(1))
     iou = np.zeros((len(p1), len(p2)), dtype=np.float32)
     for i, j in zip(*(hi > lo).all(-1).nonzero()):  # only pairs whose axis-aligned extents overlap

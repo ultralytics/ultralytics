@@ -76,19 +76,6 @@ class OpenVINOBackend(BaseBackend):
         # Force sync inference because AsyncInferQueue can hang indefinitely on Intel and AMD CPUs, see
         # https://github.com/ultralytics/ultralytics/issues/25923.
         config = {"PERFORMANCE_HINT": "LATENCY"}
-        # Linux CPU plugin sizes its pool to host physical cores, ignoring cgroup v2 CPU quotas (docker --cpus,
-        # k8s cpu limits). Ask the plugin for its own NUMA-aware pool with a tiny compile and cap it only when the
-        # quota is tighter, preserving its choice otherwise: forcing the host count regresses multi-socket hosts
-        if LINUX and device_name == "CPU":
-            import psutil  # scoped as slow import
-
-            threads = cpu_threads(physical := psutil.cpu_count(logical=False) or os.cpu_count())
-            if threads < physical:  # quota or affinity restricted: probe the plugin's own pool choice first
-                p = ov.opset13.parameter([1, 1], dtype=ov.Type.f32)
-                tiny = ov.Model([ov.opset13.result(p)], [p])
-                native = core.compile_model(tiny, device_name, config).get_property("INFERENCE_NUM_THREADS")
-                if threads < native:
-                    config["INFERENCE_NUM_THREADS"] = threads
         if LINUX and ARM64 and device_name == "CPU":
             config["EXECUTION_MODE_HINT"] = ov.properties.hint.ExecutionMode.ACCURACY
             config["INFERENCE_PRECISION_HINT"] = ov.Type.f32
@@ -107,6 +94,11 @@ class OpenVINOBackend(BaseBackend):
 
         self.compile_model = partial(core.compile_model, device_name=device_name, config=config)
         self.ov_compiled_model = self.compile_model(ov_model)
+        if LINUX and device_name == "CPU":  # CPU plugin ignores cgroup v2 quotas, openvinotoolkit/openvino#37838
+            native = self.ov_compiled_model.get_property("INFERENCE_NUM_THREADS")
+            if (threads := cpu_threads(native)) < native:  # recompile only when the quota is tighter than the pool
+                config["INFERENCE_NUM_THREADS"] = threads  # partial holds this dict, so reshape recompiles keep it
+                self.ov_compiled_model = self.compile_model(ov_model)
         LOGGER.info(
             f"Using OpenVINO LATENCY mode for batch={self.batch} inference on "
             f"{', '.join(np.atleast_1d(self.ov_compiled_model.get_property('EXECUTION_DEVICES')))}..."  # NPU is a str

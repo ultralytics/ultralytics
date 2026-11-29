@@ -2097,8 +2097,10 @@ class NMSModel(torch.nn.Module):
                 # Explicit length otherwise reshape error, hardcoded to `self.args.max_det * 5`
                 mask = score.topk(min(self.args.max_det * 5, score.shape[0])).indices
             elif self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
-                # CoreML aborts and ONNX Runtime CUDA rotated NMS fails on an empty gather: keep the top anchor
-                mask, score = torch.logical_or(mask, score == score.max()), score * mask
+                # Keep one anchor with its score zeroed: CoreML aborts on an empty gather and ONNX Runtime CUDA on an
+                # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
+                top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
+                mask, score = torch.logical_or(mask, top), score * mask
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
             nmsbox = box.float() if self.obb else box.clone()
             # `8` is the minimum value experimented to get correct NMS results for obb

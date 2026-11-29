@@ -65,7 +65,7 @@ def torch2openvino(
                     for op in operations
                     if op.get_type_name() == "Sigmoid"
                     or op.get_friendly_name().startswith((f"{head_scope}/", f"{head_scope}.dfl"))
-                    # NMSModel ops sit outside the wrapped model: quantized IoU math wrongly suppresses boxes
+                    # Unscoped ops stay float: NMSModel's IoU math (quantizing it drops boxes) and stray frontend ops
                     or (
                         not op.get_friendly_name().startswith("__module.")
                         and op.get_type_name() not in {"Parameter", "Constant", "Result"}

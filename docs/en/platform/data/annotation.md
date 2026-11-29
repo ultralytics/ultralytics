@@ -283,7 +283,7 @@ Assign image-level class labels:
 
 ## Smart Annotation
 
-Smart annotation adds [model-assisted annotation](https://www.ultralytics.com/blog/how-ultralytics-platform-uses-ai-to-automate-annotation) to the editor. In Smart mode, you can use [Segment Anything Model (SAM)](../../models/sam.md) for click-based annotation or use pretrained Ultralytics YOLO models and your own fine-tuned YOLO models to add predictions as annotations. On detection datasets with 1–200 classes, the picker also offers [class-prompted models](#class-prompted-smart-annotation) that detect the dataset's classes: nine hosted open-source models (one more with [Early access](../account/settings.md#early-access) on), hosted text-prompted [SAM 3](https://platform.ultralytics.com/models/sam3) and [SAM 3.1](https://platform.ultralytics.com/models/sam3.1), and paid vision models from twelve providers. SAM smart annotation is available for **detect**, **segment**, **semantic**, and **OBB** tasks; YOLO smart annotation also covers **pose**.
+Smart annotation adds [model-assisted annotation](https://www.ultralytics.com/blog/how-ultralytics-platform-uses-ai-to-automate-annotation) to the editor. In Smart mode, you can use [Segment Anything Model (SAM)](../../models/sam.md) for click-based annotation or use pretrained Ultralytics YOLO models and your own fine-tuned YOLO models to add predictions as annotations. On detection datasets with 1–200 classes, the picker also offers [class-prompted models](#class-prompted-smart-annotation) that detect the dataset's classes: eight hosted open-source models (two more with [Early access](../account/settings.md#early-access) on), hosted text-prompted [SAM 3](https://platform.ultralytics.com/models/sam3) and [SAM 3.1](https://platform.ultralytics.com/models/sam3.1), and paid vision models from twelve providers. SAM smart annotation is available for **detect**, **segment**, **semantic**, and **OBB** tasks; YOLO smart annotation also covers **pose**.
 
 Model predictions never replace your labels: a prediction that overlaps an existing annotation of the same class by more than the prediction [IoU](https://www.ultralytics.com/glossary/intersection-over-union-iou) setting (default `0.5`, also applied while class-prompted models hide the setting) is skipped. [Batch Annotation](#batch-annotation) applies the same rule to images that already have labels.
 
@@ -358,7 +358,7 @@ When Smart mode is active, a model picker appears in the toolbar. Six SAM models
 | **SAM 3**         | 0.86B      | Slowest  |                            |
 | **SAM 3.1**       | 0.87B      | Slowest  | Default, latest generation |
 
-![Ultralytics Platform Annotate Sam Model Selector](https://cdn.ul.run/i/28f68e5f2be0ed1599ed87ba08518191.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Sam Model Selector](https://cdn.ul.run/i/60cd8a05038280b6719d1ff23b978bf7.avif)<!-- screenshot -->
 
 Switching models while Smart mode is active re-initializes the predictor for the current image automatically.
 
@@ -389,7 +389,6 @@ Hosted models run on Ultralytics Platform with no provider key:
 | -------------------------------------------------------------------------------- | ------------------ | ---------- |
 | [**Moondream 3.1**](https://platform.ultralytics.com/models/moondream)           | Open-source models | 9B         |
 | [**Gemma 4 26B**](https://platform.ultralytics.com/models/gemma)                 | Open-source models | 26B        |
-| [**Qwen3.8 27B**](https://platform.ultralytics.com/models/qwen)                  | Open-source models | 27B        |
 | [**Nemotron 3 Nano Omni**](https://platform.ultralytics.com/models/nemotron)     | Open-source models | 30B        |
 | [**WeVisOne-VL 4B**](https://platform.ultralytics.com/models/wevisone)           | Open-source models | 4B         |
 | [**YOLOE-26x**](../../models/yoloe.md)                                           | Open-source models | 0.09B      |
@@ -398,6 +397,8 @@ Hosted models run on Ultralytics Platform with no provider key:
 | [**Grounding DINO Base**](https://platform.ultralytics.com/models/groundingdino) | Open-source models | 0.23B      |
 | [**SAM 3 Text**](../../models/sam-3.md)                                          | Meta               | 0.86B      |
 | [**SAM 3.1 Text**](../../models/sam-3.md#sam-31)                                 | Meta               | 0.87B      |
+
+With [Early access](../account/settings.md#early-access) on, **VLM 2B** and **VLM 4B** also appear under **Open-source models**.
 
 Paid vision models from OpenAI (including [GPT-6.2 Astra](https://platform.ultralytics.com/models/gpt-6.2-astra) and [GPT-6.2 Sol](https://platform.ultralytics.com/models/gpt-6.2-sol)), Anthropic (including [Claude Fable 5.2](https://platform.ultralytics.com/models/claude-fable-5-2) and [Claude Opus 5.5](https://platform.ultralytics.com/models/claude-opus-5-5)), Google (including [Gemini 4 Argon](https://platform.ultralytics.com/models/gemini-4-argon), [Gemini 4 Carbon](https://platform.ultralytics.com/models/gemini-4-carbon), [Gemini 4 Neon](https://platform.ultralytics.com/models/gemini-4-neon), and [Gemini 4 Hydrogen](https://platform.ultralytics.com/models/gemini-4-hydrogen)), Meta, SpaceXAI, DeepSeek, Z.ai, Kimi, Xiaomi MiMo, Alibaba (including [Qwen4-Max](https://platform.ultralytics.com/models/qwen4-max)), MiniMax, and Tencent (including [Hy4](https://platform.ultralytics.com/models/hy4) and [Hy4 flash](https://platform.ultralytics.com/models/hy4-flash)) appear under each provider's project in the picker:
 
@@ -688,7 +689,7 @@ Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Ann
 
 ### Which class-prompted model should I use?
 
-The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its November 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), Gemini 4 Hydrogen (`gemini-4-hydrogen`), and GPT-6.2 Sol (`gpt-6.2-sol`) were the most accurate; [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Muse Ember 1.0](https://platform.ultralytics.com/models/muse-ember-1.0) (`muse-ember-1.0`) were the most accurate low-cost models; and Qwen3.8 27B, WeVisOne-VL 4B, and Gemma 4 26B were the most accurate hosted models, with no provider key needed. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
+The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its November 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), Gemini 4 Hydrogen (`gemini-4-hydrogen`), and GPT-6.2 Sol (`gpt-6.2-sol`) were the most accurate; [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Muse Ember 1.0](https://platform.ultralytics.com/models/muse-ember-1.0) (`muse-ember-1.0`) were the most accurate low-cost models; and among the models Platform hosts, which need no provider key, WeVisOne-VL 4B and Gemma 4 26B were the most accurate. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
 
 ### Can I create custom skeleton templates for pose annotation?
 

@@ -71,8 +71,8 @@ class SegmentationValidator(DetectionValidator):
             for j in range(len(masks)):  # one (h, w) candidate at a time, not a (B, n_max + 1, h, w) slot stack
                 cand = masks[j] / area[j]
                 sel = cand > best[idx[j]]  # strict > keeps the earliest object on ties, like argmax
-                best[idx[j]][sel] = cand[sel]
-                overlap[idx[j]][sel] = j - starts[idx[j]] + 1
+                best[idx[j]] = torch.where(sel, cand, best[idx[j]])  # boolean indexing would sync per object on CUDA
+                overlap[idx[j]].masked_fill_(sel, j - starts[idx[j]] + 1)
             batch.update(masks=overlap, instance_masks=masks)  # smallest covering object, 0 if none
         return batch
 

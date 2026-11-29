@@ -13,7 +13,7 @@ from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS
 from ultralytics.utils import ASSETS, IS_JETSON, WEIGHTS_DIR
 from ultralytics.utils.autodevice import GPUInfo
 from ultralytics.utils.checks import check_amp, check_tensorrt
-from ultralytics.utils.torch_utils import TORCH_1_13
+from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_3
 
 # Try to find idle devices if CUDA is available
 DEVICES = []
@@ -293,6 +293,9 @@ def test_predict_sam(tmp_path):
     predictor = SAM2DynamicInteractivePredictor(overrides=overrides)
     predictor(source=SOURCE, bboxes=[box], obj_ids=[0], update_memory=True)
     assert predictor(source=zidane)[0].masks is not None
+
+    if not TORCH_2_3:  # SAM 3 uses torch.nn.attention (torch>=2.3), e.g. JetPack 5 ships torch 2.2
+        return
 
     # SAM 3 weights are gated, so an empty checkpoint gives a randomly initialized model with identical code paths
     overrides["model"] = tmp_path / "sam3.pt"

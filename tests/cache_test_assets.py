@@ -33,9 +33,6 @@ WEIGHTS = [
     "yoloe-26n-seg.pt",
     "yoloe-26n-seg-pf.pt",
     "yolo26s.pt",
-    "yolo26s-seg.pt",
-    "yolo26s-pose.pt",
-    "yolo26s-obb.pt",
 ]
 
 DATASETS = [

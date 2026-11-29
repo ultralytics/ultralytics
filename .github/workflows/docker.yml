@@ -284,7 +284,7 @@ jobs:
           tests="tests"
           pytest_package="pytest"
           if [[ "${{ matrix.dockerfile }}" == "Dockerfile-jetson-jetpack4" ]]; then
-            tests="tests/test_cli.py" # its GPU-only torch 1.11 wheel runs CPU inference ~50x slower than other images
+            tests="tests/test_cli.py tests/test_engine.py::test_task" # its GPU-only torch 1.11 wheel runs CPU inference ~50x slower than other images
           elif [[ "${{ matrix.platforms }}" == "linux/amd64" ]]; then
             pytest_package="pytest-xdist"
             tests="-n auto --dist=loadfile --max-worker-restart=0 tests" # parallel like ci.yml's ubuntu Tests

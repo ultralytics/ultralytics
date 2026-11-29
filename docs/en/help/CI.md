@@ -57,7 +57,7 @@ At Ultralytics, we have integrated our repositories with [codecov.io](https://ab
 
 By integrating with Codecov, we aim to maintain and improve the quality of our code by focusing on areas that might be prone to errors or need further testing.
 
-In the `ultralytics` repository, every CI job that runs tests uploads coverage under its own Codecov flag: the CPU tests, benchmarks, GPU tests, isolated export environments, and nightly slow tests. Codecov carries each flag forward from the last commit that uploaded it, so coverage from nightly and GPU-only jobs still counts on commits and pull requests that skip those jobs.
+In the `ultralytics` repository, the CPU tests, benchmarks, NVIDIA and AMD GPU tests, isolated export environments, and nightly slow tests each upload coverage under their own Codecov flag. Codecov carries each flag forward from the last commit that uploaded it, so coverage from nightly and GPU-only jobs still counts on commits and pull requests that skip those jobs.
 
 ### Coverage Results
 

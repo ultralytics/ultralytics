@@ -329,8 +329,9 @@ class GMC:
 
         # Estimate transformation matrix using RANSAC
         if prevPoints.shape[0] > 4:
-            H_est = cv2.estimateAffinePartial2D(prevPoints, currPoints, cv2.RANSAC)[0]
-            if H_est is None:  # degenerate point sets: keep identity
+            H_est, inliers = cv2.estimateAffinePartial2D(prevPoints, currPoints, method=cv2.RANSAC)
+            # Keep identity for degenerate point sets or when few points agree (e.g. flow into a noisy dark frame)
+            if H_est is None or inliers.sum() < 0.25 * len(inliers):
                 LOGGER.warning("affine estimation failed")
             else:
                 H = H_est

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from ultralytics.nn.modules import Detect, Pose, Pose26
+from ultralytics.nn.modules import C3k2, Detect, Pose, Pose26
 from ultralytics.utils import LOGGER, YAML
 from ultralytics.utils.checks import check_executorch_requirements, check_version
 
@@ -48,6 +48,25 @@ def executorch_wrapper(model: torch.nn.Module) -> torch.nn.Module:
     return model
 
 
+def _c3k2_forward(self: C3k2, x: torch.Tensor) -> torch.Tensor:
+    """Reuse the unsplit projection as the first concatenation input."""
+    projection = self.cv1(x)
+    branch = projection.narrow(1, self.c, self.c)
+    parts = [projection]
+    for block in self.m:
+        branch = block(branch)
+        parts.append(branch)
+    return self.cv2(torch.cat(parts, 1))
+
+
+def _reuse_c3k2_projection(model: torch.nn.Module) -> torch.nn.Module:
+    """Reuse each C3k2 projection on the recipe's export copy."""
+    for block in model.modules():
+        if type(block) is C3k2:
+            block.forward = MethodType(_c3k2_forward, block)
+    return model
+
+
 def _prepare_fp16(model: torch.nn.Module) -> torch.nn.Module:
     """Convert the export copy to FP16 while preserving the FP32 model interface."""
     return _ExecutorchFp16Wrapper(model.half(), channels_last=True)
@@ -71,7 +90,7 @@ def get_executorch_recipe(*, fp16: bool = False) -> ExportRecipe | None:
     return et_export.ExportRecipe(
         name="ultralytics_xnnpack_fp16" if fp16 else "ultralytics_xnnpack_fp32",
         strict=fp16,  # Keep FP32's non-strict capture and the FP16 recipe's strict capture.
-        source_transform_passes=[_prepare_fp16] if fp16 else [],
+        source_transform_passes=[_reuse_c3k2_projection, _prepare_fp16] if fp16 else [_reuse_c3k2_projection],
         lowering_recipe=et_export.LoweringRecipe(
             partitioners=[XnnpackPartitioner()],
             edge_transform_passes=[lambda _method, _program: get_transform_passes()],

@@ -20,6 +20,14 @@ keywords: Ultralytics, ExecuTorch, YOLO, model export, PyTorch, edge AI, mobile 
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.export.executorch._c3k2_forward
+
+<br><br><hr><br>
+
+## ::: ultralytics.utils.export.executorch._reuse_c3k2_projection
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.export.executorch._prepare_fp16
 
 <br><br><hr><br>

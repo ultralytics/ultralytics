@@ -565,6 +565,8 @@ def test_executorch_recipe_preserves_source_and_outputs(fp16):
     for result, expected in zip(actual, reference, strict=True):
         torch.testing.assert_close(result, expected.float(), rtol=0, atol=0)
     assert actual[1].is_contiguous(memory_format=torch.channels_last if fp16 else torch.contiguous_format)
+    (concat,) = (node for node in program.graph.nodes if node.target == torch.ops.aten.cat.default)
+    assert len(concat.args[0]) == 1 + len(net.block.m)  # Whole projection followed by each block's output.
     operators = session.get_executorch_program().execution_plan[0].operators
     assert all(op.name != "dim_order_ops::_clone_dim_order" for op in operators)  # Layout stays in XNNPACK.
     assert next(net.parameters()).dtype == torch.float32

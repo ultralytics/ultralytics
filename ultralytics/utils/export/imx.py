@@ -278,7 +278,7 @@ def torch2imx(
             "edge-mdt-tpc>=1.2.0",
             "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
-            "pulp<4",  # model-compression-toolkit 2.5.1 fails with PuLP 4
+            "pulp<4",  # MCT 2.5.1 fails with PuLP 4, fixed in SonySemiconductorSolutions/mct-model-optimization#1696
         )
     )
     dataset = dataset() if callable(dataset) else dataset  # resolve lazy dataloader

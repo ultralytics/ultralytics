@@ -51,15 +51,14 @@ def onnx2deepx(
     export_path = onnx_file.parent / f"{onnx_file.stem}_deepx_model"
     export_path.mkdir(exist_ok=True)
     config_path = export_path / "config.json"
-    # ClassificationDataset stores its image directory as 'root' rather than 'img_path'
-    img_path = getattr(dataset.dataset, "img_path", None) or dataset.dataset.root
 
     config = {
         "inputs": {"images": [1, channels, imgsz[0], imgsz[1]]},
         "calibration_num": 100,  # number of steps used during calibration
         "calibration_method": "ema",  # calibration method used during quantization
         "default_loader": {
-            "dataset_path": str(img_path),  # JSON needs str
+            # JSON needs str; ClassificationDataset stores its image directory as 'root' rather than 'img_path'
+            "dataset_path": str(getattr(dataset.dataset, "img_path", None) or dataset.dataset.root),
             "file_extensions": [val for x in ["jpeg", "jpg", "png"] for val in (x.lower(), x.upper())],
             "preprocessings": [
                 {"resize": {"mode": "pad", "size": imgsz[0], "pad_location": "edge", "pad_value": [114, 114, 114]}},
@@ -72,7 +71,7 @@ def onnx2deepx(
     }
 
     with tempfile.TemporaryDirectory() as tmp:
-        if isinstance(img_path, list) or not Path(img_path).is_dir():
+        if not Path(config["default_loader"]["dataset_path"]).is_dir():
             # DX-COM reads one image directory, so link the images of a text file or list split into a temporary one
             for i, x in enumerate(dataset.dataset.im_files):
                 (Path(tmp) / f"{i:06d}{Path(x).suffix.lower()}").symlink_to(Path(x).resolve())

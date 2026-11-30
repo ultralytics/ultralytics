@@ -405,7 +405,6 @@ def test_export_coreml_rtdetr():
     assert "You will not be able to run predict()" not in output, "RTDETR CoreML export has predict() error"
 
 
-@pytest.mark.skipif(True, reason="Test disabled")
 @pytest.mark.skipif(not LINUX, reason="TF suffers from install conflicts on Windows and macOS")
 def test_export_pb(isolated_model):
     """Test YOLO export to TensorFlow's Protobuf (*.pb) format."""

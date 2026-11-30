@@ -469,41 +469,43 @@ def on_model_save(trainer):
     ctx = getattr(trainer, "platform", None)
     if not ctx:
         return
+    if trainer.best_fitness == trainer.fitness:
+        ctx["best_epoch"] = trainer.epoch  # save_model() just rewrote best.pt
     # Rate limit to every 15 minutes (900 seconds)
     if time() - ctx["last_upload"] < 900:
         return
     if ctx["checkpoint_upload"] and not ctx["checkpoint_upload"].done():
         return
 
-    model_path = trainer.best if trainer.best and Path(trainer.best).exists() else trainer.last
+    best = bool(trainer.best and Path(trainer.best).exists())
+    model_path = trainer.best if best else trainer.last
     if not model_path:
         return
+    ctx["last_upload"] = time()  # a skipped or failed upload waits out the interval too
+    version = (best, ctx.get("best_epoch") if best else trainer.epoch)
+    if version == ctx.get("checkpoint_version"):
+        return  # Platform already holds this checkpoint: best.pt is only rewritten when fitness improves
 
     # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
     # strip_optimizer) while the background upload reads it, which sent truncated or empty files
     project, name = _get_project_name(trainer)
     tmp = None
+
+    def upload_snapshot():
+        """Upload the copy and record the checkpoint Platform now holds."""
+        if _upload_file(snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]):
+            ctx["checkpoint_version"] = version
+
     try:
-        mtime = Path(model_path).stat().st_mtime_ns
-        if mtime == ctx.get("checkpoint_mtime"):
-            return  # Platform already holds this checkpoint: best.pt is only rewritten when fitness improves
-        ctx["last_upload"] = time()  # a failed copy waits out the interval too
         tmp = tempfile.mkdtemp()
         snapshot = shutil.copyfile(model_path, Path(tmp) / Path(model_path).name)
-        upload = _executor.submit(_upload_file, snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"])
+        upload = _executor.submit(upload_snapshot)
     except (OSError, RuntimeError) as e:  # a full temp volume or a closed executor skips the upload, not training
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
         LOGGER.warning(f"{PREFIX}Checkpoint not uploaded: {e}")
         return
-
-    def uploaded(done):
-        """Remove the copy and record the checkpoint Platform now holds."""
-        shutil.rmtree(tmp, ignore_errors=True)
-        if not done.cancelled() and not done.exception() and done.result():
-            ctx["checkpoint_mtime"] = mtime
-
-    upload.add_done_callback(uploaded)
+    upload.add_done_callback(lambda _: shutil.rmtree(tmp, ignore_errors=True))
     ctx["checkpoint_upload"] = upload
 
 

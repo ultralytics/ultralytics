@@ -64,6 +64,16 @@ def onnx_int8_quantize(
     # ONNX Runtime crash on the uncalibrated attention Softmax.
     model = onnx.load(onnx_file)
     exclude = [] if whole_graph else [n.name for n in model.graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"}]
+    if not whole_graph:
+        # Keep the head's bare output convs (outside its `Conv` blocks) and DFL in float, as the TensorRT export and QAT
+        # do. Quantizing YOLO26's one-to-one class output convs shifts end-to-end confidences down, so detections fall
+        # below an FP32-tuned threshold while mAP barely moves (#24668); these few convs cost little INT8 speed.
+        import re
+
+        heads = [int(m[1]) for n in model.graph.node if (m := re.search(r"/model\.(\d+)/", n.name))]
+        if heads:
+            head = re.compile(rf".*/model\.{max(heads)}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
+            exclude += [n.name for n in model.graph.node if head.match(n.name)]
     # Per-channel weight scales keep small-magnitude output channels from rounding away under one per-tensor scale
     # (INT8 depth maps go near-constant). Per-axis DequantizeLinear needs opset>=13, so opset 12 stays per-tensor.
     per_channel = next(o.version for o in model.opset_import if o.domain in {"", "ai.onnx"}) >= 13

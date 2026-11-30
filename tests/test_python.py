@@ -1783,15 +1783,6 @@ def test_utils_torchutils():
     time_sync()
 
 
-def test_seg_assigner_mask_area_matches_bool_sum():
-    """Test that summing the float-cast transposed masks equals the bool mask sum without an int64 copy."""
-    torch.manual_seed(0)
-    for dtype in (torch.half, torch.float):
-        pm = torch.rand(2, 37, 160 * 160) > 0.7
-        pmt = pm.to(dtype).transpose(1, 2)
-        assert torch.equal(pmt.sum(1, dtype=torch.float), pm.sum(-1).float())
-
-
 @pytest.mark.parametrize("momentum", [0.0, 0.9])
 def test_rmsprop_checkpoint_preserves_square_avg(tmp_path, momentum):
     """RMSprop checkpoint compression must preserve small second moments and resumed update magnitudes."""

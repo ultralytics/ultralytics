@@ -414,7 +414,6 @@ class ONNXIMXBackend(ONNXBackend):
 
         self.session = onnxruntime.InferenceSession(onnx_file, session_options, providers=["CPUExecutionProvider"])
         self.output_names = [x.name for x in self.session.get_outputs()]
-        self.dynamic = isinstance(self.session.get_outputs()[0].shape[0], str)
         self.fp16 = "float16" in self.session.get_inputs()[0].type
         self.apply_metadata(self.read_metadata(w))
 

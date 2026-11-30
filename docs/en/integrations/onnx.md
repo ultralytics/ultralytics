@@ -274,11 +274,11 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 
     | Model   | `imgsz` | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | ------- | --------- | --------- | --------- |
-    | YOLO26n | 640     | 2.85    | 1.96      | **1.88**  | 3.73      |
-    | YOLO26s | 640     | 2.98    | 2.14      | **1.73**  | 4.31      |
-    | YOLO26m | 640     | 3.29    | 3.01      | **2.14**  | 5.37      |
-    | YOLO26l | 640     | 4.70    | 4.09      | **3.08**  | 7.51      |
-    | YOLO26x | 640     | 5.93    | 5.56      | **3.90**  | 9.38      |
+    | YOLO26n | 640     | 2.69    | **1.39**  | 1.46      | 3.09      |
+    | YOLO26s | 640     | 2.93    | 1.90      | **1.52**  | 3.64      |
+    | YOLO26m | 640     | 3.29    | 2.78      | **1.93**  | 4.81      |
+    | YOLO26l | 640     | 4.45    | 3.73      | **2.77**  | 6.69      |
+    | YOLO26x | 640     | 5.82    | 5.20      | **3.55**  | 8.57      |
 
 === "Accuracy"
 
@@ -286,11 +286,11 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 
     | Model   | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | --------- | --------- | --------- |
-    | YOLO26n | 40.8    | 40.9      | 40.9      | 38.7      |
-    | YOLO26s | 48.6    | 48.5      | 48.4      | 45.6      |
-    | YOLO26m | 53.1    | 53.2      | 53.2      | 50.4      |
-    | YOLO26l | 55.0    | 54.9      | 54.8      | 52.4      |
-    | YOLO26x | 57.5    | 57.5      | 57.4      | 54.5      |
+    | YOLO26n | 40.8    | 40.9      | 40.9      | 39.1      |
+    | YOLO26s | 48.6    | 48.5      | 48.5      | 46.0      |
+    | YOLO26m | 53.1    | 53.2      | 53.2      | 51.4      |
+    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.0      |
+    | YOLO26x | 57.5    | 57.5      | 57.4      | 56.0      |
 
 === "Size"
 
@@ -299,22 +299,22 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
     | Model   | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | --------- | --------- | --------- |
     | YOLO26n | 5.5     | 9.9       | 5.0       | **3.1**   |
-    | YOLO26s | 20.4    | 38.3      | 19.2      | **10.3**  |
-    | YOLO26m | 44.3    | 82.0      | 41.0      | **21.4**  |
-    | YOLO26l | 53.2    | 99.6      | 49.9      | **26.0**  |
-    | YOLO26x | 118.7   | 223.3     | 111.7     | **57.2**  |
+    | YOLO26s | 20.4    | 38.3      | 19.2      | **10.4**  |
+    | YOLO26m | 44.3    | 82.0      | 41.0      | **21.5**  |
+    | YOLO26l | 53.2    | 99.6      | 49.9      | **26.2**  |
+    | YOLO26x | 118.7   | 223.3     | 111.7     | **57.5**  |
 
-**YOLO26n on CPU** (AMD EPYC 9655, PyTorch and ONNX Runtime on 8 threads each; a different CPU from the one used for the YOLO26 model tables):
+**YOLO26n on CPU** (AMD EPYC 9655, PyTorch and ONNX Runtime on 8 threads each, pinned to 8 cores with `workers=0`; a different CPU from the one used for the YOLO26 model tables):
 
 | Metric                  | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
 | ----------------------- | ------- | --------- | --------- | --------- |
-| Latency (ms/image)      | 13.2    | 13.4      | 13.2      | 56.5      |
-| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 38.7      |
+| Latency (ms/image)      | 8.7     | 15.6      | 16.4      | 27.5      |
+| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 39.1      |
 
-- **FP16** halved the file size within 0.1 mAP of FP32 and ran up to 1.4 times faster than FP32 on the GPU, with no speedup on the CPU.
-- **INT8** gave the smallest file but lost 2.2 to 3.0 mAP and ran slower than FP32 on both the GPU and the CPU.
+- **FP16** halved the file size within 0.1 mAP of FP32. On the GPU it ran up to 1.5 times faster than FP32 for YOLO26s to YOLO26x and slightly slower for YOLO26n; on the CPU it gave no speedup.
+- **INT8** gave the smallest file but lost 1.5 to 2.5 mAP and ran slower than FP32 on both the GPU and the CPU.
 
-Measured with `ultralytics` 8.4.211, ONNX Runtime 1.30.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing.
+Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1` on the full 5,000-image COCO val2017. Latency is the mean of three runs of the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
 
 ## About ONNX
 

@@ -531,12 +531,53 @@ def test_export_rknn(isolated_model, quantize, batch):
     shutil.rmtree(file, ignore_errors=True)
 
 
+@pytest.mark.parametrize("fp16", [False, True], ids=["fp32", "fp16"])
+def test_executorch_recipe_preserves_source_and_outputs(fp16):
+    """The recipe takes FP32 images, preserves tuple outputs and leaves the caller's module untouched."""
+    from copy import deepcopy
+
+    et_export = pytest.importorskip("executorch.export")
+
+    from ultralytics.nn.modules import C3k2
+    from ultralytics.utils.export.executorch import get_executorch_recipe
+
+    recipe = get_executorch_recipe(fp16=fp16)
+    if not hasattr(getattr(et_export, "ExportRecipe", None), "source_transform_passes"):
+        assert recipe is None
+        return
+    assert recipe is not None
+
+    class Features(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.block = C3k2(8, 16, n=2)
+
+        def forward(self, x):
+            return self.block(x).split([7, 9], dim=1)[0], x
+
+    net = Features().eval()
+    image = torch.rand(2, 8, 9, 11)
+    with torch.no_grad():
+        reference = deepcopy(net).half()(image.half().to(memory_format=torch.channels_last)) if fp16 else net(image)
+        session = et_export.export(net, [(image,)], export_recipe=recipe)
+        program = session.get_exported_program()
+        actual = program.module()(image)
+    for result, expected in zip(actual, reference, strict=True):
+        torch.testing.assert_close(result, expected.float(), rtol=0, atol=0)
+    assert actual[1].is_contiguous(memory_format=torch.channels_last if fp16 else torch.contiguous_format)
+    operators = session.get_executorch_program().execution_plan[0].operators
+    assert all(op.name != "dim_order_ops::_clone_dim_order" for op in operators)  # Layout stays in XNNPACK.
+    assert next(net.parameters()).dtype == torch.float32
+    assert net.block.forward.__func__ is C3k2.forward
+
+
 # @pytest.mark.skipif(True, reason="Disabled for debugging ruamel.yaml installation required by executorch")
 @pytest.mark.skipif(not checks.IS_PYTHON_MINIMUM_3_10 or not TORCH_2_9, reason="Requires Python>=3.10 and Torch>=2.9.0")
 @pytest.mark.skipif(WINDOWS, reason="Skipping test on Windows")
-def test_export_executorch(isolated_model):
+@pytest.mark.parametrize("quantize", [None, 16], ids=["fp32", "fp16"])
+def test_export_executorch(isolated_model, quantize):
     """Test YOLO model export to ExecuTorch format."""
-    file = YOLO(isolated_model).export(format="executorch", imgsz=32)
+    file = YOLO(isolated_model).export(format="executorch", imgsz=32, quantize=quantize)
     assert Path(file).exists(), f"ExecuTorch export failed, directory not found: {file}"
     # Check that .pte file exists in the exported directory
     pte_file = Path(file) / "model.pte"

@@ -1,12 +1,12 @@
 ---
 comments: true
-description: Export Ultralytics YOLO26 models to the ExecuTorch .pte format with format=executorch for CPU inference through XNNPACK on Android, iOS, and embedded Linux. Covers FP32 and INT8, calibration, output shapes, and benchmarks.
+description: Export Ultralytics YOLO26 models to the ExecuTorch .pte format with format=executorch for CPU inference through XNNPACK on Android, iOS, and embedded Linux. Covers FP32, FP16, and INT8, calibration, output shapes, and benchmarks.
 keywords: YOLO26, ExecuTorch, ExecuTorch export, pte, XNNPACK, PyTorch, INT8 quantization, on-device inference, Android, iOS, Raspberry Pi, embedded Linux, edge AI, mobile deployment
 ---
 
 # PyTorch ExecuTorch Export
 
-[ExecuTorch](https://docs.pytorch.org/executorch/) is the PyTorch runtime for on-device inference on phones, embedded boards, and other [edge](https://www.ultralytics.com/glossary/edge-computing) devices. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="executorch"` creates a `yolo26n_executorch_model/` directory that holds a `.pte` program for XNNPACK, the ExecuTorch backend for ARM and x86 CPUs, in FP32 or INT8.
+[ExecuTorch](https://docs.pytorch.org/executorch/) is the PyTorch runtime for on-device inference on phones, embedded boards, and other [edge](https://www.ultralytics.com/glossary/edge-computing) devices. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="executorch"` creates a `yolo26n_executorch_model/` directory that holds a `.pte` program for XNNPACK, the ExecuTorch backend for ARM and x86 CPUs, in FP32, FP16, or INT8.
 
 ## At a Glance
 
@@ -16,7 +16,7 @@ keywords: YOLO26, ExecuTorch, ExecuTorch export, pte, XNNPACK, PyTorch, INT8 qua
 | Output            | `yolo26n_executorch_model/`, a directory with `model.pte` and [`metadata.yaml`](#output-format)                      |
 | Runs on           | ARM and x86 CPUs through XNNPACK: Android and iOS devices, embedded Linux boards such as the Raspberry Pi, desktops  |
 | Runtime           | ExecuTorch: the `executorch` Python package, or the ExecuTorch libraries for Android, iOS, and C++                   |
-| Precision         | FP32 (default) and INT8. YOLO26n is 9.9 MB in FP32 and 3.2 MB in INT8                                                |
+| Precision         | FP32 (default), FP16, and INT8. YOLO26n is 9.9 MB in FP32 and 3.2 MB in INT8                                                |
 | Export host       | Linux x86-64 and macOS on Apple silicon, with Python 3.10 or newer and PyTorch 2.9 or newer. The export needs no GPU |
 
 !!! tip "Export in the cloud"
@@ -38,7 +38,7 @@ To install `executorch` before the first export, run `pip install "ultralytics[e
 
 | Requirement      | Version                                                                                                                                                                                                                                                              |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python           | 3.10 or newer for FP32 and 3.11 or newer for INT8. FP32 exports ran with every version from 3.10 to 3.15 and INT8 exports with 3.11 to 3.15. On Python 3.10, pip installs PyTorch 2.14.1 and `executorch` 1.5.1, which exports FP32 only                             |
+| Python           | 3.10 or newer for FP32 and 3.11 or newer for INT8. FP32 exports ran with every version from 3.10 to 3.15 and INT8 exports with 3.11 to 3.15. On Python 3.10, pip installs PyTorch 2.14.1 and `executorch` 1.5.1, which supports floating-point export                             |
 | PyTorch          | 2.9.0 or newer for FP32, the version the export checks for; the oldest version run for this page was 2.12.1. INT8 needs PyTorch 2.15.0, the version that `executorch` 1.6.0 requires                                                                                 |
 | `executorch`     | Installed by the first export. INT8 needs 1.6.0 or newer. The first export installed 1.6.0 with PyTorch 2.15.0, 1.5.1 with PyTorch 2.13.0 and 2.14.1, and 1.3.1 with PyTorch 2.12.1; below PyTorch 2.13, Ultralytics installs `executorch` older than 1.5            |
 | Operating system | `executorch` 1.6.0 has packages for Linux x86-64 and ARM64 with glibc 2.28 or newer, macOS 14 or newer on Apple silicon, and Windows x86-64. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M4; ARM64 Linux and Windows were not run |
@@ -120,7 +120,7 @@ ExecuTorch export supports all seven Ultralytics tasks: [detection](../tasks/det
 | ---------- | ------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `format`   | `str`                     | `'executorch'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                                                                                                                                                                         |
 | `imgsz`    | `int` or `tuple`          | `640`          | Image size of the model input, fixed in the `.pte` file: an integer for square images or a tuple `(height, width)`. When not passed, the export uses the size the checkpoint was trained at. The official YOLO26 checkpoints use `640` for detect, segment, and pose models and for semantic models pretrained on ADE20K, `1024` for OBB models and for semantic models pretrained on Cityscapes, `768` for depth, and `224` for classify. |
-| `quantize` | `int` or `str`            | `None`         | Precision: `8` (static INT8, calibrated on `data`) or `32`/unset (FP32). `16`, `'w8a16'`, and `'w8a32'` raise an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags.                                                                                                                                                                                                                                          |
+| `quantize` | `int` or `str`            | `None`         | Precision: `8` (calibrated INT8), `16` (FP16), or `32`/unset (FP32). `'w8a16'` and `'w8a32'` raise an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags.                                                                                                                                                                                                                                          |
 | `data`     | `str`                     | `None`         | Dataset YAML with the calibration images for `quantize=8`; classification instead takes a dataset directory or a built-in dataset name. If omitted, Ultralytics uses the small default dataset of the task, such as `coco8.yaml` for detection. See [Calibration](#calibration).                                                                                                                                                           |
 | `split`    | `str`                     | `'val'`        | Dataset split that the export calibrates on.                                                                                                                                                                                                                                                                                                                                                                                               |
 | `fraction` | `float`, `int`, or `list` | `1.0`          | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                   |
@@ -132,19 +132,21 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### Precision
 
+For FP16 compute, use `YOLO("yolo26n.pt").export(format="executorch", quantize=16)`.
+
 `quantize` selects the precision of the weights and of the activations, the values that flow between layers:
 
 | `quantize`    | Result                                                                                                               |
 | ------------- | -------------------------------------------------------------------------------------------------------------------- |
 | unset or `32` | FP32 `model.pte`. YOLO26n is 9.9 MB                                                                                  |
 | `8`           | INT8 `model.pte`, calibrated on `data`. YOLO26n is 3.2 MB                                                            |
-| `16`          | Fails with `quantize=16 (FP16) is not supported; format='executorch' supports quantize=8 (INT8), 32 or None (FP32).` |
-| `'w8a32'`     | Fails with `quantize='w8a32' is not supported; format='executorch' supports quantize=8 (INT8), 32 or None (FP32).`   |
-| `'w8a16'`     | Fails with `quantize='w8a16' is not supported; format='executorch' supports quantize=8 (INT8), 32 or None (FP32).`   |
+| `16`          | FP16 weights and activations with FP32 image input and predictions. No calibration data required. |
+| `'w8a32'`     | Unsupported weight-only quantization.   |
+| `'w8a16'`     | Unsupported weight-only quantization.   |
 
 - **INT8**: static [quantization](https://www.ultralytics.com/glossary/model-quantization) with the XNNPACK quantizer of ExecuTorch: 8-bit weights with one scale per output channel and 8-bit activations, whose ranges the export measures on the calibration images.
 - **FP32 head**: in detect, segment, pose, and OBB models the head stays in FP32, because a single 8-bit scale over box coordinates and class scores would round the scores to zero. Semantic segmentation, depth, and classification models are quantized completely.
-- **Inputs and outputs**: the input and the outputs stay `float32` in both precisions, so code written for the FP32 model runs the INT8 model unchanged.
+- **Inputs and outputs**: the input and the outputs stay `float32` for all three precisions.
 
 The sizes of `model.pte` for the official YOLO26n checkpoints at their default export size, in MB (10^6 bytes). The export log prints the size of the whole directory in MiB, as `(9.4 MB)` and `(3.1 MB)` for the detection model:
 

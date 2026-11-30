@@ -487,7 +487,7 @@ EXPORT_ENVS = {
 
 # Export precision support per format. Unset/32 requests are FP32 except for formats listed in FP32_UNSUPPORTED_FORMATS.
 FP16_FORMATS = frozenset(
-    {"torchscript", "onnx", "openvino", "engine", "coreml", "coreai", "mnn", "ncnn", "rknn", "ascend"}
+    {"torchscript", "onnx", "openvino", "engine", "coreml", "coreai", "mnn", "ncnn", "rknn", "ascend", "executorch"}
 )
 INT8_FORMATS = frozenset(
     {
@@ -1626,6 +1626,7 @@ class Exporter:
 
         return torch2executorch(
             model=self.model,
+            fp16=self.args.quantize == 16,
             im=self.im,
             output_dir=str(self.file).replace(self.file.suffix, "_executorch_model/"),
             metadata=self.metadata,

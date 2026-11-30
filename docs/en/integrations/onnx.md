@@ -126,19 +126,17 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### INT8 Quantization
 
-For checkpoints not trained with [quantization-aware training](../modes/export.md#quantization-aware-training), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float as in TensorRT and QAT exports, which recovers part of the INT8 accuracy loss. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
+For checkpoints not trained with [quantization-aware training](../modes/export.md#quantization-aware-training), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float, as in TensorRT and QAT exports. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
 
 ```python
-import re
-
 import onnx
 from onnxruntime.quantization import quantize_static
 
-from ultralytics.utils.export.onnx import head_output_pattern
+from ultralytics.utils.export.engine import head_output_pattern
 
 model = "yolo26n.onnx"
 graph = onnx.load(model).graph
-head = re.compile(head_output_pattern(graph))
+head = head_output_pattern(graph)
 exclude = [n.name for n in graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
 quantize_static(model, "yolo26n_int8.onnx", calibration_reader, nodes_to_exclude=exclude, per_channel=True)
 ```
@@ -311,10 +309,10 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 | Latency (ms/image)      | 8.7     | 15.6      | 16.4      | 27.5      |
 | mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 39.1      |
 
-- **FP16** halved the file size within 0.1 mAP of FP32. On the GPU it ran up to 1.5 times faster than FP32 for YOLO26s to YOLO26x and slightly slower for YOLO26n; on the CPU it gave no speedup.
+- **FP16** halved the file size within 0.1 mAP of FP32 and ran up to 1.5 times faster than FP32 on the GPU (slightly slower for YOLO26n), with no speedup on the CPU.
 - **INT8** gave the smallest file but lost 1.5 to 2.5 mAP and ran slower than FP32 on both the GPU and the CPU.
 
-Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1` on the full 5,000-image COCO val2017. Latency is the mean of three runs of the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
+Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
 
 ## About ONNX
 

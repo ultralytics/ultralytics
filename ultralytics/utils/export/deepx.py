@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import tempfile
 from pathlib import Path
 
 from ultralytics.utils import LOGGER, YAML
@@ -25,7 +24,7 @@ def onnx2deepx(
         onnx_file (str | Path): Input ONNX model path.
         imgsz (tuple[int, int]): Export image size as ``(height, width)``.
         channels (int): Input channel count, matching the traced ONNX graph.
-        dataset (DataLoader): Calibration dataloader used to build the DEEPX config.
+        dataset (str | Path): Directory of calibration images that DX-COM reads.
         metadata (dict | None, optional): Optional metadata to save as YAML. Defaults to None.
         optimize (bool, optional): If True, enables higher compiler optimization which reduces inference latency and
             increases compilation time. Defaults to False.
@@ -57,8 +56,7 @@ def onnx2deepx(
         "calibration_num": 100,  # number of steps used during calibration
         "calibration_method": "ema",  # calibration method used during quantization
         "default_loader": {
-            # JSON needs str; ClassificationDataset stores its image directory as 'root' rather than 'img_path'
-            "dataset_path": str(getattr(dataset.dataset, "img_path", None) or dataset.dataset.root),
+            "dataset_path": str(dataset),  # JSON needs str
             "file_extensions": [val for x in ["jpeg", "jpg", "png"] for val in (x.lower(), x.upper())],
             "preprocessings": [
                 {"resize": {"mode": "pad", "size": imgsz[0], "pad_location": "edge", "pad_value": [114, 114, 114]}},
@@ -70,16 +68,10 @@ def onnx2deepx(
         },
     }
 
-    with tempfile.TemporaryDirectory() as tmp:
-        if not Path(config["default_loader"]["dataset_path"]).is_dir():
-            # DX-COM reads one image directory, so link the images of a text file or list split into a temporary one
-            for i, x in enumerate(dataset.dataset.im_files):
-                (Path(tmp) / f"{i:06d}{Path(x).suffix.lower()}").symlink_to(Path(x).resolve())
-            config["default_loader"]["dataset_path"] = tmp
-        config_path.write_text(json.dumps(config))
-        dx_com.compile(
-            model=str(onnx_file), output_dir=str(export_path), config=str(config_path), opt_level=int(optimize)
-        )
+    with open(config_path, "w") as file:
+        json.dump(config, file)
+
+    dx_com.compile(model=str(onnx_file), output_dir=str(export_path), config=str(config_path), opt_level=int(optimize))
 
     if metadata is not None:
         YAML.save(export_path / "metadata.yaml", metadata)

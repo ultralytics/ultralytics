@@ -1187,6 +1187,25 @@ class Exporter:
             )
         return images
 
+    def _link_calibration_images(self, dataset, directory):
+        """Link calibration images into a directory for compilers that read image files.
+
+        Links are named by zero-padded index with a lower-case suffix, so their paths hold no spaces, sort in dataset
+        order and pass case-sensitive extension filters.
+
+        Args:
+            dataset (Dataset): Calibration dataset from `get_int8_calibration_dataloader`.
+            directory (str | Path): Existing directory to create the links in.
+
+        Returns:
+            (list[Path]): Links in dataset order.
+        """
+        files = getattr(dataset, "im_files", None) or [x[0] for x in dataset.samples]  # classify datasets hold samples
+        links = [Path(directory) / f"{i:06d}{Path(x).suffix.lower()}" for i, x in enumerate(files)]
+        for link, x in zip(links, files):
+            link.symlink_to(Path(x).resolve())
+        return links
+
     @try_export
     def export_torchscript(self, prefix=colorstr("TorchScript:")):  # noqa: B008
         """Export YOLO model to TorchScript format."""
@@ -1673,16 +1692,8 @@ class Exporter:
         rknn_dataset = None
         with tempfile.TemporaryDirectory() as tmp:
             if self.args.quantize == 8:
-                dataloader = self.get_int8_calibration_dataloader(prefix)
-                image_paths = getattr(dataloader.dataset, "im_files", None)
-                if image_paths is None and hasattr(dataloader.dataset, "samples"):
-                    image_paths = [x[0] for x in dataloader.dataset.samples]
-                if not image_paths:
-                    raise ValueError("RKNN INT8 export requires a calibration dataset with image file paths.")
-                # RKNN Toolkit splits dataset.txt lines on spaces, so link images under space-free names
-                links = [Path(tmp) / f"{i}{Path(x).suffix}" for i, x in enumerate(image_paths)]
-                for link, x in zip(links, image_paths):
-                    link.symlink_to(Path(x).resolve())
+                # RKNN Toolkit splits dataset.txt lines on spaces, so list the space-free links
+                links = self._link_calibration_images(self.get_int8_calibration_dataloader(prefix).dataset, tmp)
                 rknn_dataset = Path(tmp) / "dataset.txt"
                 rknn_dataset.write_text("\n".join(map(str, links)) + "\n")
             return onnx2rknn(
@@ -1749,15 +1760,22 @@ class Exporter:
         from ultralytics.utils.export.deepx import onnx2deepx
 
         f = self.export_onnx()
-        return onnx2deepx(
-            onnx_file=f,
-            imgsz=self.imgsz,
-            channels=self.im.shape[1],
-            dataset=self.get_int8_calibration_dataloader(prefix),
-            metadata=self.metadata,
-            optimize=self.args.optimize,
-            prefix=prefix,
-        )
+        dataset = self.get_int8_calibration_dataloader(prefix).dataset
+        images = getattr(dataset, "img_path", None) or dataset.root  # ClassificationDataset names its directory 'root'
+        with tempfile.TemporaryDirectory() as tmp:
+            if isinstance(images, list) or not Path(images).is_dir():
+                # DX-COM reads one image directory, so link the images of a text file or list split into a temporary one
+                self._link_calibration_images(dataset, tmp)
+                images = tmp
+            return onnx2deepx(
+                onnx_file=f,
+                imgsz=self.imgsz,
+                channels=self.im.shape[1],
+                dataset=images,
+                metadata=self.metadata,
+                optimize=self.args.optimize,
+                prefix=prefix,
+            )
 
     @try_export
     def export_qnn(self, prefix=colorstr("Qualcomm QNN:")):  # noqa: B008

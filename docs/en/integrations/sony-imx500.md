@@ -226,7 +226,7 @@ The IMX500 has 8 MB of memory for the model and its activations, and the convert
 | `1280`       | Fails: `#boxes X #classes exceeds the supported limit of 2097120` | Fails, as for detection | Fails: needs 19.73 / 19.71 MB |
 | `(480, 640)` | Exports; see [Deploy](#deploy) for `predict`                      | Exports                 | Exports                       |
 
-- **704 pixels** fills what the converter reports as 98 to 99% of the memory; for the segmentation models, the converter first logs `ConvFe failed with insufficient memory, trying to run Tiling Advisor` and then compiles the model.
+- **704 pixels** fills what the converter reports as 97 to 99% of the memory; for the segmentation models, the converter first logs `ConvFe failed with insufficient memory, trying to run Tiling Advisor` and then compiles the model.
 - **1280 pixels**: the detection and segmentation exports fail in the converter, which supports at most 2,097,120 boxes times classes in the NMS of the model, while 1280 pixels give 33,600 boxes for 80 classes; the pose exports fail with `Not enough memory, available: 8.00MB , required: 19.73MB` (19.71 MB for YOLOv8n). The export then fails with `returned non-zero exit status 3.` and `1.`, respectively.
 - **Classification** models compiled at each size that was exported, 128, 160, 224, 288, 320, 384, 448, 512, 640 pixels, using 2.96MB to 7.28MB of the memory.
 - **Accuracy at other sizes** was not measured for this page; validate the size you choose on your data, see [Deploy](#deploy). The camera scripts in [Raspberry Pi AI Camera](#raspberry-pi-ai-camera) were written for the default sizes.
@@ -320,7 +320,7 @@ The steps below come from earlier versions of this page, written with `ultralyti
 
 After exporting an Ultralytics YOLO11n model to IMX500 format, you can deploy it to the Raspberry Pi AI Camera for inference.
 
-### Hardware Prerequisites
+#### Hardware Prerequisites
 
 Make sure you have the following hardware:
 
@@ -329,7 +329,7 @@ Make sure you have the following hardware:
 
 Connect the Raspberry Pi AI Camera to the 15-pin MIPI CSI connector on the Raspberry Pi and power on the Raspberry Pi.
 
-### Software Prerequisites
+#### Software Prerequisites
 
 !!! note
 

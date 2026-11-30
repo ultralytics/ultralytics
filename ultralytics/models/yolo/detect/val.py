@@ -321,7 +321,7 @@ class DetectionValidator(BaseValidator):
                 if self.args.visualize:
                     self.confusion_matrix.plot_matches(
                         batch["img"][si],
-                        pbatch["im_file"],
+                        "_".join(Path(pbatch["im_file"]).absolute().relative_to(self.label_root).parts),
                         self.save_dir,
                         self.args.show_labels,
                         self.args.show_conf,

@@ -1738,6 +1738,9 @@ def test_utils_checks(monkeypatch):
     checks.check_imgsz([600, 600], max_dim=1)
     with pytest.raises(ValueError):
         checks.check_imgsz("640x480")  # malformed imgsz string raises a helpful ValueError, not a raw SyntaxError
+    for value in "-1", "1.5":
+        with pytest.raises(ValueError):
+            checks.check_imgsz(value)
     checks.check_imshow(warn=True)
     checks.check_suffix("https://example.com/model.pt?token=abc", ".pt")
     checks.check_version("ultralytics", "8.0.0")

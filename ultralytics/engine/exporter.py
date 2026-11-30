@@ -403,6 +403,7 @@ EXPORT_ENVS = {
             "edge-mdt-tpc>=1.2.0",
             "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
+            "pulp<4",
         ],
         "indexes": [],
         "env": {},
@@ -711,8 +712,8 @@ class Exporter:
             self.dla = device_str.rsplit(":", 1)[-1]
             self.args.device = "0"  # update device to "0"
             assert self.dla in {"0", "1"}, f"Expected device 'dla:0' or 'dla:1', but got {device_str}."
-        if fmt == "imx" and self.args.device is None and torch.cuda.is_available():
-            LOGGER.warning("Exporting on CPU while CUDA is available, setting device=0 for faster export on GPU.")
+        if fmt == "imx" and str(self.args.device).lower() in {"none", "cpu"} and torch.cuda.is_available():
+            LOGGER.warning("IMX export uses CUDA if available, setting device=0. Use CUDA_VISIBLE_DEVICES='' for CPU.")
             self.args.device = "0"  # update device to "0"
         self.device = select_device(
             "cpu"

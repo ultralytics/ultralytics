@@ -1,5 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import re
+
 from ultralytics.utils import LOGGER
 
 
@@ -33,6 +35,23 @@ def onnx_calibration_reader(dataset, transform_fn, input_name: str = "images"):
     return _CalibrationReader()
 
 
+def head_output_pattern(graph) -> str:
+    """Return a regex for the head's output layers, which INT8 exports keep in float.
+
+    The output layers are the bare convolutions outside the head's `Conv` blocks and DFL's fixed convolution. They cost
+    most of the INT8 accuracy for a small share of the runtime.
+
+    Args:
+        graph (onnx.GraphProto): Graph of the exported ONNX model.
+
+    Returns:
+        (str): Regex matching the names of the head's output layer nodes.
+    """
+    # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"
+    head = max(int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name)))
+    return rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)"
+
+
 def onnx_int8_quantize(
     onnx_file,
     output_file,
@@ -61,19 +80,11 @@ def onnx_int8_quantize(
 
     # Quantize only weighted ops so the head decode stays float: one INT8 scale spanning box pixels (~0-640) and class
     # probs (0-1) rounds every score to 0. Excluding by node (not op_types) still calibrates all tensors, avoiding an
-    # ONNX Runtime crash on the uncalibrated attention Softmax.
+    # ONNX Runtime crash on the uncalibrated attention Softmax. The head's output layers stay float as in TensorRT.
     model = onnx.load(onnx_file)
-    exclude = [] if whole_graph else [n.name for n in model.graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"}]
-    if not whole_graph:
-        # Keep the head's bare output convs (outside its `Conv` blocks) and DFL in float, as the TensorRT export and QAT
-        # do. Quantizing YOLO26's one-to-one class output convs shifts end-to-end confidences down, so detections fall
-        # below an FP32-tuned threshold while mAP barely moves (#24668); these few convs cost little INT8 speed.
-        import re
-
-        heads = [int(m[1]) for n in model.graph.node if (m := re.search(r"/model\.(\d+)/", n.name))]
-        if heads:
-            head = re.compile(rf".*/model\.{max(heads)}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
-            exclude += [n.name for n in model.graph.node if head.match(n.name)]
+    head = re.compile(head_output_pattern(model.graph))
+    int8 = {"Conv", "Gemm", "MatMul"}
+    exclude = [] if whole_graph else [n.name for n in model.graph.node if n.op_type not in int8 or head.match(n.name)]
     # Per-channel weight scales keep small-magnitude output channels from rounding away under one per-tensor scale
     # (INT8 depth maps go near-constant). Per-axis DequantizeLinear needs opset>=13, so opset 12 stays per-tensor.
     per_channel = next(o.version for o in model.opset_import if o.domain in {"", "ai.onnx"}) >= 13

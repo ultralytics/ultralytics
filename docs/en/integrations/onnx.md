@@ -126,7 +126,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### INT8 Quantization
 
-For checkpoints not trained with [quantization-aware training](../modes/export.md#quantization-aware-training), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output convolutions (the bare `Conv` nodes outside its `Conv` blocks, such as `/model.23/cv3.0/cv3.0.2/Conv`) also stay in float, as in TensorRT and QAT exports: quantizing YOLO26's end-to-end class outputs lowers confidence scores, so detections drop below a threshold tuned in FP32 even when mAP barely changes. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
+For checkpoints not trained with [quantization-aware training](../modes/export.md#quantization-aware-training), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float as in TensorRT and QAT exports, which recovers part of the INT8 accuracy loss. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
 
 ```python
 import re
@@ -134,10 +134,12 @@ import re
 import onnx
 from onnxruntime.quantization import quantize_static
 
+from ultralytics.utils.export.onnx import head_output_pattern
+
 model = "yolo26n.onnx"
-nodes = onnx.load(model).graph.node
-head = re.compile(r".*/model\.23/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")  # 23 = index of the Detect head
-exclude = [n.name for n in nodes if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
+graph = onnx.load(model).graph
+head = re.compile(head_output_pattern(graph))
+exclude = [n.name for n in graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
 quantize_static(model, "yolo26n_int8.onnx", calibration_reader, nodes_to_exclude=exclude, per_channel=True)
 ```
 

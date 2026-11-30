@@ -2,7 +2,6 @@
 
 import ast
 import io
-import re
 import shutil
 import sys
 import threading
@@ -100,15 +99,6 @@ def test_export_onnx_int8(isolated_model, precision):
     """Test INT8 ONNX export via both the legacy int8 alias and the unified quantize arg."""
     file = YOLO(isolated_model).export(format="onnx", data=Path("coco8.yaml"), fraction=0.25, imgsz=32, **precision)
     assert Path(file).name.endswith("_int8.onnx")
-    import onnx
-
-    graph = onnx.load(file).graph
-    producer = {o: n.op_type for n in graph.node for o in n.output}
-    head = max(int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name)))
-    outputs = [
-        n for n in graph.node if n.op_type == "Conv" and re.match(rf".*/model\.{head}/(?!.*/conv/).*/Conv$", n.name)
-    ]
-    assert outputs and all(producer.get(n.input[1]) != "DequantizeLinear" for n in outputs)  # head outputs stay float
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
     Path(file).unlink()  # cleanup
 

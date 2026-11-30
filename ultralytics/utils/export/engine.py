@@ -165,6 +165,8 @@ def modelopt_quantize_onnx(
     check_requirements("nvidia-modelopt[onnx]>=0.44", constrain=(f"torch=={TORCH_VERSION}",))
     import onnx
 
+    from ultralytics.utils.export.onnx import head_output_pattern
+
     graph = onnx.load(onnx_file, load_external_data=False).graph
     input_name = graph.input[0].name
     if quantize == 8:
@@ -189,8 +191,6 @@ def modelopt_quantize_onnx(
         # On every GPU: RT-DETR's transformer, the AIFI encoder layer and the RTDETRDecoder, stays in float, attention
         # included: TensorRT 11.3 and 11.4 build it broken in INT8 (rtdetr-l 4.9-5.4 mAP), and it adds ~1-2 mAP on 11.2
         transformer = {m[1] for n in graph.node if (m := re.match(r"/model\.(\d+)/(ma|decoder)/", n.name))}
-        # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"
-        head = max(int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name)))
         modelopt_quantize(
             onnx_file,
             quantize_mode="int8",
@@ -199,10 +199,9 @@ def modelopt_quantize_onnx(
             # onnxruntime-gpu's cuDNN vs the installed torch's) and the TensorRT EP aborts on RTX cards (NvTensorRTRTX);
             # scales are EP-independent, so the INT8 engine is equivalent and only this one-time step is slower.
             calibration_eps=["cpu"],
-            # The head's output layers, the bare convolutions outside its `Conv` blocks, and DFL's fixed conv cost most
-            # of the INT8 accuracy for a small share of the runtime, so they stay in float as in QAT. Linears export as
-            # `Gemm` and stay INT8: keeping `Classify.linear` in float measured no accuracy gain
-            nodes_to_exclude=[rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)"]
+            # The head's output layers stay in float as in QAT. Linears export as `Gemm` and stay INT8: keeping
+            # `Classify.linear` in float measured no accuracy gain
+            nodes_to_exclude=[head_output_pattern(graph)]
             + [rf"/model\.{i}/" for i in sorted(transformer)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
             output_path=out_file,

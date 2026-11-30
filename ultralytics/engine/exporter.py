@@ -1188,18 +1188,7 @@ class Exporter:
         return images
 
     def _link_calibration_images(self, dataset, directory):
-        """Link calibration images into a directory for compilers that read image files.
-
-        Links are named by zero-padded index with a lower-case suffix, so their paths hold no spaces, sort in dataset
-        order and pass case-sensitive extension filters.
-
-        Args:
-            dataset (Dataset): Calibration dataset from `get_int8_calibration_dataloader`.
-            directory (str | Path): Existing directory to create the links in.
-
-        Returns:
-            (list[Path]): Links in dataset order.
-        """
+        """Link calibration images into `directory` under zero-padded, lower-case-suffix names; return the links."""
         files = getattr(dataset, "im_files", None) or [x[0] for x in dataset.samples]  # classify datasets hold samples
         links = [Path(directory) / f"{i:06d}{Path(x).suffix.lower()}" for i, x in enumerate(files)]
         for link, x in zip(links, files):
@@ -1692,7 +1681,7 @@ class Exporter:
         rknn_dataset = None
         with tempfile.TemporaryDirectory() as tmp:
             if self.args.quantize == 8:
-                # RKNN Toolkit splits dataset.txt lines on spaces, so list the space-free links
+                # RKNN Toolkit splits dataset.txt lines on spaces, so list space-free links
                 links = self._link_calibration_images(self.get_int8_calibration_dataloader(prefix).dataset, tmp)
                 rknn_dataset = Path(tmp) / "dataset.txt"
                 rknn_dataset.write_text("\n".join(map(str, links)) + "\n")
@@ -1764,7 +1753,7 @@ class Exporter:
         images = getattr(dataset, "img_path", None) or dataset.root  # ClassificationDataset names its directory 'root'
         with tempfile.TemporaryDirectory() as tmp:
             if isinstance(images, list) or not Path(images).is_dir():
-                # DX-COM reads one image directory, so link the images of a text file or list split into a temporary one
+                # DX-COM reads images only from a directory
                 self._link_calibration_images(dataset, tmp)
                 images = tmp
             return onnx2deepx(

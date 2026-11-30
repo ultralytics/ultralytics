@@ -87,13 +87,20 @@ def get_executorch_recipe(*, fp16: bool = False) -> ExportRecipe | None:
         get_xnnpack_executorch_backend_config,
     )
 
+    def edge_transform_passes(_method, _program):
+        if find_spec("executorch.backends.transforms.replace_split_with_slice") is None:
+            return get_transform_passes()
+        from executorch.backends.transforms.replace_split_with_slice import ReplaceSplitWithSlicePass
+
+        return get_transform_passes([ReplaceSplitWithSlicePass()])
+
     return et_export.ExportRecipe(
         name="ultralytics_xnnpack_fp16" if fp16 else "ultralytics_xnnpack_fp32",
         strict=fp16,  # Keep FP32's non-strict capture and the FP16 recipe's strict capture.
         source_transform_passes=[_reuse_c3k2_projection, _prepare_fp16] if fp16 else [_reuse_c3k2_projection],
         lowering_recipe=et_export.LoweringRecipe(
             partitioners=[XnnpackPartitioner()],
-            edge_transform_passes=[lambda _method, _program: get_transform_passes()],
+            edge_transform_passes=[edge_transform_passes],
             edge_compile_config=get_xnnpack_edge_compile_config(),
         ),
         executorch_backend_config=get_xnnpack_executorch_backend_config(),

@@ -535,6 +535,7 @@ def test_export_rknn(isolated_model, quantize, batch):
 def test_executorch_recipe_preserves_source_and_outputs(fp16):
     """The recipe takes FP32 images, preserves tuple outputs and leaves the caller's module untouched."""
     from copy import deepcopy
+    from importlib.util import find_spec
 
     et_export = pytest.importorskip("executorch.export")
 
@@ -569,6 +570,8 @@ def test_executorch_recipe_preserves_source_and_outputs(fp16):
     assert len(concat.args[0]) == 1 + len(net.block.m)  # Whole projection followed by each block's output.
     operators = session.get_executorch_program().execution_plan[0].operators
     assert all(op.name != "dim_order_ops::_clone_dim_order" for op in operators)  # Layout stays in XNNPACK.
+    if find_spec("executorch.backends.transforms.replace_split_with_slice") is not None:
+        assert all(op.name != "aten::split_with_sizes_copy" for op in operators)
     assert next(net.parameters()).dtype == torch.float32
     assert net.block.forward.__func__ is C3k2.forward
 

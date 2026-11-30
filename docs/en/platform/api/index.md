@@ -146,8 +146,8 @@ https://api.ultralytics.com/v1
 
 Most resources are addressed by the same human-readable names that appear in Platform URLs, not by database IDs:
 
-| Resource   | Path                                    | Example                                      |
-| ---------- | --------------------------------------- | -------------------------------------------- |
+| Resource   | Path                                   | Example                                     |
+| ---------- | -------------------------------------- | ------------------------------------------- |
 | Dataset    | `/v1/datasets/{owner}/{dataset}`       | `/v1/datasets/acme-vision/warehouse`        |
 | Project    | `/v1/projects/{owner}/{project}`       | `/v1/projects/acme-vision/inspection`       |
 | Model      | `/v1/models/{owner}/{project}/{model}` | `/v1/models/acme-vision/inspection/v3`      |
@@ -178,14 +178,14 @@ has an independent counter, so 20 predict requests do not consume your default a
 | Category       | Limit            | Applies To                                                                                                                                                      |
 | -------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Default**    | 100 requests/min | Every route not listed below                                                                                                                                    |
-| **Training**   | 10 requests/min  | `POST /v1/training/start`                                                                                                                                      |
+| **Training**   | 10 requests/min  | `POST /v1/training/start`                                                                                                                                       |
 | **Upload**     | 10 requests/min  | Signed upload URLs, upload completion, and dataset ingest                                                                                                       |
 | **Predict**    | 20 requests/min  | Model and deployment inference through Platform API routes                                                                                                      |
 | **Export**     | 20 requests/min  | Listing and creating model exports, and creating or updating dataset versions; reading a dataset export (`GET`) and a single model export use the default limit |
 | **Download**   | 30 requests/min  | Model file downloads                                                                                                                                            |
 | **Mutation**   | 10 requests/min  | Listing API keys, listing or connecting cloud storage integrations, discovering storage locations, and deployment updates (`PATCH`)                             |
-| **Hydrate**    | 20 requests/min  | `POST /v1/datasets/{owner}/{dataset}/images` (fetching a selected set of images) and `GET /v1/images/{imageId}/similar`                                       |
-| **Clustering** | 10 requests/min  | `GET /v1/datasets/{owner}/{dataset}/images/clustering` and `GET /v1/models/{owner}/{project}/{model}/similar-images`                                          |
+| **Hydrate**    | 20 requests/min  | `POST /v1/datasets/{owner}/{dataset}/images` (fetching a selected set of images) and `GET /v1/images/{imageId}/similar`                                         |
+| **Clustering** | 10 requests/min  | `GET /v1/datasets/{owner}/{dataset}/images/clustering` and `GET /v1/models/{owner}/{project}/{model}/similar-images`                                            |
 
 Browser-only Platform routes, such as billing checkout and team management, have their own limits that do not apply to
 API-key traffic.
@@ -916,7 +916,7 @@ one source:
 
 | Field            | Type   | Description                                                                                                                                                 |
 | ---------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessionId`      | string | Upload session from `POST /v1/upload/signed-url`; ingest verifies and completes the upload if `POST /v1/upload/complete` was not called                   |
+| `sessionId`      | string | Upload session from `POST /v1/upload/signed-url`; ingest verifies and completes the upload if `POST /v1/upload/complete` was not called                     |
 | `sourceUrl`      | string | Public HTTP or HTTPS URL of a ZIP, TAR, TAR.GZ, TGZ, or NDJSON file (max 4096 chars)                                                                        |
 | `reference`      | object | A connected source: cloud storage (`provider: "cloud"`, `integrationId`, `target`, `prefix`) or On Premise (`provider: "local"`, `keyId`, `root`, `prefix`) |
 | `targetSplit`    | string | `train`, `val`, or `test`; overrides the archive's split structure                                                                                          |

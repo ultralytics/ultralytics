@@ -476,6 +476,7 @@ def on_model_save(trainer):
     model_path = trainer.best if trainer.best and Path(trainer.best).exists() else trainer.last
     if not model_path:
         return
+    model_path = Path(model_path)
 
     # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
     # strip_optimizer) while the background upload reads it, which sent truncated or empty files
@@ -489,12 +490,12 @@ def on_model_save(trainer):
             ctx["checkpoint"] = checkpoint
 
     try:
-        stat = Path(model_path).stat()
+        stat = model_path.stat()
         checkpoint = (model_path, stat.st_mtime_ns, stat.st_size)
         if checkpoint == ctx.get("checkpoint"):
-            return  # Platform already holds this file: best.pt is only rewritten when the run improves
+            return  # Platform already holds this file
         tmp = tempfile.mkdtemp()
-        snapshot = shutil.copyfile(model_path, Path(tmp) / Path(model_path).name)
+        snapshot = shutil.copyfile(model_path, Path(tmp) / model_path.name)
         upload = _executor.submit(upload_snapshot)
     except (OSError, RuntimeError) as e:  # a full temp volume or a closed executor skips the upload, not training
         if tmp:

@@ -1906,6 +1906,113 @@ def test_v26_depth_loss_lower_lambda_penalizes_scale_error_more():
     assert loss_anchored > 5 * max(loss_invariant, 1e-6)
 
 
+def test_seg_assigner_union_count_equivalence():
+    """`pmt.sum(1)` over the already-cast mask matches `pm.sum(-1)` exactly, so the union reduction can drop the int64 copy."""
+    for shape in [(2, 3, 1600), (2, 7, 25600)]:
+        pm = torch.rand(*shape) > 0.5
+        pmt = pm.to(torch.float16).transpose(1, 2)  # mirrors tal.py line 487
+        assert torch.equal(pmt.sum(1, dtype=torch.float), pm.sum(-1).float())
+
+
+def test_seg_assigner_pair_overlaps_unchanged():
+    """SegTaskAlignedAssigner.pair_overlaps is unchanged whether the union uses pm.sum(-1) or pmt.sum(1)."""
+    from ultralytics.utils.ops import crop_mask
+    from ultralytics.utils.tal import SegTaskAlignedAssigner
+
+    torch.manual_seed(0)
+    bs, na, nm, mh, mw, nc, ngt = 2, 12, 3, 8, 10, 2, 2
+    assigner = SegTaskAlignedAssigner(topk=3, num_classes=nc)
+    pd_scores = torch.rand(bs, na, nc)
+    pd_bboxes = torch.rand(bs, na, 4) * 5 + 1
+    pd_bboxes[..., 2:] += pd_bboxes[..., :2] + 2
+    gt_labels = torch.randint(0, nc, (bs, ngt, 1))
+    gt_bboxes = torch.rand(bs, ngt, 4) * 5 + 1
+    gt_bboxes[..., 2:] += gt_bboxes[..., :2] + 2
+    mask_gt = torch.ones(bs, ngt, 1)
+    pd_coef = torch.randn(bs, na, nm)
+    mask_scale = torch.ones(bs, 1)
+    proto = torch.randn(bs, nm, mh, mw)
+    gt_masks = (torch.rand(bs, ngt, mh, mw) > 0.5).float()
+
+    # get_box_metrics reads self.bs / self.n_max_boxes, normally set by forward()
+    assigner.bs, assigner.n_max_boxes = bs, gt_bboxes.shape[1]
+
+    # Fixed path: assigner uses pmt.sum(1) for the union
+    _, overlaps_fixed = assigner.get_box_metrics(
+        pd_scores,
+        pd_bboxes,
+        gt_labels,
+        gt_bboxes,
+        mask_gt.expand(-1, -1, na),
+        pd_coef=pd_coef,
+        mask_scale=mask_scale,
+        proto=proto,
+        gt_masks=gt_masks,
+    )
+
+    # Pre-fix path: monkeypatch pair_overlaps to the original pm.sum(-1) union
+    original_pair_overlaps = assigner.pair_overlaps
+
+    def prefix_pair_overlaps(indices, gt_bboxes, pd_bboxes, scores, labels, pd_coef, mask_scale, proto, gt_masks):
+        b, g, a = indices
+        iou = assigner.iou_calculation(gt_bboxes[b, g], pd_bboxes[b, a])
+        dense = iou.new_zeros(assigner.bs, assigner.n_max_boxes, pd_bboxes.shape[1])
+        metric = scores[b, a, labels[b, g, 0].long()].pow(assigner.alpha) * iou.pow(assigner.beta) + assigner.eps
+        dense.view(-1).scatter_(0, (b * assigner.n_max_boxes + g) * dense.shape[-1] + a, metric)
+        top = dense.topk(min(3 * assigner.topk, dense.shape[-1]), dim=-1).indices
+        sel = torch.zeros_like(dense, dtype=torch.bool).scatter_(-1, top, True)[indices].nonzero().squeeze(1)
+        miou = torch.zeros_like(iou)
+        if len(sel):
+            na_, (mh_, mw_) = dense.shape[-1], proto.shape[-2:]
+            key, inv = (b[sel] * na_ + a[sel]).unique(return_inverse=True)
+            ub, ua = key // na_, key % na_
+            n = torch.bincount(ub, minlength=assigner.bs)
+            slot = torch.arange(len(key)) - (n.cumsum(0) - n)[ub]
+            order = n.argsort(descending=True)
+            r, counts = order.argsort()[ub], n[order].tolist()
+            coef = pd_coef.new_zeros(assigner.bs, counts[0], pd_coef.shape[-1])
+            boxes = pd_bboxes.new_zeros(assigner.bs, counts[0], 4)
+            row = (r * counts[0] + slot)[:, None]
+            coef.view(-1, coef.shape[-1]).scatter_(0, row.expand(-1, coef.shape[-1]), pd_coef[ub, ua])
+            boxes.view(-1, 4).scatter_(0, row.expand(-1, 4), pd_bboxes[ub, ua] * mask_scale[ub])
+            dtype = torch.half if proto.device.type == "cuda" else torch.float
+            ious = iou.new_zeros(assigner.bs, gt_masks.shape[1], counts[0])
+            i = 0
+            while i < assigner.bs and counts[i]:
+                m = counts[i]
+                s = slice(i, i + max(1, (1 << 27) // (m * mh_ * mw_)))
+                o = order[s]
+                pm = (coef[s, :m] @ proto[o].flatten(2)) > 0
+                pm = crop_mask(pm.view(-1, mh_, mw_), boxes[s, :m].reshape(-1, 4)).view(pm.shape)
+                gm, pmt = gt_masks[o].flatten(2).to(dtype), pm.to(dtype).transpose(1, 2)
+                inter = sum((gm[..., k : k + 2048] @ pmt[:, k : k + 2048]).float() for k in range(0, mh_ * mw_, 2048))
+                union = (
+                    gm.sum(-1, dtype=torch.float)[..., None] + pm.sum(-1)[:, None] - inter
+                )  # original int64 temporary
+                ious[s, :, :m] = inter / union.clamp(min=1)
+                i = s.stop
+            miou.scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])
+        return (iou + miou) / 2
+
+    assigner.pair_overlaps = prefix_pair_overlaps
+    try:
+        _, overlaps_prefix = assigner.get_box_metrics(
+            pd_scores,
+            pd_bboxes,
+            gt_labels,
+            gt_bboxes,
+            mask_gt.expand(-1, -1, na),
+            pd_coef=pd_coef,
+            mask_scale=mask_scale,
+            proto=proto,
+            gt_masks=gt_masks,
+        )
+    finally:
+        assigner.pair_overlaps = original_pair_overlaps
+
+    assert torch.equal(overlaps_fixed, overlaps_prefix)
+
+
 def test_utils_ops():
     """Test utility operations for coordinate transformations and normalizations."""
     from ultralytics.utils.ops import (

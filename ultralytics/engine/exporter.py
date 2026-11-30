@@ -403,6 +403,7 @@ EXPORT_ENVS = {
             "edge-mdt-tpc>=1.2.0",
             "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
+            "pulp<4",
         ],
         "indexes": [],
         "env": {},

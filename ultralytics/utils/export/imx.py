@@ -278,6 +278,7 @@ def torch2imx(
             "edge-mdt-tpc>=1.2.0",
             "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
+            "pulp<4",  # model-compression-toolkit 2.5.1 fails with PuLP 4
         )
     )
     dataset = dataset() if callable(dataset) else dataset  # resolve lazy dataloader

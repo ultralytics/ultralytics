@@ -468,7 +468,8 @@ def on_fit_epoch_end(trainer):
 def on_model_save(trainer):
     """Upload model checkpoint (rate limited to every 15 min)."""
     ctx = getattr(trainer, "platform", None)
-    if not ctx:
+    # The final save is uploaded by on_train_end, after final_eval() has rewritten best.pt in place
+    if not ctx or trainer.stop:
         return
     # Rate limit to every 15 minutes (900 seconds)
     if time() - ctx["last_upload"] < 900:

@@ -24,7 +24,7 @@ def onnx2deepx(
         onnx_file (str | Path): Input ONNX model path.
         imgsz (tuple[int, int]): Export image size as ``(height, width)``.
         channels (int): Input channel count, matching the traced ONNX graph.
-        dataset (DataLoader): Calibration dataloader used to build the DEEPX config.
+        dataset (str | Path): Directory of calibration images that DX-COM reads.
         metadata (dict | None, optional): Optional metadata to save as YAML. Defaults to None.
         optimize (bool, optional): If True, enables higher compiler optimization which reduces inference latency and
             increases compilation time. Defaults to False.
@@ -56,8 +56,7 @@ def onnx2deepx(
         "calibration_num": 100,  # number of steps used during calibration
         "calibration_method": "ema",  # calibration method used during quantization
         "default_loader": {
-            # JSON needs str; ClassificationDataset stores its image directory as 'root' rather than 'img_path'
-            "dataset_path": str(getattr(dataset.dataset, "img_path", None) or dataset.dataset.root),
+            "dataset_path": str(dataset),  # JSON needs str
             "file_extensions": [val for x in ["jpeg", "jpg", "png"] for val in (x.lower(), x.upper())],
             "preprocessings": [
                 {"resize": {"mode": "pad", "size": imgsz[0], "pad_location": "edge", "pad_value": [114, 114, 114]}},

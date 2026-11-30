@@ -158,7 +158,7 @@ The division of the pixel values by 255 is compiled into the model, and the `.dx
 
 ### Calibration
 
-DX-COM calibrates the activation ranges itself. Ultralytics passes it the image directory of the `val` split of `data`, or of the split you set with `split`, or a temporary directory that links the images when the split is not a directory, such as a text file or a list, and a configuration with at most 100 calibration images (`calibration_num`) and the `ema` method, which the export saves as `config.json`. DX-COM reads `.jpg`, `.jpeg`, and `.png` files from that directory and its subdirectories and, as that configuration tells it, resizes them with gray padding to the export size, scales them to 0-1, and converts them to RGB, or to grayscale for one-channel models. Pass `data` with images that look like your deployment data:
+DX-COM calibrates the activation ranges itself. Ultralytics passes it the image directory of the `val` split of `data`, or of the split you set with `split`, or, for a text file or list split, a temporary directory of links to its images, and a configuration with at most 100 calibration images (`calibration_num`) and the `ema` method, which the export saves as `config.json`. DX-COM reads `.jpg`, `.jpeg`, and `.png` files from that directory and its subdirectories and, as that configuration tells it, resizes them with gray padding to the export size, scales them to 0-1, and converts them to RGB. Pass `data` with images that look like your deployment data:
 
 !!! example
 

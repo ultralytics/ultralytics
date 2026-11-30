@@ -481,14 +481,20 @@ def on_model_save(trainer):
 
     # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
     # strip_optimizer) while the background upload reads it, which sent truncated or empty files
-    snapshot = Path(tempfile.mkdtemp()) / Path(model_path).name
-    shutil.copyfile(model_path, snapshot)
     project, name = _get_project_name(trainer)
-    ctx["checkpoint_upload"] = _executor.submit(
-        _upload_file, snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]
-    )
-    ctx["checkpoint_upload"].add_done_callback(lambda _: shutil.rmtree(snapshot.parent, ignore_errors=True))
-    ctx["last_upload"] = time()
+    ctx["last_upload"] = time()  # a failed copy waits out the interval too
+    tmp = None
+    try:
+        tmp = tempfile.mkdtemp()
+        snapshot = shutil.copyfile(model_path, Path(tmp) / Path(model_path).name)
+        upload = _executor.submit(_upload_file, snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"])
+    except (OSError, RuntimeError) as e:  # a full temp volume or a closed executor skips the upload, not training
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+        LOGGER.warning(f"{PREFIX}Checkpoint not uploaded: {e}")
+        return
+    upload.add_done_callback(lambda _: shutil.rmtree(tmp, ignore_errors=True))
+    ctx["checkpoint_upload"] = upload
 
 
 def on_train_end(trainer):

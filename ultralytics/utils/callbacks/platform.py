@@ -482,9 +482,12 @@ def on_model_save(trainer):
     # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
     # strip_optimizer) while the background upload reads it, which sent truncated or empty files
     project, name = _get_project_name(trainer)
-    ctx["last_upload"] = time()  # a failed copy waits out the interval too
     tmp = None
     try:
+        mtime = Path(model_path).stat().st_mtime_ns
+        if mtime == ctx.get("checkpoint_mtime"):
+            return  # Platform already holds this checkpoint: best.pt is only rewritten when fitness improves
+        ctx["last_upload"] = time()  # a failed copy waits out the interval too
         tmp = tempfile.mkdtemp()
         snapshot = shutil.copyfile(model_path, Path(tmp) / Path(model_path).name)
         upload = _executor.submit(_upload_file, snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"])
@@ -493,7 +496,14 @@ def on_model_save(trainer):
             shutil.rmtree(tmp, ignore_errors=True)
         LOGGER.warning(f"{PREFIX}Checkpoint not uploaded: {e}")
         return
-    upload.add_done_callback(lambda _: shutil.rmtree(tmp, ignore_errors=True))
+
+    def uploaded(done):
+        """Remove the copy and record the checkpoint Platform now holds."""
+        shutil.rmtree(tmp, ignore_errors=True)
+        if not done.cancelled() and not done.exception() and done.result():
+            ctx["checkpoint_mtime"] = mtime
+
+    upload.add_done_callback(uploaded)
     ctx["checkpoint_upload"] = upload
 
 

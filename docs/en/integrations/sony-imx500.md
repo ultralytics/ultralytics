@@ -300,7 +300,7 @@ for box, score, c in zip(boxes[0][: n[0, 0]], scores[0], classes[0]):
     print(f"{labels[c]} {score:.2f} [{x1:.0f}, {y1:.0f}, {x2:.0f}, {y2:.0f}]")
 ```
 
-For YOLO11n, this printed the same 5 objects in `bus.jpg` as `YOLO()`, with scores within 0.04 and box corners within 7 pixels: the example resizes with Pillow, while Ultralytics resizes with OpenCV. Boxes are in pixels of the 640x640 input until the last line maps them back to the image.
+For YOLO11n, this printed the same 5 objects in `bus.jpg` as `YOLO()`, with slightly different scores and box corners: the example resizes with Pillow, while Ultralytics resizes with OpenCV. Boxes are in pixels of the 640x640 input until the last line maps them back to the image.
 
 ## Deploy
 

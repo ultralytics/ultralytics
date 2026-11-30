@@ -192,8 +192,8 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
                 model_id,
                 timeout=90,
             )
-            # A trashed model answers `cancelled` without storing the checkpoint
-            return {"modelPath": gcs_path, "modelSize": file_size} if saved and not saved.get("cancelled") else None
+            if not saved or saved.get("cancelled"):  # a trashed model answers `cancelled` without storing it
+                return None
         return {"modelPath": gcs_path, "modelSize": file_size}
     return None
 
@@ -468,31 +468,33 @@ def on_fit_epoch_end(trainer):
 def on_model_save(trainer):
     """Upload the checkpoint when it has changed (rate limited to every 15 min)."""
     ctx = getattr(trainer, "platform", None)
-    if not ctx:
+    if not ctx or not _api_key:
         return
-    if trainer.best_fitness == trainer.fitness:
-        ctx["best_epoch"] = trainer.epoch  # save_model() just rewrote best.pt
     if time() - ctx["last_upload"] < 900 or (ctx["checkpoint_upload"] and not ctx["checkpoint_upload"].done()):
         return
 
-    ctx["last_upload"] = time()  # a skipped or failed upload waits out the interval too
-    model_path = trainer.best if trainer.best.exists() else trainer.last
-    version = ctx.get("best_epoch") if model_path == trainer.best else trainer.epoch
-    if version == ctx.get("checkpoint_version", -1):
-        return  # Platform already holds this checkpoint: best.pt is only rewritten when fitness improves
+    model_path = trainer.best if trainer.best and Path(trainer.best).exists() else trainer.last
+    if not model_path:
+        return
+
+    # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
+    # strip_optimizer) while the background upload reads it, which sent truncated or empty files
     project, name = _get_project_name(trainer)
+    ctx["last_upload"] = time()  # a skipped or failed upload waits out the interval too
+    tmp = None
 
     def upload_snapshot():
         """Upload the private copy and record the checkpoint Platform now holds."""
         if _upload_file(snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]):
-            ctx["checkpoint_version"] = version
+            ctx["checkpoint"] = checkpoint
 
-    # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
-    # strip_optimizer) while the background upload reads it, which sent truncated or empty files
-    tmp = None
     try:
+        stat = Path(model_path).stat()
+        checkpoint = (model_path, stat.st_mtime_ns, stat.st_size)
+        if checkpoint == ctx.get("checkpoint"):
+            return  # Platform already holds this file: best.pt is only rewritten when the run improves
         tmp = tempfile.mkdtemp()
-        snapshot = shutil.copyfile(model_path, Path(tmp) / model_path.name)
+        snapshot = shutil.copyfile(model_path, Path(tmp) / Path(model_path).name)
         upload = _executor.submit(upload_snapshot)
     except (OSError, RuntimeError) as e:  # a full temp volume or a closed executor skips the upload, not training
         if tmp:

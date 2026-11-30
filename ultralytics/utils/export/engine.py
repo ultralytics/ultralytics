@@ -128,6 +128,13 @@ def torch2onnx(
     return str(output_file)
 
 
+def head_output_pattern(graph) -> re.Pattern:
+    """Return a pattern for the head's output layers in an ONNX graph: its bare convolutions and DFL."""
+    # search, not match: nms=True exports prefix every name with "/model"; torch<1.13 and YOLO-NAS graphs have none
+    head = max((int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name))), default=-1)
+    return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
+
+
 def modelopt_quantize_onnx(
     onnx_file: str,
     quantize: int | str | None = None,
@@ -189,8 +196,6 @@ def modelopt_quantize_onnx(
         # On every GPU: RT-DETR's transformer, the AIFI encoder layer and the RTDETRDecoder, stays in float, attention
         # included: TensorRT 11.3 and 11.4 build it broken in INT8 (rtdetr-l 4.9-5.4 mAP), and it adds ~1-2 mAP on 11.2
         transformer = {m[1] for n in graph.node if (m := re.match(r"/model\.(\d+)/(ma|decoder)/", n.name))}
-        # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"
-        head = max(int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name)))
         modelopt_quantize(
             onnx_file,
             quantize_mode="int8",
@@ -202,7 +207,7 @@ def modelopt_quantize_onnx(
             # The head's output layers, the bare convolutions outside its `Conv` blocks, and DFL's fixed conv cost most
             # of the INT8 accuracy for a small share of the runtime, so they stay in float as in QAT. Linears export as
             # `Gemm` and stay INT8: keeping `Classify.linear` in float measured no accuracy gain
-            nodes_to_exclude=[rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)"]
+            nodes_to_exclude=[head_output_pattern(graph).pattern]
             + [rf"/model\.{i}/" for i in sorted(transformer)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
             output_path=out_file,

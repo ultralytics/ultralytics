@@ -544,7 +544,7 @@ class ConfusionMatrix(DataExportMixin):
 
         Args:
             img (torch.Tensor): Image to plot onto.
-            im_file (str): Image filename to save visualizations.
+            im_file (str | Path): Image path relative to the split's common root, used as the visualization path.
             save_dir (Path): Location to save the visualizations to.
             show_labels (bool): Whether to display class labels in the visualization.
             show_conf (bool): Whether to display confidence values in the visualization.
@@ -567,12 +567,12 @@ class ConfusionMatrix(DataExportMixin):
         labels = {k: torch.stack(v, 0) if len(v) else torch.empty(0) for k, v in labels.items()}
         if self.task != "obb" and labels["bboxes"].shape[0]:
             labels["bboxes"] = xyxy2xywh(labels["bboxes"])
-        (save_dir / "visualizations").mkdir(parents=True, exist_ok=True)
+        (save_dir / "visualizations" / im_file).parent.mkdir(parents=True, exist_ok=True)
         plot_images(
             labels,
             img.repeat(4, 1, 1, 1),
             paths=["Ground Truth", "False Positives", "True Positives", "False Negatives"],
-            fname=save_dir / "visualizations" / Path(im_file).name,
+            fname=save_dir / "visualizations" / im_file,
             names=self.names,
             max_subplots=4,
             conf_thres=0.001,

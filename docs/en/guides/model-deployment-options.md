@@ -56,7 +56,7 @@ Here is a short description of each format and when to reach for it. For the ful
 - **[Axelera AI](../integrations/axelera.md)** (`axelera`): Compiles for Axelera's Metis AIPU (up to 856 TOPS) over PCIe or M.2 for high-throughput edge inference.
 - **[DEEPX](../integrations/deepx.md)** (`deepx`): Targets DEEPX NPU hardware with INT8 quantization for embedded edge inference.
 - **[Qualcomm QNN](../integrations/qnn.md)** (`qnn`): On-device inference on the Snapdragon Hexagon NPU through the Qualcomm AI stack.
-- **[Hailo](../integrations/hailo.md)** (`hailo`): Compiles detection, segmentation, semantic segmentation, depth estimation, classification, pose, and OBB models to Hailo HEF for INT8 inference on Hailo NPUs; see its compatibility table for validated models and targets.
+- **[Hailo](../integrations/hailo.md)** (`hailo`): Compiles detection, segmentation, semantic segmentation, depth estimation, classification, pose, and OBB models to Hailo HEF for INT8 inference on Hailo NPUs; see its [supported tasks](../integrations/hailo.md#supported-tasks) for the models of each family.
 - **[Huawei Ascend](../integrations/ascend.md)** (`ascend`): Compiles to the `.om` offline format with the CANN ATC compiler for FP16 inference on Ascend AI Processors.
 - **[AMD Xilinx](../integrations/xilinx.md)** (`xilinx`): Quantizes with AMD Quark for Versal AI Edge Series Gen 2 NPUs, which the Vitis AI Execution Provider compiles to a `.rai` model.
 - **[NXP](../integrations/nxp.md)** (`nxp`): Compiles calibrated INT8 LiteRT models for the i.MX95 Neutron NPU with SDK 3.3.0. Unsupported operators remain on CPU; validate accuracy and performance on the target board.

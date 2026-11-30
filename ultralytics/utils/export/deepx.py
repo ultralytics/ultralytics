@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 from ultralytics.utils import LOGGER, YAML
@@ -50,14 +51,15 @@ def onnx2deepx(
     export_path = onnx_file.parent / f"{onnx_file.stem}_deepx_model"
     export_path.mkdir(exist_ok=True)
     config_path = export_path / "config.json"
+    # ClassificationDataset stores its image directory as 'root' rather than 'img_path'
+    img_path = getattr(dataset.dataset, "img_path", None) or dataset.dataset.root
 
     config = {
         "inputs": {"images": [1, channels, imgsz[0], imgsz[1]]},
         "calibration_num": 100,  # number of steps used during calibration
         "calibration_method": "ema",  # calibration method used during quantization
         "default_loader": {
-            # JSON needs str; ClassificationDataset stores its image directory as 'root' rather than 'img_path'
-            "dataset_path": str(getattr(dataset.dataset, "img_path", None) or dataset.dataset.root),
+            "dataset_path": str(img_path),  # JSON needs str
             "file_extensions": [val for x in ["jpeg", "jpg", "png"] for val in (x.lower(), x.upper())],
             "preprocessings": [
                 {"resize": {"mode": "pad", "size": imgsz[0], "pad_location": "edge", "pad_value": [114, 114, 114]}},
@@ -69,10 +71,16 @@ def onnx2deepx(
         },
     }
 
-    with open(config_path, "w") as file:
-        json.dump(config, file)
-
-    dx_com.compile(model=str(onnx_file), output_dir=str(export_path), config=str(config_path), opt_level=int(optimize))
+    with tempfile.TemporaryDirectory() as tmp:
+        if isinstance(img_path, list) or not Path(img_path).is_dir():
+            # DX-COM reads one image directory, so link the images of a text file or list split into a temporary one
+            for i, x in enumerate(dataset.dataset.im_files):
+                (Path(tmp) / f"{i:06d}{Path(x).suffix.lower()}").symlink_to(Path(x).resolve())
+            config["default_loader"]["dataset_path"] = tmp
+        config_path.write_text(json.dumps(config))
+        dx_com.compile(
+            model=str(onnx_file), output_dir=str(export_path), config=str(config_path), opt_level=int(optimize)
+        )
 
     if metadata is not None:
         YAML.save(export_path / "metadata.yaml", metadata)

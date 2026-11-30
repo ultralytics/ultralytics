@@ -120,7 +120,7 @@ Include the key in API requests:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_API_KEY" \
-  https://platform.ultralytics.com/api/...
+  https://api.ultralytics.com/v1/...
 ```
 
 Or pass it to the Python SDK (`pip install "ultralytics-platform>=0.1.45"`), which reads `ULTRALYTICS_API_KEY` or the key saved by `yolo login` when `api_key` is omitted:

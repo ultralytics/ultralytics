@@ -1634,7 +1634,7 @@ timings, task, and service versions. Internal model paths are never returned.
 POST /v1/predict
 ```
 
-**Python SDK:** `client.inference.predict(model=..., file=..., classes=[...])`
+**Python SDK:** `client.inference.predict(model=..., file=..., classes=[...])` (`ultralytics-platform>=0.1.123`)
 
 Runs a model that Ultralytics hosts on an image you upload, with no project or deployment of your own. The hosted
 vision-language models `vlm-4b` and `vlm-2b` detect the classes you name. An API key is required, and each successful

@@ -316,7 +316,14 @@ The HEF takes one `uint8` RGB image, channels last, of shape `(640, 640, 3)` at 
 
 ## Deploy
 
-On the device with the Hailo accelerator, install HailoRT as described in [Run Inference on Hailo Hardware](#run-inference-on-hailo-hardware), install the package with `pip install ultralytics`, and copy the `yolo26n_hailo_model/` directory to it. `YOLO("yolo26n_hailo_model")` then runs the HEF through HailoRT with the `hailo_platform` Python package. The points below follow from the Ultralytics code and were not run on a Hailo device for this page:
+On the device with the Hailo accelerator, install HailoRT as described in [Run Inference on Hailo Hardware](#run-inference-on-hailo-hardware). On Raspberry Pi OS Bookworm or newer, `pip` refuses to install into the system Python with `error: externally-managed-environment`, so install Ultralytics into a virtual environment that can also see the HailoRT Python package that apt installed (`python3-hailort`). This was not run on a device for this page:
+
+```bash
+python3 -m venv --system-site-packages hailo-env && source hailo-env/bin/activate
+pip install ultralytics
+```
+
+With `--system-site-packages`, pip keeps every package that apt already installed in a version that Ultralytics accepts, such as NumPy or PyTorch. Copy the `yolo26n_hailo_model/` directory to the device. `YOLO("yolo26n_hailo_model")` then runs the HEF through HailoRT with the `hailo_platform` Python package. The points below follow from the Ultralytics code and were not run on a Hailo device for this page:
 
 - **Input conversion**: Ultralytics converts each preprocessed image to the `uint8` channels-last array that the HEF takes, so `predict` and `val` need no extra arguments.
 - **Fixed input shape**: the model always runs at its export `imgsz`, which Ultralytics reads from `metadata.yaml`. An `imgsz` passed to `predict` or `val` is ignored; export again to change it.

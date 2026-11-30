@@ -192,7 +192,8 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
                 model_id,
                 timeout=90,
             )
-            return {"modelPath": gcs_path, "modelSize": file_size} if saved else None
+            # A trashed model answers `cancelled` without storing the checkpoint
+            return {"modelPath": gcs_path, "modelSize": file_size} if saved and not saved.get("cancelled") else None
         return {"modelPath": gcs_path, "modelSize": file_size}
     return None
 
@@ -482,22 +483,24 @@ def on_model_save(trainer):
     project, name = _get_project_name(trainer)
 
     def upload_snapshot():
-        """Upload the private copy, record the checkpoint Platform now holds, and remove the copy."""
-        with tmp:
-            if _upload_file(snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]):
-                ctx["checkpoint_version"] = version
+        """Upload the private copy and record the checkpoint Platform now holds."""
+        if _upload_file(snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]):
+            ctx["checkpoint_version"] = version
 
     # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
     # strip_optimizer) while the background upload reads it, which sent truncated or empty files
     tmp = None
     try:
-        tmp = tempfile.TemporaryDirectory()
-        snapshot = shutil.copyfile(model_path, Path(tmp.name) / model_path.name)
-        ctx["checkpoint_upload"] = _executor.submit(upload_snapshot)
+        tmp = tempfile.mkdtemp()
+        snapshot = shutil.copyfile(model_path, Path(tmp) / model_path.name)
+        upload = _executor.submit(upload_snapshot)
     except (OSError, RuntimeError) as e:  # a full temp volume or a closed executor skips the upload, not training
         if tmp:
-            tmp.cleanup()
+            shutil.rmtree(tmp, ignore_errors=True)
         LOGGER.warning(f"{PREFIX}Checkpoint not uploaded: {e}")
+        return
+    upload.add_done_callback(lambda _: shutil.rmtree(tmp, ignore_errors=True))
+    ctx["checkpoint_upload"] = upload
 
 
 def on_train_end(trainer):

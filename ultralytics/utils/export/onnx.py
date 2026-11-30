@@ -38,8 +38,8 @@ def onnx_calibration_reader(dataset, transform_fn, input_name: str = "images"):
 def head_output_pattern(graph) -> str:
     """Return a regex for the head's output layers, which INT8 exports keep in float.
 
-    The output layers are the bare convolutions outside the head's `Conv` blocks and DFL's fixed convolution.
-    Quantizing them costs accuracy for a small share of the runtime.
+    The output layers are the bare convolutions outside the head's `Conv` blocks and DFL's fixed convolution. Quantizing
+    them costs accuracy for a small share of the runtime.
 
     Args:
         graph (onnx.GraphProto): Graph of the exported ONNX model.

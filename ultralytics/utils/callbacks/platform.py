@@ -3,6 +3,7 @@
 import os
 import platform
 import re
+import shutil
 import socket
 import sys
 import tempfile
@@ -198,8 +199,6 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
 
 def _get_environment_info():
     """Collect comprehensive environment info using existing ultralytics utilities."""
-    import shutil
-
     import psutil
     import torch
 
@@ -468,8 +467,7 @@ def on_fit_epoch_end(trainer):
 def on_model_save(trainer):
     """Upload model checkpoint (rate limited to every 15 min)."""
     ctx = getattr(trainer, "platform", None)
-    # The final save is uploaded by on_train_end, after final_eval() has rewritten best.pt in place
-    if not ctx or trainer.stop:
+    if not ctx:
         return
     # Rate limit to every 15 minutes (900 seconds)
     if time() - ctx["last_upload"] < 900:
@@ -481,10 +479,15 @@ def on_model_save(trainer):
     if not model_path:
         return
 
+    # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
+    # strip_optimizer) while the background upload reads it, which sent truncated or empty files
+    snapshot = Path(tempfile.mkdtemp()) / Path(model_path).name
+    shutil.copyfile(model_path, snapshot)
     project, name = _get_project_name(trainer)
     ctx["checkpoint_upload"] = _executor.submit(
-        _upload_file, model_path, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]
+        _upload_file, snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]
     )
+    ctx["checkpoint_upload"].add_done_callback(lambda _: shutil.rmtree(snapshot.parent, ignore_errors=True))
     ctx["last_upload"] = time()
 
 

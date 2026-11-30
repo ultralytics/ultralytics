@@ -487,7 +487,7 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 gm, pmt = gt_masks[o].flatten(2).to(dtype), pm.to(dtype).transpose(1, 2)
                 with autocast(False):  # intersections over <=2048-pixel blocks are exact FP16 integers, unlike BF16
                     inter = sum((gm[..., k : k + 2048] @ pmt[:, k : k + 2048]).float() for k in range(0, mh * mw, 2048))
-                union = gm.sum(-1, dtype=torch.float)[..., None] + pm.sum(-1)[:, None] - inter
+                union = gm.sum(-1, dtype=torch.float)[..., None] + pmt.sum(1, dtype=torch.float)[:, None] - inter
                 ious[s, :, :m] = inter / union.clamp(min=1)
                 i = s.stop
             miou.scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])

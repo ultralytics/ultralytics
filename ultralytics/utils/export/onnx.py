@@ -66,8 +66,7 @@ def onnx_int8_quantize(
     # ONNX Runtime crash on the uncalibrated attention Softmax. The head's output layers stay float as in TensorRT.
     model = onnx.load(onnx_file)
     head = head_output_pattern(model.graph)
-    int8 = {"Conv", "Gemm", "MatMul"}
-    exclude = [] if whole_graph else [n.name for n in model.graph.node if n.op_type not in int8 or head.match(n.name)]
+    exclude = [n.name for n in model.graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
     # Per-channel weight scales keep small-magnitude output channels from rounding away under one per-tensor scale
     # (INT8 depth maps go near-constant). Per-axis DequantizeLinear needs opset>=13, so opset 12 stays per-tensor.
     per_channel = next(o.version for o in model.opset_import if o.domain in {"", "ai.onnx"}) >= 13
@@ -78,7 +77,7 @@ def onnx_int8_quantize(
         onnx_file,
         output_file,
         onnx_calibration_reader(dataset, transform_fn, input_name),
-        nodes_to_exclude=exclude,
+        nodes_to_exclude=[] if whole_graph else exclude,
         per_channel=per_channel,
     )
     return str(output_file)

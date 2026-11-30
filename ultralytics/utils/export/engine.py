@@ -129,16 +129,8 @@ def torch2onnx(
 
 
 def head_output_pattern(graph) -> re.Pattern:
-    """Return a regex for the head's output layers: the bare convolutions outside its `Conv` blocks, and DFL.
-
-    Args:
-        graph (onnx.GraphProto): Graph of the exported ONNX model.
-
-    Returns:
-        (re.Pattern): Pattern for those node names, matching no node in a graph without `/model.N/` scopes (PyTorch
-            older than 1.13, YOLO-NAS).
-    """
-    # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"
+    """Return a pattern for the head's output layers in an ONNX graph: its bare convolutions and DFL."""
+    # search, not match: nms=True exports prefix every name with "/model"; torch<1.13 and YOLO-NAS graphs have none
     head = max((int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name))), default=-1)
     return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
 

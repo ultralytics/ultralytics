@@ -260,7 +260,7 @@ def export_formats():
             "_axelera_model",
             False,
             False,
-            ["batch", "quantize", "fraction", "data"],
+            ["quantize", "fraction", "data"],
             "isolated-axelera",
         ],
         [

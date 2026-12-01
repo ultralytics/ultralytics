@@ -859,6 +859,7 @@ class Results(SimpleClass, DataExportMixin):
                 self.orig_img,
                 file=Path(save_dir) / self.names[int(d.cls.item())] / Path(file_name).with_suffix(".jpg"),
                 BGR=True,
+                **({"gain": 1.0, "pad": 0} if self.obb is not None else {}),  # OBB crops stay at the box size
             )
 
     def summary(self, normalize: bool = False, decimals: int = 5) -> list[dict[str, Any]]:

@@ -1337,6 +1337,30 @@ def test_annotator_tensor_image():
     np.testing.assert_array_equal(result.plot(img=torch.zeros_like(image), boxes=False), expected)
 
 
+@pytest.mark.parametrize("deg", [0, 30, 75])
+def test_save_one_box_obb_gain_pad(deg, tmp_path):
+    """save_one_box grows OBB crops by gain/pad/square around the box, while save_crop keeps OBB crops at box size."""
+    from ultralytics.engine.results import Results
+    from ultralytics.utils.ops import xywhr2xyxyxyxy
+    from ultralytics.utils.plotting import save_one_box
+
+    xywhr = torch.tensor([[100.0, 100.0, 40.0, 30.0, np.deg2rad(deg)]])
+    corners = xywhr2xyxyxyxy(xywhr)[0]
+    im = cv2.fillPoly(np.zeros((200, 200, 3), np.uint8), [corners.numpy().round().astype(np.int32)], (255, 255, 255))
+    tight = save_one_box(corners, im, gain=1, pad=0, save=False)
+    h, w = tight.shape[:2]
+    grown = save_one_box(corners, im, gain=1.5, pad=30, save=False)
+    assert grown.shape[:2] == (round(h * 1.5 + 30), round(w * 1.5 + 30))
+    y0, x0 = (grown.shape[0] - h) // 2, (grown.shape[1] - w) // 2
+    assert grown[y0 + 3 : y0 + h - 3, x0 + 3 : x0 + w - 3].min() > 200, "box should be centered in the grown crop"
+    assert grown[:5].max() == 0 and grown[:, :5].max() == 0, "grown crop should include the black surroundings"
+    assert save_one_box(corners, im, gain=1, pad=0, square=True, save=False).shape[:2] == (max(h, w),) * 2
+
+    r = Results(im, path="im.jpg", names={0: "a"}, obb=torch.cat([xywhr, torch.tensor([[0.9, 0.0]])], 1))
+    r.save_crop(save_dir=tmp_path)
+    assert cv2.imread(str(tmp_path / "a" / "im.jpg")).shape[:2] == (h, w), "save_crop OBB crops stay at box size"
+
+
 def test_results_update_probs():
     """Test that Results.update(probs=...) wraps the tensor in Probs like the sibling attributes."""
     from ultralytics.engine.results import Probs, Results

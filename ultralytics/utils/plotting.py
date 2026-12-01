@@ -860,22 +860,23 @@ def save_one_box(
         >>> cropped_im = save_one_box(xyxy, im, file=Path("cropped.jpg"), square=True)
     """
     xyxy = torch.as_tensor(xyxy, dtype=torch.float32)  # float so integer boxes keep fractional centers and gain/pad
-    if xyxy.shape[-2:] == (4, 2):  # OBB corners: warp the box upright at its size, then crop the whole warp below
+    grayscale = im.ndim == 2 or im.shape[2] == 1  # grayscale image
+    if xyxy.shape[-2:] == (4, 2):  # OBB corners: warp the box upright, centered in its gain/pad/square-grown crop
         p = xyxy.reshape(4, 2).cpu().numpy()
         p = np.roll(p, 2 - int((np.roll(p[:, 0], 1) - p[:, 0]).argmax()), 0)  # top edge spanning furthest right
         w, h = (max(round(float(np.linalg.norm(p[0] - p[i]))), 1) for i in (3, 1))
-        M = cv2.getAffineTransform(p[:3], np.float32([[w, h], [w, 0], [0, 0]]))
-        im, xyxy = cv2.warpAffine(im, M, (w, h)).reshape(h, w, -1), torch.tensor([0.0, 0.0, w, h])
-        if gain == 1 and pad == 0 and not square and not save:  # the crop is the whole warp: skip the box math
-            return im if BGR or im.shape[2] == 1 else im[..., ::-1]
-    b = ops.xyxy2xywh(xyxy.view(-1, 4))  # boxes
-    if square:
-        b[:, 2:] = b[:, 2:].max(1)[0].unsqueeze(1)  # attempt rectangle to square
-    b[:, 2:] = b[:, 2:] * gain + pad  # box wh * gain + pad
-    xyxy = ops.xywh2xyxy(b).long()
-    xyxy = ops.clip_boxes(xyxy, im.shape)
-    grayscale = im.ndim == 2 or im.shape[2] == 1  # grayscale image
-    crop = im[int(xyxy[0, 1]) : int(xyxy[0, 3]), int(xyxy[0, 0]) : int(xyxy[0, 2])]
+        cw, ch = (max(round(s * gain + pad), 1) for s in ((max(w, h),) * 2 if square else (w, h)))  # crop size
+        x0, y0 = (cw - w) / 2, (ch - h) / 2  # box offset inside the crop, areas outside the image stay black
+        M = cv2.getAffineTransform(p[:3], np.float32([[x0 + w, y0 + h], [x0 + w, y0], [x0, y0]]))
+        crop = cv2.warpAffine(im, M, (cw, ch)).reshape(ch, cw, -1)
+    else:
+        b = ops.xyxy2xywh(xyxy.view(-1, 4))  # boxes
+        if square:
+            b[:, 2:] = b[:, 2:].max(1)[0].unsqueeze(1)  # attempt rectangle to square
+        b[:, 2:] = b[:, 2:] * gain + pad  # box wh * gain + pad
+        xyxy = ops.xywh2xyxy(b).long()
+        xyxy = ops.clip_boxes(xyxy, im.shape)
+        crop = im[int(xyxy[0, 1]) : int(xyxy[0, 3]), int(xyxy[0, 0]) : int(xyxy[0, 2])]
     if save:
         file.parent.mkdir(parents=True, exist_ok=True)  # make directory
         f = str(increment_path(file.with_suffix(".jpg")))

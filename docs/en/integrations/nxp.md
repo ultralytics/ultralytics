@@ -330,7 +330,7 @@ The table compares the PyTorch checkpoint with the INT8 model that the Neutron c
 
 | Task     | Dataset (images)          | Metric        | PyTorch | INT8 model, each export | Change       |
 | -------- | ------------------------- | ------------- | ------- | ----------------------- | ------------ |
-| Detect   | COCO val2017 (5,000)      | mAP50-95      | 40.4    | 39.5 / 39.7             | -0.9 to -0.7 |
+| Detect   | COCO val2017 (5,000)      | mAP50-95      | 40.9    | 40.0 / 40.0             | -0.9         |
 | Segment  | COCO val2017 (5,000)      | mask mAP50-95 | 34.4    | 33.5 / 33.5             | -0.9         |
 | Semantic | Cityscapes val (500)      | mIoU          | 71.3    | 71.1 / 71.0             | -0.3 to -0.2 |
 | Depth    | NYU Depth V2 val (654)    | delta1        | 78.3    | 76.7 / 77.1 / 77.4      | -1.6 to -0.9 |

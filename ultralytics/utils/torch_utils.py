@@ -1037,7 +1037,7 @@ def cuda_memory_usage(device=None):
         yield info
 
 
-def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
+def profile_ops(input, ops, n=10, device=None, max_num_obj=0, max_memory=None):
     """Ultralytics speed, memory and FLOPs profiler.
 
     Args:
@@ -1047,6 +1047,8 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
         device (str | torch.device, optional): Device to profile on.
         max_num_obj (int, optional): Maximum number of objects per image used to simulate training-loss memory for
             AutoBatch. Requires `ops` to have `stride` and `names` attributes. 0 disables the simulation.
+        max_memory (float, optional): Skip the remaining inputs, for every op, once a result uses more than this many
+            GiB. Assumes inputs ascend in size, so later ones need more.
 
     Returns:
         (list): Profile results for each input and operation pair, each either a list of [parameters, GFLOPs, memory
@@ -1075,6 +1077,8 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
     if accelerator is not None:
         accelerator.empty_cache()
     for x in input if isinstance(input, list) else [input]:
+        if max_memory is not None and any(r and r[2] > max_memory for r in results):
+            break  # inputs ascend in size, so the rest need more
         x = x.to(device)
         x.requires_grad = True
         for m in ops if isinstance(ops, list) else [ops]:

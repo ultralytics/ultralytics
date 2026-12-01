@@ -369,7 +369,7 @@ On the export host, the INT8 model of Ultralytics YOLO26n that NXP export compil
 
 ### Does NXP export support i.MX8M Plus or i.MX93?
 
-No: Ultralytics `format="nxp"` targets the **i.MX95 only**. Other NXP processors have different accelerators and deployment toolchains: NXP lists an eIQ Neutron NPU for the i.MX95, a 2.3 TOPS NPU for the i.MX 8M Plus, and an Arm Ethos-U65 microNPU for the i.MX 93, and the Neutron compiler that Ultralytics calls is run with `--target imx95`; `eiq-neutron-sdk` 3.3.0 has no target for the other two. An i.MX95 Neutron artifact cannot be reused on i.MX8M Plus or i.MX93. The separate `format="imx"` option targets Sony IMX500, not NXP i.MX processors.
+No: Ultralytics `format="nxp"` targets the **i.MX95 only**. Other NXP processors have different accelerators and deployment toolchains: NXP lists an eIQ Neutron NPU for the i.MX95, a 2.3 TOPS NPU for the i.MX8M Plus, and an Arm Ethos-U65 microNPU for the i.MX93, and the Neutron compiler that Ultralytics calls is run with `--target imx95`; `eiq-neutron-sdk` 3.3.0 has no target for the other two. An i.MX95 Neutron artifact cannot be reused on i.MX8M Plus or i.MX93. The separate `format="imx"` option targets Sony IMX500, not NXP i.MX processors.
 
 ### Why do some YOLO operators run on the CPU after NXP export?
 

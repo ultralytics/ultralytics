@@ -3,7 +3,7 @@ plans: [free, pro, enterprise]
 title: YOLO Image Annotation Tool with AI Auto-Annotation
 comments: true
 description: Label images for YOLO in the Ultralytics Platform annotation tool, by hand or with AI auto-annotation from SAM 3.1, YOLO, GPT-6.2 Sol, Gemini 4 Argon, and Claude Opus 5.5.
-keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOLO annotation tool, auto-annotation, AI labeling, SAM 3.1, YOLO, Gemini 4 Argon, GPT-6.2 Sol, GPT-6.2 Astra, Claude Opus 5.5, Claude Fable 5.2, Claude Sonnet 5.5, Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.8 Flash, vision language models, Moondream, Gemma 4, Qwen, Nemotron, WeVisOne-VL, Hy4, Muse Ember, YOLOE, visual prompts, Grounding DINO, bounding box, polygon, keypoints, skeleton templates, pose estimation, keypoint visibility, add keypoints, segmentation
+keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOLO annotation tool, auto-annotation, AI labeling, SAM 3.1, YOLO, Gemini 4 Argon, GPT-6.2 Sol, GPT-6.2 Astra, Claude Opus 5.5, Claude Fable 5.2, Claude Sonnet 5.5, Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.8 Flash, vision language models, Moondream, Gemma 4, Qwen, Nemotron, WeVisOne-VL, Xiaomi-Lens-0, Hy4, Muse Ember, YOLOE, visual prompts, Grounding DINO, bounding box, polygon, keypoints, skeleton templates, pose estimation, keypoint visibility, add keypoints, segmentation
 ---
 
 # Image Annotation Editor
@@ -381,7 +381,7 @@ With a YOLO model selected, Smart annotation can add predictions from [pretraine
 
 ### Class-Prompted Smart Annotation
 
-On a detection dataset with 1–200 classes, select a class-prompted model and click `Predict` (or press `P`): it detects the dataset's classes across the whole image with model-specific thresholds and adds editable boxes that you review and save like YOLO predictions. These models return no confidence scores, so the prediction settings (confidence and IoU) are hidden while one is selected.
+On a detection dataset with 1–200 classes, select a class-prompted model and click **Predict** (or press `P`): it detects the dataset's classes across the whole image with model-specific thresholds and adds editable boxes that you review and save like YOLO predictions. These models return no confidence scores, so the prediction settings (confidence and IoU) are hidden while one is selected.
 
 Hosted models run on Ultralytics Platform with no provider key:
 
@@ -391,6 +391,7 @@ Hosted models run on Ultralytics Platform with no provider key:
 | [**Gemma 4 26B**](https://platform.ultralytics.com/models/gemma)                 | Open-source models | 26B        |
 | [**Nemotron 3 Nano Omni**](https://platform.ultralytics.com/models/nemotron)     | Open-source models | 30B        |
 | [**WeVisOne-VL 4B**](https://platform.ultralytics.com/models/wevisone)           | Open-source models | 4B         |
+| [**Xiaomi-Lens-0**](https://platform.ultralytics.com/models/lens)                | Open-source models | 4B         |
 | [**YOLOE-26x**](../../models/yoloe.md)                                           | Open-source models | 0.09B      |
 | [**Florence-2 Large**](https://platform.ultralytics.com/models/florence2)        | Open-source models | 0.78B      |
 | [**OWLv2 Large**](https://platform.ultralytics.com/models/owlv2)                 | Open-source models | 0.44B      |
@@ -405,6 +406,8 @@ Paid vision models from OpenAI (including [GPT-6.2 Astra](https://platform.ultra
 <platform-annotation-models></platform-annotation-models>
 
 A paid provider model runs with the provider key saved in the dataset workspace's [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation); without one, the prediction fails with an **Add API key** action. The provider bills your key for each prediction. After each prediction, the toast shows the number of objects detected, the elapsed time, the output tokens when the model reports them (for example `1.8s · 1,248 output tokens · Free`), and the cost: **Free** for a hosted model; for a paid model, the estimated provider cost when one is returned, otherwise **Billed by** and the provider name.
+
+While a prediction runs, **Predict** turns into **Stop**; click it or press `P` again to end the prediction. Language models that stream boxes as they find them, such as Gemma 4 26B, Nemotron 3 Nano Omni, and the paid provider models (unless your provider account can't stream, such as an unverified OpenAI organization, whose replies arrive all at once), can take a minute or more on a busy image: **Stop** keeps the objects already found and saves them like any other prediction, with a toast such as **5 objects detected · Stopped early**. Models that return every box at once, such as YOLO, Moondream 3.1, and SAM 3.1 Text, have nothing to keep, so **Stop** only cancels the request. Moving to another image while a prediction runs discards its boxes.
 
 ### Annotate Similar Objects with Visual Prompts
 
@@ -535,7 +538,7 @@ This lets you define classes as you encounter new object types in your data.
 
 ### Class Colors
 
-Each class is assigned a color from the Ultralytics palette. You can customize colors using the color picker on the `Classes` tab; the selected colors are used throughout that dataset. [Model exports](../train/models.md#export-model) carry the dataset's current class colors.
+Each class is assigned a color from the 20-color Ultralytics palette: class `i` gets entry `i % 20` of the [Colors table](../../reference/utils/plotting.md#ultralytics.utils.plotting.Colors) (class 0 `#042aff`, class 8 `#00f344`). You can customize colors using the color picker on the `Classes` tab; the selected colors are used throughout that dataset. [Model exports](../train/models.md#export-model) carry the dataset's current class colors.
 
 ## Keyboard Shortcuts
 
@@ -587,7 +590,7 @@ Speed up annotation with keyboard shortcuts:
     | `Shift+Click keypoint` | Select or deselect a keypoint of the selected pose to drag with others (pose)   |
     | `Z`                    | Remove the last polygon vertex while drawing / last SAM point (Smart mode)      |
     | `A`                    | Toggle auto-apply (SAM Smart mode)                                              |
-    | `P`                    | Run the selected YOLO or class-prompted model (Smart mode)                      |
+    | `P`                    | Run the selected YOLO or class-prompted model, or stop it (Smart mode)          |
     | `Enter`                | Complete polygon / Save SAM annotation                                          |
     | `Escape`               | Complete polygon / Save SAM annotation / Deselect / Exit                        |
 
@@ -689,7 +692,7 @@ Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Ann
 
 ### Which class-prompted model should I use?
 
-The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its November 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), Gemini 4 Hydrogen (`gemini-4-hydrogen`), and GPT-6.2 Sol (`gpt-6.2-sol`) were the most accurate; [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Muse Ember 1.0](https://platform.ultralytics.com/models/muse-ember-1.0) (`muse-ember-1.0`) were the most accurate low-cost models; and among the models Platform hosts, which need no provider key, WeVisOne-VL 4B and Gemma 4 26B were the most accurate. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
+The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its November 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), GPT-6.2 Astra (`gpt-6.2-astra`), and Gemini 4 Argon (`gemini-4-argon`) were the most accurate; [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Muse Ember 1.0](https://platform.ultralytics.com/models/muse-ember-1.0) (`muse-ember-1.0`) were the most accurate low-cost models; and among the models Platform hosts, which need no provider key, WeVisOne-VL 4B and SAM 3.1 Text were the most accurate. Each model's page on Platform, such as [Xiaomi-Lens-0](https://platform.ultralytics.com/models/lens), replays its boxes on benchmark images, compares it side by side with up to two other models through **Compare with…**, and shows its accuracy on every benchmark dataset. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
 
 ### Can I create custom skeleton templates for pose annotation?
 

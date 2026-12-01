@@ -43,7 +43,7 @@ This page lists the tools and platforms that Ultralytics integrates with to supp
 
 - [Tencent NCNN](ncnn.md): Developed by [Tencent](https://www.tencent.com/), NCNN is a [neural network](https://www.ultralytics.com/glossary/neural-network-nn) inference framework optimized for mobile devices. It runs AI models directly inside apps across various mobile platforms.
 
-- [TF GraphDef](tf-graphdef.md): Developed by [Google](https://www.google.com/), GraphDef is TensorFlow's format for representing computation graphs, enabling optimized execution of machine learning models across diverse hardware.
+- [TF GraphDef](tf-graphdef.md): Developed by [Google](https://www.google.com/), GraphDef is TensorFlow's graph format; the export writes one frozen `.pb` file with FP32 weights that TensorFlow and `YOLO()` load.
 
 - [TF SavedModel](tf-savedmodel.md): Developed by [Google](https://www.google.com/), TF SavedModel is the standard serialization format of [TensorFlow](https://www.ultralytics.com/glossary/tensorflow), a directory that TensorFlow loads in Python and [TensorFlow Serving](https://www.tensorflow.org/tfx/guide/serving) serves on servers. For mobile and edge devices, export [LiteRT](litert.md) instead.
 

@@ -2098,9 +2098,10 @@ class NMSModel(torch.nn.Module):
         for i in range(bs):
             box, cls, score, extra = boxes[i], classes[i], scores[i], extras[i]
             mask = score > self.args.conf
-            if self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
-                # Keep one anchor with its score zeroed: CoreML aborts on an empty gather and ONNX Runtime CUDA on an
-                # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
+            if self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb) or self.is_tf:
+                # Keep one anchor with its score zeroed: CoreML aborts on an empty gather, ONNX Runtime CUDA on an
+                # empty reduce, and TFLite delegates fail to reshape the zero-size tensors an empty mask otherwise
+                # produces. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
                 mask, score = torch.logical_or(mask, top), score * mask
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]

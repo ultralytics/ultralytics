@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 import torchvision.transforms as T
@@ -134,3 +135,18 @@ def test_full_frame_survives_checkpoint_argument_filtering():
     }
     assert "classify_full_frame" not in Model._reset_ckpt_args({"task": "classify"})
     assert get_cfg(overrides={"classify_full_frame": False}).classify_full_frame is False
+
+
+@pytest.mark.parametrize("builder", [classify_transforms, classify_augmentations])
+@pytest.mark.parametrize(
+    ("name", "mode"),
+    [("NEAREST", cv2.INTER_NEAREST), ("BILINEAR", cv2.INTER_LINEAR), ("BICUBIC", cv2.INTER_CUBIC)],
+)
+def test_full_frame_interpolation(builder, name, mode):
+    """Full-frame resizing honors the interpolation requested by either builder."""
+    image = np.random.default_rng(0).integers(0, 256, (37, 83, 3), dtype=np.uint8)
+    transform = builder(size=64, full_frame=True, interpolation=name).transforms[0]
+    expected = cv2.resize(image, (64, round(37 * 64 / 83)), interpolation=mode)
+    output = np.asarray(transform(Image.fromarray(image)))
+    top = round((64 - expected.shape[0]) / 2 - 0.1)
+    assert np.array_equal(output[top : top + expected.shape[0]], expected)

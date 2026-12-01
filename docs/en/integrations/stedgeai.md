@@ -260,7 +260,17 @@ What `YOLO()` does with an ST Edge AI file on the export host:
 
     Code that reads the exported model outside Ultralytics, such as C post-processing on the device, must multiply box and keypoint `x` and `w` values by the input width and `y` and `h` values by the input height, run NMS, upsample semantic logits before the argmax, and apply `exp` to the depth output before upsampling it. Keep `imgsz` identical across training, export and deployment.
 
-Ultralytics did not run ST Edge AI Core for this page, and no compiled model ran on an STM32 board. STMicroelectronics compiled the INT8 exports of all seven tasks with ST Edge AI Core 4.1.0 and `stedgeai generate --target stm32n6 --st-neural-art` with a Neural-ART profile file, before the change that scales the segmentation mask coefficients and prototypes by 16; STMicroelectronics did not report a `stedgeai analyze` run.
+With ST Edge AI Core 4.1.0-20732 on the x86-64 export host, `stedgeai analyze` ran on the INT8 exports of all seven tasks (`ultralytics` 8.4.224, default calibration), and the `stedgeai generate` command above compiled the detection, segmentation, depth, classification, and pose models for the STM32N6; for semantic segmentation and OBB see [Limitations and Troubleshooting](#limitations-and-troubleshooting). The compiler reported the memory below for the STM32N6 with its default memory pools: the weights go to the external flash, and the activations that do not fit in the internal RAM go to the external RAM. No compiled model ran on an STM32 board.
+
+| Task     | `imgsz` | Weights in external flash (MB) | Activations (MB) | Of which in external RAM (MB) |
+| -------- | ------- | ------------------------------ | ---------------- | ----------------------------- |
+| Detect   | 640     | 2.5                            | 5.3              | 2.5                           |
+| Segment  | 640     | 3.2                            | 8.3              | 5.4                           |
+| Depth    | 768     | 6.3                            | 17.0             | 14.1                          |
+| Classify | 224     | 2.8                            | 0.4              | none                          |
+| Pose     | 640     | 3.1                            | 6.1              | 3.3                           |
+
+STMicroelectronics reported compiling the INT8 exports of all seven tasks with the same ST Edge AI Core version and a Neural-ART profile file.
 
 ### Deployment Guides
 
@@ -281,6 +291,7 @@ For a comparison with the other export formats, see the [model deployment option
 - **INT8 results depend on the host**: the same INT8 file gives slightly different outputs on x86-64 and on Apple silicon, see [Output Format](#output-format), and the STM32 runs its own integer kernels.
 - **ONNX Runtime messages during INT8 export**: the log contains `Please consider to run pre-processing before quantization.` and `Please consider pre-processing before quantization.` from ONNX Runtime. The exports for this page that logged them completed.
 - **Checkpoints trained with `quantize=8`**: the Ultralytics code rejects [quantization-aware training](../modes/export.md#quantization-aware-training) checkpoints with `format='stedgeai' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends.`; this was not run. Export a checkpoint trained without `quantize=8`.
+- **Semantic segmentation and OBB on the STM32N6**: at their default `imgsz=1024`, `stedgeai generate --target stm32n6 --st-neural-art` stops in the Neural-ART compiler with `Assertion '(unsigned)(fsize * cinfo->KNR_ROUNDS) <= lv_size' failed.` and `E103(CliRuntimeError): Error calling the Neural Art compiler`, also with the `allmems--O3` profile. The `minimal` profile of the `neural_art.json` file that ships with ST Edge AI Core, which leaves out the `--enable-virtual-mem-pools --Os --Oauto-sched --enable-epoch-controller` options of the default profile, compiled both: pass `--st-neural-art minimal@<path>`, with the path of `Utilities/linux/targets/stm32/resources/NPU/STM32N6xx/neural_art.json` in the Linux installation.
 - **Windows and ARM64 Linux**: exports there were not run for this page.
 
 For other problems, see the [Common Issues guide](../guides/yolo-common-issues.md).

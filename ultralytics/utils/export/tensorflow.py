@@ -315,4 +315,4 @@ def tflite2edgetpu(tflite_file: str | Path, output_dir: str | Path, prefix: str 
 def gd_outputs(gd):
     """Return TensorFlow GraphDef model output node names."""
     consumed = {x.split(":")[0].lstrip("^") for n in gd.node for x in n.input}  # inputs are "name:port" or "^name"
-    return sorted(f"{n.name}:0" for n in gd.node if n.name not in consumed and not n.name.startswith("NoOp"))
+    return sorted(f"{n.name}:0" for n in gd.node if n.name not in consumed)

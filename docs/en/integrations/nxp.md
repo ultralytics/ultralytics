@@ -38,10 +38,10 @@ The `export-litert` extra installs `litert-torch`, `ai-edge-litert`, and `ai-edg
 | Python              | 3.10 to 3.14, the versions that `eiq-neutron-sdk` 3.3.0 has packages for and `litert-torch` supports. Exports ran with every version from 3.10 to 3.14                                          |
 | Operating system    | Linux x86-64 with glibc 2.31 or newer. `eiq-neutron-sdk` 3.3.0 also has Windows x64 packages, but Ultralytics exports only on Linux x86-64, see [Limitations](#limitations-and-troubleshooting) |
 | `eiq-neutron-sdk`   | Exactly 3.3.0, from `https://eiq.nxp.com/repository`. The board runtime must be compatible with this version, which was not checked on a board                                                  |
-| `litert-torch`      | 0.10.0 or newer. Every export on this page used 0.10.0                                                                                                                                          |
-| `torch`             | The range the installed `litert-torch` accepts: 2.4.0 or newer and below 2.15.0 for 0.10.0. Exports used 2.14.1                                                                                 |
-| `ai-edge-litert`    | 2.3.0 or newer. Exports used 2.3.0                                                                                                                                                              |
-| `ai-edge-quantizer` | 0.10.0 or newer. Exports used 0.10.1                                                                                                                                                            |
+| `litert-torch`      | 0.10.0 or newer                                                                                                                                                                                 |
+| `torch`             | The range the installed `litert-torch` accepts: 2.4.0 or newer and below 2.15.0 for 0.10.0                                                                                                      |
+| `ai-edge-litert`    | 2.3.0 or newer                                                                                                                                                                                  |
+| `ai-edge-quantizer` | 0.10.0 or newer                                                                                                                                                                                 |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export your model:
 
@@ -199,7 +199,7 @@ Both files take one RGB image as a `float32` array of shape `(1, 3, height, widt
 - **`nms`**: `nms=True` logs `format=nxp does not support embedded NMS; using nms=None.` For YOLO26 detection, segmentation, pose, and OBB models, `nms=False` logs `This export format does not support end2end models, disabling the end2end branch.` Both write the raw output.
 - **Segmentation**: the second output holds the mask prototypes.
 - **Semantic segmentation**: the output holds a score for each class and pixel, so take the argmax over the class axis in your own code.
-- **Metadata**: `metadata.json` is a zip entry appended to the `.tflite` flatbuffer, with the keys `names`, `task`, `imgsz`, `stride`, `batch`, `end2end`, `args`, and, for pose models, `kpt_shape`. TensorFlow Lite runtimes ignore it.
+- **Metadata**: `metadata.json` is a zip entry appended to the `.tflite` flatbuffer. Its keys include `names`, `task`, `imgsz`, `stride`, `batch`, `end2end`, `args`, and, for pose models, `kpt_shape`. TensorFlow Lite runtimes ignore it.
 
 ## Deploy
 

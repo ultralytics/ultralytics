@@ -1634,7 +1634,7 @@ timings, task, and service versions. Internal model paths are never returned.
 POST /v1/predict
 ```
 
-**Python SDK:** `client.inference.predict(model=..., file=..., classes=[...])` (`ultralytics-platform>=0.1.123`)
+**Python SDK:** `client.inference.predict(model=..., file=..., classes=[...])` (`ultralytics-platform>=0.1.125`)
 
 Runs one of Platform's [class-prompted annotation models](../data/annotation.md#class-prompted-smart-annotation) on
 an image you upload, with no project or deployment of your own, and detects the classes you name. An API key is

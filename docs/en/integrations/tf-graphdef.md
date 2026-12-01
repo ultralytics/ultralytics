@@ -332,7 +332,7 @@ The tables below compare PyTorch, the ONNX export, and the TF GraphDef of every 
     | YOLO26x | **118.7** | 223.3     | 223.3            |
 
 - **Accuracy**: the TF GraphDef reached the same mAP as PyTorch and ONNX for every model in the table.
-- **Latency on 8 CPUs**: through Ultralytics, the TF GraphDef took 0.7 to 1.0 times as long as ONNX and 0.9 to 1.1 times as long as PyTorch; only its lead over ONNX for YOLO26n is larger than the variation between runs and sessions.
+- **Latency on 8 CPUs**: through Ultralytics, the TF GraphDef took 0.7 to 1.0 times as long as ONNX and 0.9 to 1.1 times as long as PyTorch; only its lead over ONNX for YOLO26n is larger than the variation between runs, and the [TF SavedModel page](tf-savedmodel.md#benchmarks) shows the same lead.
 - **All CPUs**: without `taskset`, on all 384 logical CPUs, YOLO26n took 140.5 ms as a TF GraphDef, against 15.2 ms in PyTorch and 14.1 ms in ONNX, as the mean of two runs; see [Deploy](#deploy) for the threads that TensorFlow ran.
 
 Measured with `ultralytics` 8.4.223, TensorFlow 2.19.0, `onnx2tf` 1.28.8, PyTorch 2.15.0, and ONNX Runtime 1.32.0 at `batch=1`. PyTorch ran with `rect=False`, at the same 640x640 input as the exported models. Accuracy is on the last 500 images of COCO val2017 in sorted order, so it differs from the values for the full validation set on the [YOLO26 model page](../models/yolo26.md). Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing; the PyTorch and ONNX columns were measured again for this page and differ from those on the [TF SavedModel page](tf-savedmodel.md#benchmarks) by up to 47%. The two runs differed by up to 12%, so differences smaller than that are within run-to-run variation.

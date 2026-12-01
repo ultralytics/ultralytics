@@ -2047,6 +2047,15 @@ def test_utils_files(tmp_path):
     assert increment_path(results_file) == exp_dir / "results-2.txt"
 
 
+def test_utils_clean_url():
+    """Test clean_url strips query strings and fragments before decoding percent-escapes."""
+    from ultralytics.utils import clean_url, url2file
+
+    assert clean_url("https://example.com/a%3Fb.pt?token=1") == "https://example.com/a?b.pt"
+    assert url2file("https://example.com/model.pt#section") == "model.pt"
+    assert url2file("https://example.com/o/dir%2Fmodel.pt?alt=media") == "model.pt"
+
+
 @pytest.mark.slow
 def test_utils_patches_torch_save(tmp_path):
     """Test torch_save backoff when _torch_save raises RuntimeError."""

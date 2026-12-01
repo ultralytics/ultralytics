@@ -1799,7 +1799,7 @@ def deprecation_warn(arg, new_arg=None):
 def clean_url(url):
     """Strip auth from URL, e.g. `https://example.com/path/file.txt?auth` -> `https://example.com/path/file.txt`."""
     url = Path(url).as_posix().replace(":/", "://")  # Pathlib turns :// -> :/, as_posix() for Windows
-    return unquote(url).split("?", 1)[0]  # '%2F' to '/', split authentication query strings
+    return unquote(url.split("?", 1)[0].split("#", 1)[0])  # split query/fragment, then '%2F' to '/'
 
 
 def url2file(url):

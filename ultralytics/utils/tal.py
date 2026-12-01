@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import numpy as np
 import torch
 from torch import nn
 
 from . import LOGGER
 from .metrics import bbox_iou, probiou
 from .ops import crop_mask, xywh2xyxy, xywhr2xyxyxyxy, xyxy2xywh
-from .torch_utils import TORCH_1_11, autocast
+from .torch_utils import TORCH_1_10, TORCH_1_11, autocast
 
 
 class TaskAlignedAssigner(nn.Module):
@@ -469,29 +470,135 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
             n = torch.bincount(ub, minlength=self.bs)
             slot = torch.arange(len(key), device=key.device) - (n.cumsum(0) - n)[ub]
             order = n.argsort(descending=True)  # images by anchor count, so each chunk pads only to its own largest
-            r, counts = order.argsort()[ub], n[order].tolist()
+            c = torch.minimum(
+                (pd_bboxes[ub, ua] * mask_scale[ub]).ceil().clamp(min=0), pd_bboxes.new_tensor([mw, mh] * 2)
+            )
+            wd, ht = (c[:, 2:] - c[:, :2]).nan_to_num().clamp(min=0).long().unbind(1)  # kept columns / rows of each box
+            g0 = c[:, 1].nan_to_num().long() * mw + c[:, 0].nan_to_num().long()  # first kept pixel
+            work = (wd * ht).sum() + (wd * ht)[inv].sum()  # window pixels to gather
+            r, counts = order.argsort()[ub], torch.cat([n[order], work[None]]).tolist()  # one host transfer
+            work = counts.pop()
             coef = pd_coef.new_zeros(self.bs, counts[0], pd_coef.shape[-1])
             boxes = pd_bboxes.new_zeros(self.bs, counts[0], 4)
             row = (r * counts[0] + slot)[:, None]
             coef.view(-1, coef.shape[-1]).scatter_(0, row.expand(-1, coef.shape[-1]), pd_coef[ub, ua])
             boxes.view(-1, 4).scatter_(0, row.expand(-1, 4), pd_bboxes[ub, ua] * mask_scale[ub])
-            dtype = torch.half if proto.device.type == "cuda" else torch.float
-            ious = iou.new_zeros(self.bs, gt_masks.shape[1], counts[0])  # gt_masks may exceed n_max_boxes
-            i = 0
+            K, N, npx, dev = len(key), len(sel), mh * mw, coef.device
+            i, chunks = 0, []  # ~128M mask pixels per matrix product, the only floating-point step: same as before
             while i < self.bs and counts[i]:
-                m = counts[i]
-                s = slice(i, i + max(1, (1 << 27) // (m * mh * mw)))  # ~128M mask pixels per chunk
-                o = order[s]
-                pm = (coef[s, :m] @ proto[o].flatten(2)) > 0
-                pm = crop_mask(pm.view(-1, mh, mw), boxes[s, :m].reshape(-1, 4)).view(pm.shape)
-                gm, pmt = gt_masks[o].flatten(2).to(dtype), pm.to(dtype).transpose(1, 2)
-                with autocast(False):  # intersections over <=2048-pixel blocks are exact FP16 integers, unlike BF16
-                    inter = sum((gm[..., k : k + 2048] @ pmt[:, k : k + 2048]).float() for k in range(0, mh * mw, 2048))
-                union = gm.sum(-1, dtype=torch.float)[..., None] + pmt.sum(1, dtype=torch.float)[:, None] - inter
-                ious[s, :, :m] = inter / union.clamp(min=1)
-                i = s.stop
-            miou.scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])
+                chunks.append((i, min(self.bs, i + max(1, (1 << 27) // (counts[i] * npx)))))
+                i = chunks[-1][1]
+            # Free memory sizes the integer index buffers only, never the matrix products
+            free = torch.cuda.mem_get_info(dev)[0] // 2 - (32 << 20) if coef.is_cuda and TORCH_1_10 else 1 << 27
+            bits = min(27, max(23, (max(free, 0) // 4).bit_length() - 1))
+            if not TORCH_1_10 or K * npx <= (1 << 25) + 4 * work:  # little to skip: dense decode is faster
+                dtype = torch.half if proto.device.type == "cuda" else torch.float
+                ious = iou.new_zeros(self.bs, gt_masks.shape[1], counts[0])  # gt_masks may exceed n_max_boxes
+                for lo, hi in chunks:
+                    m, s = counts[lo], slice(lo, hi)
+                    o = order[s]
+                    L = coef[s, :m] @ proto[o].flatten(2)
+                    if L.dtype == torch.half and m * npx >= 1 << 20 and mw <= 2048 and npx < 1 << 24:
+                        # Row blocks (FP16 logits only, FP32 is faster below): threshold and column crop in place, row
+                        # crop applied to exact per-row intersection counts; a ones row in place of a gt gives the area
+                        C, G = hi - lo, gt_masks.shape[1]
+                        x1, y1, x2, y2 = boxes[s, :m].unbind(-1)
+                        cx, cy = torch.arange(mw, device=dev).to(x1.dtype), torch.arange(mh, device=dev).to(x1.dtype)
+                        colthr = torch.where((cx >= x1[..., None]) & (cx < x2[..., None]), 0.0, float("inf"))
+                        rows = ((cy >= y1[..., None]) & (cy < y2[..., None])).to(L.dtype).transpose(1, 2)[:, :, None]
+                        pm = L.view(C, m, mh, mw).gt_(colthr.to(L.dtype)[:, :, None])  # 0/1, outside columns cleared
+                        acc, garea = L.new_zeros(C, G + 1, m, dtype=torch.float), L.new_empty(C, G, dtype=torch.float)
+                        step = max(1, (1 << (bits - 3)) // ((G + 1) * m))  # grid rows per product
+                        with autocast(False):  # counts <= mw <= 2048 are exact in FP16, sums over rows in FP32
+                            for j in range(C):
+                                gj = L.new_empty(G + 1, mh, mw)
+                                gj[:G], gj[G] = gt_masks[o[j]], 1
+                                garea[j] = gj[:G].flatten(1).sum(-1, dtype=torch.float)
+                                for r0 in range(0, mh, step):
+                                    t = torch.bmm(
+                                        gj[:, r0 : r0 + step].transpose(0, 1), pm[j, :, r0 : r0 + step].permute(1, 2, 0)
+                                    )
+                                    acc[j] += t.mul_(rows[j, r0 : r0 + step]).sum(0, dtype=torch.float)
+                        inter = acc[:, :G]
+                        ious[s, :, :m] = inter / (garea[..., None] + acc[:, G:] - inter).clamp(min=1)
+                        continue
+                    pm = L > 0
+                    del L
+                    pm = crop_mask(pm.view(-1, mh, mw), boxes[s, :m].reshape(-1, 4)).view(pm.shape)
+                    gm, pmt = gt_masks[o].flatten(2).to(dtype), pm.to(dtype).transpose(1, 2)
+                    with autocast(False):  # intersections over <=2048-pixel blocks are exact FP16 integers, unlike BF16
+                        inter = sum((gm[..., k : k + 2048] @ pmt[:, k : k + 2048]).float() for k in range(0, npx, 2048))
+                    union = gm.sum(-1, dtype=torch.float)[..., None] + pmt.sum(1, dtype=torch.float)[:, None] - inter
+                    ious[s, :, :m] = inter / union.clamp(min=1)
+                miou.scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])
+            else:  # gather only the pixels inside each anchor's box, row by row, from the same logits
+                first, size = [0] * self.bs, [0] * self.bs  # per image rank: its chunk's first rank and anchor count
+                for lo, hi in chunks:
+                    first[lo:hi], size[lo:hi] = [lo] * (hi - lo), [counts[lo]] * (hi - lo)
+                first, size = torch.tensor([first, size], device=dev)
+                cnt = n[order]
+                pos = (cnt.cumsum(0) - cnt)[r] + slot  # anchor row in image-rank order
+                ls, gs, wd, ht = torch.empty(4, K, dtype=torch.long, device=dev).index_copy_(
+                    1, pos, torch.stack([((r - first[r]) * size[r] + slot) * npx + g0, g0, wd, ht])
+                )  # logit start, grid start, width, height, sorted by `pos`
+                pa = pos[inv]
+                pp = pa.argsort()
+                pa = pa[pp]
+                gi = (order[r[inv]] * gt_masks.shape[1] + g[sel])[pp]  # gt_masks may exceed n_max_boxes
+                wp, hp = wd[pa], ht[pa]
+                cum = [
+                    np.cumsum([0, *v])
+                    for v in np.split(torch.cat([wd * ht, wp * hp, ht, hp]).cpu().numpy(), [K, K + N, 2 * K + N])
+                ]
+                (cA, cP, rA, rP), (cAd, cPd, rAd, rPd) = cum, [torch.as_tensor(v, device=dev) for v in cum]
+                ra = torch.repeat_interleave(torch.arange(K, device=dev), ht, output_size=int(rA[-1]))
+                j = torch.arange(len(ra), device=dev) - rAd[:-1][ra]  # row within its window
+                base = ls[ra] + j * mw - cAd[:-1][ra] - j * wd[ra]  # logit index of a row start minus its element index
+                rp = torch.repeat_interleave(torch.arange(N, device=dev), hp, output_size=int(rP[-1]))
+                j = torch.arange(len(rp), device=dev) - rPd[:-1][rp]
+                gbase = gi[rp] * npx + gs[pa][rp] + j * mw - cPd[:-1][rp] - j * wp[rp]  # same for the gt mask, per pair
+                win, apx = torch.empty(int(cA[-1]), dtype=torch.bool, device=dev), torch.zeros(K, device=dev)
+                # int32 indices when every flat index (and its running offsets) fits, else int64
+                lim, lmax = 2**31 - 1 - npx, max(counts[lo] * (hi - lo) * npx for lo, hi in chunks)
+                offs, gflat = np.cumsum([0, *counts]), gt_masks.reshape(-1)
+                iA = torch.int32 if max(lmax, cA[-1]) < lim else torch.long
+                iP = torch.int32 if max(gflat.numel(), cA[-1], cP[-1]) < lim else torch.long
+                base, gbase = base.to(iA), gbase.to(iP)
+                for lo, hi in chunks:
+                    L = (coef[lo:hi, : counts[lo]] @ proto[order[lo:hi]].flatten(2)).view(-1)  # logits of images lo..hi
+                    for a0, a1 in _runs(cA, offs[lo], offs[hi], 1 << (bits - 4)):
+                        (e0, e1), (r0, r1) = cA[[a0, a1]], rA[[a0, a1]]
+                        idx = torch.repeat_interleave(base[r0:r1], wd[ra[r0:r1]], output_size=e1 - e0)
+                        win[e0:e1] = v = L.index_select(0, idx.add_(torch.arange(e0, e1, device=dev, dtype=iA))) > 0
+                        cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)  # runs hold <= 2**23 items: exact
+                        cs[1:] = v.cumsum(0, dtype=torch.int32)
+                        apx[a0:a1] = (cs[cAd[a0 + 1 : a1 + 1] - e0] - cs[cAd[a0:a1] - e0]).float()
+                inter = apx.new_zeros(N)
+                for a0, a1 in _runs(cP, 0, N, 1 << (bits - 4)):
+                    (e0, e1), (r0, r1) = cP[[a0, a1]], rP[[a0, a1]]
+                    x = torch.arange(e0, e1, device=dev, dtype=iP)
+                    idx = torch.repeat_interleave(gbase[r0:r1], wp[rp[r0:r1]], output_size=e1 - e0)
+                    hit = gflat.index_select(0, idx.add_(x)) != 0
+                    off = (cAd[:-1][pa[a0:a1]] - cPd[a0:a1]).to(iP)
+                    idx = torch.repeat_interleave(off, wp[a0:a1] * hp[a0:a1], output_size=e1 - e0)
+                    hit &= win.index_select(0, idx.add_(x))
+                    cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)
+                    cs[1:] = hit.cumsum(0, dtype=torch.int32)
+                    inter[a0:a1] = (cs[cPd[a0 + 1 : a1 + 1] - e0] - cs[cPd[a0:a1] - e0]).float()
+                gu, gv = gi.unique(return_inverse=True)
+                gu, gr = gu.split(max(1, (1 << bits) // npx)), gt_masks.reshape(-1, npx)
+                garea = torch.cat([gr[x].sum(-1, dtype=torch.float) for x in gu])[gv]
+                miou[sel[pp]] = inter / (garea + apx[pa] - inter).clamp(min=1)
         return (iou + miou) / 2
+
+
+def _runs(cum, a, b, cap):
+    """Yield runs (a, e) of items [a, b) holding at most `cap` elements each; `cum` is the cumulative size from 0."""
+    while a < b:
+        e = min(max(int(np.searchsorted(cum, cum[a] + cap, "right")) - 1, a + 1), b)
+        if cum[e] > cum[a]:
+            yield a, e
+        a = e
 
 
 class RotatedTaskAlignedAssigner(TaskAlignedAssigner):

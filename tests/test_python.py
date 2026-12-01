@@ -43,7 +43,7 @@ from ultralytics.utils import (
     is_github_action_running,
 )
 from ultralytics.utils.downloads import download, safe_download
-from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_11, TORCH_1_13, TORCH_2_0
+from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_11, TORCH_1_13, TORCH_2_0, TORCH_2_2
 
 
 def test_predict_prefetch():
@@ -2561,3 +2561,52 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
     )
     annos = load_yolo_dota(str(tmp_path), split="train")
     assert len(annos) == 1 and annos[0]["label"].shape == (2, 9)  # both rows parsed
+
+
+@pytest.mark.parametrize(
+    "mh, mw, cover, bool_gt, half, empty",
+    [
+        (40, 40, False, False, False, False),  # dense
+        (30, 50, False, True, False, False),  # dense, rectangular grid, boolean masks as built in training
+        (120, 300, False, True, True, False),  # dense row blocks (FP16 logits), rectangular grid
+        (500, 600, False, False, False, False),  # crop windows
+        (400, 700, False, True, False, False),  # crop windows, rectangular grid, boolean masks
+        (200, 300, True, False, False, False),  # every box covers the grid: dense
+        (40, 40, False, False, False, True),  # no selected pairs
+    ],
+)
+def test_seg_assigner_pair_overlaps(mh, mw, cover, bool_gt, half, empty):
+    """Check SegTaskAlignedAssigner.pair_overlaps equals a per-pair decode, crop and mask IoU, incl. NaN and huge boxes."""
+    from ultralytics.utils.ops import crop_mask
+    from ultralytics.utils.tal import SegTaskAlignedAssigner, TaskAlignedAssigner
+
+    if half and not TORCH_2_2:
+        pytest.skip("FP16 matmul on CPU requires torch>=2.2")
+    torch.manual_seed(0)
+    bs, na, ng, nm = 4, 40, 6, 8
+    asg = SegTaskAlignedAssigner(topk=2, num_classes=2)  # 3 * topk = 6 selects every candidate pair below
+    asg.bs, asg.n_max_boxes = bs, ng
+    xy = torch.rand(bs, na, 2) * torch.tensor([mw, mh]) - 4
+    box = torch.cat([xy, xy + torch.rand(bs, na, 2) * torch.tensor([mw, mh]) / 8], -1)
+    if cover:
+        box[..., :2], box[..., 2:] = -1, torch.tensor([mw + 1, mh + 1])
+    box[0, [2, 9, 16, 7, 4]] = torch.tensor(  # anchors of gt 1, gt 1, gt 1, gt 0 (empty mask), gt 2
+        [[0, 0, mw, mh], [-50, -50, 9 * mw, 9 * mh], [3, 4, 17, 19], [5, 5, 3, 9], [float("nan"), 3, 20, 20]]
+    )
+    coef, proto = torch.randint(-3, 4, (bs, na, nm)).float(), torch.randint(-3, 4, (bs, nm, mh, mw)).float()  # exact
+    gm = torch.rand(bs, ng + 1, mh, mw) > 0.4
+    gm[0, 0] = False  # empty ground-truth mask
+    k = torch.arange(bs * ng * 6)
+    ind = (k // (ng * 6), k // 6 % ng, k % (ng * 6) * 7 % na)  # 6 distinct anchors per gt
+    if empty:
+        ind = tuple(t[:0] for t in ind)
+    ref = []
+    for b, g, a in zip(*ind):
+        pm = crop_mask(((coef[b, a] @ proto[b].flatten(1)) > 0).view(1, mh, mw), box[b, a][None])[0]
+        inter = (gm[b, g] & pm).sum(dtype=torch.float)
+        ref.append(inter / (gm[b, g].sum(dtype=torch.float) + pm.sum(dtype=torch.float) - inter).clamp(min=1))
+    expected = (TaskAlignedAssigner.pair_overlaps(asg, ind, box[:, :ng], box) + (torch.stack(ref) if ref else 0)) / 2
+    dt = torch.half if half else torch.float
+    args = (ind, box[:, :ng], box, torch.rand(bs, na, 2), torch.zeros(bs, ng, 1), coef.to(dt), torch.ones(bs, 1))
+    out = asg.pair_overlaps(*args, proto.to(dt), gm if bool_gt else gm.float())
+    assert torch.equal(out.nan_to_num(-1), expected.nan_to_num(-1))  # the NaN box gives a NaN box IoU

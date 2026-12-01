@@ -245,7 +245,7 @@ POST https://YOUR_DEPLOYMENT_URL.run.app/predict
 Shared inference uses the Platform API with the model's full path:
 
 ```http
-POST https://platform.ultralytics.com/api/models/{owner}/{project}/{model}/predict
+POST https://api.ultralytics.com/v1/models/{owner}/{project}/{model}/predict
 ```
 
 Both accept the same `multipart/form-data` body and return the same response shape. With the
@@ -508,7 +508,7 @@ Response format varies by task:
 ## Rate Limits
 
 The shared model API is limited to **20 requests/minute** for each API key, signed-in caller, or anonymous IP. The
-Platform deployment predict route (`POST /api/deployments/{owner}/{deployment}/predict`) has the same limit. When
+Platform deployment predict route (`POST /v1/deployments/{owner}/{deployment}/predict`) has the same limit. When
 throttled, the API returns `429` with a `Retry-After` header. See the full
 [rate-limit reference](../api/index.md#rate-limits) for all endpoint categories.
 
@@ -537,7 +537,7 @@ Common error responses:
 Both inference methods accept video files:
 
 - **Dedicated endpoints** accept video files directly. Supported formats (up to 32 MB per request): ASF, AVI, GIF, M4V, MKV, MOV, MP4, MPEG, MPG, TS, WEBM, WMV. Results are returned per processed frame, and a request may run for up to 1 hour. See [dedicated endpoints](endpoints.md#request-parameters) for details.
-- **Shared inference** (`POST /api/models/{owner}/{project}/{model}/predict`) uses the same predict service and accepts
+- **Shared inference** (`POST /v1/models/{owner}/{project}/{model}/predict`) uses the same predict service and accepts
   the same video formats, but requests are limited to about 4.5 MB and time out after about 30 seconds, which suits
   only short clips. The browser **Predict** tab uploads images only, so use a [dedicated endpoint](endpoints.md) for
   video files, or [Live Camera Inference](#live-camera-inference) for a webcam or IP camera.

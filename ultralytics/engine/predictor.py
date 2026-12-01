@@ -240,7 +240,7 @@ class BasePredictor:
             auto=same_shapes
             and self.args.rect
             and not self.scale_fill
-            and (self.model.format == "pt" or (getattr(self.model, "dynamic", False) and self.model.format != "imx")),
+            and (self.model.format == "pt" or getattr(self.model, "dynamic", False)),
             scale_fill=self.scale_fill,
             stride=self.model.stride,
         )

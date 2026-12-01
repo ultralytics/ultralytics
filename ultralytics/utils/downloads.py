@@ -370,7 +370,8 @@ def safe_download(
                         with requests.get(url, stream=True, headers=headers, timeout=(30, 300)) as response:
                             if response.status_code == 416:  # nothing left to resume, so the next retry restarts
                                 f.unlink()
-                            response.raise_for_status()
+                            if response.status_code >= 400:  # raise_for_status() passes non-standard 6xx codes
+                                raise requests.HTTPError(f"{response.status_code} {response.reason}", response=response)
                             encoding = response.headers.get("Content-Encoding", "").lower()
                             if response.status_code != 206:  # Range ignored, e.g. transcoded GCS objects, so restart
                                 resume = 0

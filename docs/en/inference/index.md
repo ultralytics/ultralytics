@@ -126,7 +126,7 @@ All `predict` flags:
 | `--show-conf [<BOOL>]`   | `true`          | Show confidences in box labels.                                                                                                               |
 | `--show-boxes [<BOOL>]`  | `true`          | Draw boxes and their labels.                                                                                                                  |
 | `--line-width`           | from image size | Box line width in pixels, which also sizes labels.                                                                                            |
-| `--device`               | auto            | Execution device, for example `cpu`, `cuda:0`, `tensorrt:0`, `coreml`, `intel:gpu`, `directml:0`, `rocm:0`, `migraphx:0`, `xnnpack`.          |
+| `--device`               | auto            | Execution device, for example `cpu`, `cuda:0`, `tensorrt:0`, `coreml`, `xpu`, `npu`, `directml:0`, `rocm:0`, `migraphx:0`, `xnnpack`.         |
 | `--verbose [<BOOL>]`     | `true`          | Print per-image results and timing.                                                                                                           |
 | `--classes`              | all             | Filter detections by class IDs, for example `0`, `"0,1,2"`, or `"[0, 1, 2]"`.                                                                 |
 
@@ -483,19 +483,20 @@ for frame in ["frame1.jpg", "frame2.jpg"] {
 
 GPU and accelerator backends are compiled in as [Cargo features](#cargo-features) and selected at runtime with `--device` (CLI) or `Device` (library). Without a device, the providers compiled into the build are registered in a fixed preference order (TensorRT first, then CUDA, and so on), so a build with only the default features runs on CPU.
 
-| Device string | `Device` variant      | Build feature                   | Hardware              |
-| ------------- | --------------------- | ------------------------------- | --------------------- |
-| `cpu`         | `Device::Cpu`         | built in                        | Any CPU               |
-| `cuda:0`      | `Device::Cuda(0)`     | `cuda`                          | NVIDIA GPU            |
-| `tensorrt:0`  | `Device::TensorRt(0)` | `tensorrt`                      | NVIDIA GPU, optimized |
-| `coreml`      | `Device::CoreMl`      | `coreml`                        | Apple Silicon / macOS |
-| `intel:cpu`   | `Device::IntelCpu`    | `openvino` or `openvino-native` | Intel CPU             |
-| `intel:gpu`   | `Device::IntelGpu`    | `openvino` or `openvino-native` | Intel GPU             |
-| `intel:npu`   | `Device::IntelNpu`    | `openvino` or `openvino-native` | Intel NPU             |
-| `directml:0`  | `Device::DirectMl(0)` | `directml`                      | Windows GPU           |
-| `rocm:0`      | `Device::Rocm(0)`     | `rocm`                          | AMD GPU               |
-| `migraphx:0`  | `Device::MiGraphX(0)` | `migraphx`                      | AMD GPU (Linux x64)   |
-| `xnnpack`     | `Device::Xnnpack`     | `xnnpack`                       | Optimized CPU         |
+| Device string  | `Device` variant                   | Build feature                   | Hardware              |
+| -------------- | ---------------------------------- | ------------------------------- | --------------------- |
+| `cpu`          | `Device::Cpu`                      | built in                        | Any CPU               |
+| `cuda:0`       | `Device::Cuda(0)`                  | `cuda`                          | NVIDIA GPU            |
+| `tensorrt:0`   | `Device::TensorRt(0)`              | `tensorrt`                      | NVIDIA GPU, optimized |
+| `coreml`       | `Device::CoreMl`                   | `coreml`                        | Apple Silicon / macOS |
+| `xpu`, `xpu:1` | `Device::Xpu(0)`, `Device::Xpu(1)` | `openvino` or `openvino-native` | Intel GPU             |
+| `npu`          | `Device::Npu`                      | `openvino` or `openvino-native` | Intel NPU             |
+| `directml:0`   | `Device::DirectMl(0)`              | `directml`                      | Windows GPU           |
+| `rocm:0`       | `Device::Rocm(0)`                  | `rocm`                          | AMD GPU               |
+| `migraphx:0`   | `Device::MiGraphX(0)`              | `migraphx`                      | AMD GPU (Linux x64)   |
+| `xnnpack`      | `Device::Xnnpack`                  | `xnnpack`                       | Optimized CPU         |
+
+Intel devices take the same PyTorch names as Ultralytics Python: `xpu` is the Intel GPU (`xpu:1` the second one) and `npu` the Intel NPU. With the `openvino` feature, `cpu` runs ONNX models through OpenVINO on the CPU and falls back to the plain CPU when OpenVINO is missing. The older `intel:cpu`, `intel:gpu`, and `intel:npu` names still work and log a deprecation warning.
 
 ```bash
 # Build the CLI with the providers you need
@@ -504,11 +505,11 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ### OpenVINO IR models
 
-With the `openvino-native` feature, `--model` also takes a native [OpenVINO](../integrations/openvino.md) export, the `.xml` file or the folder from `yolo export format=openvino`, and runs it through the OpenVINO runtime instead of ONNX Runtime. Every task runs on `intel:cpu`, `intel:gpu`, and `intel:npu`, and the library loads it with `YOLOModel::load("yolo26n_openvino_model")`. Building needs no OpenVINO install; the runtime is loaded when the first model opens. See the [OpenVINO guide](https://docs.rs/ultralytics-inference/latest/ultralytics_inference/openvino_guide/index.html) for setup.
+With the `openvino-native` feature, `--model` also takes a native [OpenVINO](../integrations/openvino.md) export, the `.xml` file or the folder from `yolo export format=openvino`, and runs it through the OpenVINO runtime instead of ONNX Runtime. Every task runs on `cpu`, `xpu`, and `npu`, and the library loads it with `YOLOModel::load("yolo26n_openvino_model")`. Building needs no OpenVINO install; the runtime is loaded when the first model opens. See the [OpenVINO guide](https://docs.rs/ultralytics-inference/latest/ultralytics_inference/openvino_guide/index.html) for setup.
 
 ```bash
 yolo export model=yolo26n.pt format=openvino # add quantize=16, quantize=8, dynamic=True, or batch=4
-ultralytics-inference predict --model yolo26n_openvino_model --source bus.jpg --device intel:gpu
+ultralytics-inference predict --model yolo26n_openvino_model --source bus.jpg --device xpu
 ```
 
 ## GPU acceleration and CUDA preprocessing

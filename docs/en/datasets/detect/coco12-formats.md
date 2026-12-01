@@ -115,6 +115,10 @@ JPEG 2000 is a wavelet-based image compression standard offering better compress
 
 MPO files are used for stereoscopic (3D) images. The dataset stores standard JPEG data with the `.mpo` extension for format testing.
 
+### TIFF (Tagged Image File Format)
+
+Standard YOLO detection training loads `.tif` and `.tiff` images as `uint8`. When the source pixels are `uint16`, the image loader keeps the upper eight bits, as it does for 16-bit PNGs. If your sensor uses only part of the 16-bit intensity range, such as 12-bit data whose values up to 4095 load as 0 to 15, scale that range to 8-bit values before training and apply the same scaling to images you predict on.
+
 ### HEIC / HEIF (High Efficiency Image File Format)
 
 Both `.heic` and `.heif` extensions reference the same ISO/IEC 23008-12 container. By convention, `.heic` denotes HEVC-encoded HEIF files (the variant produced by Apple devices), while `.heif` is the broader umbrella extension.

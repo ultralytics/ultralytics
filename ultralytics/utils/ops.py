@@ -414,6 +414,10 @@ def xyxy2xywhn(x, w: int = 640, h: int = 640, clip: bool = False, eps: float = 0
     if clip:
         x = clip_boxes(x, (h - eps, w - eps))
     assert x.shape[-1] == 4, f"input shape last dimension expected 4 but input shape is {x.shape}"
+    if isinstance(x, torch.Tensor):
+        x = x if x.is_floating_point() else x.float()  # normalized output needs a float dtype
+    elif not np.issubdtype(x.dtype, np.floating):
+        x = x.astype(np.float32)
     y = empty_like(x)  # faster than clone/copy
     x1, y1, x2, y2 = x[..., 0], x[..., 1], x[..., 2], x[..., 3]
     y[..., 0] = ((x1 + x2) / 2) / w  # x center
@@ -918,10 +922,8 @@ def clean_str(s):
 
 
 def empty_like(x):
-    """Return an empty torch.Tensor or np.ndarray with the same shape as the input, as float for integer inputs."""
-    if isinstance(x, torch.Tensor):
-        return torch.empty_like(x, dtype=x.dtype if x.is_floating_point() else torch.float32)
-    return np.empty_like(x, dtype=x.dtype if np.issubdtype(x.dtype, np.floating) else np.float32)
+    """Return an empty torch.Tensor or np.ndarray with the same shape and dtype as the input."""
+    return torch.empty_like(x, dtype=x.dtype) if isinstance(x, torch.Tensor) else np.empty_like(x, dtype=x.dtype)
 
 
 _assignment_solver = None  # resolved once on first call: SciPy's solver if installed, else the NumPy fallback

@@ -125,7 +125,7 @@ def torch2litert(
             if static_int8 and any(isinstance(m, (Classify, Depth, Detect)) for m in model.modules()):
                 # Keep head output convs and decode float: int8 clips class logits and depth, one scale coarsens boxes
                 qt.update_quantization_recipe(
-                    regex=r"\.modules\.head\.(?!.*ultralytics\.nn\.modules\.(conv\.|block\.Proto))"
+                    regex=r"\.modules\.head\.(?!.*(ultralytics\.nn\.modules\.(conv\.|block\.Proto)|ConvTranspose2d))"
                     r"|_NormalizeCoords;|serving_default_output_",
                     operation_name=qtyping.TFLOperationName.ALL_SUPPORTED,
                     algorithm_key=recipe.AlgorithmName.NO_QUANTIZE,

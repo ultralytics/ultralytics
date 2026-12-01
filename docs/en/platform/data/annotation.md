@@ -538,7 +538,7 @@ This lets you define classes as you encounter new object types in your data.
 
 ### Class Colors
 
-Each class is assigned a color from the Ultralytics palette. You can customize colors using the color picker on the `Classes` tab; the selected colors are used throughout that dataset. [Model exports](../train/models.md#export-model) carry the dataset's current class colors.
+Each class is assigned a color from the 20-color Ultralytics palette: class `i` gets entry `i % 20` of the [Colors table](../../reference/utils/plotting.md#ultralytics.utils.plotting.Colors) (class 0 `#042aff`, class 8 `#00f344`). You can customize colors using the color picker on the `Classes` tab; the selected colors are used throughout that dataset. [Model exports](../train/models.md#export-model) carry the dataset's current class colors.
 
 ## Keyboard Shortcuts
 

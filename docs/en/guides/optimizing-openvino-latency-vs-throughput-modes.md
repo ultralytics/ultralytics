@@ -156,6 +156,6 @@ Yes, Ultralytics YOLO models can be exported to many other runtimes. Options inc
 
 - **TensorRT:** For NVIDIA GPU optimization, follow the [TensorRT integration guide](../integrations/tensorrt.md).
 - **CoreML:** For Apple devices, refer to our [CoreML export instructions](../integrations/coreml.md).
-- **LiteRT.js:** For web and Node.js apps, see the [LiteRT integration guide](../integrations/litert.md) and the [LiteRT.js web runtime](https://developers.google.com/edge/litert/web).
+- **LiteRT.js:** For web apps, see the [LiteRT integration guide](../integrations/litert.md) and the [LiteRT.js web runtime](https://developers.google.com/edge/litert/web).
 
 Explore more integrations on the [Ultralytics Integrations page](../integrations/index.md).

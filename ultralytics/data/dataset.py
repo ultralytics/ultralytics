@@ -1332,6 +1332,7 @@ class ClassificationDataset:
             classify_augmentations(
                 size=args.imgsz,
                 scale=scale,
+                full_frame=getattr(args, "classify_full_frame", False),
                 hflip=args.fliplr,
                 vflip=args.flipud,
                 erasing=args.erasing,
@@ -1341,7 +1342,7 @@ class ClassificationDataset:
                 hsv_v=args.hsv_v,
             )
             if augment
-            else classify_transforms(size=args.imgsz)
+            else classify_transforms(size=args.imgsz, full_frame=getattr(args, "classify_full_frame", False))
         )
 
     def __getitem__(self, i: int) -> dict:

@@ -102,7 +102,7 @@ def torch2executorch(
                 quantizer.set_module_type(type(m), None)
         # int8 caps depth at the calibration range: keep ops whose innermost module is Depth or its output conv float
         fp = {p for k, m in model.named_modules() if isinstance(m, Depth) for p in (k, f"{k}.head.{len(m.head) - 1}")}
-        quantizer.set_filter_function(lambda n: [*n.meta.get("nn_module_stack", {0: ("",)}).values()][-1][0] not in fp)
+        quantizer.set_filter_function(lambda n: [("",), *n.meta.get("nn_module_stack", {}).values()][-1][0] not in fp)
         model = prepare_pt2e(torch.export.export(model, (im,)).module(), quantizer)
         for batch in calibration_dataset:
             model(batch["img"].float() / 255)

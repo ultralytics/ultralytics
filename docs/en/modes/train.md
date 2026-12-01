@@ -1,7 +1,7 @@
 ---
 comments: true
-description: Train Ultralytics YOLO26 models with Python or the CLI, covering training arguments, augmentation, multi-GPU, Apple MPS, Ascend NPU, resume, logging, and where weights and results are saved.
-keywords: Ultralytics, YOLO26, model training, deep learning, object detection, GPU training, AMD ROCm, Huawei Ascend NPU, data augmentation, hyperparameter tuning, model performance, Apple silicon training, best.pt, last.pt, results.csv, runs directory, save directory
+description: Train Ultralytics YOLO26 models with Python or the CLI, covering training arguments, augmentation, multi-GPU, Apple MPS, Ascend NPU, resume, continuing after early stopping, logging, and where weights and results are saved.
+keywords: Ultralytics, YOLO26, model training, deep learning, object detection, GPU training, AMD ROCm, Huawei Ascend NPU, data augmentation, hyperparameter tuning, model performance, Apple silicon training, resume training, early stopping, patience, best.pt, last.pt, results.csv, runs directory, save directory
 ---
 
 # Model Training with Ultralytics YOLO
@@ -245,7 +245,7 @@ To train on Apple silicon, specify `mps` as your device when starting training, 
 
 ### Resuming Interrupted Trainings
 
-Resuming training from a saved checkpoint is useful when a run was interrupted unexpectedly, or when you want to continue training a model with new data or for more epochs.
+Resuming training from a saved checkpoint continues a run that was interrupted before it finished, such as by a crash, a closed session, or a preempted cloud GPU.
 
 When training is resumed, Ultralytics YOLO loads the weights from the last saved model and also restores the optimizer state, [learning rate](https://www.ultralytics.com/glossary/learning-rate) scheduler, epoch number, and dataset. Training then continues from where it stopped. Pass an explicit `data=` alongside `resume` to continue on a different dataset instead of the checkpoint's.
 
@@ -277,6 +277,33 @@ To resume an interrupted training run in Python or on the command line:
 By setting `resume=True`, the `train` function will continue training from where it left off, using the state stored in the `path/to/last.pt` file. If the `resume` argument is omitted or set to `False`, the `train` function will start a new training session. A run that streams to [Ultralytics Platform](../platform/train/cloud-training.md#resume-remote-training) continues the same Platform model when resumed.
 
 With the default `save=True`, `last.pt` is written at the end of every epoch, so a run must complete at least 1 epoch before it can be resumed.
+
+#### Continue Training After Early Stopping
+
+A run that [`patience`](../usage/cfg.md#train-settings) stopped early, with `EarlyStopping: Training stopped early as no improvement observed in last N epochs` in the log, is finished, not interrupted. Like any finished run, its `last.pt` no longer holds the optimizer state, so `resume=True` can't continue it: it logs `model '.../last.pt' is not a resumable training checkpoint` and starts a new training instead, from those weights, with default values for every argument you don't pass, such as `epochs=100` and, for a detection model, `data=coco8.yaml`. Resume also keeps the checkpoint's `epochs`, so it can't extend a run past its original target.
+
+To keep training a finished model, start a new run from its `best.pt` with the epochs you want and a higher `patience`, or `patience=0` to turn early stopping off:
+
+!!! example "Continue Training After Early Stopping"
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        # Start a new run from the best weights of the finished run
+        model = YOLO("path/to/best.pt")
+        results = model.train(data="coco8.yaml", epochs=100, patience=0)
+        ```
+
+    === "CLI"
+
+        ```bash
+        # Start a new run from the best weights of the finished run
+        yolo train model=path/to/best.pt data=coco8.yaml epochs=100 patience=0
+        ```
+
+The new run counts epochs from 1 and starts a fresh learning-rate schedule, saving to its own folder.
 
 ## Where Training Results Are Saved
 

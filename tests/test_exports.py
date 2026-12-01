@@ -534,9 +534,10 @@ def test_export_rknn(isolated_model, quantize, batch):
 # @pytest.mark.skipif(True, reason="Disabled for debugging ruamel.yaml installation required by executorch")
 @pytest.mark.skipif(not checks.IS_PYTHON_MINIMUM_3_10 or not TORCH_2_9, reason="Requires Python>=3.10 and Torch>=2.9.0")
 @pytest.mark.skipif(WINDOWS, reason="Skipping test on Windows")
-def test_export_executorch(isolated_model):
-    """Test YOLO model export to ExecuTorch format."""
-    file = YOLO(isolated_model).export(format="executorch", imgsz=32)
+@pytest.mark.parametrize("quantize", [None, 16])
+def test_export_executorch(isolated_model, quantize):
+    """Test YOLO model export to ExecuTorch format in FP32 and FP16."""
+    file = YOLO(isolated_model).export(format="executorch", imgsz=32, quantize=quantize)
     assert Path(file).exists(), f"ExecuTorch export failed, directory not found: {file}"
     # Check that .pte file exists in the exported directory
     pte_file = Path(file) / "model.pte"

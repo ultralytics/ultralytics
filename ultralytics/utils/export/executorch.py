@@ -39,6 +39,20 @@ def _executorch_kpts_decode(self, kpts: torch.Tensor, is_pose26: bool = False) -
     return a.view(bs, self.nk, -1)
 
 
+class _FP16Model(torch.nn.Module):
+    """Run a half-precision model behind FP32 image input and predictions, the I/O of every ExecuTorch export."""
+
+    def __init__(self, model: torch.nn.Module):
+        """Wrap `model`, converted to FP16 in place."""
+        super().__init__()
+        self.model = model.half()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor | tuple[torch.Tensor, ...]:
+        """Cast the FP32 image to FP16 and the predictions back to FP32."""
+        y = self.model(x.half())
+        return y.float() if isinstance(y, torch.Tensor) else tuple(t.float() for t in y)
+
+
 def torch2executorch(
     model: torch.nn.Module,
     im: torch.Tensor,
@@ -46,8 +60,9 @@ def torch2executorch(
     metadata: dict | None = None,
     prefix: str = "",
     calibration_dataset: torch.utils.data.DataLoader | None = None,
+    fp16: bool = False,
 ) -> str:
-    """Export a PyTorch model to ExecuTorch format, with static INT8 quantization when calibration data is given.
+    """Export a PyTorch model to ExecuTorch format in FP32, FP16, or static INT8 when calibration data is given.
 
     Args:
         model (torch.nn.Module): The PyTorch model to export, on CPU.
@@ -58,6 +73,7 @@ def torch2executorch(
         calibration_dataset (DataLoader | None, optional): Calibration dataloader for static INT8 (int8 weights + int8
             activations, FP32 head on Detect models), as returned by ``get_int8_calibration_dataloader``.
             Requires executorch>=1.6.0.
+        fp16 (bool, optional): Export FP16 compute with FP32 image input and predictions.
 
     Returns:
         (str): Path to the exported ExecuTorch model directory.
@@ -69,9 +85,11 @@ def torch2executorch(
 
     LOGGER.info(f"\n{prefix} starting export with ExecuTorch {executorch_version.__version__}...")
 
+    if calibration_dataset is not None or fp16:
+        # Earlier releases quantize the head concat despite the INT8 exclusion below, which zeroes the scores, and
+        # split FP16 graphs into over a hundred XNNPACK partitions that run slower than FP32
+        assert check_version(executorch_version.__version__, "1.6.0"), "INT8 and FP16 exports require executorch>=1.6.0"
     if calibration_dataset is not None:
-        # Earlier releases quantize the head concat despite the exclusion below, which zeroes the scores
-        assert check_version(executorch_version.__version__, "1.6.0"), "INT8 export requires executorch>=1.6.0"
         from executorch.backends.xnnpack.quantizer.xnnpack_quantizer import (
             XNNPACKQuantizer,
             get_symmetric_quantization_config,
@@ -86,6 +104,8 @@ def torch2executorch(
         for batch in calibration_dataset:
             model(batch["img"].float() / 255)
         model = convert_pt2e(model)
+    elif fp16:
+        model = _FP16Model(model)
 
     et_program = to_edge_transform_and_lower(
         torch.export.export(model, (im,)),

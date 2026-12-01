@@ -144,7 +144,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 - **INT8**: static [quantization](https://www.ultralytics.com/glossary/model-quantization) with the XNNPACK quantizer of ExecuTorch: 8-bit weights with one scale per output channel and 8-bit activations, whose ranges the export measures on the calibration images.
 - **FP16**: XNNPACK computes in FP16, for ARM CPUs with FP16 arithmetic (ARMv8.2 and newer, such as the Cortex-A76 of the Raspberry Pi 5). `executorch` 1.6.0 stores the convolution weights in FP32 and converts them to FP16 when the model loads, so the file is barely smaller than FP32. In a Linux ARM64 container on an Apple M5 Pro with one thread, YOLO26n took 57 to 59 ms in FP16 and 104 to 105 ms in FP32, with 44.5 mAP50-95 in both on 300 COCO val2017 images; in the macOS runtime on the same machine, FP16 was 20% to 25% slower than FP32.
-- **FP32 head**: in detect, segment, pose, and OBB models the head stays in FP32, because a single 8-bit scale over box coordinates and class scores would round the scores to zero. Semantic segmentation, depth, and classification models are quantized completely.
+- **FP32 head**: in detect, segment, pose, and OBB models the head stays in FP32, because a single 8-bit scale over box coordinates and class scores would round the scores to zero. In depth models the last convolution of the head and the head's bilinear upsampling, additions and decode to meters stay in FP32, because 8-bit values would cap the depth at the farthest depth of the calibration images. Semantic segmentation and classification models are quantized completely.
 - **Inputs and outputs**: the input and the outputs stay `float32` in every precision, so code written for the FP32 model runs the FP16 and INT8 models unchanged.
 
 The sizes of `model.pte` for the official YOLO26n checkpoints at their default export size, in MB (10^6 bytes). The export log prints the size of the whole directory in MiB, as `(9.4 MB)` and `(3.1 MB)` for the detection model:
@@ -231,12 +231,12 @@ The table below compares the raw outputs with those of the [ONNX](onnx.md) expor
 | Detect   | 0.0099                    | 0.9997                            |
 | Segment  | 0.0054                    | 0.9998, prototypes 0.9852         |
 | Semantic | Same class on every pixel | Same class on 98.3% of the pixels |
-| Depth    | 0.0001                    | 0.5483                            |
+| Depth    | 0.0001                    | 0.9988                            |
 | Classify | below 0.0001              | 0.9604, same top-1 class          |
 | Pose     | 0.0034                    | 0.9996                            |
 | OBB      | 0.0168                    | 0.9998                            |
 
-INT8 changes the outputs, and how much depends on the task and on the calibration images. The depth model above was calibrated on the 4 images of `depth8.yaml` and differs strongly from ONNX on this street photo, while on the 4 validation images of `depth8.yaml`, the images it was calibrated on, it reached a delta1 of 0.85005 against 0.8535 for the FP32 model. Validate an INT8 model on your own data before you deploy it.
+INT8 changes the outputs, and how much depends on the task and on the calibration images. The depth model above was calibrated on the 4 indoor images of `depth8.yaml`, and on the 654 validation images of NYU Depth v2 (`nyu-depth.yaml`) it reached a delta1 of 0.776 against 0.783 for the FP32 model, with depths up to 13.2 m against 13.6 m. Validate an INT8 model on your own data before you deploy it.
 
 `YOLO("yolo26n_executorch_model")` reads the layout from `metadata.yaml`, so you only need these details when you run the `.pte` file in your own code. The keys of `metadata.yaml` include `names`, `task`, `imgsz`, `stride`, `batch`, `end2end`, `args`, and, for pose models, `kpt_shape`.
 

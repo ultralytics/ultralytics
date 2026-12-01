@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from ultralytics.data.augment import classify_transforms
+from ultralytics.data.augment import ClassifyLetterBox, classify_transforms
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
 from ultralytics.utils import DEFAULT_CFG, ops
@@ -58,13 +58,22 @@ class ClassificationPredictor(BasePredictor):
 
         super().setup_source(source)
         transforms = getattr(self.model.model, "transforms", None)  # missing on YAML-built and legacy checkpoints
-        size = getattr(transforms.transforms[0], "size", self.imgsz) if transforms is not None else None
-        size = (size, size) if isinstance(size, int) else size
-        self.transforms = (
-            transforms
-            if size is not None and tuple(size) == tuple(self.imgsz) and self.model.format == "pt"
-            else classify_transforms(self.imgsz)
+        steps = getattr(transforms, "transforms", ())
+        full_frame = self.args.classify_full_frame
+        stored_full_frame = bool(steps and isinstance(steps[0], ClassifyLetterBox))
+        if stored_full_frame:
+            size = (steps[0].h, steps[0].w)
+        else:
+            size = getattr(steps[0], "size", None) if steps else None
+            size = (size, size) if isinstance(size, int) else size
+        # Explicit predict overrides must not reuse saved transforms from a different preprocessing mode.
+        reuse = (
+            self.model.format == "pt"
+            and size is not None
+            and tuple(size) == tuple(self.imgsz)
+            and stored_full_frame == full_frame
         )
+        self.transforms = transforms if reuse else classify_transforms(self.imgsz, full_frame=full_frame)
         tfl = getattr(self.transforms, "transforms", ())
         split = (
             type(self.transforms) is T.Compose

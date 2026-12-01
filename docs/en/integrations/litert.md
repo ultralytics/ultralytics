@@ -429,7 +429,7 @@ LiteRT, short for Lite Runtime, continues TensorFlow Lite under a new name and r
 
 ### What is the difference between LiteRT, TFLite, and TF.js?
 
-LiteRT is the new name of TensorFlow Lite, with the same `.tflite` model format. In Ultralytics, `format="litert"` replaces two earlier export formats: `tflite` for mobile, embedded, and edge devices, and `tfjs` for browsers and Node.js. In the browser, LiteRT.js now runs the same `.tflite` file; `@litertjs/core` 2.6.0 did not load in Node.js 26.5.0, as the [TF.js page](tfjs.md#does-litertjs-run-ultralytics-yolo26-models-in-nodejs) shows. Both earlier values still export a LiteRT file with a deprecation warning. The [TFLite](tflite.md) and [TF.js](tfjs.md) pages describe the earlier formats.
+LiteRT is the new name of TensorFlow Lite, with the same `.tflite` model format. In Ultralytics, `format="litert"` replaces two earlier export formats: `tflite` for mobile, embedded, and edge devices, and `tfjs` for browsers and Node.js. LiteRT.js runs the same `.tflite` file in the browser, but [not in Node.js](tfjs.md#does-litertjs-run-ultralytics-yolo26-models-in-nodejs). Both earlier values still export a LiteRT file with a deprecation warning. The [TFLite](tflite.md) and [TF.js](tfjs.md) pages describe the earlier formats.
 
 ### Which quantization should I use for a LiteRT model?
 

@@ -29,8 +29,6 @@ The table compares the export of the official YOLO26n checkpoint in Ultralytics 
 | Metadata                                                       | `metadata.yaml` in the directory                                                                                                                                        | A `metadata.json` entry inside the `.tflite` file                                                         |
 | Runs with `YOLO()`                                             | No                                                                                                                                                                      | Yes, for `predict` and `val`                                                                              |
 
-On the same server, in three alternating runs pinned to the same 8 CPUs, the 8.4.82 TF.js export of YOLO26n took 31 to 35 seconds and the 8.4.223 export 9 to 12 seconds.
-
 ## Behavior Since 8.4.83
 
 A Python or CLI export with `format="tfjs"`, such as `yolo export model=yolo26n.pt format=tfjs`, first logs this warning:
@@ -39,14 +37,14 @@ A Python or CLI export with `format="tfjs"`, such as `yolo export model=yolo26n.
 WARNING ⚠️ format='tfjs' is deprecated as of 8.4.83 and has been replaced by the unified Google LiteRT format. Exporting format='litert' instead. See https://docs.ultralytics.com/integrations/litert
 ```
 
-It then runs the LiteRT export and writes `yolo26n.tflite` next to the checkpoint. The bullets below describe Ultralytics 8.4.223. According to the Ultralytics code, releases 8.4.83 to 8.4.141 had an `end2end` argument and `nms=False` as the default, so their YOLO26 exports kept the NMS-free `(1, 300, 6)` output by default, and their `nms` and precision messages had other wording.
+It then runs the LiteRT export and writes `yolo26n.tflite` next to the checkpoint. Releases 8.4.83 to 8.4.141 had an `end2end` argument and defaulted to `nms=False`, so their YOLO26 exports kept the NMS-free `(1, 300, 6)` output by default.
 
 - **Same model**: for FP32, `quantize="w8a32"`, and `nms=False`, the model data in the file is byte-identical to the one `format="litert"` writes, and the two files differ only in the export time stored in the metadata. In `YOLO()`, the FP32 `format="tfjs"` and `format="litert"` files gave the same detections on `bus.jpg` and the same mAP<sub>50-95</sub> of 0.675 on [COCO8](../datasets/detect/coco8.md) on the x86-64 export host.
 - **Arguments and errors**: the arguments, checks, and messages are those of [LiteRT](litert.md#export-arguments): `batch`, `quantize`, `data`, and `fraction`, plus the arguments of every format, such as `imgsz`. The messages name `litert`, for example `argument 'dynamic' is not supported for format='litert'` for `dynamic=True`. `imgsz=320` and `batch=2` change the input to `(1, 3, 320, 320)` and `(2, 3, 640, 640)`, as they changed the TF.js input before.
 - **Precision**: `quantize=16`, and the earlier `half=True`, stop with `quantize=16 (FP16) is not supported; format='litert' supports quantize=8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 'w8a32' (dynamic INT8), 32 or None (FP32).` `quantize=8`, and the earlier `int8=True`, write `yolo26n_int8.tflite`, calibrated on the task's default dataset, `coco8.yaml` for detection, when `data` is not set.
 - **`nms`**: `nms` was a TF.js export argument and is not a LiteRT one, so `nms=True` logs `format=litert does not support embedded NMS; using nms=None.`
-- **Export host**: according to the Ultralytics code, the LiteRT export runs on Linux x86-64 and macOS with Python 3.10 or newer, and stops with `LiteRT export only supported on Linux x86 and macOS` on other hosts.
-- **Packages**: after a plain `pip install ultralytics`, the first export installs `litert-torch` and its dependencies, which can replace PyTorch and stop that export with `RuntimeError: duplicate registrations for aten.miopen_batch_norm.default`. See [LiteRT troubleshooting](litert.md#limitations-and-troubleshooting); installing `ultralytics[export-litert]` beforehand avoids it.
+- **Export host**: the export runs on Linux x86-64 and on macOS with Apple silicon, with Python 3.10 or newer. On Windows and on Linux ARM64 it stops with `LiteRT export only supported on Linux x86 and macOS`.
+- **Packages**: the first export installs `litert-torch`, `ai-edge-litert`, and `ai-edge-quantizer` in place of TensorFlow. After a plain `pip install ultralytics`, that install can replace PyTorch and [stop the first export](litert.md#limitations-and-troubleshooting); installing `ultralytics[export-litert]` beforehand avoids it.
 
 ## Migrate to LiteRT
 
@@ -75,7 +73,7 @@ Install the LiteRT export packages with `pip install "ultralytics[export-litert]
 
 For prediction, validation, and the version requirements, see the [LiteRT quickstart](litert.md#quickstart). JavaScript code that ran the TF.js model needs these changes:
 
-- **Runtime**: load `yolo26n.tflite` with [LiteRT.js](https://developers.google.com/edge/litert/web) (`npm install @litertjs/core`) instead of loading `yolo26n_web_model/model.json` with TF.js. In headless Chrome 158 on an Apple M4 Mac, `@litertjs/core` 2.6.0 with its `wasm` accelerator ran the FP32 YOLO26n exports, default and `nms=False`. Their outputs differed by less than 0.0005 from those of the `ai-edge-litert` Python runtime on the x86-64 export host, and the `nms=False` export returned the same five detections on `bus.jpg` as `YOLO()`. The WebGPU accelerator was not run.
+- **Runtime**: load `yolo26n.tflite` with [LiteRT.js](https://developers.google.com/edge/litert/web) (`npm install @litertjs/core`) instead of loading `yolo26n_web_model/model.json` with TF.js. In Chrome, LiteRT.js with its `wasm` accelerator ran the FP32 YOLO26n exports, and the `nms=False` export returned the same five detections on `bus.jpg` as `YOLO()`.
 - **Input**: pass the image as `(1, 3, 640, 640)`, channels first, instead of `(1, 640, 640, 3)`. The values stay RGB `float32` scaled to 0-1. LiteRT.js needs fixed input and output shapes and `float32` or `int32` tensors; the FP32 and all three INT8 exports of YOLO26n have fixed `float32` inputs and outputs. The INT8 files were not run in LiteRT.js.
 - **Output**: export with `nms=False` to keep the `(1, 300, 6)` rows of `x1, y1, x2, y2, score, class` in input pixels that the first output of the YOLO26 TF.js model returned; there is no second `(1, 300)` output. Without `nms=False`, and for `quantize=8` and `"w8a16"` exports also with it, the file returns raw `(1, 84, 8400)` predictions that need NMS. The other tasks have other shapes, see [Output Format](litert.md#output-format).
 - **Node.js**: LiteRT.js did not load in Node.js, see the [FAQ](#does-litertjs-run-ultralytics-yolo26-models-in-nodejs). In Node.js, keep TensorFlow.js with a TF.js model from Ultralytics 8.4.82.

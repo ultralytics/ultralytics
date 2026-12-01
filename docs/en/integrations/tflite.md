@@ -36,7 +36,7 @@ A Python or CLI export with `format="tflite"`, such as `yolo export model=yolo26
 WARNING ⚠️ format='tflite' is deprecated as of 8.4.83 and has been replaced by the unified Google LiteRT format. Exporting format='litert' instead. See https://docs.ultralytics.com/integrations/litert
 ```
 
-It then runs the LiteRT export and writes `yolo26n.tflite` next to the checkpoint. The bullets below describe Ultralytics 8.4.215. According to the Ultralytics code, releases 8.4.83 to 8.4.141 had an `end2end` argument and `nms=False` as the default, so their YOLO26 exports kept the NMS-free `(1, 300, 6)` output by default, and their precision messages had other wording.
+It then runs the LiteRT export and writes `yolo26n.tflite` next to the checkpoint. Releases 8.4.83 to 8.4.141 had an `end2end` argument and defaulted to `nms=False`, so their YOLO26 exports kept the NMS-free `(1, 300, 6)` output by default.
 
 - **Same model**: for FP32 and `quantize="w8a32"`, the model data in the file is byte-identical to the one `format="litert"` writes, and the two files differ only in the export time stored in the metadata. A calibrated `quantize=8` or `"w8a16"` export has the same size with both values, and its bytes can differ from one run to the next: `quantize=8` runs with the same value differed too.
 - **Arguments and errors**: the arguments, checks, and messages are those of [LiteRT](litert.md#export-arguments), and the messages name `litert`: `quantize=16`, for example, stops with `quantize=16 (FP16) is not supported; format='litert' supports quantize=8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 'w8a32' (dynamic INT8), 32 or None (FP32).`

@@ -185,7 +185,7 @@ Training jobs progress through the following statuses:
 
 A fatal Python error in the console stream — a traceback, a CUDA out-of-memory error, or a failed CUDA initialization — ends the run immediately rather than waiting for a timeout, and the extracted message appears in an error banner on the model page with a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher). Runs that stop reporting activity for 4 hours are automatically marked failed, and their compute is released.
 
-**Retry Training** appears only on failed runs. To run a cancelled training again, open **New Model** and choose the same base model and dataset: the cancelled model's **Training Configuration** table on its Overview tab lists every setting it used, and **Copy JSON** copies them to paste into the **Advanced Settings** editor.
+**Retry Training** appears only on failed runs. To run a cancelled training again, open **New Model**, choose the same base model and dataset, then [copy the cancelled model's Training Configuration](#can-i-use-custom-training-arguments) into the **Advanced Settings** editor.
 
 To receive the completed and failed results without keeping this page open, connect [Slack alerts](../integrations/slack.md).
 
@@ -610,7 +610,7 @@ Yes, expand the **Advanced Settings** section in the training dialog to access a
 
 The YAML editor also supports **importing configurations from previous training runs**:
 
-- **Copy from existing model**: On any completed model's page, the Training Configuration card has an **Export data** menu with **Copy JSON**. Paste the JSON directly into the YAML editor — it auto-detects JSON format and imports all parameters. The same menu downloads the configuration as CSV or JSON.
+- **Copy from existing model**: On a model's page, the Training Configuration card has an **Export data** menu with **Copy JSON**. Paste the JSON directly into the YAML editor — it auto-detects JSON format and imports all parameters. The same menu downloads the configuration as CSV or JSON.
 - **Paste YAML or JSON**: Paste any valid YAML or JSON training configuration into the editor. Parameters are validated automatically, with out-of-range values clamped and warnings displayed.
 - **Drag and drop files**: Drag a `.yaml` or `.json` file directly into the editor to import its parameters.
 

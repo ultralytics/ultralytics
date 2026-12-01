@@ -8,7 +8,7 @@ from pathlib import Path
 
 import torch
 
-from ultralytics.nn.modules import Detect, Pose, Pose26
+from ultralytics.nn.modules import Depth, Detect, Pose, Pose26
 from ultralytics.utils import LOGGER, YAML
 from ultralytics.utils.checks import check_executorch_requirements, check_version
 
@@ -71,8 +71,8 @@ def torch2executorch(
         metadata (dict | None, optional): Optional metadata to save as YAML.
         prefix (str, optional): Prefix for log messages.
         calibration_dataset (DataLoader | None, optional): Calibration dataloader for static INT8 (int8 weights + int8
-            activations, FP32 head on Detect models), as returned by ``get_int8_calibration_dataloader``.
-            Requires executorch>=1.6.0.
+            activations, FP32 head on Detect models, FP32 output conv and decode on Depth models), as returned by
+            ``get_int8_calibration_dataloader``. Requires executorch>=1.6.0.
         fp16 (bool, optional): Export FP16 compute with FP32 image input and predictions.
 
     Returns:
@@ -100,6 +100,9 @@ def torch2executorch(
         for m in model.modules():
             if isinstance(m, Detect):  # keep the head float: one int8 scale over boxes and scores zeroes the scores
                 quantizer.set_module_type(type(m), None)
+        # int8 caps depth at the calibration range: keep ops whose innermost module is Depth or its output conv float
+        fp = {p for k, m in model.named_modules() if isinstance(m, Depth) for p in (k, f"{k}.head.{len(m.head) - 1}")}
+        quantizer.set_filter_function(lambda n: [*n.meta.get("nn_module_stack", {0: ("",)}).values()][-1][0] not in fp)
         model = prepare_pt2e(torch.export.export(model, (im,)).module(), quantizer)
         for batch in calibration_dataset:
             model(batch["img"].float() / 255)

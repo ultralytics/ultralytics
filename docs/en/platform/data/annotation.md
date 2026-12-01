@@ -590,7 +590,7 @@ Speed up annotation with keyboard shortcuts:
     | `Shift+Click keypoint` | Select or deselect a keypoint of the selected pose to drag with others (pose)   |
     | `Z`                    | Remove the last polygon vertex while drawing / last SAM point (Smart mode)      |
     | `A`                    | Toggle auto-apply (SAM Smart mode)                                              |
-    | `P`                    | Run the selected YOLO or class-prompted model, or stop the running prediction (Smart mode) |
+    | `P`                    | Run the selected YOLO or class-prompted model, or stop it (Smart mode)          |
     | `Enter`                | Complete polygon / Save SAM annotation                                          |
     | `Escape`               | Complete polygon / Save SAM annotation / Deselect / Exit                        |
 

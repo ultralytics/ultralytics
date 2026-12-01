@@ -3025,7 +3025,9 @@ def classify_augmentations(
     ratio = tuple(ratio or (3.0 / 4.0, 4.0 / 3.0))  # default imagenet ratio range
     interpolation = getattr(T.InterpolationMode, interpolation)
     primary_tfl = [
-        ClassifyLetterBox(size) if full_frame else T.RandomResizedCrop(size, scale=scale, ratio=ratio, interpolation=interpolation)
+        ClassifyLetterBox(size)
+        if full_frame
+        else T.RandomResizedCrop(size, scale=scale, ratio=ratio, interpolation=interpolation)
     ]
     if hflip > 0.0:
         primary_tfl.append(T.RandomHorizontalFlip(p=hflip))

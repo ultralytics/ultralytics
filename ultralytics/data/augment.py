@@ -2917,6 +2917,18 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
 
 
 # Classification augmentations -----------------------------------------------------------------------------------------
+def _classify_cv2_interpolation(interpolation: str) -> int:
+    """Map classification interpolation names to OpenCV resize modes."""
+    return {
+        "NEAREST": cv2.INTER_NEAREST,
+        "NEAREST_EXACT": cv2.INTER_NEAREST_EXACT,
+        "BILINEAR": cv2.INTER_LINEAR,
+        "BICUBIC": cv2.INTER_CUBIC,
+        "BOX": cv2.INTER_AREA,
+        "LANCZOS": cv2.INTER_LANCZOS4,
+    }[interpolation]
+
+
 def classify_transforms(
     size: tuple[int, int] | int = 224,
     mean: tuple[float, float, float] = DEFAULT_MEAN,
@@ -2960,7 +2972,7 @@ def classify_transforms(
     # Square target uses the scalar shortest-edge mode (preserves aspect); non-square resizes to the exact (h, w).
     resize = scale_size[0] if scale_size[0] == scale_size[1] else scale_size
     tfl = (
-        [ClassifyLetterBox(size=scale_size)]
+        [ClassifyLetterBox(size=scale_size, interpolation=_classify_cv2_interpolation(interpolation))]
         if full_frame
         else [T.Resize(resize, interpolation=getattr(T.InterpolationMode, interpolation)), T.CenterCrop(size)]
     )
@@ -3023,9 +3035,10 @@ def classify_augmentations(
         raise TypeError(f"classify_augmentations() size {size} must be integer, not (list, tuple)")
     scale = tuple(scale or (0.08, 1.0))  # default imagenet scale range
     ratio = tuple(ratio or (3.0 / 4.0, 4.0 / 3.0))  # default imagenet ratio range
+    cv2_interpolation = _classify_cv2_interpolation(interpolation) if full_frame else None
     interpolation = getattr(T.InterpolationMode, interpolation)
     primary_tfl = [
-        ClassifyLetterBox(size)
+        ClassifyLetterBox(size, interpolation=cv2_interpolation)
         if full_frame
         else T.RandomResizedCrop(size, scale=scale, ratio=ratio, interpolation=interpolation)
     ]
@@ -3144,7 +3157,10 @@ class ClassifyLetterBox:
         (640, 640, 3)
     """
 
-    def __init__(self, size: int | tuple[int, int] = (640, 640), auto: bool = False, stride: int = 32):
+    def __init__(
+        self, size: int | tuple[int, int] = (640, 640), auto: bool = False, stride: int = 32,
+        interpolation: int = cv2.INTER_LINEAR,
+    ):
         """Initialize the ClassifyLetterBox object for image preprocessing.
 
         This class is designed to be part of a transformation pipeline for image classification tasks. It resizes and
@@ -3155,11 +3171,13 @@ class ClassifyLetterBox:
                 size) is created. If a tuple, it should be (height, width).
             auto (bool): If True, automatically calculates the short side based on stride.
             stride (int): The stride value, used when 'auto' is True.
+            interpolation (int): OpenCV interpolation mode for resizing.
         """
         super().__init__()
         self.h, self.w = (size, size) if isinstance(size, int) else size
         self.auto = auto  # pass max size integer, automatically solve for short side using stride
         self.stride = stride  # used with auto
+        self.interpolation = interpolation
 
     def __call__(self, im: np.ndarray | Image.Image) -> np.ndarray | Image.Image:
         """Resize and pad an image using the letterbox method.
@@ -3194,7 +3212,9 @@ class ClassifyLetterBox:
 
         # Create padded image
         im_out = np.full((hs, ws, 3), 114, dtype=im.dtype)
-        im_out[top : top + h, left : left + w] = cv2.resize(im, (w, h), interpolation=cv2.INTER_LINEAR)
+        im_out[top : top + h, left : left + w] = cv2.resize(
+            im, (w, h), interpolation=getattr(self, "interpolation", cv2.INTER_LINEAR)
+        )
         return Image.fromarray(im_out) if is_pil else im_out
 
 

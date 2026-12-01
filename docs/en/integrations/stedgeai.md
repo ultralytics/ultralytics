@@ -353,7 +353,7 @@ The table below validates the YOLO26n checkpoint of every task at its default `i
 
 | Task     | Validation data                   | Metric                         | PyTorch       | ST Edge AI float | INT8, default calibration | Kept          | INT8, 300 training images | Kept          |
 | -------- | --------------------------------- | ------------------------------ | ------------- | ---------------- | ------------------------- | ------------- | ------------------------- | ------------- |
-| Detect   | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>            | 0.404         | 0.404            | 0.362                     | 89.6%         | 0.354                     | 87.6%         |
+| Detect   | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>            | 0.409         | 0.409            | 0.367                     | 89.7%         | 0.361                     | 88.3%         |
 | Segment  | COCO val2017, 5,000 images        | box / mask mAP<sub>50-95</sub> | 0.401 / 0.343 | 0.401 / 0.343    | 0.340 / 0.314             | 84.8% / 91.5% | 0.325 / 0.303             | 81.0% / 88.3% |
 | Semantic | Cityscapes val, 500 images        | mIoU                           | 0.713         | 0.713            | 0.708                     | 99.3%         | 0.682                     | 95.7%         |
 | Depth    | NYU Depth V2, 654 images          | δ<sub>1</sub>                  | 0.783         | 0.783            | 0.746                     | 95.3%         | 0.782                     | 99.9%         |

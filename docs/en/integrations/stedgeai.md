@@ -10,7 +10,7 @@ keywords: YOLO26, ST Edge AI, STEdgeAI, format="stedgeai", STMicroelectronics, S
 
 !!! note "Validated on the host"
 
-    Ultralytics validates these models with ONNX Runtime on a computer, and STMicroelectronics compiled the INT8 exports of all seven tasks for the STM32N6 with ST Edge AI Core. Measuring accuracy, latency and memory on an STM32 board are steps you run with the ST tools; see [Deploy to STM32](#deploy-to-stm32).
+    Ultralytics validates these models with ONNX Runtime on a computer. Measuring accuracy, latency and memory on an STM32 board are steps you run with the ST tools; see [Deploy to STM32](#deploy-to-stm32).
 
 ## At a Glance
 
@@ -38,7 +38,7 @@ pip install ultralytics
 
 The first export installs the ONNX packages it uses: [`onnx`](https://pypi.org/project/onnx/), [`onnxslim`](https://pypi.org/project/onnxslim/), and [`onnxruntime`](https://pypi.org/project/onnxruntime/), which also quantizes INT8 models, together with their dependencies. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run. If no ONNX Runtime build is installed yet, exporting on a CUDA GPU with `device=0` installs `onnxruntime-gpu` instead of `onnxruntime` (below 1.27 with a CUDA 12 build of PyTorch); an installed `onnxruntime` is kept.
 
-To install them before the first export, for example with `YOLO_AUTOINSTALL=false`, run `pip install "ultralytics[export-base]"` instead; float and INT8 exports then install nothing. The export has these version requirements:
+To install them before the first export, for example with `YOLO_AUTOINSTALL=false`, run `pip install "ultralytics[export-base]"` instead; float and INT8 exports then install nothing, except `onnxruntime` on ARM64 Linux with Python 3.10 or older, where that extra does not include it. The export has these version requirements:
 
 | Requirement      | Version                                                                                                                                                                                                                                                                                                                      |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -156,7 +156,7 @@ The ST Edge AI export supports all seven Ultralytics tasks: [detection](../tasks
 
 With `quantize=8`, Ultralytics quantizes the model with [ONNX Runtime](https://onnxruntime.ai/) static quantization, using the scheme that ST Edge AI Core [recommends](https://dev.st.com/edge-ai-docs/st-edge-ai-core/4.1.0/en/docs/user-manual/core-quantization.html) for ONNX models:
 
-- **Format**: QDQ, with QuantizeLinear and DequantizeLinear nodes around every operator, so the model keeps `float32` inputs and outputs.
+- **Format**: QDQ, with QuantizeLinear and DequantizeLinear nodes around every operator.
 - **Weights**: signed INT8, symmetric (zero point 0), per channel: in YOLO26n, the weights of all 102 convolutions. Biases are INT32.
 - **Activations**: signed INT8, asymmetric, one scale per tensor. With the per-channel weights this is the "ss/sa per channel" scheme that ST Edge AI Core lists for STM32 targets with the Neural-ART accelerator.
 - **Calibration**: MinMax over the calibration images, preprocessed exactly as during Ultralytics validation.
@@ -282,7 +282,7 @@ For a comparison with the other export formats, see the [model deployment option
 
 ## Limitations and Troubleshooting
 
-- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['onnx>=1.12.0,<2.0.0', 'onnxruntime', 'onnxslim>=0.1.82'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `No module named 'onnx'`. Install the packages first with `pip install "ultralytics[export-base]"`; the export then needs no installation.
+- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['onnx>=1.12.0,<2.0.0', 'onnxruntime', 'onnxslim>=0.1.82'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `No module named 'onnx'`. Install the packages first with `pip install "ultralytics[export-base]"`.
 - **RT-DETR and YOLO-NAS**: the export fails with `ST Edge AI export is not supported for YOLO-NAS and RT-DETR models.` Use the [ONNX export](onnx.md) for these models.
 - **OBB with a rectangular `imgsz`**: the export fails with `ST Edge AI OBB export requires square imgsz.` Rotated boxes are normalized by one scale, so OBB models need a square input.
 - **`batch` and `dynamic`**: only the defaults `batch=1` and `dynamic=False` are accepted: `batch=2` fails with `argument 'batch' is not supported for format='stedgeai'`, and `dynamic=True` with `argument 'dynamic' is not supported for format='stedgeai'`.

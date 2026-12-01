@@ -102,6 +102,8 @@ Expand **Advanced Settings** to access the YAML-based parameter editor with 50+ 
 
 Parameters are task-aware (e.g., `copy_paste` only shows for segment, semantic, and OBB tasks, `pose`/`kobj` only for pose tasks, `auto_augment`/`erasing` only for classify). The editor omits `device`, `cache`, `workers`, `iou`, `dropout`, `val`, and `time`, and ignores them in pasted or dropped configurations; set them in your own `yolo train` command when training locally. A **Modified** badge appears when values differ from defaults, and you can reset all to defaults with the reset button. Only non-default advanced values are sent to the training job (the basic epochs, batch, and image size parameters are always included), so the resulting command stays readable.
 
+Training augmentation is on by default: every run applies the **Image Augmentations** defaults, such as mosaic, horizontal flips, scaling, translation and HSV color jitter, so change those values only to make augmentation stronger or weaker. The `augment: false` shown in a model's arguments is [test-time augmentation](../../modes/predict.md#inference-arguments) for prediction and validation, not training augmentation.
+
 ??? example "Example: Tuning Augmentation for Small Datasets"
 
     For small datasets (<1000 images), increase [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) to reduce [overfitting](https://www.ultralytics.com/glossary/overfitting):

@@ -130,7 +130,7 @@ The LiteRT step quantizes the model to 8-bit weights and 8-bit activations, and 
 | `'w8a16'`               | Fails with `quantize='w8a16' is not supported; format='nxp' supports quantize=8 (INT8).`                                 |
 | `'w8a32'`               | Fails with `quantize='w8a32' is not supported; format='nxp' supports quantize=8 (INT8).`                                 |
 
-For detection, segmentation, classification, pose, and OBB models, the LiteRT step keeps the output convolutions and the decoding of the head in FP32, and gives the classification `Linear` layer INT8 weights with float outputs, because INT8 outputs clip class scores and put boxes and scores under one coarse scale. The Neutron compiler leaves these FP32 operators to the CPU of the i.MX95 and logs `Graph "main" has FLOAT operators which are NOT supported! This can result in low conversion ratio!` Semantic segmentation and depth models are quantized completely: only their input and output are `float32`.
+For detection, segmentation, depth, classification, pose, and OBB models, the LiteRT step keeps the output convolutions and the decoding of the head in FP32, and gives the classification `Linear` layer INT8 weights with float outputs, because INT8 outputs clip class scores and depth values and put boxes and scores under one coarse scale. Depth models also keep the upsampling and additions between the convolutions of the head in FP32. The Neutron compiler leaves these FP32 operators to the CPU of the i.MX95 and logs `Graph "main" has FLOAT operators which are NOT supported! This can result in low conversion ratio!` Semantic segmentation models are quantized completely: only their input and output are `float32`.
 
 ### Calibration
 
@@ -171,7 +171,7 @@ Pass `data` with images that look like your deployment scene, with its camera, l
 - **Calibration split**: calibration reads the `val` split of `data` by default. Pass `split="train"` to calibrate on the training images instead, and keep the images you validate on out of the calibration set.
 - **`fraction`**: limits the calibration images: `fraction=0.25` calibrated on 32 of the 128 images of `coco128.yaml`, and `fraction=10` on 10.
 - **Calibration size warning**: below 300 images the export logs, for example, `>300 images recommended for INT8 calibration, found 128 images.`
-- **Depth estimation**: the default `depth8.yaml` holds 4 calibration images. YOLO26n depth calibrated on them reached a delta1 of 56.0 to 74.8 on the NYU Depth V2 validation set in 6 exports, against 78.3 for the PyTorch model; calibrated on 300 or all 795 NYU training images it reached 77.4 and 77.1, in one export each. The output of the depth head is INT8 up to its last operator, so its range is fixed by the depths the model predicted on the calibration images: it tops out at 2.1 to 3.7 m in the default exports and 4.8 m with the NYU training images, while 17.5% of the valid NYU validation pixels lie beyond 3.74 m, the highest of the default ceilings. See [Benchmarks](#benchmarks).
+- **Depth estimation**: the default `depth8.yaml` holds 4 calibration images. YOLO26n depth calibrated on them reached a delta1 of 76.7 to 77.4 on the NYU Depth V2 validation set in 3 exports, against 78.3 for the PyTorch model. The output layers of the depth head stay in FP32, so predicted depth is not capped by the depths in the calibration images. See [Benchmarks](#benchmarks).
 - **Repeatability**: two exports with the same arguments gave INT8 models with different quantization scales and different accuracy, so validate the export you deploy; [Benchmarks](#benchmarks) lists every export measured. The compiler statistics were the same for repeated exports and changed by one operator with other calibration images, for example 408 of 512 operators on the NPU with `coco8.yaml`.
 
 ## Output Format
@@ -273,13 +273,13 @@ The Neutron compiler replaces the subgraphs it can map with `NeutronGraph` opera
 | Detect   | `640`   | 409 of 513 (80%)     | 5              | 104           | 8.8               | 6.1              | 2.9          |
 | Segment  | `640`   | 461 of 585 (79%)     | 5              | 124           | 12.5              | 9.5              | 3.4          |
 | Semantic | `1024`  | 266 of 301 (88%)     | 2              | 35            | 47.6              | 123.6            | 2.7          |
-| Depth    | `768`   | 384 of 455 (84%)     | 8              | 71            | 42.3              | 11.8             | 5.6          |
+| Depth    | `768`   | 373 of 454 (82%)     | 7              | 81            | 40.4              | 28.3             | 5.5          |
 | Classify | `224`   | 163 of 199 (82%)     | 3              | 36            | 0.7               | 0.8              | 2.9          |
 | Pose     | `640`   | 432 of 557 (78%)     | 5              | 125           | 10.2              | 6.1              | 3.7          |
 | OBB      | `1024`  | 427 of 551 (77%)     | 3              | 124           | 26.8              | 15.7             | 3.5          |
 
 - **Operators on the NPU**: `Operator conversion ratio` in the log, the converted operators out of the compiler's `Number of operators total`.
-- **CPU operators**: the TensorFlow Lite operators left outside the `NeutronGraph` operators in the compiled file. In every task they include the `BATCH_MATMUL` and `SOFTMAX` operators of the attention block, `RESHAPE` and `TRANSPOSE` layout changes, and the INT8/`float32` conversions at the input and output; for detection, segmentation, pose, and OBB also the FP32 head convolutions described in [Precision](#precision), for depth the `RESIZE_BILINEAR` upsampling, and for classification the `FULLY_CONNECTED` layer.
+- **CPU operators**: the TensorFlow Lite operators left outside the `NeutronGraph` operators in the compiled file. In every task they include the `BATCH_MATMUL` and `SOFTMAX` operators of the attention block, `RESHAPE` and `TRANSPOSE` layout changes, and the INT8/`float32` conversions at the input and output; for detection, segmentation, pose, and OBB also the FP32 head convolutions described in [Precision](#precision), for depth the FP32 upsampling, additions and output layers of the head, and for classification the `FULLY_CONNECTED` layer.
 - **NPU estimate**: `Latency estimation` in the log, the compiler's cycle count of the NPU work at the 1000 MHz it assumes. The compiler notes that its cycle counts are pure NPU compute and exclude register programming, CPU computation, and cache coherency; they also exclude the CPU operators, preprocessing, and postprocessing.
 - **Memory**: `Total data` (inputs, outputs, and intermediate tensors) and `Total weights` from the overall statistics of the graph.
 
@@ -317,7 +317,7 @@ The share of operators on the NPU stayed between 79% and 84% at every size measu
 - **RT-DETR**: the export of `rtdetr-l.pt` fails in the LiteRT step with `INVALID_ARGUMENT: Failed to serialize StableHLO to plugin version 1.19.0;` followed by the graph that could not be serialized.
 - **YOLO-World**: `yolov8s-worldv2.pt` compiled, but logged `YOLOWorldv2 models (i.e. 'yolov8s-worldv2.pt') only support export to (torchscript, onnx, openvino, engine, coreml) formats.`, and its INT8 model found no objects on `bus.jpg`, where the PyTorch model found 6 and its FP32 LiteRT export 5.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='nxp' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends. Export a non-QAT checkpoint to this format instead.`
-- **Calibration with the default dataset**: the default datasets of semantic segmentation, depth estimation, and pose estimation hold 4 images, and depth lost the most accuracy with them, see [Calibration](#calibration). Pass `data` with images of your deployment scene.
+- **Calibration with the default dataset**: the default datasets of semantic segmentation, depth estimation, and pose estimation hold 4 images, see [Calibration](#calibration). Pass `data` with images of your deployment scene.
 - **Output files**: every export of one checkpoint writes the same `yolo26n_nxp.tflite` and `yolo26n_int8.tflite`, whatever its `imgsz` or `data`, and replaces existing files. Rename them before you export a second variant, and keep `_nxp.tflite` at the end of the compiled file's name.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
@@ -326,20 +326,19 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 No i.MX95 board was available for this page, so the latency, accuracy, and memory of the compiled model on the NPU were not measured. The [compiler estimates](#operator-coverage-and-performance) are not latency measurements.
 
-The table compares the PyTorch checkpoint with the INT8 model that the Neutron compiler read, `yolo26n_int8.tflite` from two default exports with the default calibration dataset of the task (six for depth), run on the CPU of the export host, an AMD EPYC 9655 server, on the full validation set of each task. It shows what INT8 calibration costs; it does not run the `NeutronGraph` operators, so the compiled model on the NPU can differ:
+The table compares the PyTorch checkpoint with the INT8 model that the Neutron compiler read, `yolo26n_int8.tflite` from two default exports with the default calibration dataset of the task (three for depth), run on the CPU of the export host, an AMD EPYC 9655 server, on the full validation set of each task. It shows what INT8 calibration costs; it does not run the `NeutronGraph` operators, so the compiled model on the NPU can differ:
 
-| Task     | Dataset (images)          | Metric        | PyTorch | INT8 model, each export | Change        |
-| -------- | ------------------------- | ------------- | ------- | ----------------------- | ------------- |
-| Detect   | COCO val2017 (5,000)      | mAP50-95      | 40.4    | 39.5 / 39.7             | -0.9 to -0.7  |
-| Segment  | COCO val2017 (5,000)      | mask mAP50-95 | 34.4    | 33.5 / 33.5             | -0.9          |
-| Semantic | Cityscapes val (500)      | mIoU          | 71.3    | 71.1 / 71.0             | -0.3 to -0.2  |
-| Depth    | NYU Depth V2 val (654)    | delta1        | 78.3    | 56.0 to 74.8            | -22.3 to -3.5 |
-| Classify | ImageNet val (50,000)     | top-1         | 71.4    | 70.5 / 70.5             | -0.9          |
-| Pose     | COCO-Pose val2017 (2,346) | pose mAP50-95 | 56.8    | 53.0 / 54.7             | -3.8 to -2.1  |
-| OBB      | DOTAv1 val (458)          | mAP50-95      | 46.4    | 45.2 / 45.1             | -1.3 to -1.2  |
+| Task     | Dataset (images)          | Metric        | PyTorch | INT8 model, each export | Change       |
+| -------- | ------------------------- | ------------- | ------- | ----------------------- | ------------ |
+| Detect   | COCO val2017 (5,000)      | mAP50-95      | 40.4    | 39.5 / 39.7             | -0.9 to -0.7 |
+| Segment  | COCO val2017 (5,000)      | mask mAP50-95 | 34.4    | 33.5 / 33.5             | -0.9         |
+| Semantic | Cityscapes val (500)      | mIoU          | 71.3    | 71.1 / 71.0             | -0.3 to -0.2 |
+| Depth    | NYU Depth V2 val (654)    | delta1        | 78.3    | 76.7 / 77.1 / 77.4      | -1.6 to -0.9 |
+| Classify | ImageNet val (50,000)     | top-1         | 71.4    | 70.5 / 70.5             | -0.9         |
+| Pose     | COCO-Pose val2017 (2,346) | pose mAP50-95 | 56.8    | 53.0 / 54.7             | -3.8 to -2.1 |
+| OBB      | DOTAv1 val (458)          | mAP50-95      | 46.4    | 45.2 / 45.1             | -1.3 to -1.2 |
 
-- **Detection, segmentation, semantic segmentation, classification, pose, and OBB**: the INT8 model scored 0.2 to 3.8 points below PyTorch.
-- **Depth estimation**: calibrated on the 4 images of `depth8.yaml`, the INT8 model lost 3.5 to 22.3 points, and the result changed widely from export to export. Calibrated on 300 or all 795 NYU training images it reached a delta1 of 77.4 and 77.1, in one export each, see [Calibration](#calibration).
+The INT8 model of every task scored 0.2 to 3.8 points below PyTorch.
 
 Sizes of the YOLO26 detection exports at `imgsz=640`, in MB (10^6 bytes). The export log prints sizes in MiB, as `(2.8 MB)` for `yolo26n_nxp.tflite`:
 
@@ -365,7 +364,7 @@ No: Ultralytics calibrates and compiles Ultralytics YOLO26 models for the Neutro
 
 ### How accurate is a YOLO26 model after NXP INT8 export?
 
-On the export host, the INT8 model of Ultralytics YOLO26n that NXP export compiles scored 0.2 to 3.8 points below the PyTorch model on the full validation sets of detection, segmentation, semantic segmentation, classification, pose, and OBB; depth estimation lost more unless it was calibrated on its own data. These numbers come from `yolo26n_int8.tflite` on a CPU, not from the compiled model on the NPU. See [Benchmarks](#benchmarks).
+On the export host, the INT8 model of Ultralytics YOLO26n that NXP export compiles scored 0.2 to 3.8 points below the PyTorch model on the full validation sets of all seven tasks. These numbers come from `yolo26n_int8.tflite` on a CPU, not from the compiled model on the NPU. See [Benchmarks](#benchmarks).
 
 ### Does NXP export support i.MX8M Plus or i.MX93?
 

@@ -187,7 +187,7 @@ For a comparative analysis, refer to our [export formats documentation](../modes
 
 ### How can I deploy YOLO26 models in a web application?
 
-To deploy YOLO26 models in a web application, you can use [LiteRT.js](https://developers.google.com/edge/litert/web), LiteRT's web runtime, which allows for running [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) models directly in the browser and Node.js. This approach removes the need for a backend inference server and can run in real time on capable devices.
+To deploy YOLO26 models in a web application, you can use [LiteRT.js](https://developers.google.com/edge/litert/web), LiteRT's web runtime, which allows for running [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) models directly in the browser. This approach removes the need for a backend inference server and can run in real time on capable devices.
 
 1. Export the YOLO26 model to the LiteRT format.
 2. Integrate the exported model into your web application using LiteRT.js.

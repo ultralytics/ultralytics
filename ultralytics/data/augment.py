@@ -3158,7 +3158,10 @@ class ClassifyLetterBox:
     """
 
     def __init__(
-        self, size: int | tuple[int, int] = (640, 640), auto: bool = False, stride: int = 32,
+        self,
+        size: int | tuple[int, int] = (640, 640),
+        auto: bool = False,
+        stride: int = 32,
         interpolation: int = cv2.INTER_LINEAR,
     ):
         """Initialize the ClassifyLetterBox object for image preprocessing.

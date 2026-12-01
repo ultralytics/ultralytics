@@ -17,7 +17,7 @@ The [RegionCounter solution](../reference/solutions/region_counter.md) in [Ultra
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> Object Counting in Different Regions using Ultralytics YOLO | Ultralytics Solutions
+  <strong>Watch:</strong> How to Count Vehicles in Different Traffic Lanes Using Ultralytics YOLO26 | Counting in Zone 🚀
 </p>
 
 ## Why Use Region Counting?

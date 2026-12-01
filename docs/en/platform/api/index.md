@@ -1137,14 +1137,14 @@ POST /v1/images/{imageId}/predict
 Runs the model on the image and returns predicted annotations. It does not save them — write the results back with
 `PATCH /v1/images/{imageId}` when you are happy with them.
 
-| Field              | Type   | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------ | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `modelId`          | string | Yes      | Fully qualified model URI, `ul://{owner}/{project}/{model}`, or a class-prompted model ID for a detection dataset with 1–200 classes (`yoloe26x` with `visualPrompts` also takes segment and OBB datasets): a hosted model (`gemma`, `nemotron`, `moondream`, `wevisone`, `florence2`, `owlv2`, `yoloe26x`, `sam3`, `sam3.1`, `groundingdino`) or a paid provider model ID from the `modelId` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) |
-| `confidence`       | float  | No       | Confidence threshold, 0.01 – 1.0 (default: 0.25); ignored by class-prompted models without `visualPrompts`, which use model-specific thresholds                                                                                                                                                                                                                                                                                                                       |
-| `iou`              | float  | No       | IoU threshold for non-maximum suppression, 0.0 – 0.95 (default: 0.5); ignored by class-prompted models without `visualPrompts`                                                                                                                                                                                                                                                                                                                                        |
-| `visualPrompts`    | array  | No       | With `modelId` `yoloe26x` on a detect, segment, or OBB dataset, 1–200 annotation objects (`classId` plus `bbox`, `segments`, or `obb`) from this image, or from the `referenceImageId` image, whose classes the model finds again in the image                                                                                                                                                                                                                        |
-| `referenceImageId` | string | No       | With `visualPrompts`, the ID of the image in the same dataset that the prompts are drawn on, when it is not the image being predicted                                                                                                                                                                                                                                                                                                                                 |
-| `classMapping`     | array  | No       | For a YOLO model, the dataset class index for each model class in order, or `null` to drop that class; a wrong length or an index outside the dataset classes returns `400`. Ignored by class-prompted models and not allowed with `visualPrompts`                                                                                                                                                                                                                    |
+| Field              | Type   | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------ | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`          | string | Yes      | Fully qualified model URI, `ul://{owner}/{project}/{model}`, or a class-prompted model ID for a detection dataset with 1–200 classes (`yoloe26x` with `visualPrompts` also takes segment and OBB datasets): a hosted model (`gemma`, `nemotron`, `moondream`, `wevisone`, `lens`, `florence2`, `owlv2`, `yoloe26x`, `sam3`, `sam3.1`, `groundingdino`) or a paid provider model ID from the `modelId` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) |
+| `confidence`       | float  | No       | Confidence threshold, 0.01 – 1.0 (default: 0.25); ignored by class-prompted models without `visualPrompts`, which use model-specific thresholds                                                                                                                                                                                                                                                                                                                               |
+| `iou`              | float  | No       | IoU threshold for non-maximum suppression, 0.0 – 0.95 (default: 0.5); ignored by class-prompted models without `visualPrompts`                                                                                                                                                                                                                                                                                                                                                |
+| `visualPrompts`    | array  | No       | With `modelId` `yoloe26x` on a detect, segment, or OBB dataset, 1–200 annotation objects (`classId` plus `bbox`, `segments`, or `obb`) from this image, or from the `referenceImageId` image, whose classes the model finds again in the image                                                                                                                                                                                                                                |
+| `referenceImageId` | string | No       | With `visualPrompts`, the ID of the image in the same dataset that the prompts are drawn on, when it is not the image being predicted                                                                                                                                                                                                                                                                                                                                         |
+| `classMapping`     | array  | No       | For a YOLO model, the dataset class index for each model class in order, or `null` to drop that class; a wrong length or an index outside the dataset classes returns `400`. Ignored by class-prompted models and not allowed with `visualPrompts`                                                                                                                                                                                                                            |
 
 **Response:** `success`, `predictions` (annotation objects), `confidences` (index-aligned scores, empty for class-prompted models without `visualPrompts`), `modelUsed`, `inferenceTime`, `usage` (`[input tokens, output tokens]`, when a language model reports them), for class-prompted models `partial` (`true` when an output or time limit cut the reply short, or one is suspected, so returned annotations may omit objects), and, for paid provider models, an optional `cost` (the estimated provider cost in USD billed to your provider key, omitted when no estimate is available). A YOLO model whose classes do not match the dataset returns `422`, as does a class-prompted model on a non-detection dataset or one outside 1–200 classes (unless it uses `visualPrompts`), `visualPrompts` with another model or task, an unknown `classId`, a prompt too small or outside the image, or `classMapping`, and a paid provider model without a provider key saved in the dataset workspace's **Settings > API Keys** (`code`: `missing_provider_api_key`). A `referenceImageId` that is not an image in this dataset returns `404`. A provider error carries the provider's message: `422` when the provider answers `400`, `401`, `402`, `403`, or `404` (a rejected key, model, or request, or an unpaid provider balance; `code`: `provider_refused` for all but `400`), `429` for its rate limit, and `503` for any other provider error. Depth datasets return `400`. On Premise datasets, cloud storage datasets whose AI features are off or whose credential is disconnected, and datasets with more than 3 image channels return `409`.
 
@@ -1628,7 +1628,7 @@ timings, task, and service versions. Internal model paths are never returned.
 }
 ```
 
-### Run a Hosted Model
+### Run an Annotation Model
 
 ```http
 POST /v1/predict
@@ -1636,20 +1636,25 @@ POST /v1/predict
 
 **Python SDK:** `client.inference.predict(model=..., file=..., classes=[...])` (`ultralytics-platform>=0.1.123`)
 
-Runs a model that Ultralytics hosts on an image you upload, with no project or deployment of your own. The hosted
-vision-language models `vlm-4b` and `vlm-2b` detect the classes you name. An API key is required, and each successful
-image is billed to the workspace's credit balance.
+Runs one of Platform's [class-prompted annotation models](../data/annotation.md#class-prompted-smart-annotation) on
+an image you upload, with no project or deployment of your own, and detects the classes you name. An API key is
+required, and each successful image is billed to the workspace's credit balance. A paid provider model, such as
+`gpt-6.2-sol` or `gemini-4-argon`, also runs on the provider key saved in the workspace's
+[**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation), and the provider bills that
+key.
 
 **Multipart Form:**
 
 | Field       | Type    | Description                                                    |
 | ----------- | ------- | -------------------------------------------------------------- |
-| `model`     | string  | Hosted model: `vlm-4b` or `vlm-2b`                             |
+| `model`     | string  | Model ID, such as `vlm-4b`, `gemma`, `lens`, or `gpt-6.2-sol`  |
 | `file`      | file    | Image to run the model on, one per request                     |
 | `classes`   | string  | Class name to detect; repeat the field for each of 1–200 names |
 | `normalize` | boolean | Return box coordinates from 0 to 1 instead of pixels           |
 
-Other fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Without credits the request returns `402`.
+The `model` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) lists every accepted ID. Other
+fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Without credits the request returns `402`, and a
+paid provider model without a saved provider key, or with one the provider refuses, returns `422`.
 
 === "cURL"
 
@@ -1668,7 +1673,7 @@ Other fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. With
     ```python
     import requests
 
-    # Hosted model URL and API key
+    # Endpoint URL and API key
     url = "https://api.ultralytics.com/v1/predict"
     api_key = "YOUR_API_KEY"
 

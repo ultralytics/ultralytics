@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from copy import deepcopy
 from functools import partial
 from importlib.util import find_spec
 from pathlib import Path
@@ -129,7 +130,7 @@ def _lower_xnnpack(model: torch.nn.Module, im: torch.Tensor, fp16: bool) -> byte
 
         return export(model, [(im,)], export_recipe=recipe).get_pte_buffer()
     if fp16:
-        model = _ExecutorchFp16Wrapper(model.half())
+        model = _ExecutorchFp16Wrapper(deepcopy(model).half())
     return _lower_xnnpack_default(model, im)
 
 

@@ -560,12 +560,15 @@ def test_executorch_recipe_preserves_source_and_outputs(fp16):
     image = torch.rand(2, 8, 9, 11)
     with torch.no_grad():
         reference = deepcopy(net).half()(image.half().to(memory_format=torch.channels_last)) if fp16 else net(image)
+        prepared = deepcopy(net)
+        for transform in recipe.source_transform_passes:
+            prepared = transform(prepared)
         session = et_export.export(net, [(image,)], export_recipe=recipe)
         program = session.get_exported_program()
-        actual = program.module()(image)
-    for result, expected in zip(actual, reference, strict=True):
-        torch.testing.assert_close(result, expected.float(), rtol=0, atol=0)
-    assert actual[1].is_contiguous(memory_format=torch.channels_last if fp16 else torch.contiguous_format)
+        for actual in (prepared(image), program.module()(image)):
+            for result, expected in zip(actual, reference, strict=True):
+                torch.testing.assert_close(result, expected.float(), rtol=0, atol=0)
+            assert actual[1].is_contiguous(memory_format=torch.channels_last if fp16 else torch.contiguous_format)
     (concat,) = (node for node in program.graph.nodes if node.target == torch.ops.aten.cat.default)
     assert len(concat.args[0]) == 1 + len(net.block.m)  # Whole projection followed by each block's output.
     operators = session.get_executorch_program().execution_plan[0].operators
@@ -574,6 +577,43 @@ def test_executorch_recipe_preserves_source_and_outputs(fp16):
         assert all(op.name != "aten::split_with_sizes_copy" for op in operators)
     assert next(net.parameters()).dtype == torch.float32
     assert net.block.forward.__func__ is C3k2.forward
+
+
+@pytest.mark.parametrize("has_export_module", [False, True], ids=["before-recipes", "before-source-hooks"])
+def test_export_executorch_legacy_fp16(monkeypatch, tmp_path, has_export_module):
+    """Legacy FP16 export preserves the caller's FP32 weights and predictions."""
+    pytest.importorskip("executorch.backends.xnnpack.partition.xnnpack_partitioner")
+    from ultralytics.utils.export.executorch import torch2executorch
+
+    if has_export_module:
+        et_export = pytest.importorskip("executorch.export")
+        monkeypatch.setattr(et_export, "ExportRecipe", object, raising=False)
+    else:
+        monkeypatch.setitem(sys.modules, "executorch.export", None)
+        monkeypatch.setitem(sys.modules, "executorch.backends.xnnpack.utils.configs", None)
+
+    model = torch.nn.Conv2d(3, 2, 1).eval()
+    image = torch.rand(1, 3, 4, 4)
+    expected = model(image).detach()
+    output = Path(torch2executorch(model, image, tmp_path / "fp16", fp16=True))
+    assert (output / "model.pte").stat().st_size > 0
+    assert model.weight.dtype == torch.float32
+    torch.testing.assert_close(model(image), expected, rtol=0, atol=0)
+
+
+def test_export_executorch_int8_calibration(tmp_path):
+    """Calibration produces an INT8 program and rejects a simultaneous request for FP16."""
+    version = pytest.importorskip("executorch.version")
+    from ultralytics.utils.export.executorch import torch2executorch
+
+    model = torch.nn.Conv2d(3, 2, 1).eval()
+    image = torch.rand(1, 3, 4, 4)
+    calibration = torch.utils.data.DataLoader([{"img": (image[0] * 255).byte()}])
+    with pytest.raises(ValueError, match="FP16 export cannot use INT8 calibration"):
+        torch2executorch(model, image, tmp_path / "fp16", calibration_dataset=calibration, fp16=True)
+    if checks.check_version(version.__version__, "1.6.0"):
+        output = Path(torch2executorch(model, image, tmp_path / "int8", calibration_dataset=calibration))
+        assert (output / "model.pte").stat().st_size > 0
 
 
 # @pytest.mark.skipif(True, reason="Disabled for debugging ruamel.yaml installation required by executorch")

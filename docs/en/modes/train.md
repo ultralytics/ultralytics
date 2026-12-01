@@ -280,7 +280,7 @@ With the default `save=True`, `last.pt` is written at the end of every epoch, so
 
 #### Continue Training After Early Stopping
 
-A run that [`patience`](../usage/cfg.md#train-settings) stopped early, with `EarlyStopping: Training stopped early as no improvement observed in last N epochs` in the log, is finished, not interrupted. Like any finished run, its `last.pt` no longer holds the optimizer state, so `resume=True` can't continue it: it logs `model '.../last.pt' is not a resumable training checkpoint` and starts a new training instead, from those weights, with default values for most arguments you don't pass, such as `epochs=100` and, for a detection model, `data=coco8.yaml` (the checkpoint's `imgsz` carries over). Resume also keeps the checkpoint's `epochs`, so passing a new `epochs` can't extend a run past its original target.
+A run that [`patience`](../usage/cfg.md#train-settings) stopped early, with `EarlyStopping: Training stopped early as no improvement observed in last N epochs` in the log, is finished, not interrupted. Like any finished run, its `last.pt` no longer holds the optimizer state, so `resume=True` can't continue it: it logs `model '.../last.pt' is not a resumable training checkpoint` and starts a new training instead, from those weights, with default values for most arguments you don't pass, such as `epochs=100` and, for a detection model, `data=coco8.yaml` (the checkpoint's `imgsz` and `single_cls` carry over). Resume also keeps the checkpoint's `epochs`, so passing a new `epochs` can't extend a run past its original target.
 
 To keep training a finished model, start a new run from its `best.pt` with the epochs you want and a higher `patience`, or `patience=0` to turn early stopping off:
 

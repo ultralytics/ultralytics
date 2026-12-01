@@ -22,9 +22,8 @@ if TYPE_CHECKING:
 class _ExecutorchFp16Wrapper(torch.nn.Module):
     """Run an FP16 model with FP32 input and output for ExecuTorch export.
 
-    XNNPACK lowers FP16 weights and activations to its FP16 kernels,
-    while the Ultralytics runtime always feeds FP32 images and expects
-    FP32 detections, so the casts live in the exported graph.
+    XNNPACK lowers FP16 weights and activations to its FP16 kernels, while the Ultralytics runtime always feeds FP32
+    images and expects FP32 detections, so the casts live in the exported graph.
     """
 
     def __init__(self, model: torch.nn.Module, *, channels_last: bool = False):

@@ -918,8 +918,10 @@ def clean_str(s):
 
 
 def empty_like(x):
-    """Return an empty torch.Tensor or np.ndarray with the same shape and dtype as the input."""
-    return torch.empty_like(x, dtype=x.dtype) if isinstance(x, torch.Tensor) else np.empty_like(x, dtype=x.dtype)
+    """Return an empty torch.Tensor or np.ndarray with the same shape as the input, as float for integer inputs."""
+    if isinstance(x, torch.Tensor):
+        return torch.empty_like(x, dtype=x.dtype if x.is_floating_point() else torch.float32)
+    return np.empty_like(x, dtype=x.dtype if np.issubdtype(x.dtype, np.floating) else np.float32)
 
 
 _assignment_solver = None  # resolved once on first call: SciPy's solver if installed, else the NumPy fallback

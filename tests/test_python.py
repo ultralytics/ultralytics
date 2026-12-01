@@ -1930,6 +1930,7 @@ def test_utils_ops():
     torch.allclose(boxes, xyxy2xywhn(xywhn2xyxy(boxes)))
     torch.allclose(boxes, ltwh2xywh(xywh2ltwh(boxes)))
     torch.allclose(boxes, xyxy2ltwh(ltwh2xyxy(boxes)))
+    assert np.allclose(xyxy2xywhn(np.array([[10, 10, 30, 50]]), w=100, h=100), [[0.2, 0.3, 0.2, 0.4]])
 
     boxes = torch.rand(10, 5)  # xywhr for OBB
     boxes[:, 4] = torch.randn(10) * 30

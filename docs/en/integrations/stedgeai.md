@@ -353,19 +353,19 @@ The table below validates the YOLO26n checkpoint of every task at its default `i
 
 | Task     | Validation data                   | Metric                         | PyTorch       | ST Edge AI float | INT8, default calibration | Kept          | INT8, 300 training images | Kept          |
 | -------- | --------------------------------- | ------------------------------ | ------------- | ---------------- | ------------------------- | ------------- | ------------------------- | ------------- |
-| Detect   | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>            | 0.409         | 0.409            | 0.367                     | 89.7%         | 0.361                     | 88.3%         |
-| Segment  | COCO val2017, 5,000 images        | box / mask mAP<sub>50-95</sub> | 0.401 / 0.343 | 0.401 / 0.343    | 0.340 / 0.314             | 84.8% / 91.5% | 0.325 / 0.303             | 81.0% / 88.3% |
+| Detect   | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>            | 0.409         | 0.409            | 0.367                     | 89.7%         | 0.360                     | 88.0%         |
+| Segment  | COCO val2017, 5,000 images        | box / mask mAP<sub>50-95</sub> | 0.406 / 0.344 | 0.406 / 0.344    | 0.345 / 0.309             | 85.0% / 89.8% | 0.330 / 0.300             | 81.3% / 87.2% |
 | Semantic | Cityscapes val, 500 images        | mIoU                           | 0.713         | 0.713            | 0.708                     | 99.3%         | 0.682                     | 95.7%         |
 | Depth    | NYU Depth V2, 654 images          | δ<sub>1</sub>                  | 0.783         | 0.783            | 0.746                     | 95.3%         | 0.782                     | 99.9%         |
 | Classify | ImageNet val, 50,000 images       | top-1                          | 0.714         | 0.714            | 0.706                     | 98.9%         | 0.696                     | 97.5%         |
-| Pose     | COCO val2017 person, 2,346 images | box / pose mAP<sub>50-95</sub> | 0.663 / 0.568 | 0.663 / 0.568    | 0.597 / 0.343             | 90.0% / 60.4% | 0.553 / 0.285             | 83.4% / 50.2% |
+| Pose     | COCO val2017 person, 2,346 images | box / pose mAP<sub>50-95</sub> | 0.503 / 0.567 | 0.503 / 0.567    | 0.449 / 0.340             | 89.3% / 60.0% | 0.414 / 0.280             | 82.3% / 49.4% |
 | OBB      | DOTAv1 val, 458 images            | mAP<sub>50-95</sub>            | 0.464         | 0.464            | 0.263                     | 56.7%         | 0.211                     | 45.5%         |
 
 - **Calibration data**: 300 training images kept more accuracy than the default calibration for depth, and less for detection, segmentation, semantic segmentation, classification, pose, and OBB.
-- **Largest losses**: OBB kept at most 56.7% of its float mAP and pose at most 60.4% of its keypoint mAP with either calibration, while the pose box mAP kept 83.4% to 90.0%. Rotated boxes, angles, and keypoints need fine coordinates, and whole-graph INT8 gives each output one scale.
+- **Largest losses**: OBB kept at most 56.7% of its float mAP and pose at most 60.0% of its keypoint mAP with either calibration, while the pose box mAP kept 82.3% to 89.3%. Rotated boxes, angles, and keypoints need fine coordinates, and whole-graph INT8 gives each output one scale.
 - **Float**: the float export scored the same as PyTorch in every row.
 
-Measured with `ultralytics` 8.4.223, PyTorch 2.15.0, and ONNX Runtime 1.32.0 on the CPU of an AMD EPYC 9655 x86-64 Linux server, at `batch=1`. PyTorch ran with `rect=False`, at the same fixed input as the exports. mAP on COCO and DOTAv1 was computed with the Ultralytics validator metric, not with the COCO API. The float ONNX export scored the same as the ST Edge AI float export in every row.
+Measured with `ultralytics` 8.4.223, PyTorch 2.15.0, and ONNX Runtime 1.32.0 on the CPU of an AMD EPYC 9655 x86-64 Linux server, at `batch=1`. PyTorch ran with `rect=False`, at the same fixed input as the exports. On COCO, the dataset YAML set `val: val2017.txt` with the COCO `annotations` folder beside it, so the Ultralytics validator scored against the COCO JSON annotations and ignored crowd regions, as the COCO API does; the pose box mAP counts all 9,349 person boxes of the 2,346 images, including 2,997 people without labeled keypoints. mAP on DOTAv1 is the Ultralytics validator metric. The float ONNX export scored the same as the ST Edge AI float export in every row.
 
 ## About ST Edge AI
 

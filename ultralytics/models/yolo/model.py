@@ -245,7 +245,8 @@ class YOLOE(Model):
         """Initialize YOLOE model with a pre-trained model file.
 
         Args:
-            model (str | Path | Model): Path to a pre-trained model file (*.pt or *.yaml), or an initialized Model.
+            model (str | Path | Model): Path to a *.pt, *.yaml or exported model file, a Triton Server URL, or an
+                initialized Model.
             task (str, optional): Task type for the model. Auto-detected if None.
             verbose (bool): If True, prints additional information during initialization.
         """
@@ -254,16 +255,17 @@ class YOLOE(Model):
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
         """Map head to model, trainer, validator, and predictor classes."""
+        exported = isinstance(self.model, str)
         return {
             "detect": {
                 "model": YOLOEModel,
-                "validator": yolo.yoloe.YOLOEDetectValidator,
+                "validator": yolo.detect.DetectionValidator if exported else yolo.yoloe.YOLOEDetectValidator,
                 "predictor": yolo.detect.DetectionPredictor,
                 "trainer": yolo.yoloe.YOLOETrainer,
             },
             "segment": {
                 "model": YOLOESegModel,
-                "validator": yolo.yoloe.YOLOESegValidator,
+                "validator": yolo.segment.SegmentationValidator if exported else yolo.yoloe.YOLOESegValidator,
                 "predictor": yolo.segment.SegmentationPredictor,
                 "trainer": yolo.yoloe.YOLOESegTrainer,
             },
@@ -454,7 +456,10 @@ class YOLOE(Model):
         args = {**self.overrides, **custom, **kwargs, "mode": "val"}  # highest priority args on the right
 
         validator = (validator or self._smart_load("validator"))(args=args, _callbacks=self.callbacks)
-        validator(model=self.model, load_vp=load_vp, refer_data=refer_data)
+        if isinstance(self.model, str):  # exported model: fixed vocabulary, prompt kwargs do not apply
+            validator(model=self.model)
+        else:
+            validator(model=self.model, load_vp=load_vp, refer_data=refer_data)
         self.metrics = validator.metrics
         return validator.metrics
 

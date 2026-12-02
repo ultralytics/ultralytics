@@ -1,0 +1,77 @@
+# Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
+
+# YOLO11 RGB-multispectral fusion detector for fire-ant nests, trained with RGBMSTrainer
+# Input: 7 channels on the RGB grid (1280 tiles), [R, G, B, G_ms, R_ms, RE, NIR], multispectral upsampled 2x
+# RGB branch: WTE (Haar downsampling + wavelet texture energy) -> YOLO11 backbone
+# MS branch: LSIL (learnable indices) -> CSSC (centre-surround contrast) -> HSVD backbone (stable S | variable V, 1:3)
+# Fusion: HabitatHead on both P5 -> habitat embedding -> CDCF (FiLM on V + habitat-conditioned modality weights) at P3-P5
+# Outputs P3-P5 at strides 16-64 of the input (8-32 of the multispectral grid)
+
+# Parameters
+nc: 1 # number of detection classes (nests); confuser ROI classes stay out of the detector
+scales: # [depth, width, max_channels]; the S path of C2PSA needs P5 >= 512 channels
+  s: [0.50, 0.50, 1024]
+  m: [0.50, 1.00, 512]
+
+# Training-only loss terms: L = L_det + λ1·L_div + λ2·L_HSVD + λ3·L_proto + λ4·L_MVC
+lambdas: [0.1, 0.2, 0.5, 0.2] # λ1 LSIL diversity, λ2 HSVD, λ3 CPCL prototype contrast, λ4 MVC multi-view
+adv: 1.0 # weight of the GRL habitat discriminator inside L_HSVD, ramped linearly from 0 over adv_warmup epochs
+adv_warmup: 30
+tau: 0.1 # temperature of the CPCL and MVC contrastive losses
+proto_momentum: 0.9 # EMA momentum of the CPCL class prototypes
+patch: 80 # confuser ROIs are split into patches of about one nest diameter (input pixels) for CPCL embeddings
+mvc_kl: 1.0 # weight of the symmetric KL score-consistency term inside L_MVC
+
+backbone:
+  # [from, repeats, module, args]
+  - [-1, 1, nn.Identity, []] # 0 input
+  # RGB branch
+  - [0, 1, WTE, [64, [0, 1, 2], [8, 16]]] # 1-P1/2 Haar + 10 texture maps
+  - [-1, 1, Conv, [128, 3, 2]] # 2-P2/4
+  - [-1, 2, C3k2, [256, False, 0.25]]
+  - [-1, 1, Conv, [256, 3, 2]] # 4-P3/8
+  - [-1, 2, C3k2, [256, False, 0.25]]
+  - [-1, 1, Conv, [512, 3, 2]] # 6-P4/16
+  - [-1, 2, C3k2, [512, False, 0.25]] # 7 RGB P3 (80x80 at 1280)
+  - [-1, 1, Conv, [512, 3, 2]] # 8-P5/32
+  - [-1, 2, C3k2, [512, True]] # 9 RGB P4
+  - [-1, 1, Conv, [1024, 3, 2]] # 10-P6/64
+  - [-1, 2, C3k2, [1024, True]]
+  - [-1, 1, SPPF, [1024, 5]]
+  - [-1, 2, C2PSA, [1024]] # 13 RGB P5
+  # Multispectral branch
+  - [0, 1, LSIL, [[3, 4, 5, 6], 8, 2]] # 14 G,R,RE,NIR + 8 indices on the 640 grid
+  - [-1, 1, CSSC, [8, [16, 20, 24], [1, 5, 6]]] # 15 stable R, NIR/G, NIR/RE (+contrasts) | bands, indices, contrasts
+  - [-1, 1, SVStem, [64, 12, 3, 2]] # 16-P1/4 stable group = first 12 channels
+  - [-1, 1, SV, [Conv, 128, 3, 2]] # 17-P2/8
+  - [-1, 2, SV, [C3k2, 256, False, 0.25]]
+  - [-1, 1, SV, [Conv, 256, 3, 2]] # 19-P3/16
+  - [-1, 2, SV, [C3k2, 512, False, 0.25]]
+  - [[-1, 15], 1, CSSCGate, [8]] # 21 MS P3 gated by contrast saliency
+  - [-1, 1, SV, [Conv, 512, 3, 2]] # 22-P4/32
+  - [-1, 2, SV, [C3k2, 512, True]] # 23 MS P4
+  - [-1, 1, SV, [Conv, 1024, 3, 2]] # 24-P5/64
+  - [-1, 2, SV, [C3k2, 1024, True]]
+  - [-1, 1, SV, [SPPF, 1024, 5]]
+  - [-1, 2, SV, [C2PSA, 1024]] # 27 MS P5
+  # Habitat conditioning and fusion
+  - [[13, 27], 1, HabitatHead, [5, 64]] # 28 habitat embedding (5 habitats)
+  - [[7, 21, 28], 1, CDCF, [512]] # 29 fused P3
+  - [[9, 23, 28], 1, CDCF, [512]] # 30 fused P4
+  - [[13, 27, 28], 1, CDCF, [1024]] # 31 fused P5
+
+# YOLO11 neck and head on the fused features
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 30], 1, Concat, [1]] # cat fused P4
+  - [-1, 2, C3k2, [512, False]] # 34
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 29], 1, Concat, [1]] # cat fused P3
+  - [-1, 2, C3k2, [256, False]] # 37 (P3, CPCL/MVC embeddings)
+  - [-1, 1, Conv, [256, 3, 2]]
+  - [[-1, 34], 1, Concat, [1]] # cat head P4
+  - [-1, 2, C3k2, [512, False]] # 40 (P4)
+  - [-1, 1, Conv, [512, 3, 2]]
+  - [[-1, 31], 1, Concat, [1]] # cat head P5
+  - [-1, 2, C3k2, [1024, True]] # 43 (P5)
+  - [[37, 40, 43], 1, Detect, [nc]] # Detect(P3, P4, P5)

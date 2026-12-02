@@ -511,6 +511,169 @@ class v8DetectionLoss:
         return loss * batch_size, loss_detach
 
 
+class RGBMSDetectionLoss(v8DetectionLoss):
+    """Detection loss of the RGB-multispectral fire-ant nest model with its training-only auxiliary terms.
+
+    L = L_det + λ1·L_div + λ2·L_HSVD + λ3·L_proto + λ4·L_MVC, with λ and the other settings read from the model YAML.
+    Labels of class >= nc are confuser ROIs (mounds, dry grass, bare soil, ...). They are dropped from the detection
+    targets, the BCE of anchors inside them is weighted by 1 + m_c / 0.1, and their nest-sized patches enter the
+    prototype contrast (CPCL), where nests keep an extra margin m_c from each confuser prototype. Nest embeddings of the
+    same duplicate cluster seen in different frames are InfoNCE positives and their scores are tied by a symmetric KL
+    (MVC). Auxiliary terms are computed in training only and reported as zero in validation.
+    """
+
+    def __init__(self, model):
+        """Initialize the detection loss and read the auxiliary loss settings from the model and its YAML."""
+        from ultralytics.nn.modules import LSIL, HabitatHead
+
+        super().__init__(model)
+        cfg = model.yaml
+        self.lambdas = torch.tensor(cfg.get("lambdas", (0.1, 0.2, 0.5, 0.2)), device=self.device)
+        self.adv, self.adv_warmup = cfg.get("adv", 1.0), cfg.get("adv_warmup", 30)
+        self.tau, self.momentum = cfg.get("tau", 0.1), cfg.get("proto_momentum", 0.9)
+        self.patch, self.mvc_kl = cfg.get("patch", 80), cfg.get("mvc_kl", 1.0)
+        self.margins = getattr(model, "margins", torch.zeros(0)).to(self.device)
+        hw = getattr(model, "habitat_weights", None)
+        self.habitat_weights = None if hw is None else hw.to(self.device)
+        self.lsil = [m for m in model.model if isinstance(m, LSIL)]
+        self.habitat = next((m for m in model.model if isinstance(m, HabitatHead)), None)
+        self.proto = self.seen = None  # CPCL class prototypes, created on the first batch
+
+    def __call__(self, preds, batch):
+        """Return the total loss times batch size and the detached loss items; training outputs are a dict."""
+        return self.loss(self.parse_output(preds), batch, train=not isinstance(preds, tuple))
+
+    def loss(self, preds, batch, train=True):
+        """Calculate the detection loss plus, in training, the weighted LSIL, HSVD, CPCL and MVC losses."""
+        bs = preds["boxes"].shape[0]
+        det = batch["cls"].view(-1) < self.nc
+        anchors, strides = make_anchors(preds["feats"], self.stride, 0.5)
+        centers = anchors * strides  # (A, 2) pixel xy
+        scale = torch.tensor(preds["feats"][0].shape[2:], device=self.device)[[1, 0, 1, 0]] * self.stride[0]
+        xyxy = xywh2xyxy(batch["bboxes"].to(self.device) * scale)
+        cls, bidx = batch["cls"].view(-1).long(), batch["batch_idx"].view(-1).long()
+        cluster = batch.get("cluster", torch.full_like(cls, -1)).view(-1).to(self.device)
+        inside = self._inside(centers, xyxy)  # (N, A)
+
+        # Detection loss on nests only, confuser ROI anchors weighted as hard negatives through the class weights
+        base = self.class_weights
+        w = torch.ones(bs, len(centers), 1, device=self.device)
+        for i in bidx[~det].unique():
+            sel = ~det & (bidx == i)
+            w[i, :, 0] += (inside[sel] * (self.margins[cls[sel] - self.nc] / 0.1)[:, None]).amax(0)
+        self.class_weights = w if base is None else w * base
+        loss, items = self.get_assigned_targets_and_loss(
+            preds, {k: batch[k][det] for k in ("batch_idx", "cls", "bboxes")}
+        )[1:]
+        self.class_weights = base
+
+        aux = torch.zeros(4, device=self.device)  # div, hsvd, proto, mvc
+        if train:
+            for m in self.lsil:
+                if m.div is not None:
+                    aux[0], m.div = aux[0] + m.div, None
+            if self.habitat is not None and self.habitat.logits is not None and "habitat" in batch:
+                aux[1] = self._hsvd(batch["habitat"].to(self.device).long(), batch.get("epoch", self.adv_warmup))
+            if det.any():
+                aux[2:] = self._contrast(preds, xyxy, cls, bidx, cluster, det, inside)
+            aux = aux * self.lambdas
+        items.update(zip(("div_loss", "hsvd_loss", "proto_loss", "mvc_loss"), aux.detach()))
+        return torch.cat((loss, aux)) * bs, items
+
+    @staticmethod
+    def _inside(points, xyxy):
+        """Return an (N, A) mask of the points inside each box."""
+        x, y = points[:, 0], points[:, 1]
+        return (x >= xyxy[:, :1]) & (x <= xyxy[:, 2:3]) & (y >= xyxy[:, 1:2]) & (y <= xyxy[:, 3:4])
+
+    def _hsvd(self, habitat, epoch):
+        """Return the habitat cross-entropy plus the ramped adversarial cross-entropy of the stable-path discriminator."""
+        h = self.habitat
+        ok = habitat >= 0
+        loss = torch.zeros((), device=self.device)
+        if ok.any():
+            ramp = min(epoch / max(self.adv_warmup, 1), 1.0)
+            loss = F.cross_entropy(h.logits[ok].float(), habitat[ok], weight=self.habitat_weights)
+            loss = loss + self.adv * ramp * F.cross_entropy(
+                h.adv_logits[ok].float(), habitat[ok], weight=self.habitat_weights
+            )
+        h.logits = h.adv_logits = None
+        return loss
+
+    def _patches(self, xyxy):
+        """Split boxes into a grid of patches of about `patch` pixels; return patch boxes and their box index."""
+        boxes, owner = [], []
+        for i, (x1, y1, x2, y2) in enumerate(xyxy.tolist()):
+            nx, ny = max(round((x2 - x1) / self.patch), 1), max(round((y2 - y1) / self.patch), 1)
+            xs, ys = torch.linspace(x1, x2, nx + 1).tolist(), torch.linspace(y1, y2, ny + 1).tolist()
+            boxes += [(xs[a], ys[b], xs[a + 1], ys[b + 1]) for b in range(ny) for a in range(nx)]
+            owner += [i] * (nx * ny)
+        return torch.tensor(boxes, device=self.device).view(-1, 4), torch.tensor(
+            owner, device=self.device, dtype=torch.long
+        )
+
+    def _contrast(self, preds, xyxy, cls, bidx, cluster, det, inside):
+        """Return the CPCL prototype contrast and MVC multi-view losses on neck-P3 region embeddings."""
+        from torchvision.ops import roi_align
+
+        feat = preds["feats"][0].float()
+        roi = (~det).nonzero().view(-1)
+        pbox, owner = self._patches(xyxy[roi])
+        boxes = torch.cat((xyxy[det], pbox))
+        rois = torch.cat((torch.cat((bidx[det], bidx[roi][owner]))[:, None].float(), boxes), 1)
+        z = F.normalize(roi_align(feat, rois, 1, 1 / float(self.stride[0]), aligned=True).flatten(1), dim=1)
+        y = torch.cat((cls[det], cls[roi][owner]))
+        wt = torch.cat((torch.ones(int(det.sum()), device=self.device), 1 / torch.bincount(owner)[owner].float()))
+        return torch.stack((self._proto(z, y, wt), self._mvc(preds, z, cls[det], bidx[det], cluster[det], inside[det])))
+
+    def _proto(self, z, y, wt):
+        """Prototype contrast with a confusion margin between nests and each confuser class, then EMA prototypes."""
+        n = self.nc + len(self.margins)
+        if self.proto is None:
+            self.proto = torch.zeros(n, z.shape[1], device=self.device)
+            self.seen = torch.zeros(n, dtype=torch.bool, device=self.device)
+        margin = torch.cat((torch.zeros(self.nc, device=self.device), self.margins))
+        logits = (z @ self.proto.T + (y < self.nc).float()[:, None] * margin).masked_fill(~self.seen, float("-inf"))
+        ok = self.seen[y]
+        loss = torch.zeros((), device=self.device)
+        if ok.any():
+            ce = F.cross_entropy(logits[ok] / self.tau, y[ok], reduction="none")
+            loss = (ce * wt[ok]).sum() / wt[ok].sum()
+        with torch.no_grad():
+            self.proto = self.proto.clone()  # the loss above saved the old prototypes for backward
+            for c in y.unique():
+                mean = (z[y == c] * wt[y == c, None]).sum(0)
+                p = (
+                    self.momentum * self.proto[c] + (1 - self.momentum) * F.normalize(mean, dim=0)
+                    if self.seen[c]
+                    else mean
+                )
+                self.proto[c], self.seen[c] = F.normalize(p, dim=0), True
+        return loss
+
+    def _mvc(self, preds, z, cls, bidx, cluster, inside):
+        """InfoNCE between nest views of one duplicate cluster plus a symmetric KL between their detection scores."""
+        nn_ = len(cls)
+        pos = (cluster[:, None] == cluster[None]) & (cluster[:, None] >= 0)
+        pos.fill_diagonal_(False)
+        anchor = pos.any(1)
+        if not anchor.any():
+            return torch.zeros((), device=self.device)
+        sim = (z[:nn_] @ z.T / self.tau).masked_fill(
+            torch.eye(nn_, len(z), dtype=torch.bool, device=self.device), float("-inf")
+        )
+        logp = sim - sim.logsumexp(1, keepdim=True)
+        pos = torch.cat((pos, pos.new_zeros(nn_, len(z) - nn_)), 1)
+        nce = -logp.masked_fill(~pos, float("-inf")).logsumexp(1)[anchor].mean()
+        s = (
+            preds["scores"][bidx, cls].float().masked_fill(~inside, float("-inf")).amax(1)
+        )  # best logit inside each nest
+        q = s.sigmoid().clamp(1e-6, 1 - 1e-6).logit()
+        i, j = torch.triu(pos[:, :nn_]).nonzero().T
+        kl = (q[i].sigmoid() - q[j].sigmoid()) * (q[i] - q[j])  # Bernoulli KL(p||r) + KL(r||p)
+        return nce + self.mvc_kl * kl.mean()
+
+
 class v8SegmentationLoss(v8DetectionLoss):
     """Criterion class for computing training losses for YOLOv8 segmentation."""
 

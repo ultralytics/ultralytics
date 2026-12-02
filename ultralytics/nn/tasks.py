@@ -22,13 +22,18 @@ from ultralytics.nn.modules import (
     C2PSA,
     C3,
     C3TR,
+    CDCF,
+    CSSC,
     ELAN1,
+    LSIL,
     OBB,
     OBB26,
     PSA,
     SPP,
     SPPELAN,
     SPPF,
+    SV,
+    WTE,
     A2C2f,
     AConv,
     ADown,
@@ -48,6 +53,7 @@ from ultralytics.nn.modules import (
     Conv,
     Conv2,
     ConvTranspose,
+    CSSCGate,
     Depth,
     Detect,
     DWConv,
@@ -55,6 +61,7 @@ from ultralytics.nn.modules import (
     Focus,
     GhostBottleneck,
     GhostConv,
+    HabitatHead,
     HGBlock,
     HGStem,
     ImagePoolingAttn,
@@ -72,6 +79,7 @@ from ultralytics.nn.modules import (
     Segment,
     Segment26,
     SemanticSegment,
+    SVStem,
     TorchVision,
     WorldDetect,
     YOLOEDetect,
@@ -95,6 +103,7 @@ from ultralytics.utils.loss import (
     DepthLoss26,
     E2ELoss,
     PoseLoss26,
+    RGBMSDetectionLoss,
     SemanticSegmentationLoss,
     v8ClassificationLoss,
     v8DetectionLoss,
@@ -650,6 +659,22 @@ class DetectionModel(BaseModel):
     def init_criterion(self):
         """Initialize the loss criterion for the DetectionModel."""
         return E2ELoss(self) if getattr(self.model[-1], "one2one_cv2", None) is not None else v8DetectionLoss(self)
+
+
+class RGBMSDetectionModel(DetectionModel):
+    """RGB-multispectral fusion detection model whose criterion adds the LSIL, HSVD, CPCL and MVC training losses.
+
+    Attributes:
+        margins (torch.Tensor): CPCL margin of every confuser ROI class, set by RGBMSTrainer.
+        habitat_weights (torch.Tensor | None): Habitat class weights of the HSVD cross-entropy, set by RGBMSTrainer.
+
+    Examples:
+        >>> model = RGBMSDetectionModel("yolo11s-rgbms.yaml", ch=7, nc=1)
+    """
+
+    def init_criterion(self):
+        """Initialize the RGB-multispectral detection criterion."""
+        return RGBMSDetectionLoss(self)
 
 
 class OBBModel(DetectionModel):
@@ -2144,6 +2169,8 @@ def parse_model(d, ch, verbose=True):
             SCDown,
             C2fCIB,
             A2C2f,
+            SVStem,
+            WTE,
         }
     )
     repeat_modules = frozenset(  # modules with 'repeat' arguments
@@ -2209,6 +2236,29 @@ def parse_model(d, ch, verbose=True):
                     args.extend((True, 1.2))
             if m is C2fCIB:
                 legacy = False
+        elif m is SV:  # [block, c2, *block args], e.g. [C3k2, 256, False, 0.25]
+            b = globals()[args[0]]
+            if not (isinstance(b, type) and issubclass(b, torch.nn.Module)):
+                raise TypeError(f"SV block '{args[0]}' is not a model layer")
+            c1, c2 = ch[f], make_divisible(min(args[1], max_channels) * width, 8)
+            args = [c1, c2, b, *args[2:]]
+            if b in repeat_modules:
+                args.insert(3, n)  # number of repeats
+                n = 1
+        elif m is LSIL:
+            c2 = len(args[0]) + args[1]  # bands + indices
+        elif m is CSSC:
+            c1 = ch[f]
+            c2 = len(args[2]) * (1 + len(args[1])) + c1 + args[0]  # stable group + input + compressed contrasts
+            args = [c1, *args]
+        elif m is CSSCGate:
+            c2 = ch[f[0]]
+        elif m is HabitatHead:
+            c2 = args[1]  # embedding dim
+            args = [ch[f[0]], ch[f[1]], *args]
+        elif m is CDCF:
+            c2 = make_divisible(min(args[0], max_channels) * width, 8)
+            args = [ch[f[0]], ch[f[1]], ch[f[2]], c2]
         elif m is AIFI:
             args = [ch[f], *args]
         elif m in frozenset({HGStem, HGBlock}):

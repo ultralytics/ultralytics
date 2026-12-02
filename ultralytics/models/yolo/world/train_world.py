@@ -85,8 +85,8 @@ class WorldTrainerFromScratch(WorldTrainer):
         if mode != "train":
             return build_yolo_dataset(self.args, img_path, batch, self.data, mode=mode, rect=False, stride=gs)
         datasets = [
-            build_yolo_dataset(self.args, im_path, batch, self.training_data[im_path], stride=gs, multi_modal=True)
-            if isinstance(im_path, str)
+            build_yolo_dataset(self.args, im_path, batch, self.training_data[str(im_path)], stride=gs, multi_modal=True)
+            if not isinstance(im_path, dict)
             else build_grounding(
                 # assign `nc` from validation set to max number of text samples for training consistency
                 self.args,
@@ -139,13 +139,13 @@ class WorldTrainerFromScratch(WorldTrainer):
             )
         data = {k: [check_det_dataset(d) for d in v.get("yolo_data", [])] for k, v in data_yaml.items()}
         assert len(data["val"]) == 1, f"Only support validating on 1 dataset for now, but got {len(data['val'])}."
-        val_split = "minival" if "lvis" in data["val"][0]["val"] else "val"
-        for d in data["val"]:
-            if d.get("minival") is None:  # for lvis dataset
-                continue
-            d["minival"] = str(d["path"] / d["minival"])
+        val_data = data["val"][0]
+        val_path = val_data["val"]
+        self.val_split = "val"
+        if val_data.get("minival") and isinstance(val_path, str) and "lvis" in Path(val_path).parts:
+            self.val_split = "minival"
         for s in ("train", "val"):
-            final_data[s] = [d["train" if s == "train" else val_split] for d in data[s]]
+            final_data[s] = [d["train" if s == "train" else self.val_split] for d in data[s]]
             # save grounding data if there's one
             grounding_data = data_yaml[s].get("grounding_data")
             if grounding_data is None:
@@ -159,14 +159,13 @@ class WorldTrainerFromScratch(WorldTrainer):
                         g[k] = str((DATASETS_DIR / g[k]).resolve())  # path relative to DATASETS_DIR
             final_data[s] += grounding_data
         # assign the first val dataset as currently only one validation set is supported
-        data["val"] = data["val"][0]
         final_data["val"] = final_data["val"][0]
         # NOTE: to make training work properly, set `nc` and `names`
-        final_data["nc"] = data["val"]["nc"]
-        final_data["names"] = data["val"]["names"]
+        final_data["nc"] = val_data["nc"]
+        final_data["names"] = val_data["names"]
         # NOTE: add path with lvis path
-        final_data["path"] = data["val"]["path"]
-        final_data["channels"] = data["val"]["channels"]
+        final_data["path"] = val_data["path"]
+        final_data["channels"] = val_data["channels"]
         self.data = final_data
         if self.args.single_cls:  # consistent with base trainer
             LOGGER.info("Overriding class names with single class.")
@@ -177,7 +176,7 @@ class WorldTrainerFromScratch(WorldTrainer):
             if self.args.single_cls:
                 d["names"] = {0: "object"}
                 d["nc"] = 1
-            self.training_data[d["train"]] = d
+            self.training_data[str(d["train"])] = d
         return final_data
 
     def plot_training_labels(self):
@@ -188,7 +187,6 @@ class WorldTrainerFromScratch(WorldTrainer):
 
         Configures the validator with appropriate dataset and split information before running evaluation.
         """
-        val = self.args.data["val"]["yolo_data"][0]
-        self.validator.args.data = val
-        self.validator.args.split = "minival" if isinstance(val, str) and "lvis" in val else "val"
+        self.validator.args.data = self.args.data["val"]["yolo_data"][0]
+        self.validator.args.split = self.val_split
         return super().final_eval()

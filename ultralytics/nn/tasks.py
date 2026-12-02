@@ -90,11 +90,12 @@ from ultralytics.utils import (
     colorstr,
     emojis,
 )
-from ultralytics.utils.checks import REMOTE_FILE_PREFIXES, check_file, check_requirements, check_suffix, check_yaml
+from ultralytics.utils.checks import REMOTE_FILE_PREFIXES, check_file, check_suffix, check_yaml
 from ultralytics.utils.loss import (
     DepthLoss26,
     E2ELoss,
     PoseLoss26,
+    SegmentLoss26,
     SemanticSegmentationLoss,
     v8ClassificationLoss,
     v8DetectionLoss,
@@ -192,7 +193,7 @@ class BaseModel(torch.nn.Module):
                 `embed` is given.
         """
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -443,7 +444,7 @@ class BaseModel(torch.nn.Module):
             v_src, v_tgt = csd[k], state_dict[k]
             if v_src.shape[1:] != v_tgt.shape[1:]:  # cls-conv input width differs across model scales; copy bias only
                 continue
-            v_tgt[valid] = v_src[idx[valid]].to(v_tgt.dtype)
+            v_tgt[valid] = v_src[idx[valid]].to(v_tgt)
             csd.pop(k)  # prevent intersect_dicts from copying these rows in the wrong (source) order
             remapped += 1
         if verbose and remapped:
@@ -714,11 +715,8 @@ class SegmentationModel(DetectionModel):
 
     def init_criterion(self):
         """Initialize the loss criterion for the SegmentationModel."""
-        return (
-            E2ELoss(self, v8SegmentationLoss)
-            if getattr(self.model[-1], "one2one_cv2", None) is not None
-            else v8SegmentationLoss(self)
-        )
+        loss = SegmentLoss26 if isinstance(self.model[-1], Segment26) else v8SegmentationLoss
+        return E2ELoss(self, loss) if getattr(self.model[-1], "one2one_cv2", None) is not None else loss(self)
 
 
 class SemanticSegmentationModel(BaseModel):
@@ -955,7 +953,7 @@ class ClassificationModel(BaseModel):
         for m in self.model.modules():
             if isinstance(m, Classify) and getattr(m, "multi_label", False):
                 return v8MultiLabelClassificationLoss()
-        return v8ClassificationLoss()
+        return v8ClassificationLoss(self)
 
 
 class RTDETRDetectionModel(DetectionModel):
@@ -1035,7 +1033,7 @@ class RTDETRDetectionModel(DetectionModel):
             v_src, v_tgt = csd[k], state_dict[k]
             if v_src.ndim != v_tgt.ndim or v_src.shape[1:] != v_tgt.shape[1:]:
                 continue
-            v_tgt[valid] = v_src[idx[valid]].to(v_tgt.dtype)
+            v_tgt[valid] = v_src[idx[valid]].to(v_tgt)
             csd.pop(k)  # prevent intersect_dicts from copying these rows in the wrong (source) order
             remapped += 1
         if verbose and remapped:
@@ -1110,7 +1108,7 @@ class RTDETRDetectionModel(DetectionModel):
             (torch.Tensor | tuple): Decoder head output, or per-image embedding vectors if `embed` is given.
         """
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model[:-1]:  # except the head part
             if m.f != -1:  # if not from previous layer
@@ -1217,7 +1215,7 @@ class WorldModel(DetectionModel):
             txt_feats = txt_feats.expand(x.shape[0], -1, -1)
         ori_txt_feats = txt_feats.clone()
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -1428,7 +1426,12 @@ class YOLOEModel(DetectionModel):
             "Prompt-free model does not support setting classes. Please try with Text/Visual prompt models."
         )
         assert embeddings.ndim == 3
-        self.names = check_class_names(names)  # validate before any state is written
+        names = check_class_names(names)  # validate before any state is written
+        if self.model[-1].is_fused:  # validators drop "/" synonyms
+            assert {i: n.split("/", 1)[0] for i, n in names.items()} == {
+                i: n.split("/", 1)[0] for i, n in self.names.items()
+            }, "Class embeddings are fused; use an unfused YOLOE model to change classes."
+        self.names = names
         self.pe = embeddings
         self.model[-1].nc = len(names)
 
@@ -1471,7 +1474,7 @@ class YOLOEModel(DetectionModel):
         """
         y, dt, embeddings = [], [], []  # outputs
         b = x.shape[0]
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -1695,7 +1698,7 @@ def temporary_modules(modules=None, attributes=None):
 
 
 class _SafeLoad:
-    """Opt-in restricted checkpoint loading that reconstructs only known model classes and builds models without eval.
+    """Opt-in restricted checkpoint loading that reconstructs only known model classes.
 
     Loading uses `weights_only=True` plus an allow-list of known classes. Enabled per-process by the
     `ULTRALYTICS_SAFE_LOAD` env flag, or per-call by `torch_safe_load(..., safe_only=True)`. Default loading (flag off)
@@ -1710,20 +1713,10 @@ class _SafeLoad:
     _lock = (
         threading.Lock()
     )  # add_safe_globals rebinds a process-global set; held across _build(), so no load may run at import
-    _local = threading.local()  # per-thread flag set while a weights_only load is in progress
 
     @classmethod
-    def restricted(cls):
-        """Return whether model construction should use the no-eval, known-layer path (env flag or in-progress load)."""
-        return cls.SUPPORTED and (SAFE_LOAD or getattr(cls._local, "active", False))
-
-    @classmethod
-    @contextlib.contextmanager
-    def loading(cls, weight):
-        """Prepare a `weights_only=True` load by registering the globals a checkpoint needs and marking the thread.
-
-        Marking the thread restricted means a checkpoint that reaches model construction (parse_model) also uses the
-        no-eval, known-layer path.
+    def register(cls, weight):
+        """Prepare a `weights_only=True` load by registering the globals a checkpoint needs.
 
         Globals are registered with `add_safe_globals` for the life of the process, never scoped per load: the
         `safe_globals()` context manager removes its entries from a process-global set on exit, so with concurrent
@@ -1760,7 +1753,10 @@ class _SafeLoad:
                 import torchvision.transforms.transforms as tvt
                 from torchvision.transforms.functional import InterpolationMode
 
-                for obj in (tvt.Compose, tvt.Normalize, tvt.Resize, tvt.CenterCrop, tvt.ToTensor, InterpolationMode):
+                from ultralytics.data.augment import ClassifyLetterBox  # docs custom classify transforms letterbox
+
+                tfs = (tvt.Compose, tvt.Normalize, tvt.Resize, tvt.CenterCrop, tvt.ToTensor, tvt.ToPILImage)
+                for obj in (*tfs, InterpolationMode, ClassifyLetterBox, np.asarray):
                     cls._registry[f"{obj.__module__}.{obj.__qualname__}"] = obj
             if "ultralytics.nn.text_model.CLIP" in needed:
                 import clip
@@ -1783,11 +1779,6 @@ class _SafeLoad:
                 entries.append(type(np.dtype(np.float64)))  # Built dynamically, absent from the checkpoint global scan.
             if entries:
                 torch.serialization.add_safe_globals(entries)
-        cls._local.active = True
-        try:
-            yield
-        finally:
-            cls._local.active = False
 
     @staticmethod
     def activation(act):
@@ -1825,7 +1816,7 @@ class _SafeLoad:
             return klass(*args, **kwargs)
         except Exception as e:
             raise TypeError(
-                emojis(f"ERROR ❌️ unsupported activation '{act}' blocked during restricted model load.")
+                emojis(f"ERROR ❌️ unsupported activation '{act}', expected a torch.nn module e.g. 'nn.SiLU()'.")
             ) from e
 
     @classmethod
@@ -1874,9 +1865,9 @@ class _SafeLoad:
 def torch_safe_load(weight, safe_only=None):
     """Load a PyTorch checkpoint with torch.load(), handling legacy module paths and common load failures.
 
-    If a ModuleNotFoundError is raised for a third-party module (and `safe_only` is off), a warning is logged, the
-    missing module is installed via check_requirements(), and the load is retried. A corrupt cached official asset
-    requested by bare name is re-downloaded once; other unreadable files raise a TypeError.
+    A checkpoint that needs a missing third-party module raises a ModuleNotFoundError, and nothing is installed. A
+    corrupt cached official asset requested by bare name is re-downloaded once; other unreadable files raise a
+    TypeError.
 
     Args:
         weight (str | Path): The file path of the PyTorch model.
@@ -1921,8 +1912,8 @@ def torch_safe_load(weight, safe_only=None):
             },
         ):
             if safe_only:
-                with _SafeLoad.loading(file):  # weights_only load against the known-class allow-list
-                    return torch_load(file, map_location="cpu", weights_only=True)
+                _SafeLoad.register(file)  # weights_only load against the known-class allow-list
+                return torch_load(file, map_location="cpu", weights_only=True)
             return torch_load(file, map_location="cpu")
 
     # weights_only=True raises on a TorchScript archive; the default path returns a ScriptModule instead.
@@ -1991,18 +1982,7 @@ def torch_safe_load(weight, safe_only=None):
                     "Ultralytics model, i.e. 'yolo predict model=yolo26n.pt'"
                 )
             ) from e
-        if safe_only:
-            # Under weights_only loading, do not auto-install a module named by the checkpoint or fall back to a
-            # weights_only=False reload.
-            raise
-        LOGGER.warning(
-            f"{weight} appears to require '{e.name}', which is not in Ultralytics requirements."
-            f"\nAutoInstall will run now for '{e.name}' but this feature will be removed in the future."
-            f"\nRecommended fixes are to train a new model using the latest 'ultralytics' package or to "
-            f"run a command with an official Ultralytics model, i.e. 'yolo predict model=yolo26n.pt'"
-        )
-        check_requirements(e.name)  # install missing module
-        ckpt = torch_load(file, map_location="cpu")
+        raise
 
     if isinstance(ckpt, torch.jit.ScriptModule):
         raise TypeError(torchscript_error)  # default path: torch.load dispatched to torch.jit.load and succeeded
@@ -2043,6 +2023,9 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
                 f"Use an official Ultralytics model, i.e. 'yolo predict model=yolo26n.pt'"
             )
         )
+    if hasattr(candidate, "student_model"):  # mid-run distillation checkpoint: load its student
+        candidate._remove_feature_hooks()
+        candidate = candidate.student_model
     model = candidate.float()  # FP32 model
     if ckpt.get("modelopt"):  # QAT checkpoint: re-apply the fake-quantization it learned
         restore_qat(model, ckpt["modelopt"])
@@ -2094,12 +2077,9 @@ def parse_model(d, ch, verbose=True):
             LOGGER.warning(f"no model scale passed. Assuming scale='{scale}'.")
         depth, width, max_channels = scales[scale]
 
-    restricted = _SafeLoad.restricted()
     default_act = Conv.default_act  # restore before returning: Conv.default_act is process-wide state
     if act:
-        # redefine default activation, i.e. Conv.default_act = torch.nn.SiLU(). Under restricted loading, resolve the
-        # spec without eval() (see _SafeLoad.activation).
-        Conv.default_act = _SafeLoad.activation(act) if restricted else eval(act)
+        Conv.default_act = _SafeLoad.activation(act)  # redefine default activation, i.e. Conv.default_act = nn.SiLU()
         if verbose:
             LOGGER.info(f"{colorstr('activation:')} {act}")  # print
 
@@ -2172,9 +2152,8 @@ def parse_model(d, ch, verbose=True):
             if m.startswith("torchvision.ops.")
             else globals()[m]
         )  # get module
-        if restricted and not (isinstance(m, type) and issubclass(m, torch.nn.Module)):
-            # Under restricted loading, only known model layers may be named here.
-            raise TypeError(emojis(f"ERROR ❌️ module '{m}' is not a permitted model layer under restricted loading."))
+        if not (isinstance(m, type) and issubclass(m, torch.nn.Module)):
+            raise TypeError(emojis(f"ERROR ❌️ module '{m}' is not a permitted model layer."))
         for j, a in enumerate(args):
             if isinstance(a, str):
                 with contextlib.suppress(ValueError):

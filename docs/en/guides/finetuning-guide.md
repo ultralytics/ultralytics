@@ -1,5 +1,5 @@
 ---
-title: Fine-Tune YOLO26 on a Custom Dataset
+title: Fine-Tune YOLO on Custom Data
 comments: true
 description: Fine-tune YOLO26 on a custom dataset using pretrained weights. Covers transfer learning, layer freezing, optimizers, two-stage training, and fixing low mAP.
 keywords: fine-tune YOLO, finetune YOLO custom dataset, YOLO transfer learning, YOLO26 fine-tuning, freeze layers YOLO, pretrained YOLO custom data, YOLO training from scratch vs fine-tuning, catastrophic forgetting YOLO, two-stage fine-tuning, YOLO optimizer selection, fine-tune object detection model, custom object detection training, YOLO freeze backbone, how to finetune YOLO26
@@ -7,7 +7,7 @@ keywords: fine-tune YOLO, finetune YOLO custom dataset, YOLO transfer learning, 
 
 # How to Fine-Tune YOLO on a Custom Dataset
 
-[Fine-tuning](https://www.ultralytics.com/glossary/fine-tuning) adapts a pretrained model to recognize new classes by starting from learned weights rather than random initialization. Instead of training from scratch for hundreds of epochs, fine-tuning leverages pretrained [COCO](../datasets/detect/coco.md) features and converges on custom data in a fraction of the time.
+[Fine-tuning](https://www.ultralytics.com/glossary/fine-tuning) adapts a pretrained model to recognize new classes by starting from learned weights rather than random initialization. Instead of training from scratch for hundreds of epochs, fine-tuning reuses pretrained [COCO](../datasets/detect/coco.md) features and converges on custom data in a fraction of the time.
 
 This guide covers fine-tuning [YOLO26](../models/yolo26.md) on custom datasets, from basic usage to advanced techniques like [layer freezing](#freezing-layers) and [two-stage training](#two-stage-fine-tuning).
 
@@ -87,23 +87,23 @@ The `cls_remap` setting enables this name-based transfer by default. Training pr
 
 ### Choosing a Model Size
 
-Larger models have more capacity but also more parameters to update, which can increase the risk of overfitting when training data is limited. Starting with a smaller model (YOLO26n or YOLO26s) and scaling up only if validation metrics plateau is a practical approach. The optimal model size depends on the complexity of the task, the number of classes, the diversity of the dataset, and the hardware available for deployment. See the full [YOLO26 model page](../models/yolo26.md) for available sizes and performance benchmarks.
+Larger models have more capacity but also more parameters to update, which can increase the risk of overfitting when training data is limited. Starting with a smaller model ([YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) or [YOLO26s](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s)) and scaling up only if validation metrics plateau is a practical approach. The optimal [model size](../models/yolo26.md#performance-metrics) depends on the complexity of the task, the number of classes, the diversity of the dataset, and the hardware available for deployment.
 
 ## Optimizer and Learning Rate Selection
 
-The default `optimizer=auto` setting selects the optimizer and learning rate based on the total number of training iterations:
+The default `optimizer=auto` setting selects the optimizer and learning rate based on the number of training iterations, counted as ⌈images / max(`batch`, `nbs`)⌉ × epochs (`nbs` is 64 by default):
 
-- **10,000 iterations or fewer** (small datasets or few epochs): AdamW with a low, auto-calculated learning rate
-- **More than 10,000 iterations** (large datasets): [MuSGD](../reference/optim/muon.md) (a hybrid Muon+SGD optimizer) with lr=0.01
+- **10,000 iterations or fewer** (small datasets or few epochs): AdamW with lr=0.01/(4 + number of classes)
+- **More than 10,000 iterations** (large datasets): [MuSGD](../reference/optim/muon.md) (a [hybrid Muon+SGD optimizer](https://www.ultralytics.com/blog/how-ultralytics-yolo26-trains-smarter-with-progloss-stal-and-musgd)) with lr=0.01
 
 For most fine-tuning tasks, the default setting works well without any manual tuning. Consider setting the optimizer explicitly when:
 
-- **Training is unstable** (loss spikes or diverges): try `optimizer=AdamW, lr0=0.001` for more stable convergence
-- **Fine-tuning a large model on a small dataset**: an explicit optimizer with a lower learning rate, such as `optimizer=AdamW, lr0=0.001`, can help preserve pretrained features
+- **Training is unstable** (loss spikes or diverges): set the optimizer explicitly with a lower `lr0`
+- **Fine-tuning a large model on a small dataset**: an explicit optimizer with a lower learning rate can help preserve pretrained features
 
 !!! warning "Auto optimizer overrides manual lr0"
 
-    When `optimizer=auto`, the `lr0` value is ignored. To control the learning rate manually, set the optimizer explicitly: `optimizer=SGD, lr0=0.005`.
+    When `optimizer=auto`, the `lr0` value is ignored. To control the learning rate manually, set the optimizer explicitly: `optimizer=SGD lr0=0.005`.
 
 ## Freezing Layers
 
@@ -151,7 +151,7 @@ The right freeze depth depends on how similar the target domain is to the pretra
 | Very small dataset            | `freeze=23`             | Only the detection head trains, minimizing overfitting risk |
 | Domain far from COCO          | `freeze=None`           | Backbone features may not transfer well and need retraining |
 
-Freeze depth can also be treated as a hyperparameter - trying a few values (0, 5, 10) and comparing validation mAP is a practical way to find the best setting for a specific dataset.
+Freeze depth can also be treated as a [hyperparameter](hyperparameter-tuning.md) - trying a few values (0, 5, 10) and comparing validation mAP is a practical way to find the best setting for a specific dataset.
 
 ## Key Hyperparameters for Fine-Tuning
 
@@ -165,7 +165,7 @@ For the full list of training parameters, see the [training configuration refere
 
 ## Two-Stage Fine-Tuning
 
-Two-stage fine-tuning splits training into two phases. The first stage freezes the backbone and trains only the neck and head, allowing the detection layers to adapt to the new classes without disrupting pretrained features. The second stage unfreezes all layers and trains the full model with a lower learning rate to refine the backbone for the target domain.
+Two-stage fine-tuning splits training into two phases. The first stage freezes most of the backbone and trains the rest, allowing the detection layers to adapt to the new classes without disrupting pretrained features. The second stage unfreezes all layers and trains the full model to refine the backbone for the target domain.
 
 This approach is particularly useful when the target domain differs significantly from COCO (medical images, aerial imagery, microscopy), where the backbone may need adaptation but training everything at once causes instability. For automatic unfreezing with a callback-based approach, see [Freezing and Unfreezing the Backbone](custom-trainer.md#freezing-and-unfreezing-the-backbone).
 
@@ -174,13 +174,12 @@ This approach is particularly useful when the target domain differs significantl
     ```python
     from ultralytics import YOLO
 
-    # Stage 1: freeze backbone, train head and neck
+    # Stage 1: freeze most of the backbone
     model = YOLO("yolo26n.pt")
-    model.train(data="custom.yaml", epochs=20, freeze=10, name="stage1", exist_ok=True)
+    model.train(data="custom.yaml", epochs=20, freeze=10, name="stage1")
 
-    # Stage 2: unfreeze all, fine-tune with lower lr
-    model = YOLO("runs/detect/stage1/weights/best.pt")
-    model.train(data="custom.yaml", epochs=30, optimizer="AdamW", lr0=0.001, name="stage2", exist_ok=True)
+    # Stage 2: unfreeze all layers (model now holds stage 1's best.pt)
+    model.train(data="custom.yaml", epochs=30, optimizer="AdamW", lr0=0.001, name="stage2")
     ```
 
 ## Common Pitfalls
@@ -188,14 +187,14 @@ This approach is particularly useful when the target domain differs significantl
 ### Model produces no predictions
 
 - **Insufficient training data**: training with very few samples is the most common cause - the model cannot learn or generalize from too little data. Ensure enough diverse examples per class before investigating other causes.
-- **Check dataset paths**: invalid image paths raise a dataset error. Individual missing or empty label files are treated as background images and reported during scanning; a training split with no labels raises an error. Validate the dataset before training:
+- **Check dataset paths**: invalid image paths raise a dataset error. Individual missing or empty label files are treated as background images and reported during scanning; a training split with no labels raises an error. Check the validation split before training:
 
     ```bash
     yolo detect val model=yolo26n.pt data=custom.yaml
     ```
 
 - **Lower confidence threshold**: if predictions exist but are filtered out, try `conf=0.1` during inference.
-- **Verify class count**: ensure `nc` in `data.yaml` matches the actual number of classes in the label files.
+- **Verify class ids**: label ids must be below the number of `names` in `custom.yaml`; images with an id at or above that number are skipped as corrupt.
 
 ### Validation mAP plateaus early
 
@@ -206,7 +205,7 @@ This approach is particularly useful when the target domain differs significantl
 
 ### Performance degrades on original classes after fine-tuning
 
-This is known as catastrophic forgetting - the model loses previously learned knowledge when fine-tuned exclusively on new data. Forgetting is mostly unavoidable without including original dataset images alongside new data. To mitigate this:
+This is known as [catastrophic forgetting](https://www.ultralytics.com/glossary/catastrophic-forgetting) - the model loses previously learned knowledge when fine-tuned exclusively on new data. Forgetting is mostly unavoidable without including original dataset images alongside new data. To mitigate this:
 
 - **Merge datasets**: include examples of the original classes alongside the new classes during fine-tuning. This is the only reliable way to prevent forgetting.
 - **Freeze backbone and neck**: freezing both the backbone and neck so only the detection head trains helps for short fine-tuning runs with a very low learning rate.
@@ -224,11 +223,11 @@ Load a pretrained `.pt` file and call `.train()` with the path to a custom `data
 
 ### Why is my fine-tuned YOLO model not detecting anything?
 
-The most common causes are invalid image paths, missing or empty label files, a mismatch between `nc` in the YAML and the actual label files, or a confidence threshold that is too high. See [Common Pitfalls](#model-produces-no-predictions) for a full troubleshooting checklist.
+Check the amount of training data, image paths, label class ids, and the confidence threshold. See [Common Pitfalls](#model-produces-no-predictions) for a full troubleshooting checklist.
 
 ### Which YOLO layers should I freeze for fine-tuning?
 
-It depends on the dataset size and domain similarity. For small datasets with a domain similar to COCO, freezing the backbone (`freeze=10`) prevents overfitting. For domains very different from COCO, leaving all layers unfrozen (`freeze=None`) allows the backbone to adapt. See [Freezing Layers](#freezing-layers) for detailed recommendations.
+It depends on the dataset size and domain similarity. For small datasets with a domain similar to COCO, freezing most of the backbone (`freeze=10`) can reduce overfitting. For domains very different from COCO, leaving all layers unfrozen (`freeze=None`) allows the backbone to adapt. See [Freezing Layers](#freezing-layers) for detailed recommendations.
 
 ### How do I prevent catastrophic forgetting when fine-tuning YOLO on new classes?
 

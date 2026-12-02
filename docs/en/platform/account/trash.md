@@ -120,8 +120,10 @@ Items in Trash are automatically and permanently deleted after 30 days.
 Permanently delete all items immediately:
 
 1. Navigate to **Settings > Trash**
-2. Click the trash icon in the header
-3. Confirm the action
+2. Click the **Empty trash** (trash) icon in the header
+3. Click **Empty Trash** in the confirmation dialog, which shows how many items will be deleted
+
+The button appears when the selected filter tab lists items, and it empties all of Trash, not only that tab.
 
 !!! warning "Irreversible Action"
 
@@ -158,7 +160,7 @@ Items in Trash still count toward your storage quota:
 ## API Access
 
 Access trash programmatically via the [REST API](../api/index.md#trash-api). All three operations live on the same
-`/api/trash` path and operate on the workspace that issued the API key — to manage a team workspace's trash, use an
+`/v1/trash` path and operate on the workspace that issued the API key — to manage a team workspace's trash, use an
 API key from that workspace. The Python examples use the [`ultralytics-platform`](../api/index.md#python-sdk) SDK:
 
 ```python
@@ -171,7 +173,7 @@ client = Platform()  # reads ULTRALYTICS_API_KEY
 
     ```bash
     curl -H "Authorization: Bearer YOUR_API_KEY" \
-      "https://platform.ultralytics.com/api/trash?type=all&page=1&limit=50"
+      "https://api.ultralytics.com/v1/trash?type=all&page=1&limit=50"
     ```
 
     ```python
@@ -187,7 +189,7 @@ client = Platform()  # reads ULTRALYTICS_API_KEY
     curl -X POST -H "Authorization: Bearer YOUR_API_KEY" \
       -H "Content-Type: application/json" \
       -d '{"id": "ITEM_ID", "type": "dataset"}' \
-      https://platform.ultralytics.com/api/trash
+      https://api.ultralytics.com/v1/trash
     ```
 
     ```python
@@ -200,7 +202,7 @@ client = Platform()  # reads ULTRALYTICS_API_KEY
     curl -X DELETE -H "Authorization: Bearer YOUR_API_KEY" \
       -H "Content-Type: application/json" \
       -d '{"id": "ITEM_ID", "type": "dataset"}' \
-      https://platform.ultralytics.com/api/trash
+      https://api.ultralytics.com/v1/trash
     ```
 
     ```python
@@ -213,7 +215,7 @@ client = Platform()  # reads ULTRALYTICS_API_KEY
     curl -X DELETE -H "Authorization: Bearer YOUR_API_KEY" \
       -H "Content-Type: application/json" \
       -d '{"all": true}' \
-      https://platform.ultralytics.com/api/trash
+      https://api.ultralytics.com/v1/trash
     ```
 
     ```python

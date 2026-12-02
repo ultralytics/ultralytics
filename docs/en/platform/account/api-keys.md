@@ -1,9 +1,9 @@
 ---
 plans: [free, pro, enterprise]
-title: API Key Management
+title: Ultralytics API Keys and yolo login
 comments: true
-description: Create and manage API keys for Ultralytics Platform with secure AES-256-GCM encryption for remote training and programmatic access.
-keywords: Ultralytics Platform, API keys, authentication, remote training, security, access control
+description: Create Ultralytics Platform API keys, save one with yolo login, or set ULTRALYTICS_API_KEY on Linux, macOS, or Windows for remote training, ul:// datasets, and the REST API.
+keywords: Ultralytics Platform, API keys, ULTRALYTICS_API_KEY, yolo login, set environment variable Windows, PowerShell, authentication, remote training, security, access control
 ---
 
 # API Keys
@@ -27,14 +27,14 @@ Create a new API key:
 3. Enter a name for the key (e.g., "Training Server")
 4. Click **Create Key**
 
-![Ultralytics Platform Settings API Keys Tab Create API Key Dialog](https://cdn.ul.run/i/44264db05b4663de74af579ccaaa610d.avif)<!-- screenshot -->
+![Ultralytics Platform Settings API Keys Tab Create API Key Dialog](https://cdn.ul.run/i/1ac88baa9f6b51ddfae0ecb2758875a1.avif)<!-- screenshot -->
 
 ### Key Name
 
 Give your key a descriptive name:
 
 - `training-server` - For remote training machines
-- `ci-pipeline` - For CI/CD integration
+- `ci-pipeline` - For [CI/CD](https://www.ultralytics.com/glossary/continuous-integration-ci) integration
 - `local-dev` - For local development
 
 ### Key Display
@@ -45,7 +45,7 @@ After creation, the key is displayed in a confirmation dialog:
 
 !!! tip "Copy Your Key"
 
-    Copy your key after creation for easy reference. You can also use the copy button in the key list anytime; the list displays only each key's prefix.
+    Copy your key after creation. You can also use the copy button in the key list anytime; the list displays only each key's prefix.
 
 ## Provider Keys for Agents and Annotation
 
@@ -56,6 +56,8 @@ The same **Settings > API Keys** tab also stores keys for external model provide
 3. Paste that provider's API key into **API Key**, then click **Save Key**. The dialog's **Get an API key** link opens the provider's key page.
 
 An Ultralytics key does not authenticate external model providers. Provider usage is billed through the provider account associated with the saved key. Use the key row's edit control to replace a provider key.
+
+The tab also holds the keys for [Roboflow](../integrations/roboflow.md), [Label Studio](../integrations/label-studio.md), and [Weights & Biases](../integrations/weights-biases.md) imports. When the workspace owner connects one of these imports with a key, Platform saves that key here, replacing any key saved before, and later imports in the workspace connect with it automatically. A Roboflow or W&B key that any other team member enters is used for that import only; Label Studio imports always run with the workspace's saved token. Delete the key row to stop using a saved key.
 
 ![Ultralytics Platform Add API Key dialog with Google Gemini selected as the provider](https://cdn.ul.run/i/d25887575ed998e955cea7ae69901f90.avif)
 
@@ -88,21 +90,29 @@ Set your key as an environment variable:
     export ULTRALYTICS_API_KEY="YOUR_API_KEY"
     ```
 
-=== "Windows"
+=== "Windows PowerShell"
 
     ```powershell
     $env:ULTRALYTICS_API_KEY = "YOUR_API_KEY"
     ```
 
+=== "Windows Command Prompt"
+
+    ```bat
+    set ULTRALYTICS_API_KEY=YOUR_API_KEY
+    ```
+
+These lines set the key for the current terminal session only. To keep it across sessions, save it with [`yolo login`](#yolo-cli) instead.
+
 ### YOLO CLI
 
-Validate and save the key using the YOLO CLI on Python>=3.11:
+Validate and save the key using the YOLO CLI on Python>=3.11. The same command works on Linux, macOS, and Windows:
 
 ```bash
 yolo login YOUR_API_KEY
 ```
 
-Remove the saved key with `yolo logout`.
+Training and `ul://` dataset downloads then use the saved key whenever `ULTRALYTICS_API_KEY` is not set; the environment variable takes precedence. Remove the saved key with `yolo logout`.
 
 ### HTTP Headers
 
@@ -110,7 +120,7 @@ Include the key in API requests:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_API_KEY" \
-  https://platform.ultralytics.com/api/...
+  https://api.ultralytics.com/v1/...
 ```
 
 Or pass it to the Python SDK (`pip install "ultralytics-platform>=0.1.45"`), which reads `ULTRALYTICS_API_KEY` or the key saved by `yolo login` when `api_key` is omitted:
@@ -133,8 +143,9 @@ Install or update the Ultralytics package on Python>=3.11 before starting:
 pip install -U ultralytics
 ```
 
+With the key saved by `yolo login` or set as an [environment variable](#environment-variable), pass a Platform `project`:
+
 ```bash
-export ULTRALYTICS_API_KEY="YOUR_API_KEY"
 yolo train model=yolo26n.pt data=coco.yaml project=username/project name=exp1
 ```
 
@@ -208,10 +219,10 @@ disconnecting the host — which also cancels that host's queued and running job
 
 Rotate keys periodically for security:
 
-1. Create new key with same name
-2. Update applications to use new key
+1. Create a new key with the same name
+2. Update applications to use the new key
 3. Verify applications work correctly
-4. Revoke old key
+4. Revoke the old key
 
 !!! tip "Rotation Schedule"
 
@@ -227,9 +238,9 @@ Error: Invalid API key
 
 Solutions:
 
-1. Verify key is copied correctly (including the `ul_` prefix)
-2. Check key hasn't been revoked
-3. Confirm environment variable is set
+1. Verify the key is copied correctly (including the `ul_` prefix)
+2. Check that the key hasn't been revoked
+3. Confirm the environment variable is set
 4. Ensure you're using Python>=3.11 and `ultralytics>=8.4.120`
 
 ### Permission Denied
@@ -266,7 +277,7 @@ There's no hard limit on API keys. Create as many as needed for different applic
 
 ### Do keys expire?
 
-Keys don't expire automatically. They remain valid until revoked. Consider implementing rotation for security.
+Keys don't expire automatically. They remain valid until revoked, so rotate them periodically for security.
 
 ### Can I see my key after creation?
 

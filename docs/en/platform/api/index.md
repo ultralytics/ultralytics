@@ -1,7 +1,7 @@
 ---
 plans: [free, pro, enterprise]
 comments: true
-description: Complete REST API reference for Ultralytics Platform including authentication, rate limits, and endpoints for datasets, images, models, training, exports, and deployments.
+description: "Ultralytics Platform REST API reference: authentication, rate limits, Python SDK, and endpoints for datasets, models, training, exports, and deployments."
 keywords: Ultralytics Platform, REST API, API reference, OpenAPI, authentication, endpoints, YOLO, programmatic access
 integrations_path: ../../integrations
 ---
@@ -19,7 +19,7 @@ integrations_path: ../../integrations
         ```bash
         # List the datasets owned by a workspace
         curl -H "Authorization: Bearer YOUR_API_KEY" \
-          https://platform.ultralytics.com/api/datasets/YOUR_USERNAME
+          https://api.ultralytics.com/v1/datasets/YOUR_USERNAME
         ```
 
     === "Python SDK"
@@ -69,14 +69,14 @@ flowchart TD
 | [Projects](../train/projects.md)           | Model workspaces                | CRUD, clone                                                   |
 | [Models](../train/models.md)               | Trained checkpoints             | CRUD, predict, download, clone, training status               |
 | [Training](../train/cloud-training.md)     | Cloud GPU training jobs         | GPU availability, start, progress, cancel                     |
-| [Exports](../train/models.md#export-model) | Format conversion jobs          | Create, list, status, cancel                                  |
+| [Exports](../train/models.md#export-model) | Format conversion jobs          | Create, list, status, cancel, mobile link                     |
 | [Deployments](../deploy/endpoints.md)      | Dedicated inference endpoints   | Create, update, start/stop, predict, metrics, logs            |
 | [Agents](../agents.md)                     | Saved visual workflows          | List, save, delete                                            |
 | [Trash](../account/trash.md)               | Soft-deleted resources          | List, restore, permanently delete                             |
 | [Storage](../integrations/index.md)        | Cloud storage integrations      | Connect, discover, browse, disconnect                         |
 | [Account](../account/settings.md)          | Plan, credits, storage, profile | Account summary, API keys, storage usage, user lookup         |
 | [Billing](../account/billing.md)           | Plan usage and ledger           | Usage summary, transactions                                   |
-| [Explore](../explore.md)                   | Public content search           | Search projects, datasets, and images                         |
+| [Explore](../explore.md)                   | Public content search           | Search projects, datasets, models, and images                 |
 
 ## Authentication
 
@@ -104,7 +104,7 @@ Authorization: Bearer YOUR_API_KEY
 
     API keys are the literal prefix `ul_` followed by 40 hexadecimal characters, 43 characters in total (for example
     `ul_a1b2c3d4e5f6789012345678901234567890abcd`). Requests with a missing header, a malformed key, or a revoked key
-    return `401`. Keep your key secret -- never commit it to version control or share it publicly.
+    return `401`. Keep your key secret — never commit it to version control or share it publicly.
 
 ### Example
 
@@ -112,7 +112,7 @@ Authorization: Bearer YOUR_API_KEY
 
     ```bash
     curl -H "Authorization: Bearer YOUR_API_KEY" \
-      https://platform.ultralytics.com/api/account/summary
+      https://api.ultralytics.com/v1/account/summary
     ```
 
 === "Python"
@@ -128,7 +128,7 @@ Authorization: Bearer YOUR_API_KEY
 === "JavaScript"
 
     ```javascript
-    const response = await fetch("https://platform.ultralytics.com/api/account/summary", {
+    const response = await fetch("https://api.ultralytics.com/v1/account/summary", {
       headers: { Authorization: "Bearer YOUR_API_KEY" },
     });
     const account = await response.json();
@@ -139,21 +139,21 @@ Authorization: Bearer YOUR_API_KEY
 All API endpoints use:
 
 ```text
-https://platform.ultralytics.com/api
+https://api.ultralytics.com/v1
 ```
 
 ## Resource Paths
 
 Most resources are addressed by the same human-readable names that appear in Platform URLs, not by database IDs:
 
-| Resource   | Path                                    | Example                                      |
-| ---------- | --------------------------------------- | -------------------------------------------- |
-| Dataset    | `/api/datasets/{owner}/{dataset}`       | `/api/datasets/acme-vision/warehouse`        |
-| Project    | `/api/projects/{owner}/{project}`       | `/api/projects/acme-vision/inspection`       |
-| Model      | `/api/models/{owner}/{project}/{model}` | `/api/models/acme-vision/inspection/v3`      |
-| Deployment | `/api/deployments/{owner}/{deployment}` | `/api/deployments/acme-vision/edge-1`        |
-| Image      | `/api/images/{imageId}`                 | `/api/images/65f1c0a2b3d4e5f601234567`       |
-| Agent      | `/api/workflows?id={agentId}`           | `/api/workflows?id=65f1c0a2b3d4e5f601234567` |
+| Resource   | Path                                   | Example                                     |
+| ---------- | -------------------------------------- | ------------------------------------------- |
+| Dataset    | `/v1/datasets/{owner}/{dataset}`       | `/v1/datasets/acme-vision/warehouse`        |
+| Project    | `/v1/projects/{owner}/{project}`       | `/v1/projects/acme-vision/inspection`       |
+| Model      | `/v1/models/{owner}/{project}/{model}` | `/v1/models/acme-vision/inspection/v3`      |
+| Deployment | `/v1/deployments/{owner}/{deployment}` | `/v1/deployments/acme-vision/edge-1`        |
+| Image      | `/v1/images/{imageId}`                 | `/v1/images/65f1c0a2b3d4e5f601234567`       |
+| Agent      | `/v1/workflows?id={agentId}`           | `/v1/workflows?id=65f1c0a2b3d4e5f601234567` |
 
 - `{owner}` is a personal username or a team workspace handle: 4-32 characters, lowercase alphanumeric with single
   hyphens between segments.
@@ -166,8 +166,8 @@ Most resources are addressed by the same human-readable names that appear in Pla
 !!! note "Workspace Selection"
 
     Apart from the [Agents API](#agents-api), there is no `owner` query parameter. Workspace-scoped paths carry the
-    owner in the path, and account-scoped endpoints (`/api/account/summary`, `/api/api-keys`, `/api/storage`,
-    `/api/billing/*`, `/api/trash`, `/api/integrations/buckets`) operate on the workspace that issued the API key.
+    owner in the path, and account-scoped endpoints (`/v1/account/summary`, `/v1/api-keys`, `/v1/storage`,
+    `/v1/billing/*`, `/v1/trash`, `/v1/integrations/buckets`) operate on the workspace that issued the API key.
     To act on a team workspace, use an API key created in that workspace, or pass `owner` to the Agents API.
 
 ## Rate Limits
@@ -178,14 +178,14 @@ has an independent counter, so 20 predict requests do not consume your default a
 | Category       | Limit            | Applies To                                                                                                                                                      |
 | -------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Default**    | 100 requests/min | Every route not listed below                                                                                                                                    |
-| **Training**   | 10 requests/min  | `POST /api/training/start`                                                                                                                                      |
+| **Training**   | 10 requests/min  | `POST /v1/training/start`                                                                                                                                       |
 | **Upload**     | 10 requests/min  | Signed upload URLs, upload completion, and dataset ingest                                                                                                       |
 | **Predict**    | 20 requests/min  | Model and deployment inference through Platform API routes                                                                                                      |
 | **Export**     | 20 requests/min  | Listing and creating model exports, and creating or updating dataset versions; reading a dataset export (`GET`) and a single model export use the default limit |
 | **Download**   | 30 requests/min  | Model file downloads                                                                                                                                            |
 | **Mutation**   | 10 requests/min  | Listing API keys, listing or connecting cloud storage integrations, discovering storage locations, and deployment updates (`PATCH`)                             |
-| **Hydrate**    | 20 requests/min  | `POST /api/datasets/{owner}/{dataset}/images` (fetching a selected set of images) and `GET /api/images/{imageId}/similar`                                       |
-| **Clustering** | 10 requests/min  | `GET /api/datasets/{owner}/{dataset}/images/clustering` and `GET /api/models/{owner}/{project}/{model}/similar-images`                                          |
+| **Hydrate**    | 20 requests/min  | `POST /v1/datasets/{owner}/{dataset}/images` (fetching a selected set of images) and `GET /v1/images/{imageId}/similar`                                         |
+| **Clustering** | 10 requests/min  | `GET /v1/datasets/{owner}/{dataset}/images/clustering` and `GET /v1/models/{owner}/{project}/{model}/similar-images`                                            |
 
 Browser-only Platform routes, such as billing checkout and team management, have their own limits that do not apply to
 API-key traffic.
@@ -284,7 +284,7 @@ Create, browse, and manage labeled image datasets for training YOLO models. See
 ### List Datasets
 
 ```http
-GET /api/datasets/{owner}
+GET /v1/datasets/{owner}
 ```
 
 **Python SDK:** `client.datasets.list(owner)`
@@ -303,7 +303,7 @@ Returns the owner's public datasets, plus private datasets when your key can vie
 
     ```bash
     curl -H "Authorization: Bearer YOUR_API_KEY" \
-      "https://platform.ultralytics.com/api/datasets/acme-vision?limit=10&includeSamples=false"
+      "https://api.ultralytics.com/v1/datasets/acme-vision?limit=10&includeSamples=false"
     ```
 
 === "Python"
@@ -348,7 +348,7 @@ Returns the owner's public datasets, plus private datasets when your key can vie
 ### Get Dataset
 
 ```http
-GET /api/datasets/{owner}/{dataset}
+GET /v1/datasets/{owner}/{dataset}
 ```
 
 **Python SDK:** `client.datasets.retrieve(owner, dataset)`
@@ -361,7 +361,7 @@ scanned).
 ### Create Dataset
 
 ```http
-POST /api/datasets
+POST /v1/datasets
 ```
 
 **Python SDK:** `client.datasets.create(dataset=..., name=...)`
@@ -417,7 +417,7 @@ A `dataset` slug that already exists in the workspace, including one in Trash, r
 ### Update Dataset
 
 ```http
-PATCH /api/datasets/{owner}/{dataset}
+PATCH /v1/datasets/{owner}/{dataset}
 ```
 
 **Python SDK:** `client.datasets.update(owner, dataset)`
@@ -453,7 +453,7 @@ Renaming changes the URL name, so use the returned `dataset` value for subsequen
 ### Delete Dataset
 
 ```http
-DELETE /api/datasets/{owner}/{dataset}
+DELETE /v1/datasets/{owner}/{dataset}
 ```
 
 **Python SDK:** `client.datasets.delete(owner, dataset)`
@@ -463,12 +463,16 @@ Moves the dataset to [trash](../account/trash.md), where it is recoverable for 3
 ### Clone Dataset
 
 ```http
-POST /api/datasets/{owner}/{dataset}/clone
+POST /v1/datasets/{owner}/{dataset}/clone
 ```
 
 **Python SDK:** `client.datasets.clone(owner, dataset)`
 
-Copies an accessible dataset, with its images and labels, into your personal workspace or a team workspace.
+Copies an accessible dataset, with its images and labels, into your personal workspace or a team workspace. Optional
+`splits` (`train`, `val`, `test`) or `imageIds` (up to 1,000) clone only part of it, `version` clones a saved version
+instead of the live images, `annotations: false` copies images without labels, and `into` adds the images unlabeled to
+a dataset you own instead of creating a new one. `version` cannot be combined with `splits`, `imageIds`, `into`, or
+`annotations: false`.
 
 **Optional body (all fields optional):**
 
@@ -484,14 +488,14 @@ Copies an accessible dataset, with its images and labels, into your personal wor
 ```
 
 **Response (`201`):** `id`, `owner`, `dataset`, `name`, `imageCount`, `classCount`, and `region`. Datasets backed by a
-connected storage source return `409` because their files are not copied. Without `visibility`, the clone is private
-when the destination workspace's [default visibility](../account/settings.md#default-visibility) is Private and
-otherwise keeps the source's visibility.
+connected storage source, or an `into` dataset that is processing or connected, return `409`. Without `visibility`, the
+clone is private when the destination workspace's [default visibility](../account/settings.md#default-visibility) is
+Private and otherwise keeps the source's visibility.
 
 ### Download a Dataset Export
 
 ```http
-GET /api/datasets/{owner}/{dataset}/export
+GET /v1/datasets/{owner}/{dataset}/export
 ```
 
 **Python SDK:** `client.datasets.export(owner, dataset)`
@@ -519,7 +523,7 @@ Requesting a specific version returns `downloadUrl` and `version` instead of `ca
 ### Create Dataset Version
 
 ```http
-POST /api/datasets/{owner}/{dataset}/export
+POST /v1/datasets/{owner}/{dataset}/export
 ```
 
 **Python SDK:** `client.datasets.create_export(owner, dataset)`
@@ -553,7 +557,7 @@ was returned instead, with its description updated when you send one.
 ### Update Version Description
 
 ```http
-PATCH /api/datasets/{owner}/{dataset}/export
+PATCH /v1/datasets/{owner}/{dataset}/export
 ```
 
 **Python SDK:** `client.datasets.update_export(owner, dataset, version=..., description=...)`
@@ -572,7 +576,7 @@ PATCH /api/datasets/{owner}/{dataset}/export
 ### Restore Dataset Version
 
 ```http
-POST /api/datasets/{owner}/{dataset}/restore
+POST /v1/datasets/{owner}/{dataset}/restore
 ```
 
 **Python SDK:** `client.datasets.restore(owner, dataset, version=...)`
@@ -592,7 +596,7 @@ Rebuilds images, annotations, and classes from a saved version without copying i
 ### Compare Dataset Versions
 
 ```http
-GET /api/datasets/{owner}/{dataset}/versions/compare?base={from}&head={to}
+GET /v1/datasets/{owner}/{dataset}/versions/compare?base={from}&head={to}
 ```
 
 **Python SDK:** `client.datasets.compare(owner, dataset, base=1, head=2)` (`ultralytics-platform>=0.1.73`)
@@ -632,7 +636,7 @@ and dataset, whichever API key sends them.
 ### Get Dataset Statistics
 
 ```http
-GET /api/datasets/{owner}/{dataset}/class-stats
+GET /v1/datasets/{owner}/{dataset}/class-stats
 ```
 
 **Python SDK:** `client.datasets.class_stats(owner, dataset)`
@@ -684,7 +688,7 @@ which case `sampleSize` reports how many images contributed.
 Merge classes (reassign annotations to a target class, then remove the sources):
 
 ```http
-POST /api/datasets/{owner}/{dataset}/classes/merge
+POST /v1/datasets/{owner}/{dataset}/classes/merge
 ```
 
 **Python SDK:** `client.datasets.merge_classes(owner, dataset, source_class_ids=..., target_class_id=...)`
@@ -699,7 +703,7 @@ POST /api/datasets/{owner}/{dataset}/classes/merge
 Delete classes (their annotations are deleted and the remaining class IDs shift down):
 
 ```http
-POST /api/datasets/{owner}/{dataset}/classes/delete
+POST /v1/datasets/{owner}/{dataset}/classes/delete
 ```
 
 **Python SDK:** `client.datasets.delete_classes(owner, dataset, class_ids=...)`
@@ -721,7 +725,7 @@ Both operations return `success`, the updated `classNames` and `classColors`, an
 ### Redistribute Splits
 
 ```http
-POST /api/datasets/{owner}/{dataset}/splits/redistribute
+POST /v1/datasets/{owner}/{dataset}/splits/redistribute
 ```
 
 **Python SDK:** `client.datasets.redistribute_splits(owner, dataset, train=..., val=..., test=...)`
@@ -741,22 +745,22 @@ Randomly reassigns images across splits. The three percentages must total 100.
 ### Dataset Embeddings
 
 ```http
-GET /api/datasets/{owner}/{dataset}/embeddings
-POST /api/datasets/{owner}/{dataset}/embeddings
-DELETE /api/datasets/{owner}/{dataset}/embeddings
+GET /v1/datasets/{owner}/{dataset}/embeddings
+POST /v1/datasets/{owner}/{dataset}/embeddings
+DELETE /v1/datasets/{owner}/{dataset}/embeddings
 ```
 
 **Python SDK:** `client.datasets.embeddings(owner, dataset)`, `client.datasets.create_embeddings(owner, dataset)`,
 `client.datasets.delete_embeddings(owner, dataset)`
 
 `GET` returns the analysis summary (`analyzedAt`, `embeddingsCount`, `latestImageAt`, `activeJob`). `POST` queues an
-embedding analysis and returns `202` with a `jobId`. `DELETE` cancels the active job and returns the cancelled job ID
+[embedding](https://www.ultralytics.com/glossary/embeddings) analysis and returns `202` with a `jobId`, or `409` when the dataset's storage has AI features off or is On Premise. `DELETE` cancels the active job and returns the cancelled job ID
 or `null`.
 
 ### Image Clustering
 
 ```http
-GET /api/datasets/{owner}/{dataset}/images/clustering
+GET /v1/datasets/{owner}/{dataset}/images/clustering
 ```
 
 **Python SDK:** `client.datasets.clustering(owner, dataset)`
@@ -769,7 +773,7 @@ Each entry has `id`, `umapX`, `umapY`, `cluster`, `split`, `classIds`, `width`, 
 ### List Models Trained on a Dataset
 
 ```http
-GET /api/datasets/{owner}/{dataset}/models
+GET /v1/datasets/{owner}/{dataset}/models
 ```
 
 **Python SDK:** `client.datasets.models(owner, dataset)`
@@ -802,29 +806,29 @@ GET /api/datasets/{owner}/{dataset}/models
 ### List Dataset Images
 
 ```http
-GET /api/datasets/{owner}/{dataset}/images
+GET /v1/datasets/{owner}/{dataset}/images
 ```
 
 **Python SDK:** `client.datasets.images(owner, dataset)`
 
 **Query Parameters:**
 
-| Parameter           | Type    | Description                                                                                                                                                         |
-| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `limit`             | int     | Maximum images to return (default: 50, max: 5000)                                                                                                                   |
-| `offset`            | int     | Images to skip (default: 0)                                                                                                                                         |
-| `cursor`            | string  | Last image ID from the previous page, for cursor pagination                                                                                                         |
-| `includeTotal`      | boolean | Include the total matching count (default: `true`)                                                                                                                  |
-| `split`             | string  | Filter by split: `train`, `val`, `test`                                                                                                                             |
-| `hasLabel`          | boolean | Filter by annotation state                                                                                                                                          |
-| `hasError`          | boolean | Filter by processing error state                                                                                                                                    |
-| `classIds`          | string  | Comma-separated class IDs; returns images containing any of them                                                                                                    |
-| `search`            | string  | Substring match on filename, class name, and custom metadata (max 200 chars)                                                                                        |
-| `q`                 | string  | Ranks by relevance instead of `sort`: text matches, then up to 1,000 look-alikes; an ID, hash, or file name acts as `search` (max 200 chars)                        |
-| `sort`              | string  | `newest` (default), `oldest`, `name-asc`, `name-desc`, `height-asc`, `height-desc`, `width-asc`, `width-desc`, `size-asc`, `size-desc`, `labels-asc`, `labels-desc` |
-| `includeThumbnails` | boolean | Include signed thumbnail URLs (default: `true`)                                                                                                                     |
-| `includeImageUrls`  | boolean | Include signed full-size image URLs (default: `false`)                                                                                                              |
-| `includeLabels`     | boolean | Include capped preview annotations (default: `false`)                                                                                                               |
+| Parameter           | Type    | Description                                                                                                                                                                                                                    |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `limit`             | int     | Maximum images to return (default: 50, max: 5000)                                                                                                                                                                              |
+| `offset`            | int     | Images to skip (default: 0)                                                                                                                                                                                                    |
+| `cursor`            | string  | Last image ID from the previous page, for cursor pagination                                                                                                                                                                    |
+| `includeTotal`      | boolean | Include the total matching count (default: `true`)                                                                                                                                                                             |
+| `split`             | string  | Filter by split: `train`, `val`, `test`                                                                                                                                                                                        |
+| `hasLabel`          | boolean | Filter by annotation state                                                                                                                                                                                                     |
+| `hasError`          | boolean | Filter by processing error state                                                                                                                                                                                               |
+| `classIds`          | string  | Comma-separated class IDs; returns images containing any of them                                                                                                                                                               |
+| `search`            | string  | Substring match on filename, class name, and custom metadata (max 200 chars); a term ending in an image file extension, such as `img_0042.jpg`, matches filenames only                                                         |
+| `q`                 | string  | Ranks by relevance instead of `sort`: text matches, then up to 1,000 look-alikes; an ID, hash, or file name acts as `search` (max 200 chars)                                                                                   |
+| `sort`              | string  | `newest` (default), `oldest`, `name-asc`, `name-desc`, `height-asc`, `height-desc`, `width-asc`, `width-desc`, `size-asc`, `size-desc`, `labels-asc`, `labels-desc`, or `random` (a stable shuffle, the same on every request) |
+| `includeThumbnails` | boolean | Include signed thumbnail URLs (default: `true`)                                                                                                                                                                                |
+| `includeImageUrls`  | boolean | Include signed full-size image URLs (default: `false`)                                                                                                                                                                         |
+| `includeLabels`     | boolean | Include capped preview annotations (default: `false`)                                                                                                                                                                          |
 
 **Response:**
 
@@ -856,7 +860,7 @@ GET /api/datasets/{owner}/{dataset}/images
 ### Get Selected Images
 
 ```http
-POST /api/datasets/{owner}/{dataset}/images
+POST /v1/datasets/{owner}/{dataset}/images
 ```
 
 **Python SDK:** `client.datasets.selected_images(owner, dataset, image_ids=...)`
@@ -873,7 +877,7 @@ as the list operation.
 ### Copy or Move Images
 
 ```http
-POST /api/datasets/{owner}/{dataset}/images/adopt
+POST /v1/datasets/{owner}/{dataset}/images/adopt
 ```
 
 **Python SDK:** `client.datasets.adopt_images(owner, dataset, image_ids=..., release=...)`
@@ -902,7 +906,7 @@ incompatible tasks, image channels, pose settings, or depth scales also return `
 ### Ingest Dataset Data
 
 ```http
-POST /api/datasets/{owner}/{dataset}/ingest
+POST /v1/datasets/{owner}/{dataset}/ingest
 ```
 
 **Python SDK:** `client.datasets.ingest(owner, dataset, body=...)`
@@ -912,15 +916,15 @@ one source:
 
 | Field            | Type   | Description                                                                                                                                                 |
 | ---------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessionId`      | string | Upload session from `POST /api/upload/signed-url`; ingest verifies and completes the upload if `POST /api/upload/complete` was not called                   |
+| `sessionId`      | string | Upload session from `POST /v1/upload/signed-url`; ingest verifies and completes the upload if `POST /v1/upload/complete` was not called                     |
 | `sourceUrl`      | string | Public HTTP or HTTPS URL of a ZIP, TAR, TAR.GZ, TGZ, or NDJSON file (max 4096 chars)                                                                        |
 | `reference`      | object | A connected source: cloud storage (`provider: "cloud"`, `integrationId`, `target`, `prefix`) or On Premise (`provider: "local"`, `keyId`, `root`, `prefix`) |
 | `targetSplit`    | string | `train`, `val`, or `test`; overrides the archive's split structure                                                                                          |
-| `conflictPolicy` | string | `skip`, `keep_both`, or `replace` for filename or content conflicts                                                                                         |
+| `conflictPolicy` | string | For uploads and URL imports: `skip` (default), `keep_both`, or `replace`; `keep_both` renames filename conflicts and skips same-split identical content     |
 | `classMapping`   | object | Maps incoming class names to a class index, an existing or new class name, or `null` to skip                                                                |
 | `imageMetadata`  | object | Custom metadata keyed by each image's archive-relative path or NDJSON `file` value                                                                          |
 
-Upload sessions are bound to a dataset by the `assetId` passed to `POST /api/upload/signed-url`, and ingest rejects a
+Upload sessions are bound to a dataset by the `assetId` passed to `POST /v1/upload/signed-url`, and ingest rejects a
 session that belongs to a different dataset.
 
 **Body (uploaded archive):**
@@ -984,9 +988,9 @@ to 1,024 characters, top-level metadata keys to 128 characters, and each metadat
 
 ```mermaid
 flowchart TD
-    A(["POST /api/datasets"]) --> B["POST /api/upload/signed-url"]
+    A(["POST /v1/datasets"]) --> B["POST /v1/upload/signed-url"]
     B --> C[PUT archive to signed URL]
-    C -.->|optional| D["POST /api/upload/complete"]
+    C -.->|optional| D["POST /v1/upload/complete"]
     C --> E["POST .../{dataset}/ingest"]
     D -.-> E
     E --> F[Process archive]
@@ -1004,10 +1008,10 @@ flowchart TD
 
     import requests
 
-    api = "https://platform.ultralytics.com/api"
+    api = "https://api.ultralytics.com/v1"
     headers = {"Authorization": "Bearer YOUR_API_KEY"}
     owner, dataset = "acme-vision", "warehouse"
-    dataset_id = "65f1c0a2b3d4e5f601234567"  # id returned by POST /api/datasets
+    dataset_id = "65f1c0a2b3d4e5f601234567"  # id returned by POST /v1/datasets
     image_path = Path("airbus-wing.jpg")
 
     archive = io.BytesIO()
@@ -1064,18 +1068,21 @@ Inspect, annotate, move, and delete dataset images by their 24-character image I
 ### Get Image
 
 ```http
-GET /api/images/{imageId}
+GET /v1/images/{imageId}
 ```
 
 **Python SDK:** `client.images.retrieve(image_id)`
 
 Returns `metadata` (custom, user-defined), `properties` (filename, hash, dimensions, split, counts, timestamps),
-`labels`, and the dataset's `classNames`.
+`labels`, and the dataset's `classNames`. For an image added from another dataset or by Generate Similar,
+`properties.source` records its latest import: `method` (`similar`, `copy`, `move`, `clone`, or `generated`), the source
+`dataset` as `owner` and `slug` (omitted when it is deleted or not visible to you), the source `license` at import, the
+generating `model`, and `importedBy` (returned only to members of the dataset's workspace).
 
 ### Update Image
 
 ```http
-PATCH /api/images/{imageId}
+PATCH /v1/images/{imageId}
 ```
 
 **Python SDK:** `client.images.update(image_id, body=...)`
@@ -1112,7 +1119,7 @@ Replaces **either** the annotations **or** the custom metadata — send one of t
 ### Delete Image
 
 ```http
-DELETE /api/images/{imageId}
+DELETE /v1/images/{imageId}
 ```
 
 **Python SDK:** `client.images.delete(image_id)`
@@ -1122,52 +1129,61 @@ Permanently deletes one image and its annotations.
 ### Auto-Annotate Image
 
 ```http
-POST /api/images/{imageId}/predict
+POST /v1/images/{imageId}/predict
 ```
 
 **Python SDK:** `client.images.predict(image_id, model_id=...)`
 
 Runs the model on the image and returns predicted annotations. It does not save them — write the results back with
-`PATCH /api/images/{imageId}` when you are happy with them.
+`PATCH /v1/images/{imageId}` when you are happy with them.
 
-| Field           | Type   | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| --------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `modelId`       | string | Yes      | Fully qualified model URI, `ul://{owner}/{project}/{model}`, or a class-prompted model ID for a detection dataset with 1–200 classes (`yoloe26x` with `visualPrompts` also takes segment and OBB datasets): a hosted model (`qwen`, `gemma`, `nemotron`, `moondream`, `florence2`, `owlv2`, `yoloe26x`, `sam3`, `sam3.1`, `groundingdino`) or a paid provider model ID from the `modelId` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) |
-| `confidence`    | float  | No       | Confidence threshold, 0.01 – 1.0 (default: 0.25); ignored by class-prompted models without `visualPrompts`, which use model-specific thresholds                                                                                                                                                                                                                                                                                                                   |
-| `iou`           | float  | No       | IoU threshold for non-maximum suppression, 0.0 – 0.95 (default: 0.7); ignored by class-prompted models without `visualPrompts`                                                                                                                                                                                                                                                                                                                                    |
-| `visualPrompts` | array  | No       | With `modelId` `yoloe26x` on a detect, segment, or OBB dataset, 1–200 annotation objects from this image (`classId` plus `bbox`, `segments`, or `obb`) whose classes the model finds again in the image                                                                                                                                                                                                                                                           |
-| `classMapping`  | array  | No       | For a YOLO model, the dataset class index for each model class in order, or `null` to drop that class; a wrong length or an index outside the dataset classes returns `400`. Ignored by class-prompted models and not allowed with `visualPrompts`                                                                                                                                                                                                                |
+| Field              | Type   | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`          | string | Yes      | Fully qualified model URI, `ul://{owner}/{project}/{model}`, or a class-prompted model ID for a detection dataset with 1–200 classes (`yoloe26x` with `visualPrompts` also takes segment and OBB datasets): a hosted model (`vlm-2b`, `vlm-4b`, `gemma`, `nemotron`, `moondream`, `wevisone`, `lens`, `florence2`, `owlv2`, `yoloe26x`, `sam3`, `sam3.1`, `groundingdino`) or a paid provider model ID from the `modelId` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) |
+| `confidence`       | float  | No       | Confidence threshold, 0.01 – 1.0 (default: 0.25); ignored by class-prompted models without `visualPrompts`, which use model-specific thresholds                                                                                                                                                                                                                                                                                                                                                   |
+| `iou`              | float  | No       | IoU threshold for non-maximum suppression, 0.0 – 0.95 (default: 0.5); ignored by class-prompted models without `visualPrompts`                                                                                                                                                                                                                                                                                                                                                                    |
+| `visualPrompts`    | array  | No       | With `modelId` `yoloe26x` on a detect, segment, or OBB dataset, 1–200 annotation objects (`classId` plus `bbox`, `segments`, or `obb`) from this image, or from the `referenceImageId` image, whose classes the model finds again in the image                                                                                                                                                                                                                                                    |
+| `referenceImageId` | string | No       | With `visualPrompts`, the ID of the image in the same dataset that the prompts are drawn on, when it is not the image being predicted                                                                                                                                                                                                                                                                                                                                                             |
+| `classMapping`     | array  | No       | For a YOLO model, the dataset class index for each model class in order, or `null` to drop that class; a wrong length or an index outside the dataset classes returns `400`. Ignored by class-prompted models and not allowed with `visualPrompts`                                                                                                                                                                                                                                                |
 
-**Response:** `success`, `predictions` (annotation objects), `confidences` (index-aligned scores, empty for class-prompted models without `visualPrompts`), `modelUsed`, `inferenceTime`, for class-prompted models `partial` (`true` when an output limit was reached or suspected, so returned annotations may omit objects), and, for paid provider models, an optional `cost` (the estimated provider cost in USD billed to your provider key, omitted when no estimate is available). A YOLO model whose classes do not match the dataset returns `422`, as does a class-prompted model on a non-detection dataset or one outside 1–200 classes (unless it uses `visualPrompts`), `visualPrompts` with another model or task, an unknown `classId`, a prompt too small or outside the image, or `classMapping`, and a paid provider model without a provider key saved in the dataset workspace's **Settings > API Keys** (`code`: `missing_provider_api_key`). A provider error carries the provider's message: `422` when the provider answers `400`, `401`, `402`, `403`, or `404` (a rejected key, model, or request, or an unpaid provider balance; `code`: `provider_refused` for all but `400`), `429` for its rate limit, and `503` for any other provider error. Depth datasets return `400`, and datasets on connected storage or with more than 3 image channels return `409`.
+**Response:** `success`, `predictions` (annotation objects), `confidences` (index-aligned scores, empty for class-prompted models without `visualPrompts`), `modelUsed`, `inferenceTime`, `usage` (`[input tokens, output tokens]`, when a language model reports them), for class-prompted models `partial` (`true` when an output or time limit cut the reply short, or one is suspected, so returned annotations may omit objects), and, for paid provider models, an optional `cost` (the estimated provider cost in USD billed to your provider key, omitted when no estimate is available). A YOLO model whose classes do not match the dataset returns `422`, as does a class-prompted model on a non-detection dataset or one outside 1–200 classes (unless it uses `visualPrompts`), `visualPrompts` with another model or task, an unknown `classId`, a prompt too small or outside the image, or `classMapping`, and a paid provider model without a provider key saved in the dataset workspace's **Settings > API Keys** (`code`: `missing_provider_api_key`). A `referenceImageId` that is not an image in this dataset returns `404`. A provider error carries the provider's message: `422` when the provider answers `400`, `401`, `402`, `403`, or `404` (a rejected key, model, or request, or an unpaid provider balance; `code`: `provider_refused` for all but `400`), `429` for its rate limit, and `503` for any other provider error. Depth datasets return `400`. On Premise datasets, cloud storage datasets whose AI features are off or whose credential is disconnected, and datasets with more than 3 image channels return `409`.
 
 ### Find Similar Images
 
 ```http
-GET /api/images/{imageId}/similar
+GET /v1/images/{imageId}/similar
 ```
 
 **Python SDK:** `client.images.find_similar_images(image_id)`
 
-Returns up to 24 visually similar `images` from public datasets and from your own and team datasets, each with
-`score` (0-1), a signed `thumbnailUrl`, and the source `dataset` (`owner`, `dataset`, `license`). The source dataset
-and datasets holding a copy of the query image are excluded; `includeSourceDataset=true` keeps them and drops only the
-copies. Requires an API key with view access to the image; an image that has not been embedded yet is embedded first,
-and `503` means that preparation failed, so retry.
+Returns up to 24 visually similar `images` from public datasets and from your own and team datasets, each with `score`
+(0-1), a signed `thumbnailUrl`, and the source `dataset` (`owner`, `dataset`, `license`). The source dataset and
+datasets holding a copy of the query image are excluded; `includeSourceDataset=true` keeps them and drops only the
+copies. `license` (comma-separated identifiers from [Available Licenses](../data/datasets.md#available-licenses), with
+`None` for datasets without one) and `publicOnly=true` (public datasets alone) narrow the search, which still returns up
+to 24 images. Requires an API key with view access to the image; an image that has not been embedded yet is embedded
+first, and `503` means that preparation failed, so retry. A cloud storage image's own dataset is included only for its
+workspace, and `409` means the image's storage has AI features off or is an On Premise dataset.
 
 ### Auto-Annotate a Dataset
 
 ```http
-POST /api/datasets/{owner}/{dataset}/predict/batch
+POST /v1/datasets/{owner}/{dataset}/predict/batch
 ```
 
 **Python SDK:** `client.datasets.create_batch(owner, dataset, body={...})` (`ultralytics-platform>=0.1.57`)
 
-Saves a dataset version, then queues a run that labels the dataset's unlabeled images with the model and returns `202`.
+Saves a dataset version (cloud storage datasets have none), then queues a run that labels the dataset's unlabeled images with the model and returns `202`.
 The body takes the same `modelId`, `confidence`, `iou`, and `classMapping` fields as the single-image endpoint, plus
-`includeAnnotated` (default `false`) to also annotate images that already have labels. A class-prompted model detects
+`includeAnnotated` (default `false`) to also annotate images that already have labels, and `maxImages` to annotate at most that many target images, oldest first. With `modelId` `yoloe26x`,
+`visualPrompts` and `referenceImageId` (required with them; `422` without it, `404` when that image is no longer in the
+dataset) find objects like the examples in the run's images (unlabeled only, unless `includeAnnotated`), on detect, segment, and
+OBB datasets; the examples are encoded
+once when the run starts. A [class-prompted model](https://platform.ultralytics.com/models) detects
 the dataset classes without confidence scores, and a paid provider model needs a provider key saved in the dataset
-workspace's **Settings > API Keys** (`422`, `code`: `missing_provider_api_key`, before the run is admitted). Existing labels are never changed, and the run is billed for the images it actually
-processes. `402` means the balance cannot cover the estimate, `409` that the dataset is not ready, has no images left to
+workspace's **Settings > API Keys** (`422`, `code`: `missing_provider_api_key`, before the run is admitted). Existing labels are never changed, predictions that overlap an existing label of the
+same class by more than `iou` are skipped, and the run is billed for the images it actually
+processes (nothing with `vlm-2b` or `vlm-4b` while they are free). `402` means the balance cannot cover the estimate; its body gives the run's `images`, `costCents`, `balanceCents`, and `affordableImages`, the `maxImages` value the balance covers. `409` means the dataset is not ready, its storage has AI features off or is On Premise, has no images left to
 annotate, or already has a run in progress, and `422` that the dataset has no classes, or that a class-prompted model
 was given a non-detection dataset or one outside 1–200 classes: create the classes with the
 [classes endpoint](#manage-classes) before calling this endpoint, which is what the app's Map classes step does before it
@@ -1191,7 +1207,7 @@ While a preview is pending, pass its ID as `previewJobId` to `DELETE` to discard
 ### Bulk Move Images
 
 ```http
-PATCH /api/images/bulk
+PATCH /v1/images/bulk
 ```
 
 **Python SDK:** `client.images.update_bulk(image_ids=..., split=...)`
@@ -1212,7 +1228,7 @@ Filename or content conflicts return `409` until you choose a basket-wide `confl
 ### Bulk Delete Images
 
 ```http
-DELETE /api/images/bulk
+DELETE /v1/images/bulk
 ```
 
 **Python SDK:** `client.images.delete_bulk(image_ids=...)`
@@ -1228,7 +1244,7 @@ Deletes up to 1,000 images from a single dataset and returns `deletedCount` and 
 ### Get Signed Image URLs
 
 ```http
-POST /api/images/urls
+POST /v1/images/urls
 ```
 
 **Python SDK:** `client.images.urls(image_ids=...)`
@@ -1253,7 +1269,7 @@ Organize your models into projects. Each model belongs to one project. See
 ### List Projects
 
 ```http
-GET /api/projects/{owner}
+GET /v1/projects/{owner}
 ```
 
 **Python SDK:** `client.projects.list(owner)`
@@ -1267,7 +1283,7 @@ GET /api/projects/{owner}
 ### Get Project
 
 ```http
-GET /api/projects/{owner}/{project}
+GET /v1/projects/{owner}/{project}
 ```
 
 **Python SDK:** `client.projects.retrieve(owner, project)`
@@ -1278,7 +1294,7 @@ and `isOwner`. Pass `search` (max 200 chars) to filter `models` by model name or
 ### Create Project
 
 ```http
-POST /api/projects
+POST /v1/projects
 ```
 
 **Python SDK:** `client.projects.create(project=..., name=...)`
@@ -1306,7 +1322,7 @@ POST /api/projects
         "description": "Detection experiments",
         "metadata": {"department": "manufacturing", "cost_center": "cv-01"}
       }' \
-      https://platform.ultralytics.com/api/projects
+      https://api.ultralytics.com/v1/projects
     ```
 
 === "Python"
@@ -1328,7 +1344,7 @@ A `project` slug that already exists in the workspace, including one in Trash, r
 ### Update Project
 
 ```http
-PATCH /api/projects/{owner}/{project}
+PATCH /v1/projects/{owner}/{project}
 ```
 
 **Python SDK:** `client.projects.update(owner, project)`
@@ -1349,7 +1365,7 @@ while any model in the project is starting training.
 ### Delete Project
 
 ```http
-DELETE /api/projects/{owner}/{project}
+DELETE /v1/projects/{owner}/{project}
 ```
 
 **Python SDK:** `client.projects.delete(owner, project)`
@@ -1361,15 +1377,16 @@ the models stay in Trash until it succeeds.
 ### Clone Project
 
 ```http
-POST /api/projects/{owner}/{project}/clone
+POST /v1/projects/{owner}/{project}/clone
 ```
 
 **Python SDK:** `client.projects.clone(owner, project)`
 
 Clones an accessible project and its completed models. The optional body accepts `project`, `name`, `description`,
-`visibility`, `license`, and a destination `owner`. Without `visibility`, the clone is private when the destination
-workspace's [default visibility](../account/settings.md#default-visibility) is Private and otherwise keeps the source's
-visibility.
+`visibility`, `license`, a destination `owner`, and `models`, a list of model names to clone instead of every completed
+model. Without `visibility`, the clone is private when the destination workspace's
+[default visibility](../account/settings.md#default-visibility) is Private and otherwise keeps the source's visibility.
+A clone whose models would exceed the destination workspace's model limit returns `403` and copies nothing.
 
 ---
 
@@ -1381,7 +1398,7 @@ Manage trained YOLO models — view metrics, download weights, run inference, an
 ### List Models in a Project
 
 ```http
-GET /api/models/{owner}/{project}
+GET /v1/models/{owner}/{project}
 ```
 
 **Python SDK:** `client.models.list(owner, project)`
@@ -1397,7 +1414,7 @@ Listed models omit their validation `plots` and `trainResults`; [Get Model](#get
 ### Get Model
 
 ```http
-GET /api/models/{owner}/{project}/{model}
+GET /v1/models/{owner}/{project}/{model}
 ```
 
 **Python SDK:** `client.models.retrieve(owner, project, model)`
@@ -1414,7 +1431,7 @@ The default response contains the `model` object — status, task, metrics, `tra
 ### Create Model
 
 ```http
-POST /api/models
+POST /v1/models
 ```
 
 **Python SDK:** `client.models.create(body=...)`
@@ -1435,17 +1452,18 @@ Creates an untrained model record you can attach weights to or train.
 | `epochs`      | number | No       | Epoch count for an already-trained model                               |
 | `version`     | string | No       | Version label (max 50 chars)                                           |
 
-**Response (`201`):** `id`, `owner`, `project`, `model`, `region`.
+**Response (`201`):** `id`, `owner`, `project`, `model`, `name`, `region`. The response includes the model slug and display name selected after resolving naming conflicts.
 
 !!! note "Model File Upload"
 
     To attach `.pt` weights, request a signed upload URL with `assetType: "models"` and this model's `id` as `assetId`,
-    `PUT` the file to the returned URL, then call `POST /api/upload/complete` with the returned `sessionId`.
+    `PUT` the file to the returned URL, then call `POST /v1/upload/complete` with the returned `sessionId`. The
+    filename must end in `.pt` (see [Get Signed Upload URL](#get-signed-upload-url)).
 
 ### Update Model
 
 ```http
-PATCH /api/models/{owner}/{project}/{model}
+PATCH /v1/models/{owner}/{project}/{model}
 ```
 
 **Python SDK:** `client.models.update(owner, project, model)`
@@ -1468,7 +1486,7 @@ uses the same size limits as dataset metadata.
 ### Delete Model
 
 ```http
-DELETE /api/models/{owner}/{project}/{model}
+DELETE /v1/models/{owner}/{project}/{model}
 ```
 
 **Python SDK:** `client.models.delete(owner, project, model)`
@@ -1479,7 +1497,7 @@ pending replacements. Restoring the model does not restore deployments.
 ### Download Model Files
 
 ```http
-GET /api/models/{owner}/{project}/{model}/files
+GET /v1/models/{owner}/{project}/{model}/files
 ```
 
 **Python SDK:** `client.models.files(owner, project, model)`
@@ -1501,21 +1519,22 @@ Returns short-lived signed URLs for the model's weights, named after the model (
 ### Find Images Similar to Worst Validation Images
 
 ```http
-GET /api/models/{owner}/{project}/{model}/similar-images
+GET /v1/models/{owner}/{project}/{model}/similar-images
 ```
 
 **Python SDK:** `client.models.find_similar_training_images(owner, project, model)`
 
 Returns up to 100 `images`, in the same shape as [Find Similar Images](#find-similar-images), that look like the
-validation images this training run scored worst on, excluding images its training dataset already holds. Pass
-`hashes` (comma-separated, up to 100) to search from a subset of those worst images. Requires an API key with access to
-the model's workspace. The list is empty when the run recorded no per-image results, and `404` also means the worst
-images are not embedded yet: run [dataset embeddings](#dataset-embeddings) on the training dataset first.
+validation images this training run scored worst on, excluding images its training dataset already holds. Pass `hashes`
+(comma-separated, up to 100) to search from a subset of those worst images, and `license` or `publicOnly` to narrow the
+search as in [Find Similar Images](#find-similar-images). Requires an API key with access to the model's workspace. The
+list is empty when the run recorded no per-image results, and `404` also means the worst images are not embedded yet:
+run [dataset embeddings](#dataset-embeddings) on the training dataset first.
 
 ### Clone Model
 
 ```http
-POST /api/models/{owner}/{project}/{model}/clone
+POST /v1/models/{owner}/{project}/{model}/clone
 ```
 
 **Python SDK:** `client.models.clone(owner, project, model, project_body=...)`
@@ -1543,7 +1562,7 @@ Copies an accessible model into an existing project.
 ### Run Inference
 
 ```http
-POST /api/models/{owner}/{project}/{model}/predict
+POST /v1/models/{owner}/{project}/{model}/predict
 ```
 
 **Python SDK:** `client.models.predict(owner, project, model, body=...)`
@@ -1565,7 +1584,7 @@ quantization. Requests that exceed the service's input limits return `413`.
       -H "Authorization: Bearer YOUR_API_KEY" \
       -F "file=@image.jpg" \
       -F "conf=0.5" \
-      https://platform.ultralytics.com/api/models/acme-vision/inspection/v3/predict
+      https://api.ultralytics.com/v1/models/acme-vision/inspection/v3/predict
     ```
 
 === "Python"
@@ -1578,10 +1597,10 @@ quantization. Requests that exceed the service's input limits return `413`.
 
 **Response:**
 
-Each entry in `images` carries `shape`, `speed`, `results`, and, for dense-prediction tasks, a `semantic_mask` or
-`depth` PNG payload (depth values are `pixel × max / divisor`, with divisor 255 for the default 8-bit map and 65535 when
-`bits` is 12 or 16). The `metadata` object reports image count, model class names, function timings, task, and service
-versions. Internal model paths are never returned.
+Each entry in `images` carries `shape`, `speed`, `results` (up to 1,000 per image, 300 for RT-DETR models), and, for
+dense-prediction tasks, a `semantic_mask` or `depth` PNG payload (depth values are `pixel × max / divisor`, with divisor
+255 for the default 8-bit map and 65535 when `bits` is 12 or 16). The `metadata` object reports image count, function
+timings, task, and service versions. Internal model paths are never returned.
 
 ```json
 {
@@ -1601,7 +1620,6 @@ versions. Internal model paths are never returned.
     ],
     "metadata": {
         "imageCount": 1,
-        "classNames": ["person", "forklift"],
         "functionTimeAlive": 184.2,
         "functionTimeCall": 0.31,
         "task": "detect",
@@ -1610,22 +1628,101 @@ versions. Internal model paths are never returned.
 }
 ```
 
+### Run an Annotation Model
+
+```http
+POST /v1/predict
+```
+
+**Python SDK:** `client.inference.predict(model=..., file=..., classes=[...])` (`ultralytics-platform>=0.1.125`)
+
+Runs one of Platform's [class-prompted annotation models](../data/annotation.md#class-prompted-smart-annotation) on
+an image you upload, with no project or deployment of your own, and detects the classes you name. An API key is
+required, and each successful image is billed to the workspace's credit balance, except with `vlm-2b` and `vlm-4b`,
+which are free for a limited time and need no credits. A paid provider model, such as
+`gpt-6.2-sol` or `gemini-4-argon`, also runs on the provider key saved in the workspace's
+[**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation), and the provider bills that
+key.
+
+**Multipart Form:**
+
+| Field       | Type    | Description                                                    |
+| ----------- | ------- | -------------------------------------------------------------- |
+| `model`     | string  | Model ID, such as `vlm-4b`, `gemma`, `lens`, or `gpt-6.2-sol`  |
+| `file`      | file    | Image to run the model on, one per request                     |
+| `classes`   | string  | Class name to detect; repeat the field for each of 1–200 names |
+| `normalize` | boolean | Return box coordinates from 0 to 1 instead of pixels           |
+
+The `model` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) lists every accepted ID. Other
+fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Without credits a billed model returns `402`, and a
+paid provider model without a saved provider key, or with one the provider refuses, returns `422`.
+
+=== "cURL"
+
+    ```bash
+    curl -X POST \
+      -H "Authorization: Bearer YOUR_API_KEY" \
+      -F "model=vlm-4b" \
+      -F "file=@image.jpg" \
+      -F "classes=person" \
+      -F "classes=bus" \
+      https://api.ultralytics.com/v1/predict
+    ```
+
+=== "Python"
+
+    ```python
+    import requests
+
+    # Endpoint URL and API key
+    url = "https://api.ultralytics.com/v1/predict"
+    api_key = "YOUR_API_KEY"
+
+    # Model and classes to detect (1-200 names)
+    args = {"model": "vlm-4b", "classes": ["person", "bus"]}
+
+    with open("image.jpg", "rb") as f:
+        response = requests.post(
+            url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            data=args,
+            files={"file": f},
+        )
+
+    print(response.json())
+    ```
+
+=== "Python SDK"
+
+    ```python
+    with open("image.jpg", "rb") as f:
+        resp = client.inference.predict(model="vlm-4b", file=f, classes=["person", "bus"])
+    results = resp["images"][0]["results"]
+    ```
+
+**Response:**
+
+The same shape as [Run Inference](#run-inference). Each result carries the class `name`, its index in the `classes` you
+sent, and a `box` in the pixels of the image you uploaded. Results have no `confidence`, and a class that is not in the
+image returns no result.
+
 ### Check Training Progress
 
 ```http
-GET /api/models/{owner}/{project}/{model}/training
+GET /v1/models/{owner}/{project}/{model}/training
 ```
 
 **Python SDK:** `client.models.training(owner, project, model)`
 
 Returns `job`, containing status, epoch progress, timing, compute details, train args, epoch metrics, and safe error
 details, or `null` when the model has never been trained. Models in public projects are readable without
-authentication.
+authentication. For a failed run, the project owner and workspace members get the real error message and
+`job.console`, the run's last 50 console lines; anyone else gets the generic message `Training failed. Please try again.`
 
 ### Cancel Training
 
 ```http
-DELETE /api/models/{owner}/{project}/{model}/training
+DELETE /v1/models/{owner}/{project}/{model}/training
 ```
 
 **Python SDK:** `client.models.delete_training(owner, project, model)`
@@ -1651,7 +1748,7 @@ stateDiagram-v2
 ### Get GPU Availability
 
 ```http
-GET /api/training/gpu-availability
+GET /v1/training/gpu-availability
 ```
 
 **Python SDK:** `client.training.gpu_availability()`
@@ -1662,17 +1759,17 @@ training capacity, which does require an API key.
 ### Start Training
 
 ```http
-POST /api/training/start
+POST /v1/training/start
 ```
 
 **Python SDK:** `client.training.start(model_id=..., train_args=...)`
 
-| Field                   | Type    | Required | Description                                                         |
-| ----------------------- | ------- | -------- | ------------------------------------------------------------------- |
-| `modelId`               | string  | Yes      | ID of the model to train                                            |
-| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required |
-| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                              |
-| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)   |
+| Field                   | Type    | Required | Description                                                                                                                                                                |
+| ----------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`               | string  | Yes      | ID of the model to train                                                                                                                                                   |
+| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required. `data` is a `ul://username/datasets/slug` dataset URI or a built-in dataset YAML such as `coco8.yaml` |
+| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                                                                                                                                     |
+| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)                                                                                                          |
 
 === "cURL"
 
@@ -1691,7 +1788,7 @@ POST /api/training/start
           "batch": 16
         }
       }' \
-      https://platform.ultralytics.com/api/training/start
+      https://api.ultralytics.com/v1/training/start
     ```
 
 === "Python"
@@ -1718,35 +1815,36 @@ POST /api/training/start
     "modelId": "65f1c0a2b3d4e5f601234599",
     "status": "starting",
     "gpuType": "rtx-4090",
-    "estimatedCost": { "pricePerHour": 0.69, "gpuMemoryGb": 24 },
+    "estimatedCost": { "pricePerHour": 0.89, "gpuMemoryGb": 24 },
     "billing": {
-        "estimatedCostCents": 138,
-        "estimatedCostDisplay": "$1.38",
+        "estimatedCostCents": 178,
+        "estimatedCostDisplay": "$1.78",
         "balanceCents": 2500
     }
 }
 ```
 
-Training returns `402` when your credit balance is too low and `503` when no capacity is available for the requested
-GPU.
+Training returns `400` when `data` is a dataset ID or a Platform dataset path without `ul://`, or when the model task
+cannot train the dataset task, `402` when your credit balance is too low, `409` when the dataset's cloud storage has AI
+features off or is disconnected, and `503` when no capacity is available for the requested GPU.
 
 !!! note "GPU Types"
 
     26 GPU types are available, from `rtx-2000-ada` through `b300`, including `rtx-4090`, `l40s`, `a100-80gb-pcie`,
     `a100-80gb-sxm`, `rtx-pro-6000`, `h100-sxm`, `h200-sxm`, and `b200`. See
-    [Cloud Training](../train/cloud-training.md) for the full list with pricing.
+    [Cloud Training](../train/cloud-training.md) for the full list.
 
 ---
 
 ## Exports API
 
-Convert models to optimized formats like ONNX, TensorRT, CoreML, and LiteRT for edge deployment. See
-[Deploy documentation](../deploy/index.md).
+[Convert models](https://www.ultralytics.com/blog/how-to-export-ultralytics-yolo-models-using-ultralytics-platform) to optimized formats like ONNX, TensorRT, CoreML, and LiteRT for
+[edge deployment](https://www.ultralytics.com/glossary/edge-ai).
 
 ### List Exports
 
 ```http
-GET /api/models/{owner}/{project}/{model}/exports
+GET /v1/models/{owner}/{project}/{model}/exports
 ```
 
 **Python SDK:** `client.exports.list(owner, project, model)`
@@ -1761,7 +1859,7 @@ GET /api/models/{owner}/{project}/{model}/exports
 ### Create Export
 
 ```http
-POST /api/models/{owner}/{project}/{model}/exports
+POST /v1/models/{owner}/{project}/{model}/exports
 ```
 
 **Python SDK:** `client.exports.create(owner, project, model, format=...)`
@@ -1779,7 +1877,7 @@ POST /api/models/{owner}/{project}/{model}/exports
       -H "Authorization: Bearer YOUR_API_KEY" \
       -H "Content-Type: application/json" \
       -d '{"format": "onnx", "args": {"imgsz": 640, "quantize": 16}}' \
-      https://platform.ultralytics.com/api/models/acme-vision/inspection/v3/exports
+      https://api.ultralytics.com/v1/models/acme-vision/inspection/v3/exports
     ```
 
 === "Python"
@@ -1792,23 +1890,23 @@ POST /api/models/{owner}/{project}/{model}/exports
 
 Each format honors only the options in its **Arguments** column of the export table below: a non-default `batch`,
 `dynamic`, `opset`, `simplify`, `workspace`, or `optimize` value for a format that does not support it returns `400`.
-`imx` exports are INT8 only and available for detect, segment, classify, and pose models; YOLO26 models and YOLOv8 or
-YOLO11 sizes other than nano return `400`.
+`imx` exports are INT8 only and available for detect, segment, classify, and pose models; a model whose name
+identifies a YOLO model other than YOLOv8n or YOLO11n returns `400`.
 
 **Response (`201`):** `id`, `format`, `status` (`queued` or `running`), `region`, and `gpuType` for TensorRT exports.
 While an export of the same format is in flight for the model, a new request returns `409` whatever its `args`.
 
 **Supported Formats:**
 
-Use the `format` argument from the shared export table below. PyTorch is the source format and is not an API export
-target.
+Use the `format` argument from any row of the shared export table below. PyTorch is the source format
+and is not an API export target.
 
 {% include "macros/export-table.md" %}
 
 ### Get Export Status
 
 ```http
-GET /api/models/{owner}/{project}/{model}/exports/{exportId}
+GET /v1/models/{owner}/{project}/{model}/exports/{exportId}
 ```
 
 **Python SDK:** `client.exports.retrieve(owner, project, model, export_id)`
@@ -1816,10 +1914,22 @@ GET /api/models/{owner}/{project}/{model}/exports/{exportId}
 Returns the `export` object with `status`, `format`, `args`, `gpuType` (TensorRT only), timestamps, and — once complete —
 a `file` object containing `size`, `downloadUrl`, and `downloadFilename`.
 
+### Create Mobile Import Link
+
+```http
+POST /v1/models/{owner}/{project}/{model}/exports/{exportId}/mobile
+```
+
+**Python SDK:** none yet; send the HTTP request directly.
+
+Returns `importUrl` and `expiresAt` for opening a completed CoreML, Core AI, or LiteRT export in the
+[Ultralytics YOLO app](../train/models.md#open-on-iphone-or-android). The link expires after 24 hours,
+and anyone with it can download the export until then. An incomplete or incompatible export returns `409`.
+
 ### Cancel or Delete Export
 
 ```http
-DELETE /api/models/{owner}/{project}/{model}/exports/{exportId}
+DELETE /v1/models/{owner}/{project}/{model}/exports/{exportId}
 ```
 
 **Python SDK:** `client.exports.delete(owner, project, model, export_id)`
@@ -1855,7 +1965,7 @@ stateDiagram-v2
 ### List Deployments
 
 ```http
-GET /api/deployments/{owner}
+GET /v1/deployments/{owner}
 ```
 
 **Python SDK:** `client.deployments.list(owner)`
@@ -1873,7 +1983,7 @@ Anonymous callers must filter by one public model; listing a whole workspace req
 ### Create Deployment
 
 ```http
-POST /api/deployments/{owner}
+POST /v1/deployments/{owner}
 ```
 
 **Python SDK:** `client.deployments.create(owner, project=..., model=..., deployment=..., name=..., region=...)`
@@ -1916,7 +2026,7 @@ POST /api/deployments/{owner}
 ### Get Deployment
 
 ```http
-GET /api/deployments/{owner}/{deployment}
+GET /v1/deployments/{owner}/{deployment}
 ```
 
 **Python SDK:** `client.deployments.retrieve(owner, deployment)`
@@ -1927,7 +2037,7 @@ Returns the `deployment` object with `status`, `statusMessage`, `region`, `servi
 ### Update a Deployment
 
 ```http
-PATCH /api/deployments/{owner}/{deployment}
+PATCH /v1/deployments/{owner}/{deployment}
 ```
 
 **Python SDK:** `client.deployments.update(owner, deployment, body=...)`
@@ -1996,7 +2106,7 @@ return `200` with `status` `ready` or `stopped`; other operations still rolling 
 ### Delete Deployment
 
 ```http
-DELETE /api/deployments/{owner}/{deployment}
+DELETE /v1/deployments/{owner}/{deployment}
 ```
 
 **Python SDK:** `client.deployments.delete(owner, deployment)`
@@ -2006,7 +2116,7 @@ Permanently removes the inference endpoint.
 ### Health Check
 
 ```http
-GET /api/deployments/{owner}/{deployment}/health
+GET /v1/deployments/{owner}/{deployment}/health
 ```
 
 **Python SDK:** `client.deployments.health(owner, deployment)`
@@ -2016,7 +2126,7 @@ Pings and warms the endpoint, returning `healthy`, `latencyMs`, and the upstream
 ### Run Inference on a Deployment
 
 ```http
-POST /api/deployments/{owner}/{deployment}/predict
+POST /v1/deployments/{owner}/{deployment}/predict
 ```
 
 **Python SDK:** `client.deployments.predict(owner, deployment, body=...)`
@@ -2032,7 +2142,7 @@ Routes an image or video through the dedicated endpoint. The request and respons
 ### Get Metrics
 
 ```http
-GET /api/deployments/{owner}/{deployment}/metrics
+GET /v1/deployments/{owner}/{deployment}/metrics
 ```
 
 **Python SDK:** `client.deployments.metrics(owner, deployment)`
@@ -2054,7 +2164,7 @@ and `p95LatencyMs`, and `timeSeries` holds `requests`, `errors`, and `latencyP95
 ### Get Logs
 
 ```http
-GET /api/deployments/{owner}/{deployment}/logs
+GET /v1/deployments/{owner}/{deployment}/logs
 ```
 
 **Python SDK:** `client.deployments.logs(owner, deployment)`
@@ -2081,7 +2191,7 @@ your own). Listing needs viewer access; saving and deleting need editor access.
 ### List Agents
 
 ```http
-GET /api/workflows
+GET /v1/workflows
 ```
 
 **Python SDK:** `client.agents.list()`
@@ -2098,7 +2208,7 @@ The response lists up to 100 agents in `workflows`, most recently updated first,
 ### Save an Agent
 
 ```http
-PUT /api/workflows
+PUT /v1/workflows
 ```
 
 **Python SDK:** `client.agents.save(name=..., graph=..., version=...)`
@@ -2142,7 +2252,7 @@ The response returns the agent `id`, its new `version`, and `errors`: blocks the
 ### Delete an Agent
 
 ```http
-DELETE /api/workflows?id={id}
+DELETE /v1/workflows?id={id}
 ```
 
 **Python SDK:** `client.agents.delete(id=...)`
@@ -2160,7 +2270,7 @@ View, restore, and permanently delete soft-deleted projects, datasets, and model
 ### List Trash
 
 ```http
-GET /api/trash
+GET /v1/trash
 ```
 
 **Python SDK:** `client.lifecycle.trash()`
@@ -2181,7 +2291,7 @@ permanently deleted.
 ### Restore Item
 
 ```http
-POST /api/trash
+POST /v1/trash
 ```
 
 **Python SDK:** `client.lifecycle.restore(id=..., type=...)`
@@ -2198,7 +2308,7 @@ Restoring a project also restores the models that were trashed with it, reported
 ### Permanently Delete
 
 ```http
-DELETE /api/trash
+DELETE /v1/trash
 ```
 
 **Python SDK:** `client.lifecycle.delete_trash(body=...)`
@@ -2237,7 +2347,7 @@ completes the upload itself if you skip that step. See [Data documentation](../d
 ### Get Signed Upload URL
 
 ```http
-POST /api/upload/signed-url
+POST /v1/upload/signed-url
 ```
 
 **Python SDK:** `client.upload.signed_url(body=...)`
@@ -2262,10 +2372,11 @@ POST /api/upload/signed-url
 | `contentType` | string | Yes      | MIME type                         |
 | `totalBytes`  | number | Yes      | File size in bytes                |
 
-!!! note "Dataset Archive Filenames"
+!!! note "Upload Filenames"
 
     When `assetType` is `datasets`, `filename` must end in `.zip`, `.tar`, `.tar.gz`, `.tgz`, or `.ndjson`. Package
-    loose images into an archive before uploading.
+    loose images into an archive before uploading. When `assetType` is `models`, `filename` must end in `.pt`; ONNX,
+    TorchScript, and other files return `400`.
 
 **Response:**
 
@@ -2285,7 +2396,7 @@ returns `412`, and a `PUT` without the returned headers returns `400`.
 ### Complete Upload
 
 ```http
-POST /api/upload/complete
+POST /v1/upload/complete
 ```
 
 **Python SDK:** `client.upload.complete(session_id=...)`
@@ -2310,7 +2421,8 @@ and is not verified.
 
 ## Storage Integrations API
 
-Connect read-only Google Cloud Storage, Amazon S3, or Azure Blob Storage accounts and browse them as dataset sources.
+Connect Google Cloud Storage, Amazon S3, or Azure Blob Storage accounts, browse them as dataset sources, and turn their
+AI features on or off.
 See [Integrations documentation](../integrations/index.md).
 
 Discovering and connecting storage require workspace admin access and a Pro or Enterprise plan (`403` otherwise);
@@ -2319,18 +2431,18 @@ listing integrations and browsing objects require editor access.
 ### List Integrations
 
 ```http
-GET /api/integrations/buckets
+GET /v1/integrations/buckets
 ```
 
 **Python SDK:** `client.storage_integrations.list()`
 
-Returns `integrations`, each with `id`, `provider`, `credentialIdentity`, `targets`, and `createdAt`. Credentials are
-never returned.
+Returns `integrations`, each with `id`, `provider`, `credentialIdentity`, `targets`, `processing` (whether AI features are
+on), and `createdAt`. Credentials are never returned.
 
 ### Discover Locations
 
 ```http
-POST /api/integrations/buckets/discover
+POST /v1/integrations/buckets/discover
 ```
 
 **Python SDK:** `client.storage_integrations.discover(body=...)`
@@ -2379,18 +2491,19 @@ Lists the buckets or containers readable with the supplied credentials, without 
 ### Connect Storage
 
 ```http
-POST /api/integrations/buckets
+POST /v1/integrations/buckets
 ```
 
 **Python SDK:** `client.storage_integrations.create(body=...)`
 
 Same credential shapes as discovery, plus a required `targets` array of 1-50 bucket or container names. Returns `201`
-with the stored integration. Temporary S3 credentials (`ASIA` access keys) are rejected.
+with the stored integration. Connecting checks each target's write access without writing anything. Temporary S3
+credentials (`ASIA` access keys) are rejected.
 
 ### Browse Objects
 
 ```http
-GET /api/integrations/buckets/{id}/objects
+GET /v1/integrations/buckets/{id}/objects
 ```
 
 **Python SDK:** `client.storage_integrations.objects(id, target=...)`
@@ -2405,10 +2518,21 @@ GET /api/integrations/buckets/{id}/objects
 
 Returns `entries` (each `kind` is `folder` or `file`) and an optional `cursor` for the next page.
 
+### Set AI Features
+
+```http
+PATCH /v1/integrations/buckets/{id}
+```
+
+**Python SDK:** `client.storage_integrations.update(id, processing=False)`
+
+Turns [AI features](../integrations/index.md#ai-features) on (`{"processing": true}`) or off for every target of the
+integration and returns the updated integration. Turning them off stops new work. Requires workspace admin access.
+
 ### Disconnect Storage
 
 ```http
-DELETE /api/integrations/buckets/{id}
+DELETE /v1/integrations/buckets/{id}
 ```
 
 **Python SDK:** `client.storage_integrations.delete(id)`
@@ -2420,19 +2544,19 @@ unavailable until the same storage account is reconnected. Requires workspace ad
 
 ## Dataset Import API
 
-Import datasets from third-party services. See [Roboflow integration](../integrations/roboflow.md).
+Import datasets from third-party services. See the [Roboflow](../integrations/roboflow.md) and [Label Studio](../integrations/label-studio.md) integrations.
 
 ### Preview a Roboflow Import
 
 ```http
-POST /api/integrations/roboflow/preview
+POST /v1/integrations/roboflow/preview
 ```
 
 **Python SDK:** `client.datasets.preview_roboflow(api_key=...)`
 
-Resolves a Roboflow API key into an import plan: workspace details, `newDatasets` that would be imported, counts of
+Resolves a Roboflow API key into an import plan: workspace details, `newDatasets` that would be imported, `importedDatasets` whose latest version is already imported, counts of
 already-imported (`skippedCount`), version-less, unsupported, and unresolved projects, `bytesTotal`, and your `storage`
-headroom. The Roboflow API key is read from the body and is not persisted.
+headroom. New datasets include their export `sizeBytes`; already-imported datasets include it when the export can still be sized. `apiKey` is optional: without it the workspace's saved Roboflow key is used, and without either the request returns `400`. A key the workspace owner sends is saved for the workspace once it resolves a Roboflow workspace.
 
 ```json
 {
@@ -2443,12 +2567,12 @@ headroom. The Roboflow API key is read from the body and is not persisted.
 ### Import from Roboflow
 
 ```http
-POST /api/integrations/roboflow/import
+POST /v1/integrations/roboflow/import
 ```
 
 **Python SDK:** `client.datasets.import_roboflow(api_key=..., items=...)`
 
-Queues ingest jobs for up to 500 selected Roboflow project versions, using the items returned by the preview.
+Queues ingest jobs for up to 500 selected Roboflow project versions, using the items returned by the preview. `apiKey` is optional and falls back to the saved key like the preview, but is never saved.
 
 ```json
 {
@@ -2468,6 +2592,47 @@ Queues ingest jobs for up to 500 selected Roboflow project versions, using the i
 **Response (`201`):** `imported`, `failed`, and `skipped` arrays. Imports require storage headroom, and each dataset
 must fit your plan's per-import size limit.
 
+### Preview a Label Studio Import
+
+```http
+POST /v1/integrations/label-studio/preview
+```
+
+**Python SDK:** `client.datasets.preview_label_studio(api_key=...)`
+
+Lists the projects in the connected hosted Label Studio account as an import plan: `newDatasets` and `importedDatasets`
+(each with `projectId`, `projectName`, the forecast `task`, and `imageCount`), `unsupportedCount` for projects whose
+labeling setup can't be imported, and your `storage`. `apiKey` is an optional Label Studio personal access token or
+legacy token: without it the workspace's saved token is used, and without either the request returns `409`. Only the
+workspace owner can send a token, which is saved for the workspace once it lists projects; anyone else who sends one
+gets `403`.
+
+```json
+{
+    "apiKey": "LABEL_STUDIO_ACCESS_TOKEN"
+}
+```
+
+### Import from Label Studio
+
+```http
+POST /v1/integrations/label-studio/import
+```
+
+**Python SDK:** `client.datasets.import_label_studio(project_ids=...)`
+
+Queues one dataset import for each of up to 500 Label Studio project IDs, using the workspace's saved token. The task
+is read again from each project's labeling config, so it can't be chosen in the request.
+
+```json
+{
+    "projectIds": [101, 102]
+}
+```
+
+**Response (`201`):** `imported`, `failed`, and `skipped` arrays. Imports require storage headroom; each project gets
+an equal share of it, capped by your plan's per-import size limit.
+
 ---
 
 ## Account API
@@ -2477,7 +2642,7 @@ Inspect your Platform account, keys, storage, and public profiles. See [Settings
 ### Account Summary
 
 ```http
-GET /api/account/summary
+GET /v1/account/summary
 ```
 
 **Python SDK:** `client.account.summary()`
@@ -2504,7 +2669,7 @@ Returns the plan, credit balance, and resource counts for the workspace that iss
 ### List API Keys
 
 ```http
-GET /api/api-keys
+GET /v1/api-keys
 ```
 
 **Python SDK:** `client.account.api_keys()`
@@ -2516,7 +2681,7 @@ requests receive metadata only; full key values are shown to the workspace owner
 ### Check Storage Usage
 
 ```http
-GET /api/storage
+GET /v1/storage
 ```
 
 **Python SDK:** `client.account.storage()`
@@ -2565,7 +2730,7 @@ GET /api/storage
 ### Get a Public User Profile
 
 ```http
-GET /api/users
+GET /v1/users
 ```
 
 **Python SDK:** `client.account.profile(username=...)`
@@ -2581,7 +2746,7 @@ Returns the public `user` profile with `followerCount` and, for authenticated ca
 ### Follow or Unfollow a User
 
 ```http
-PATCH /api/users
+PATCH /v1/users
 ```
 
 **Python SDK:** `client.account.follow(username=..., followed=...)`
@@ -2608,7 +2773,7 @@ Check plan usage and your credit ledger. See [Billing documentation](../account/
 ### View Plan and Usage
 
 ```http
-GET /api/billing/usage-summary
+GET /v1/billing/usage-summary
 ```
 
 **Python SDK:** `client.billing.usage_summary()`
@@ -2619,7 +2784,7 @@ Returns `plan` (ID, status, billing cycle, period end), `metrics` (storage limit
 ### View Transactions
 
 ```http
-GET /api/billing/transactions
+GET /v1/billing/transactions
 ```
 
 **Python SDK:** `client.billing.transactions()`
@@ -2638,40 +2803,65 @@ Each transaction includes `id`, `type` (such as `purchase`, `training`, `monthly
 
 ## Explore API
 
-Search public projects and datasets shared by the community, or search images by what they show. See [Explore
-documentation](../explore.md).
+Search public projects, datasets, and models shared by the community, or search images by what they show or by a photo.
+See [Explore documentation](../explore.md).
 
 ### Search Public Content
 
 ```http
-GET /api/explore/search
+GET /v1/explore/search
 ```
 
 **Python SDK:** `client.explore.search()`
 
 **Query Parameters:**
 
-| Parameter   | Type    | Description                                                                                                                                                                               |
-| ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `q`         | string  | Search term (max 200 chars); for datasets, text matches first, then datasets whose images match                                                                                           |
-| `type`      | string  | `all` (default), `projects`, `datasets`, or `images` (ignores `sort`)                                                                                                                     |
-| `sort`      | string  | `relevance` (default), `newest`, `oldest`, `stars`, `name-asc`, `name-desc`, `count-desc`, `count-asc`; `relevance` ranks dataset matches for `q` by search score, otherwise newest first |
-| `offset`    | int     | Results to skip (default: 0)                                                                                                                                                              |
-| `limit`     | int     | Maximum results per resource type (default: 20, max: 100)                                                                                                                                 |
-| `task`      | string  | Comma-separated task filters: `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`                                                                                         |
-| `license`   | string  | Comma-separated license identifiers such as `CC-BY-4.0,MIT`; images match their dataset's license                                                                                         |
-| `author`    | string  | Owner username filter                                                                                                                                                                     |
-| `starred`   | boolean | Return only content starred by the authenticated caller; requires an API key                                                                                                              |
-| `minImages` | int     | Return only datasets with at least this many images; ignored by `type=images`                                                                                                             |
-| `maxImages` | int     | Return only datasets with at most this many images; ignored by `type=images`                                                                                                              |
+| Parameter   | Type    | Description                                                                                                                                                                         |
+| ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`         | string  | Search term (max 200 chars); for datasets and models, text matches first, then datasets whose images match (or models trained on them)                                              |
+| `type`      | string  | `all` (default; projects and datasets), `projects`, `datasets`, `models`, or `images` (ignores `sort`)                                                                              |
+| `sort`      | string  | `relevance` (default), `newest`, `oldest`, `stars`, `name-asc`, `name-desc`, `count-desc`, `count-asc`; `relevance` ranks dataset and model matches for `q`, otherwise newest first |
+| `offset`    | int     | Results to skip (default: 0, max: 1,000); each list ends after its first 1,000 results                                                                                              |
+| `limit`     | int     | Maximum results per resource type (default: 20, max: 100)                                                                                                                           |
+| `task`      | string  | Comma-separated task filters: `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`                                                                                   |
+| `license`   | string  | Comma-separated license identifiers such as `CC-BY-4.0,MIT`; images match their dataset's license                                                                                   |
+| `author`    | string  | Owner username filter                                                                                                                                                               |
+| `starred`   | boolean | Return only content starred by the authenticated caller; requires an API key                                                                                                        |
+| `minImages` | int     | Return only datasets with at least this many images; with `type=images`, only images from such datasets                                                                             |
+| `maxImages` | int     | Return only datasets with at most this many images; with `type=images`, only images from such datasets                                                                              |
 
 **Response:** `projects`, `datasets`, and `hasMore`. `type=images` returns its matches in `images` instead, best match
-first, each with its source `dataset` and a 0–1 similarity `score`; it needs `q` and searches public datasets, plus your
-own and team datasets when you send an API key.
+first, each with its source `dataset` and a 0–1 similarity `score`. With `q`, it searches public datasets only.
+Without `q`, it lists one image from each of the newest public datasets, unranked with `score` `1`, honoring the filters.
+
+`type=models` returns public models in `models`, one per training dataset (or per project without one) except official
+`@ultralytics` models, which each keep their own entry; clones and models that haven't finished training are left out.
+With `q`, matching official models come first, then models whose name or project matches, then models trained on the
+public datasets whose images best match. Without `q`, it lists models trained on public datasets, newest first. It
+honors `task` and `author`, and sorts by `relevance`, `newest`, or `oldest`; other sorts list the newest first.
 
 ```bash
-curl "https://platform.ultralytics.com/api/explore/search?type=datasets&task=detect&sort=stars&limit=20"
+curl "https://api.ultralytics.com/v1/explore/search?type=datasets&task=detect&sort=stars&limit=20"
 ```
+
+### Search by Image
+
+```http
+POST /v1/explore/search
+```
+
+**Python SDK:** `client.explore.search_by_image()` (`ultralytics-platform>=0.1.107`)
+
+Send a photo as base64 `image` (at most 3 MiB, never stored) in a JSON body with `type` `images` (default), `datasets`,
+or `models` and any of `sort`, `offset`, `limit`, `task`, `license`, `author`, `starred`, `minImages`, and `maxImages`
+from [Search Public Content](#search-public-content). The response has the same shape, and a request that sends `image`
+also returns a `vector`: send it in place of `image` for more pages, other filters, or another `type`, so the photo is
+read only once. `type=images` returns scored images as a text search does; `type=datasets` returns public datasets with
+matching images, best matches first under the default `sort=relevance` (other sorts order them as usual), and those
+images lead each dataset's `sampleImages`; `type=models` returns public models trained on those datasets, best first.
+Each request that sends `image` also counts against a separate limit of 20 per minute per user (per IP address without
+an API key). `400` means invalid parameters or a photo that cannot be read, and `503` that search is busy, so retry
+shortly.
 
 ---
 
@@ -2705,7 +2895,7 @@ For training and inference workflows, use the Ultralytics Python package, which 
 real-time metric streaming automatically. On Python 3.11+, `pip install ultralytics` also installs the
 `ultralytics-platform` SDK. When `model.train(project=...)` targets Platform, the training callbacks stream events
 through the SDK's `client.training.metrics()` and request checkpoint upload URLs through
-`client.models.upload_checkpoint()`, the `POST /api/webhooks/training/metrics` and `POST /api/webhooks/models/upload`
+`client.models.upload_checkpoint()`, the `POST /v1/webhooks/training/metrics` and `POST /v1/webhooks/models/upload`
 operations in the OpenAPI document, so there is nothing to call yourself.
 
 ### Installation & Setup
@@ -2850,9 +3040,9 @@ print(f"mAP50-95: {metrics.box.map}")
 ### How do I address a dataset or model in the API?
 
 Use the same owner and name segments that appear in the Platform URL. A model at
-`https://platform.ultralytics.com/acme-vision/inspection/v3` is `GET /api/models/acme-vision/inspection/v3`. Database
+`https://platform.ultralytics.com/acme-vision/inspection/v3` is `GET /v1/models/acme-vision/inspection/v3`. Database
 IDs are still returned in responses (as `id`), and a few routes take them directly — image routes take an `imageId`,
-uploads take an `assetId`, and `POST /api/training/start` takes a `modelId`.
+uploads take an `assetId`, and `POST /v1/training/start` takes a `modelId`.
 
 ### How do I paginate large results?
 
@@ -2860,20 +3050,20 @@ It depends on the collection. Most list endpoints accept `limit`:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://platform.ultralytics.com/api/datasets/acme-vision?limit=50"
+  "https://api.ultralytics.com/v1/datasets/acme-vision?limit=50"
 ```
 
 Dataset images, clustering, and Explore search use `offset` with `limit` and report `hasMore`:
 
 ```bash
-curl "https://platform.ultralytics.com/api/explore/search?type=datasets&offset=20&limit=20&sort=stars"
+curl "https://api.ultralytics.com/v1/explore/search?type=datasets&offset=20&limit=20&sort=stars"
 ```
 
 Very large image sets are best walked with the cursor returned as `nextCursor`:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://platform.ultralytics.com/api/datasets/acme-vision/warehouse/images?limit=1000&includeTotal=false&cursor=LAST_IMAGE_ID"
+  "https://api.ultralytics.com/v1/datasets/acme-vision/warehouse/images?limit=1000&includeTotal=false&cursor=NEXT_CURSOR"
 ```
 
 Trash uses `page`, and deployment logs use the opaque `pageToken` returned as `nextPageToken`.
@@ -2917,7 +3107,7 @@ admin access to disconnect storage, or a higher plan or quota for exports and de
 
 Reading public datasets, projects, and models, including their images, signed image URLs, class statistics, embedding
 status, clustering layout, models trained on a dataset, and export list; checking training progress on a public model;
-downloading a public model's files; running inference on a public model; looking up a public user profile; listing
-deployments filtered to one public model; and searching Explore. `GET /api/training/gpu-availability` is fully public
-unless you request managed capacity. Everything else requires a key, and supplying one on a public endpoint also
-reveals your private resources.
+downloading a public model's files; creating a mobile import link for a public model's export; running inference on a
+public model; looking up a public user profile; listing deployments filtered to one public model; and searching Explore.
+`GET /v1/training/gpu-availability` is fully public unless you request managed capacity. Everything else requires a
+key, and supplying one on a public endpoint also reveals your private resources.

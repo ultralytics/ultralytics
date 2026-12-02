@@ -360,17 +360,17 @@ This sweep compares the PyTorch FP32 CPU baseline with the W8A16 and FP16 QNN mo
 
 | Model         | Task     | size<br><sup>(pixels)</sup> | CPU<br><sup>PT FP32<br>(ms)</sup>      | NPU Hexagon<br><sup>QNN W8A16<br>(ms)</sup> | NPU Hexagon<br><sup>QNN FP16<br>(ms)</sup> |
 | ------------- | -------- | --------------------------- | -------------------------------------- | ------------------------------------------- | ------------------------------------------ |
-| YOLO26n       | Detect   | 640                         | 97.9<br><sup>1.8 / 86.5 / 1.9</sup>    | 26.0<br><sup>2.6 / 13.7 / 2.1</sup>         | **24.2**<br><sup>2.5 / 11.8 / 2.0</sup>    |
-| YOLO26n-seg   | Segment  | 640                         | 133.6<br><sup>2.0 / 116.2 / 6.2</sup>  | 32.8<br><sup>2.6 / 14.9 / 7.5</sup>         | **28.6**<br><sup>2.2 / 12.7 / 6.0</sup>    |
-| YOLO26n-sem   | Semantic | 640                         | 218.9<br><sup>2.0 / 69.3 / 139.7</sup> | 25.0<br><sup>2.5 / 13.3 / 1.6</sup>         | **23.3**<br><sup>2.1 / 12.8 / 1.0</sup>    |
-| YOLO26n-depth | Depth    | 640                         | 251.9<br><sup>3.4 / 233.3 / 7.1</sup>  | **31.2**<br><sup>3.1 / 18.5 / 1.9</sup>     | 34.1<br><sup>2.9 / 16.7 / 6.8</sup>        |
-| YOLO26n-cls   | Classify | 224                         | 72.0<br><sup>14.6 / 49.3 / 0.1</sup>   | 16.3<br><sup>7.0 / 1.4 / 0.1</sup>          | **15.8**<br><sup>6.8 / 1.2 / 0.1</sup>     |
-| YOLO26n-pose  | Pose     | 640                         | 116.3<br><sup>1.9 / 104.4 / 2.3</sup>  | 26.7<br><sup>2.5 / 13.9 / 2.8</sup>         | **25.1**<br><sup>2.5 / 12.2 / 2.8</sup>    |
-| YOLO26n-obb   | OBB      | 640                         | 98.6<br><sup>1.8 / 88.3 / 0.8</sup>    | 24.5<br><sup>2.6 / 13.3 / 1.1</sup>         | **22.7**<br><sup>2.5 / 11.5 / 1.0</sup>    |
+| YOLO26n       | Detect   | 640                         | 97.9<br><sup>1.8 / 86.5 / 1.9</sup>    | 26.0<br><sup>2.6 / 13.7 / 2.1</sup>         | **24.0**<br><sup>2.5 / 11.8 / 2.1</sup>    |
+| YOLO26n-seg   | Segment  | 640                         | 133.6<br><sup>2.0 / 116.2 / 6.2</sup>  | 32.8<br><sup>2.6 / 14.9 / 7.5</sup>         | **27.9**<br><sup>2.2 / 12.6 / 5.6</sup>    |
+| YOLO26n-sem   | Semantic | 640                         | 218.9<br><sup>2.0 / 69.3 / 139.7</sup> | 25.0<br><sup>2.5 / 13.3 / 1.6</sup>         | **23.8**<br><sup>2.3 / 12.9 / 1.1</sup>    |
+| YOLO26n-depth | Depth    | 640                         | 251.9<br><sup>3.4 / 233.3 / 7.1</sup>  | 31.2<br><sup>3.1 / 18.5 / 1.9</sup>         | **29.1**<br><sup>3.0 / 16.5 / 2.0</sup>    |
+| YOLO26n-cls   | Classify | 224                         | 72.0<br><sup>14.6 / 49.3 / 0.1</sup>   | 16.3<br><sup>7.0 / 1.4 / 0.1</sup>          | **15.0**<br><sup>6.5 / 1.1 / 0.1</sup>     |
+| YOLO26n-pose  | Pose     | 640                         | 116.3<br><sup>1.9 / 104.4 / 2.3</sup>  | 26.7<br><sup>2.5 / 13.9 / 2.8</sup>         | **24.3**<br><sup>2.2 / 11.9 / 2.6</sup>    |
+| YOLO26n-obb   | OBB      | 640                         | 98.6<br><sup>1.8 / 88.3 / 0.8</sup>    | 24.5<br><sup>2.6 / 13.3 / 1.1</sup>         | **21.9**<br><sup>2.2 / 11.3 / 0.9</sup>    |
 
-- **Speed** values are **single-image burst latencies**: the mean of 100 runs after 10 warmup runs on `bus.jpg`, measured with `time.perf_counter()` around the full `model.predict()` call on a thermally rested device. The W8A16 exports calibrated on the small default dataset of each task.
-- FP16 was faster than W8A16 on the NPU for every task except depth, and its detection confidences were higher, see [Precision](#precision).
-- The Hexagon NPU ran 4.0 to 9.4 times faster than the PyTorch CPU baseline at 640 and 224 pixels.
+- **Speed** values are **single-image burst latencies**: the mean of 100 runs after 10 warmup runs on `bus.jpg`, measured with `time.perf_counter()` around the full `model.predict()` call on a thermally rested device. The W8A16 exports calibrated on the small default dataset of each task, and the FP16 exports used `name='sc8380xp'` to match the laptop's SoC.
+- FP16 was the fastest NPU column for every task: its inference stage beat W8A16 in all seven tasks, and its end-to-end `predict()` was fastest in all seven as well. Its detection confidences were also higher, see [Precision](#precision).
+- The Hexagon NPU ran 4.1 to 9.2 times faster than the PyTorch CPU baseline at 640 and 224 pixels.
 - An earlier sweep of this laptop family with `ultralytics` 8.4.67, `onnxruntime-qnn` 2.2.0, and Python 3.12, where semantic and OBB ran at 1024 pixels and there was no depth row, is in the git history of this page.
 
 ### Model Size

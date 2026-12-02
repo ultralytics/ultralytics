@@ -1,12 +1,12 @@
 ---
 comments: true
-description: Export Ultralytics YOLO26 models to Qualcomm QNN with format=qnn for the Snapdragon Hexagon NPU. Covers onnxruntime-qnn setup, HTP targets, W8A16 calibration, and deployment.
-keywords: YOLO26, Qualcomm QNN, QNN export, Snapdragon, Hexagon NPU, HTP, onnxruntime-qnn, ONNX Runtime QNN Execution Provider, EPContext, context binary, W8A16, Dragonwing IQ-8275, Windows on Snapdragon, Qualcomm AI Engine Direct, QAIRT, edge AI
+description: Export Ultralytics YOLO26 models to Qualcomm QNN with format=qnn for the Snapdragon Hexagon NPU. Covers onnxruntime-qnn setup, HTP targets, W8A16 and FP16 precision, and deployment.
+keywords: YOLO26, Qualcomm QNN, QNN export, Snapdragon, Hexagon NPU, HTP, onnxruntime-qnn, ONNX Runtime QNN Execution Provider, EPContext, context binary, W8A16, FP16, Dragonwing IQ-8275, Windows on Snapdragon, Qualcomm AI Engine Direct, QAIRT, edge AI
 ---
 
 # Qualcomm QNN Export
 
-[Qualcomm AI Engine Direct](https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk), also called QNN, is Qualcomm's runtime for the Hexagon NPU of Snapdragon and Dragonwing processors. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="qnn"` creates `yolo26n_qnn.onnx`, an ONNX model whose only node holds a QNN context binary, compiled with INT8 weights and 16-bit activations for the Hexagon Tensor Processor (HTP) generation that you select with the `name` argument. The export runs with [ONNX Runtime](onnx.md) on your own computer and needs no Qualcomm account or device.
+[Qualcomm AI Engine Direct](https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk), also called QNN, is Qualcomm's runtime for the Hexagon NPU of Snapdragon and Dragonwing processors. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="qnn"` creates `yolo26n_qnn.onnx`, an ONNX model whose only node holds a QNN context binary, compiled for the Hexagon Tensor Processor (HTP) generation that you select with the `name` argument. The export quantizes the model to INT8 weights and 16-bit activations by default, or keeps FP16 with `quantize=16`. It runs with [ONNX Runtime](onnx.md) on your own computer and needs no Qualcomm account or device.
 
 ## At a Glance
 
@@ -16,7 +16,7 @@ keywords: YOLO26, Qualcomm QNN, QNN export, Snapdragon, Hexagon NPU, HTP, onnxru
 | Output            | `yolo26n_qnn.onnx`, one ONNX file with an `EPContext` node that embeds the compiled QNN context binary, and the class names, task, and image size as [metadata](#output-format)                                                |
 | Runs on           | The Hexagon NPU of the HTP generation set with `name`: Snapdragon phones from the Snapdragon 888 to the 8 Elite Gen 5, Snapdragon X Elite laptops, and Dragonwing IQ-8275, see [Supported HTP Targets](#supported-htp-targets) |
 | Runtime           | ONNX Runtime with the QNN Execution Provider: the `onnxruntime-qnn` Python package on Windows and Linux, or ONNX Runtime with QNN in an Android app                                                                            |
-| Precision         | W8A16 only: INT8 weights and 16-bit activations, calibrated on images from `data`. YOLO26n is 3.6 MB                                                                                                                           |
+| Precision         | W8A16 (default): INT8 weights and 16-bit activations, calibrated on images from `data`. FP16 with `quantize=16`, no calibration. YOLO26n is 3.6 MB in W8A16 and 6.4 MB in FP16                                                 |
 | Export host       | Linux x86-64 or ARM64, or Windows x64 or ARM64, with Python 3.11 or newer. Not macOS. Tested on x86-64 Ubuntu 24.04. The export runs on the CPU and needs no GPU and no Snapdragon device                                      |
 
 !!! tip "Export in the cloud"
@@ -114,19 +114,19 @@ QNN export supports all seven Ultralytics tasks: [detection](../tasks/detect.md)
 
 ## Export Arguments
 
-| Argument   | Type                      | Default | Description                                                                                                                                                                                                                                                              |
-| ---------- | ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `format`   | `str`                     | `'qnn'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                       |
-| `name`     | `str`                     | `'73'`  | HTP generation or SoC the context binary is compiled for, such as `'81'` or `'iq-8275'`. See [Supported HTP Targets](#supported-htp-targets).                                                                                                                            |
-| `imgsz`    | `int` or `tuple`          | `640`   | Image size of the model input, fixed in the context binary: an integer for square images or a tuple `(height, width)`. When not passed, the export uses the size the checkpoint was trained at, such as `1024` for OBB and `224` for classification.                     |
-| `quantize` | `int` or `str`            | `None`  | Precision. Unset and `'w8a16'` build the only precision, INT8 weights and 16-bit activations; `8`, `16`, and `32` raise an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags.                                                              |
-| `data`     | `str`                     | `None`  | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. Calibration uses the `val` split unless `split` is set. If omitted, Ultralytics uses the small default dataset of the task, such as `coco8.yaml`. |
-| `fraction` | `float`, `int`, or `list` | `1.0`   | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                 |
-| `batch`    | `int`                     | `1`     | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                    |
-| `nms`      | `bool`, optional          | `None`  | Has no effect: every value writes the raw output of `None`, see [Output Format](#output-format).                                                                                                                                                                         |
-| `opset`    | `int`                     | `None`  | ONNX opset version of the intermediate ONNX graph. When unset, the highest opset of your PyTorch version up to `18`, which is `18` with PyTorch 2.4 or newer. The ONNX Runtime quantizer raises it to `21` for the 16-bit activations.                                   |
-| `simplify` | `bool`                    | `True`  | Simplifies the intermediate ONNX graph with `onnxslim`.                                                                                                                                                                                                                  |
-| `device`   | `str`                     | `None`  | Device that traces the intermediate ONNX graph, `cpu` by default.                                                                                                                                                                                                        |
+| Argument   | Type                      | Default | Description                                                                                                                                                                                                                                                                         |
+| ---------- | ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`   | `str`                     | `'qnn'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                  |
+| `name`     | `str`                     | `'73'`  | HTP generation or SoC the context binary is compiled for, such as `'81'` or `'iq-8275'`. See [Supported HTP Targets](#supported-htp-targets).                                                                                                                                       |
+| `imgsz`    | `int` or `tuple`          | `640`   | Image size of the model input, fixed in the context binary: an integer for square images or a tuple `(height, width)`. When not passed, the export uses the size the checkpoint was trained at, such as `1024` for OBB and `224` for classification.                                |
+| `quantize` | `int` or `str`            | `None`  | Precision. Unset and `'w8a16'` build the default W8A16 model, INT8 weights and 16-bit activations, calibrated on `data`. `16` builds an FP16 model and needs no calibration. `8` and `32` raise an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags. |
+| `data`     | `str`                     | `None`  | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. Calibration uses the `val` split unless `split` is set. If omitted, Ultralytics uses the small default dataset of the task, such as `coco8.yaml`.            |
+| `fraction` | `float`, `int`, or `list` | `1.0`   | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                            |
+| `batch`    | `int`                     | `1`     | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                               |
+| `nms`      | `bool`, optional          | `None`  | Has no effect: every value writes the raw output of `None`, see [Output Format](#output-format).                                                                                                                                                                                    |
+| `opset`    | `int`                     | `None`  | ONNX opset version of the intermediate ONNX graph. When unset, the highest opset of your PyTorch version up to `18`, which is `18` with PyTorch 2.4 or newer. The ONNX Runtime quantizer raises it to `21` for the 16-bit activations.                                              |
+| `simplify` | `bool`                    | `True`  | Simplifies the intermediate ONNX graph with `onnxslim`.                                                                                                                                                                                                                             |
+| `device`   | `str`                     | `None`  | Device that traces the intermediate ONNX graph, `cpu` by default.                                                                                                                                                                                                                   |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
 
@@ -170,16 +170,35 @@ The Snapdragon devices are examples of each generation, not a complete list. Wit
 
 ### Precision
 
-Every QNN export is quantized with ONNX Runtime's QNN QDQ flow to INT8 weights and 16-bit activations (W8A16). There is no FP32 or FP16 export, and no INT8 export with 8-bit activations:
+Unset and `'w8a16'` quantize the model with ONNX Runtime's QNN QDQ flow to INT8 weights and 16-bit activations (W8A16), the recommended accuracy/performance balance for the Hexagon NPU. `16` skips quantization and keeps the FP32 graph, which the HTP finalizes and runs at FP16 precision. There is no FP32 export, and no INT8 export with 8-bit activations:
 
-| `quantize`         | Result                                                                                                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB. Without `quantize`, the export logs `qnn export requires INT8 quantization, enabling it.` |
-| `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize='w8a16' (INT8 weights + INT16 activations).`        |
-| `16`               | Fails with `quantize=16 (FP16) is not supported; format='qnn' supports quantize='w8a16' (INT8 weights + INT16 activations).`       |
-| `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize='w8a16' (INT8 weights + INT16 activations).`       |
+| `quantize`         | Result                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB. Without `quantize`, the export logs `qnn export requires INT8 quantization, enabling it.`      |
+| `16`               | FP16 context binary. YOLO26n is 6.4 MB. Needs no calibration `data`.                                                                    |
+| `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).`  |
+| `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).` |
 
-The input and the outputs stay `float32`, except the semantic class map, because the quantization of the input and the dequantization of the outputs run inside the context binary.
+The input and the outputs stay `float32` in both precisions, except the semantic class map, because the quantization of the input and the dequantization of the outputs run inside the context binary.
+
+!!! example "Export in FP16"
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.export(format="qnn", name="81", imgsz=640, quantize=16)  # creates 'yolo26n_qnn.onnx'
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo export model=yolo26n.pt format=qnn name=81 imgsz=640 quantize=16 # creates 'yolo26n_qnn.onnx'
+        ```
+
+On a Windows on Snapdragon laptop (Snapdragon X Elite X1E78100, HTP v73) with `onnxruntime-qnn` 2.8.0, one FP16 YOLO26n inference at `imgsz=640` took 4.6 ms on the Hexagon NPU, against 6.3 ms for the W8A16 export of the same checkpoint, and both detected the same five objects on `bus.jpg`, with higher confidences in FP16.
 
 ### Calibration
 
@@ -220,10 +239,10 @@ Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised mA
 
 The export writes one file and keeps the intermediate ONNX model next to it:
 
-| File               | Contents                                                                                                                                                                                                                                                                      |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yolo26n_qnn.onnx` | An ONNX model with one `EPContext` node that embeds the QNN context binary, and the class names, task, image size, batch size, stride, and export arguments as ONNX metadata, which Ultralytics reads when it loads the model                                                 |
-| `yolo26n.onnx`     | The FP32 ONNX graph that was quantized, with the same channels-last input. It replaces an earlier `yolo26n.onnx` export of the same checkpoint in that directory. Not needed for deployment: `YOLO()` cannot run it and fails with `Got invalid dimensions for input: images` |
+| File               | Contents                                                                                                                                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yolo26n_qnn.onnx` | An ONNX model with one `EPContext` node that embeds the QNN context binary, and the class names, task, image size, batch size, stride, and export arguments as ONNX metadata, which Ultralytics reads when it loads the model                                                                                 |
+| `yolo26n.onnx`     | The FP32 ONNX graph that was quantized for W8A16 or finalized for FP16, with the same channels-last input. It replaces an earlier `yolo26n.onnx` export of the same checkpoint in that directory. Not needed for deployment: `YOLO()` cannot run it and fails with `Got invalid dimensions for input: images` |
 
 The model takes one input named `images` with shape `(batch, height, width, 3)`: RGB, channels last (NHWC), `float32`, scaled to 0-1. This differs from the channels-first input of an [ONNX export](onnx.md#output-format), and matches the layout of camera frames and of the HTP. The outputs have the shapes of a default ONNX export. The shapes below are for the YOLO26n checkpoints at `imgsz=640`, the size of the official mobile models, and `imgsz=224` for classification, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 

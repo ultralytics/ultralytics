@@ -487,7 +487,20 @@ EXPORT_ENVS = {
 
 # Export precision support per format. Unset/32 requests are FP32 except for formats listed in FP32_UNSUPPORTED_FORMATS.
 FP16_FORMATS = frozenset(
-    {"torchscript", "onnx", "openvino", "engine", "coreml", "coreai", "mnn", "ncnn", "rknn", "ascend", "executorch"}
+    {
+        "torchscript",
+        "onnx",
+        "openvino",
+        "engine",
+        "coreml",
+        "coreai",
+        "mnn",
+        "ncnn",
+        "rknn",
+        "ascend",
+        "executorch",
+        "qnn",
+    }
 )
 INT8_FORMATS = frozenset(
     {
@@ -738,6 +751,7 @@ class Exporter:
             "nxp",
         } and self.args.quantize not in {
             8,
+            16,
             "w8a16",
         }:
             LOGGER.warning(f"{fmt} export requires INT8 quantization, enabling it.")
@@ -1783,11 +1797,12 @@ class Exporter:
         return onnx2qnn(
             onnx_file=f_onnx,
             output_file=str(self.file.with_name(f"{self.file.stem}_qnn.onnx")),
-            dataset=self.get_int8_calibration_dataloader(prefix),
+            dataset=None if self.args.quantize == 16 else self.get_int8_calibration_dataloader(prefix),
             transform_fn=self._transform_fn,
             name=self.args.name,
             metadata=self.metadata,
             prefix=prefix,
+            quantize=self.args.quantize,
         )
 
     @try_export

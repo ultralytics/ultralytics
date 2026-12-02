@@ -615,8 +615,8 @@ def _exact_domain(proto, pd_bboxes, mask_scale):
     dt = proto.device.type
     try:
         return dt == "cuda" or not torch.is_autocast_enabled(dt)
-    except (TypeError, RuntimeError):  # torch < 2.4: no device-type argument
-        return not (dt == "cpu" and torch.is_autocast_cpu_enabled())
+    except (TypeError, RuntimeError):  # torch < 2.4: no device-type query; only CPU autocast can be checked
+        return dt == "cpu" and not torch.is_autocast_cpu_enabled()
 
 
 def _runs(cum, a, b, cap):

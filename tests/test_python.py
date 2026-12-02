@@ -2612,7 +2612,8 @@ def test_seg_assigner_pair_overlaps(mh, mw, cover, bool_gt, half, empty):
     assert torch.equal(out.nan_to_num(-1), expected.nan_to_num(-1))  # the NaN box gives a NaN box IoU
 
 
-@pytest.mark.parametrize("case", ["fp32", "fp64", "bf16", "cpu-autocast", "bf16-tall", "grid-2**24"])
+@pytest.mark.filterwarnings("ignore:torch.is_autocast_cpu_enabled:DeprecationWarning")  # old-torch case
+@pytest.mark.parametrize("case", ["fp32", "fp64", "bf16", "cpu-autocast", "bf16-tall", "grid-2**24", "old-torch"])
 def test_seg_assigner_pair_overlaps_domain(case, monkeypatch):
     """Check the crop-window/row-block domain gate and that every call matches the dense decode bit for bit."""
     import contextlib
@@ -2624,6 +2625,16 @@ def test_seg_assigner_pair_overlaps_domain(case, monkeypatch):
             "crop windows need torch>=1.10 (CPU autocast, torch.cuda.mem_get_info); older torch decodes densely"
         )
     H, W, N, bdt, box = 1024, 1152, 30, torch.float32, [0, 0, 257, 1]  # one-row boxes on a large grid
+    if case == "old-torch":  # no device-type autocast query: only CPU (checked) and CUDA may use the fast routes
+
+        def no_query(*a):
+            raise TypeError
+
+        monkeypatch.setattr(torch, "is_autocast_enabled", no_query)
+        meta, cpu = torch.empty(1, 1, 8, 8, device="meta"), torch.empty(1, 1, 8, 8)
+        assert not tal._exact_domain(meta, meta.new_empty(1, 1, 4), meta.new_empty(1, 1))
+        assert tal._exact_domain(cpu, cpu.new_empty(1, 1, 4), cpu.new_empty(1, 1))
+        return
     if case == "grid-2**24":  # over 2**24 pixels: FP32 areas are no longer exact integers (shapes only, no data)
         meta = torch.empty(1, 1, 514, 65281, device="meta")
         assert not tal._exact_domain(meta, meta.new_empty(1, 1, 4), meta.new_empty(1, 1))

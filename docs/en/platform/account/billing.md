@@ -105,7 +105,7 @@ Credits are consumed by:
 | Service              | Rate                                                                                                                    |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | **Cloud Training**   | GPU rate x hours                                                                                                        |
-| **Batch Annotation** | $1.00 per 1,000 images, minimum $0.01 per run; free with VLM1 2B or VLM1 4B for a limited time                          |
+| **Batch Annotation** | $1.00 per 1,000 images, minimum $0.01 per run; free with Ultralytics VLM1 2B or Ultralytics VLM1 4B for a limited time  |
 | **Face Blurring**    | $1.00 per 1,000 images for a whole dataset, minimum $0.01 per run; single images, previews, and blurring on upload free |
 | **Endpoint Uptime**  | Resource rate x hours, custom-resource endpoints only                                                                   |
 

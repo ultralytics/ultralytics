@@ -77,12 +77,19 @@ class SemanticSegmentationPredictor(BasePredictor):
                 if pred.shape[2:] != img.shape[2:]:
                     pred = F.interpolate(pred, img.shape[2:], mode="bilinear", align_corners=False)
                 # Remove letterbox padding, then resize to original image.
-                pred = ops.scale_masks(pred, orig_img.shape[:2])[0]
-                dtype = self._class_map_dtype(max(pred.shape[0], 2))
-                if pred.shape[0] > 1:  # CPU argmax over the outermost dim runs as a per-output loop; max(dim) streams
+                shape, dtype = orig_img.shape[:2], self._class_map_dtype(max(pred.shape[1], 2))
+                n = max(1, 2**29 // (shape[0] * shape[1]))  # classes per 2 GB of float32 logits at the original size
+                if pred.shape[1] > n:  # resize in class chunks, keeping the running max logit and its class
+                    best, class_map = pred.new_full(shape, float("-inf")), pred.new_zeros(shape, dtype=dtype)
+                    for c in range(0, pred.shape[1], n):
+                        v, j = ops.scale_masks(pred[:, c : c + n], shape)[0].max(0)
+                        keep = v > best  # strict, so ties keep the lower class as argmax does
+                        best, class_map = torch.where(keep, v, best), torch.where(keep, (j + c).to(dtype), class_map)
+                elif pred.shape[1] > 1:  # CPU argmax over the outermost dim runs as a per-output loop; max(dim) streams
+                    pred = ops.scale_masks(pred, shape)[0]
                     class_map = (pred.max(0).indices if pred.device.type == "cpu" else pred.argmax(0)).to(dtype)
                 else:
-                    class_map = pred.gt(0).squeeze(0).to(dtype)
+                    class_map = ops.scale_masks(pred, shape)[0, 0].gt(0).to(dtype)
             if classes is not None:  # keep only selected classes, mark the rest as ignore
                 class_map[~(class_map.unsqueeze(-1) == classes).any(-1)] = 255
             results.append(Results(orig_img, path=img_path, names=self.model.names, semantic_mask=class_map))

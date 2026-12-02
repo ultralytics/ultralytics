@@ -1175,7 +1175,7 @@ POST /v1/datasets/{owner}/{dataset}/predict/batch
 
 Saves a dataset version (cloud storage datasets have none), then queues a run that labels the dataset's unlabeled images with the model and returns `202`.
 The body takes the same `modelId`, `confidence`, `iou`, and `classMapping` fields as the single-image endpoint, plus
-`includeAnnotated` (default `false`) to also annotate images that already have labels. With `modelId` `yoloe26x`,
+`includeAnnotated` (default `false`) to also annotate images that already have labels, and `maxImages` to annotate at most that many target images, oldest first. With `modelId` `yoloe26x`,
 `visualPrompts` and `referenceImageId` (required with them; `422` without it, `404` when that image is no longer in the
 dataset) find objects like the examples in the run's images (unlabeled only, unless `includeAnnotated`), on detect, segment, and
 OBB datasets; the examples are encoded
@@ -1183,7 +1183,7 @@ once when the run starts. A [class-prompted model](https://platform.ultralytics.
 the dataset classes without confidence scores, and a paid provider model needs a provider key saved in the dataset
 workspace's **Settings > API Keys** (`422`, `code`: `missing_provider_api_key`, before the run is admitted). Existing labels are never changed, predictions that overlap an existing label of the
 same class by more than `iou` are skipped, and the run is billed for the images it actually
-processes (nothing with `vlm-2b` or `vlm-4b` while they are free). `402` means the balance cannot cover the estimate, `409` that the dataset is not ready, its storage has AI features off or is On Premise, has no images left to
+processes (nothing with `vlm-2b` or `vlm-4b` while they are free). `402` means the balance cannot cover the estimate; its body gives the run's `images`, `costCents`, `balanceCents`, and `affordableImages`, the `maxImages` value the balance covers. `409` means the dataset is not ready, its storage has AI features off or is On Premise, has no images left to
 annotate, or already has a run in progress, and `422` that the dataset has no classes, or that a class-prompted model
 was given a non-detection dataset or one outside 1–200 classes: create the classes with the
 [classes endpoint](#manage-classes) before calling this endpoint, which is what the app's Map classes step does before it
@@ -1716,7 +1716,8 @@ GET /v1/models/{owner}/{project}/{model}/training
 
 Returns `job`, containing status, epoch progress, timing, compute details, train args, epoch metrics, and safe error
 details, or `null` when the model has never been trained. Models in public projects are readable without
-authentication.
+authentication. For a failed run, the project owner and workspace members get the real error message and
+`job.console`, the run's last 50 console lines; anyone else gets the generic message `Training failed. Please try again.`
 
 ### Cancel Training
 

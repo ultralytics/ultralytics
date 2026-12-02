@@ -443,28 +443,22 @@ class YOLOE(Model):
 
         Args:
             validator (type, optional): Validator class to instantiate. If None, the task's default validator is used.
-            load_vp (bool): Whether to load visual prompts. If False, text prompts are used.
-            refer_data (str, optional): Path to the reference data for visual prompts.
+            load_vp (bool): Whether to load visual prompts. If False, text prompts are used. Native models only.
+            refer_data (str, optional): Path to the reference data for visual prompts. Native models only.
             **kwargs (Any): Additional keyword arguments to override default settings.
 
         Returns:
             (DetMetrics | SegmentMetrics): Validation metrics computed by the validator.
         """
-        exported = isinstance(self.model, str)
-        if exported and (load_vp or refer_data is not None):
-            raise ValueError(
-                "load_vp and refer_data require a native YOLOE model; exported models have a fixed vocabulary."
-            )
+        if isinstance(self.model, str):  # exports have a fixed vocabulary and validate like any YOLO export
+            return super().val(validator, **kwargs)
         custom = {"rect": not load_vp}  # method defaults
         if kwargs.get("data") is None:
             kwargs["data"] = self._val_data()
         args = {**self.overrides, **custom, **kwargs, "mode": "val"}  # highest priority args on the right
 
         validator = (validator or self._smart_load("validator"))(args=args, _callbacks=self.callbacks)
-        if exported:
-            validator(model=self.model)
-        else:
-            validator(model=self.model, load_vp=load_vp, refer_data=refer_data)
+        validator(model=self.model, load_vp=load_vp, refer_data=refer_data)
         self.metrics = validator.metrics
         return validator.metrics
 

@@ -1424,6 +1424,53 @@ def test_data_utils(tmp_path):
     assert len(np.unique(overlap)) == len(segments) + 1  # background + 130 instances, no uint8 wraparound
 
 
+def test_check_image_readonly_jpeg(tmp_path, monkeypatch):
+    """Test check_image() keeps decodable trailing-byte JPEGs on read-only storage and rejects truncated ones."""
+    import errno
+
+    from ultralytics.data import utils as data_utils
+
+    clean = tmp_path / "clean.jpg"
+    Image.new("RGB", (64, 48), (120, 80, 40)).save(clean, format="JPEG", quality=95)
+    raw = clean.read_bytes()
+
+    trailing = tmp_path / "trailing.jpg"
+    trailing.write_bytes(raw + b"\x00\x00\x00\x00")
+    truncated = tmp_path / "truncated.jpg"
+    truncated.write_bytes(raw[:-2])  # passes Image.verify() but fails full decode
+    label = tmp_path / "trailing.txt"
+    label.write_text("0 0.5 0.5 0.4 0.4\n")
+
+    # Writable directory: trailing-byte JPEG is rewritten in place as before
+    msg, shape = data_utils.check_image(str(trailing))
+    assert "corrupt JPEG restored and saved" in msg
+    assert shape == (48, 64)
+    assert trailing.read_bytes().endswith(b"\xff\xd9")
+
+    # Read-only storage (EROFS / EACCES): readable trailing-byte JPEG is preserved, truncated JPEG is still rejected
+    trailing.write_bytes(raw + b"\x00\x00\x00\x00")
+    for err in (OSError(errno.EROFS, "Read-only file system"), PermissionError(errno.EACCES, "Permission denied")):
+        calls = []
+
+        def _fail(*_args, _e=err, _calls=calls, **_kwargs):
+            _calls.append(1)
+            raise _e
+
+        monkeypatch.setattr(data_utils, "_replace_image", _fail)
+        msg, shape = data_utils.check_image(str(trailing))
+        assert "not rewritten" in msg
+        assert shape == (48, 64)
+        assert trailing.read_bytes() == raw + b"\x00\x00\x00\x00"
+
+        res = data_utils.verify_image_label((str(trailing), str(label), "train: ", False, 1, 0, 0, False))
+        assert res[0] == str(trailing) and res[6] == 1 and res[8] == 0
+
+        before = len(calls)
+        with pytest.raises(OSError, match="truncated"):
+            data_utils.check_image(str(truncated))
+        assert len(calls) == before + 1
+
+
 def test_safe_download_unzips_local_path_archive(tmp_path):
     """Test safe_download() unzips local zip and tar paths to the archive's single top-level directory."""
     dataset_dir = tmp_path / "coco8 local"

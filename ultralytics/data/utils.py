@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import random
 import subprocess
@@ -290,8 +291,15 @@ def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
             f.seek(-2, 2)
             corrupt = f.read() != b"\xff\xd9"
         if corrupt:  # write a new file and swap it in: the image may be a hard link shared with other versions
-            _replace_image(im_file, lambda tmp: _exif_jpeg(im_file).save(tmp, "JPEG", subsampling=0, quality=100))
-            msg = f"{im_file}: corrupt JPEG restored and saved"
+            try:
+                _replace_image(im_file, lambda tmp: _exif_jpeg(im_file).save(tmp, "JPEG", subsampling=0, quality=100))
+                msg = f"{im_file}: corrupt JPEG restored and saved"
+            except OSError as e:
+                if e.errno not in {errno.EROFS, errno.EACCES, errno.EPERM}:
+                    raise
+                with Image.open(im_file) as check_im:
+                    check_im.load()  # verify decodable so genuinely truncated JPEGs are still rejected
+                msg = f"{im_file}: corrupt JPEG not rewritten ({e.strerror})"
     return msg, shape
 
 

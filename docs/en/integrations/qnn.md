@@ -62,7 +62,7 @@ For other installation methods, see the [installation guide](../quickstart.md). 
         yolo export model=yolo26n.pt format=qnn name=81 imgsz=640 # creates 'yolo26n_qnn.onnx'
         ```
 
-The export writes `yolo26n_qnn.onnx` next to `yolo26n.pt` and fails if that file already exists, so delete or rename it before you export again. Without `data`, it calibrates on the small default dataset of the task, such as the 4 images of `coco8.yaml`, which is enough to test the export; calibrate on images from your deployment data before you ship the model, see [Calibration](#calibration).
+The export writes `yolo26n_qnn.onnx` next to `yolo26n.pt` and fails if that file already exists, so delete or rename it before you export again. For W8A16 without `data`, it calibrates on the small default dataset of the task, such as the 4 images of `coco8.yaml`, which is enough to test the export; calibrate on images from your deployment data before you ship the model, see [Calibration](#calibration).
 
 Then copy `yolo26n_qnn.onnx` to the Snapdragon device, see [Deploy](#deploy). Predict and Validate also run on the export host — slowly on x86-64 Linux, where the context binary runs on the CPU, and at NPU speed on a Windows on Snapdragon laptop — so you can check the exported file before you copy it. Run each in a new Python process, because a second QNN model in one process fails, see [Limitations](#limitations-and-troubleshooting):
 
@@ -124,7 +124,7 @@ QNN export supports all seven Ultralytics tasks: [detection](../tasks/detect.md)
 | `fraction` | `float`, `int`, or `list` | `1.0`   | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                            |
 | `batch`    | `int`                     | `1`     | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                               |
 | `nms`      | `bool`, optional          | `None`  | Has no effect: every value writes the raw output of `None`, see [Output Format](#output-format).                                                                                                                                                                                    |
-| `opset`    | `int`                     | `None`  | ONNX opset version of the intermediate ONNX graph. When unset, the highest opset of your PyTorch version up to `18`, which is `18` with PyTorch 2.4 or newer. The ONNX Runtime quantizer raises it to `21` for the 16-bit activations.                                              |
+| `opset`    | `int`                     | `None`  | ONNX opset version of the intermediate ONNX graph. When unset, the highest opset of your PyTorch version up to `18`, which is `18` with PyTorch 2.4 or newer. W8A16 calibration raises it to `21` for 16-bit activations.                                                           |
 | `simplify` | `bool`                    | `True`  | Simplifies the intermediate ONNX graph with `onnxslim`.                                                                                                                                                                                                                             |
 | `device`   | `str`                     | `None`  | Device that traces the intermediate ONNX graph, `cpu` by default.                                                                                                                                                                                                                   |
 
@@ -146,10 +146,11 @@ The context binary is compiled for one HTP generation, so export with the `name`
 | `75`           | v75         | Snapdragon 8 Gen 3                     | `htp_arch=75`       | 3.6 MB       |
 | `79`           | v79         | Snapdragon 8 Elite (SM8750)            | `soc_model=69`      | 3.6 MB       |
 | `81`           | v81         | Snapdragon 8 Elite Gen 5               | `htp_arch=81`       | 3.6 MB       |
+| `sc8380xp`     | v73         | Snapdragon X Elite                     | `soc_model=60`      | —            |
 | `iq-8275`      | v75         | Dragonwing IQ-8275                     | `soc_model=82`      | 3.5 MB       |
 | `qcs8275`      | v75         | Dragonwing QCS8275                     | `soc_model=82`      | 3.5 MB       |
 
-The Snapdragon devices are examples of each generation, not a complete list. The supported SoC names are `sm8350`, `sm8450`, `sm8550`, `sm8650`, `sm8750`, `sm8850` for the Snapdragon phones of each generation, `sc8380xp` for the Snapdragon X Elite, and `iq-8275` and `qcs8275` for the Dragonwing boards. Several SoCs can share one HTP generation — the X Elite and the Snapdragon 8 Gen 2 are both v73, for example — so pass the SoC name to compile for your exact chip, which matters most for [FP16](#precision) exports, or pass the generation to compile for the family. Without `name`, the export logs `Qualcomm QNN export requires a missing 'name' arg for the target Hexagon HTP architecture. Using default name='73' (Snapdragon 8 Gen 2).` Any other value fails with `Invalid Qualcomm QNN target '66'. Valid targets are ('68', '69', '73', '75', '79', '81', 'sm8350', 'sm8450', 'sm8550', 'sm8650', 'sm8750', 'sm8850', 'sc8380xp', 'iq-8275', 'qcs8275').`. The Dragonwing IQ-615 (QCS615) has a Hexagon v66 DSP, which has no QNN target in Ultralytics; export a standard [ONNX](onnx.md) model for its CPU or GPU instead.
+For FP16, each generation selects the reference phone SoC in the table. The Snapdragon X Elite shares v73 with the Snapdragon 8 Gen 2. Use `name='sc8380xp'` to target the laptop. Without `name`, the export logs `Qualcomm QNN export requires a missing 'name' arg for the target Hexagon HTP architecture. Using default name='73' (Snapdragon 8 Gen 2).` Any other value fails with `Invalid Qualcomm QNN target '66'. Valid targets are ('68', '69', '73', '75', '79', '81', 'sc8380xp', 'iq-8275', 'qcs8275').`. The Dragonwing IQ-615 (QCS615) has a Hexagon v66 DSP, which has no QNN target in Ultralytics; export a standard [ONNX](onnx.md) model for its CPU or GPU instead.
 
 !!! example "Export for Dragonwing IQ-8275"
 
@@ -170,7 +171,7 @@ The Snapdragon devices are examples of each generation, not a complete list. The
 
 ### Precision
 
-Unset and `'w8a16'` quantize the model with ONNX Runtime's QNN QDQ flow to INT8 weights and 16-bit activations (W8A16), the recommended accuracy/performance balance for the Hexagon NPU. `16` skips quantization and keeps the FP32 graph, which the HTP finalizes and runs at FP16 precision. There is no FP32 export, and no INT8 export with 8-bit activations. The FP16 export also passes the target's `soc_model`, which ONNX Runtime requires together with FP16 precision: with an HTP generation it passes the generation's reference SoC, such as `43` (SM8550) for v73, and with a SoC name it passes that SoC, such as `60` (SC8380XP) for `sc8380xp`:
+W8A16 calibrates 8-bit weights and 16-bit activations with ONNX Runtime's QDQ flow. FP16 (`quantize=16`) compiles the float graph directly for the selected SoC and skips calibration. The Snapdragon 888 (`name=68`) supports W8A16 only.
 
 | `quantize`         | Result                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -179,30 +180,15 @@ Unset and `'w8a16'` quantize the model with ONNX Runtime's QNN QDQ flow to INT8 
 | `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).`  |
 | `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).` |
 
-The input and the outputs stay `float32` in both precisions, except the semantic class map, because the quantization of the input and the dequantization of the outputs run inside the context binary.
+Both precisions use `float32` input and output tensors, except for the semantic class map. To export FP16 for a Snapdragon X Elite, run:
 
-!!! example "Export in FP16"
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-        model.export(format="qnn", name="81", imgsz=640, quantize=16)  # creates 'yolo26n_qnn.onnx'
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=qnn name=81 imgsz=640 quantize=16 # creates 'yolo26n_qnn.onnx'
-        ```
-
-On a Windows on Snapdragon laptop (Snapdragon X Elite X1E78100, HTP v73) with `onnxruntime-qnn` 2.8.0, one FP16 YOLO26n inference at `imgsz=640` took 4.6 ms on the Hexagon NPU, against 6.3 ms for the W8A16 export of the same checkpoint, and both detected the same five objects on `bus.jpg`, with higher confidences in FP16.
+```bash
+yolo export model=yolo26n.pt format=qnn name=sc8380xp imgsz=640 quantize=16
+```
 
 ### Calibration
 
-The export calibrates the activation ranges on every full batch of the `val` split of `data`, or of the split you set with `split`, and warns `>300 images recommended for INT8 calibration, found 4 images.` below 300 images. Pass `data` with images that look like your deployment data, and use `fraction` to limit their number. On first use, `coco.yaml` downloads the whole COCO dataset, about 20 GB:
+W8A16 calibrates the activation ranges on every full batch of the `val` split of `data`, or of the split you set with `split`, and warns `>300 images recommended for INT8 calibration, found 4 images.` below 300 images. Pass `data` with images that look like your deployment data, and use `fraction` to limit their number. On first use, `coco.yaml` downloads the whole COCO dataset, about 20 GB:
 
 !!! example
 
@@ -331,7 +317,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Measured Performance
 
-The tables below give the latency of one image on two Snapdragon devices, measured on the published `v0.7.0` HTP v81 models (Android) and on HTP v73 exports of the current release (Windows), and the size of exports made on an x86-64 Linux server for this page. Each latency cell shows the total time in milliseconds with the preprocess / inference / postprocess split beneath it, and the fastest column for each model is in bold. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints.
+The tables below give the latency of one image on two Snapdragon devices, measured on the published `v0.7.0` HTP v81 models (Android) and on the HTP v73 exports described below (Windows), and the size of exports made on an x86-64 Linux server for this page. Each latency cell shows the total time in milliseconds with the preprocess / inference / postprocess split beneath it, and the fastest column for each model is in bold. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints.
 
 ### Android Phone
 
@@ -356,7 +342,7 @@ The tables below give the latency of one image on two Snapdragon devices, measur
 
 **Hardware:** Lenovo ThinkPad T14s Gen 6 (model 21N1) with 32 GB memory and Windows 11. Its [Snapdragon X Elite](https://www.qualcomm.com/laptops/products/snapdragon-x-elite) (X1E78100) has a 12-core Qualcomm Oryon CPU, Adreno GPU, and Hexagon NPU (HTP v73).
 
-This sweep compares the PyTorch FP32 CPU baseline with the W8A16 and FP16 QNN models on the Hexagon NPU. It was measured with `ultralytics` 8.4.225, `onnxruntime-qnn` 2.8.0, `onnxruntime` 1.32.0, `torch` 2.15.0+cpu, and Python 3.14 (x64), on v73 models exported on the same laptop at the standard mobile sizes, 640 pixels and 224 for classification. Each cell shows the full `model.predict()` wall time with the reported preprocess / inference / postprocess split beneath it; the total can include framework overhead outside those three stages.
+This sweep compares the PyTorch FP32 CPU baseline with the W8A16 and FP16 QNN models on the Hexagon NPU. The measurements used the QNN FP16 exporter based on `ultralytics` 8.4.225, `onnxruntime-qnn` 2.8.0, `onnxruntime` 1.32.0, `torch` 2.15.0+cpu, and Python 3.14 (x64), on v73 models exported on the same laptop at the standard mobile sizes, 640 pixels and 224 for classification. Each cell shows the full `model.predict()` wall time with the reported preprocess / inference / postprocess split beneath it; the total can include framework overhead outside those three stages.
 
 | Model         | Task     | size<br><sup>(pixels)</sup> | CPU<br><sup>PT FP32<br>(ms)</sup>      | NPU Hexagon<br><sup>QNN W8A16<br>(ms)</sup> | NPU Hexagon<br><sup>QNN FP16<br>(ms)</sup> |
 | ------------- | -------- | --------------------------- | -------------------------------------- | ------------------------------------------- | ------------------------------------------ |
@@ -369,8 +355,8 @@ This sweep compares the PyTorch FP32 CPU baseline with the W8A16 and FP16 QNN mo
 | YOLO26n-obb   | OBB      | 640                         | 98.6<br><sup>1.8 / 88.3 / 0.8</sup>    | 24.5<br><sup>2.6 / 13.3 / 1.1</sup>         | **21.9**<br><sup>2.2 / 11.3 / 0.9</sup>    |
 
 - **Speed** values are **single-image burst latencies**: the mean of 100 runs after 10 warmup runs on `bus.jpg`, measured with `time.perf_counter()` around the full `model.predict()` call on a thermally rested device. The W8A16 exports calibrated on the small default dataset of each task, and the FP16 exports used `name='sc8380xp'` to match the laptop's SoC.
-- FP16 was the fastest NPU column for every task: its inference stage beat W8A16 in all seven tasks, and its end-to-end `predict()` was fastest in all seven as well. Its detection confidences were also higher, see [Precision](#precision).
-- The Hexagon NPU ran 4.1 to 9.2 times faster than the PyTorch CPU baseline at 640 and 224 pixels.
+- On this laptop FP16 had the lowest inference and end-to-end latency for all seven tasks.
+- The FP16 Hexagon NPU model ran 4.1 to 9.2 times faster than the PyTorch CPU baseline at 640 and 224 pixels.
 - An earlier sweep of this laptop family with `ultralytics` 8.4.67, `onnxruntime-qnn` 2.2.0, and Python 3.12, where semantic and OBB ran at 1024 pixels and there was no depth row, is in the git history of this page.
 
 ### Model Size

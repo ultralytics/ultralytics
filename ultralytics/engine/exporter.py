@@ -740,7 +740,7 @@ class Exporter:
         if self.args.nms and "nms" not in fmt_keys:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
-        if fmt in {
+        if self.args.quantize is None and fmt in {
             "deepx",
             "axelera",
             "imx",
@@ -749,10 +749,6 @@ class Exporter:
             "hailo",
             "xilinx",
             "nxp",
-        } and self.args.quantize not in {
-            8,
-            16,
-            "w8a16",
         }:
             LOGGER.warning(f"{fmt} export requires INT8 quantization, enabling it.")
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
@@ -875,6 +871,8 @@ class Exporter:
             assert self.args.name in QNN_HTP_TARGETS, (
                 f"Invalid Qualcomm QNN target '{self.args.name}'. Valid targets are {tuple(QNN_HTP_TARGETS)}."
             )
+            if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
+                raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
         if fmt == "xilinx":
             self.args.name = str(self.args.name or XILINX_TARGETS[0]).lower()
             assert self.args.name in XILINX_TARGETS, (
@@ -1802,7 +1800,6 @@ class Exporter:
             name=self.args.name,
             metadata=self.metadata,
             prefix=prefix,
-            quantize=self.args.quantize,
         )
 
     @try_export

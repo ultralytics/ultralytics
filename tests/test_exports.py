@@ -149,8 +149,6 @@ def test_qnn_quantize_precisions():
     validate_args("qnn", SimpleNamespace(quantize="w8a16"), valid_args)
     with pytest.raises(AssertionError, match=r"quantize=8 \(INT8\) is not supported"):
         validate_args("qnn", SimpleNamespace(quantize=8), valid_args)
-    with pytest.raises(AssertionError, match=r"quantize=32 \(FP32\) is not supported"):
-        validate_args("qnn", SimpleNamespace(quantize=32), valid_args)
 
 
 def test_modelopt_quantize_onnx_requires_int8_dataset():

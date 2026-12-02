@@ -428,9 +428,10 @@ class ProfileModels:
         for path in self.paths:
             path = Path(path)
             if path.is_dir():
+                path = Path(glob.escape(path))
                 extensions = ["*.onnx", "*.yml", "*.yaml", "*.pt"]  # one file per stem, so its ONNX export is skipped
                 files.extend({Path(f).stem: f for ext in extensions for f in glob.glob(str(path / ext))}.values())
-            elif path.suffix in {".pt", ".yaml", ".yml"}:  # add non-existing
+            elif path.is_file() or path.suffix in {".pt", ".yaml", ".yml"}:  # add non-existing configs and weights
                 files.append(str(path))
             else:
                 files.extend(glob.glob(str(path)))

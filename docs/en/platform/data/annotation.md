@@ -129,6 +129,8 @@ flowchart TD
 | **Draw**  | Default manual mode with task-specific drawing tools                                                                                                                                                                                    | `V`      |
 | **Smart** | Model-assisted annotation with SAM on detect, segment, semantic, and OBB datasets, with YOLO models on those and pose datasets, or with class-prompted models (hosted or paid provider models) on detection datasets with 1–200 classes | `S`      |
 
+On a detection dataset `Smart` opens with [Ultralytics VLM1 2B](#ultralytics-vlm1) selected: click **Predict** to label the image from its class names, or pick a SAM model in the picker for click-based annotation. On segment, semantic, and OBB datasets it opens with SAM 3.1. A model you pick on a dataset stays selected the next time you open it.
+
 Pose annotation uses `Draw` with a skeleton template; its `Smart` mode offers YOLO pose models only, with no SAM picker or auto-apply toggle. Classification uses the class sidebar directly and shows no drawing toolbar or `Smart` button at all.
 
 Smart annotation needs [AI features](../integrations/index.md#ai-features) on for cloud storage datasets, and is unavailable for On Premise datasets and datasets with more than three image channels.
@@ -293,12 +295,12 @@ Model predictions never replace your labels: a prediction that overlaps an exist
 
 ### Ultralytics VLM1
 
-Ultralytics VLM1 is Ultralytics' own family of vision-language models for auto-annotation, and the default class-prompted model on Platform. Give it your dataset's class names and it returns a box for every object it finds, with no training, no prompt writing, and no provider key. It comes in two sizes:
+Ultralytics VLM1 is Ultralytics' own family of vision-language models for auto-annotation, and VLM1 2B is the default model on every detection dataset. Give it your dataset's class names and it returns a box for every object it finds, with no training, no prompt writing, and no provider key. It comes in two sizes:
 
-| Model                                                         | API ID   | Parameters | mAP<sub>50</sub> | mAP<sub>50-95</sub> | Median time per image | Choose it for                     |
-| ------------------------------------------------------------- | -------- | ---------- | ---------------- | ------------------- | --------------------- | --------------------------------- |
-| [**VLM1 4B**](https://platform.ultralytics.com/models/vlm-4b) | `vlm-4b` | 4B         | 46.0             | 29.8                | 0.39 s                | The highest accuracy; the default |
-| [**VLM1 2B**](https://platform.ultralytics.com/models/vlm-2b) | `vlm-2b` | 2B         | 43.5             | 27.8                | 0.31 s                | The highest throughput            |
+| Model                                                         | API ID   | Parameters | mAP<sub>50</sub> | mAP<sub>50-95</sub> | Median time per image | Choose it for                       |
+| ------------------------------------------------------------- | -------- | ---------- | ---------------- | ------------------- | --------------------- | ----------------------------------- |
+| [**VLM1 4B**](https://platform.ultralytics.com/models/vlm-4b) | `vlm-4b` | 4B         | 46.0             | 29.8                | 0.39 s                | The highest accuracy                |
+| [**VLM1 2B**](https://platform.ultralytics.com/models/vlm-2b) | `vlm-2b` | 2B         | 43.5             | 27.8                | 0.31 s                | The highest throughput; the default |
 
 These are December 2026 results from the [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm), measured on 360 images from 36 real-world detection datasets:
 
@@ -308,8 +310,8 @@ These are December 2026 results from the [VLM Leaderboard](https://www.ultralyti
 
 Use VLM1 on any detection dataset with 1–200 classes:
 
-1. **One image:** in the editor, switch to `Smart`, open the model picker, select **VLM1 4B** under **Ultralytics** (the first project), and click **Predict** or press `P`. See [Class-Prompted Smart Annotation](#class-prompted-smart-annotation).
-2. **A whole dataset:** open [Batch Annotation](#batch-annotation), which opens with VLM1 4B by default, check the sample previews, and click **Start**.
+1. **One image:** in the editor, switch to `Smart`, which opens with VLM1 2B on a detection dataset, and click **Predict** or press `P`. For the highest accuracy, open the model picker and select **VLM1 4B** under **Ultralytics** (the first project). See [Class-Prompted Smart Annotation](#class-prompted-smart-annotation).
+2. **A whole dataset:** open [Batch Annotation](#batch-annotation), which opens with VLM1 2B by default, check the sample previews, and click **Start**.
 3. **Your own code:** send an image and class names to [`POST /v1/predict`](../api/index.md#run-an-annotation-model) with `model` set to `vlm-4b` or `vlm-2b`. The IDs stay the same across VLM releases.
 
 !!! tip "Name classes the way you would describe them"
@@ -458,7 +460,7 @@ After **Apply**, the toast offers **Annotate all**. It opens [Batch Annotation](
 
 Batch Annotation runs one model — a YOLO model, on detection datasets with 1–200 classes a class-prompted model, or YOLOE-26x with [visual examples](#annotate-similar-objects-with-visual-prompts) — over a whole dataset instead of the open image. Open it from the dataset page with **More actions > Batch Annotation**, from the **Annotate all** action on the toast after any editor prediction (including one that finds no objects or only objects already labeled) or after [Find Similar Images](datasets.md#find-similar-images) adds images, or from **Annotate all** after **Annotate similar**. It is available to dataset editors on Platform-hosted datasets with up to three image channels, for every task except depth.
 
-1. Select a model from the picker (`Models`, including the **Ultralytics** and provider projects on detection datasets with 1–200 classes, or `My Models`); the dialog opens with the model you last used in Smart mode, or with VLM1 4B on a detection dataset when that was a SAM model or none
+1. Select a model from the picker (`Models`, including the **Ultralytics** and provider projects on detection datasets with 1–200 classes, or `My Models`); the dialog opens with the model you last used in Smart mode, or with VLM1 2B on a detection dataset when that was a SAM model or none
 2. For a YOLO model, adjust the confidence (default `0.25`) and IoU (default `0.5`) sliders — up to six sample images beside the settings, picked at random from the images the run will annotate rather than from the latest upload, show what the model finds as you move them. Click a sample to view it full size with its boxes. A class-prompted model detects the dataset classes (1–200) with model-specific thresholds instead of these settings and returns no scores
 3. Turn on **Include annotated images** to also run over images that already have labels; the run keeps the labels they have and adds only what an image does not already have. Samples of annotated images preview their labels plus what the run adds
 4. Review the **Estimated Cost**, which reads **Free for a limited time** with VLM1 2B or VLM1 4B, and click **Start**
@@ -729,7 +731,7 @@ Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Ann
 
 ### Which class-prompted model should I use?
 
-Start with [Ultralytics VLM1 4B](#ultralytics-vlm1): it is the default, the most accurate model Platform hosts, and free for a limited time. Choose VLM1 2B for the highest throughput, and a frontier paid model when you need the last points of accuracy and can wait several seconds per image. The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its December 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), GPT-6.2 Astra (`gpt-6.2-astra`), and Gemini 4 Argon (`gemini-4-argon`) were the most accurate; [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Muse Ember 1.0](https://platform.ultralytics.com/models/muse-ember-1.0) (`muse-ember-1.0`) were the most accurate low-cost models; and among the models Platform hosts, which need no provider key, VLM1 4B and VLM1 2B were the most accurate. Each model's page on Platform, such as [Xiaomi-Lens-0](https://platform.ultralytics.com/models/lens), replays its boxes on benchmark images, compares it side by side with up to two other models through **Compare with…**, and shows its accuracy on every benchmark dataset. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
+Start with [Ultralytics VLM1](#ultralytics-vlm1): VLM1 2B is the default on detection datasets, VLM1 4B is the most accurate model Platform hosts, and both are free for a limited time. Choose a frontier paid model when you need the last points of accuracy and can wait several seconds per image. The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its December 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), GPT-6.2 Astra (`gpt-6.2-astra`), and Gemini 4 Argon (`gemini-4-argon`) were the most accurate; [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Muse Ember 1.0](https://platform.ultralytics.com/models/muse-ember-1.0) (`muse-ember-1.0`) were the most accurate low-cost models; and among the models Platform hosts, which need no provider key, VLM1 4B and VLM1 2B were the most accurate. Each model's page on Platform, such as [Xiaomi-Lens-0](https://platform.ultralytics.com/models/lens), replays its boxes on benchmark images, compares it side by side with up to two other models through **Compare with…**, and shows its accuracy on every benchmark dataset. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
 
 ### Can I create custom skeleton templates for pose annotation?
 

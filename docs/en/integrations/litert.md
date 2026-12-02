@@ -16,7 +16,7 @@ keywords: YOLO26, LiteRT, LiteRT export, TFLite, TensorFlow Lite, LiteRT.js, INT
 | Output            | `yolo26n.tflite`, one file with the class names, task, and image size stored inside it as [metadata](#output-format); quantized exports are named `yolo26n_w8a32.tflite`, `yolo26n_int8.tflite`, and `yolo26n_w8a16.tflite` |
 | Runs on           | Android and iOS devices, embedded Linux boards, desktop CPUs, web browsers through [LiteRT.js](https://developers.google.com/edge/litert/web), and [Intel GPUs and NPUs](#intel-gpu-and-npu-inference)                      |
 | Runtime           | LiteRT: the `ai-edge-litert` Python package (2.1.4 or newer), the LiteRT libraries for Android and iOS, or LiteRT.js                                                                                                        |
-| Precision         | FP32, `w8a32`, INT8, `w8a16`. YOLO26n is 10.0 MB in FP32, 2.9 MB with `w8a32`, 3.1 MB in INT8, and 3.1 MB with `w8a16`                                                                                                      |
+| Precision         | FP32, `w8a32`, INT8, and `w8a16`. See [Quantization](#quantization) for YOLO26n file sizes.                                                                                                                                 |
 | Export host       | Linux x86-64 or macOS on Apple silicon, with Python 3.10 or newer. The export runs on the CPU and needs no GPU                                                                                                              |
 
 !!! tip "Export in the cloud"
@@ -180,7 +180,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
         yolo predict model=yolo26n_int8.tflite source='https://ultralytics.com/images/bus.jpg'
         ```
 
-Quantization changes accuracy, and the effect depends on the model, the task, and the calibration images. Validate a quantized model on your own data before you deploy it.
+For YOLO26n-depth exported at 768 pixels with `quantize="w8a16"` and the four default `depth8.yaml` calibration images, keeping the head outputs in floating point raised δ<sub>1</sub> from 65.24% to 78.50% and reduced RMSE from 0.816 m to 0.578 m. These results use single-scale validation with median depth alignment on all 654 [NYU Depth v2](../datasets/depth/nyu-depth-v2.md) validation images. Validate a quantized model on your own data before you deploy it.
 
 ## Output Format
 
@@ -278,7 +278,7 @@ Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVI
 - **Fixed input shape**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='litert'`. Export again to change the image size or the batch size.
 - **Calibration without `data`**: a `quantize=8` or `'w8a16'` export logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` and calibrates on the small default dataset for the task. Pass `data` with images that represent your deployment data.
 - **Calibration size**: the export logs `>300 images recommended for INT8 calibration, found 4 images.` when the calibration split has fewer than 300 images. `coco8.yaml` has only 4 validation images, which is enough to test the export but not to calibrate a model for deployment.
-- **`'w8a16'` on x86 CPUs**: the LiteRT CPU interpreter ran a YOLO26n `'w8a16'` model at about 1 s per image on an AMD EPYC 9655 server CPU with 8 threads, against about 17 ms for the FP32 model. Measure `'w8a16'` on the device and delegate you deploy to.
+- **`'w8a16'` on x86 CPUs**: on an AMD EPYC 9655 with 8 threads, LiteRT 2.3.0 ran YOLO26n detection at 640 pixels in 984 ms per image with `'w8a16'` and 8.8 ms with FP32 (median inference time, batch 1). Measure `'w8a16'` on the device and delegate you deploy to.
 - **File name**: every export of one checkpoint with the same `quantize` value writes the same file, such as `yolo26n.tflite` for FP32, whatever its `imgsz`, `batch`, or `nms`, so the later export replaces the earlier one.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).

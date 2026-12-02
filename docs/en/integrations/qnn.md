@@ -136,7 +136,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### Supported HTP Targets
 
-The context binary is compiled for one HTP generation, so export with the `name` of your device. The Flutter plugin README lists the Snapdragon 8 Gen 2 or newer as the requirement for the official `_v73` models; other combinations of export and device generation were not tested. `name` accepts the generation with or without a leading `v`, such as `81`, `v81`, or `V81`, or one of the two SoC names, in any case. The sizes are for YOLO26n detection at `imgsz=640`:
+The context binary is compiled for one HTP generation, so export with the `name` of your device. The Flutter plugin README lists the Snapdragon 8 Gen 2 or newer as the requirement for the official `_v73` models; other combinations of export and device generation were not tested. `name` accepts the generation with or without a leading `v`, such as `81`, `v81`, or `V81`, or a supported SoC name, in any case. The sizes are for YOLO26n detection at `imgsz=640`:
 
 | `name`         | Hexagon HTP | Example devices                        | ONNX Runtime option | YOLO26n file |
 | -------------- | ----------- | -------------------------------------- | ------------------- | ------------ |
@@ -149,7 +149,7 @@ The context binary is compiled for one HTP generation, so export with the `name`
 | `iq-8275`      | v75         | Dragonwing IQ-8275                     | `soc_model=82`      | 3.5 MB       |
 | `qcs8275`      | v75         | Dragonwing QCS8275                     | `soc_model=82`      | 3.5 MB       |
 
-The Snapdragon devices are examples of each generation, not a complete list. Without `name`, the export logs `Qualcomm QNN export requires a missing 'name' arg for the target Hexagon HTP architecture. Using default name='73' (Snapdragon 8 Gen 2).` Any other value fails with `Invalid Qualcomm QNN target '66'. Valid targets are ('68', '69', '73', '75', '79', '81', 'iq-8275', 'qcs8275').`. The Dragonwing IQ-615 (QCS615) has a Hexagon v66 DSP, which has no QNN target in Ultralytics; export a standard [ONNX](onnx.md) model for its CPU or GPU instead.
+The Snapdragon devices are examples of each generation, not a complete list. The supported SoC names are `sm8350`, `sm8450`, `sm8550`, `sm8650`, `sm8750`, `sm8850` for the Snapdragon phones of each generation, `sc8380xp` for the Snapdragon X Elite, and `iq-8275` and `qcs8275` for the Dragonwing boards. Several SoCs can share one HTP generation — the X Elite and the Snapdragon 8 Gen 2 are both v73, for example — so pass the SoC name to compile for your exact chip, which matters most for [FP16](#precision) exports, or pass the generation to compile for the family. Without `name`, the export logs `Qualcomm QNN export requires a missing 'name' arg for the target Hexagon HTP architecture. Using default name='73' (Snapdragon 8 Gen 2).` Any other value fails with `Invalid Qualcomm QNN target '66'. Valid targets are ('68', '69', '73', '75', '79', '81', 'sm8350', 'sm8450', 'sm8550', 'sm8650', 'sm8750', 'sm8850', 'sc8380xp', 'iq-8275', 'qcs8275').`. The Dragonwing IQ-615 (QCS615) has a Hexagon v66 DSP, which has no QNN target in Ultralytics; export a standard [ONNX](onnx.md) model for its CPU or GPU instead.
 
 !!! example "Export for Dragonwing IQ-8275"
 
@@ -170,7 +170,7 @@ The Snapdragon devices are examples of each generation, not a complete list. Wit
 
 ### Precision
 
-Unset and `'w8a16'` quantize the model with ONNX Runtime's QNN QDQ flow to INT8 weights and 16-bit activations (W8A16), the recommended accuracy/performance balance for the Hexagon NPU. `16` skips quantization and keeps the FP32 graph, which the HTP finalizes and runs at FP16 precision. There is no FP32 export, and no INT8 export with 8-bit activations. The FP16 export also passes the target's `soc_model` (for example `43` for HTP v73), which ONNX Runtime requires together with FP16 precision:
+Unset and `'w8a16'` quantize the model with ONNX Runtime's QNN QDQ flow to INT8 weights and 16-bit activations (W8A16), the recommended accuracy/performance balance for the Hexagon NPU. `16` skips quantization and keeps the FP32 graph, which the HTP finalizes and runs at FP16 precision. There is no FP32 export, and no INT8 export with 8-bit activations. The FP16 export also passes the target's `soc_model`, which ONNX Runtime requires together with FP16 precision: with an HTP generation it passes the generation's reference SoC, such as `43` (SM8550) for v73, and with a SoC name it passes that SoC, such as `60` (SC8380XP) for `sc8380xp`:
 
 | `quantize`         | Result                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |

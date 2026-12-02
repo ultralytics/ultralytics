@@ -246,15 +246,11 @@ def scale_boxes(
         pad_x, pad_y = ratio_pad[1]
 
     if padding:
-        boxes[..., 0] -= pad_x  # x padding
-        boxes[..., 1] -= pad_y  # y padding
-        if not xywh:
-            boxes[..., 2] -= pad_x  # x padding
-            boxes[..., 3] -= pad_y  # y padding
-    boxes[..., 0] /= gain_x
-    boxes[..., 1] /= gain_y
-    boxes[..., 2] /= gain_x
-    boxes[..., 3] /= gain_y
+        n = 2 if xywh else 4  # xywh boxes are padded on the center only
+        boxes[..., 0:n:2] -= pad_x  # x padding, one op per axis on a strided view
+        boxes[..., 1:n:2] -= pad_y  # y padding
+    boxes[..., 0:4:2] /= gain_x
+    boxes[..., 1:4:2] /= gain_y
     return boxes if xywh else clip_boxes(boxes, img0_shape)
 
 
@@ -284,12 +280,10 @@ def clip_boxes(boxes, shape):
         (torch.Tensor | np.ndarray): Clipped bounding boxes.
     """
     h, w = shape[:2]  # supports both HWC or HW shapes
-    if isinstance(boxes, torch.Tensor):  # faster individually
+    if isinstance(boxes, torch.Tensor):  # one strided view per axis, faster than index lists
         if NOT_MACOS14 and not (boxes.device.type == "mps" and check_version(TORCH_VERSION, "<2.5.0")):
-            boxes[..., 0].clamp_(0, w)  # x1
-            boxes[..., 1].clamp_(0, h)  # y1
-            boxes[..., 2].clamp_(0, w)  # x2
-            boxes[..., 3].clamp_(0, h)  # y2
+            boxes[..., 0:4:2].clamp_(0, w)  # x1, x2
+            boxes[..., 1:4:2].clamp_(0, h)  # y1, y2
         else:  # MPS strided in-place bug on macOS 14 or torch<2.5
             boxes[..., 0] = boxes[..., 0].clamp(0, w)
             boxes[..., 1] = boxes[..., 1].clamp(0, h)

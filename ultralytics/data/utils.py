@@ -265,14 +265,13 @@ def exif_size(img: Image.Image) -> tuple[int, int]:
     return s
 
 
-def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
+def check_image(im_file: str) -> tuple[int, int]:
     """Verify an image file for integrity, fully decoding JPEGs that do not end with an end-of-image marker.
 
     Args:
         im_file (str): Path to the image file to check.
 
     Returns:
-        (str): An empty string, as the image file is never modified.
         (tuple[int, int]): Image shape as (height, width) in pixels.
 
     Raises:
@@ -290,7 +289,7 @@ def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
             f.seek(-2, 2)
             if f.read() != b"\xff\xd9":  # bytes after the end marker decode fine, truncated data fails a full decode
                 _exif_jpeg(im_file)
-    return "", shape
+    return shape
 
 
 def _exif_jpeg(im_file: str | Path) -> Image.Image:
@@ -324,8 +323,7 @@ def verify_image(args: tuple) -> tuple:
     # Number (found, corrupt), message
     nf, nc, msg = 0, 0, ""
     try:
-        msg = check_image(im_file)[0]
-        msg = f"{prefix}{msg}" if msg else ""
+        check_image(im_file)
         nf = 1
     except Exception as e:
         nc = 1
@@ -347,8 +345,7 @@ def verify_image_depth(args: tuple) -> tuple:
     # Number (found, missing, corrupt), message
     nf, nm, nc, msg = 0, 0, 0, ""
     try:
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
         if not os.path.isfile(depth_file):
             nm = 1
             msg = f"{prefix}{im_file}: ignoring image with missing depth map {depth_file}"
@@ -417,8 +414,7 @@ def verify_image_mask(args: tuple) -> tuple:
     # Number (found, missing, corrupt), message
     nf, nm, nc, msg = 0, 0, 0, ""
     try:
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
         if os.path.isfile(mask_file):
             with Image.open(mask_file) as im:
                 mode = im.mode  # recorded so load_mask reads each mask once
@@ -456,8 +452,7 @@ def verify_image_label(args: tuple) -> tuple | list:
     nm, nf, ne, nc, msg, segments, keypoints = 0, 0, 0, 0, "", [], None
     try:
         # Verify images
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
 
         # Verify labels
         if os.path.isfile(lb_file):

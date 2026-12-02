@@ -311,8 +311,8 @@ The `Usage` tab shows usage and spend for the active workspace by UTC day, next 
 - **Date range**: any custom range, defaulting to the last 30 days
 - **Storage card**: the same storage breakdown shown on the **Home** page (see [Storage Usage](#storage-usage))
 
-Predict API requests and Batch Annotation images, with their tokens and errors, and Predict API spend appear up to
-ten minutes after they run. Single-image predictions in the annotation editor are not counted as requests.
+Predict API requests and the images of Batch Annotation and face blurring runs, with their tokens and errors, and
+Predict API spend appear up to ten minutes after they run. Single-image predictions in the annotation editor are not counted as requests.
 
 Grouping by user or API key shows which team member or automation is consuming a shared team balance.
 

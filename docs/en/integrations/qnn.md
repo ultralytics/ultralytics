@@ -10,14 +10,14 @@ keywords: YOLO26, Qualcomm QNN, QNN export, Snapdragon, Hexagon NPU, HTP, onnxru
 
 ## At a Glance
 
-| Property          | Details                                                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `format` argument | `qnn`                                                                                                                                                                                                                          |
-| Output            | `yolo26n_qnn.onnx`, one ONNX file with an `EPContext` node that embeds the compiled QNN context binary, and the class names, task, and image size as [metadata](#output-format)                                                |
-| Runs on           | The Hexagon NPU of the HTP generation set with `name`: Snapdragon phones from the Snapdragon 888 to the 8 Elite Gen 5, Snapdragon X Elite laptops, and Dragonwing IQ-8275, see [Supported HTP Targets](#supported-htp-targets) |
-| Runtime           | ONNX Runtime with the QNN Execution Provider: the `onnxruntime-qnn` Python package on Windows and Linux, or ONNX Runtime with QNN in an Android app                                                                            |
-| Precision         | W8A16 (default): INT8 weights and 16-bit activations, calibrated on images from `data`. FP16 with `quantize=16`, no calibration. YOLO26n is 3.6 MB in W8A16 and 6.4 MB in FP16                                                 |
-| Export host       | Linux x86-64 or ARM64, or Windows x64 or ARM64, with Python 3.11 or newer. Not macOS. Tested on x86-64 Ubuntu 24.04. The export runs on the CPU and needs no GPU and no Snapdragon device                                      |
+| Property          | Details                                                                                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format` argument | `qnn`                                                                                                                                                                                                                           |
+| Output            | `yolo26n_qnn.onnx`, one ONNX file with an `EPContext` node that embeds the compiled QNN context binary, and the class names, task, and image size as [metadata](#output-format)                                                 |
+| Runs on           | The Hexagon NPU of the HTP generation set with `name`: Snapdragon phones from the Snapdragon 888 to the 8 Elite Gen 5, Snapdragon X Elite laptops, and Dragonwing IQ-8275, see [Supported HTP Targets](#supported-htp-targets)  |
+| Runtime           | ONNX Runtime with the QNN Execution Provider: the `onnxruntime-qnn` Python package on Windows and Linux, or ONNX Runtime with QNN in an Android app                                                                             |
+| Precision         | W8A16 (default): INT8 weights and 16-bit activations, calibrated on images from `data`. FP16 with `quantize=16`, no calibration. YOLO26n is 3.6 MB in W8A16 and 6.4 MB in FP16                                                  |
+| Export host       | Linux x86-64 or ARM64, or Windows x64 or ARM64, with Python 3.11 or newer. Not macOS. Tested on x86-64 Ubuntu 24.04 and on a Windows on Snapdragon laptop. The export runs on the CPU and needs no GPU and no Snapdragon device |
 
 !!! tip "Export in the cloud"
 
@@ -64,7 +64,7 @@ For other installation methods, see the [installation guide](../quickstart.md). 
 
 The export writes `yolo26n_qnn.onnx` next to `yolo26n.pt` and fails if that file already exists, so delete or rename it before you export again. Without `data`, it calibrates on the small default dataset of the task, such as the 4 images of `coco8.yaml`, which is enough to test the export; calibrate on images from your deployment data before you ship the model, see [Calibration](#calibration).
 
-Then copy `yolo26n_qnn.onnx` to the Snapdragon device, see [Deploy](#deploy). Predict and Validate also run, slowly, on the x86-64 Linux export host, so you can check the exported file before you copy it. Run each in a new Python process, because a second QNN model in one process fails, see [Limitations](#limitations-and-troubleshooting):
+Then copy `yolo26n_qnn.onnx` to the Snapdragon device, see [Deploy](#deploy). Predict and Validate also run on the export host — slowly on x86-64 Linux, where the context binary runs on the CPU, and at NPU speed on a Windows on Snapdragon laptop — so you can check the exported file before you copy it. Run each in a new Python process, because a second QNN model in one process fails, see [Limitations](#limitations-and-troubleshooting):
 
 !!! example "Predict"
 
@@ -290,7 +290,7 @@ names = ast.literal_eval(session.get_modelmeta().custom_metadata_map["names"])  
 
 ## Deploy
 
-On a Windows on Snapdragon laptop, or a Linux ARM64 board whose BSP provides the HTP runtime (see [Qualcomm Linux Boards](#qualcomm-linux-boards)), install the package with `pip install ultralytics onnxruntime-qnn` and copy `yolo26n_qnn.onnx` to it. `YOLO("yolo26n_qnn.onnx")` then registers the QNN Execution Provider and runs the context binary with its HTP backend. Exports made with `onnxruntime-qnn` 2.8.0 for this page were not run on a Snapdragon device; the [Windows measurements](#windows-on-snapdragon-laptop) used earlier v73 exports.
+On a Windows on Snapdragon laptop, or a Linux ARM64 board whose BSP provides the HTP runtime (see [Qualcomm Linux Boards](#qualcomm-linux-boards)), install the package with `pip install ultralytics onnxruntime-qnn` and copy `yolo26n_qnn.onnx` to it. `YOLO("yolo26n_qnn.onnx")` then registers the QNN Execution Provider and runs the context binary with its HTP backend. The exports made with `onnxruntime-qnn` 2.8.0 for this page ran on such a laptop, see the [Windows measurements](#windows-on-snapdragon-laptop).
 
 - **Matching HTP**: export with the `name` of the HTP generation of your device.
 - **Android apps**: the README of the [Flutter plugin](#ultralytics-flutter-plugin) lists the setup it uses for `_qnn.onnx` models: the `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.29.0` and `com.qualcomm.qti:qnn-runtime:2.51.0` packages, and `useLegacyPackaging = true` in `packagingOptions.jniLibs`, because the Hexagon DSP loader needs real `.so` files. It also says that exports made before Ultralytics 8.4.188 with `onnxruntime-qnn` 2.4 or newer fail to load there with `Input name not found`. This setup was not run with the exports of this page.
@@ -331,7 +331,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Measured Performance
 
-The tables below give the latency of one image on two Snapdragon devices, measured on the published `v0.7.0` HTP v81 models (Android) and on earlier HTP v73 exports (Windows), and the size of exports made on an x86-64 Linux server for this page. Each latency cell shows the total time in milliseconds with the preprocess / inference / postprocess split beneath it, and the fastest column for each model is in bold. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints.
+The tables below give the latency of one image on two Snapdragon devices, measured on the published `v0.7.0` HTP v81 models (Android) and on HTP v73 exports of the current release (Windows), and the size of exports made on an x86-64 Linux server for this page. Each latency cell shows the total time in milliseconds with the preprocess / inference / postprocess split beneath it, and the fastest column for each model is in bold. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints.
 
 ### Android Phone
 
@@ -354,21 +354,24 @@ The tables below give the latency of one image on two Snapdragon devices, measur
 
 ### Windows on Snapdragon Laptop
 
-**Hardware:** Lenovo laptop with 32 GB memory and Windows 11. Its [Snapdragon X Elite](https://www.qualcomm.com/laptops/products/snapdragon-x-elite) (X1E78100) has a 12-core Qualcomm Oryon CPU, Adreno GPU, and Hexagon NPU (HTP v73). The exact Lenovo model was not recorded.
+**Hardware:** Lenovo ThinkPad T14s Gen 6 (model 21N1) with 32 GB memory and Windows 11. Its [Snapdragon X Elite](https://www.qualcomm.com/laptops/products/snapdragon-x-elite) (X1E78100) has a 12-core Qualcomm Oryon CPU, Adreno GPU, and Hexagon NPU (HTP v73).
 
-This earlier sweep compares the PyTorch FP32 CPU baseline with the QNN models on the Hexagon NPU. It was measured with `ultralytics` 8.4.67, `onnxruntime-qnn` 2.2.0, `torch` 2.10.0+cpu, and Python 3.12.10, on v73 models exported before the 224/640 mobile sizes became the standard, so the semantic and OBB models ran at 1024 pixels and there is no depth row. Each cell shows the full `model.predict()` wall time with the reported preprocess / inference / postprocess split beneath it; the total can include framework overhead outside those three stages.
+This sweep compares the PyTorch FP32 CPU baseline with the W8A16 and FP16 QNN models on the Hexagon NPU. It was measured with `ultralytics` 8.4.225, `onnxruntime-qnn` 2.8.0, `onnxruntime` 1.32.0, `torch` 2.15.0+cpu, and Python 3.14 (x64), on v73 models exported on the same laptop at the standard mobile sizes, 640 pixels and 224 for classification. Each cell shows the full `model.predict()` wall time with the reported preprocess / inference / postprocess split beneath it; the total can include framework overhead outside those three stages.
 
-| Model        | Task     | size<br><sup>(pixels)</sup> | CPU<br><sup>PT FP32<br>(ms)</sup>      | NPU Hexagon<br><sup>QNN W8A16<br>(ms)</sup> |
-| ------------ | -------- | --------------------------- | -------------------------------------- | ------------------------------------------- |
-| YOLO26n      | Detect   | 640                         | 91.4<br><sup>4.3 / 75.2 / 0.1</sup>    | **27.2**<br><sup>4.9 / 19.4 / 0.9</sup>     |
-| YOLO26n-seg  | Segment  | 640                         | 138.8<br><sup>4.5 / 127.1 / 2.8</sup>  | **34.3**<br><sup>5.0 / 24.0 / 5.1</sup>     |
-| YOLO26n-sem  | Semantic | 1024                        | 295.8<br><sup>9.1 / 189.2 / 94.8</sup> | **133.0**<br><sup>8.8 / 37.4 / 83.9</sup>   |
-| YOLO26n-cls  | Classify | 224                         | 15.4<br><sup>3.0 / 9.8 / 0.0</sup>     | **11.7**<br><sup>2.7 / 5.5 / 0.0</sup>      |
-| YOLO26n-pose | Pose     | 640                         | 109.6<br><sup>4.6 / 102.9 / 0.2</sup>  | **28.9**<br><sup>5.3 / 23.3 / 0.6</sup>     |
-| YOLO26n-obb  | OBB      | 1024                        | 267.8<br><sup>8.1 / 254.6 / 0.1</sup>  | **64.8**<br><sup>8.9 / 54.7 / 0.6</sup>     |
+| Model         | Task     | size<br><sup>(pixels)</sup> | CPU<br><sup>PT FP32<br>(ms)</sup>      | NPU Hexagon<br><sup>QNN W8A16<br>(ms)</sup> | NPU Hexagon<br><sup>QNN FP16<br>(ms)</sup> |
+| ------------- | -------- | --------------------------- | -------------------------------------- | ------------------------------------------- | ------------------------------------------ |
+| YOLO26n       | Detect   | 640                         | 97.9<br><sup>1.8 / 86.5 / 1.9</sup>    | 26.0<br><sup>2.6 / 13.7 / 2.1</sup>         | **24.2**<br><sup>2.5 / 11.8 / 2.0</sup>    |
+| YOLO26n-seg   | Segment  | 640                         | 133.6<br><sup>2.0 / 116.2 / 6.2</sup>  | 32.8<br><sup>2.6 / 14.9 / 7.5</sup>         | **28.6**<br><sup>2.2 / 12.7 / 6.0</sup>    |
+| YOLO26n-sem   | Semantic | 640                         | 218.9<br><sup>2.0 / 69.3 / 139.7</sup> | 25.0<br><sup>2.5 / 13.3 / 1.6</sup>         | **23.3**<br><sup>2.1 / 12.8 / 1.0</sup>    |
+| YOLO26n-depth | Depth    | 640                         | 251.9<br><sup>3.4 / 233.3 / 7.1</sup>  | **31.2**<br><sup>3.1 / 18.5 / 1.9</sup>     | 34.1<br><sup>2.9 / 16.7 / 6.8</sup>        |
+| YOLO26n-cls   | Classify | 224                         | 72.0<br><sup>14.6 / 49.3 / 0.1</sup>   | 16.3<br><sup>7.0 / 1.4 / 0.1</sup>          | **15.8**<br><sup>6.8 / 1.2 / 0.1</sup>     |
+| YOLO26n-pose  | Pose     | 640                         | 116.3<br><sup>1.9 / 104.4 / 2.3</sup>  | 26.7<br><sup>2.5 / 13.9 / 2.8</sup>         | **25.1**<br><sup>2.5 / 12.2 / 2.8</sup>    |
+| YOLO26n-obb   | OBB      | 640                         | 98.6<br><sup>1.8 / 88.3 / 0.8</sup>    | 24.5<br><sup>2.6 / 13.3 / 1.1</sup>         | **22.7**<br><sup>2.5 / 11.5 / 1.0</sup>    |
 
-- **Speed** values are **single-image burst latencies**: the mean of 100 runs after 10 warmup runs on `bus.jpg`, measured with `time.perf_counter()` around the full `model.predict()` call on a thermally rested device.
-- The Hexagon NPU ran 2.2 to 4.1 times faster than the PyTorch CPU baseline at 640 and 1024 pixels, and 1.3 times faster for the 224-pixel classifier, where the fixed preprocessing time weighs more.
+- **Speed** values are **single-image burst latencies**: the mean of 100 runs after 10 warmup runs on `bus.jpg`, measured with `time.perf_counter()` around the full `model.predict()` call on a thermally rested device. The W8A16 exports calibrated on the small default dataset of each task.
+- FP16 was faster than W8A16 on the NPU for every task except depth, and its detection confidences were higher, see [Precision](#precision).
+- The Hexagon NPU ran 4.0 to 9.4 times faster than the PyTorch CPU baseline at 640 and 224 pixels.
+- An earlier sweep of this laptop family with `ultralytics` 8.4.67, `onnxruntime-qnn` 2.2.0, and Python 3.12, where semantic and OBB ran at 1024 pixels and there was no depth row, is in the git history of this page.
 
 ### Model Size
 
@@ -396,7 +399,7 @@ Qualcomm AI Engine Direct (QNN) is part of the Qualcomm AI Runtime (QAIRT) SDK a
 
 ### Do I need a Qualcomm account or a Snapdragon device to export a model?
 
-No. The export runs with the `onnxruntime-qnn` package from PyPI, which includes the QAIRT libraries, and every export made for this page ran on an x86-64 Linux server without a Qualcomm account, an SDK download, or Snapdragon hardware. You need the device only to run the model at NPU speed.
+No. The export runs with the `onnxruntime-qnn` package from PyPI, which includes the QAIRT libraries, and the exports made for this page ran on an x86-64 Linux server and on a Windows on Snapdragon laptop, without a Qualcomm account, an SDK download, or Snapdragon hardware on the server. You need the device only to run the model at NPU speed.
 
 ### How does the Ultralytics export compare to Qualcomm AI Hub?
 

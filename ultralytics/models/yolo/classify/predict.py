@@ -64,7 +64,7 @@ class ClassificationPredictor(BasePredictor):
         if stored_full_frame:
             size = (steps[0].h, steps[0].w)
         else:
-            size = getattr(steps[0], "size", None) if steps else None
+            size = getattr(steps[0], "size", self.imgsz) if steps else None
             size = (size, size) if isinstance(size, int) else size
         # Explicit predict overrides must not reuse saved transforms from a different preprocessing mode.
         reuse = (

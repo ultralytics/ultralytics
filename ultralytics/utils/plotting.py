@@ -551,7 +551,7 @@ class Annotator:
                 for ((x1, y1, x2, y2), m), color in zip(masks, colors):
                     m = torch.as_tensor(m, device=device)[..., None]
                     mcs[y1:y2, x1:x2] = torch.maximum(mcs[y1:y2, x1:x2], m * color)
-                    inv_alpha_masks[y1:y2, x1:x2] *= 1 - m * alpha
+                    inv_alpha_masks[y1:y2, x1:x2].mul_(1 - m * alpha)
             else:
                 # Use scale_masks to properly remove padding and upsample, convert bool to float first
                 masks = ops.scale_masks(masks[None].to(device).float(), self.im.shape[:2])[0] > 0.5

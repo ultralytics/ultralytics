@@ -108,8 +108,8 @@ def merge_tiles(
                 output[y1:y2, x1:x2] = torch.where(weight > current, pred[key], output[y1:y2, x1:x2])
                 weights[y1:y2, x1:x2] = torch.maximum(weight, current)
             else:
-                output[y1:y2, x1:x2] += pred[key] * weight
-                weights[y1:y2, x1:x2] += weight
+                output[y1:y2, x1:x2].add_(pred[key] * weight)
+                weights[y1:y2, x1:x2].add_(weight)
         return {key: output if discrete else output / weights}
 
     boxes = torch.cat([p["bboxes"] for p in predictions]).float()
@@ -117,9 +117,9 @@ def merge_tiles(
     regions = boxes.new_tensor(windows)
     own = torch.cat([r.expand(len(p["bboxes"]), 4) for r, p in zip(regions, predictions)])  # MPS-safe when empty
     offsets = own[:, :2]
-    boxes[:, :2] += offsets
+    boxes[:, :2].add_(offsets)
     if not rotated:
-        boxes[:, 2:4] += offsets
+        boxes[:, 2:4].add_(offsets)
     corners = xywhr2xyxyxyxy(boxes) if rotated else boxes.reshape(-1, 2, 2)
     extent = torch.cat((corners.amin(1), corners.amax(1)), 1)
     # A box touching an interior window edge is a cut fragment when another window sees it clear of its own interior
@@ -144,8 +144,8 @@ def merge_tiles(
         keep = keep[nms_boxes(candidates[keep], output["conf"][keep].float(), iou, rotated=rotated)][:max_det]
     output = {"bboxes": boxes[keep], **{k: v[keep] for k, v in output.items()}}
     if "keypoints" in first:
-        keypoints = torch.cat([p["keypoints"] for p in predictions])[keep].clone()
-        keypoints[..., :2] += offsets[keep, None]
+        keypoints = torch.cat([p["keypoints"] for p in predictions])[keep]
+        keypoints[..., :2].add_(offsets[keep, None])
         output["keypoints"] = keypoints
     if tiles := [(p["masks"], window) for p, window in zip(predictions, windows) if "masks" in p]:
         template, (x1, y1, x2, y2) = tiles[0]
@@ -830,15 +830,16 @@ def scale_coords(img1_shape, coords, img0_shape, ratio_pad=None, normalize: bool
         gain_y, gain_x = ratio_pad[0]
         pad = ratio_pad[1]
 
+    x, y = coords[..., 0], coords[..., 1]
     if padding:
-        coords[..., 0] -= pad[0]  # x padding
-        coords[..., 1] -= pad[1]  # y padding
-    coords[..., 0] /= gain_x
-    coords[..., 1] /= gain_y
-    coords = clip_coords(coords, img0_shape)
+        x -= pad[0]
+        y -= pad[1]
+    x /= gain_x
+    y /= gain_y
+    clip_coords(coords, img0_shape)
     if normalize:
-        coords[..., 0] /= img0_w  # width
-        coords[..., 1] /= img0_h  # height
+        x /= img0_w
+        y /= img0_h
     return coords
 
 

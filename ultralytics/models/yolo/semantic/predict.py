@@ -81,14 +81,12 @@ class SemanticSegmentationPredictor(BasePredictor):
                 dtype = self._class_map_dtype(max(nc, 2))
                 n = max(1, 2**29 // (shape[0] * shape[1]))  # classes per 2 GiB of resized float32 logits
                 if nc > n and pred.shape[2:] != shape:
-                    chunks = pred.split(n, dim=1)
-                    best, class_map = ops.scale_masks(chunks[0], shape)[0].max(0)
+                    maxima = (ops.scale_masks(chunk, shape)[0].max(0) for chunk in pred.split(n, dim=1))
+                    best, class_map = next(maxima)
                     class_map = class_map.to(dtype)
-                    for i, chunk in enumerate(chunks[1:], 1):
-                        value, index = ops.scale_masks(chunk, shape)[0].max(0)
-                        keep = value > best  # ties retain the lower class index
-                        best = torch.maximum(best, value)
-                        class_map = torch.where(keep, (index + i * n).to(dtype), class_map)
+                    for i, (value, index) in enumerate(maxima, 1):
+                        class_map = torch.where(value > best, (index + i * n).to(dtype), class_map)
+                        torch.maximum(best, value, out=best)
                 else:
                     pred = ops.scale_masks(pred, shape)[0]
                     if nc > 1:  # CPU max streams the outermost dimension

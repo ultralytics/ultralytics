@@ -775,7 +775,10 @@ class v8PoseLoss(v8DetectionLoss):
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
         y = pred_kpts.clone()
-        y[..., :2].mul_(2.0).add_(anchor_points[:, None] - 0.5)
+        y[..., :2].mul_(2.0)
+        offsets = anchor_points - 0.5
+        y[..., 0].add_(offsets[:, :1])
+        y[..., 1].add_(offsets[:, 1:2])
         return y
 
     def _batch_keypoints(self, batch: dict[str, Any], batch_size: int, imgsz: torch.Tensor) -> torch.Tensor:
@@ -915,7 +918,8 @@ class PoseLoss26(v8PoseLoss):
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
         y = pred_kpts.clone()
-        y[..., :2].add_(anchor_points[:, None])
+        y[..., 0].add_(anchor_points[:, :1])
+        y[..., 1].add_(anchor_points[:, 1:2])
         return y
 
     def _rle_zero(self, pred_kpt: torch.Tensor) -> torch.Tensor:

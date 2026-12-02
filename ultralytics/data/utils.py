@@ -155,7 +155,8 @@ def img2label_paths(img_paths: list[str | Path], label_dir: str = "labels", suff
         (list[str]): List of label file paths.
     """
     sa, sb = f"{os.sep}images{os.sep}", f"{os.sep}{label_dir}{os.sep}"  # /images/, /labels/ substrings
-    return [sb.join(os.fspath(x).rsplit(sa, 1)).rsplit(".", 1)[0] + f"{suffix}" for x in img_paths]
+    # Prefix a separator so a leading relative images/ component also matches, then remove the prefix.
+    return [sb.join((os.sep + os.fspath(x)).rsplit(sa, 1))[1:].rsplit(".", 1)[0] + f"{suffix}" for x in img_paths]
 
 
 def check_file_speeds(

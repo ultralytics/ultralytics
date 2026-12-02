@@ -157,7 +157,7 @@ VOCdevkit/VOC2012/
     └── val.txt              # 1,449 image IDs
 ```
 
-The masks need no conversion. A palette PNG is read as class indices, so VOC's pixel values `0` (background) to `20` are the class IDs and its `255` object borders are ignored. Two things do need changing, because Ultralytics finds each mask by replacing the last `images` folder in the image path with `masks_dir`, and reads a split `.txt` file as a list of image paths, not IDs:
+The masks need no conversion. A palette PNG with a colored palette, such as VOC's, is read as class indices, so VOC's pixel values `0` (background) to `20` are the class IDs and its `255` object borders are ignored. Two things do need changing, because Ultralytics finds each mask by replacing the last `images` folder in the image path with `masks_dir`, and reads a split `.txt` file as a list of image paths, not IDs:
 
 1. Rename `JPEGImages` to `images`, so `images/2007_000032.jpg` pairs with `SegmentationClass/2007_000032.png`.
 2. Write the IDs in each `ImageSets/Segmentation` list as image paths. A path that starts with `./` resolves relative to the list file.

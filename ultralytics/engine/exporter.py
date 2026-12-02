@@ -1412,9 +1412,9 @@ class Exporter:
     def export_litert(self, prefix=colorstr("LiteRT:")):  # noqa: B008
         """Export YOLO model to LiteRT format using litert_torch with optional INT8 quantization.
 
-        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations, FP32 head outputs on Detect, Depth, and
-        Classify models and the FP32 upsample-and-add steps of the Depth decoder, requires calibration ``data``),
-        ``quantize='w8a16'`` (static, int8 weights + int16 activations, requires calibration ``data``) and
+        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations) and ``quantize='w8a16'`` (static, int8
+        weights + int16 activations), both with FP32 head outputs on Detect, Depth, and Classify models and the FP32
+        upsample-and-add steps of the Depth decoder and requiring calibration ``data``, and
         ``quantize='w8a32'`` (dynamic/weight-only INT8, int8 weights + FP32 activations, no calibration needed).
         """
         assert MACOS or (LINUX and not ARM64), "LiteRT export only supported on Linux x86 and macOS"

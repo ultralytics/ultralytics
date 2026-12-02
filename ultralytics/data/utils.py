@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import errno
 import os
 import random
 import subprocess
@@ -267,19 +266,19 @@ def exif_size(img: Image.Image) -> tuple[int, int]:
 
 
 def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
-    """Verify an image file for integrity and correct corrupt JPEGs if found.
+    """Verify an image file for integrity, fully decoding JPEGs that do not end with an end-of-image marker.
 
     Args:
         im_file (str): Path to the image file to check.
 
     Returns:
-        (str): A message describing any corrective action taken, or an empty string if the image is valid.
+        (str): An empty string, as the image file is never modified.
         (tuple[int, int]): Image shape as (height, width) in pixels.
 
     Raises:
         AssertionError: If the image size is less than 10 pixels in any dimension or the format is invalid.
+        OSError: If a JPEG without an end-of-image marker is truncated.
     """
-    msg = ""
     im = Image.open(im_file)
     im.verify()  # PIL verify
     shape = exif_size(im)  # image size
@@ -289,18 +288,9 @@ def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
     if im.format.lower() in {"jpg", "jpeg"}:
         with open(im_file, "rb") as f:
             f.seek(-2, 2)
-            corrupt = f.read() != b"\xff\xd9"
-        if corrupt:  # write a new file and swap it in: the image may be a hard link shared with other versions
-            try:
-                _replace_image(im_file, lambda tmp: _exif_jpeg(im_file).save(tmp, "JPEG", subsampling=0, quality=100))
-                msg = f"{im_file}: corrupt JPEG restored and saved"
-            except OSError as e:
-                if e.errno not in {errno.EROFS, errno.EACCES, errno.EPERM}:
-                    raise
-                with Image.open(im_file) as check_im:
-                    check_im.load()  # verify decodable so genuinely truncated JPEGs are still rejected
-                msg = f"{im_file}: corrupt JPEG not rewritten ({e.strerror})"
-    return msg, shape
+            if f.read() != b"\xff\xd9":  # bytes after the end marker decode fine, truncated data fails a full decode
+                _exif_jpeg(im_file)
+    return "", shape
 
 
 def _exif_jpeg(im_file: str | Path) -> Image.Image:

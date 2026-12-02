@@ -118,11 +118,8 @@ def non_max_suppression(
             if return_idxs:
                 xk = xk[i]
         else:  # best class only
-            conf, j = cls.max(1, keepdim=True)
-            filt = conf.view(-1) > conf_thres
-            x = torch.cat((box, conf, j.float(), mask), 1)[filt]
-            if return_idxs:
-                xk = xk[filt]
+            conf, j = cls.max(1, keepdim=True)  # every row already passed `xc`, the same best-class threshold
+            x = torch.cat((box, conf, j.float(), mask), 1)
 
         # Filter by class
         if classes is not None:

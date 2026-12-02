@@ -1183,7 +1183,7 @@ once when the run starts. A [class-prompted model](https://platform.ultralytics.
 the dataset classes without confidence scores, and a paid provider model needs a provider key saved in the dataset
 workspace's **Settings > API Keys** (`422`, `code`: `missing_provider_api_key`, before the run is admitted). Existing labels are never changed, predictions that overlap an existing label of the
 same class by more than `iou` are skipped, and the run is billed for the images it actually
-processes. `402` means the balance cannot cover the estimate, `409` that the dataset is not ready, its storage has AI features off or is On Premise, has no images left to
+processes (nothing with `vlm-2b` or `vlm-4b` while they are free). `402` means the balance cannot cover the estimate, `409` that the dataset is not ready, its storage has AI features off or is On Premise, has no images left to
 annotate, or already has a run in progress, and `422` that the dataset has no classes, or that a class-prompted model
 was given a non-detection dataset or one outside 1–200 classes: create the classes with the
 [classes endpoint](#manage-classes) before calling this endpoint, which is what the app's Map classes step does before it

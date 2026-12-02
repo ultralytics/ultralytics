@@ -299,6 +299,11 @@ def probiou(
     References:
         https://arxiv.org/pdf/2106.06072v1.pdf
     """
+    # Covariance products can overflow float16 even for ordinary box sizes.
+    return_half = obb1.dtype == obb2.dtype == torch.float16
+    obb1 = obb1.float() if obb1.dtype == torch.float16 else obb1
+    obb2 = obb2.float() if obb2.dtype == torch.float16 else obb2
+
     x1, y1 = obb1[..., :2].split(1, dim=-1)
     x2, y2 = obb2[..., :2].split(1, dim=-1)
     a1, b1, c1 = _get_covariance_matrix(obb1, floor)
@@ -322,8 +327,8 @@ def probiou(
         v = (4 / math.pi**2) * ((w2 / h2).atan() - (w1 / h1).atan()).pow(2)
         with torch.no_grad():
             alpha = v / (v - iou + (1 + eps))
-        return iou - v * alpha  # CIoU
-    return iou
+        iou = iou - v * alpha
+    return iou.half() if return_half else iou
 
 
 def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarray, eps: float = 1e-7) -> torch.Tensor:
@@ -342,6 +347,9 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     """
     obb1 = torch.from_numpy(obb1) if isinstance(obb1, np.ndarray) else obb1
     obb2 = torch.from_numpy(obb2) if isinstance(obb2, np.ndarray) else obb2
+    return_half = obb1.dtype == obb2.dtype == torch.float16
+    obb1 = obb1.float() if obb1.dtype == torch.float16 else obb1
+    obb2 = obb2.float() if obb2.dtype == torch.float16 else obb2
 
     x1, y1 = obb1[..., :2].split(1, dim=-1)
     x2, y2 = (x.squeeze(-1)[None] for x in obb2[..., :2].split(1, dim=-1))
@@ -359,7 +367,8 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     ).log() * 0.5
     bd = (t1 + t2 + t3).clamp(eps, 100.0)
     hd = (1.0 - (-bd).exp() + eps).sqrt()
-    return 1 - hd
+    iou = 1 - hd
+    return iou.half() if return_half else iou
 
 
 def smooth_bce(eps: float = 0.1) -> tuple[float, float]:

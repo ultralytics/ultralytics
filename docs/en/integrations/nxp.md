@@ -122,13 +122,13 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 The LiteRT step quantizes the model to 8-bit weights and 8-bit activations, and the Neutron compiler maps the INT8 operators to the NPU. There is no FP32 or FP16 export:
 
-| `quantize`              | Result                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| unset, `8`, or `'int8'` | INT8 model. YOLO26n is 3.0 MB. Without `quantize`, the export logs `nxp export requires INT8 quantization, enabling it.` |
-| `16` or `'fp16'`        | Fails with `quantize=16 (FP16) is not supported; format='nxp' supports quantize=8 (INT8).`                               |
-| `32`                    | Fails with `quantize=32 (FP32) is not supported; format='nxp' supports quantize=8 (INT8).`                               |
-| `'w8a16'`               | Fails with `quantize='w8a16' is not supported; format='nxp' supports quantize=8 (INT8).`                                 |
-| `'w8a32'`               | Fails with `quantize='w8a32' is not supported; format='nxp' supports quantize=8 (INT8).`                                 |
+| `quantize`              | Result                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| unset, `8`, or `'int8'` | INT8 model. YOLO26n is 3.0 MB.                                                             |
+| `16` or `'fp16'`        | Fails with `quantize=16 (FP16) is not supported; format='nxp' supports quantize=8 (INT8).` |
+| `32`                    | Fails with `quantize=32 (FP32) is not supported; format='nxp' supports quantize=8 (INT8).` |
+| `'w8a16'`               | Fails with `quantize='w8a16' is not supported; format='nxp' supports quantize=8 (INT8).`   |
+| `'w8a32'`               | Fails with `quantize='w8a32' is not supported; format='nxp' supports quantize=8 (INT8).`   |
 
 For detection, segmentation, depth, classification, pose, and OBB models, the LiteRT step keeps the output convolutions and the decoding of the head in FP32, and gives the classification `Linear` layer INT8 weights with float outputs, because INT8 outputs clip class scores and depth values and put boxes and scores under one coarse scale. Depth models also keep the upsampling and additions between the convolutions of the head in FP32. The Neutron compiler leaves these FP32 operators to the CPU of the i.MX95 and logs `Graph "main" has FLOAT operators which are NOT supported! This can result in low conversion ratio!` Semantic segmentation models are quantized completely: only their input and output are `float32`.
 

@@ -245,7 +245,8 @@ class YOLOE(Model):
         """Initialize YOLOE model with a pre-trained model file.
 
         Args:
-            model (str | Path | Model): Path to a pre-trained model file (*.pt or *.yaml), or an initialized Model.
+            model (str | Path | Model): Path to a *.pt, *.yaml or exported model file, a Triton Server URL, or an
+                initialized Model.
             task (str, optional): Task type for the model. Auto-detected if None.
             verbose (bool): If True, prints additional information during initialization.
         """
@@ -254,16 +255,17 @@ class YOLOE(Model):
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
         """Map head to model, trainer, validator, and predictor classes."""
+        exported = isinstance(self.model, str)
         return {
             "detect": {
                 "model": YOLOEModel,
-                "validator": yolo.yoloe.YOLOEDetectValidator,
+                "validator": yolo.detect.DetectionValidator if exported else yolo.yoloe.YOLOEDetectValidator,
                 "predictor": yolo.detect.DetectionPredictor,
                 "trainer": yolo.yoloe.YOLOETrainer,
             },
             "segment": {
                 "model": YOLOESegModel,
-                "validator": yolo.yoloe.YOLOESegValidator,
+                "validator": yolo.segment.SegmentationValidator if exported else yolo.yoloe.YOLOESegValidator,
                 "predictor": yolo.segment.SegmentationPredictor,
                 "trainer": yolo.yoloe.YOLOESegTrainer,
             },
@@ -441,13 +443,15 @@ class YOLOE(Model):
 
         Args:
             validator (type, optional): Validator class to instantiate. If None, the task's default validator is used.
-            load_vp (bool): Whether to load visual prompts. If False, text prompts are used.
-            refer_data (str, optional): Path to the reference data for visual prompts.
+            load_vp (bool): Whether to load visual prompts. If False, text prompts are used. Native models only.
+            refer_data (str, optional): Path to the reference data for visual prompts. Native models only.
             **kwargs (Any): Additional keyword arguments to override default settings.
 
         Returns:
             (DetMetrics | SegmentMetrics): Validation metrics computed by the validator.
         """
+        if isinstance(self.model, str):  # exports have a fixed vocabulary and validate like any YOLO export
+            return super().val(validator, **kwargs)
         custom = {"rect": not load_vp}  # method defaults
         if kwargs.get("data") is None:
             kwargs["data"] = self._val_data()

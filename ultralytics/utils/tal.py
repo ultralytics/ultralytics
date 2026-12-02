@@ -470,14 +470,17 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
             n = torch.bincount(ub, minlength=self.bs)
             slot = torch.arange(len(key), device=key.device) - (n.cumsum(0) - n)[ub]
             order = n.argsort(descending=True)  # images by anchor count, so each chunk pads only to its own largest
-            c = torch.minimum(
-                (pd_bboxes[ub, ua] * mask_scale[ub]).ceil().clamp(min=0), pd_bboxes.new_tensor([mw, mh] * 2)
-            )
-            wd, ht = (c[:, 2:] - c[:, :2]).nan_to_num().clamp(min=0).long().unbind(1)  # kept columns / rows of each box
-            g0 = c[:, 1].nan_to_num().long() * mw + c[:, 0].nan_to_num().long()  # first kept pixel
-            work = (wd * ht).sum() + (wd * ht)[inv].sum()  # window pixels to gather
-            r, counts = order.argsort()[ub], torch.cat([n[order], work[None]]).tolist()  # one host transfer
-            work = counts.pop()
+            fast = TORCH_1_10 and _exact_domain(proto, pd_bboxes, mask_scale)  # else: the dense decode only
+            r, counts = order.argsort()[ub], n[order]
+            if fast:  # crop windows of the scaled boxes, rounded to pd_bboxes.dtype as the box buffer below rounds them
+                c = (pd_bboxes[ub, ua] * mask_scale[ub]).to(pd_bboxes.dtype).ceil().clamp(min=0)
+                c = torch.minimum(c, pd_bboxes.new_tensor([mw, mh] * 2))
+                wd, ht = (c[:, 2:] - c[:, :2]).nan_to_num().clamp(min=0).long().unbind(1)  # kept columns / rows
+                g0 = c[:, 1].nan_to_num().long() * mw + c[:, 0].nan_to_num().long()  # first kept pixel
+                work = (wd * ht).sum() + (wd * ht)[inv].sum()  # window pixels to gather
+                counts = torch.cat([counts, work[None]])
+            counts = counts.tolist()  # one host transfer
+            work = counts.pop() if fast else 0
             coef = pd_coef.new_zeros(self.bs, counts[0], pd_coef.shape[-1])
             boxes = pd_bboxes.new_zeros(self.bs, counts[0], 4)
             row = (r * counts[0] + slot)[:, None]
@@ -489,21 +492,22 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 chunks.append((i, min(self.bs, i + max(1, (1 << 27) // (counts[i] * npx)))))
                 i = chunks[-1][1]
             # Free memory sizes the integer index buffers only, never the matrix products
-            free = torch.cuda.mem_get_info(dev)[0] // 2 - (32 << 20) if coef.is_cuda and TORCH_1_10 else 1 << 27
+            free = torch.cuda.mem_get_info(dev)[0] // 2 - (32 << 20) if coef.is_cuda and fast else 1 << 27
             bits = min(27, max(23, (max(free, 0) // 4).bit_length() - 1))
-            if not TORCH_1_10 or K * npx <= (1 << 25) + 4 * work:  # little to skip: dense decode is faster
+            if not fast or K * npx <= (1 << 25) + 4 * work:  # little to skip: dense decode is faster
                 dtype = torch.half if proto.device.type == "cuda" else torch.float
                 ious = iou.new_zeros(self.bs, gt_masks.shape[1], counts[0])  # gt_masks may exceed n_max_boxes
                 for lo, hi in chunks:
                     m, s = counts[lo], slice(lo, hi)
                     o = order[s]
                     L = coef[s, :m] @ proto[o].flatten(2)
-                    if L.dtype == torch.half and m * npx >= 1 << 20 and mw <= 2048 and npx < 1 << 24:
+                    if fast and L.dtype == torch.half and m * npx >= 1 << 20 and mw <= 2048 and npx < 1 << 24:
                         # Row blocks (FP16 logits only, FP32 is faster below): threshold and column crop in place, row
                         # crop applied to exact per-row intersection counts; a ones row in place of a gt gives the area
                         C, G = hi - lo, gt_masks.shape[1]
                         x1, y1, x2, y2 = boxes[s, :m].unbind(-1)
-                        cx, cy = torch.arange(mw, device=dev).to(x1.dtype), torch.arange(mh, device=dev).to(x1.dtype)
+                        cx = torch.arange(mw, device=dev, dtype=x1.dtype)  # as crop_mask builds them
+                        cy = torch.arange(mh, device=dev, dtype=x1.dtype)
                         colthr = torch.where((cx >= x1[..., None]) & (cx < x2[..., None]), 0.0, float("inf"))
                         rows = ((cy >= y1[..., None]) & (cy < y2[..., None])).to(L.dtype).transpose(1, 2)[:, :, None]
                         pm = L.view(C, m, mh, mw).gt_(colthr.to(L.dtype)[:, :, None])  # 0/1, outside columns cleared
@@ -557,7 +561,10 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 rp = torch.repeat_interleave(torch.arange(N, device=dev), hp, output_size=int(rP[-1]))
                 j = torch.arange(len(rp), device=dev) - rPd[:-1][rp]
                 gbase = gi[rp] * npx + gs[pa][rp] + j * mw - cPd[:-1][rp] - j * wp[rp]  # same for the gt mask, per pair
-                win, apx = torch.empty(int(cA[-1]), dtype=torch.bool, device=dev), torch.zeros(K, device=dev)
+                win, apx = (
+                    torch.empty(int(cA[-1]), dtype=torch.bool, device=dev),
+                    torch.zeros(K, device=dev, dtype=torch.float),
+                )
                 # int32 indices when every flat index (and its running offsets) fits, else int64
                 lim, lmax = 2**31 - 1 - npx, max(counts[lo] * (hi - lo) * npx for lo, hi in chunks)
                 offs, gflat = np.cumsum([0, *counts]), gt_masks.reshape(-1)
@@ -570,7 +577,7 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                         (e0, e1), (r0, r1) = cA[[a0, a1]], rA[[a0, a1]]
                         idx = torch.repeat_interleave(base[r0:r1], wd[ra[r0:r1]], output_size=e1 - e0)
                         win[e0:e1] = v = L.index_select(0, idx.add_(torch.arange(e0, e1, device=dev, dtype=iA))) > 0
-                        cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)  # runs hold <= 2**23 items: exact
+                        cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)  # <= 2**24 items per run: exact
                         cs[1:] = v.cumsum(0, dtype=torch.int32)
                         apx[a0:a1] = (cs[cAd[a0 + 1 : a1 + 1] - e0] - cs[cAd[a0:a1] - e0]).float()
                 inter = apx.new_zeros(N)
@@ -588,8 +595,28 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 gu, gv = gi.unique(return_inverse=True)
                 gu, gr = gu.split(max(1, (1 << bits) // npx)), gt_masks.reshape(-1, npx)
                 garea = torch.cat([gr[x].sum(-1, dtype=torch.float) for x in gu])[gv]
-                miou[sel[pp]] = inter / (garea + apx[pa] - inter).clamp(min=1)
+                miou[sel[pp]] = (inter / (garea + apx[pa] - inter).clamp(min=1)).to(miou.dtype)
         return (iou + miou) / 2
+
+
+def _exact_domain(proto, pd_bboxes, mask_scale):
+    """Return True if the crop-window and row-block routes give the dense decode's bits (shapes and dtypes only).
+
+    The grid must hold at most 2**24 pixels, so every count and area is an exact FP32 integer; every grid coordinate
+    must be exact in the box dtype (FP16: grid side <= 2048, BF16: <= 256); and no autocast may be active on a non-CUDA
+    device, since ``autocast(False)`` disables CUDA autocast only.
+    """
+    mh, mw = proto.shape[-2:]
+    bdt = pd_bboxes.dtype
+    if mh * mw > 1 << 24 or torch.promote_types(bdt, mask_scale.dtype) != bdt or not bdt.is_floating_point:
+        return False
+    if max(mh, mw) > round(2 / torch.finfo(bdt).eps):
+        return False
+    dt = proto.device.type
+    try:
+        return dt == "cuda" or not torch.is_autocast_enabled(dt)
+    except (TypeError, RuntimeError):  # torch < 2.4: no device-type argument
+        return not (dt == "cpu" and torch.is_autocast_cpu_enabled())
 
 
 def _runs(cum, a, b, cap):

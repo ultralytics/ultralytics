@@ -2610,3 +2610,46 @@ def test_seg_assigner_pair_overlaps(mh, mw, cover, bool_gt, half, empty):
     args = (ind, box[:, :ng], box, torch.rand(bs, na, 2), torch.zeros(bs, ng, 1), coef.to(dt), torch.ones(bs, 1))
     out = asg.pair_overlaps(*args, proto.to(dt), gm if bool_gt else gm.float())
     assert torch.equal(out.nan_to_num(-1), expected.nan_to_num(-1))  # the NaN box gives a NaN box IoU
+
+
+@pytest.mark.parametrize("case", ["fp32", "fp64", "bf16", "cpu-autocast", "bf16-tall", "grid-2**24"])
+def test_seg_assigner_pair_overlaps_domain(case, monkeypatch):
+    """Check the crop-window/row-block domain gate and that every call matches the dense decode bit for bit."""
+    import contextlib
+
+    from ultralytics.utils import tal
+
+    if not TORCH_1_10:
+        pytest.skip(
+            "crop windows need torch>=1.10 (CPU autocast, torch.cuda.mem_get_info); older torch decodes densely"
+        )
+    H, W, N, bdt, box = 1024, 1152, 30, torch.float32, [0, 0, 257, 1]  # one-row boxes on a large grid
+    if case == "grid-2**24":  # over 2**24 pixels: FP32 areas are no longer exact integers (shapes only, no data)
+        meta = torch.empty(1, 1, 514, 65281, device="meta")
+        assert not tal._exact_domain(meta, meta.new_empty(1, 1, 4), meta.new_empty(1, 1))
+        return
+    if case in {"fp64", "bf16"}:
+        bdt = torch.float64 if case == "fp64" else torch.bfloat16
+    if case == "bf16":
+        box = [258, 0, 260, 1]  # 259 is not a BF16 number: the crop must round as the box buffer does
+    if case == "bf16-tall":  # FP16 logits on a tall grid: the row-block route
+        if not TORCH_2_2:
+            pytest.skip("FP16 matmul on CPU requires torch>=2.2")
+        H, W, N, bdt, box = 2100, 512, 1, torch.bfloat16, [0, 2048, 1, 2064]
+    pd = torch.tensor(box, dtype=bdt).repeat(1, N, 1)
+    gdt = torch.float64 if case == "fp64" else torch.float32
+    masks = torch.zeros(1, 1, H, W, dtype=torch.bool)
+    masks[0, 0, box[1] + 9 if case == "bf16-tall" else box[1], box[0] : box[2]] = True
+    ind = (torch.zeros(N, dtype=torch.long), torch.zeros(N, dtype=torch.long), torch.arange(N))
+    args = (ind, pd[:, :1].to(gdt), pd, torch.ones(1, N, 1, dtype=gdt), torch.zeros(1, 1, 1, dtype=torch.long))
+    pdt = torch.half if case == "bf16-tall" else torch.float
+    args += (torch.ones(1, N, 1, dtype=pdt), torch.ones(1, 1, dtype=bdt), torch.ones(1, 1, H, W, dtype=pdt), masks)
+    asg = tal.SegTaskAlignedAssigner(topk=10, num_classes=1)
+    asg.bs, asg.n_max_boxes = 1, 1
+    ctx = torch.autocast("cpu", dtype=torch.bfloat16) if case == "cpu-autocast" else contextlib.nullcontext()
+    with ctx:
+        assert tal._exact_domain(args[7], pd, args[6]) == (case in {"fp32", "fp64"})
+        out = asg.pair_overlaps(*args)
+        monkeypatch.setattr(tal, "_exact_domain", lambda *a: False)  # dense decode only, as before crop windows
+        ref = asg.pair_overlaps(*args)
+    assert out.dtype == ref.dtype and torch.equal(out.view(torch.uint8), ref.view(torch.uint8))

@@ -138,7 +138,7 @@ sign-in. Click **Connect Google** or **Connect GitHub** to link another provider
 
 Monitor your storage consumption on the [`Usage` tab](#usage-tab) and the **Home** page:
 
-![Ultralytics Platform Settings Profile Tab Storage Usage Card](https://cdn.ul.run/i/4e38528c555b841b7d1cda52947cb050.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Storage Usage Card](https://cdn.ul.run/i/c8843292144425576446f1da8ea25451.avif)<!-- screenshot -->
 
 The storage card shows:
 
@@ -302,12 +302,12 @@ The `Usage` tab shows usage and spend for the active workspace by UTC day, next 
 
 ![Ultralytics Platform Settings Usage Tab Dashboard](https://cdn.ul.run/i/09ffd91be1684c9db05adec7583f67b1.avif)<!-- screenshot -->
 
-- **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and [Batch Annotation](../data/annotation.md#batch-annotation) images, with the success rate and average API response time when the period has API calls; **Tokens**, the input and output tokens of language models; and **Errors**. Click a card to chart that metric.
+- **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and the images of [Batch Annotation](../data/annotation.md#batch-annotation) and whole-dataset face blurring runs, with the success rate and average API response time when the period has API calls; **Tokens**, the input and output tokens of language models; and **Errors**. Click a card to chart that metric.
 - **Over time chart**: daily or monthly totals of the selected metric
 - **Group by**: no grouping, category, model, API key, user, status code, GPU type, or dataset — applied to the chart,
   the share pie chart, and the table
-- **Usage table**: requests, errors, input and output tokens, and spend per day or month and group; download it as CSV
-  or JSON
+- **Usage table**: requests, errors, input and output tokens, and spend per day or month, or per group when grouped;
+  **Export data** downloads it as CSV or JSON, with one row per period and group
 - **Date range**: any custom range, defaulting to the last 30 days
 - **Storage card**: the same storage breakdown shown on the **Home** page (see [Storage Usage](#storage-usage))
 

@@ -86,7 +86,7 @@ The onboarding flow guides you through three steps:
 
 ## Home Dashboard
 
-After signing in, you will be directed to the Home page of Ultralytics Platform, which provides a welcome card with workspace stats, an overview video, quick access to datasets, projects, and storage, and a recent activity feed. A strip above the welcome card announces what's new, currently [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
+After signing in, you will be directed to the Home page of Ultralytics Platform, which provides a welcome card with workspace stats, an overview video, quick access to datasets, projects, and storage, and a recent activity feed. Once you finish the Nav Tour, in a workspace where you can create content, a strip above the welcome card announces what's new, currently [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
 
 ![Ultralytics Platform Home Dashboard Welcome Card](https://cdn.ul.run/i/ea64f36455f25027bfa0d67b56b69513.avif)<!-- screenshot -->
 
@@ -155,12 +155,12 @@ Click **Ask AI** to work with an AI agent that automates tasks across Ultralytic
 
 The Platform includes guided tours that introduce key features as you explore different sections:
 
-| Tour             | Trigger                                                                                       | What It Covers                                                                                                                                                  |
-| ---------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Nav Tour**     | First visit to Home after onboarding                                                          | Explore, Agents, Annotate, Train, Deploy, Your Account                                                                                                          |
-| **Project Tour** | First visit to a project page                                                                 | Models, Training Charts, Train a Model                                                                                                                          |
-| **Dataset Tour** | First visit to a dataset page                                                                 | Images, Dataset Splits, Classes, Train a Model, Upload Images                                                                                                   |
-| **VLM1 Intro**   | First unlabeled image you open, with edit rights, in a detection dataset of up to 200 classes | A **Try Ultralytics VLM1** callout: **Predict now** switches to Smart mode and labels the image with [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) 2B |
+| Tour             | Trigger                                                                                                     | What It Covers                                                                                                                                                                                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Nav Tour**     | First visit to Home after onboarding                                                                        | Explore, Agents, Annotate, Train, Deploy, Your Account                                                                                                                                              |
+| **Project Tour** | First visit to a project page                                                                               | Models, Training Charts, Train a Model                                                                                                                                                              |
+| **Dataset Tour** | First visit to a dataset page                                                                               | Images, Dataset Splits, Classes, Train a Model, Upload Images                                                                                                                                       |
+| **VLM1 Intro**   | On desktop, the first unlabeled image you open with edit rights in a detection dataset of up to 200 classes | A **Try Ultralytics VLM1** callout: **Predict now** switches to Smart mode and labels the image with [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), 2B unless VLM1 4B is already selected |
 
 !!! tip "Enterprise Users"
 

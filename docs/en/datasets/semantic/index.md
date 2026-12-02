@@ -146,7 +146,7 @@ names:
 
 ### Option C — Pascal VOC-style layout
 
-Pascal VOC and many datasets exported in its layout keep images in `JPEGImages/`, one palette PNG mask per image in `SegmentationClass/`, and the split lists in `ImageSets/Segmentation/`:
+Pascal VOC and many datasets exported in its layout keep images in `JPEGImages/`, one palette PNG mask per image in `SegmentationClass/`, and the split lists in `ImageSets/Segmentation/`. For VOC itself, start from the original `VOCtrainval_11-May-2012` archive: the built-in `VOC.yaml` download moves the 2012 images out of `JPEGImages/` into its detection layout.
 
 ```text
 VOCdevkit/VOC2012/
@@ -172,7 +172,7 @@ for split in ("train", "val"):
     (voc / f"{split}.txt").write_text("".join(f"./images/{i}.jpg\n" for i in ids))
 ```
 
-Then point the dataset YAML at the new lists and set `masks_dir` to the mask folder:
+Then save a dataset YAML, here `voc-semantic.yaml`, that points at the new lists and sets `masks_dir` to the mask folder:
 
 ```yaml
 path: path/to/VOCdevkit/VOC2012
@@ -206,7 +206,7 @@ names:
 
 Train on it as on any semantic dataset, for example `yolo semantic train data=voc-semantic.yaml model=yolo26n-sem.pt imgsz=512`. Keep `background` as class `0`: VOC labels it in every mask, unlike the polygon format, which adds its own. The [PASCAL VOC detection page](../detect/voc.md) covers the built-in `VOC.yaml`, which trains detection from the same dataset's boxes.
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides a polygon annotation tool for the semantic task, plus SAM-assisted smart annotation — annotate directly in the browser and export or train on the resulting polygon-labeled dataset without setting up this layout by hand.
+[Ultralytics Platform](https://platform.ultralytics.com) provides a polygon annotation tool for the semantic task, plus SAM-assisted smart annotation — annotate directly in the browser and export or train on the resulting polygon-labeled dataset without preparing masks or label files by hand.
 
 ## FAQ
 

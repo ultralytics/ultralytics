@@ -180,10 +180,11 @@ class YOLOWorld(Model):
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
         """Map head to model, trainer, validator, and predictor classes."""
+        validator = yolo.detect.DetectionValidator if isinstance(self.model, str) else yolo.world.WorldValidator
         return {
             "detect": {
                 "model": WorldModel,
-                "validator": yolo.world.WorldValidator,
+                "validator": validator,
                 "predictor": yolo.detect.DetectionPredictor,
                 "trainer": yolo.world.WorldTrainer,
             }

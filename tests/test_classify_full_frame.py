@@ -150,3 +150,28 @@ def test_full_frame_interpolation(builder, name, mode):
     output = np.asarray(transform(Image.fromarray(image)))
     top = round((64 - expected.shape[0]) / 2 - 0.1)
     assert np.array_equal(output[top : top + expected.shape[0]], expected)
+
+
+def test_predictor_preserves_nested_custom_letterbox(monkeypatch, tmp_path):
+    """Reuse the documented custom pipeline when no mode override is requested."""
+    monkeypatch.setattr(BasePredictor, "setup_source", lambda self, source: None)
+    letterbox = T.Compose([np.asarray, ClassifyLetterBox(64), T.ToPILImage()])
+    saved_transforms = T.Compose([letterbox, T.ToTensor()])
+    predictor = ClassificationPredictor(overrides={"project": str(tmp_path)})
+    predictor.model = SimpleNamespace(
+        model=SimpleNamespace(transforms=saved_transforms),
+        format="pt",
+        channels=3,
+    )
+    predictor.imgsz = (64, 64)
+    predictor.setup_source(None)
+    assert predictor.transforms is saved_transforms
+    output = predictor.transforms(_edge_image())
+    assert output.shape == (3, 64, 64)
+    assert output[0].amax().item() > 0.8
+    assert output[1].amax().item() > 0.8
+
+    predictor.args.classify_full_frame = True
+    predictor.setup_source(None)
+    assert predictor.transforms is not saved_transforms
+    assert isinstance(predictor.transforms.transforms[0], ClassifyLetterBox)

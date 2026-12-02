@@ -56,8 +56,8 @@ def onnx2qnn(
     Args:
         onnx_file (str | Path): Path to the source ONNX file (already exported).
         output_file (Path | str): Path to save the exported QNN ONNX context-binary model.
-        dataset (DataLoader, optional): Calibration dataloader (from `Exporter.get_int8_calibration_dataloader`) used for
-            W8A16 quantization. Not needed for FP16.
+        dataset (DataLoader, optional): Calibration dataloader (from `Exporter.get_int8_calibration_dataloader`) used
+            for W8A16 quantization. Not needed for FP16.
         transform_fn (Callable, optional): Preprocessing transform (`Exporter._transform_fn`) converting a calibration
             item to a normalized `float32` NCHW array. Not needed for FP16.
         name (str): Target Hexagon Tensor Processor (HTP) architecture version, e.g. `"73"` (Snapdragon 8 Gen 2), `"75"`

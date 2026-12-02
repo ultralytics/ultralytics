@@ -106,15 +106,15 @@ RKNN_CHIPS = frozenset(
     }
 )  # Rockchip processors available for export
 QNN_HTP_TARGETS = {
-    "68": ("htp_arch", "68"),  # Snapdragon 888
-    "69": ("htp_arch", "69"),  # Snapdragon 8 Gen 1
-    "73": ("htp_arch", "73"),  # Snapdragon 8 Gen 2 / X Elite
-    "75": ("htp_arch", "75"),  # Snapdragon 8 Gen 3
-    "79": ("soc_model", "69"),  # Snapdragon 8 Elite (SM8750)
-    "81": ("htp_arch", "81"),  # Snapdragon 8 Elite Gen 5
-    "iq-8275": ("soc_model", "82"),  # Dragonwing IQ-8275
-    "qcs8275": ("soc_model", "82"),
-}  # Qualcomm Hexagon HTP targets and their ONNX Runtime QNN provider option
+    "68": ("htp_arch", "68", "30"),  # Snapdragon 888 (SM8350)
+    "69": ("htp_arch", "69", "36"),  # Snapdragon 8 Gen 1 (SM8450)
+    "73": ("htp_arch", "73", "43"),  # Snapdragon 8 Gen 2 (SM8550) / X Elite
+    "75": ("htp_arch", "75", "57"),  # Snapdragon 8 Gen 3 (SM8650)
+    "79": ("soc_model", "69", "69"),  # Snapdragon 8 Elite (SM8750)
+    "81": ("htp_arch", "81", "87"),  # Snapdragon 8 Elite Gen 5 (SM8850)
+    "iq-8275": ("soc_model", "82", "82"),  # Dragonwing IQ-8275
+    "qcs8275": ("soc_model", "82", "82"),
+}  # Qualcomm Hexagon HTP targets: (ONNX Runtime QNN provider option, value, SoC model ID)
 XILINX_TARGETS = (
     "ve2-xc2ve3858",
     "ve2-xc2ve3504",

@@ -170,7 +170,7 @@ The Snapdragon devices are examples of each generation, not a complete list. Wit
 
 ### Precision
 
-Unset and `'w8a16'` quantize the model with ONNX Runtime's QNN QDQ flow to INT8 weights and 16-bit activations (W8A16), the recommended accuracy/performance balance for the Hexagon NPU. `16` skips quantization and keeps the FP32 graph, which the HTP finalizes and runs at FP16 precision. There is no FP32 export, and no INT8 export with 8-bit activations:
+Unset and `'w8a16'` quantize the model with ONNX Runtime's QNN QDQ flow to INT8 weights and 16-bit activations (W8A16), the recommended accuracy/performance balance for the Hexagon NPU. `16` skips quantization and keeps the FP32 graph, which the HTP finalizes and runs at FP16 precision. There is no FP32 export, and no INT8 export with 8-bit activations. The FP16 export also passes the target's `soc_model` (for example `43` for HTP v73), which ONNX Runtime requires together with FP16 precision:
 
 | `quantize`         | Result                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |

@@ -135,13 +135,15 @@ def onnx2qnn(
         }
         if fp16:
             # The HTP runs the float graph at FP16 precision. ONNX Runtime treats this as the default, but set it
-            # explicitly because '0' would compile an FP32 graph that the HTP executes very slowly.
+            # explicitly because '0' would compile an FP32 graph that the HTP executes very slowly. The QNN EP requires
+            # a SoC model ID together with this option, so pass the target's SoC model as well.
             ep_options["enable_htp_fp16_precision"] = "1"
+            ep_options["soc_model"] = QNN_HTP_TARGETS[name][2]
         else:
             # Keep graph I/O quantization inside the context binary: offloading it to the CPU makes onnxruntime-qnn>=2.4
             # write an EPContext `io_name_overrides` map that ONNX Runtime's built-in QNN EP (Android) cannot read.
             ep_options["offload_graph_io_quantization"] = "0"
-        option, value = QNN_HTP_TARGETS[name]
+        option, value, _ = QNN_HTP_TARGETS[name]
         ep_options[option] = value
         options = ort.SessionOptions()
         options.add_session_config_entry("ep.context_enable", "1")

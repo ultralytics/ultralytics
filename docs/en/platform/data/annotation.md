@@ -129,7 +129,7 @@ flowchart TD
 | **Draw**  | Default manual mode with task-specific drawing tools                                                                                                                                                                                    | `V`      |
 | **Smart** | Model-assisted annotation with SAM on detect, segment, semantic, and OBB datasets, with YOLO models on those and pose datasets, or with class-prompted models (hosted or paid provider models) on detection datasets with 1–200 classes | `S`      |
 
-On a detection dataset `Smart` opens with [Ultralytics VLM1 2B](#ultralytics-vlm1) selected: click **Predict** to label the image from its class names, or pick a SAM model in the picker for click-based annotation. On segment, semantic, and OBB datasets it opens with SAM 3.1. A model you pick on a dataset stays selected the next time you open it.
+On a detection dataset with up to 200 classes `Smart` opens with [Ultralytics VLM1 2B](#ultralytics-vlm1) selected: click **Predict** to label the image from its class names, or pick a SAM model in the picker for click-based annotation. On larger detection datasets and on segment, semantic, and OBB datasets it opens with SAM 3.1. A model you pick on a dataset stays selected the next time you open it.
 
 Pose annotation uses `Draw` with a skeleton template; its `Smart` mode offers YOLO pose models only, with no SAM picker or auto-apply toggle. Classification uses the class sidebar directly and shows no drawing toolbar or `Smart` button at all.
 
@@ -295,7 +295,7 @@ Model predictions never replace your labels: a prediction that overlaps an exist
 
 ### Ultralytics VLM1
 
-Ultralytics VLM1 is Ultralytics' own family of vision-language models for auto-annotation, and VLM1 2B is the default model on every detection dataset. Give it your dataset's class names and it returns a box for every object it finds, with no training, no prompt writing, and no provider key. It comes in two sizes:
+Ultralytics VLM1 is Ultralytics' own family of vision-language models for auto-annotation, and VLM1 2B is the default model on detection datasets with up to 200 classes. Give it your dataset's class names and it returns a box for every object it finds, with no training, no prompt writing, and no provider key. It comes in two sizes:
 
 | Model                                                         | API ID   | Parameters | mAP<sub>50</sub> | mAP<sub>50-95</sub> | Median time per image | Choose it for                       |
 | ------------------------------------------------------------- | -------- | ---------- | ---------------- | ------------------- | --------------------- | ----------------------------------- |

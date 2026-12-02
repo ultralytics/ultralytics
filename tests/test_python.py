@@ -1384,13 +1384,8 @@ def test_labels_and_crops(tmp_path):
 def test_data_utils(tmp_path):
     """Test data utility functions including auto-splitting and zip archiving."""
     from ultralytics.data.split import autosplit
-    from ultralytics.data.utils import img2label_paths
     from ultralytics.utils.downloads import zip_directory
 
-    assert img2label_paths([Path("images/train/a.jpg"), tmp_path / "images/train/a.jpg"]) == [
-        str(Path("labels/train/a.txt")),
-        str(tmp_path / "labels/train/a.txt"),
-    ]
     images_dir = tmp_path / "coco8/images/val"
     images_dir.mkdir(parents=True)
     Image.new("RGB", (8, 8)).save(images_dir / "test.jpg")

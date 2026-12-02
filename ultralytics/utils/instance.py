@@ -9,7 +9,17 @@ from numbers import Number
 import cv2
 import numpy as np
 
-from .ops import ltwh2xywh, ltwh2xyxy, resample_segments, segment2box, xywh2ltwh, xywh2xyxy, xyxy2ltwh, xyxy2xywh
+from .ops import (
+    clip_boxes,
+    ltwh2xywh,
+    ltwh2xyxy,
+    resample_segments,
+    segment2box,
+    xywh2ltwh,
+    xywh2xyxy,
+    xyxy2ltwh,
+    xyxy2xywh,
+)
 
 
 def _ntuple(n):
@@ -423,8 +433,7 @@ class Instances:
                     segments[i] = resample_segments([corners @ basis.T], n=len(segment))[0]
                 self.update(bboxes, segments)
         else:
-            self.bboxes[:, [0, 2]] = self.bboxes[:, [0, 2]].clip(0, w)
-            self.bboxes[:, [1, 3]] = self.bboxes[:, [1, 3]].clip(0, h)
+            clip_boxes(self.bboxes, (h, w))
             self.segments[..., 0] = self.segments[..., 0].clip(0, w)
             self.segments[..., 1] = self.segments[..., 1].clip(0, h)
         if ori_format != "xyxy":

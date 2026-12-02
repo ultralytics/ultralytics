@@ -1005,8 +1005,8 @@ def plot_images(
                 boxes = bboxes[idx]
                 if len(boxes):
                     if boxes[:, :4].max() <= 1.1:  # if normalized with tolerance 0.1
-                        boxes[..., [0, 2]] *= w  # scale to pixels
-                        boxes[..., [1, 3]] *= h
+                        boxes[..., 0:4:2] *= w  # scale to pixels
+                        boxes[..., 1:4:2] *= h
                     elif scale < 1:  # absolute coords need scale if image scales
                         boxes[..., :4] *= scale
                 boxes[..., 0] += x

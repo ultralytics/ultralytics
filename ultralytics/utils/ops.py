@@ -245,12 +245,13 @@ def scale_boxes(
         gain_y, gain_x = ratio_pad[0]
         pad_x, pad_y = ratio_pad[1]
 
+    # NumPy scalar columns preserve single-box precision and are efficient on non-contiguous arrays.
+    columns = (0, 1, 2, 3) if isinstance(boxes, np.ndarray) else (slice(0, 4, 2), slice(1, 4, 2))
     if padding:
-        n = 2 if xywh else 4  # xywh boxes are padded on the center only
-        boxes[..., 0:n:2] -= pad_x  # x padding, one op per axis on a strided view
-        boxes[..., 1:n:2] -= pad_y  # y padding
-    boxes[..., 0:4:2] /= gain_x
-    boxes[..., 1:4:2] /= gain_y
+        for col, pad in zip((0, 1) if xywh else columns, (pad_x, pad_y) * 2):
+            boxes[..., col] -= pad
+    for col, gain in zip(columns, (gain_x, gain_y) * 2):
+        boxes[..., col] /= gain
     return boxes if xywh else clip_boxes(boxes, img0_shape)
 
 
@@ -280,7 +281,7 @@ def clip_boxes(boxes, shape):
         (torch.Tensor | np.ndarray): Clipped bounding boxes.
     """
     h, w = shape[:2]  # supports both HWC or HW shapes
-    if isinstance(boxes, torch.Tensor):  # one strided view per axis, faster than index lists
+    if isinstance(boxes, torch.Tensor):
         if NOT_MACOS14 and not (boxes.device.type == "mps" and check_version(TORCH_VERSION, "<2.5.0")):
             boxes[..., 0:4:2].clamp_(0, w)  # x1, x2
             boxes[..., 1:4:2].clamp_(0, h)  # y1, y2
@@ -289,9 +290,10 @@ def clip_boxes(boxes, shape):
             boxes[..., 1] = boxes[..., 1].clamp(0, h)
             boxes[..., 2] = boxes[..., 2].clamp(0, w)
             boxes[..., 3] = boxes[..., 3].clamp(0, h)
-    else:  # np.array (faster grouped)
-        boxes[..., [0, 2]] = boxes[..., [0, 2]].clip(0, w)  # x1, x2
-        boxes[..., [1, 3]] = boxes[..., [1, 3]].clip(0, h)  # y1, y2
+    else:  # np.ndarray
+        for i, limit in enumerate((w, h, w, h)):
+            col = boxes[..., i]
+            col.clip(0, limit, out=col, casting="unsafe")  # fractional limits may clip integer boxes
     return boxes
 
 
@@ -712,8 +714,7 @@ def process_mask_local(protos, masks_in, bboxes, shape):
     fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(top + 2, top + ch - 2) / 4 - 0.5
     ix, iy = fx.long(), fy.long()
     fx, fy = fx - ix, fy - iy  # interpolation weights
-    x1, y1, x2, y2 = bboxes.ceil().long().unbind(1)  # the pixels crop_mask keeps: x1 <= column < x2
-    x1, y1, x2, y2 = x1.clamp_(0, w), y1.clamp_(0, h), x2.clamp_(0, w), y2.clamp_(0, h)
+    x1, y1, x2, y2 = clip_boxes(bboxes.ceil().long(), shape).unbind(1)  # x1 <= column < x2
     bw, bh = (x2 - x1).clamp_(min=0), (y2 - y1).clamp_(min=0)
     area = bw * bh
     order = area.argsort()  # similar boxes share a padded batch

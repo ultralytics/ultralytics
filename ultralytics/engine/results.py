@@ -1126,8 +1126,8 @@ class Boxes(BaseTensor):
             tensor([[0.1562, 0.1042, 0.4688, 0.8333]])
         """
         xyxy = self.xyxy.clone() if isinstance(self.xyxy, torch.Tensor) else np.copy(self.xyxy)
-        xyxy[..., [0, 2]] /= self.orig_shape[1]
-        xyxy[..., [1, 3]] /= self.orig_shape[0]
+        xyxy[..., 0:4:2] /= self.orig_shape[1]
+        xyxy[..., 1:4:2] /= self.orig_shape[0]
         return xyxy
 
     @cached_property
@@ -1149,8 +1149,8 @@ class Boxes(BaseTensor):
             tensor([[0.1953, 0.1562, 0.0781, 0.1042]])
         """
         xywh = ops.xyxy2xywh(self.xyxy)
-        xywh[..., [0, 2]] /= self.orig_shape[1]
-        xywh[..., [1, 3]] /= self.orig_shape[0]
+        xywh[..., 0:4:2] /= self.orig_shape[1]
+        xywh[..., 1:4:2] /= self.orig_shape[0]
         return xywh
 
 

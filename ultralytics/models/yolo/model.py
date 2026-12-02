@@ -450,13 +450,18 @@ class YOLOE(Model):
         Returns:
             (DetMetrics | SegmentMetrics): Validation metrics computed by the validator.
         """
+        exported = isinstance(self.model, str)
+        if exported and (load_vp or refer_data is not None):
+            raise ValueError(
+                "load_vp and refer_data require a native YOLOE model; exported models have a fixed vocabulary."
+            )
         custom = {"rect": not load_vp}  # method defaults
         if kwargs.get("data") is None:
             kwargs["data"] = self._val_data()
         args = {**self.overrides, **custom, **kwargs, "mode": "val"}  # highest priority args on the right
 
         validator = (validator or self._smart_load("validator"))(args=args, _callbacks=self.callbacks)
-        if isinstance(self.model, str):  # exported model: fixed vocabulary, prompt kwargs do not apply
+        if exported:
             validator(model=self.model)
         else:
             validator(model=self.model, load_vp=load_vp, refer_data=refer_data)

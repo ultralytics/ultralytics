@@ -135,11 +135,8 @@ class WorldTrainer(DetectionTrainer):
         for dataset in datasets:
             if not hasattr(dataset, "category_names"):
                 continue
-            text_embeddings.update(
-                self.generate_text_embeddings(
-                    list(dataset.category_names), batch, cache_dir=Path(dataset.img_path).parent
-                )
-            )
+            folder = Path(dataset.img_path[0] if isinstance(dataset.img_path, list) else dataset.img_path).parent
+            text_embeddings.update(self.generate_text_embeddings(list(dataset.category_names), batch, cache_dir=folder))
         self.text_embeddings = text_embeddings
 
     def generate_text_embeddings(self, texts: list[str], batch: int, cache_dir: Path) -> dict[str, torch.Tensor]:

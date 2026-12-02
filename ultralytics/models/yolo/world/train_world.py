@@ -85,8 +85,8 @@ class WorldTrainerFromScratch(WorldTrainer):
         if mode != "train":
             return build_yolo_dataset(self.args, img_path, batch, self.data, mode=mode, rect=False, stride=gs)
         datasets = [
-            build_yolo_dataset(self.args, im_path, batch, self.training_data[im_path], stride=gs, multi_modal=True)
-            if isinstance(im_path, str)
+            build_yolo_dataset(self.args, im_path, batch, self.training_data[str(im_path)], stride=gs, multi_modal=True)
+            if not isinstance(im_path, dict)
             else build_grounding(
                 # assign `nc` from validation set to max number of text samples for training consistency
                 self.args,
@@ -176,7 +176,7 @@ class WorldTrainerFromScratch(WorldTrainer):
             if self.args.single_cls:
                 d["names"] = {0: "object"}
                 d["nc"] = 1
-            self.training_data[d["train"]] = d
+            self.training_data[str(d["train"])] = d
         return final_data
 
     def plot_training_labels(self):

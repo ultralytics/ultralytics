@@ -26,7 +26,6 @@ from ultralytics.nn.tasks import (
     YOLOEModel,
     YOLOESegModel,
 )
-from ultralytics.utils import ROOT, YAML
 
 
 class YOLO(Model):
@@ -171,27 +170,21 @@ class YOLOWorld(Model):
     def __init__(self, model: str | Path | Model = "yolov8s-world.pt", verbose: bool = False) -> None:
         """Initialize YOLOv8-World model with a pre-trained model file.
 
-        Loads a YOLOv8-World model for object detection. If no custom class names are provided, it assigns default COCO
-        class names.
-
         Args:
-            model (str | Path | Model): Path to the pre-trained model file (*.pt or *.yaml), or an already initialized
-                Model instance.
+            model (str | Path | Model): Path to a *.pt, *.yaml or exported model file, a Triton Server URL, or an
+                already initialized Model instance.
             verbose (bool): If True, prints additional information during initialization.
         """
         super().__init__(model=model, task="detect", verbose=verbose)
 
-        # Assign default COCO class names when there are no custom names
-        if not hasattr(self.model, "names"):
-            self.model.names = YAML.load(ROOT / "cfg/datasets/coco8.yaml").get("names")
-
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
         """Map head to model, trainer, validator, and predictor classes."""
+        validator = yolo.detect.DetectionValidator if isinstance(self.model, str) else yolo.world.WorldValidator
         return {
             "detect": {
                 "model": WorldModel,
-                "validator": yolo.world.WorldValidator,
+                "validator": validator,
                 "predictor": yolo.detect.DetectionPredictor,
                 "trainer": yolo.world.WorldTrainer,
             }

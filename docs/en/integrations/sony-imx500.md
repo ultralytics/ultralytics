@@ -165,7 +165,7 @@ The IMX500 runs INT8 models, so the export always quantizes the model with MCT:
 
 | `quantize`                 | Result                                                                                                                                                                                        |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| unset                      | INT8. The export logs `imx export requires INT8 quantization, enabling it.`                                                                                                                   |
+| unset                      | INT8.                                                                                                                                                                                         |
 | `8`, `'int8'`, or `'w8a8'` | INT8, the same as unset; the legacy `int8=True` too                                                                                                                                           |
 | `16` or `'fp16'`           | Fails with `quantize=16 (FP16) is not supported; format='imx' supports quantize=8 (INT8). See https://docs.ultralytics.com/modes/export#quantization-options`; the legacy `half=True` too     |
 | `32` or `'fp32'`           | Fails with `quantize=32 (FP32) is not supported; format='imx' supports quantize=8 (INT8). See https://docs.ultralytics.com/modes/export#quantization-options`                                 |

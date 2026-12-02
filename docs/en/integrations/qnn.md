@@ -175,7 +175,7 @@ W8A16 calibrates 8-bit weights and 16-bit activations with ONNX Runtime's QDQ fl
 
 | `quantize`         | Result                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB. Without `quantize`, the export logs `qnn export requires INT8 quantization, enabling it.`      |
+| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB.                                                                                                |
 | `16`               | FP16 context binary. YOLO26n is 6.4 MB. Needs no calibration `data`.                                                                    |
 | `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).`  |
 | `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).` |

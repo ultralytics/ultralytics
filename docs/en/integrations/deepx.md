@@ -147,12 +147,12 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 DX-COM quantizes every model to 8-bit weights and 8-bit activations with post-training quantization. There is no FP32 or FP16 export:
 
-| `quantize`   | Result                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `8` | INT8 `.dxnn` file. YOLO26n is 3.5 MB. Without `quantize`, the export logs `deepx export requires INT8 quantization, enabling it.` |
-| `16`         | Fails with `quantize=16 (FP16) is not supported; format='deepx' supports quantize=8 (INT8).`                                      |
-| `32`         | Fails with `quantize=32 (FP32) is not supported; format='deepx' supports quantize=8 (INT8).`                                      |
-| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='deepx' supports quantize=8 (INT8).`                                        |
+| `quantize`   | Result                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| unset or `8` | INT8 `.dxnn` file. YOLO26n is 3.5 MB.                                                        |
+| `16`         | Fails with `quantize=16 (FP16) is not supported; format='deepx' supports quantize=8 (INT8).` |
+| `32`         | Fails with `quantize=32 (FP32) is not supported; format='deepx' supports quantize=8 (INT8).` |
+| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='deepx' supports quantize=8 (INT8).`   |
 
 The division of the pixel values by 255 is compiled into the model, and the `.dxnn` file takes `uint8` images, see [Output Format](#output-format).
 

@@ -750,8 +750,8 @@ class Exporter:
             "xilinx",
             "nxp",
         }:
-            LOGGER.warning(f"{fmt} export requires INT8 quantization, enabling it.")
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
+            LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
         if fmt in {"axelera", "hailo", "xilinx", "nxp"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "hailo":

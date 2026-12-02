@@ -166,12 +166,12 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 The DFC [quantizes](https://www.ultralytics.com/glossary/model-quantization) every model to 8-bit weights and activations; for YOLO26 detection and depth models, Ultralytics keeps the output layers in 16-bit precision (`a16_w16`). There is no FP32 or FP16 export:
 
-| `quantize`   | Result                                                                                                |
-| ------------ | ----------------------------------------------------------------------------------------------------- |
-| unset or `8` | INT8 HEF. Without `quantize`, the export logs `hailo export requires INT8 quantization, enabling it.` |
-| `16`         | Fails with `quantize=16 (FP16) is not supported; format='hailo' supports quantize=8 (INT8).`          |
-| `32`         | Fails with `quantize=32 (FP32) is not supported; format='hailo' supports quantize=8 (INT8).`          |
-| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='hailo' supports quantize=8 (INT8).`            |
+| `quantize`   | Result                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| unset or `8` | INT8 HEF.                                                                                    |
+| `16`         | Fails with `quantize=16 (FP16) is not supported; format='hailo' supports quantize=8 (INT8).` |
+| `32`         | Fails with `quantize=32 (FP32) is not supported; format='hailo' supports quantize=8 (INT8).` |
+| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='hailo' supports quantize=8 (INT8).`   |
 
 ### Export a Hailo HEF Model
 

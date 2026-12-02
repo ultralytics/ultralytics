@@ -320,8 +320,8 @@ def convert_coco(
                 # The COCO box format is [top left x, top left y, width, height]
                 box = np.array(ann["bbox"], dtype=np.float64)
                 box[:2] += box[2:] / 2  # xy top-left corner to center
-                box[[0, 2]] /= w  # normalize x
-                box[[1, 3]] /= h  # normalize y
+                box[0:4:2] /= w  # normalize x
+                box[1:4:2] /= h  # normalize y
                 if box[2] <= 0 or box[3] <= 0:  # if w <= 0 or h <= 0
                     continue
 
@@ -677,8 +677,8 @@ def yolo_bbox2segment(
         boxes = label["bboxes"]
         if len(boxes) == 0:  # skip empty labels
             continue
-        boxes[:, [0, 2]] *= w
-        boxes[:, [1, 3]] *= h
+        boxes[:, 0:4:2] *= w
+        boxes[:, 1:4:2] *= h
         res = sam_model(label["im_file"], bboxes=xywh2xyxy(boxes), verbose=False, save=False, device=device)[0]
         label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]  # kept masks
 

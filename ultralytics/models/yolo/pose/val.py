@@ -139,9 +139,8 @@ class PoseValidator(DetectionValidator):
         pbatch = super()._prepare_batch(si, batch)
         kpts = batch["keypoints"][batch["batch_idx"] == si]
         h, w = pbatch["imgsz"]
-        kpts = kpts.clone()
-        kpts[..., 0] *= w
-        kpts[..., 1] *= h
+        kpts[..., 0].mul_(w)
+        kpts[..., 1].mul_(h)
         pbatch["keypoints"] = kpts
         return pbatch
 

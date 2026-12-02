@@ -151,11 +151,11 @@ class BboxLoss(nn.Module):
             target_ltrb = bbox2dist(anchor_points, target_bboxes)
             # normalize ltrb by image size
             target_ltrb = target_ltrb * stride
-            target_ltrb[..., 0::2] /= imgsz[1]
-            target_ltrb[..., 1::2] /= imgsz[0]
+            target_ltrb[..., 0::2].div_(imgsz[1])
+            target_ltrb[..., 1::2].div_(imgsz[0])
             pred_dist = pred_dist * stride
-            pred_dist[..., 0::2] /= imgsz[1]
-            pred_dist[..., 1::2] /= imgsz[0]
+            pred_dist[..., 0::2].div_(imgsz[1])
+            pred_dist[..., 1::2].div_(imgsz[0])
             loss_dfl = (
                 F.l1_loss(pred_dist[fg_mask], target_ltrb[fg_mask], reduction="none").mean(-1, keepdim=True) * weight
             )
@@ -263,11 +263,11 @@ class RotatedBboxLoss(BboxLoss):
         else:
             target_ltrb = rbox2dist(target_bboxes[..., :4], anchor_points, target_bboxes[..., 4:5])
             target_ltrb = target_ltrb * stride
-            target_ltrb[..., 0::2] /= imgsz[1]
-            target_ltrb[..., 1::2] /= imgsz[0]
+            target_ltrb[..., 0::2].div_(imgsz[1])
+            target_ltrb[..., 1::2].div_(imgsz[0])
             pred_dist = pred_dist * stride
-            pred_dist[..., 0::2] /= imgsz[1]
-            pred_dist[..., 1::2] /= imgsz[0]
+            pred_dist[..., 0::2].div_(imgsz[1])
+            pred_dist[..., 1::2].div_(imgsz[0])
             loss_dfl = (
                 F.l1_loss(pred_dist[fg_mask], target_ltrb[fg_mask], reduction="none").mean(-1, keepdim=True) * weight
             )
@@ -480,9 +480,9 @@ class v8DetectionLoss:
             stride_tensor,
         )
 
-        loss[0] *= self.hyp.box  # box gain
-        loss[1] *= self.hyp.cls  # cls gain
-        loss[2] *= self.hyp.dfl  # dfl gain
+        loss[0].mul_(self.hyp.box)  # box gain
+        loss[1].mul_(self.hyp.cls)  # cls gain
+        loss[2].mul_(self.hyp.dfl)  # dfl gain
         return (
             (fg_mask, target_gt_idx, target_bboxes, anchor_points, stride_tensor),
             loss,
@@ -575,15 +575,15 @@ class v8SegmentationLoss(v8DetectionLoss):
                 sem_masks.scatter_(1, sem_idx, present.unsqueeze(1).float())  # NxCxHxW
 
                 loss[4] = self.bcedice_loss(pred_semantic, sem_masks)
-                loss[4] *= self.hyp.box  # seg gain
+                loss[4].mul_(self.hyp.box)  # seg gain
 
         # WARNING: lines below prevent Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
         else:
-            loss[1] += (proto * 0).sum() + (pred_masks * 0).sum()  # inf sums may lead to nan loss
+            loss[1].add_((proto * 0).sum() + (pred_masks * 0).sum())  # inf sums may lead to nan loss
             if pred_semantic is not None:
-                loss[4] += (pred_semantic * 0).sum()
+                loss[4].add_((pred_semantic * 0).sum())
 
-        loss[1] *= self.hyp.box  # seg gain
+        loss[1].mul_(self.hyp.box)  # seg gain
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, seg, cls, dfl, semantic)
 
     @staticmethod
@@ -764,10 +764,10 @@ class v8PoseLoss(v8DetectionLoss):
             )
         # WARNING: line below prevents Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
         else:
-            loss[1] += pred_kpts[..., :0].sum()
+            loss[1].add_(pred_kpts[..., :0].sum())
 
-        loss[1] *= self.hyp.pose  # pose gain
-        loss[2] *= self.hyp.kobj  # kobj gain
+        loss[1].mul_(self.hyp.pose)  # pose gain
+        loss[2].mul_(self.hyp.kobj)  # kobj gain
 
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, pose, kobj, cls, dfl)
 
@@ -775,9 +775,10 @@ class v8PoseLoss(v8DetectionLoss):
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
         y = pred_kpts.clone()
-        y[..., :2] *= 2.0
-        y[..., 0] += anchor_points[:, [0]] - 0.5
-        y[..., 1] += anchor_points[:, [1]] - 0.5
+        y[..., :2].mul_(2.0)
+        offsets = anchor_points - 0.5
+        y[..., 0].add_(offsets[:, :1])
+        y[..., 1].add_(offsets[:, 1:2])
         return y
 
     def _batch_keypoints(self, batch: dict[str, Any], batch_size: int, imgsz: torch.Tensor) -> torch.Tensor:
@@ -790,7 +791,7 @@ class v8PoseLoss(v8DetectionLoss):
         batched = keypoints.new_zeros((batch_size, int(counts.max()), *keypoints.shape[1:]))
         within_idx = torch.arange(len(batch_idx), device=keypoints.device) - (counts.cumsum(0) - counts)[batch_idx]
         batched[batch_idx, within_idx] = keypoints
-        batched[..., :2] *= imgsz[[1, 0]]
+        batched[..., :2].mul_(imgsz[[1, 0]])
         return batched
 
     def calculate_keypoints_loss(
@@ -827,7 +828,7 @@ class v8PoseLoss(v8DetectionLoss):
         if masks.any():
             target_bboxes /= stride_tensor
             gt_kpt = keypoints[masks.nonzero(as_tuple=True)[0], target_gt_idx[masks]]
-            gt_kpt[..., :2] /= stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None]
+            gt_kpt[..., :2].div_(stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None])
             area = xyxy2xywh(target_bboxes[masks])[:, 2:].prod(1, keepdim=True)
             pred_kpt = pred_kpts[masks]
             kpt_mask = gt_kpt[..., 2] != 0
@@ -901,14 +902,14 @@ class PoseLoss26(v8PoseLoss):
                 loss[5] = keypoints_loss[2]
         # WARNING: lines below prevent Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
         else:
-            loss[1] += pred_kpts[..., :0].sum()
+            loss[1].add_(pred_kpts[..., :0].sum())
             if self.rle_loss is not None:
-                loss[5] += self._rle_zero(pred_kpts)
+                loss[5].add_(self._rle_zero(pred_kpts))
 
-        loss[1] *= self.hyp.pose  # pose gain
-        loss[2] *= self.hyp.kobj  # kobj gain
+        loss[1].mul_(self.hyp.pose)  # pose gain
+        loss[2].mul_(self.hyp.kobj)  # kobj gain
         if self.rle_loss is not None:
-            loss[5] *= self.hyp.rle  # rle gain
+            loss[5].mul_(self.hyp.rle)  # rle gain
 
         # loss(box, kpt_location, kpt_visibility, cls, dfl[, rle])
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))
@@ -917,8 +918,8 @@ class PoseLoss26(v8PoseLoss):
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
         y = pred_kpts.clone()
-        y[..., 0] += anchor_points[:, [0]]
-        y[..., 1] += anchor_points[:, [1]]
+        y[..., 0].add_(anchor_points[:, :1])
+        y[..., 1].add_(anchor_points[:, 1:2])
         return y
 
     def _rle_zero(self, pred_kpt: torch.Tensor) -> torch.Tensor:
@@ -1003,7 +1004,7 @@ class PoseLoss26(v8PoseLoss):
         if masks.any():
             target_bboxes /= stride_tensor
             gt_kpt = keypoints[masks.nonzero(as_tuple=True)[0], target_gt_idx[masks]]
-            gt_kpt[..., :2] /= stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None]
+            gt_kpt[..., :2].div_(stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None])
             area = xyxy2xywh(target_bboxes[masks])[:, 2:].prod(1, keepdim=True)
             pred_kpt = pred_kpts[masks]
             kpt_mask = gt_kpt[..., 2] != 0
@@ -1110,7 +1111,7 @@ class v8OBBLoss(v8DetectionLoss):
 
         bboxes_for_assigner = pred_bboxes.clone().detach()
         # Only the first four elements need to be scaled
-        bboxes_for_assigner[..., :4] *= stride_tensor
+        bboxes_for_assigner[..., :4].mul_(stride_tensor)
         _, target_bboxes, target_scores, fg_mask, _ = self.assigner(
             pred_scores.detach().sigmoid(),
             bboxes_for_assigner.type(gt_bboxes.dtype),
@@ -1131,7 +1132,7 @@ class v8OBBLoss(v8DetectionLoss):
 
         # Bbox loss
         if fg_mask.sum():
-            target_bboxes[..., :4] /= stride_tensor
+            target_bboxes[..., :4].div_(stride_tensor)
             loss[0], loss[2] = self.bbox_loss(
                 pred_distri,
                 pred_bboxes,
@@ -1148,12 +1149,12 @@ class v8OBBLoss(v8DetectionLoss):
                 pred_bboxes, target_bboxes, fg_mask, weight, target_scores_sum
             )  # angle loss
         else:
-            loss[0] += (pred_angle * 0).sum() + pred_distri[..., :0].sum()
+            loss[0].add_((pred_angle * 0).sum() + pred_distri[..., :0].sum())
 
-        loss[0] *= self.hyp.box  # box gain
-        loss[1] *= self.hyp.cls  # cls gain
-        loss[2] *= self.hyp.dfl  # dfl gain
-        loss[3] *= self.hyp.angle  # angle gain
+        loss[0].mul_(self.hyp.box)  # box gain
+        loss[1].mul_(self.hyp.cls)  # cls gain
+        loss[2].mul_(self.hyp.dfl)  # dfl gain
+        loss[3].mul_(self.hyp.angle)  # angle gain
 
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, cls, dfl, angle)
 

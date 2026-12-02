@@ -2482,14 +2482,14 @@ class Format(BaseTransform):
                 torch.empty(0, 3) if instances.keypoints is None else torch.from_numpy(instances.keypoints)
             )
             if self.normalize:
-                labels["keypoints"][..., 0] /= w
-                labels["keypoints"][..., 1] /= h
+                labels["keypoints"][..., 0].div_(w)
+                labels["keypoints"][..., 1].div_(h)
         if self.return_obb:
             labels["bboxes"] = xyxyxyxy2xywhr(torch.from_numpy(instances.segments))
         # NOTE: need to normalize obb in xywhr format for width-height consistency
         if self.normalize:
-            labels["bboxes"][:, [0, 2]] /= w
-            labels["bboxes"][:, [1, 3]] /= h
+            labels["bboxes"][:, 0:4:2].div_(w)
+            labels["bboxes"][:, 1:4:2].div_(h)
         # Then we can use collate_fn
         if self.batch_idx:
             labels["batch_idx"] = torch.zeros(nl)

@@ -302,7 +302,7 @@ The `Usage` tab shows usage and spend for the active workspace by UTC day, next 
 
 ![Ultralytics Platform Settings Usage Tab Dashboard](https://cdn.ul.run/i/09ffd91be1684c9db05adec7583f67b1.avif)<!-- screenshot -->
 
-- **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and the images of [Batch Annotation](../data/annotation.md#batch-annotation) and whole-dataset face blurring runs, with the success rate and average API response time when the period has API calls; **Tokens**, the input and output tokens of language models; and **Errors**. Click a card to chart that metric.
+- **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and the images of [Batch Annotation](../data/annotation.md#batch-annotation) and whole-dataset face blurring runs, with the success rate and average API response time when the period has successful API calls; **Tokens**, the input and output tokens of language models; and **Errors**. Click a card to chart that metric.
 - **Over time chart**: daily or monthly totals of the selected metric
 - **Group by**: no grouping, category, model, API key, user, status code, GPU type, or dataset — applied to the chart,
   the share pie chart, and the table

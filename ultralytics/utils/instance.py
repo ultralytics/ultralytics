@@ -122,10 +122,9 @@ class Bboxes:
             scale = to_4tuple(scale)
         assert isinstance(scale, (tuple, list))
         assert len(scale) == 4
-        self.bboxes[:, 0] *= scale[0]
-        self.bboxes[:, 1] *= scale[1]
-        self.bboxes[:, 2] *= scale[2]
-        self.bboxes[:, 3] *= scale[3]
+        for i, value in enumerate(scale):
+            col = self.bboxes[:, i]
+            col *= value
 
     def add(self, offset: float | tuple | list) -> None:
         """Add offset to bounding box coordinates.
@@ -138,10 +137,9 @@ class Bboxes:
             offset = to_4tuple(offset)
         assert isinstance(offset, (tuple, list))
         assert len(offset) == 4
-        self.bboxes[:, 0] += offset[0]
-        self.bboxes[:, 1] += offset[1]
-        self.bboxes[:, 2] += offset[2]
-        self.bboxes[:, 3] += offset[3]
+        for i, value in enumerate(offset):
+            col = self.bboxes[:, i]
+            col += value
 
     def __len__(self) -> int:
         """Return the number of bounding boxes."""

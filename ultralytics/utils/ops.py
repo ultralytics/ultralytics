@@ -245,13 +245,18 @@ def scale_boxes(
         gain_y, gain_x = ratio_pad[0]
         pad_x, pad_y = ratio_pad[1]
 
-    # NumPy scalar columns preserve single-box precision and are efficient on non-contiguous arrays.
-    columns = (0, 1, 2, 3) if isinstance(boxes, np.ndarray) else (slice(0, 4, 2), slice(1, 4, 2))
-    if padding:
-        for col, pad in zip((0, 1) if xywh else columns, (pad_x, pad_y) * 2):
-            boxes[..., col] -= pad
-    for col, gain in zip(columns, (gain_x, gain_y) * 2):
-        boxes[..., col] /= gain
+    for axis, pad, gain in ((0, pad_x, gain_x), (1, pad_y, gain_y)):
+        if isinstance(boxes, torch.Tensor):
+            coords = boxes[..., axis:4:2]
+            if padding:
+                (coords[..., :1] if xywh else coords).sub_(pad)
+            coords.div_(gain)
+        else:  # Individual NumPy columns preserve scalar precision and scale efficiently on strided arrays.
+            for i in (axis, axis + 2):
+                coord = boxes[..., i]
+                if padding and (not xywh or i < 2):
+                    coord -= pad
+                coord /= gain
     return boxes if xywh else clip_boxes(boxes, img0_shape)
 
 

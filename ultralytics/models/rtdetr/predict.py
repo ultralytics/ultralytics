@@ -63,7 +63,7 @@ class RTDETRPredictor(BasePredictor):
                 idx = (label == torch.tensor(self.args.classes, device=label.device)).any(1) & idx
             pred = torch.cat([bbox, score, label], dim=-1)[idx][: self.args.max_det]
             oh, ow = orig_img.shape[:2]
-            pred[..., 0:4:2] *= ow  # scale x coordinates to original width
-            pred[..., 1:4:2] *= oh  # scale y coordinates to original height
+            pred[..., 0:4:2].mul_(ow)  # scale x coordinates to original width
+            pred[..., 1:4:2].mul_(oh)  # scale y coordinates to original height
             results.append(Results(orig_img, path=img_path, names=self.model.names, boxes=pred))
         return results

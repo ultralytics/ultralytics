@@ -867,12 +867,19 @@ class Exporter:
                     "Using default name='73' (Snapdragon 8 Gen 2)."
                 )
                 self.args.name = "73"
-            self.args.name = str(self.args.name).lower().lstrip("v")  # accept '73', 'v73', or a supported SoC
-            assert self.args.name in QNN_HTP_TARGETS, (
-                f"Invalid Qualcomm QNN target '{self.args.name}'. Valid targets are {tuple(QNN_HTP_TARGETS)}."
+            # accept '73', 'v73', a supported SoC, or a comma-separated list for a multi-SoC Flexible Context Binary
+            names = [n.strip().lstrip("v") for n in str(self.args.name).lower().split(",")]
+            invalid = [n for n in names if n not in QNN_HTP_TARGETS]
+            assert not invalid, (
+                f"Invalid Qualcomm QNN target '{invalid[0]}'. Valid targets are {tuple(QNN_HTP_TARGETS)}."
             )
-            if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
+            self.args.name = ",".join(names)
+            if self.args.quantize == 16 and any(QNN_HTP_TARGETS[n][1] is None for n in names):
                 raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
+            if len(names) > 1 and any(QNN_HTP_TARGETS[n][1] is None for n in names):
+                raise ValueError(
+                    f"Qualcomm QNN target '{self.args.name}' cannot be combined with other targets. Export it separately."
+                )
         if fmt == "xilinx":
             self.args.name = str(self.args.name or XILINX_TARGETS[0]).lower()
             assert self.args.name in XILINX_TARGETS, (

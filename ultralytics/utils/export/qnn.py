@@ -78,12 +78,18 @@ def onnx2qnn(
     onnx_file = Path(onnx_file)
     ctx_file = Path(output_file)
     ctx_file.parent.mkdir(parents=True, exist_ok=True)
-    option, soc_model = QNN_HTP_TARGETS[name]
+    names = name.split(",")
     ep_options = {
         "backend_path": htp_backend,
         "htp_graph_finalization_optimization_mode": "3",
         "enable_htp_shared_memory_allocator": "0",
     }
+    if len(names) > 1:  # Flexible Context Binary: one context per target, selected by reference SoC model
+        ep_options.update(
+            soc_model=",".join(QNN_HTP_TARGETS[n][1] for n in names),
+            enable_htp_cross_device_prepare="1",
+            vtcm_mb="8",  # one value duplicated to every SoC, as in the ONNX Runtime FCB example
+        )
     pre_file = ctx_file.with_name(f"{onnx_file.stem}_qnn_preprocessed.onnx")
     qdq_file = ctx_file.with_name(f"{onnx_file.stem}_qnn_qdq.onnx")
     source_file = onnx_file
@@ -92,7 +98,9 @@ def onnx2qnn(
     )
     try:
         if dataset is None:
-            ep_options.update(enable_htp_fp16_precision="1", soc_model=soc_model)
+            ep_options["enable_htp_fp16_precision"] = "1"
+            if len(names) == 1:
+                ep_options["soc_model"] = QNN_HTP_TARGETS[name][1]
         else:
             from onnxruntime.quantization import QuantType, quantize
             from onnxruntime.quantization.execution_providers.qnn import get_qnn_qdq_config
@@ -120,7 +128,9 @@ def onnx2qnn(
             source_file = qdq_file
             # Keep I/O quantization inside the context so Android's built-in QNN provider can read it.
             ep_options["offload_graph_io_quantization"] = "0"
-            ep_options[option] = name if option == "htp_arch" else soc_model
+            if len(names) == 1:
+                option, soc_model = QNN_HTP_TARGETS[name]
+                ep_options[option] = name if option == "htp_arch" else soc_model
 
         ep_name = "QNNExecutionProvider"
         options = ort.SessionOptions()

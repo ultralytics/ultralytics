@@ -117,7 +117,7 @@ QNN export supports all seven Ultralytics tasks: [detection](../tasks/detect.md)
 | Argument   | Type                      | Default | Description                                                                                                                                                                                                                                                                         |
 | ---------- | ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format`   | `str`                     | `'qnn'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                  |
-| `name`     | `str`                     | `'73'`  | HTP generation or SoC the context binary is compiled for, such as `'81'` or `'iq-8275'`. See [Supported HTP Targets](#supported-htp-targets).                                                                                                                                       |
+| `name`     | `str`                     | `'73'`  | HTP generation or SoC the context binary is compiled for, such as `'81'` or `'iq-8275'`, or a comma-separated list such as `'73,81'` for a multi-SoC Flexible Context Binary. See [Supported HTP Targets](#supported-htp-targets).                                                  |
 | `imgsz`    | `int` or `tuple`          | `640`   | Image size of the model input, fixed in the context binary: an integer for square images or a tuple `(height, width)`. When not passed, the export uses the size the checkpoint was trained at, such as `1024` for OBB and `224` for classification.                                |
 | `quantize` | `int` or `str`            | `None`  | Precision. Unset and `'w8a16'` build the default W8A16 model, INT8 weights and 16-bit activations, calibrated on `data`. `16` builds an FP16 model and needs no calibration. `8` and `32` raise an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags. |
 | `data`     | `str`                     | `None`  | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. Calibration uses the `val` split unless `split` is set. If omitted, Ultralytics uses the small default dataset of the task, such as `coco8.yaml`.            |
@@ -136,7 +136,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### Supported HTP Targets
 
-The context binary is compiled for one HTP generation, so export with the `name` of your device. The Flutter plugin README lists the Snapdragon 8 Gen 2 or newer as the requirement for the official `_v73` models; other combinations of export and device generation were not tested. `name` accepts the generation with or without a leading `v`, such as `81`, `v81`, or `V81`, or a supported SoC name, in any case. The sizes are for YOLO26n detection at `imgsz=640`:
+A single-target context binary is compiled for one HTP generation, so export with the `name` of your device, or pass a comma-separated list to compile for several, see [Multi-SoC Exports](#multi-soc-exports). The Flutter plugin README lists the Snapdragon 8 Gen 2 or newer as the requirement for the official `_v73` models; other combinations of export and device generation were not tested. `name` accepts the generation with or without a leading `v`, such as `81`, `v81`, or `V81`, or a supported SoC name, in any case. The sizes are for YOLO26n detection at `imgsz=640`:
 
 | `name`         | Hexagon HTP | Example devices                        | ONNX Runtime option | YOLO26n file |
 | -------------- | ----------- | -------------------------------------- | ------------------- | ------------ |
@@ -168,6 +168,29 @@ For FP16, each generation selects the reference phone SoC in the table. The Snap
         ```bash
         yolo export model=yolo26n.pt format=qnn name=iq-8275 imgsz=640 # creates 'yolo26n_qnn.onnx'
         ```
+
+### Multi-SoC Exports
+
+`name` also accepts a comma-separated list of targets, such as `73,81`, to compile one Flexible Context Binary (FCB) with a context for each HTP generation in a single `_qnn.onnx` file. The model then runs on any listed generation, so one file can serve several Snapdragon device classes:
+
+!!! example "Export for HTP v73 and v81"
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.export(format="qnn", name="73,81", imgsz=640)  # runs on v73 and v81 devices
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo export model=yolo26n.pt format=qnn name=73,81 imgsz=640 # runs on v73 and v81 devices
+        ```
+
+Multi-SoC exports need `onnxruntime-qnn` 2.8.0 or newer, which bundles QAIRT 2.52, and run on Linux x86-64 and Windows x86-64 export hosts. On a Windows on Snapdragon host, the export enables `enable_htp_cross_device_prepare`, which needs QAIRT 2.51 or newer. Each target adds a context, so the file is larger than a single-target export, and `name=68` cannot be combined with other targets because it has no reference SoC model. ONNX Runtime loads the context that matches the device at runtime.
 
 ### Precision
 

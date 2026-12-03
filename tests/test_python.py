@@ -2741,6 +2741,9 @@ def test_seg_assigner_pair_overlaps_domain(case, monkeypatch):
     assert out.dtype == ref.dtype and torch.equal(out.view(torch.uint8), ref.view(torch.uint8))
 
 
+@pytest.mark.skipif(
+    not getattr(torch.autograd, "kineto_available", lambda: False)(), reason="torch.profiler needs Kineto"
+)
 def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
     """Check small calls add no kind of operation to the dense decode and row blocks read no tensor on the host."""
     from torch.profiler import ProfilerActivity, profile

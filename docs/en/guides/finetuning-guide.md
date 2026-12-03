@@ -208,7 +208,7 @@ This approach is particularly useful when the target domain differs significantl
 This is known as [catastrophic forgetting](https://www.ultralytics.com/glossary/catastrophic-forgetting) - the model loses previously learned knowledge when fine-tuned exclusively on new data. Forgetting is mostly unavoidable without including original dataset images alongside new data. To mitigate this:
 
 - **Merge datasets**: include examples of the original classes alongside the new classes during fine-tuning. This is the only reliable way to prevent forgetting; see [Fine-tune one class without losing the others](#fine-tune-one-class-without-losing-the-others).
-- **Freeze backbone and neck**: freezing both the backbone and neck so only the detection head trains (`freeze=23` on YOLO26) helps for short fine-tuning runs with a very low learning rate, set with an explicit optimizer such as `optimizer="AdamW", lr0=0.0005`. It slows forgetting but does not prevent it.
+- **Freeze backbone and neck**: freezing both the backbone and neck so only the detection head trains (`freeze=23` on standard YOLO26 detect, segment, pose, and OBB models; the P2 and P6 variants have more neck layers) helps for short fine-tuning runs with a very low learning rate, set with an explicit optimizer such as `optimizer="AdamW", lr0=0.0005`. It slows forgetting but does not prevent it.
 - **Train for fewer epochs**: the longer the model trains on new data exclusively, the more forgetting increases.
 
 #### Fine-tune one class without losing the others

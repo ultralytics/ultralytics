@@ -657,7 +657,10 @@ class SystemLogger:
             return gpus
         try:
             device_count = self.pynvml.nvmlDeviceGetCount()
-            for i in range(device_count) if self.gpus is None else [i for i in self.gpus if i < device_count]:
+        except Exception:
+            return gpus
+        for i in range(device_count) if self.gpus is None else [i for i in self.gpus if i < device_count]:
+            try:  # per GPU: one that needs a reset raises and must not hide the GPUs after it
                 handle = self.pynvml.nvmlDeviceGetHandleByIndex(i)
                 util = self.pynvml.nvmlDeviceGetUtilizationRates(handle)
                 memory = self.pynvml.nvmlDeviceGetMemoryInfo(handle)
@@ -670,8 +673,8 @@ class SystemLogger:
                     "temp": temp,
                     "power": power,
                 }
-        except Exception:
-            pass
+            except Exception:
+                pass
         return gpus
 
     def _get_amd_metrics(self):

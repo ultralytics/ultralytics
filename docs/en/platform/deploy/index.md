@@ -185,7 +185,7 @@ Create a deployment:
 | **Regions**     | 3 data regions               | Choose from 42 deployment regions           |
 | **URL**         | Platform model API           | Generated deployment endpoint URL           |
 | **Testing**     | Model `Predict` tab          | Deployment page `Predict` tab or API        |
-| **Rate limits** | 60 requests/minute           | No Platform rate limit on direct calls      |
+| **Rate limits** | 100 requests/minute          | No Platform rate limit on direct calls      |
 | **Auth**        | Any workspace API key        | Only the API key bound to the deployment    |
 
 ### How do I let someone else test my model?

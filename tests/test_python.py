@@ -2775,11 +2775,18 @@ def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
 
 @pytest.mark.skipif(not CUDA_IS_AVAILABLE, reason="host synchronizations are counted on CUDA")
 @pytest.mark.parametrize(
-    "route, bs, mh, mw, half",
-    [("dense", 2, 40, 40, False), ("rows", 2, 120, 300, True), ("windows", 4, 500, 600, False)],
+    "route, bs, mh, mw, half, side",
+    [
+        ("dense", 2, 40, 40, False, 16),
+        ("rows", 2, 120, 300, True, 16),
+        ("windows", 4, 500, 600, False, 16),
+        ("dense", 4, 500, 600, False, 2),  # crop windows computed, then too large to skip: dense decode
+    ],
 )
-def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, monkeypatch):
-    """Check each route of pair_overlaps makes at most 5 host synchronizations (the dense decode's count), as warned."""
+def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, monkeypatch):
+    """Check the dense and row-block routes make at most 5 host synchronizations (the dense decode's count) and crop
+    windows at most 6, as warned.
+    """
     import warnings
 
     from ultralytics.utils import tal
@@ -2787,7 +2794,7 @@ def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, monkeypatch):
     torch.manual_seed(0)
     na, ng, nm, dev, dt = 40, 6, 8, "cuda", torch.half if half else torch.float
     xy = torch.rand(bs, na, 2, device=dev) * torch.tensor([mw, mh], device=dev) / 2
-    box = torch.cat([xy, xy + torch.tensor([mw, mh], device=dev) / 16], -1)
+    box = torch.cat([xy, xy + torch.tensor([mw, mh], device=dev) / side], -1)
     k = torch.arange(bs * ng * 6, device=dev)
     ind = (k // (ng * 6), k // 6 % ng, k % (ng * 6) * 7 % na)  # 36 anchors per image
     args = (ind, box[:, :ng], box, torch.rand(bs, na, 2, device=dev), torch.zeros(bs, ng, 1, device=dev))
@@ -2814,4 +2821,4 @@ def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, monkeypatch):
     finally:
         torch.cuda.set_sync_debug_mode("default")
     assert set(seen) == {"dense": set(), "rows": {"_row_counts"}, "windows": {"_runs"}}[route]
-    assert sum("synchronizing" in str(w.message) for w in caught) <= 5
+    assert sum("synchronizing" in str(w.message) for w in caught) <= (6 if route == "windows" else 5)

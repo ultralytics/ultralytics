@@ -478,36 +478,23 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 fast and K * npx > _DENSE_PIXELS
             )  # up to that many anchor pixels: dense decode whatever the windows
             bits = None  # log2 of the index buffer budget, queried at most once per call
-            host = cnt  # everything the host needs, copied in one transfer
+            sb = pd_bboxes[ub, ua] * mask_scale[ub]  # scaled boxes, for the box buffer and the crop windows
+            host = cnt  # what the route decision needs, copied in one transfer
             if windows:  # crop windows of the scaled boxes, rounded to pd_bboxes.dtype as the box buffer rounds them
-                c = (pd_bboxes[ub, ua] * mask_scale[ub]).to(pd_bboxes.dtype).ceil().clamp(min=0)
+                c = sb.to(pd_bboxes.dtype).ceil().clamp(min=0)
                 c[:, 0::2].clamp_(max=mw)  # scalar bounds: no tensor to upload
                 c[:, 1::2].clamp_(max=mh)
                 wd, ht = (c[:, 2:] - c[:, :2]).nan_to_num().clamp(min=0).long().unbind(1)  # kept columns / rows
-                g0 = c[:, 1].nan_to_num().long() * mw + c[:, 0].nan_to_num().long()  # first kept pixel
-                pos = (cnt.cumsum(0) - cnt)[r] + slot  # anchor row in image-rank order
-                gs, ws, hs, rs, ss = torch.empty(5, K, dtype=torch.long, device=dev).index_copy_(
-                    1, pos, torch.stack([g0, wd, ht, r, slot])
-                )  # grid start, width, height, image rank, slot, sorted by `pos`
-                pa = pos[inv]
-                pp = pa.argsort()
-                pa = pa[pp]
-                wp, hp = ws[pa], hs[pa]
-                # Cumulative sizes: exact integer sums on device, appended to the single host transfer, never uploaded
-                z = cnt.new_zeros(1)
-                cAd, cPd, rAd, rPd = cum = [torch.cat([z, v.cumsum(0)]) for v in (ws * hs, wp * hp, hs, hp)]
-                host = torch.cat([cnt, *cum])
-            host = host.cpu()  # the one host transfer; the window sizes stay a tensor, as a list they would cost ms
-            counts = host[: self.bs].tolist()
-            wpix = 0  # window pixels to gather: of the anchors, then of the selected pairs
-            if windows:
-                cA, cP, rA, rP = np.split(host[self.bs :].numpy(), np.cumsum([K + 1, N + 1, K + 1]))
-                wpix = cA[-1] + cP[-1]
+                wh = wd * ht  # window pixels per anchor; only their total joins the transfer, no sort on dense calls
+                host = torch.cat([cnt, (wh.sum() + wh[inv].sum())[None]])
+            host = host.tolist()  # one host transfer
+            counts = host[: self.bs]
+            wpix = host[self.bs] if windows else 0  # window pixels to gather: of the anchors and the selected pairs
             coef = pd_coef.new_zeros(self.bs, counts[0], pd_coef.shape[-1])
             boxes = pd_bboxes.new_zeros(self.bs, counts[0], 4)
             row = (r * counts[0] + slot)[:, None]
             coef.view(-1, coef.shape[-1]).scatter_(0, row.expand(-1, coef.shape[-1]), pd_coef[ub, ua])
-            boxes.view(-1, 4).scatter_(0, row.expand(-1, 4), pd_bboxes[ub, ua] * mask_scale[ub])
+            boxes.view(-1, 4).scatter_(0, row.expand(-1, 4), sb)
             i, chunks = 0, []  # ~128M mask pixels per matrix product, the only floating-point step
             while i < self.bs and counts[i]:
                 chunks.append((i, min(self.bs, i + max(1, _PRODUCT_PIXELS // (counts[i] * npx)))))
@@ -555,6 +542,20 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                     ious[s, :, :m] = inter / union.clamp(min=1)
                 miou.scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])
             else:  # gather only the pixels inside each anchor's box, row by row, from the same logits
+                g0 = c[:, 1].nan_to_num().long() * mw + c[:, 0].nan_to_num().long()  # first kept pixel
+                pos = (cnt.cumsum(0) - cnt)[r] + slot  # anchor row in image-rank order
+                gs, ws, hs, rs, ss = torch.empty(5, K, dtype=torch.long, device=dev).index_copy_(
+                    1, pos, torch.stack([g0, wd, ht, r, slot])
+                )  # grid start, width, height, image rank, slot, sorted by `pos`
+                pa = pos[inv]
+                pp = pa.argsort()
+                pa = pa[pp]
+                wp, hp = ws[pa], hs[pa]
+                # Cumulative sizes: exact integer sums on device, copied to the host once (this route's one extra
+                # transfer, so dense calls skip the sort) and never uploaded
+                z = cnt.new_zeros(1)
+                cAd, cPd, rAd, rPd = cum = [torch.cat([z, v.cumsum(0)]) for v in (ws * hs, wp * hp, hs, hp)]
+                cA, cP, rA, rP = np.split(torch.cat(cum).cpu().numpy(), np.cumsum([K + 1, N + 1, K + 1]))
                 bits = _index_bits(dev)
                 gi = (order[r[inv]] * gt_masks.shape[1] + g[sel])[pp]  # gt_masks may exceed n_max_boxes
                 offs, fs = np.cumsum([0, *counts]), torch.empty(2, K, dtype=torch.long, device=dev)

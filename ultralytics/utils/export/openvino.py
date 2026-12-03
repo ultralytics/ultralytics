@@ -30,7 +30,8 @@ def torch2openvino(
         dynamic (bool): Whether to use dynamic input shapes.
         quantize (int | str | None): Precision scheme, e.g. 16 for FP16 or 8 for INT8.
         calibration_dataset (nncf.Dataset | None): Dataset for INT8 calibration (required when ``quantize=8``).
-        int8_detect (bool): Whether to keep the detection head in floating-point precision during INT8 quantization (depth heads are always kept float).
+        int8_detect (bool): Whether to keep the detection head in floating-point precision during INT8 quantization
+            (depth heads are always kept float).
         device (str | None): Inference device; ``npu`` selects symmetric INT8 activations for CNN detection heads.
         prefix (str): Prefix for log messages.
 

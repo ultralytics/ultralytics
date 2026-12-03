@@ -550,9 +550,13 @@ class YOLOE(Model):
 
             if refer_image is None and source is not None:
                 dataset = load_inference_source(source)
-                if dataset.mode in {"video", "stream"}:
-                    # NOTE: set the first frame as refer image for videos/streams inference
-                    refer_image = next(iter(dataset))[1][0]
+                try:
+                    if dataset.mode in {"video", "stream"}:
+                        refer_image = next(iter(dataset))[1][0]
+                finally:
+                    # Prediction reuses a loader supplied by the caller.
+                    if dataset is not source and hasattr(dataset, "close"):
+                        dataset.close()
             if refer_image is not None:
                 vpe = self.predictor.get_vpe(refer_image)
                 self.model.set_classes(self.predictor.model.names, vpe)

@@ -514,39 +514,44 @@ class v8DetectionLoss:
 class RGBMSDetectionLoss(v8DetectionLoss):
     """Detection loss of the RGB-multispectral fire-ant nest model with its training-only auxiliary terms.
 
-    L = L_det + λ1·L_div + λ2·L_HSVD + λ3·L_proto + λ4·L_MVC, with λ (default 0) and other settings from the model YAML.
-    Labels of class >= nc are confuser ROIs (mounds, dry grass, bare soil, ...). They are dropped from the detection
-    targets, with λ3 > 0 the BCE of anchors inside them is weighted by 1 + m_c / 0.1, and their nest-sized patches enter the
-    prototype contrast (CPCL), where nests keep an extra margin m_c from each confuser prototype. Nest embeddings of the
-    same duplicate cluster seen in different frames are InfoNCE positives and their scores are tied by a symmetric KL
-    (MVC). Auxiliary terms are computed in training only and reported as zero in validation.
+    L = L_det + λ1·L_div + λ2·L_HSVD + λ3·L_proto + λ4·L_MVC + λ5·L_CGAS, with λ (default 0) and other settings from the
+    model YAML. Labels of class >= nc are confuser ROIs (mounds, dry grass, bare soil, ...). They are dropped from the
+    detection targets, with λ3 > 0 the BCE of anchors inside them is weighted by 1 + m_c / 0.1, and their nest-sized
+    patches enter the prototype contrast (CPCL), where nests keep an extra margin m_c from each confuser prototype. Nest
+    embeddings of the same duplicate cluster seen in different frames are InfoNCE positives and their scores are tied by a
+    symmetric KL (MVC). L_HSVD is the habitat cross-entropy plus the stable-path discriminator term, gradient reversal
+    (`adv_mode: grl`) or entropy maximization (`adv_mode: entropy`). L_CGAS is the box-rasterized segmentation
+    cross-entropy of a CGAS head. Auxiliary terms are computed in training only and reported as zero in validation.
     """
 
-    def __init__(self, model):
+    def __init__(self, model, tal_topk: int = 10, tal_topk2: int | None = None):
         """Initialize the detection loss and read the auxiliary loss settings from the model and its YAML."""
-        from ultralytics.nn.modules import LSIL, HabitatHead
+        from ultralytics.nn.modules import CGAS, LSIL, HabitatHead
 
-        super().__init__(model)
+        super().__init__(model, tal_topk, tal_topk2)
         cfg = model.yaml
-        lambdas = cfg.get("lambdas", (0.0, 0.0, 0.0, 0.0))  # plain YOLO YAMLs train detection only
+        lambdas = [*cfg.get("lambdas", ()), 0.0, 0.0, 0.0, 0.0, 0.0][:5]  # plain YOLO YAMLs train detection only
         self.lambdas = torch.tensor(lambdas, device=self.device)
         self.cpcl, self.contrast = lambdas[2] > 0, lambdas[2] > 0 or lambdas[3] > 0
         self.adv, self.adv_warmup = cfg.get("adv", 1.0), cfg.get("adv_warmup", 30)
+        self.adv_mode = cfg.get("adv_mode", "grl")
+        if self.adv_mode not in {"grl", "entropy"}:
+            raise ValueError(f"adv_mode must be 'grl' or 'entropy', got '{self.adv_mode}'")
         self.tau, self.momentum = cfg.get("tau", 0.1), cfg.get("proto_momentum", 0.9)
         self.patch, self.mvc_kl = cfg.get("patch", 80), cfg.get("mvc_kl", 1.0)
         self.margins = getattr(model, "margins", torch.zeros(0)).to(self.device)
         hw = getattr(model, "habitat_weights", None)
         self.habitat_weights = None if hw is None else hw.to(self.device)
+        self.head = model.model[-1]  # its training flag tells training from validation
         self.lsil = [m for m in model.model if isinstance(m, LSIL)]
         self.habitat = next((m for m in model.model if isinstance(m, HabitatHead)), None)
+        self.cgas = next((m for m in model.model if isinstance(m, CGAS) and m.n), None)
+        if self.cgas and self.cgas.n != 1 + self.nc + len(self.margins):
+            raise ValueError(f"CGAS needs 1 + {self.nc + len(self.margins)} dataset classes, got {self.cgas.n}")
         self.proto = self.seen = None  # CPCL class prototypes, created on the first batch
 
-    def __call__(self, preds, batch):
-        """Return the total loss times batch size and the detached loss items; training outputs are a dict."""
-        return self.loss(self.parse_output(preds), batch, train=not isinstance(preds, tuple))
-
-    def loss(self, preds, batch, train=True):
-        """Calculate the detection loss plus, in training, the weighted LSIL, HSVD, CPCL and MVC losses."""
+    def loss(self, preds, batch, aux=True):
+        """Calculate the detection loss plus, in training and with `aux`, the weighted auxiliary losses."""
         bs = preds["boxes"].shape[0]
         det = batch["cls"].view(-1) < self.nc
         anchors, strides = make_anchors(preds["feats"], self.stride, 0.5)
@@ -569,18 +574,20 @@ class RGBMSDetectionLoss(v8DetectionLoss):
         )[1:]
         self.class_weights = base
 
-        aux = torch.zeros(4, device=self.device)  # div, hsvd, proto, mvc
-        if train:
+        terms = torch.zeros(5, device=self.device)  # div, hsvd, proto, mvc, cgas
+        if aux and self.head.training:
             for m in self.lsil:
                 if m.div is not None:
-                    aux[0], m.div = aux[0] + m.div, None
+                    terms[0], m.div = terms[0] + m.div, None
             if self.habitat is not None and self.habitat.logits is not None and "habitat" in batch:
-                aux[1] = self._hsvd(batch["habitat"].to(self.device).long(), batch.get("epoch", self.adv_warmup))
+                terms[1] = self._hsvd(batch["habitat"].to(self.device).long(), batch.get("epoch", self.adv_warmup))
             if self.contrast and det.any():
-                aux[2:] = self._contrast(preds, xyxy, cls, bidx, cluster, det, inside)
-            aux = aux * self.lambdas
-        items.update(zip(("div_loss", "hsvd_loss", "proto_loss", "mvc_loss"), aux.detach()))
-        return torch.cat((loss, aux)) * bs, items
+                terms[2:4] = self._contrast(preds, xyxy, cls, bidx, cluster, det, inside)
+            if self.cgas is not None and self.cgas.logits is not None:
+                terms[4] = self._cgas(xyxy, cls, bidx)
+            terms = terms * self.lambdas
+        items.update(zip(("div_loss", "hsvd_loss", "proto_loss", "mvc_loss", "cgas_loss"), terms.detach()))
+        return torch.cat((loss, terms)) * bs, items
 
     @staticmethod
     def _inside(points, xyxy):
@@ -589,18 +596,48 @@ class RGBMSDetectionLoss(v8DetectionLoss):
         return (x >= xyxy[:, :1]) & (x <= xyxy[:, 2:3]) & (y >= xyxy[:, 1:2]) & (y <= xyxy[:, 3:4])
 
     def _hsvd(self, habitat, epoch):
-        """Return the habitat cross-entropy plus the ramped adversarial cross-entropy of the stable-path discriminator."""
+        """Return the habitat cross-entropy plus the ramped discriminator term that makes the stable path invariant."""
+        from ultralytics.nn.modules.fusion import _GradReverse
+
         h = self.habitat
-        ok = habitat >= 0
+        s, ok = h.stable.float(), habitat >= 0
+        ramp = self.adv * min(epoch / max(self.adv_warmup, 1), 1.0)
         loss = torch.zeros((), device=self.device)
         if ok.any():
-            ramp = min(epoch / max(self.adv_warmup, 1), 1.0)
             loss = F.cross_entropy(h.logits[ok].float(), habitat[ok], weight=self.habitat_weights)
-            loss = loss + self.adv * ramp * F.cross_entropy(
-                h.adv_logits[ok].float(), habitat[ok], weight=self.habitat_weights
-            )
-        h.logits = h.adv_logits = None
+        if (
+            self.adv_mode == "grl" and ok.any()
+        ):  # the discriminator learns habitats, reversed gradients unlearn them in S
+            adv = h.disc(_GradReverse.apply(s[ok]))
+            loss = loss + ramp * F.cross_entropy(adv, habitat[ok], weight=self.habitat_weights)
+        elif self.adv_mode == "entropy":  # the discriminator learns on detached S; S maximizes its habitat entropy
+            if ok.any():
+                loss = loss + F.cross_entropy(h.disc(s[ok].detach()), habitat[ok], weight=self.habitat_weights)
+            z = s
+            for layer in h.disc:
+                z = (
+                    F.linear(z, layer.weight.detach(), layer.bias.detach())
+                    if isinstance(layer, nn.Linear)
+                    else layer(z)
+                )
+            p = z.log_softmax(1)
+            loss = loss + ramp * (math.log(p.shape[1]) + (p.exp() * p).sum(1).mean())
+        h.logits = h.stable = None
         return loss
+
+    def _cgas(self, xyxy, cls, bidx):
+        """Return the CGAS segmentation cross-entropy against boxes rasterized as background 0 and class + 1."""
+        logits = self.cgas.logits.float()
+        self.cgas.logits = None
+        b, _, h, w = logits.shape
+        s = 1 / float(self.stride[0])  # CGAS reads the stride-P3 neck output
+        target = torch.zeros(b, h, w, dtype=torch.long, device=self.device)
+        for i in (xyxy[:, 2:] - xyxy[:, :2]).prod(1).argsort(descending=True).tolist():  # small boxes paint last
+            x1, y1, x2, y2 = (xyxy[i] * s).tolist()
+            target[bidx[i], max(int(y1), 0) : max(math.ceil(y2), 1), max(int(x1), 0) : max(math.ceil(x2), 1)] = (
+                cls[i] + 1
+            )
+        return F.cross_entropy(logits, target)
 
     def _patches(self, xyxy):
         """Split boxes into a grid of patches of about `patch` pixels; return patch boxes and their box index."""
@@ -1482,6 +1519,29 @@ class E2ELoss:
     def decay(self, x) -> float:
         """Calculate the decayed weight for one-to-many loss based on the current update step."""
         return max(1 - x / max(self.one2one.hyp.epochs - 1, 1), 0) * (self.o2m_copy - self.final_o2m) + self.final_o2m
+
+
+class RGBMSE2ELoss(E2ELoss):
+    """End-to-end (YOLO26 head) variant of RGBMSDetectionLoss.
+
+    Detection terms follow E2ELoss. The auxiliary terms are computed once on the one-to-many branch, whose features carry
+    gradients into the backbone (the one-to-one head reads detached features), and are added without the decaying
+    branch gains.
+    """
+
+    def __init__(self, model: torch.nn.Module):
+        """Initialize the one-to-many and one-to-one RGB-multispectral losses."""
+        super().__init__(model, RGBMSDetectionLoss)
+
+    def __call__(self, preds: Any, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        """Return the weighted detection loss of both branches plus the auxiliary terms, with one-to-one items."""
+        preds = self.one2many.parse_output(preds)
+        many, many_items = self.one2many.loss(preds["one2many"], batch)
+        one, items = self.one2one.loss(preds["one2one"], batch, aux=False)
+        loss = many * self.o2m + one * self.o2o
+        loss[-5:] = many[-5:]
+        items.update({k: many_items[k] for k in ("div_loss", "hsvd_loss", "proto_loss", "mvc_loss", "cgas_loss")})
+        return loss, items
 
 
 class TVPDetectLoss:

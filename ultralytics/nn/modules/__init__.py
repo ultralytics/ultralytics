@@ -75,7 +75,7 @@ from .conv import (
     RepConv,
     SpatialAttention,
 )
-from .fusion import CDCF, CSSC, LSIL, SV, WTE, CSSCGate, HabitatHead, SVStem
+from .fusion import CDCF, CGAS, CSSC, LSIL, SV, WTE, CSSCGate, HabitatHead, SVStem
 from .head import (
     OBB,
     OBB26,
@@ -117,6 +117,7 @@ __all__ = (
     "C3TR",
     "CBAM",
     "CDCF",
+    "CGAS",
     "CIB",
     "CSSC",
     "DFL",

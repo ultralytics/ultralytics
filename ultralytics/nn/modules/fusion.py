@@ -16,14 +16,29 @@ from torch import nn
 
 from .conv import Conv
 
-__all__ = "CDCF", "CSSC", "LSIL", "SV", "WTE", "CSSCGate", "HabitatHead", "SVStem"
+__all__ = "CDCF", "CGAS", "CSSC", "LSIL", "SV", "WTE", "CSSCGate", "HabitatHead", "SVStem"
+
+
+def _integral(x: torch.Tensor, p: int) -> torch.Tensor:
+    """Return the float32 integral image of x zero-padded by p, for window sums reaching p pixels from the centre."""
+    return F.pad(x.float(), (p + 1, p, p + 1, p)).cumsum(-1).cumsum(-2)
+
+
+def _window(s: torch.Tensor, p: int, y0: int, y1: int, x0: int, x1: int) -> torch.Tensor:
+    """Sum over the window rows i+y0..i+y1, cols j+x0..j+x1 of every pixel (i, j), from integral image s of padding p."""
+    h, w = s.shape[-2] - 2 * p - 1, s.shape[-1] - 2 * p - 1
+    a, b, c, d = y1 + p + 1, y0 + p, x1 + p + 1, x0 + p
+    return (
+        s[..., a : a + h, c : c + w]
+        - s[..., b : b + h, c : c + w]
+        - s[..., a : a + h, d : d + w]
+        + s[..., b : b + h, d : d + w]
+    )
 
 
 def _box_sum(x: torch.Tensor, r: int) -> torch.Tensor:
     """Sum every (2r+1)x(2r+1) window of x in float32 with zero padding, O(1) per pixel via integral images."""
-    k = 2 * r + 1
-    s = F.pad(x.float(), (r + 1, r, r + 1, r)).cumsum(-1).cumsum(-2)
-    return s[..., k:, k:] - s[..., :-k, k:] - s[..., k:, :-k] + s[..., :-k, :-k]
+    return _window(_integral(x, r), r, -r, r, -r, r)
 
 
 def box_mean(x: torch.Tensor, r: int) -> torch.Tensor:
@@ -46,18 +61,19 @@ class LSIL(nn.Module):
         bands (list[int]): Input channels holding the G, R, RE, NIR bands, in this order.
         k (int): Number of learned indices, 0 to pass the raw bands only.
         s (int): Average-pooling factor that maps the input grid back to the multispectral grid.
+        init (bool): Start the first four indices from the analysis indices; False starts all of them random.
     """
 
     BANDS = "G", "R", "RE", "NIR"
     INIT = (3, 1), (3, 0), (3, 2), (1, 0)  # (numerator, denominator) bands of NIR/R, NIR/G, NIR/RE, R/G
 
-    def __init__(self, bands: list[int], k: int = 8, s: int = 1):
+    def __init__(self, bands: list[int], k: int = 8, s: int = 1, init: bool = True):
         """Initialize the index weights, the first ones from the indices the spectral analysis found effective."""
         super().__init__()
         self.bands, self.s, self.div = list(bands), s, None
         alpha, beta = torch.empty(2, k, len(self.bands)).uniform_(-3, 1)
         on, off = math.log(math.e - 1), math.log(math.expm1(0.01))  # softplus^-1 of 1 and 0.01
-        for i, (a, b) in enumerate(self.INIT[:k]):
+        for i, (a, b) in enumerate(self.INIT[:k] if init else ()):
             alpha[i], beta[i] = off, off
             alpha[i, a], beta[i, b] = on, on
         self.alpha, self.beta = nn.Parameter(alpha.clone()), nn.Parameter(beta.clone())
@@ -96,18 +112,42 @@ class CSSC(nn.Module):
     C = (μc - μs) / (μc + μs + ε) for bands. Signs are kept because NIR contrast flips between habitats. The output is
     the HSVD stable group [x[keep], contrasts of keep] followed by the variable group [x, compressed contrasts].
 
+    With `trim`, μs is a trimmed mean that resists neighbouring nests or edges inside the ring: the ring is split into its
+    8 sectors around the centre box (each an O(1) integral-image window) and the highest and lowest sector means are
+    dropped, about 25% of the ring.
+
     Args:
         c1 (int): Input channels, the LSIL output of nb bands followed by indices.
         c2 (int): Channels the full contrast stack is compressed to.
         r (list[int]): Centre radii in pixels of the multispectral grid, empty to output [x[keep], x] only.
         keep (list[int]): Habitat-stable input channels that lead the output together with their raw contrasts.
         nb (int): Number of leading input channels that are bands.
+        ring (list[int]): Inner and outer ring radius as multiples of r, (1, 3) or e.g. (2, 4).
+        trim (bool): Use the sector-trimmed ring mean instead of the plain mean.
+        signed (bool): Keep contrast signs; False takes absolute contrasts.
     """
 
-    def __init__(self, c1: int, c2: int = 8, r: list[int] = (16, 20, 24), keep: list[int] = (), nb: int = 4):
+    def __init__(
+        self,
+        c1: int,
+        c2: int = 8,
+        r: list[int] = (16, 20, 24),
+        keep: list[int] = (),
+        nb: int = 4,
+        ring: list[int] = (1, 3),
+        trim: bool = False,
+        signed: bool = True,
+    ):
         """Initialize the radii, the stable channels and the 1x1 compression of the contrast stack."""
         super().__init__()
-        self.r, self.keep, self.nb = list(r), list(keep), nb
+        self.r, self.keep, self.nb, self.ring, self.trim, self.signed = (
+            list(r),
+            list(keep),
+            nb,
+            list(ring),
+            trim,
+            signed,
+        )
         self.kc = [i * c1 + k for k in self.keep for i in range(len(self.r))]  # contrasts of keep, radius-major stack
         self.cv = Conv(c1 * len(self.r), c2, 1, act=False) if self.r else None
 
@@ -118,11 +158,30 @@ class CSSC(nn.Module):
         n = x.new_ones(1, 1, *x.shape[-2:])
         c = []
         for r in self.r:
-            sc, ss = _box_sum(x, r), _box_sum(x, 3 * r)
-            nc, ns = _box_sum(n, r), _box_sum(n, 3 * r)
-            mc, ms = sc / nc, (ss - sc) / (ns - nc).clamp(min=1)
+            ri, ro = self.ring[0] * r, self.ring[1] * r
+            s, sn = _integral(x, ro), _integral(n, ro)
+
+            def sums(*win, s=s, sn=sn, ro=ro):
+                return _window(s, ro, *win), _window(sn, ro, *win)
+
+            (sc, nc), (si, ni), (so, no) = sums(-r, r, -r, r), sums(-ri, ri, -ri, ri), sums(-ro, ro, -ro, ro)
+            mc, ms = sc / nc, (so - si) / (no - ni).clamp(min=1)
+            if self.trim:
+                bands = (-ro, -ri - 1), (-ri, ri), (ri + 1, ro)
+                tot = hi = lo = None
+                for y0, y1 in bands:
+                    for x0, x1 in bands:
+                        if y0 == x0 == -ri:
+                            continue  # centre box, not ring
+                        ss, ns = sums(y0, y1, x0, x1)
+                        v = torch.where(ns > 0, ss / ns.clamp(min=1), ms)  # sectors outside the image: ring mean
+                        tot, hi, lo = (
+                            (v, v, v) if tot is None else (tot + v, torch.maximum(hi, v), torch.minimum(lo, v))
+                        )
+                ms = (tot - hi - lo) / 6
             d = mc - ms
-            c.append(torch.cat((d[:, : self.nb] / (mc + ms + 1e-4)[:, : self.nb], d[:, self.nb :]), 1))
+            d = torch.cat((d[:, : self.nb] / (mc + ms + 1e-4)[:, : self.nb], d[:, self.nb :]), 1)
+            c.append(d if self.signed else d.abs())
         c = torch.cat(c, 1).to(x.dtype)
         return torch.cat((x[:, self.keep], c[:, self.kc], x, self.cv(c)), 1)
 
@@ -212,39 +271,48 @@ class _GradReverse(torch.autograd.Function):
 
 
 class HabitatHead(nn.Module):
-    """Habitat classifier on pooled RGB and multispectral P5 that returns the habitat embedding e = softmax(logits)ᵀE.
+    """Habitat classifier on pooled RGB and multispectral P5 that returns the habitat embedding e = pᵀE.
 
-    A gradient-reversed discriminator reads the pooled stable path S of the multispectral P5, so adversarial training
-    removes habitat information from S. Both logits are kept on the module after a training forward for the HSVD loss.
-    No habitat input is needed at inference.
+    p is the predicted habitat distribution softmax(logits), so no habitat input is needed at inference. A model built
+    with `use_gt` (a plot of known habitat) takes p as the one-hot true habitat set in `gt` before each forward, by
+    RGBMSTrainer and RGBMSValidator or by hand for prediction; unknown (-1) entries keep the prediction. After a training
+    forward the habitat logits and the pooled stable path S of the multispectral P5 are kept for the HSVD loss, whose
+    discriminator `disc` makes S habitat-invariant (gradient reversal or entropy maximization).
 
     Attributes:
+        gt (torch.Tensor | None): True habitat per image for the next forward, consumed by it.
         logits (torch.Tensor | None): Habitat logits of the last training forward.
-        adv_logits (torch.Tensor | None): Discriminator logits on the gradient-reversed stable path.
+        stable (torch.Tensor | None): Pooled stable path S of the last training forward.
 
     Args:
         c1 (int): RGB P5 channels.
         cm (int): Multispectral P5 channels, [S | V] split 1:3.
         nh (int): Number of habitats.
         d (int): Embedding dimension.
+        use_gt (bool): Condition on the true habitat in `gt` instead of the prediction.
     """
 
-    def __init__(self, c1: int, cm: int, nh: int = 5, d: int = 64):
+    def __init__(self, c1: int, cm: int, nh: int = 5, d: int = 64, use_gt: bool = False):
         """Initialize the classifier, the discriminator and the habitat embedding matrix."""
         super().__init__()
-        self.cs = cm // 4
+        self.cs, self.use_gt = cm // 4, use_gt
         self.cls = nn.Sequential(nn.Linear(c1 + cm, 128), nn.SiLU(), nn.Linear(128, nh))
         self.disc = nn.Sequential(nn.Linear(self.cs, 128), nn.SiLU(), nn.Linear(128, nh))
         self.embed = nn.Parameter(torch.randn(nh, d))
-        self.logits = self.adv_logits = None
+        self.gt = self.logits = self.stable = None
 
     def forward(self, x: list[torch.Tensor]) -> torch.Tensor:
         """Return the (B, d) habitat embedding."""
         r, m = (t.mean((2, 3)) for t in x)
         logits = self.cls(torch.cat((r, m), 1))
+        p = logits.softmax(1)
+        if self.gt is not None:
+            g = self.gt.to(p.device).long().view(-1)
+            p = torch.where((g >= 0)[:, None], F.one_hot(g.clamp(min=0), p.shape[1]).to(p.dtype), p)
+            self.gt = None
         if self.training:
-            self.logits, self.adv_logits = logits, self.disc(_GradReverse.apply(m[:, : self.cs]))
-        return logits.softmax(1) @ self.embed.to(logits.dtype)
+            self.logits, self.stable = logits, m[:, : self.cs]
+        return p @ self.embed.to(p.dtype)
 
 
 class CDCF(nn.Module):
@@ -299,16 +367,27 @@ class WTE(nn.Module):
         c2 (int): Output channels.
         bands (list[int]): Input channels holding the RGB bands.
         w (list[int]): Texture window sizes on the downsampled grid; empty for plain Haar downsampling.
+        aniso (bool): Include the orientation anisotropy maps.
+        extra (list[int]): Further input channels, e.g. the SDR sun-direction relief band, average-pooled and fused too.
     """
 
-    def __init__(self, c1: int, c2: int, bands: list[int] = (0, 1, 2), w: list[int] = (8, 16)):
+    def __init__(
+        self,
+        c1: int,
+        c2: int,
+        bands: list[int] = (0, 1, 2),
+        w: list[int] = (8, 16),
+        aniso: bool = True,
+        extra: list[int] = (),
+    ):
         """Initialize the band selection, the texture windows and the fusion conv."""
         super().__init__()
-        self.bands, self.r = list(bands), [k // 2 for k in w]
-        self.cv = Conv(4 * len(self.bands) + 5 * len(self.r), c2, 3, 1)
+        self.bands, self.r, self.aniso, self.extra = list(bands), [k // 2 for k in w], aniso, list(extra)
+        self.cv = Conv(4 * len(self.bands) + (4 + aniso) * len(self.r) + len(self.extra), c2, 3, 1)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Return the fused subbands and texture maps at half resolution."""
+        e = [F.avg_pool2d(x[:, self.extra], 2)] if self.extra else []
         x = x[:, self.bands]
         a, b, c, d = x[..., ::2, ::2], x[..., ::2, 1::2], x[..., 1::2, ::2], x[..., 1::2, 1::2]
         sub = (a + b + c + d) / 2, (a + b - c - d) / 2, (a - b + c - d) / 2, (a - b - c + d) / 2  # LL, H, V, D
@@ -317,5 +396,33 @@ class WTE(nn.Module):
         for r in self.r:
             eh, ev, ed, m, m2 = box_mean(torch.cat((h * h, v * v, dd * dd, ll, ll * ll), 1), r).split(1, 1)
             cv = ((m2 - m * m).clamp(min=0) + 1e-8).sqrt() / (m + 1e-4)
-            y += [t.to(x.dtype) for t in (eh, ev, ed, cv, (eh - ev).abs() / (eh + ev + 1e-6))]
-        return self.cv(torch.cat(y, 1))
+            t = (eh, ev, ed, cv, (eh - ev).abs() / (eh + ev + 1e-6))
+            y += [u.to(x.dtype) for u in t[: 4 + self.aniso]]
+        return self.cv(torch.cat((*y, *e), 1))
+
+
+class CGAS(nn.Module):
+    """Training-only confuser segmentation head (CGAS, the opening-proposal baseline of CPCL).
+
+    It passes its input through unchanged and, in training, keeps per-pixel logits over background plus every dataset
+    class (nests and confuser ROIs) for the segmentation loss. With n = 0 it is an identity without parameters.
+
+    Attributes:
+        logits (torch.Tensor | None): Segmentation logits of the last training forward.
+
+    Args:
+        c1 (int): Input channels.
+        n (int): Segmentation classes, 1 + number of dataset classes; 0 disables the head.
+    """
+
+    def __init__(self, c1: int, n: int = 0):
+        """Initialize the segmentation head."""
+        super().__init__()
+        self.n, self.logits = n, None
+        self.cv = nn.Sequential(Conv(c1, c1, 3), nn.Conv2d(c1, n, 1)) if n else None
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Return x, keeping segmentation logits in training."""
+        if self.n and self.training:
+            self.logits = self.cv(x)
+        return x

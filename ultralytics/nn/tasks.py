@@ -23,6 +23,7 @@ from ultralytics.nn.modules import (
     C3,
     C3TR,
     CDCF,
+    CGAS,
     CSSC,
     ELAN1,
     LSIL,
@@ -104,6 +105,7 @@ from ultralytics.utils.loss import (
     E2ELoss,
     PoseLoss26,
     RGBMSDetectionLoss,
+    RGBMSE2ELoss,
     SemanticSegmentationLoss,
     v8ClassificationLoss,
     v8DetectionLoss,
@@ -674,7 +676,9 @@ class RGBMSDetectionModel(DetectionModel):
 
     def init_criterion(self):
         """Initialize the RGB-multispectral detection criterion."""
-        return RGBMSDetectionLoss(self)
+        return (
+            RGBMSE2ELoss(self) if getattr(self.model[-1], "one2one_cv2", None) is not None else RGBMSDetectionLoss(self)
+        )
 
 
 class OBBModel(DetectionModel):
@@ -2251,6 +2255,9 @@ def parse_model(d, ch, verbose=True):
             c1 = ch[f]
             c2 = len(args[2]) * (1 + len(args[1])) + c1 + (args[0] if args[1] else 0)  # stable, input, contrasts
             args = [c1, *args]
+        elif m is CGAS:
+            c2 = ch[f]
+            args = [c2, *args]
         elif m is CSSCGate:
             c2 = ch[f[0]]
         elif m is HabitatHead:

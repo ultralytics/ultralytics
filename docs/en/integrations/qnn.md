@@ -181,13 +181,13 @@ For FP16, each generation selects the reference phone SoC in the table. The Snap
         from ultralytics import YOLO
 
         model = YOLO("yolo26n.pt")
-        model.export(format="qnn", name="73,81", imgsz=640)  # runs on v73 and v81 devices
+        model.export(format="qnn", name="73,81", imgsz=640)  # compiles for v73 and v81
         ```
 
     === "CLI"
 
         ```bash
-        yolo export model=yolo26n.pt format=qnn name=73,81 imgsz=640 # runs on v73 and v81 devices
+        yolo export model=yolo26n.pt format=qnn name=73,81 imgsz=640 # compiles for v73 and v81
         ```
 
 Multi-SoC exports need `onnxruntime-qnn` 2.8.0 or newer, which bundles QAIRT 2.52, and run on Linux x86-64 and Windows x86-64 export hosts. On a Windows on Snapdragon host, the export enables `enable_htp_cross_device_prepare`, which needs QAIRT 2.51 or newer. Each target adds a context, so the file is larger than a single-target export, and `name=68` cannot be combined with other targets because it has no reference SoC model. ONNX Runtime loads the context that matches the device at runtime.

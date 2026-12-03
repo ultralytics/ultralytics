@@ -1654,10 +1654,11 @@ key.
 | `normalize` | boolean | Return box coordinates from 0 to 1 instead of pixels           |
 
 The `model` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) lists every accepted ID. Other
-fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Send one image of up to 4.5 MB: a larger file
-returns `413`, and an image that can't be read returns `422`. Without credits a billed model returns `402`, and a
-paid provider model without a saved provider key, or with one the provider refuses, returns `422`. `503` means the
-prediction service is unavailable or the model took longer than 120 seconds, so retry in a minute.
+fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Keep the request under 4.5 MB, one image and its
+fields: a larger request returns `413`, and an image that can't be read returns `422`. Without credits a billed model
+returns `402`, and a paid provider model without a saved provider key, or with one the provider refuses, returns `422`.
+`503` means the prediction service or the model's provider is unavailable, or the model did not finish within about two
+minutes, so retry in a minute.
 
 === "cURL"
 

@@ -1,7 +1,7 @@
 ---
 title: Fine-Tune YOLO on Custom Data
 comments: true
-description: Fine-tune YOLO26 on a custom dataset using pretrained weights. Covers transfer learning, layer freezing, optimizers, two-stage training, avoiding catastrophic forgetting, and fixing low mAP.
+description: Fine-tune YOLO26 on custom data with pretrained weights. Covers transfer learning, layer freezing, optimizers, two-stage training, forgetting, and low mAP.
 keywords: fine-tune YOLO, finetune YOLO custom dataset, YOLO transfer learning, YOLO26 fine-tuning, freeze layers YOLO, pretrained YOLO custom data, YOLO training from scratch vs fine-tuning, catastrophic forgetting YOLO, fine-tune one class YOLO, add new class to trained YOLO model, two-stage fine-tuning, YOLO optimizer selection, fine-tune object detection model, custom object detection training, YOLO freeze backbone, how to finetune YOLO26
 ---
 
@@ -207,18 +207,18 @@ This approach is particularly useful when the target domain differs significantl
 
 This is known as [catastrophic forgetting](https://www.ultralytics.com/glossary/catastrophic-forgetting) - the model loses previously learned knowledge when fine-tuned exclusively on new data. Forgetting is mostly unavoidable without including original dataset images alongside new data. To mitigate this:
 
-- **Merge datasets**: include examples of the original classes alongside the new classes during fine-tuning. This is the only reliable way to prevent forgetting.
-- **Freeze backbone and neck**: freezing both the backbone and neck so only the detection head trains (`freeze=23`) helps for short fine-tuning runs with a very low learning rate, set with an explicit optimizer such as `optimizer="AdamW", lr0=0.0005`. It slows forgetting but does not prevent it.
+- **Merge datasets**: include examples of the original classes alongside the new classes during fine-tuning. This is the only reliable way to prevent forgetting; see [Fine-tune one class without losing the others](#fine-tune-one-class-without-losing-the-others).
+- **Freeze backbone and neck**: freezing both the backbone and neck so only the detection head trains (`freeze=23` on YOLO26) helps for short fine-tuning runs with a very low learning rate, set with an explicit optimizer such as `optimizer="AdamW", lr0=0.0005`. It slows forgetting but does not prevent it.
 - **Train for fewer epochs**: the longer the model trains on new data exclusively, the more forgetting increases.
 
 #### Fine-tune one class without losing the others
 
-To improve one class of a trained multi-class model with new images, or to add a class, fine-tune on a dataset that still covers every class:
+To improve one class of a trained detect, segment, pose, or OBB model with new images, or to add a class, fine-tune on a dataset that still covers every class:
 
 1. **Keep every class in `data.yaml`.** List all class names in their original order and append any new class at the end. With unchanged names and order, every weight transfers, including the detection head; when a class is appended, [`cls_remap`](#transfer-classes-with-name-aliases) carries the existing classes' head rows over by name.
 2. **Label every class in the new images.** A visible object of another class that has no label is trained as background, which teaches the model to ignore that class.
 3. **Replay the original data.** Train on the original images, or a labeled sample of every class, next to the new ones. `train` in `data.yaml` accepts a list of image directories.
-4. **Validate on every class.** Keep a validation split that covers all classes, so per-class mAP shows forgetting as soon as it starts.
+4. **Validate on every class.** Keep a validation split that covers all classes. The per-class table printed after training, or by `yolo val` on `last.pt` at any point, shows whether a class lost mAP.
 
 !!! example "Fine-tune class 0 of a three-class model"
 
@@ -255,7 +255,7 @@ To improve one class of a trained multi-class model with new images, or to add a
 
     The `classes` argument drops every label of the other classes from the training images, so their objects are trained as background and the model forgets them. Use it to filter predictions, not to fine-tune one class.
 
-If the original images are gone, label the other classes wherever they appear in the new images and fall back to freezing everything but the head, as described above.
+If the original images are gone, fall back to freezing everything but the head, as described above.
 
 ## FAQ
 
@@ -277,4 +277,4 @@ It depends on the dataset size and domain similarity. For small datasets with a 
 
 ### How do I prevent catastrophic forgetting when fine-tuning YOLO on new classes?
 
-Keep every class name in `data.yaml`, label every class in the new images, and include examples of the original classes in the training data alongside the new ones. If that is not possible, freezing more layers (`freeze=10` or higher) and using a lower learning rate helps preserve the pretrained knowledge. See [Fine-tune one class without losing the others](#fine-tune-one-class-without-losing-the-others) for a worked example.
+Keep every class name in `data.yaml`, label every class in the new images, and include examples of the original classes in the training data alongside the new ones. If that is not possible, freeze everything but the head and lower `lr0` with an explicit optimizer, which slows forgetting but does not prevent it. See [Fine-tune one class without losing the others](#fine-tune-one-class-without-losing-the-others) for a worked example.

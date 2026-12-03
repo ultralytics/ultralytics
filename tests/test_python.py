@@ -2664,3 +2664,32 @@ def test_seg_assigner_pair_overlaps_domain(case, monkeypatch):
         monkeypatch.setattr(tal, "_exact_domain", lambda *a: False)  # dense decode only, as before crop windows
         ref = asg.pair_overlaps(*args)
     assert out.dtype == ref.dtype and torch.equal(out.view(torch.uint8), ref.view(torch.uint8))
+
+
+def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
+    """Check small calls add no kind of operation to the dense decode and row blocks read no tensor on the host."""
+    from torch.profiler import ProfilerActivity, profile
+
+    from ultralytics.utils import tal
+
+    def ops(dt):
+        """Return the kinds of tensor operations of one call on FP32 or FP16 logits, the domain gate's own aside."""
+        torch.manual_seed(0)
+        bs, na, ng, nm, mh, mw = 2, 40, 6, 8, 120, 300
+        xy = torch.rand(bs, na, 2) * torch.tensor([mw, mh]) / 2
+        box = torch.cat([xy, xy + torch.tensor([mw, mh]) / 4], -1)
+        k = torch.arange(bs * ng * 6)
+        ind = (k // (ng * 6), k // 6 % ng, k % (ng * 6) * 7 % na)  # 36 anchors per image: 36 * mh * mw >= 2**20
+        args = (ind, box[:, :ng], box, torch.rand(bs, na, 2), torch.zeros(bs, ng, 1), torch.randn(bs, na, nm).to(dt))
+        args += (torch.ones(bs, 1), torch.randn(bs, nm, mh, mw).to(dt), torch.rand(bs, ng, mh, mw) > 0.5)
+        asg = tal.SegTaskAlignedAssigner(topk=2, num_classes=2)
+        asg.bs, asg.n_max_boxes = bs, ng
+        with profile(activities=[ProfilerActivity.CPU]) as prof:
+            asg.pair_overlaps(*args)
+        return {e.name for e in prof.events() if e.name.startswith("aten::")} - {"aten::promote_types"}
+
+    fast = ops(torch.float)
+    if TORCH_2_2:  # FP16 matmul on CPU: the row-block route; a host read per image is a sync per image on CUDA
+        assert "aten::item" not in ops(torch.half)
+    monkeypatch.setattr(tal, "_exact_domain", lambda *a: False)  # dense decode only, as before crop windows
+    assert fast <= ops(torch.float)  # at most 2**25 anchor pixels: nothing is computed for crop windows

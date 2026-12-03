@@ -1379,7 +1379,7 @@ class Exporter:
             dynamic=self.args.dynamic,
             quantize=self.args.quantize,
             calibration_dataset=calibration_dataset,
-            int8_detect=isinstance(head, (Detect, RTDETRDecoder)),
+            int8_detect=isinstance(head, (Detect, RTDETRDecoder, Depth)),
             device=self.args.device,
             prefix=prefix,
         )

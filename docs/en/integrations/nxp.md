@@ -122,13 +122,13 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 The LiteRT step quantizes the model to 8-bit weights and 8-bit activations, and the Neutron compiler maps the INT8 operators to the NPU. There is no FP32 or FP16 export:
 
-| `quantize`              | Result                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| unset, `8`, or `'int8'` | INT8 model. YOLO26n is 3.0 MB. Without `quantize`, the export logs `nxp export requires INT8 quantization, enabling it.` |
-| `16` or `'fp16'`        | Fails with `quantize=16 (FP16) is not supported; format='nxp' supports quantize=8 (INT8).`                               |
-| `32`                    | Fails with `quantize=32 (FP32) is not supported; format='nxp' supports quantize=8 (INT8).`                               |
-| `'w8a16'`               | Fails with `quantize='w8a16' is not supported; format='nxp' supports quantize=8 (INT8).`                                 |
-| `'w8a32'`               | Fails with `quantize='w8a32' is not supported; format='nxp' supports quantize=8 (INT8).`                                 |
+| `quantize`              | Result                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| unset, `8`, or `'int8'` | INT8 model. YOLO26n is 3.0 MB.                                                             |
+| `16` or `'fp16'`        | Fails with `quantize=16 (FP16) is not supported; format='nxp' supports quantize=8 (INT8).` |
+| `32`                    | Fails with `quantize=32 (FP32) is not supported; format='nxp' supports quantize=8 (INT8).` |
+| `'w8a16'`               | Fails with `quantize='w8a16' is not supported; format='nxp' supports quantize=8 (INT8).`   |
+| `'w8a32'`               | Fails with `quantize='w8a32' is not supported; format='nxp' supports quantize=8 (INT8).`   |
 
 For detection, segmentation, depth, classification, pose, and OBB models, the LiteRT step keeps the output convolutions and the decoding of the head in FP32, and gives the classification `Linear` layer INT8 weights with float outputs, because INT8 outputs clip class scores and depth values and put boxes and scores under one coarse scale. Depth models also keep the upsampling and additions between the convolutions of the head in FP32. The Neutron compiler leaves these FP32 operators to the CPU of the i.MX95 and logs `Graph "main" has FLOAT operators which are NOT supported! This can result in low conversion ratio!` Semantic segmentation models are quantized completely: only their input and output are `float32`.
 
@@ -326,19 +326,19 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 No i.MX95 board was available for this page, so the latency, accuracy, and memory of the compiled model on the NPU were not measured. The [compiler estimates](#operator-coverage-and-performance) are not latency measurements.
 
-The table compares the PyTorch checkpoint with the INT8 model that the Neutron compiler read, `yolo26n_int8.tflite` from two default exports with the default calibration dataset of the task (three for depth), run on the CPU of the export host, an AMD EPYC 9655 server, on the full validation set of each task. It shows what INT8 calibration costs; it does not run the `NeutronGraph` operators, so the compiled model on the NPU can differ:
+The table compares the PyTorch checkpoint with the INT8 model that the Neutron compiler read, `yolo26n_int8.tflite` from two default exports with the default calibration dataset of the task (three for depth, four for pose), run on the CPU of the export host, an AMD EPYC 9655 server, on the full validation set of each task. It shows what INT8 calibration costs; it does not run the `NeutronGraph` operators, so the compiled model on the NPU can differ:
 
-| Task     | Dataset (images)          | Metric        | PyTorch | INT8 model, each export | Change       |
-| -------- | ------------------------- | ------------- | ------- | ----------------------- | ------------ |
-| Detect   | COCO val2017 (5,000)      | mAP50-95      | 40.9    | 40.0 / 40.0             | -0.9         |
-| Segment  | COCO val2017 (5,000)      | mask mAP50-95 | 34.4    | 33.5 / 33.5             | -0.9         |
-| Semantic | Cityscapes val (500)      | mIoU          | 71.3    | 71.1 / 71.0             | -0.3 to -0.2 |
-| Depth    | NYU Depth V2 val (654)    | delta1        | 78.3    | 76.7 / 77.1 / 77.4      | -1.6 to -0.9 |
-| Classify | ImageNet val (50,000)     | top-1         | 71.4    | 70.5 / 70.5             | -0.9         |
-| Pose     | COCO-Pose val2017 (2,346) | pose mAP50-95 | 56.8    | 53.0 / 54.7             | -3.8 to -2.1 |
-| OBB      | DOTAv1 val (458)          | mAP50-95      | 46.4    | 45.2 / 45.1             | -1.3 to -1.2 |
+| Task     | Dataset (images)          | Metric        | PyTorch | INT8 model, each export   | Change       |
+| -------- | ------------------------- | ------------- | ------- | ------------------------- | ------------ |
+| Detect   | COCO val2017 (5,000)      | mAP50-95      | 40.9    | 40.0 / 40.0               | -0.9         |
+| Segment  | COCO val2017 (5,000)      | mask mAP50-95 | 34.4    | 33.5 / 33.4               | -1.0 to -0.9 |
+| Semantic | Cityscapes val (500)      | mIoU          | 71.3    | 71.1 / 71.0               | -0.3 to -0.2 |
+| Depth    | NYU Depth V2 val (654)    | delta1        | 78.3    | 76.7 / 77.1 / 77.4        | -1.6 to -0.9 |
+| Classify | ImageNet val (50,000)     | top-1         | 71.4    | 70.5 / 70.5               | -0.9         |
+| Pose     | COCO-Pose val2017 (2,346) | pose mAP50-95 | 56.7    | 55.6 / 55.6 / 55.6 / 54.9 | -1.8 to -1.1 |
+| OBB      | DOTAv1 val (458)          | mAP50-95      | 46.4    | 45.2 / 45.1               | -1.3 to -1.2 |
 
-The INT8 model of every task scored 0.2 to 3.8 points below PyTorch.
+The INT8 model of every task scored 0.2 to 1.8 points below PyTorch.
 
 Sizes of the YOLO26 detection exports at `imgsz=640`, in MB (10^6 bytes). The export log prints sizes in MiB, as `(2.8 MB)` for `yolo26n_nxp.tflite`:
 
@@ -350,7 +350,7 @@ Sizes of the YOLO26 detection exports at `imgsz=640`, in MB (10^6 bytes). The ex
 | YOLO26l | 53.2    | 26.4           | 25.3          |
 | YOLO26x | 118.7   | 57.8           | 57.2          |
 
-Measured with `ultralytics` 8.4.224, `eiq-neutron-sdk` 3.3.0, `litert-torch` 0.10.0, `ai-edge-litert` 2.3.0, `ai-edge-quantizer` 0.10.1, and PyTorch 2.14.1, on Python 3.13. The INT8 models ran at `batch=1`, the size they were exported with. PyTorch ran with `rect=False`, at the same input size as the exported model. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints measured with other settings.
+Measured with `ultralytics` 8.4.224, `eiq-neutron-sdk` 3.3.0, `litert-torch` 0.10.0, `ai-edge-litert` 2.3.0, `ai-edge-quantizer` 0.10.1, and PyTorch 2.14.1, on Python 3.13. The INT8 models ran at `batch=1`, the size they were exported with. PyTorch ran with `rect=False`, at the same input size as the exported model. On COCO, the dataset YAML set `val: val2017.txt` with the COCO `annotations` folder beside it, so the Ultralytics validator scored against the COCO JSON annotations and ignored crowd regions, as the COCO API does. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints measured with other settings.
 
 ## About NXP eIQ Neutron
 
@@ -364,7 +364,7 @@ No: Ultralytics calibrates and compiles Ultralytics YOLO26 models for the Neutro
 
 ### How accurate is a YOLO26 model after NXP INT8 export?
 
-On the export host, the INT8 model of Ultralytics YOLO26n that NXP export compiles scored 0.2 to 3.8 points below the PyTorch model on the full validation sets of all seven tasks. These numbers come from `yolo26n_int8.tflite` on a CPU, not from the compiled model on the NPU. See [Benchmarks](#benchmarks).
+On the export host, the INT8 model of Ultralytics YOLO26n that NXP export compiles scored 0.2 to 1.8 points below the PyTorch model on the full validation sets of all seven tasks. These numbers come from `yolo26n_int8.tflite` on a CPU, not from the compiled model on the NPU. See [Benchmarks](#benchmarks).
 
 ### Does NXP export support i.MX8M Plus or i.MX93?
 

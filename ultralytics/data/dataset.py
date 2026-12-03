@@ -766,8 +766,8 @@ class GroundingDataset(YOLODataset):
                     continue
                 box = np.array(ann["bbox"], dtype=np.float32)
                 box[:2] += box[2:] / 2
-                box[[0, 2]] /= float(w)
-                box[[1, 3]] /= float(h)
+                box[0:4:2] /= float(w)
+                box[1:4:2] /= float(h)
                 if box[2] <= 0 or box[3] <= 0:
                     continue
 

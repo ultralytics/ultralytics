@@ -155,7 +155,8 @@ def img2label_paths(img_paths: list[str | Path], label_dir: str = "labels", suff
         (list[str]): List of label file paths.
     """
     sa, sb = f"{os.sep}images{os.sep}", f"{os.sep}{label_dir}{os.sep}"  # /images/, /labels/ substrings
-    return [sb.join(os.fspath(x).rsplit(sa, 1)).rsplit(".", 1)[0] + f"{suffix}" for x in img_paths]
+    # Prefix a separator so a leading relative images/ component also matches, then remove the prefix.
+    return [sb.join((os.sep + os.fspath(x)).rsplit(sa, 1))[1:].rsplit(".", 1)[0] + f"{suffix}" for x in img_paths]
 
 
 def check_file_speeds(
@@ -265,20 +266,19 @@ def exif_size(img: Image.Image) -> tuple[int, int]:
     return s
 
 
-def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
-    """Verify an image file for integrity and correct corrupt JPEGs if found.
+def check_image(im_file: str) -> tuple[int, int]:
+    """Verify an image file for integrity, fully decoding JPEGs that do not end with an end-of-image marker.
 
     Args:
         im_file (str): Path to the image file to check.
 
     Returns:
-        (str): A message describing any corrective action taken, or an empty string if the image is valid.
         (tuple[int, int]): Image shape as (height, width) in pixels.
 
     Raises:
         AssertionError: If the image size is less than 10 pixels in any dimension or the format is invalid.
+        OSError: If a JPEG without an end-of-image marker is truncated.
     """
-    msg = ""
     im = Image.open(im_file)
     im.verify()  # PIL verify
     shape = exif_size(im)  # image size
@@ -288,11 +288,9 @@ def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
     if im.format.lower() in {"jpg", "jpeg"}:
         with open(im_file, "rb") as f:
             f.seek(-2, 2)
-            corrupt = f.read() != b"\xff\xd9"
-        if corrupt:  # write a new file and swap it in: the image may be a hard link shared with other versions
-            _replace_image(im_file, lambda tmp: _exif_jpeg(im_file).save(tmp, "JPEG", subsampling=0, quality=100))
-            msg = f"{im_file}: corrupt JPEG restored and saved"
-    return msg, shape
+            if f.read() != b"\xff\xd9":  # bytes after the end marker decode fine, truncated data fails a full decode
+                _exif_jpeg(im_file)
+    return shape
 
 
 def _exif_jpeg(im_file: str | Path) -> Image.Image:
@@ -326,8 +324,7 @@ def verify_image(args: tuple) -> tuple:
     # Number (found, corrupt), message
     nf, nc, msg = 0, 0, ""
     try:
-        msg = check_image(im_file)[0]
-        msg = f"{prefix}{msg}" if msg else ""
+        check_image(im_file)
         nf = 1
     except Exception as e:
         nc = 1
@@ -349,8 +346,7 @@ def verify_image_depth(args: tuple) -> tuple:
     # Number (found, missing, corrupt), message
     nf, nm, nc, msg = 0, 0, 0, ""
     try:
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
         if not os.path.isfile(depth_file):
             nm = 1
             msg = f"{prefix}{im_file}: ignoring image with missing depth map {depth_file}"
@@ -419,8 +415,7 @@ def verify_image_mask(args: tuple) -> tuple:
     # Number (found, missing, corrupt), message
     nf, nm, nc, msg = 0, 0, 0, ""
     try:
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
         if os.path.isfile(mask_file):
             with Image.open(mask_file) as im:
                 mode = im.mode  # recorded so load_mask reads each mask once
@@ -458,8 +453,7 @@ def verify_image_label(args: tuple) -> tuple | list:
     nm, nf, ne, nc, msg, segments, keypoints = 0, 0, 0, 0, "", [], None
     try:
         # Verify images
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
 
         # Verify labels
         if os.path.isfile(lb_file):

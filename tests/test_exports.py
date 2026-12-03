@@ -142,9 +142,10 @@ def test_quantize_deprecation():
     assert _handle_deprecation({"half": True, "quantize": 8})["quantize"] == 8  # explicit quantize still wins
 
 
-def test_qnn_quantize_requires_w8a16():
-    """QNN exports are W8A16; explicit INT8 activation quantization is not supported."""
+def test_qnn_quantize_precisions():
+    """QNN exports support W8A16 (default) and FP16; explicit INT8 activation quantization is not supported."""
     valid_args = ["batch", "data", "dynamic", "fraction", "nms"]
+    validate_args("qnn", SimpleNamespace(quantize=16), valid_args)
     validate_args("qnn", SimpleNamespace(quantize="w8a16"), valid_args)
     with pytest.raises(AssertionError, match=r"quantize=8 \(INT8\) is not supported"):
         validate_args("qnn", SimpleNamespace(quantize=8), valid_args)
@@ -612,11 +613,12 @@ def test_export_executorch_matrix(task):
     shutil.rmtree(file, ignore_errors=True)  # cleanup
 
 
+@pytest.mark.parametrize("quantize", [None, 16])
 @pytest.mark.skipif(
     not (WINDOWS or LINUX) or sys.version_info < (3, 11),
     reason="onnxruntime-qnn ships prebuilt wheels only for Windows and Linux on Python>=3.11",
 )
-def test_export_qnn(isolated_model):
+def test_export_qnn(isolated_model, quantize):
     """Test YOLO export to Qualcomm QNN format via the ONNX Runtime QNN Execution Provider."""
     import importlib.util
 
@@ -631,7 +633,7 @@ def test_export_qnn(isolated_model):
         ).exists()
     if not has_qnn:
         pytest.skip("onnxruntime-qnn / QNN Execution Provider not available")
-    file = YOLO(isolated_model).export(format="qnn", imgsz=32)
+    file = YOLO(isolated_model).export(format="qnn", imgsz=32, quantize=quantize)
     assert Path(file).is_file() and file.endswith("_qnn.onnx"), f"QNN export failed, no context binary found: {file}"
     # ONNX Runtime's built-in QNN EP (onnxruntime-android-qnn) cannot load EPContext nodes with I/O name overrides
     import onnx

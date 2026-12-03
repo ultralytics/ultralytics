@@ -143,12 +143,12 @@ YOLO26 detection, instance segmentation, pose and OBB models export their [NMS-f
 
 The Voyager SDK compiler quantizes every model to INT8 for the Metis AIPU. There is no FP32 or FP16 export:
 
-| `quantize`   | Result                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `8` | INT8 `.axm` file. YOLO26n is 21.7 MB. Without `quantize`, the export logs `axelera export requires INT8 quantization, enabling it.` |
-| `16`         | Fails with `quantize=16 (FP16) is not supported; format='axelera' supports quantize=8 (INT8).`                                      |
-| `32`         | Fails with `quantize=32 (FP32) is not supported; format='axelera' supports quantize=8 (INT8).`                                      |
-| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='axelera' supports quantize=8 (INT8).`                                        |
+| `quantize`   | Result                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| unset or `8` | INT8 `.axm` file. YOLO26n is 21.7 MB.                                                          |
+| `16`         | Fails with `quantize=16 (FP16) is not supported; format='axelera' supports quantize=8 (INT8).` |
+| `32`         | Fails with `quantize=32 (FP32) is not supported; format='axelera' supports quantize=8 (INT8).` |
+| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='axelera' supports quantize=8 (INT8).`   |
 
 ### Calibration
 

@@ -166,12 +166,12 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 The DFC [quantizes](https://www.ultralytics.com/glossary/model-quantization) every model to 8-bit weights and activations; for YOLO26 detection and depth models, Ultralytics keeps the output layers in 16-bit precision (`a16_w16`). There is no FP32 or FP16 export:
 
-| `quantize`   | Result                                                                                                |
-| ------------ | ----------------------------------------------------------------------------------------------------- |
-| unset or `8` | INT8 HEF. Without `quantize`, the export logs `hailo export requires INT8 quantization, enabling it.` |
-| `16`         | Fails with `quantize=16 (FP16) is not supported; format='hailo' supports quantize=8 (INT8).`          |
-| `32`         | Fails with `quantize=32 (FP32) is not supported; format='hailo' supports quantize=8 (INT8).`          |
-| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='hailo' supports quantize=8 (INT8).`            |
+| `quantize`   | Result                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| unset or `8` | INT8 HEF.                                                                                    |
+| `16`         | Fails with `quantize=16 (FP16) is not supported; format='hailo' supports quantize=8 (INT8).` |
+| `32`         | Fails with `quantize=32 (FP32) is not supported; format='hailo' supports quantize=8 (INT8).` |
+| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='hailo' supports quantize=8 (INT8).`   |
 
 ### Export a Hailo HEF Model
 
@@ -458,25 +458,25 @@ The DFC can run a quantized model in emulation on the export host (`ClientRunner
 
 | Model                | Target    | Validation data                   | Metric                                                | PyTorch | DFC emulator, INT8 | Kept  |
 | -------------------- | --------- | --------------------------------- | ----------------------------------------------------- | ------- | ------------------ | ----- |
-| YOLO26n              | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>                                   | 0.404   | 0.372              | 92.1% |
-| YOLO26n, `nms=False` | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>                                   | 0.398   | 0.357              | 89.7% |
-| YOLO26n              | Hailo-10H | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>                                   | 0.404   | 0.377              | 93.3% |
-| YOLO11n              | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>, both at `conf=0.25`, `iou=0.5`   | 0.330   | 0.307              | 93.0% |
-| YOLOv8n              | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>, both at `conf=0.25`, `iou=0.5`   | 0.312   | 0.298              | 95.5% |
-| YOLO11n-seg          | Hailo-8L  | COCO val2017, 5,000 images        | mask mAP<sub>50-95</sub>                              | 0.320   | 0.304              | 95.0% |
+| YOLO26n              | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>                                   | 0.409   | 0.375              | 91.7% |
+| YOLO26n, `nms=False` | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>                                   | 0.403   | 0.361              | 89.6% |
+| YOLO26n              | Hailo-10H | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>                                   | 0.409   | 0.385              | 94.1% |
+| YOLO11n              | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>, both at `conf=0.25`, `iou=0.5`   | 0.332   | 0.313              | 94.3% |
+| YOLOv8n              | Hailo-8L  | COCO val2017, 5,000 images        | mAP<sub>50-95</sub>, both at `conf=0.25`, `iou=0.5`   | 0.314   | 0.308              | 98.1% |
+| YOLO11n-seg          | Hailo-8L  | COCO val2017, 5,000 images        | mask mAP<sub>50-95</sub>                              | 0.321   | 0.307              | 95.6% |
 | YOLO26n-sem          | Hailo-8L  | Cityscapes val, 500 images        | mIoU                                                  | 0.713   | 0.704              | 98.7% |
 | YOLO26n-depth        | Hailo-8L  | NYU Depth V2, 654 images          | δ<sub>1</sub>, calibrated on `depth8.yaml` (default)  | 0.783   | 0.518              | 66.2% |
 | YOLO26n-depth        | Hailo-8L  | NYU Depth V2, 654 images          | δ<sub>1</sub>, calibrated on the 795 NYU train images | 0.783   | 0.770              | 98.3% |
 | YOLO26n-cls          | Hailo-8L  | ImageNet val, 50,000 images       | top-1                                                 | 0.714   | 0.700              | 98.0% |
-| YOLO11n-pose         | Hailo-8L  | COCO val2017 person, 2,346 images | pose mAP<sub>50-95</sub>                              | 0.502   | 0.455              | 90.6% |
+| YOLO11n-pose         | Hailo-8L  | COCO val2017 person, 2,346 images | pose mAP<sub>50-95</sub>                              | 0.498   | 0.449              | 90.2% |
 | YOLO11n-obb          | Hailo-8L  | DOTAv1 val, 458 images            | mAP<sub>50-95</sub>                                   | 0.461   | 0.446              | 96.7% |
 
 - **Detection**: each YOLO26n row compares with the PyTorch model with the same head, so the `nms=False` row uses PyTorch validated with `nms=False`.
 - **YOLOv8 and YOLO11**: their HEF applies the HailoRT NMS with the `conf` and `iou` of the export, 0.25 and 0.5 by default, so the table compares them with PyTorch validated at `conf=0.25` and `iou=0.5`. At the default validation threshold PyTorch scores higher, as the earlier note on [accuracy expectations](#accuracy-expectations-by-model-family) explains.
-- **Model families**: with DFC 3.34.0 in the emulator, YOLO11n kept 93.0% of its mAP<sub>50-95</sub> and YOLO26n 92.1%. In mAP<sub>50</sub>, the metric of the device measurements, YOLO11n kept 92.8% (0.415 of 0.447, both at `conf=0.25`) and YOLO26n 95.6% (0.537 of 0.562, both at the default validation threshold). The two families were validated at different thresholds here, so these figures do not rank them against the device measurements in [Accuracy Expectations by Model Family](#accuracy-expectations-by-model-family), which used one threshold for both.
+- **Model families**: with DFC 3.34.0 in the emulator, YOLO11n kept 94.3% of its mAP<sub>50-95</sub> and YOLO26n 91.7%. In mAP<sub>50</sub>, the metric of the device measurements, YOLO11n kept 94.7% (0.425 of 0.449, both at `conf=0.25`, `iou=0.5`) and YOLO26n 95.1% (0.540 of 0.568, both at the default validation threshold). The two families were validated at different thresholds here, so these figures do not rank them against the device measurements in [Accuracy Expectations by Model Family](#accuracy-expectations-by-model-family), which used one threshold for both.
 - **Calibration**: every export calibrated on the default dataset of its task, such as the 128 images of COCO128, except the second depth row, which calibrated on the 795 NYU train images, none of them among the 654 validation images.
 
-Measured with `ultralytics` 8.4.220, DFC 3.34.0 (Hailo-8L) with PyTorch 2.14.1 on Python 3.10, and DFC 5.5.0 (Hailo-10H) with PyTorch 2.9.1 on Python 3.12, on the CPU of an AMD EPYC 9655 x86-64 Linux server without a Hailo device. mAP on COCO was computed with the Ultralytics validator metric for both columns, not with the COCO API. PyTorch ran with `rect=False`, at the same fixed input as the HEF. The emulator ran the validation in batches of 32 images on a copy of the export directory whose `metadata.yaml` sets `batch: 32`; the HEF itself has a batch size of 1.
+Measured with `ultralytics` 8.4.220, DFC 3.34.0 (Hailo-8L) with PyTorch 2.14.1 on Python 3.10, and DFC 5.5.0 (Hailo-10H) with PyTorch 2.9.1 on Python 3.12, on the CPU of an AMD EPYC 9655 x86-64 Linux server without a Hailo device. On COCO, the dataset YAML set `val: val2017.txt` with the COCO `annotations` folder beside it, so the Ultralytics validator scored both columns against the COCO JSON annotations and ignored crowd regions, as the COCO API does. PyTorch ran with `rect=False`, at the same fixed input as the HEF. The emulator ran the validation in batches of 32 images on a copy of the export directory whose `metadata.yaml` sets `batch: 32`; the HEF itself has a batch size of 1.
 
 ### Raspberry Pi 5 with the AI HAT+ (Hailo-8)
 
@@ -544,7 +544,7 @@ No: every Ultralytics Hailo export on this page ran on the CPU of an x86-64 serv
 
 ### How much accuracy does a YOLO26 model lose on Hailo?
 
-In the DFC emulator, the Ultralytics YOLO26n export for Hailo-8L kept 92.1% of the PyTorch mAP<sub>50-95</sub> on the full COCO validation set; see [Benchmarks](#benchmarks) for the other tasks and [Accuracy Expectations by Model Family](#accuracy-expectations-by-model-family) for earlier measurements on a Hailo-8L device. Calibrate on images from your deployment scene, and, per those earlier device measurements, lower `conf` by about 0.05 for YOLO26.
+In the DFC emulator, the Ultralytics YOLO26n export for Hailo-8L kept 91.7% of the PyTorch mAP<sub>50-95</sub> on the full COCO validation set; see [Benchmarks](#benchmarks) for the other tasks and [Accuracy Expectations by Model Family](#accuracy-expectations-by-model-family) for earlier measurements on a Hailo-8L device. Calibrate on images from your deployment scene, and, per those earlier device measurements, lower `conf` by about 0.05 for YOLO26.
 
 ### Can I test a Hailo model on my PC before I copy it to the device?
 

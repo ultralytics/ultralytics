@@ -300,7 +300,7 @@ class OBBValidator(DetectionValidator):
                 c = bbox[:, 6:7] * max_wh  # classes
                 scores = bbox[:, 5]  # scores
                 b = bbox[:, :5].clone()
-                b[:, :2] += c
+                b[:, :2].add_(c)
                 # 0.3 could get results close to the ones from official merging script, even slightly better.
                 i = TorchNMS.fast_nms(b, scores, 0.3, iou_func=batch_probiou)
                 bbox = bbox[i]

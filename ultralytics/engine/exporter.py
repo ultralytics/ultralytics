@@ -487,7 +487,20 @@ EXPORT_ENVS = {
 
 # Export precision support per format. Unset/32 requests are FP32 except for formats listed in FP32_UNSUPPORTED_FORMATS.
 FP16_FORMATS = frozenset(
-    {"torchscript", "onnx", "openvino", "engine", "coreml", "coreai", "mnn", "ncnn", "rknn", "ascend", "executorch"}
+    {
+        "torchscript",
+        "onnx",
+        "openvino",
+        "engine",
+        "coreml",
+        "coreai",
+        "mnn",
+        "ncnn",
+        "rknn",
+        "ascend",
+        "executorch",
+        "qnn",
+    }
 )
 INT8_FORMATS = frozenset(
     {
@@ -727,7 +740,7 @@ class Exporter:
         if self.args.nms and "nms" not in fmt_keys:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
-        if fmt in {
+        if self.args.quantize is None and fmt in {
             "deepx",
             "axelera",
             "imx",
@@ -736,12 +749,9 @@ class Exporter:
             "hailo",
             "xilinx",
             "nxp",
-        } and self.args.quantize not in {
-            8,
-            "w8a16",
         }:
-            LOGGER.warning(f"{fmt} export requires INT8 quantization, enabling it.")
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
+            LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
         if fmt in {"axelera", "hailo", "xilinx", "nxp"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "hailo":
@@ -861,6 +871,8 @@ class Exporter:
             assert self.args.name in QNN_HTP_TARGETS, (
                 f"Invalid Qualcomm QNN target '{self.args.name}'. Valid targets are {tuple(QNN_HTP_TARGETS)}."
             )
+            if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
+                raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
         if fmt == "xilinx":
             self.args.name = str(self.args.name or XILINX_TARGETS[0]).lower()
             assert self.args.name in XILINX_TARGETS, (
@@ -1341,11 +1353,7 @@ class Exporter:
 
         def serialize(ov_model, file):
             """Set RT info, serialize, and save metadata YAML."""
-            # Raw (no NMS, not end2end) Detect/Segment/OBB outputs have the YOLOv8 layout that DL Streamer decodes
-            # without metadata.yaml (Model API: Detect only)
-            raw = isinstance(head, Detect) and not (self.args.nms or self.metadata["end2end"])
-            model_type = raw and {"detect": "YOLOv8", "segment": "YOLOv8-SEG", "obb": "YOLOv8-OBB"}.get(self.model.task)
-            ov_model.set_rt_info(model_type or "YOLO", ["model_info", "model_type"])
+            ov_model.set_rt_info(self.pretty_name, ["model_info", "model_type"])
             ov_model.set_rt_info(True, ["model_info", "reverse_input_channels"])
             ov_model.set_rt_info(114, ["model_info", "pad_value"])
             ov_model.set_rt_info([255.0], ["model_info", "scale_values"])
@@ -1400,9 +1408,9 @@ class Exporter:
     def export_litert(self, prefix=colorstr("LiteRT:")):  # noqa: B008
         """Export YOLO model to LiteRT format using litert_torch with optional INT8 quantization.
 
-        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations, FP32 head outputs on Detect, Depth, and
-        Classify models and the FP32 upsample-and-add steps of the Depth decoder, requires calibration ``data``),
-        ``quantize='w8a16'`` (static, int8 weights + int16 activations, requires calibration ``data``) and
+        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations) and ``quantize='w8a16'`` (static, int8
+        weights + int16 activations), both with FP32 head outputs on Detect, Depth, and Classify models and the FP32
+        upsample-and-add steps of the Depth decoder and requiring calibration ``data``, and
         ``quantize='w8a32'`` (dynamic/weight-only INT8, int8 weights + FP32 activations, no calibration needed).
         """
         assert MACOS or (LINUX and not ARM64), "LiteRT export only supported on Linux x86 and macOS"
@@ -1783,7 +1791,7 @@ class Exporter:
         return onnx2qnn(
             onnx_file=f_onnx,
             output_file=str(self.file.with_name(f"{self.file.stem}_qnn.onnx")),
-            dataset=self.get_int8_calibration_dataloader(prefix),
+            dataset=None if self.args.quantize == 16 else self.get_int8_calibration_dataloader(prefix),
             transform_fn=self._transform_fn,
             name=self.args.name,
             metadata=self.metadata,

@@ -164,7 +164,7 @@ The Edge TPU runs only models whose tensors are 8-bit integers, so the export al
 
 | `quantize`      | Result                                                                                         |
 | --------------- | ---------------------------------------------------------------------------------------------- |
-| unset           | INT8. The export logs `edgetpu export requires INT8 quantization, enabling it.`                |
+| unset           | INT8.                                                                                          |
 | `8` or `'int8'` | INT8, the same model. YOLO26n is 4.1 MB                                                        |
 | `16`            | Fails with `quantize=16 (FP16) is not supported; format='edgetpu' supports quantize=8 (INT8).` |
 | `32`            | Fails with `quantize=32 (FP32) is not supported; format='edgetpu' supports quantize=8 (INT8).` |

@@ -22,10 +22,10 @@ from PIL import Image
 from ultralytics.data.utils import get_split_fraction, read_mask
 from ultralytics.utils import (
     ASSETS_URL,
-    DATASETS_DIR,
     LOGGER,
     NUM_THREADS,
     PLATFORM_URL,
+    SETTINGS,
     TQDM,
     WINDOWS,
     YAML,
@@ -727,7 +727,7 @@ def create_synthetic_coco_dataset():
             ).save(image_file)
 
     # Download labels
-    dir = DATASETS_DIR / "coco"
+    dir = Path(SETTINGS["datasets_dir"]) / "coco"
     download([f"{ASSETS_URL}/coco2017labels-segments.zip"], dir=dir.parent)
 
     # Create synthetic images
@@ -879,7 +879,7 @@ async def convert_ndjson_to_yolo(
     Args:
         ndjson_path (str | Path): Path to the input NDJSON file containing dataset information.
         output_path (str | Path | None, optional): Directory where the converted YOLO dataset will be saved. If None,
-            uses the DATASETS_DIR directory. Defaults to None.
+            uses the `datasets_dir` setting. Defaults to None.
         fraction (float | int | list[float | int]): Train ratio/count or [train, val, test] ratios/counts to download.
         split (str, optional): Dataset split requested by the caller. When 'train' or 'val', unused test images are
             skipped.
@@ -903,7 +903,7 @@ async def convert_ndjson_to_yolo(
         >>> model.train(data="https://github.com/ultralytics/assets/releases/download/v0.0.0/coco8-ndjson.ndjson")
     """
     source = str(ndjson_path)
-    output_path = Path(output_path or DATASETS_DIR)
+    output_path = Path(output_path or SETTINGS["datasets_dir"])
     output_path.mkdir(parents=True, exist_ok=True)
     if isinstance(fraction, list):
         fraction = [get_split_fraction(fraction, split) for split in ("train", "val", "test")[: len(fraction)]]

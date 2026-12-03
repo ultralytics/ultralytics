@@ -1693,6 +1693,53 @@ def temporary_modules(modules=None, attributes=None):
                     setattr(module, attr, value)
 
 
+@contextlib.contextmanager
+def _omegaconf_placeholders():
+    """Temporarily provide placeholder `omegaconf` modules so early YOLOv8 checkpoints can be unpickled.
+
+    Checkpoints saved by ultralytics 8.0.0-8.0.5 store `model.args` as an OmegaConf `DictConfig`. Unpickling them needs
+    `omegaconf`, which ultralytics no longer depends on. `load_checkpoint()` replaces `model.args` right after loading,
+    so the config objects only have to unpickle; any class requested from these modules is a plain placeholder that
+    keeps its pickled state.
+
+    Examples:
+        >>> with _omegaconf_placeholders():
+        ...     ckpt = torch.load("yolov8n-8.0.3.pt", map_location="cpu", weights_only=False)
+    """
+    import sys
+    import types
+
+    classes = {}
+
+    def placeholder(module_name):
+        def __getattr__(name):
+            if name.startswith("__"):
+                raise AttributeError(name)
+            key = f"{module_name}.{name}"
+            if key not in classes:
+                classes[key] = type(name, (), {"__module__": module_name})
+            return classes[key]
+
+        module = types.ModuleType(module_name)
+        module.__getattr__ = __getattr__
+        return module
+
+    missing = object()
+    names = ("omegaconf", "omegaconf.base", "omegaconf.dictconfig", "omegaconf.listconfig", "omegaconf.nodes")
+    with _temporary_modules_lock:
+        previous = {name: sys.modules.get(name, missing) for name in names}
+        try:
+            for name in names:
+                sys.modules[name] = placeholder(name)
+            yield
+        finally:
+            for name, value in previous.items():
+                if value is missing:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = value
+
+
 class _SafeLoad:
     """Opt-in restricted checkpoint loading that reconstructs only known model classes.
 
@@ -1978,7 +2025,13 @@ def torch_safe_load(weight, safe_only=None):
                     "Ultralytics model, i.e. 'yolo predict model=yolo26n.pt'"
                 )
             ) from e
-        raise
+        elif e.name and e.name.split(".")[0] == "omegaconf":
+            # ultralytics 8.0.0-8.0.5 saved model.args as an OmegaConf DictConfig; load_checkpoint() replaces it
+            LOGGER.warning(f"{weight} was saved by an early YOLOv8 release, loading it without 'omegaconf'.")
+            with _omegaconf_placeholders():
+                ckpt = _load()
+        else:
+            raise
 
     if isinstance(ckpt, torch.jit.ScriptModule):
         raise TypeError(torchscript_error)  # default path: torch.load dispatched to torch.jit.load and succeeded

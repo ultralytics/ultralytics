@@ -8,11 +8,9 @@ import types
 from functools import lru_cache
 from pathlib import Path
 
-import cv2
-import numpy as np
 import torch
 
-from ultralytics.utils import ASSETS, IS_JETSON, LOGGER, TORCH_VERSION, ThreadingLocked, imread, is_dgx, is_jetson
+from ultralytics.utils import IS_JETSON, LOGGER, TORCH_VERSION, ThreadingLocked, is_dgx, is_jetson
 from ultralytics.utils.checks import check_requirements, check_tensorrt, check_version
 from ultralytics.utils.torch_utils import TORCH_2_4
 
@@ -151,8 +149,8 @@ def modelopt_quantize_onnx(
     """Bake reduced precision into an ONNX model for TensorRT 11 strongly-typed builds using NVIDIA ModelOpt.
 
     TensorRT 11 is strongly-typed only: it removed the FP16/INT8 builder flags and the ``IInt8Calibrator`` interface, so
-    reduced precision must be expressed in the ONNX graph itself before building. FP16 is applied via ModelOpt AutoCast
-    mixed-precision conversion and INT8 via explicit Q/DQ quantization with calibration.
+    reduced precision must be expressed in the ONNX graph itself before building. INT8 adds explicit Q/DQ nodes with
+    calibration, then both precisions convert the float ops to FP16 with ModelOpt AutoCast.
 
     Args:
         onnx_file (str): Path to the FP32 ONNX file to convert.
@@ -160,7 +158,7 @@ def modelopt_quantize_onnx(
         dataset (ultralytics.data.build.InfiniteDataLoader | None): Dataloader providing INT8 calibration images.
             Required when ``quantize=8``.
         shape (tuple[int, int, int, int]): Input shape (batch, channels, height, width) used for INT8 calibration shapes
-            of dynamic models and for the FP16 AutoCast calibration image.
+            of dynamic models.
         dynamic (bool): Whether the ONNX model uses dynamic input shapes.
         prefix (str): Prefix for log messages.
 
@@ -174,8 +172,9 @@ def modelopt_quantize_onnx(
         raise ValueError("INT8 ModelOpt quantization requires a calibration dataset.")
 
     # modelopt<0.44 imports onnx.mapping (removed in onnx 1.18); pin torch so modelopt's torch>=2.8 can't replace it
-    check_requirements("nvidia-modelopt[onnx]>=0.44", constrain=(f"torch=={TORCH_VERSION}",))
+    check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION}",))
     import onnx
+    from modelopt.onnx.autocast import convert_to_f16
 
     graph = onnx.load(onnx_file, load_external_data=False).graph
     input_name = graph.input[0].name
@@ -216,30 +215,14 @@ def modelopt_quantize_onnx(
             + [rf"/model\.{i}/" for i in sorted(transformer)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
             output_path=out_file,
+            high_precision_dtype="fp32",  # converted below with the FP16 exports, which keeps NMS_SCOPE in FP32
             **kwargs,
         )
-        return out_file
-
-    from modelopt.onnx import autocast
-
-    out_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
-    LOGGER.info(f"{prefix} converting ONNX to FP16 mixed precision with ModelOpt AutoCast...")
-    # AutoCast keeps a node in FP32 when its observed activation range exceeds `data_max`, so calibrate it on a real
-    # image: unstructured noise inflates the early activations and strands the first convolutions of most models.
-    im = cv2.resize(imread(ASSETS / "bus.jpg"), shape[:1:-1])[..., ::-1].transpose(2, 0, 1)  # BGR HWC to RGB CHW
-    im = np.resize(im, shape[1:])  # repeat or drop channels for models that are not 3-channel
-    im = np.broadcast_to(im, shape).astype(np.float32, order="C") / 255
-    onnx.save(
-        autocast.convert_to_mixed_precision(
-            onnx_file,
-            low_precision_type="fp16",
-            data_max=float(np.finfo(np.float16).max),  # the 512 default keeps pixel-space box post-processing in FP32
-            nodes_to_exclude=[NMS_SCOPE],
-            keep_io_types=True,
-            calibration_data={input_name: im},
-        ),
-        out_file,
-    )
+        onnx_file = out_file
+    else:
+        out_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
+    LOGGER.info(f"{prefix} converting ONNX to FP16 with ModelOpt AutoCast...")
+    onnx.save(convert_to_f16(onnx.load(onnx_file), nodes_to_exclude=[NMS_SCOPE]), out_file)
     return out_file
 
 
@@ -453,9 +436,9 @@ def onnx2engine(
 
     if (use_fp16 or use_int8 or qdq) and not is_trt11:  # unquantized layers take the fastest precision allowed
         config.set_flag(trt.BuilderFlag.FP16)
-        # Keep NMS_SCOPE in FP32 as AutoCast does on TRT 11. Implicit quantization cannot exclude op types like
-        # ModelOpt on TRT 11, so keep the head Sigmoid (an ACTIVATION layer named after its ONNX node) in FP32 via
-        # per-layer precision constraints to preserve confidence-score calibration, mirroring the OpenVINO IgnoredScope
+        # Implicit quantization cannot exclude op types like ModelOpt on TRT 11, so keep the head Sigmoid (an
+        # ACTIVATION layer named after its ONNX node) in FP32 via per-layer precision constraints to preserve
+        # confidence-score calibration, mirroring the OpenVINO IgnoredScope
         # https://github.com/ultralytics/ultralytics/issues/24668, and the head's output layers and DFL in FP16 as
         # `modelopt_quantize_onnx` does. Scope this to the head: every SiLU activation is also a Sigmoid, and
         # constraining all of them costs INT8 speed across backbone and neck.
@@ -468,7 +451,7 @@ def onnx2engine(
             layer = network.get_layer(i)
             float_out = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype == trt.float32]
             nms = str(layer.type).endswith(("NMS", "PLUGIN_V2"))  # LayerType.NMS since TRT 8.5, a plugin before
-            if use_fp16 and re.match(NMS_SCOPE, layer.name) and (float_out or nms):
+            if re.match(NMS_SCOPE, layer.name) and (float_out or nms):  # FP32 as on TRT 11
                 dtype = trt.float32
             elif not calibrate or head not in layer.name:
                 continue

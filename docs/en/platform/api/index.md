@@ -172,15 +172,16 @@ Most resources are addressed by the same human-readable names that appear in Pla
 
 ## Rate Limits
 
-The API enforces sliding-window limits per API key. Each route falls into one category, and each category
-has an independent counter, so 60 predict requests do not consume your default allowance.
+The API enforces sliding-window limits per account: all of an account's API keys share one budget. Each route falls
+into one category, and each category has an independent counter, so 100 predict requests do not consume your default
+allowance.
 
 | Category       | Limit            | Applies To                                                                                                                                                      |
 | -------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Default**    | 100 requests/min | Every route not listed below                                                                                                                                    |
 | **Training**   | 10 requests/min  | `POST /v1/training/start`                                                                                                                                       |
 | **Upload**     | 10 requests/min  | Signed upload URLs, upload completion, and dataset ingest                                                                                                       |
-| **Predict**    | 60 requests/min  | `POST /v1/predict`, model and deployment inference, and `POST /v1/images/{imageId}/predict`                                                                     |
+| **Predict**    | 100 requests/min | `POST /v1/predict`, model and deployment inference, and `POST /v1/images/{imageId}/predict`                                                                     |
 | **Export**     | 20 requests/min  | Listing and creating model exports, and creating or updating dataset versions; reading a dataset export (`GET`) and a single model export use the default limit |
 | **Download**   | 30 requests/min  | Model file downloads                                                                                                                                            |
 | **Mutation**   | 10 requests/min  | Listing API keys, listing or connecting cloud storage integrations, discovering storage locations, and deployment updates (`PATCH`)                             |
@@ -199,7 +200,7 @@ X-RateLimit-Reset: 2026-02-21T12:34:56.000Z
 
 ```json
 {
-    "error": "Rate limit exceeded, wait 12s",
+    "error": "Rate limit of 100/min exceeded, wait 12s",
     "retryAfter": 12,
     "resetAt": "2026-02-21T12:34:56.000Z"
 }

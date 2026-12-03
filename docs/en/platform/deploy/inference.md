@@ -507,7 +507,7 @@ Response format varies by task:
 
 ## Rate Limits
 
-The shared model API is limited to **60 requests/minute** for each API key, signed-in caller, or anonymous IP. The
+The shared model API is limited to **100 requests/minute** for each account (shared by all of its API keys) or anonymous IP. The
 Platform deployment predict route (`POST /v1/deployments/{owner}/{deployment}/predict`) has the same limit. When
 throttled, the API returns `429` with a `Retry-After` header. See the full
 [rate-limit reference](../api/index.md#rate-limits) for all endpoint categories.

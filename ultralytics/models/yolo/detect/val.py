@@ -668,7 +668,7 @@ class DetectionValidator(BaseValidator):
                 for _ in range(count)
             ]
         else:
-            pred_json = self.jdict if self.training else self.save_dir / "predictions.json"
+            pred_json = self.jdict
         suffix = [prefix for prefix, _, _ in self.metrics._ap_metrics()]
         iou_types = [{"Box": "bbox", "Mask": "segm", "Pose": "keypoints"}[name] for name in suffix]
         return self.coco_evaluate(stats, pred_json, self.gdict or self._annotation_file, iou_types, suffix)

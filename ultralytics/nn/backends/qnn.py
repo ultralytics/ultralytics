@@ -27,40 +27,16 @@ class QNNBackend(BaseBackend):
             weight (str | Path): Path to the `*_qnn.onnx` file.
 
         Raises:
-            OSError: If the QNN Execution Provider cannot be registered (e.g. not on Snapdragon hardware).
+            RuntimeError: If ONNX Runtime finds no QNN device after registering the QNN Execution Provider.
         """
         check_requirements("onnxruntime-qnn")
         import onnxruntime
 
-        from ultralytics.utils.export.qnn import qnn_library_paths
+        from ultralytics.utils.export.qnn import qnn_session
 
         onnx_file = Path(weight)
         LOGGER.info(f"Loading {onnx_file} for Qualcomm QNN inference...")
-
-        # Register the QNN EP (libraries resolved from the plugin helper or the onnxruntime/capi bundle) and select
-        # it; ep_library is None when QNN is already built into ONNX Runtime and needs no plugin registration
-        ep_name = "QNNExecutionProvider"
-        ep_library, htp_backend = qnn_library_paths()
-        ep_options = {"backend_path": htp_backend}
-        options = onnxruntime.SessionOptions()
-        if ep_library:
-            # get_ep_devices() reports the plugin once it is registered, while get_available_providers() can omit a
-            # registered plugin on older runtimes; look it up first, then refresh only after a new registration
-            devices = [d for d in onnxruntime.get_ep_devices() if d.ep_name == ep_name]
-            if not devices:  # first QNN model or export in this process
-                onnxruntime.register_execution_provider_library(ep_name, ep_library)
-                devices = [d for d in onnxruntime.get_ep_devices() if d.ep_name == ep_name]
-            if not devices:
-                raise OSError(
-                    "QNN Execution Provider registered but no QNN devices were found. Run on a Qualcomm Snapdragon "
-                    "device with 'onnxruntime-qnn' installed."
-                )
-            options.add_provider_for_devices(devices, ep_options)
-            self.session = onnxruntime.InferenceSession(str(onnx_file), sess_options=options)
-        else:
-            self.session = onnxruntime.InferenceSession(
-                str(onnx_file), sess_options=options, providers=[ep_name], provider_options=[ep_options]
-            )
+        self.session = qnn_session(onnx_file, onnxruntime.SessionOptions(), {})
         self.output_names = [x.name for x in self.session.get_outputs()]
         shape = self.session.get_inputs()[0].shape  # channel-last exports take [N, H, W, C] input
         self.nhwc = len(shape) == 4 and shape[3] in {1, 3} and shape[1] not in {1, 3}

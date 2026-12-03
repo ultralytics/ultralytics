@@ -208,8 +208,54 @@ This approach is particularly useful when the target domain differs significantl
 This is known as [catastrophic forgetting](https://www.ultralytics.com/glossary/catastrophic-forgetting) - the model loses previously learned knowledge when fine-tuned exclusively on new data. Forgetting is mostly unavoidable without including original dataset images alongside new data. To mitigate this:
 
 - **Merge datasets**: include examples of the original classes alongside the new classes during fine-tuning. This is the only reliable way to prevent forgetting.
-- **Freeze backbone and neck**: freezing both the backbone and neck so only the detection head trains helps for short fine-tuning runs with a very low learning rate.
+- **Freeze backbone and neck**: freezing both the backbone and neck so only the detection head trains (`freeze=23`) helps for short fine-tuning runs with a very low learning rate, set with an explicit optimizer such as `optimizer="AdamW", lr0=0.0005`. It slows forgetting but does not prevent it.
 - **Train for fewer epochs**: the longer the model trains on new data exclusively, the more forgetting increases.
+
+#### Fine-tune one class without losing the others
+
+To improve one class of a trained multi-class model with new images, or to add a class, fine-tune on a dataset that still covers every class:
+
+1. **Keep every class in `data.yaml`.** List all class names in their original order and append any new class at the end. With unchanged names and order, every weight transfers, including the detection head; when a class is appended, [`cls_remap`](#transfer-classes-with-name-aliases) carries the existing classes' head rows over by name.
+2. **Label every class in the new images.** A visible object of another class that has no label is trained as background, which teaches the model to ignore that class.
+3. **Replay the original data.** Train on the original images, or a labeled sample of every class, next to the new ones. `train` in `data.yaml` accepts a list of image directories.
+4. **Validate on every class.** Keep a validation split that covers all classes, so per-class mAP shows forgetting as soon as it starts.
+
+!!! example "Fine-tune class 0 of a three-class model"
+
+    === "data.yaml"
+
+        ```yaml
+        path: datasets/parts
+        train:
+            - images/train # original images, all three classes labeled
+            - images/train_bolt # new bolt images, every visible class labeled
+        val: images/val # all three classes
+        names:
+            0: bolt
+            1: nut
+            2: washer
+        ```
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("path/to/best.pt")  # your trained three-class model
+        model.train(data="data.yaml", epochs=30, imgsz=640)
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo detect train model=path/to/best.pt data=data.yaml epochs=30 imgsz=640
+        ```
+
+!!! warning "Don't train with `classes=[0]`"
+
+    The `classes` argument drops every label of the other classes from the training images, so their objects are trained as background and the model forgets them. Use it to filter predictions, not to fine-tune one class.
+
+If the original images are gone, label the other classes wherever they appear in the new images and fall back to freezing everything but the head, as described above.
 
 ## FAQ
 
@@ -231,4 +277,4 @@ It depends on the dataset size and domain similarity. For small datasets with a 
 
 ### How do I prevent catastrophic forgetting when fine-tuning YOLO on new classes?
 
-Include examples of the original classes in the training data alongside the new classes. If that is not possible, freezing more layers (`freeze=10` or higher) and using a lower learning rate helps preserve the pretrained knowledge. See [Performance degrades on original classes](#performance-degrades-on-original-classes-after-fine-tuning) for more details.
+Keep every class name in `data.yaml`, label every class in the new images, and include examples of the original classes in the training data alongside the new ones. If that is not possible, freezing more layers (`freeze=10` or higher) and using a lower learning rate helps preserve the pretrained knowledge. See [Fine-tune one class without losing the others](#fine-tune-one-class-without-losing-the-others) for a worked example.

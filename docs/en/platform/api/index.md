@@ -180,7 +180,7 @@ has an independent counter, so 20 predict requests do not consume your default a
 | **Default**    | 100 requests/min | Every route not listed below                                                                                                                                    |
 | **Training**   | 10 requests/min  | `POST /v1/training/start`                                                                                                                                       |
 | **Upload**     | 10 requests/min  | Signed upload URLs, upload completion, and dataset ingest                                                                                                       |
-| **Predict**    | 20 requests/min  | Model and deployment inference through Platform API routes                                                                                                      |
+| **Predict**    | 20 requests/min  | `POST /v1/predict`, model and deployment inference, and `POST /v1/images/{imageId}/predict`                                                                     |
 | **Export**     | 20 requests/min  | Listing and creating model exports, and creating or updating dataset versions; reading a dataset export (`GET`) and a single model export use the default limit |
 | **Download**   | 30 requests/min  | Model file downloads                                                                                                                                            |
 | **Mutation**   | 10 requests/min  | Listing API keys, listing or connecting cloud storage integrations, discovering storage locations, and deployment updates (`PATCH`)                             |
@@ -1654,8 +1654,10 @@ key.
 | `normalize` | boolean | Return box coordinates from 0 to 1 instead of pixels           |
 
 The `model` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) lists every accepted ID. Other
-fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Without credits a billed model returns `402`, and a
-paid provider model without a saved provider key, or with one the provider refuses, returns `422`.
+fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Send one image of up to 4.5 MB: a larger file
+returns `413`, and an image that can't be read returns `422`. Without credits a billed model returns `402`, and a
+paid provider model without a saved provider key, or with one the provider refuses, returns `422`. `503` means the
+prediction service is unavailable or the model took longer than 120 seconds, so retry in a minute.
 
 === "cURL"
 

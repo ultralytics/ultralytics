@@ -499,17 +499,19 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
             while i < self.bs and counts[i]:
                 chunks.append((i, min(self.bs, i + max(1, _PRODUCT_PIXELS // (counts[i] * npx)))))
                 i = chunks[-1][1]
-            if not windows or K * npx <= _DENSE_PIXELS + 4 * wpix:  # little to skip: dense decode is faster
+            if not windows or K * npx <= 4 * wpix:  # little to skip: dense decode is faster
                 dtype = torch.half if proto.device.type == "cuda" else torch.float
                 ious = iou.new_zeros(self.bs, gt_masks.shape[1], counts[0])  # gt_masks may exceed n_max_boxes
+                G = gt_masks.shape[1]  # row blocks count every gt against every anchor: few gts only
                 for lo, hi in chunks:
                     m, s = counts[lo], slice(lo, hi)
                     o = order[s]
                     L = coef[s, :m] @ proto[o].flatten(2)
-                    if fast and L.dtype == torch.half and m * npx >= _ROW_BLOCK_MIN and mw <= 2048 and npx < 1 << 24:
+                    rows_ok = G <= _ROW_BLOCK_GTS and m * npx >= _ROW_BLOCK_MIN and mw <= 2048 and npx < 1 << 24
+                    if fast and L.dtype == torch.half and rows_ok:
                         # Row blocks (FP16 logits only, FP32 is faster below): threshold and column crop in place, row
                         # crop applied to exact per-row intersection counts; a ones row in place of a gt gives the area
-                        C, G = hi - lo, gt_masks.shape[1]
+                        C = hi - lo
                         x1, y1, x2, y2 = boxes[s, :m].unbind(-1)
                         cx = torch.arange(mw, device=dev, dtype=x1.dtype)  # as crop_mask builds them
                         cy = torch.arange(mh, device=dev, dtype=x1.dtype)
@@ -614,6 +616,7 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
 
 _DENSE_PIXELS = 1 << 25  # anchor pixels up to which the dense decode is used whatever the windows hold
 _PRODUCT_PIXELS = 1 << 27  # mask pixels per matrix product
+_ROW_BLOCK_GTS = 64  # most gts per image for row blocks; their counting grows with gts x anchors
 _ROW_BLOCK_MIN = (
     1 << 20
 )  # fewest mask pixels per product for row blocks; also their product size with least free memory

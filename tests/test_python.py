@@ -2775,15 +2775,16 @@ def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
 
 @pytest.mark.skipif(not CUDA_IS_AVAILABLE, reason="host synchronizations are counted on CUDA")
 @pytest.mark.parametrize(
-    "route, bs, mh, mw, half, side",
+    "route, bs, mh, mw, half, side, ng",
     [
-        ("dense", 2, 40, 40, False, 16),
-        ("rows", 2, 120, 300, True, 16),
-        ("windows", 4, 500, 600, False, 16),
-        ("dense", 4, 500, 600, False, 2),  # crop windows computed, then too large to skip: dense decode
+        ("dense", 2, 40, 40, False, 16, 6),
+        ("rows", 2, 120, 300, True, 16, 6),
+        ("dense", 2, 120, 300, True, 16, 80),  # too many gts for row blocks: dense decode
+        ("windows", 4, 500, 600, False, 16, 6),
+        ("dense", 4, 500, 600, False, 2, 6),  # crop windows computed, then too large to skip: dense decode
     ],
 )
-def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, monkeypatch):
+def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, ng, monkeypatch):
     """Check the dense and row-block routes make at most 5 host synchronizations (the dense decode's count) and crop
     windows at most 6, as warned.
     """
@@ -2792,7 +2793,7 @@ def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, monkeyp
     from ultralytics.utils import tal
 
     torch.manual_seed(0)
-    na, ng, nm, dev, dt = 40, 6, 8, "cuda", torch.half if half else torch.float
+    na, nm, dev, dt = max(40, ng), 8, "cuda", torch.half if half else torch.float  # gt boxes are taken from anchors
     xy = torch.rand(bs, na, 2, device=dev) * torch.tensor([mw, mh], device=dev) / 2
     box = torch.cat([xy, xy + torch.tensor([mw, mh], device=dev) / side], -1)
     k = torch.arange(bs * ng * 6, device=dev)

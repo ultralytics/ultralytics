@@ -35,6 +35,7 @@ from ultralytics.utils.ops import segments2boxes
 from ultralytics.utils.patches import imread
 from ultralytics.utils.plotting import Colors
 
+Image.MAX_IMAGE_PIXELS = None  # Fix DecompressionBombError, allow images > ~178.9 million pixels
 HELP_URL = "See https://docs.ultralytics.com/datasets for dataset formatting guidance."
 IMG_FORMATS = {
     "avif",
@@ -967,7 +968,6 @@ def compress_one_image(f: str | Path, f_new: str | Path | None = None, max_dim: 
         ...     compress_one_image(f)
     """
     try:  # use PIL
-        Image.MAX_IMAGE_PIXELS = None  # Fix DecompressionBombError, allow optimization of image > ~178.9 million pixels
         im = _exif_jpeg(f)  # JPEG save drops EXIF, so bake the orientation into the pixels
         if im.mode in {"RGBA", "LA"}:  # Convert to RGB if needed (for JPEG)
             im = im.convert("RGB")

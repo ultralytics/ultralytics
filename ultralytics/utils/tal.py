@@ -472,36 +472,54 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
             order = n.argsort(descending=True)  # images by anchor count, so each chunk pads only to its own largest
             # Boolean masks only (as built in training); any other dtype takes the dense decode, like the rest
             fast = TORCH_1_10 and gt_masks.dtype == torch.bool and _exact_domain(proto, pd_bboxes, mask_scale)
-            r, counts = order.argsort()[ub], n[order]
+            r, cnt = order.argsort()[ub], n[order]  # image rank of each anchor; anchors per image rank
             K, N, npx, dev = len(key), len(sel), mh * mw, pd_coef.device
-            windows = fast and K * npx > 1 << 25  # up to 2**25 anchor pixels: dense decode whatever the windows hold
+            windows = (
+                fast and K * npx > _DENSE_PIXELS
+            )  # up to that many anchor pixels: dense decode whatever the windows
+            bits = None  # log2 of the index buffer budget, queried at most once per call
+            host = cnt  # everything the host needs, copied in one transfer
             if windows:  # crop windows of the scaled boxes, rounded to pd_bboxes.dtype as the box buffer rounds them
                 c = (pd_bboxes[ub, ua] * mask_scale[ub]).to(pd_bboxes.dtype).ceil().clamp(min=0)
                 c[:, 0::2].clamp_(max=mw)  # scalar bounds: no tensor to upload
                 c[:, 1::2].clamp_(max=mh)
                 wd, ht = (c[:, 2:] - c[:, :2]).nan_to_num().clamp(min=0).long().unbind(1)  # kept columns / rows
                 g0 = c[:, 1].nan_to_num().long() * mw + c[:, 0].nan_to_num().long()  # first kept pixel
-                work = (wd * ht).sum() + (wd * ht)[inv].sum()  # window pixels to gather
-                counts = torch.cat([counts, work[None]])
-            counts = counts.tolist()  # one host transfer
-            work = counts.pop() if windows else 0
+                pos = (cnt.cumsum(0) - cnt)[r] + slot  # anchor row in image-rank order
+                gs, ws, hs, rs, ss = torch.empty(5, K, dtype=torch.long, device=dev).index_copy_(
+                    1, pos, torch.stack([g0, wd, ht, r, slot])
+                )  # grid start, width, height, image rank, slot, sorted by `pos`
+                pa = pos[inv]
+                pp = pa.argsort()
+                pa = pa[pp]
+                wp, hp = ws[pa], hs[pa]
+                # Cumulative sizes: exact integer sums on device, appended to the single host transfer, never uploaded
+                z = cnt.new_zeros(1)
+                cAd, cPd, rAd, rPd = cum = [torch.cat([z, v.cumsum(0)]) for v in (ws * hs, wp * hp, hs, hp)]
+                host = torch.cat([cnt, *cum])
+            host = host.cpu()  # the one host transfer; the window sizes stay a tensor, as a list they would cost ms
+            counts = host[: self.bs].tolist()
+            wpix = 0  # window pixels to gather: of the anchors, then of the selected pairs
+            if windows:
+                cA, cP, rA, rP = np.split(host[self.bs :].numpy(), np.cumsum([K + 1, N + 1, K + 1]))
+                wpix = cA[-1] + cP[-1]
             coef = pd_coef.new_zeros(self.bs, counts[0], pd_coef.shape[-1])
             boxes = pd_bboxes.new_zeros(self.bs, counts[0], 4)
             row = (r * counts[0] + slot)[:, None]
             coef.view(-1, coef.shape[-1]).scatter_(0, row.expand(-1, coef.shape[-1]), pd_coef[ub, ua])
             boxes.view(-1, 4).scatter_(0, row.expand(-1, 4), pd_bboxes[ub, ua] * mask_scale[ub])
-            i, chunks = 0, []  # ~128M mask pixels per matrix product, the only floating-point step: same as before
+            i, chunks = 0, []  # ~128M mask pixels per matrix product, the only floating-point step
             while i < self.bs and counts[i]:
-                chunks.append((i, min(self.bs, i + max(1, (1 << 27) // (counts[i] * npx)))))
+                chunks.append((i, min(self.bs, i + max(1, _PRODUCT_PIXELS // (counts[i] * npx)))))
                 i = chunks[-1][1]
-            if not windows or K * npx <= (1 << 25) + 4 * work:  # little to skip: dense decode is faster
+            if not windows or K * npx <= _DENSE_PIXELS + 4 * wpix:  # little to skip: dense decode is faster
                 dtype = torch.half if proto.device.type == "cuda" else torch.float
                 ious = iou.new_zeros(self.bs, gt_masks.shape[1], counts[0])  # gt_masks may exceed n_max_boxes
                 for lo, hi in chunks:
                     m, s = counts[lo], slice(lo, hi)
                     o = order[s]
                     L = coef[s, :m] @ proto[o].flatten(2)
-                    if fast and L.dtype == torch.half and m * npx >= 1 << 20 and mw <= 2048 and npx < 1 << 24:
+                    if fast and L.dtype == torch.half and m * npx >= _ROW_BLOCK_MIN and mw <= 2048 and npx < 1 << 24:
                         # Row blocks (FP16 logits only, FP32 is faster below): threshold and column crop in place, row
                         # crop applied to exact per-row intersection counts; a ones row in place of a gt gives the area
                         C, G = hi - lo, gt_masks.shape[1]
@@ -511,15 +529,16 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                         colthr = torch.where((cx >= x1[..., None]) & (cx < x2[..., None]), 0.0, float("inf"))
                         rows = ((cy >= y1[..., None]) & (cy < y2[..., None])).to(L.dtype).transpose(1, 2)[:, :, None]
                         pm = L.view(C, m, mh, mw).gt_(colthr.to(L.dtype)[:, :, None])  # 0/1, outside columns cleared
-                        step = (1 << 20) // ((G + 1) * m)  # grid rows per product with the least free memory
+                        step = _ROW_BLOCK_MIN // ((G + 1) * m)  # grid rows per product with the least free memory
                         if step < mh:  # else one product per image, so free memory is not queried
-                            step = max(1, (1 << (_index_bits(dev) - 3)) // ((G + 1) * m))
+                            bits = bits or _index_bits(dev)
+                            step = max(1, (1 << (bits - 3)) // ((G + 1) * m))
                         nj = C if G + 1 <= m else 1  # images per gt buffer, which is no larger than the logits
                         gj, garea, acc = L.new_empty(nj, G + 1, mh, mw), [], []
                         gjt, pmt = gj.transpose(1, 2), pm.permute(0, 2, 3, 1)  # (nj, mh, G + 1, mw), (C, mh, mw, m)
                         with autocast(False):  # counts <= mw <= 2048 are exact in FP16, sums over rows in FP32
                             for j in range(0, C, nj):
-                                gj[:, :G], gj[:, G] = gt_masks[o[j : j + nj]], 1  # a 0-dim index would sync
+                                gj[:, :G], gj[:, G] = gt_masks[o[j : j + nj]], 1  # slice index: no host transfer
                                 garea.append(gj[:, :G].flatten(2).sum(-1, dtype=torch.float))
                                 acc += [_row_counts(gjt[u], pmt[j + u], rows[j + u], step) for u in range(nj)]
                         garea, acc = torch.cat(garea), torch.stack(acc)
@@ -537,30 +556,21 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 miou.scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])
             else:  # gather only the pixels inside each anchor's box, row by row, from the same logits
                 bits = _index_bits(dev)
-                cnt = n[order]
-                pos = (cnt.cumsum(0) - cnt)[r] + slot  # anchor row in image-rank order
-                gs, wd, ht, rs, ss = torch.empty(5, K, dtype=torch.long, device=dev).index_copy_(
-                    1, pos, torch.stack([g0, wd, ht, r, slot])
-                )  # grid start, width, height, image rank, slot, sorted by `pos`
-                pa = pos[inv]
-                pp = pa.argsort()
-                pa = pa[pp]
                 gi = (order[r[inv]] * gt_masks.shape[1] + g[sel])[pp]  # gt_masks may exceed n_max_boxes
-                wp, hp = wd[pa], ht[pa]
-                # Cumulative sizes: exact integer sums on device, copied to the host once and never uploaded
-                z = cnt.new_zeros(1)
-                cAd, cPd, rAd, rPd = cum = [torch.cat([z, v.cumsum(0)]) for v in (wd * ht, wp * hp, ht, hp)]
-                cA, cP, rA, rP = np.split(torch.cat(cum).cpu().numpy(), np.cumsum([K + 1, N + 1, K + 1]))
                 offs, fs = np.cumsum([0, *counts]), torch.empty(2, K, dtype=torch.long, device=dev)
                 for lo, hi in chunks:  # per sorted anchor: its chunk's first image rank and anchor count
                     fs[0, offs[lo] : offs[hi]], fs[1, offs[lo] : offs[hi]] = lo, counts[lo]
                 ls = ((rs - fs[0]) * fs[1] + ss) * npx + gs  # logit start
-                ra = torch.repeat_interleave(torch.arange(K, device=dev), ht, output_size=int(rA[-1]))
-                j = torch.arange(len(ra), device=dev) - rAd[:-1][ra]  # row within its window
-                base = ls[ra] + j * mw - cAd[:-1][ra] - j * wd[ra]  # logit index of a row start minus its element index
+                ra = torch.repeat_interleave(torch.arange(K, device=dev), hs, output_size=int(rA[-1]))
+                jr = torch.arange(len(ra), device=dev) - rAd[:-1][ra]  # row within its window
+                base = (
+                    ls[ra] + jr * mw - cAd[:-1][ra] - jr * ws[ra]
+                )  # logit index of a row start minus its element index
                 rp = torch.repeat_interleave(torch.arange(N, device=dev), hp, output_size=int(rP[-1]))
-                j = torch.arange(len(rp), device=dev) - rPd[:-1][rp]
-                gbase = gi[rp] * npx + gs[pa][rp] + j * mw - cPd[:-1][rp] - j * wp[rp]  # same for the gt mask, per pair
+                jr = torch.arange(len(rp), device=dev) - rPd[:-1][rp]
+                gbase = (
+                    gi[rp] * npx + gs[pa][rp] + jr * mw - cPd[:-1][rp] - jr * wp[rp]
+                )  # the gt mask's row starts, per pair
                 win, apx = (
                     torch.empty(int(cA[-1]), dtype=torch.bool, device=dev),
                     torch.zeros(K, device=dev, dtype=torch.float),
@@ -575,7 +585,7 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                     L = (coef[lo:hi, : counts[lo]] @ proto[order[lo:hi]].flatten(2)).view(-1)  # logits of images lo..hi
                     for a0, a1 in _runs(cA, offs[lo], offs[hi], 1 << (bits - 4)):
                         (e0, e1), (r0, r1) = cA[[a0, a1]], rA[[a0, a1]]
-                        idx = torch.repeat_interleave(base[r0:r1], wd[ra[r0:r1]], output_size=e1 - e0)
+                        idx = torch.repeat_interleave(base[r0:r1], ws[ra[r0:r1]], output_size=e1 - e0)
                         win[e0:e1] = v = L.index_select(0, idx.add_(torch.arange(e0, e1, device=dev, dtype=iA))) > 0
                         cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)  # <= 2**24 items per run: exact
                         cs[1:] = v.cumsum(0, dtype=torch.int32)
@@ -593,10 +603,19 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                     cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)
                     cs[1:] = hit.cumsum(0, dtype=torch.int32)
                     inter[a0:a1] = (cs[cPd[a0 + 1 : a1 + 1] - e0] - cs[cPd[a0:a1] - e0]).float()
-                gr = gt_masks.reshape(-1, npx).split(max(1, (1 << bits) // npx))  # all masks: no unique, no sync
-                garea = torch.cat([x.sum(-1, dtype=torch.float) for x in gr])[gi]
+                gr = gt_masks.reshape(-1, npx).split(
+                    max(1, (1 << bits) // npx)
+                )  # every mask, so no unique and no host transfer
+                garea = torch.cat([q.sum(-1, dtype=torch.float) for q in gr])[gi]
                 miou[sel[pp]] = (inter / (garea + apx[pa] - inter).clamp(min=1)).to(miou.dtype)
         return (iou + miou) / 2
+
+
+_DENSE_PIXELS = 1 << 25  # anchor pixels up to which the dense decode is used whatever the windows hold
+_PRODUCT_PIXELS = 1 << 27  # mask pixels per matrix product
+_ROW_BLOCK_MIN = (
+    1 << 20
+)  # fewest mask pixels per product for row blocks; also their product size with least free memory
 
 
 def _exact_domain(proto, pd_bboxes, mask_scale):

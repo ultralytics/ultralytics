@@ -18,7 +18,7 @@ import torch
 from PIL import Image
 
 import ultralytics.data.build as data_build
-from tests import CFG, MODEL, MODELS, SOURCE, SOURCES_LIST, TASK_MODEL_DATA
+from tests import CFG, CUDA_IS_AVAILABLE, MODEL, MODELS, SOURCE, SOURCES_LIST, TASK_MODEL_DATA
 from ultralytics import RTDETR, YOLO
 from ultralytics.cfg import get_cfg
 from ultralytics.data.build import build_dataloader, load_inference_source
@@ -2768,3 +2768,47 @@ def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
         assert "aten::item" not in ops(torch.half)
     monkeypatch.setattr(tal, "_exact_domain", lambda *a: False)  # dense decode only, as before crop windows
     assert fast <= ops(torch.float)  # at most 2**25 anchor pixels: nothing is computed for crop windows
+
+
+@pytest.mark.skipif(not CUDA_IS_AVAILABLE, reason="host synchronizations are counted on CUDA")
+@pytest.mark.parametrize(
+    "route, bs, mh, mw, half",
+    [("dense", 2, 40, 40, False), ("rows", 2, 120, 300, True), ("windows", 4, 500, 600, False)],
+)
+def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, monkeypatch):
+    """Check each route of pair_overlaps makes at most 5 host synchronizations (the dense decode's count), as warned."""
+    import warnings
+
+    from ultralytics.utils import tal
+
+    torch.manual_seed(0)
+    na, ng, nm, dev, dt = 40, 6, 8, "cuda", torch.half if half else torch.float
+    xy = torch.rand(bs, na, 2, device=dev) * torch.tensor([mw, mh], device=dev) / 2
+    box = torch.cat([xy, xy + torch.tensor([mw, mh], device=dev) / 16], -1)
+    k = torch.arange(bs * ng * 6, device=dev)
+    ind = (k // (ng * 6), k // 6 % ng, k % (ng * 6) * 7 % na)  # 36 anchors per image
+    args = (ind, box[:, :ng], box, torch.rand(bs, na, 2, device=dev), torch.zeros(bs, ng, 1, device=dev))
+    args += (torch.randn(bs, na, nm, device=dev).to(dt), torch.ones(bs, 1, device=dev))
+    args += (torch.randn(bs, nm, mh, mw, device=dev).to(dt), torch.rand(bs, ng, mh, mw, device=dev) > 0.5)
+    asg = tal.SegTaskAlignedAssigner(topk=2, num_classes=2)
+    asg.bs, asg.n_max_boxes = bs, ng
+    seen = []
+
+    def spy(name):
+        """Return the module helper `name` wrapped to record that it ran."""
+        fn = getattr(tal, name)
+        return lambda *a, **kw: (seen.append(name), fn(*a, **kw))[1]
+
+    for name in ("_runs", "_row_counts"):  # record which route's helper ran
+        monkeypatch.setattr(tal, name, spy(name))
+    asg.pair_overlaps(*args)  # warm up: lazy initialization syncs once
+    seen.clear()
+    torch.cuda.set_sync_debug_mode("warn")
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            asg.pair_overlaps(*args)
+    finally:
+        torch.cuda.set_sync_debug_mode("default")
+    assert set(seen) == {"dense": set(), "rows": {"_row_counts"}, "windows": {"_runs"}}[route]
+    assert sum("synchronizing" in str(w.message) for w in caught) <= 5

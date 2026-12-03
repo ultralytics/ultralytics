@@ -20,7 +20,7 @@ __all__ = "CDCF", "CGAS", "CSSC", "LSIL", "SV", "WTE", "CSSCGate", "HabitatHead"
 
 
 def _integral(x: torch.Tensor, p: int) -> torch.Tensor:
-    """Return the float32 integral image of x zero-padded by p, for window sums reaching p pixels from the centre."""
+    """Return the float32 integral image of x zero-padded by p, for window sums reaching p pixels from the center."""
     return F.pad(x.float(), (p + 1, p, p + 1, p)).cumsum(-1).cumsum(-2)
 
 
@@ -54,14 +54,14 @@ class LSIL(nn.Module):
     (u - v) / (u + v) = tanh((ln u - ln v) / 2), and a gain shared by all bands cancels. The first four indices start as
     NIR/R (NDVI), NIR/G (GNDVI, CIg), NIR/RE (NDRE, CIre) and R/G (NGRDI), the rest start random.
 
-    Attributes:
-        div (torch.Tensor | None): Diversity loss of the last training forward, mean(max(0, |ρ_ij| - 0.9)) over pairs.
-
     Args:
         bands (list[int]): Input channels holding the G, R, RE, NIR bands, in this order.
         k (int): Number of learned indices, 0 to pass the raw bands only.
         s (int): Average-pooling factor that maps the input grid back to the multispectral grid.
         init (bool): Start the first four indices from the analysis indices; False starts all of them random.
+
+    Attributes:
+        div (torch.Tensor | None): Diversity loss of the last training forward, mean(max(0, |ρ_ij| - 0.9)) over pairs.
     """
 
     BANDS = "G", "R", "RE", "NIR"
@@ -107,19 +107,19 @@ class LSIL(nn.Module):
 class CSSC(nn.Module):
     """Centre-surround spectral contrast.
 
-    For every band and LSIL index it compares the centre mean μc of a box of radius r with the mean μs of the ring from
-    r to 3r, the inner ring of the nest-versus-surround paired tests: D = μc - μs for indices and the normalized
-    C = (μc - μs) / (μc + μs + ε) for bands. Signs are kept because NIR contrast flips between habitats. The output is
-    the HSVD stable group [x[keep], contrasts of keep] followed by the variable group [x, compressed contrasts].
+    For every band and LSIL index it compares the center mean μc of a box of radius r with the mean μs of the ring from
+    r to 3r, the inner ring of the nest-versus-surround paired tests: D = μc - μs for indices and the normalized C = (μc
+    - μs) / (μc + μs + ε) for bands. Signs are kept because NIR contrast flips between habitats. The output is the HSVD
+    stable group [x[keep], contrasts of keep] followed by the variable group [x, compressed contrasts].
 
-    With `trim`, μs is a trimmed mean that resists neighbouring nests or edges inside the ring: the ring is split into its
-    8 sectors around the centre box (each an O(1) integral-image window) and the highest and lowest sector means are
+    With `trim`, μs is a trimmed mean that resists neighboring nests or edges inside the ring: the ring is split into
+    its 8 sectors around the center box (each an O(1) integral-image window) and the highest and lowest sector means are
     dropped, about 25% of the ring.
 
     Args:
         c1 (int): Input channels, the LSIL output of nb bands followed by indices.
         c2 (int): Channels the full contrast stack is compressed to.
-        r (list[int]): Centre radii in pixels of the multispectral grid, empty to output [x[keep], x] only.
+        r (list[int]): Center radii in pixels of the multispectral grid, empty to output [x[keep], x] only.
         keep (list[int]): Habitat-stable input channels that lead the output together with their raw contrasts.
         nb (int): Number of leading input channels that are bands.
         ring (list[int]): Inner and outer ring radius as multiples of r, (1, 3) or e.g. (2, 4).
@@ -172,7 +172,7 @@ class CSSC(nn.Module):
                 for y0, y1 in bands:
                     for x0, x1 in bands:
                         if y0 == x0 == -ri:
-                            continue  # centre box, not ring
+                            continue  # center box, not ring
                         ss, ns = sums(y0, y1, x0, x1)
                         v = torch.where(ns > 0, ss / ns.clamp(min=1), ms)  # sectors outside the image: ring mean
                         tot, hi, lo = (
@@ -275,14 +275,9 @@ class HabitatHead(nn.Module):
 
     p is the predicted habitat distribution softmax(logits), so no habitat input is needed at inference. A model built
     with `use_gt` (a plot of known habitat) takes p as the one-hot true habitat set in `gt` before each forward, by
-    RGBMSTrainer and RGBMSValidator or by hand for prediction; unknown (-1) entries keep the prediction. After a training
-    forward the habitat logits and the pooled stable path S of the multispectral P5 are kept for the HSVD loss, whose
-    discriminator `disc` makes S habitat-invariant (gradient reversal or entropy maximization).
-
-    Attributes:
-        gt (torch.Tensor | None): True habitat per image for the next forward, consumed by it.
-        logits (torch.Tensor | None): Habitat logits of the last training forward.
-        stable (torch.Tensor | None): Pooled stable path S of the last training forward.
+    RGBMSTrainer and RGBMSValidator or by hand for prediction; unknown (-1) entries keep the prediction. After a
+    training forward the habitat logits and the pooled stable path S of the multispectral P5 are kept for the HSVD loss,
+    whose discriminator `disc` makes S habitat-invariant (gradient reversal or entropy maximization).
 
     Args:
         c1 (int): RGB P5 channels.
@@ -290,6 +285,11 @@ class HabitatHead(nn.Module):
         nh (int): Number of habitats.
         d (int): Embedding dimension.
         use_gt (bool): Condition on the true habitat in `gt` instead of the prediction.
+
+    Attributes:
+        gt (torch.Tensor | None): True habitat per image for the next forward, consumed by it.
+        logits (torch.Tensor | None): Habitat logits of the last training forward.
+        stable (torch.Tensor | None): Pooled stable path S of the last training forward.
     """
 
     def __init__(self, c1: int, cm: int, nh: int = 5, d: int = 64, use_gt: bool = False):
@@ -407,12 +407,12 @@ class CGAS(nn.Module):
     It passes its input through unchanged and, in training, keeps per-pixel logits over background plus every dataset
     class (nests and confuser ROIs) for the segmentation loss. With n = 0 it is an identity without parameters.
 
-    Attributes:
-        logits (torch.Tensor | None): Segmentation logits of the last training forward.
-
     Args:
         c1 (int): Input channels.
         n (int): Segmentation classes, 1 + number of dataset classes; 0 disables the head.
+
+    Attributes:
+        logits (torch.Tensor | None): Segmentation logits of the last training forward.
     """
 
     def __init__(self, c1: int, n: int = 0):

@@ -518,8 +518,8 @@ class RGBMSDetectionLoss(v8DetectionLoss):
     model YAML. Labels of class >= nc are confuser ROIs (mounds, dry grass, bare soil, ...). They are dropped from the
     detection targets, with λ3 > 0 the BCE of anchors inside them is weighted by 1 + m_c / 0.1, and their nest-sized
     patches enter the prototype contrast (CPCL), where nests keep an extra margin m_c from each confuser prototype. Nest
-    embeddings of the same duplicate cluster seen in different frames are InfoNCE positives and their scores are tied by a
-    symmetric KL (MVC). L_HSVD is the habitat cross-entropy plus the stable-path discriminator term, gradient reversal
+    embeddings of the same duplicate cluster seen in different frames are InfoNCE positives and their scores are tied by
+    a symmetric KL (MVC). L_HSVD is the habitat cross-entropy plus the stable-path discriminator term, gradient reversal
     (`adv_mode: grl`) or entropy maximization (`adv_mode: entropy`). L_CGAS is the box-rasterized segmentation
     cross-entropy of a CGAS head. Auxiliary terms are computed in training only and reported as zero in validation.
     """
@@ -1524,8 +1524,8 @@ class E2ELoss:
 class RGBMSE2ELoss(E2ELoss):
     """End-to-end (YOLO26 head) variant of RGBMSDetectionLoss.
 
-    Detection terms follow E2ELoss. The auxiliary terms are computed once on the one-to-many branch, whose features carry
-    gradients into the backbone (the one-to-one head reads detached features), and are added without the decaying
+    Detection terms follow E2ELoss. The auxiliary terms are computed once on the one-to-many branch, whose features
+    carry gradients into the backbone (the one-to-one head reads detached features), and are added without the decaying
     branch gains.
     """
 

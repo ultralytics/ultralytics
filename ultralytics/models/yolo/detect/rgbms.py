@@ -32,9 +32,9 @@ class RGBMSDataset(YOLODataset):
     """YOLO dataset that adds each image's habitat and each label's duplicate-cluster id from `data['meta']`.
 
     The meta JSON maps image stems to {"habitat": <name in data['habitats'] or index>, "clusters": [one id per label
-    line, -1 for none]}. Mosaic and MixUp partners of a training sample are redrawn from the same habitat, so the habitat
-    label holds for every tile, and with probability 0.5 from the other views of its duplicate clusters, so both views of a
-    nest meet in one batch for MVC. Images missing from the meta get habitat -1 and no clusters.
+    line, -1 for none]}. Mosaic and MixUp partners of a training sample are redrawn from the same habitat, so the
+    habitat label holds for every tile, and with probability 0.5 from the other views of its duplicate clusters, so both
+    views of a nest meet in one batch for MVC. Images missing from the meta get habitat -1 and no clusters.
 
     Attributes:
         habitat (np.ndarray): Habitat index of every image, -1 if unknown.
@@ -269,8 +269,9 @@ def add_sdr_band(
     """Append the SDR sun-direction relief band to a multi-page TIFF.
 
     The band is the directional derivative u·∇L of the smoothed mean brightness L of `bands` along the sun direction u,
-    so raised nests show their sunlit-bright / shaded-dark antisymmetry. It is centred on mid-grey and scaled by 3 robust
-    standard deviations to the input dtype. Feed it to WTE through `extra` and raise `channels` in the data YAML by one.
+    so raised nests show their sunlit-bright / shaded-dark antisymmetry. It is centered on mid-grey and scaled by 3
+    robust standard deviations to the input dtype. Feed it to WTE through `extra` and raise `channels` in the data YAML
+    by one.
 
     Args:
         src (str | Path): Input multi-page TIFF, one band per page.

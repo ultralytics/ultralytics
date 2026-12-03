@@ -470,7 +470,8 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
             n = torch.bincount(ub, minlength=self.bs)
             slot = torch.arange(len(key), device=key.device) - (n.cumsum(0) - n)[ub]
             order = n.argsort(descending=True)  # images by anchor count, so each chunk pads only to its own largest
-            fast = TORCH_1_10 and _exact_domain(proto, pd_bboxes, mask_scale)  # else: the dense decode only
+            # Boolean masks only (as built in training); any other dtype takes the dense decode, like the rest
+            fast = TORCH_1_10 and gt_masks.dtype == torch.bool and _exact_domain(proto, pd_bboxes, mask_scale)
             r, counts = order.argsort()[ub], n[order]
             K, N, npx, dev = len(key), len(sel), mh * mw, pd_coef.device
             windows = fast and K * npx > 1 << 25  # up to 2**25 anchor pixels: dense decode whatever the windows hold
@@ -579,6 +580,7 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                         cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)  # <= 2**24 items per run: exact
                         cs[1:] = v.cumsum(0, dtype=torch.int32)
                         apx[a0:a1] = (cs[cAd[a0 + 1 : a1 + 1] - e0] - cs[cAd[a0:a1] - e0]).float()
+                    del L  # this chunk's logits are no longer needed
                 inter = apx.new_zeros(N)
                 for a0, a1 in _runs(cP, 0, N, 1 << (bits - 4)):
                     (e0, e1), (r0, r1) = cP[[a0, a1]], rP[[a0, a1]]

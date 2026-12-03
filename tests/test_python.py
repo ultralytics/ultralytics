@@ -2569,7 +2569,7 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
         (40, 40, False, False, False, False),  # dense
         (30, 50, False, True, False, False),  # dense, rectangular grid, boolean masks as built in training
         (120, 300, False, True, True, False),  # dense row blocks (FP16 logits), rectangular grid
-        (500, 600, False, False, False, False),  # crop windows
+        (500, 600, False, True, False, False),  # crop windows, boolean masks as built in training
         (400, 700, False, True, False, False),  # crop windows, rectangular grid, boolean masks
         (200, 300, True, False, False, False),  # every box covers the grid: dense
         (40, 40, False, False, False, True),  # no selected pairs
@@ -2610,6 +2610,81 @@ def test_seg_assigner_pair_overlaps(mh, mw, cover, bool_gt, half, empty):
     args = (ind, box[:, :ng], box, torch.rand(bs, na, 2), torch.zeros(bs, ng, 1), coef.to(dt), torch.ones(bs, 1))
     out = asg.pair_overlaps(*args, proto.to(dt), gm if bool_gt else gm.float())
     assert torch.equal(out.nan_to_num(-1), expected.nan_to_num(-1))  # the NaN box gives a NaN box IoU
+
+
+@pytest.mark.parametrize("dev", ["cpu", "cuda"])
+@pytest.mark.parametrize("kind", ["bool", "float", "uint8"])
+@pytest.mark.parametrize(
+    "route, mh, mw, half", [("dense", 40, 40, False), ("rows", 120, 300, True), ("windows", 500, 600, False)]
+)
+def test_seg_assigner_pair_overlaps_mask_dtype(route, mh, mw, half, kind, dev, monkeypatch):
+    """Check boolean masks take the crop-window/row-block routes, other mask dtypes the dense decode, bits as before."""
+    from ultralytics.utils import tal
+    from ultralytics.utils.ops import crop_mask
+
+    if dev == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA not available")
+    if half and dev == "cpu" and not TORCH_2_2:
+        pytest.skip("FP16 matmul on CPU requires torch>=2.2")
+    if not TORCH_1_10:
+        pytest.skip("crop windows need torch>=1.10; older torch decodes densely")
+    routes = []
+    interleave, row_counts = torch.repeat_interleave, tal._row_counts
+    monkeypatch.setattr(  # only the crop-window route gathers with a known output size
+        torch,
+        "repeat_interleave",
+        lambda *a, **k: routes.append("windows" if "output_size" in k else 0) or interleave(*a, **k),
+    )
+    monkeypatch.setattr(tal, "_row_counts", lambda *a: routes.append("rows") or row_counts(*a))
+    torch.manual_seed(0)
+    bs, na, ng, nm = 4, 40, 6, 8
+    asg = tal.SegTaskAlignedAssigner(topk=2, num_classes=2)  # 3 * topk = 6 selects every candidate pair below
+    asg.bs, asg.n_max_boxes = bs, ng
+    xy = torch.rand(bs, na, 2) * torch.tensor([mw, mh]) * 0.8
+    box = torch.cat([xy, xy + torch.rand(bs, na, 2) * torch.tensor([mw, mh]) / 8], -1)
+    k = torch.arange(bs * ng * 6)
+    ind = (k // (ng * 6), k // 6 % ng, k % (ng * 6) * 7 % na)  # 6 distinct anchors per gt, 36 per image
+    gm = {"bool": torch.rand(bs, ng, mh, mw) > 0.4, "float": torch.rand(bs, ng, mh, mw)}
+    gm["uint8"] = (gm["bool"] * 255).to(torch.uint8)  # real-valued, cancellation-prone logits: the product rounds
+    coef, proto, dt = torch.randn(bs, na, nm) * 3, torch.randn(bs, nm, mh, mw), torch.half if half else torch.float
+    ind = tuple(x.to(dev) for x in ind)
+    box, coef, proto, gm = (x.to(dev) for x in (box, coef.to(dt), proto.to(dt), gm[kind]))
+    args = (ind, box[:, :ng], box, torch.rand(bs, na, 2, device=dev), torch.zeros(bs, ng, 1, device=dev), coef)
+    args += (torch.ones(bs, 1, device=dev),)
+    out = asg.pair_overlaps(*args, proto, gm)
+    assert set(routes) - {0} == ({route} if kind == "bool" and route != "dense" else set())  # route as intended
+    # Reference: the chunked decode of SegTaskAlignedAssigner.pair_overlaps before crop windows and row blocks
+    b, g, a = ind
+    iou = tal.TaskAlignedAssigner.pair_overlaps(asg, ind, box[:, :ng], box)
+    sc = args[3][b, a, args[4][b, g, 0].long()].pow(asg.alpha) * iou.pow(asg.beta) + asg.eps
+    dense = iou.new_zeros(bs, ng, na)
+    dense.view(-1).scatter_(0, (b * ng + g) * na + a, sc)
+    top = dense.topk(min(3 * asg.topk, na), dim=-1).indices
+    sel = torch.zeros_like(dense, dtype=torch.bool).scatter_(-1, top, True)[ind].nonzero().squeeze(1)
+    key, inv = (b[sel] * na + a[sel]).unique(return_inverse=True)
+    ub, ua = key // na, key % na
+    n = torch.bincount(ub, minlength=bs)
+    slot = torch.arange(len(key), device=dev) - (n.cumsum(0) - n)[ub]
+    order = n.argsort(descending=True)
+    r, counts = order.argsort()[ub], n[order].tolist()
+    rc, rb = coef.new_zeros(bs, counts[0], nm), box.new_zeros(bs, counts[0], 4)
+    row = (r * counts[0] + slot)[:, None]
+    rc.view(-1, nm).scatter_(0, row.expand(-1, nm), coef[ub, ua])
+    rb.view(-1, 4).scatter_(0, row.expand(-1, 4), box[ub, ua])
+    ious, i, gdt = iou.new_zeros(bs, ng, counts[0]), 0, torch.half if dev == "cuda" else torch.float
+    while i < bs and counts[i]:
+        m = counts[i]
+        s_ = slice(i, i + max(1, (1 << 27) // (m * mh * mw)))
+        o = order[s_]
+        pm = (rc[s_, :m] @ proto[o].flatten(2)) > 0
+        pm = crop_mask(pm.view(-1, mh, mw), rb[s_, :m].reshape(-1, 4)).view(pm.shape)
+        gv, pmt = gm[o].flatten(2).to(gdt), pm.to(gdt).transpose(1, 2)
+        inter = sum((gv[..., k : k + 2048] @ pmt[:, k : k + 2048]).float() for k in range(0, mh * mw, 2048))
+        union = gv.sum(-1, dtype=torch.float)[..., None] + pmt.sum(1, dtype=torch.float)[:, None] - inter
+        ious[s_, :, :m] = inter / union.clamp(min=1)
+        i = s_.stop
+    miou = torch.zeros_like(iou).scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])
+    assert torch.equal(out.view(torch.uint8), ((iou + miou) / 2).view(torch.uint8))
 
 
 @pytest.mark.filterwarnings("ignore:torch.is_autocast_cpu_enabled:DeprecationWarning")  # old-torch case

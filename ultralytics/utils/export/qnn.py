@@ -127,8 +127,10 @@ def onnx2qnn(
         options.add_session_config_entry("ep.context_enable", "1")
         options.add_session_config_entry("ep.context_file_path", str(ctx_file))
         options.add_session_config_entry("ep.context_embed_mode", "1")
-        if ep_library:
+        registered = False
+        if ep_library and ep_name not in ort.get_available_providers():  # not yet registered in this process
             ort.register_execution_provider_library(ep_name, ep_library)
+            registered = True
         try:
             if ep_library:
                 devices = [d for d in ort.get_ep_devices() if d.ep_name == ep_name]
@@ -141,7 +143,7 @@ def onnx2qnn(
                     str(source_file), sess_options=options, providers=[ep_name], provider_options=[ep_options]
                 )
         finally:
-            if ep_library:
+            if registered:
                 ort.unregister_execution_provider_library(ep_name)
     finally:
         if dataset is not None:

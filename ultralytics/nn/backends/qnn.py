@@ -44,7 +44,8 @@ class QNNBackend(BaseBackend):
         ep_options = {"backend_path": htp_backend}
         options = onnxruntime.SessionOptions()
         if ep_library:
-            onnxruntime.register_execution_provider_library(ep_name, ep_library)
+            if ep_name not in onnxruntime.get_available_providers():  # not yet registered in this process
+                onnxruntime.register_execution_provider_library(ep_name, ep_library)
             devices = [d for d in onnxruntime.get_ep_devices() if d.ep_name == ep_name]
             if not devices:
                 raise OSError(

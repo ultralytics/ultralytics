@@ -1319,7 +1319,19 @@ class Exporter:
             from onnxruntime.transformers import float16
 
             LOGGER.info(f"{prefix} converting to FP16...")
-            model_onnx = float16.convert_float_to_float16(model_onnx, keep_io_types=True)
+            # Keep embedded NMS (NMSModel's root-scope nodes) in FP32: FP16 class offsets erase box geometry, and without
+            # value_info for their outputs the converter adds no FP16 round trips between them
+            model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
+            nms = [n for n in model_onnx.graph.node if self.args.nms and n.name.rfind("/") == 0]
+            outputs = {o for n in nms for o in n.output}
+            for v in [v for v in model_onnx.graph.value_info if v.name in outputs]:
+                model_onnx.graph.value_info.remove(v)
+            model_onnx = float16.convert_float_to_float16(
+                model_onnx, keep_io_types=True, disable_shape_infer=True, node_block_list=[n.name for n in nms]
+            )
+            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # converter repeats a Cast per consumer
+            del model_onnx.graph.node[:]
+            model_onnx.graph.node.extend(nodes.values())
 
         onnx.save(model_onnx, f)
         del model_onnx

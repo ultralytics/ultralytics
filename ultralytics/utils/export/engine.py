@@ -59,6 +59,11 @@ class _NormalizeCoords(torch.nn.Module):
         return (det, *y[1:]) if isinstance(y, (tuple, list)) else det
 
 
+# NMSModel's own ops (root ONNX scope, the wrapped model is under /model): its class-offset boxes lose their geometry
+# below FP32 and same-class duplicates survive embedded NMS
+NMS_SCOPE = r"^/[^/]+$"
+
+
 def best_onnx_opset(onnx: types.ModuleType) -> int:
     """Return max ONNX opset for this torch version with ONNX fallback.
 
@@ -229,6 +234,7 @@ def modelopt_quantize_onnx(
             onnx_file,
             low_precision_type="fp16",
             data_max=float(np.finfo(np.float16).max),  # the 512 default keeps pixel-space box post-processing in FP32
+            nodes_to_exclude=[NMS_SCOPE],
             keep_io_types=True,
             calibration_data={input_name: im},
         ),
@@ -383,9 +389,6 @@ def onnx2engine(
     if use_int8 and not is_trt11:
         config.set_flag(trt.BuilderFlag.INT8)
         config.profiling_verbosity = trt.ProfilingVerbosity.DETAILED
-    if (use_fp16 or use_int8 or qdq) and not is_trt11:  # unquantized layers take the fastest precision allowed
-        config.set_flag(trt.BuilderFlag.FP16)
-
     # Explicit Q/DQ graphs need neither calibration nor per-layer Sigmoid constraints.
     if calibrate and not is_trt11:
 
@@ -448,9 +451,11 @@ def onnx2engine(
         # Load dataset w/ builder (for batching) and calibrate
         config.int8_calibrator = EngineCalibrator(dataset)
 
-        # Implicit quantization cannot exclude op types like ModelOpt on TRT 11, so keep the head Sigmoid (an
-        # ACTIVATION layer named after its ONNX node) in FP32 via per-layer precision constraints to preserve
-        # confidence-score calibration, mirroring the OpenVINO IgnoredScope
+    if (use_fp16 or use_int8 or qdq) and not is_trt11:  # unquantized layers take the fastest precision allowed
+        config.set_flag(trt.BuilderFlag.FP16)
+        # Keep NMS_SCOPE in FP32 as AutoCast does on TRT 11. Implicit quantization cannot exclude op types like
+        # ModelOpt on TRT 11, so keep the head Sigmoid (an ACTIVATION layer named after its ONNX node) in FP32 via
+        # per-layer precision constraints to preserve confidence-score calibration, mirroring the OpenVINO IgnoredScope
         # https://github.com/ultralytics/ultralytics/issues/24668, and the head's output layers and DFL in FP16 as
         # `modelopt_quantize_onnx` does. Scope this to the head: every SiLU activation is also a Sigmoid, and
         # constraining all of them costs INT8 speed across backbone and neck.
@@ -461,9 +466,13 @@ def onnx2engine(
         count = 0
         for i in range(network.num_layers):
             layer = network.get_layer(i)
-            if head not in layer.name:
+            float_out = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype == trt.float32]
+            nms = str(layer.type).endswith(("NMS", "PLUGIN_V2"))  # LayerType.NMS since TRT 8.5, a plugin before
+            if use_fp16 and re.match(NMS_SCOPE, layer.name) and (float_out or nms):
+                dtype = trt.float32
+            elif not calibrate or head not in layer.name:
                 continue
-            if layer.type == trt.LayerType.ACTIVATION and "sigmoid" in layer.name.lower():
+            elif layer.type == trt.LayerType.ACTIVATION and "sigmoid" in layer.name.lower():
                 dtype = trt.float32
             elif layer.name.endswith(("/Conv", "/ConvTranspose")) and (
                 "/conv/" not in layer.name or "/dfl/" in layer.name
@@ -472,7 +481,7 @@ def onnx2engine(
             else:
                 continue
             layer.precision = dtype
-            for j in range(layer.num_outputs):
+            for j in float_out:
                 layer.set_output_type(j, dtype)
             count += 1
         if count:
@@ -482,7 +491,7 @@ def onnx2engine(
                 else trt.BuilderFlag.STRICT_TYPES
             )
             config.set_flag(flag)  # OBEY_PRECISION_CONSTRAINTS replaced STRICT_TYPES in TensorRT 8.2
-            LOGGER.info(f"{prefix} keeping {count} head layers out of INT8 for accuracy")
+            LOGGER.info(f"{prefix} keeping {count} layers at their accuracy precision")
 
     # Write file
     if hasattr(builder, "build_serialized_network"):

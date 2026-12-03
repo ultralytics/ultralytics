@@ -1349,8 +1349,6 @@ class Exporter:
 
         assert TORCH_2_1, f"OpenVINO export requires torch>=2.1 but torch=={TORCH_VERSION} is installed"
 
-        head = getattr(self.model, "model", [None])[-1]
-
         def serialize(ov_model, file):
             """Set RT info, serialize, and save metadata YAML."""
             ov_model.set_rt_info(self.pretty_name, ["model_info", "model_type"])
@@ -1379,7 +1377,6 @@ class Exporter:
             dynamic=self.args.dynamic,
             quantize=self.args.quantize,
             calibration_dataset=calibration_dataset,
-            int8_detect=isinstance(head, (Detect, RTDETRDecoder)),
             device=self.args.device,
             prefix=prefix,
         )

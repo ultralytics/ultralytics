@@ -17,7 +17,6 @@ def torch2openvino(
     dynamic: bool = False,
     quantize: int | str | None = None,
     calibration_dataset: Any | None = None,
-    int8_detect: bool = False,
     device: str | None = None,
     prefix: str = "",
 ) -> Any:
@@ -30,7 +29,6 @@ def torch2openvino(
         dynamic (bool): Whether to use dynamic input shapes.
         quantize (int | str | None): Precision scheme, e.g. 16 for FP16 or 8 for INT8.
         calibration_dataset (nncf.Dataset | None): Dataset for INT8 calibration (required when ``quantize=8``).
-        int8_detect (bool): Whether to keep the detection head in floating-point precision during INT8 quantization.
         device (str | None): Inference device; ``npu`` selects symmetric INT8 activations for CNN detection heads.
         prefix (str): Prefix for log messages.
 
@@ -51,12 +49,12 @@ def torch2openvino(
     if quantize == 8:
         import nncf
 
-        from ultralytics.nn.modules import Depth, RTDETRDecoder
+        from ultralytics.nn.modules import Depth, Detect, RTDETRDecoder
 
-        transformer = any(isinstance(m, RTDETRDecoder) for m in model.modules())
+        head = next((m for m in model.modules() if isinstance(m, (Depth, Detect, RTDETRDecoder))), None)
         ignored_scope = None
-        # Depth heads stay float too: one INT8 scale on their exp decode caps depth at the calibration range
-        if int8_detect or any(isinstance(m, Depth) for m in model.modules()):
+        # Keep the head decode float: one INT8 scale over boxes and scores, or over the exp of depth, clips it
+        if head is not None:
             operations = ov_model.get_ordered_ops()
             # The head scope is that of its last decode op: a Sigmoid of detection heads, the Exp of depth heads
             decode_names = [op.get_friendly_name() for op in operations if op.get_type_name() in {"Sigmoid", "Exp"}]
@@ -79,9 +77,9 @@ def torch2openvino(
             calibration_dataset=calibration_dataset,
             # NPU runs CNN detection heads about 2x faster with symmetric activations; CPU and GPU gain little
             preset=nncf.QuantizationPreset.PERFORMANCE
-            if int8_detect and not transformer and str(device).lower().startswith("npu")
+            if isinstance(head, Detect) and str(device).lower().startswith("npu")
             else nncf.QuantizationPreset.MIXED,
-            model_type=nncf.ModelType.TRANSFORMER if transformer else None,
+            model_type=nncf.ModelType.TRANSFORMER if isinstance(head, RTDETRDecoder) else None,
             # Calibrate on the full dataset like other INT8 backends, not nncf's 300-batch default
             subset_size=calibration_dataset.get_length() or 300,
             ignored_scope=ignored_scope,

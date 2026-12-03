@@ -349,13 +349,15 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     a1, b1, c1 = cov1
     a2, b2, c2 = (x.squeeze(-1)[None] for x in (cov1 if obb2 is obb1 else _get_covariance_matrix(obb2)))
 
-    a, b, c = a1 + a2, b1 + b2, c1 + c2  # summed covariances, each (N, M), reused by all three terms
+    # The summed covariances and their determinant are (N, M) matrices shared by all three terms: compute each once and
+    # update them in place, so peak memory stays below the previous version, which built every term from scratch.
+    a, b, c = a1 + a2, b1 + b2, c1 + c2
     det = a * b - c.pow(2)
-    t1 = ((a * (y1 - y2).pow(2) + b * (x1 - x2).pow(2)) / (det + eps)) * 0.25
-    t2 = ((c * (x2 - x1) * (y1 - y2)) / (det + eps)) * 0.5
-    t3 = (
-        det / (4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps) + eps
-    ).log() * 0.5
+    t1 = a.mul_((y1 - y2).pow_(2)).add_(b.mul_((x1 - x2).pow_(2))).div_(det + eps).mul_(0.25)
+    del b
+    t2 = c.mul_(x2 - x1).mul_(y1 - y2).div_(det + eps).mul_(0.5)
+    t3 = det.div_(4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
+    t3 = t3.add_(eps).log_().mul_(0.5)
     bd = (t1 + t2 + t3).clamp(eps, 100.0)
     hd = (1.0 - (-bd).exp() + eps).sqrt()
     return 1 - hd

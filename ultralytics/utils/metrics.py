@@ -355,7 +355,7 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     det = a * b - c.pow(2)
     if torch.is_grad_enabled() and (obb1.requires_grad or obb2.requires_grad):
         a, b, c = a.clone(), b.clone(), c.clone()  # autograd saved a, b, c for det; update copies instead
-    t1 = a.mul_((y1 - y2).pow_(2)).add_(b.mul_((x1 - x2).pow_(2))).div_(det + eps).mul_(0.25)
+    t1 = a.mul_((y1 - y2).pow(2)).add_(b.mul_((x1 - x2).pow(2))).div_(det + eps).mul_(0.25)
     del b
     t2 = c.mul_(x2 - x1).mul_(y1 - y2).div_(det + eps).mul_(0.5)
     t3 = det.div_(4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)

@@ -514,9 +514,9 @@ class v8DetectionLoss:
 class RGBMSDetectionLoss(v8DetectionLoss):
     """Detection loss of the RGB-multispectral fire-ant nest model with its training-only auxiliary terms.
 
-    L = L_det + λ1·L_div + λ2·L_HSVD + λ3·L_proto + λ4·L_MVC, with λ and the other settings read from the model YAML.
+    L = L_det + λ1·L_div + λ2·L_HSVD + λ3·L_proto + λ4·L_MVC, with λ (default 0) and other settings from the model YAML.
     Labels of class >= nc are confuser ROIs (mounds, dry grass, bare soil, ...). They are dropped from the detection
-    targets, the BCE of anchors inside them is weighted by 1 + m_c / 0.1, and their nest-sized patches enter the
+    targets, with λ3 > 0 the BCE of anchors inside them is weighted by 1 + m_c / 0.1, and their nest-sized patches enter the
     prototype contrast (CPCL), where nests keep an extra margin m_c from each confuser prototype. Nest embeddings of the
     same duplicate cluster seen in different frames are InfoNCE positives and their scores are tied by a symmetric KL
     (MVC). Auxiliary terms are computed in training only and reported as zero in validation.
@@ -528,7 +528,9 @@ class RGBMSDetectionLoss(v8DetectionLoss):
 
         super().__init__(model)
         cfg = model.yaml
-        self.lambdas = torch.tensor(cfg.get("lambdas", (0.1, 0.2, 0.5, 0.2)), device=self.device)
+        lambdas = cfg.get("lambdas", (0.0, 0.0, 0.0, 0.0))  # plain YOLO YAMLs train detection only
+        self.lambdas = torch.tensor(lambdas, device=self.device)
+        self.cpcl, self.contrast = lambdas[2] > 0, lambdas[2] > 0 or lambdas[3] > 0
         self.adv, self.adv_warmup = cfg.get("adv", 1.0), cfg.get("adv_warmup", 30)
         self.tau, self.momentum = cfg.get("tau", 0.1), cfg.get("proto_momentum", 0.9)
         self.patch, self.mvc_kl = cfg.get("patch", 80), cfg.get("mvc_kl", 1.0)
@@ -558,7 +560,7 @@ class RGBMSDetectionLoss(v8DetectionLoss):
         # Detection loss on nests only, confuser ROI anchors weighted as hard negatives through the class weights
         base = self.class_weights
         w = torch.ones(bs, len(centers), 1, device=self.device)
-        for i in bidx[~det].unique():
+        for i in bidx[~det].unique() if self.cpcl else ():
             sel = ~det & (bidx == i)
             w[i, :, 0] += (inside[sel] * (self.margins[cls[sel] - self.nc] / 0.1)[:, None]).amax(0)
         self.class_weights = w if base is None else w * base
@@ -574,7 +576,7 @@ class RGBMSDetectionLoss(v8DetectionLoss):
                     aux[0], m.div = aux[0] + m.div, None
             if self.habitat is not None and self.habitat.logits is not None and "habitat" in batch:
                 aux[1] = self._hsvd(batch["habitat"].to(self.device).long(), batch.get("epoch", self.adv_warmup))
-            if det.any():
+            if self.contrast and det.any():
                 aux[2:] = self._contrast(preds, xyxy, cls, bidx, cluster, det, inside)
             aux = aux * self.lambdas
         items.update(zip(("div_loss", "hsvd_loss", "proto_loss", "mvc_loss"), aux.detach()))

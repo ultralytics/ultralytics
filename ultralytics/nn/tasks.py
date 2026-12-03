@@ -2249,7 +2249,7 @@ def parse_model(d, ch, verbose=True):
             c2 = len(args[0]) + args[1]  # bands + indices
         elif m is CSSC:
             c1 = ch[f]
-            c2 = len(args[2]) * (1 + len(args[1])) + c1 + args[0]  # stable group + input + compressed contrasts
+            c2 = len(args[2]) * (1 + len(args[1])) + c1 + (args[0] if args[1] else 0)  # stable, input, contrasts
             args = [c1, *args]
         elif m is CSSCGate:
             c2 = ch[f[0]]
@@ -2258,7 +2258,7 @@ def parse_model(d, ch, verbose=True):
             args = [ch[f[0]], ch[f[1]], *args]
         elif m is CDCF:
             c2 = make_divisible(min(args[0], max_channels) * width, 8)
-            args = [ch[f[0]], ch[f[1]], ch[f[2]], c2]
+            args = [ch[f[0]], ch[f[1]], ch[f[2]] if len(f) > 2 else 0, c2]  # habitat optional
         elif m is AIFI:
             args = [ch[f], *args]
         elif m in frozenset({HGStem, HGBlock}):

@@ -44,7 +44,7 @@ class LSIL(nn.Module):
 
     Args:
         bands (list[int]): Input channels holding the G, R, RE, NIR bands, in this order.
-        k (int): Number of learned indices.
+        k (int): Number of learned indices, 0 to pass the raw bands only.
         s (int): Average-pooling factor that maps the input grid back to the multispectral grid.
     """
 
@@ -67,6 +67,8 @@ class LSIL(nn.Module):
         x = x[:, self.bands]
         if self.s > 1:
             x = F.avg_pool2d(x, self.s)
+        if not len(self.alpha):  # k=0: raw bands only (LSIL ablation)
+            return x
         a, b = (F.softplus(w).to(x.dtype)[..., None, None] for w in (self.alpha, self.beta))
         idx = torch.tanh((torch.log(F.conv2d(x, a).float() + 1e-4) - torch.log(F.conv2d(x, b).float() + 1e-4)) / 2)
         if self.training:
@@ -97,7 +99,7 @@ class CSSC(nn.Module):
     Args:
         c1 (int): Input channels, the LSIL output of nb bands followed by indices.
         c2 (int): Channels the full contrast stack is compressed to.
-        r (list[int]): Centre radii in pixels of the multispectral grid.
+        r (list[int]): Centre radii in pixels of the multispectral grid, empty to output [x[keep], x] only.
         keep (list[int]): Habitat-stable input channels that lead the output together with their raw contrasts.
         nb (int): Number of leading input channels that are bands.
     """
@@ -107,10 +109,12 @@ class CSSC(nn.Module):
         super().__init__()
         self.r, self.keep, self.nb = list(r), list(keep), nb
         self.kc = [i * c1 + k for k in self.keep for i in range(len(self.r))]  # contrasts of keep, radius-major stack
-        self.cv = Conv(c1 * len(self.r), c2, 1, act=False)
+        self.cv = Conv(c1 * len(self.r), c2, 1, act=False) if self.r else None
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Return [stable channels and their contrasts, input, compressed contrasts]."""
+        if not self.r:  # no contrasts (CSSC ablation)
+            return torch.cat((x[:, self.keep], x), 1)
         n = x.new_ones(1, 1, *x.shape[-2:])
         c = []
         for r in self.r:
@@ -253,7 +257,7 @@ class CDCF(nn.Module):
     Args:
         c1 (int): RGB channels.
         cm (int): Multispectral channels, [S | V] split 1:3.
-        d (int): Habitat embedding dimension.
+        d (int): Habitat embedding dimension, 0 for fusion without habitat conditioning (two inputs, no FiLM).
         c2 (int): Output channels.
     """
 
@@ -261,20 +265,23 @@ class CDCF(nn.Module):
         """Initialize FiLM (as identity), modality alignment, modality weights, differential gate and output conv."""
         super().__init__()
         self.cs = cm // 4
-        self.film = nn.Linear(d, 2 * (cm - self.cs))
-        nn.init.zeros_(self.film.weight)
-        nn.init.zeros_(self.film.bias)
+        self.film = nn.Linear(d, 2 * (cm - self.cs)) if d else None
+        if d:
+            nn.init.zeros_(self.film.weight)
+            nn.init.zeros_(self.film.bias)
         self.align = Conv(cm, c1, 1) if cm != c1 else nn.Identity()
         self.w = nn.Linear(2 * c1 + d, 2)
         self.gate = nn.Conv2d(c1, c1, 1)
         self.cv = Conv(2 * c1, c2, 1)
 
     def forward(self, x: list[torch.Tensor]) -> torch.Tensor:
-        """Fuse RGB x[0] and multispectral x[1] under habitat embedding x[2]."""
-        r, m, e = x
-        g, b = self.film(e)[..., None, None].chunk(2, 1)
-        m = self.align(torch.cat((m[:, : self.cs], (1 + g) * m[:, self.cs :] + b), 1))
-        w = self.w(torch.cat((r.mean((2, 3)), m.mean((2, 3)), e), 1)).softmax(1)[..., None, None]
+        """Fuse RGB x[0] and multispectral x[1], under habitat embedding x[2] if given."""
+        r, m, *e = x
+        if e:
+            g, b = self.film(e[0])[..., None, None].chunk(2, 1)
+            m = torch.cat((m[:, : self.cs], (1 + g) * m[:, self.cs :] + b), 1)
+        m = self.align(m)
+        w = self.w(torch.cat((r.mean((2, 3)), m.mean((2, 3)), *e), 1)).softmax(1)[..., None, None]
         d = r - m
         return self.cv(torch.cat((w[:, :1] * r + w[:, 1:] * m, d * self.gate(d).sigmoid()), 1))
 

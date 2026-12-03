@@ -2569,6 +2569,7 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
         (40, 40, False, False, False, False),  # dense
         (30, 50, False, True, False, False),  # dense, rectangular grid, boolean masks as built in training
         (120, 300, False, True, True, False),  # dense row blocks (FP16 logits), rectangular grid
+        (120, 300, False, True, False, False),  # dense row blocks (FP32 logits), rectangular grid
         (500, 600, False, True, False, False),  # crop windows, boolean masks as built in training
         (400, 700, False, True, False, False),  # crop windows, rectangular grid, boolean masks
         (200, 300, True, False, False, False),  # every box covers the grid: dense
@@ -2615,7 +2616,8 @@ def test_seg_assigner_pair_overlaps(mh, mw, cover, bool_gt, half, empty):
 @pytest.mark.parametrize("dev", ["cpu", "cuda"])
 @pytest.mark.parametrize("kind", ["bool", "float", "uint8"])
 @pytest.mark.parametrize(
-    "route, mh, mw, half", [("dense", 40, 40, False), ("rows", 120, 300, True), ("windows", 500, 600, False)]
+    "route, mh, mw, half",
+    [("dense", 40, 40, False), ("rows", 120, 300, True), ("rows", 120, 300, False), ("windows", 500, 600, False)],
 )
 def test_seg_assigner_pair_overlaps_mask_dtype(route, mh, mw, half, kind, dev, monkeypatch):
     """Check boolean masks take the crop-window/row-block routes, other mask dtypes the dense decode, bits as before."""
@@ -2750,14 +2752,14 @@ def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
 
     from ultralytics.utils import tal
 
-    def ops(dt):
+    def ops(dt, mh=120, mw=300):
         """Return the kinds of tensor operations of one call on FP32 or FP16 logits, the domain gate's own aside."""
         torch.manual_seed(0)
-        bs, na, ng, nm, mh, mw = 2, 40, 6, 8, 120, 300
+        bs, na, ng, nm = 2, 40, 6, 8
         xy = torch.rand(bs, na, 2) * torch.tensor([mw, mh]) / 2
         box = torch.cat([xy, xy + torch.tensor([mw, mh]) / 4], -1)
         k = torch.arange(bs * ng * 6)
-        ind = (k // (ng * 6), k // 6 % ng, k % (ng * 6) * 7 % na)  # 36 anchors per image: 36 * mh * mw >= 2**20
+        ind = (k // (ng * 6), k // 6 % ng, k % (ng * 6) * 7 % na)  # 36 anchors per image: 36 * 120 * 300 >= 2**20
         args = (ind, box[:, :ng], box, torch.rand(bs, na, 2), torch.zeros(bs, ng, 1), torch.randn(bs, na, nm).to(dt))
         args += (torch.ones(bs, 1), torch.randn(bs, nm, mh, mw).to(dt), torch.rand(bs, ng, mh, mw) > 0.5)
         asg = tal.SegTaskAlignedAssigner(topk=2, num_classes=2)
@@ -2766,11 +2768,12 @@ def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
             asg.pair_overlaps(*args)
         return {e.name for e in prof.events() if e.name.startswith("aten::")} - {"aten::promote_types"}
 
-    fast = ops(torch.float)
-    if TORCH_2_2:  # FP16 matmul on CPU: the row-block route; a host read per image is a sync per image on CUDA
+    fast = ops(torch.float, 120, 200)  # 36 * 120 * 200 < 2**20: no row blocks
+    assert "aten::item" not in ops(torch.float)  # row blocks; a host read per image is a sync per image on CUDA
+    if TORCH_2_2:  # FP16 matmul on CPU
         assert "aten::item" not in ops(torch.half)
     monkeypatch.setattr(tal, "_exact_domain", lambda *a: False)  # dense decode only, as before crop windows
-    assert fast <= ops(torch.float)  # at most 2**25 anchor pixels: nothing is computed for crop windows
+    assert fast <= ops(torch.float, 120, 200)  # at most 2**25 anchor pixels: nothing is computed for crop windows
 
 
 @pytest.mark.skipif(not CUDA_IS_AVAILABLE, reason="host synchronizations are counted on CUDA")
@@ -2779,9 +2782,11 @@ def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
     [
         ("dense", 2, 40, 40, False, 16, 6),
         ("rows", 2, 120, 300, True, 16, 6),
+        ("rows", 2, 120, 300, False, 16, 6),  # FP32 logits
         ("dense", 2, 120, 300, True, 16, 80),  # too many gts for row blocks: dense decode
         ("windows", 4, 500, 600, False, 16, 6),
-        ("dense", 4, 500, 600, False, 2, 6),  # crop windows computed, then too large to skip: dense decode
+        ("rows", 4, 500, 600, False, 2, 6),  # crop windows computed, then too large to skip: row blocks
+        ("dense", 4, 500, 600, False, 2, 80),  # the same with too many gts for row blocks: dense decode
     ],
 )
 def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, ng, monkeypatch):

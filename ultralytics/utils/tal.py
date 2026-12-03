@@ -508,9 +508,9 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                     o = order[s]
                     L = coef[s, :m] @ proto[o].flatten(2)
                     rows_ok = G <= _ROW_BLOCK_GTS and m * npx >= _ROW_BLOCK_MIN and mw <= 2048 and npx < 1 << 24
-                    if fast and L.dtype == torch.half and rows_ok:
-                        # Row blocks (FP16 logits only, FP32 is faster below): threshold and column crop in place, row
-                        # crop applied to exact per-row intersection counts; a ones row in place of a gt gives the area
+                    if fast and L.dtype in (torch.half, torch.float) and rows_ok:
+                        # Row blocks (FP16 or FP32 logits, not BF16): threshold and column crop in place, row crop
+                        # applied to exact per-row intersection counts; a ones row in place of a gt gives the area
                         C = hi - lo
                         x1, y1, x2, y2 = boxes[s, :m].unbind(-1)
                         cx = torch.arange(mw, device=dev, dtype=x1.dtype)  # as crop_mask builds them
@@ -525,7 +525,9 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                         nj = C if G + 1 <= m else 1  # images per gt buffer, which is no larger than the logits
                         gj, garea, acc = L.new_empty(nj, G + 1, mh, mw), [], []
                         gjt, pmt = gj.transpose(1, 2), pm.permute(0, 2, 3, 1)  # (nj, mh, G + 1, mw), (C, mh, mw, m)
-                        with autocast(False):  # counts <= mw <= 2048 are exact in FP16, sums over rows in FP32
+                        # 0/1 operands, so each product is a count <= mw <= 2048: exact in FP16 and in FP32 (also with
+                        # TF32 or BF16 inputs, which keep 0 and 1, and FP32 accumulation); sums over rows in FP32
+                        with autocast(False):
                             for j in range(0, C, nj):
                                 gj[:, :G], gj[:, G] = gt_masks[o[j : j + nj]], 1  # slice index: no host transfer
                                 garea.append(gj[:, :G].flatten(2).sum(-1, dtype=torch.float))

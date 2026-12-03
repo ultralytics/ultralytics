@@ -47,7 +47,7 @@ class QNNBackend(BaseBackend):
             # get_ep_devices() reports the plugin once it is registered, while get_available_providers() can omit a
             # registered plugin on older runtimes; look it up first, then refresh only after a new registration
             devices = [d for d in onnxruntime.get_ep_devices() if d.ep_name == ep_name]
-            if not devices:  # first QNN model in this process
+            if not devices:  # first QNN model or export in this process
                 onnxruntime.register_execution_provider_library(ep_name, ep_library)
                 devices = [d for d in onnxruntime.get_ep_devices() if d.ep_name == ep_name]
             if not devices:

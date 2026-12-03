@@ -2617,7 +2617,13 @@ def test_seg_assigner_pair_overlaps(mh, mw, cover, bool_gt, half, empty):
 @pytest.mark.parametrize("kind", ["bool", "float", "uint8"])
 @pytest.mark.parametrize(
     "route, mh, mw, half",
-    [("dense", 40, 40, False), ("rows", 120, 300, True), ("rows", 120, 300, False), ("windows", 500, 600, False)],
+    [
+        ("dense", 40, 40, False),
+        ("rows", 120, 300, True),
+        ("rows", 120, 300, False),
+        ("windows", 500, 600, False),
+        ("runs", 500, 600, False),  # crop windows in runs of 256 pixels, split inside windows and rows
+    ],
 )
 def test_seg_assigner_pair_overlaps_mask_dtype(route, mh, mw, half, kind, dev, monkeypatch):
     """Check boolean masks take the crop-window/row-block routes, other mask dtypes the dense decode, bits as before."""
@@ -2631,12 +2637,11 @@ def test_seg_assigner_pair_overlaps_mask_dtype(route, mh, mw, half, kind, dev, m
     if not TORCH_1_10:
         pytest.skip("crop windows need torch>=1.10; older torch decodes densely")
     routes = []
-    interleave, row_counts = torch.repeat_interleave, tal._row_counts
-    monkeypatch.setattr(  # only the crop-window route gathers with a known output size
-        torch,
-        "repeat_interleave",
-        lambda *a, **k: routes.append("windows" if "output_size" in k else 0) or interleave(*a, **k),
-    )
+    if route == "runs":
+        monkeypatch.setattr(tal, "_index_bits", lambda device: 13)  # runs of 1 << (13 - 5) pixels
+        route = "windows"
+    window_counts, row_counts = tal._window_counts, tal._row_counts
+    monkeypatch.setattr(tal, "_window_counts", lambda *a: routes.append("windows") or window_counts(*a))
     monkeypatch.setattr(tal, "_row_counts", lambda *a: routes.append("rows") or row_counts(*a))
     torch.manual_seed(0)
     bs, na, ng, nm = 4, 40, 6, 8
@@ -2654,7 +2659,7 @@ def test_seg_assigner_pair_overlaps_mask_dtype(route, mh, mw, half, kind, dev, m
     args = (ind, box[:, :ng], box, torch.rand(bs, na, 2, device=dev), torch.zeros(bs, ng, 1, device=dev), coef)
     args += (torch.ones(bs, 1, device=dev),)
     out = asg.pair_overlaps(*args, proto, gm)
-    assert set(routes) - {0} == ({route} if kind == "bool" and route != "dense" else set())  # route as intended
+    assert set(routes) == ({route} if kind == "bool" and route != "dense" else set())  # route as intended
     # Reference: the chunked decode of SegTaskAlignedAssigner.pair_overlaps before crop windows and row blocks
     b, g, a = ind
     iou = tal.TaskAlignedAssigner.pair_overlaps(asg, ind, box[:, :ng], box)
@@ -2785,18 +2790,21 @@ def test_seg_assigner_pair_overlaps_host_reads(monkeypatch):
         ("rows", 2, 120, 300, False, 16, 6),  # FP32 logits
         ("dense", 2, 120, 300, True, 16, 80),  # too many gts for row blocks: dense decode
         ("windows", 4, 500, 600, False, 16, 6),
+        ("runs", 4, 500, 600, False, 16, 6),  # crop windows in many runs and chunks: no more synchronizations
         ("rows", 4, 500, 600, False, 2, 6),  # crop windows computed, then too large to skip: row blocks
         ("dense", 4, 500, 600, False, 2, 80),  # the same with too many gts for row blocks: dense decode
     ],
 )
 def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, ng, monkeypatch):
-    """Check the dense and row-block routes make at most 5 host synchronizations (the dense decode's count) and crop
-    windows at most 6, as warned.
-    """
+    """Check every route makes at most 5 host synchronizations, the dense decode's count, as warned."""
     import warnings
 
     from ultralytics.utils import tal
 
+    if route == "runs":
+        monkeypatch.setattr(tal, "_index_bits", lambda device: 17)  # runs of 1 << (17 - 5) pixels
+        monkeypatch.setattr(tal, "_PRODUCT_PIXELS", 1 << 20)  # one image per matrix product
+        route = "windows"
     torch.manual_seed(0)
     na, nm, dev, dt = max(40, ng), 8, "cuda", torch.half if half else torch.float  # gt boxes are taken from anchors
     xy = torch.rand(bs, na, 2, device=dev) * torch.tensor([mw, mh], device=dev) / 2
@@ -2815,7 +2823,7 @@ def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, ng, mon
         fn = getattr(tal, name)
         return lambda *a, **kw: (seen.append(name), fn(*a, **kw))[1]
 
-    for name in ("_runs", "_row_counts"):  # record which route's helper ran
+    for name in ("_window_counts", "_row_counts"):  # record which route's helper ran
         monkeypatch.setattr(tal, name, spy(name))
     asg.pair_overlaps(*args)  # warm up: lazy initialization syncs once
     seen.clear()
@@ -2826,5 +2834,5 @@ def test_seg_assigner_pair_overlaps_syncs(route, bs, mh, mw, half, side, ng, mon
             asg.pair_overlaps(*args)
     finally:
         torch.cuda.set_sync_debug_mode("default")
-    assert set(seen) == {"dense": set(), "rows": {"_row_counts"}, "windows": {"_runs"}}[route]
-    assert sum("synchronizing" in str(w.message) for w in caught) <= (6 if route == "windows" else 5)
+    assert set(seen) == {"dense": set(), "rows": {"_row_counts"}, "windows": {"_window_counts"}}[route]
+    assert sum("synchronizing" in str(w.message) for w in caught) <= 5

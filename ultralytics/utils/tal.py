@@ -479,17 +479,18 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
             )  # up to that many anchor pixels: dense decode whatever the windows
             bits = None  # log2 of the index buffer budget, queried at most once per call
             sb = pd_bboxes[ub, ua] * mask_scale[ub]  # scaled boxes, for the box buffer and the crop windows
-            host = cnt  # what the route decision needs, copied in one transfer
+            host = cnt  # what the route decision and the crop runs need, copied in one transfer
             if windows:  # crop windows of the scaled boxes, rounded to pd_bboxes.dtype as the box buffer rounds them
                 c = sb.to(pd_bboxes.dtype).ceil().clamp(min=0)
                 c[:, 0::2].clamp_(max=mw)  # scalar bounds: no tensor to upload
                 c[:, 1::2].clamp_(max=mh)
                 wd, ht = (c[:, 2:] - c[:, :2]).nan_to_num().clamp(min=0).long().unbind(1)  # kept columns / rows
-                wh = wd * ht  # window pixels per anchor; only their total joins the transfer, no sort on dense calls
-                host = torch.cat([cnt, (wh.sum() + wh[inv].sum())[None]])
+                wh = wd * ht  # window pixels per anchor; only sums join the transfer, no sort on dense calls
+                host = torch.cat([cnt, torch.zeros_like(cnt).index_add_(0, r, wh), wh[inv].sum()[None]])
             host = host.tolist()  # one host transfer
             counts = host[: self.bs]
-            wpix = host[self.bs] if windows else 0  # window pixels to gather: of the anchors and the selected pairs
+            wimg = host[self.bs : 2 * self.bs]  # window pixels of each image rank's anchors (crop windows only)
+            wpix = sum(wimg) + host[-1] if windows else 0  # window pixels to gather: of the anchors and selected pairs
             coef = pd_coef.new_zeros(self.bs, counts[0], pd_coef.shape[-1])
             boxes = pd_bboxes.new_zeros(self.bs, counts[0], 4)
             row = (r * counts[0] + slot)[:, None]
@@ -554,65 +555,46 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 pa = pos[inv]
                 pp = pa.argsort()
                 pa = pa[pp]
-                wp, hp = ws[pa], hs[pa]
-                # Cumulative sizes: exact integer sums on device, copied to the host once (this route's one extra
-                # transfer, so dense calls skip the sort) and never uploaded
-                z = cnt.new_zeros(1)
-                cAd, cPd, rAd, rPd = cum = [torch.cat([z, v.cumsum(0)]) for v in (ws * hs, wp * hp, hs, hp)]
-                cA, cP, rA, rP = np.split(torch.cat(cum).cpu().numpy(), np.cumsum([K + 1, N + 1, K + 1]))
+                nA, nP = sum(wimg), host[-1]  # window pixels of the anchors and of the selected pairs
                 bits = _index_bits(dev)
                 gi = (order[r[inv]] * gt_masks.shape[1] + g[sel])[pp]  # gt_masks may exceed n_max_boxes
-                offs, fs = np.cumsum([0, *counts]), torch.empty(2, K, dtype=torch.long, device=dev)
+                offs, fs = np.cumsum([0, *counts]).tolist(), torch.empty(2, K, dtype=torch.long, device=dev)
                 for lo, hi in chunks:  # per sorted anchor: its chunk's first image rank and anchor count
                     fs[0, offs[lo] : offs[hi]], fs[1, offs[lo] : offs[hi]] = lo, counts[lo]
                 ls = ((rs - fs[0]) * fs[1] + ss) * npx + gs  # logit start
-                ra = torch.repeat_interleave(torch.arange(K, device=dev), hs, output_size=int(rA[-1]))
-                jr = torch.arange(len(ra), device=dev) - rAd[:-1][ra]  # row within its window
-                base = (
-                    ls[ra] + jr * mw - cAd[:-1][ra] - jr * ws[ra]
-                )  # logit index of a row start minus its element index
-                rp = torch.repeat_interleave(torch.arange(N, device=dev), hp, output_size=int(rP[-1]))
-                jr = torch.arange(len(rp), device=dev) - rPd[:-1][rp]
-                gbase = (
-                    gi[rp] * npx + gs[pa][rp] + jr * mw - cPd[:-1][rp] - jr * wp[rp]
-                )  # the gt mask's row starts, per pair
-                win, apx = (
-                    torch.empty(int(cA[-1]), dtype=torch.bool, device=dev),
-                    torch.zeros(K, device=dev, dtype=torch.float),
-                )
                 # int32 indices when every flat index (and its running offsets) fits, else int64
                 lim, lmax = 2**31 - 1 - npx, max(counts[lo] * (hi - lo) * npx for lo, hi in chunks)
                 gflat = gt_masks.reshape(-1)
-                iA = torch.int32 if max(lmax, cA[-1]) < lim else torch.long
-                iP = torch.int32 if max(gflat.numel(), cA[-1], cP[-1]) < lim else torch.long
-                base, gbase = base.to(iA), gbase.to(iP)
+                iA = torch.int32 if max(lmax, nA) < lim else torch.long
+                iP = torch.int32 if max(gflat.numel(), nA, nP) < lim else torch.long
+                # Windows packed row by row without padding: their starts are exact integer sums on the device; runs
+                # of the packed pixels are planned from the per-image sums already on the host
+                z = cnt.new_zeros(1)
+                cA = torch.cat([z, (ws * hs).cumsum(0)]).to(iA)
+                cP = torch.cat([z, (ws[pa] * hs[pa]).cumsum(0)]).to(iP)
+                ls, wA, wP = ls.to(iA), ws.to(iA), ws[pa].to(iP)
+                gst, wst = (gi * npx + gs[pa]).to(iP), cA[pa].to(iP)  # per pair: gt mask start, window start
+                win, apx = torch.empty(nA, dtype=torch.bool, device=dev), torch.zeros(K, dtype=torch.int32, device=dev)
+                eoff, cap = np.cumsum([0, *wimg]).tolist(), 1 << (bits - 5)  # first pixel per image rank, run size
                 for lo, hi in chunks:
                     L = (coef[lo:hi, : counts[lo]] @ proto[order[lo:hi]].flatten(2)).view(-1)  # logits of images lo..hi
-                    for a0, a1 in _runs(cA, offs[lo], offs[hi], 1 << (bits - 4)):
-                        (e0, e1), (r0, r1) = cA[[a0, a1]], rA[[a0, a1]]
-                        idx = torch.repeat_interleave(base[r0:r1], ws[ra[r0:r1]], output_size=e1 - e0)
-                        win[e0:e1] = v = L.index_select(0, idx.add_(torch.arange(e0, e1, device=dev, dtype=iA))) > 0
-                        cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)  # <= 2**24 items per run: exact
-                        cs[1:] = v.cumsum(0, dtype=torch.int32)
-                        apx[a0:a1] = (cs[cAd[a0 + 1 : a1 + 1] - e0] - cs[cAd[a0:a1] - e0]).float()
+                    for e0 in range(eoff[lo], eoff[hi], cap):
+                        a, _, d = _window_offsets(cA, wA, mw, e0, min(e0 + cap, eoff[hi]))
+                        win[e0 : e0 + len(d)] = v = L.index_select(0, d.add_(ls.index_select(0, a))) > 0
+                        _window_counts(v, cA[offs[lo] : offs[hi] + 1], e0, apx[offs[lo] : offs[hi]])
                     del L  # this chunk's logits are no longer needed
-                inter = apx.new_zeros(N)
-                for a0, a1 in _runs(cP, 0, N, 1 << (bits - 4)):
-                    (e0, e1), (r0, r1) = cP[[a0, a1]], rP[[a0, a1]]
-                    x = torch.arange(e0, e1, device=dev, dtype=iP)
-                    idx = torch.repeat_interleave(gbase[r0:r1], wp[rp[r0:r1]], output_size=e1 - e0)
-                    hit = gflat.index_select(0, idx.add_(x)) != 0
-                    off = (cAd[:-1][pa[a0:a1]] - cPd[a0:a1]).to(iP)
-                    idx = torch.repeat_interleave(off, wp[a0:a1] * hp[a0:a1], output_size=e1 - e0)
-                    hit &= win.index_select(0, idx.add_(x))
-                    cs = torch.zeros(e1 - e0 + 1, dtype=torch.int32, device=dev)
-                    cs[1:] = hit.cumsum(0, dtype=torch.int32)
-                    inter[a0:a1] = (cs[cPd[a0 + 1 : a1 + 1] - e0] - cs[cPd[a0:a1] - e0]).float()
+                inter = torch.zeros(N, dtype=torch.int32, device=dev)
+                for e0 in range(0, nP, cap):
+                    p, k, d = _window_offsets(cP, wP, mw, e0, min(e0 + cap, nP))
+                    hit = gflat.index_select(0, d.add_(gst.index_select(0, p))) != 0
+                    hit &= win.index_select(0, k.add_(wst.index_select(0, p)))
+                    _window_counts(hit, cP, e0, inter)
                 gr = gt_masks.reshape(-1, npx).split(
                     max(1, (1 << bits) // npx)
                 )  # every mask, so no unique and no host transfer
                 garea = torch.cat([q.sum(-1, dtype=torch.float) for q in gr])[gi]
-                miou[sel[pp]] = (inter / (garea + apx[pa] - inter).clamp(min=1)).to(miou.dtype)
+                inter, apx = inter.float(), apx.float()[pa]
+                miou[sel[pp]] = (inter / (garea + apx - inter).clamp(min=1)).to(miou.dtype)
         return (iou + miou) / 2
 
 
@@ -665,13 +647,29 @@ def _row_counts(g, p, w, step):
     return sum(torch.bmm(g[i : i + step], p[i : i + step]).mul_(w[i : i + step]).sum(0, dtype=torch.float) for i in k)
 
 
-def _runs(cum, a, b, cap):
-    """Yield runs (a, e) of items [a, b) holding at most `cap` elements each; `cum` is the cumulative size from 0."""
-    while a < b:
-        e = min(max(int(np.searchsorted(cum, cum[a] + cap, "right")) - 1, a + 1), b)
-        if cum[e] > cum[a]:
-            yield a, e
-        a = e
+def _window_offsets(cum, width, mw, e0, e1):
+    """Return each of the packed pixels e0..e1: its window, its index in the window, its offset from the window start.
+
+    Windows are packed row by row without padding; `cum` holds their cumulative sizes from 0 and sets the integer
+    dtype, `width` their widths, and `mw` is the grid row length, so the offset is in grid pixels.
+    """
+    x = torch.arange(e0, e1, device=cum.device, dtype=cum.dtype)
+    w = torch.searchsorted(cum, x, right=True, out_int32=cum.dtype == torch.int32).sub_(1)  # skips empty windows
+    x -= cum.index_select(0, w)  # index in the window
+    wd = width.index_select(0, w)
+    d = torch.div(x, wd, rounding_mode="floor").mul_(wd.neg_().add_(mw)).add_(x)  # x + row * (mw - width)
+    return w, x, d
+
+
+def _window_counts(hit, cum, e0, out):
+    """Add to `out` the True count of `hit` per window; `hit` holds packed pixels e0.. and `cum` the window starts.
+
+    `cum` holds one more entry than `out`; windows may start before or end after the pixels of `hit`.
+    """
+    n = len(hit)
+    cs = torch.zeros(n + 1, dtype=torch.int32, device=hit.device)
+    cs[1:] = hit.cumsum(0, dtype=torch.int32)
+    out += cs.index_select(0, (cum[1:] - e0).clamp_(0, n)) - cs.index_select(0, (cum[:-1] - e0).clamp_(0, n))
 
 
 class RotatedTaskAlignedAssigner(TaskAlignedAssigner):

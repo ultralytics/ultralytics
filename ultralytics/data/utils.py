@@ -889,17 +889,16 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         else:
             download(f"{ASSETS_URL}/{dataset}.zip", dir=data_dir.parent)
         LOGGER.info(f"Dataset download success ✅ ({time.time() - t:.1f}s), saved to {colorstr('bold', data_dir)}\n")
-    train_set = data_dir / "train"
-    if not train_set.is_dir():
-        LOGGER.warning(f"Dataset 'split=train' not found at {train_set}")
-        if image_files := [f for f in data_dir.rglob("*.*") if f.suffix[1:].lower() in IMG_FORMATS]:
-            from ultralytics.data.split import split_classify_dataset
+    if not (data_dir / "train").is_dir():
+        dirs = {d.name.lower() for d in data_dir.iterdir() if d.is_dir()}
+        if dirs <= {"train", "training", "val", "valid", "validation", "test", "testing"} or not any(
+            f.suffix[1:].lower() in IMG_FORMATS for f in data_dir.rglob("*.*")
+        ):
+            raise FileNotFoundError(f"Expected a 'train' directory or class directories with images in {data_dir}")
+        from ultralytics.data.split import split_classify_dataset
 
-            LOGGER.info(f"Found {len(image_files)} images in subdirectories. Attempting to split...")
-            data_dir = split_classify_dataset(data_dir, train_ratio=0.8)
-            train_set = data_dir / "train"
-        else:
-            raise FileNotFoundError(f"No images found in {data_dir} or its subdirectories.")
+        data_dir = split_classify_dataset(data_dir, train_ratio=0.8)
+    train_set = data_dir / "train"
     val_set = (
         data_dir / "val"
         if (data_dir / "val").exists()

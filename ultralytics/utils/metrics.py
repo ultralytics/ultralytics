@@ -349,8 +349,7 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     a1, b1, c1 = cov1
     a2, b2, c2 = (x.squeeze(-1)[None] for x in (cov1 if obb2 is obb1 else _get_covariance_matrix(obb2)))
 
-    # The summed covariances and their determinant are (N, M) matrices shared by all three terms: compute each once and
-    # update them in place, so peak memory stays below the previous version, which built every term from scratch.
+    # (N, M) sums and determinant shared by t1, t2 and t3: computed once and updated in place to bound peak memory
     a, b, c = a1 + a2, b1 + b2, c1 + c2
     det = a * b - c.pow(2)
     if torch.is_grad_enabled() and (obb1.requires_grad or obb2.requires_grad):

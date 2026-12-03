@@ -128,12 +128,15 @@ def onnx2qnn(
         options.add_session_config_entry("ep.context_file_path", str(ctx_file))
         options.add_session_config_entry("ep.context_embed_mode", "1")
         registered = False
-        if ep_library and ep_name not in ort.get_available_providers():  # not yet registered in this process
+        # get_ep_devices() reports the plugin once it is registered, while get_available_providers() can omit a
+        # registered plugin on older runtimes; look it up first, then refresh only after a new registration
+        devices = [d for d in ort.get_ep_devices() if d.ep_name == ep_name] if ep_library else []
+        if ep_library and not devices:  # no QNN model loaded in this process yet
             ort.register_execution_provider_library(ep_name, ep_library)
             registered = True
+            devices = [d for d in ort.get_ep_devices() if d.ep_name == ep_name]
         try:
             if ep_library:
-                devices = [d for d in ort.get_ep_devices() if d.ep_name == ep_name]
                 if not devices:
                     raise RuntimeError("QNN EP registered but no QNN devices were found by ONNX Runtime.")
                 options.add_provider_for_devices(devices, ep_options)

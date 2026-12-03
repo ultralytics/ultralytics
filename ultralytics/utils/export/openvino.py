@@ -30,7 +30,7 @@ def torch2openvino(
         dynamic (bool): Whether to use dynamic input shapes.
         quantize (int | str | None): Precision scheme, e.g. 16 for FP16 or 8 for INT8.
         calibration_dataset (nncf.Dataset | None): Dataset for INT8 calibration (required when ``quantize=8``).
-        int8_detect (bool): Whether to keep the head decode (detection or depth) float during INT8 quantization.
+        int8_detect (bool): Whether to keep the detection head in floating-point precision during INT8 quantization (depth heads are always kept float).
         device (str | None): Inference device; ``npu`` selects symmetric INT8 activations for CNN detection heads.
         prefix (str): Prefix for log messages.
 
@@ -51,11 +51,12 @@ def torch2openvino(
     if quantize == 8:
         import nncf
 
-        from ultralytics.nn.modules import RTDETRDecoder
+        from ultralytics.nn.modules import Depth, RTDETRDecoder
 
         transformer = any(isinstance(m, RTDETRDecoder) for m in model.modules())
+        depth = any(isinstance(m, Depth) for m in model.modules())
         ignored_scope = None
-        if int8_detect:
+        if int8_detect or depth:
             operations = ov_model.get_ordered_ops()
             sigmoid_names = [op.get_friendly_name() for op in operations if op.get_type_name() == "Sigmoid"]
             # Depth heads decode with Exp and have no Sigmoid: anchor on the Exp decode instead

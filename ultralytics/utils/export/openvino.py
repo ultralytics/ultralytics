@@ -51,20 +51,18 @@ def torch2openvino(
 
         from ultralytics.nn.modules import Depth, Detect, RTDETRDecoder
 
-        head = next((m for m in model.modules() if isinstance(m, (Depth, Detect, RTDETRDecoder))), None)
+        name, head = next(
+            ((n, m) for n, m in model.named_modules() if isinstance(m, (Depth, Detect, RTDETRDecoder))), ("", None)
+        )
         ignored_scope = None
         # Keep the head decode float: one INT8 scale over boxes and scores, or over the exp of depth, clips it
         if head is not None:
-            operations = ov_model.get_ordered_ops()
-            # The head scope is that of its last decode op: a Sigmoid of detection heads, the Exp of depth heads
-            decode_names = [op.get_friendly_name() for op in operations if op.get_type_name() in {"Sigmoid", "Exp"}]
-            head_scope = decode_names[-1].split("/", 1)[0]
             ignored_scope = nncf.IgnoredScope(
                 names=[
                     op.get_friendly_name()
-                    for op in operations
+                    for op in ov_model.get_ordered_ops()
                     if op.get_type_name() == "Sigmoid"
-                    or op.get_friendly_name().startswith((f"{head_scope}/", f"{head_scope}.dfl"))
+                    or op.get_friendly_name().startswith((f"__module.{name}/", f"__module.{name}.dfl"))
                     # Unscoped ops stay float: NMSModel's IoU math (quantizing it drops boxes) and stray frontend ops
                     or (
                         not op.get_friendly_name().startswith("__module.")

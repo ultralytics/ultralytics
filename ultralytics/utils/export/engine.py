@@ -59,7 +59,7 @@ class _NormalizeCoords(torch.nn.Module):
 
 # NMSModel's own ops (root ONNX scope, the wrapped model is under /model): its class-offset boxes lose their geometry
 # below FP32 and same-class duplicates survive embedded NMS
-NMS_SCOPE = r"^/[^/]+$"
+NMS_SCOPE = re.compile(r"^/[^/]+$")
 
 
 def best_onnx_opset(onnx: types.ModuleType) -> int:
@@ -178,10 +178,10 @@ def modelopt_quantize_onnx(
 
     graph = onnx.load(onnx_file, load_external_data=False).graph
     input_name = graph.input[0].name
+    out_file = str(Path(onnx_file).with_suffix(".int8.onnx" if quantize == 8 else ".fp16.onnx"))
     if quantize == 8:
         from modelopt.onnx.quantization import quantize as modelopt_quantize
 
-        out_file = str(Path(onnx_file).with_suffix(".int8.onnx"))
         # Collect up to ~500 calibration images (TensorRT recommendation); ModelOpt holds them in memory at once,
         # so cap the count to bound memory instead of materializing the entire (possibly thousands-image) dataset.
         images, n = [], 0
@@ -219,10 +219,8 @@ def modelopt_quantize_onnx(
             **kwargs,
         )
         onnx_file = out_file
-    else:
-        out_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
     LOGGER.info(f"{prefix} converting ONNX to FP16 with ModelOpt AutoCast...")
-    onnx.save(convert_to_f16(onnx.load(onnx_file), nodes_to_exclude=[NMS_SCOPE]), out_file)
+    onnx.save(convert_to_f16(onnx.load(onnx_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
     return out_file
 
 
@@ -450,8 +448,8 @@ def onnx2engine(
         for i in range(network.num_layers):
             layer = network.get_layer(i)
             float_out = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype == trt.float32]
-            nms = str(layer.type).endswith(("NMS", "PLUGIN_V2"))  # LayerType.NMS since TRT 8.5, a plugin before
-            if re.match(NMS_SCOPE, layer.name) and (float_out or nms):  # FP32 as on TRT 11
+            # FP32 as on TRT 11, with the NMS layer itself (LayerType.NMS since TRT 8.5, a plugin before)
+            if NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2"))):
                 dtype = trt.float32
             elif not calibrate or head not in layer.name:
                 continue

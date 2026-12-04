@@ -157,6 +157,19 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
     return path
 
 
+def missing_path_hint(path) -> str:
+    """Return a hint naming the first part of a missing path that does not exist, with a close match if any."""
+    from difflib import get_close_matches
+
+    path = Path(path).absolute()
+    parent = next((p for p in path.parents if p.is_dir()), None)
+    if path.exists() or parent is None:
+        return ""
+    name = path.relative_to(parent).parts[0]
+    match = get_close_matches(name, os.listdir(parent) if os.access(parent, os.R_OK) else [], n=1)
+    return f" '{parent}' exists but has no '{name}'" + (f", did you mean '{match[0]}'?" if match else ".")
+
+
 def file_age(path: str | Path = __file__) -> int:
     """Return days since the last modification of the specified file."""
     dt = datetime.now().astimezone() - datetime.fromtimestamp(Path(path).stat().st_mtime).astimezone()  # delta

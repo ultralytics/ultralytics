@@ -306,7 +306,7 @@ These are December 2026 results from the [VLM Leaderboard](https://www.ultralyti
 
 - **Accuracy:** Ultralytics VLM1 4B and Ultralytics VLM1 2B are the most accurate models Platform hosts. Ultralytics VLM1 4B scores about 12 mAP<sub>50</sub> points above the next hosted model.
 - **Speed:** both answer in under half a second per image at the median. Every paid provider model that scores higher than Ultralytics VLM1 4B takes 2 to 24 seconds.
-- **Cost:** both are free for a limited time. [Batch Annotation](#batch-annotation) runs and [`POST /v1/predict`](../api/index.md#run-an-annotation-model) requests, which other hosted models bill to your credits, cost nothing with either model.
+- **Cost:** both are free for a limited time. [Batch Annotation](#batch-annotation) runs, [`POST /v1/predict`](../api/index.md#run-an-annotation-model) requests, and API-key calls to [`POST /v1/images/{imageId}/predict`](../api/index.md#auto-annotate-image), which other hosted models bill to your credits, cost nothing with either model.
 
 Use Ultralytics VLM1 on any detection dataset with 1–200 classes:
 
@@ -724,6 +724,14 @@ Yes. Use [Batch Annotation](#batch-annotation) from **More actions > Batch Annot
 ### What is Ultralytics VLM1?
 
 [Ultralytics VLM1](#ultralytics-vlm1) is Ultralytics' own vision-language model for auto-annotation on Ultralytics Platform, in two sizes: Ultralytics VLM1 4B and Ultralytics VLM1 2B. It detects the classes you name on detection datasets with 1–200 classes, with no training and no provider key, in the editor, in Batch Annotation, and through `POST /v1/predict`. On the [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) both sizes are the most accurate models Platform hosts, and both are free for a limited time.
+
+### Can I download Ultralytics VLM1 or run it offline?
+
+No. Ultralytics VLM1 runs only on Ultralytics Platform's GPUs: it has no downloadable weights and can't run offline, on a device, or on [On Premise](../integrations/on-premise.md) datasets, whose images never leave your computer. To get a model that runs offline or on the edge, label your images with Ultralytics VLM1 on Platform, [train a YOLO model](../train/cloud-training.md) on the labeled dataset, and [export it](../train/models.md#export-model) to the format your device runs.
+
+### How do I change what Ultralytics VLM1 finds?
+
+Change your class names. Ultralytics VLM1 has no prompt or description field: it detects the dataset's class names, so [rename a class](#editing-classes) to [how you would describe the object](#ultralytics-vlm1) and predict again. To find a new kind of object, [add a class](#creating-classes) first. With [`POST /v1/predict`](../api/index.md#run-an-annotation-model), change the `classes` you send.
 
 ### Can I auto-annotate images with GPT, Claude, or Gemini models?
 

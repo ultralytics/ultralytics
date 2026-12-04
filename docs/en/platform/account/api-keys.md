@@ -233,8 +233,11 @@ Rotate keys periodically for security:
 ### Invalid Key Error
 
 ```text
-Error: Invalid API key
+Invalid API key. Create an API key at https://platform.ultralytics.com/settings?tab=api-keys and send it as Authorization: Bearer <api_key>
 ```
+
+The API answers `401` with this message. It starts with `Invalid API key format` when a `ul_` value is malformed, such
+as truncated, and with `Sign in or send an API key` when the request carries no `ul_` key.
 
 Solutions:
 
@@ -246,8 +249,11 @@ Solutions:
 ### Permission Denied
 
 ```text
-Error: Permission denied for this operation
+Access denied
 ```
+
+The API answers `403` with this message, or with `Requires editor role or higher` (or another role) when your team role
+is too low. Reading a private resource you cannot access returns `404` instead, for example `Dataset not found`.
 
 Solutions:
 
@@ -260,8 +266,10 @@ Solutions:
 ### Rate Limited
 
 ```text
-Error: Rate limit exceeded
+Rate limit of 100/min exceeded, wait 12s
 ```
+
+The message says how long to wait and, for a [category limit](../api/index.md#rate-limits), names that limit.
 
 Solutions:
 
@@ -295,5 +303,6 @@ to mint a dedicated workspace key for shared automation such as CI.
 
 ### Do keys work in every workspace I belong to?
 
-No. A key belongs to the workspace it was created in and only reaches that workspace's resources. Create a separate key
-for each workspace you automate.
+Partly. Account-scoped endpoints, such as `/v1/account/summary`, `/v1/api-keys`, and `/v1/trash`, act on the workspace
+that created the key. A personal key also reaches a team's datasets, projects, and models through paths or `owner`
+fields that name the team, with your role in that team. Create a key in the team workspace for account-scoped calls and shared automation.

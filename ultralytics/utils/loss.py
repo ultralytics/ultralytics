@@ -586,31 +586,6 @@ class v8SegmentationLoss(v8DetectionLoss):
         loss[1].mul_(self.hyp.box)  # seg gain
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, seg, cls, dfl, semantic)
 
-    @staticmethod
-    def single_mask_loss(
-        gt_mask: torch.Tensor, pred: torch.Tensor, proto: torch.Tensor, xyxy: torch.Tensor, area: torch.Tensor
-    ) -> torch.Tensor:
-        """Compute the instance segmentation loss for a single image.
-
-        Args:
-            gt_mask (torch.Tensor): Ground truth mask of shape (N, H, W), where N is the number of objects.
-            pred (torch.Tensor): Predicted mask coefficients of shape (N, 32).
-            proto (torch.Tensor): Prototype masks of shape (32, H, W).
-            xyxy (torch.Tensor): Ground truth bounding boxes in xyxy format, scaled to mask (prototype) resolution, of
-                shape (N, 4).
-            area (torch.Tensor): Normalized area (image fraction) of each ground truth bounding box of shape (N,).
-
-        Returns:
-            (torch.Tensor): The calculated mask loss for a single image.
-
-        Notes:
-            The function uses the equation pred_mask = torch.einsum('in,nhw->ihw', pred, proto) to produce the
-            predicted masks from the prototype masks and predicted mask coefficients.
-        """
-        pred_mask = torch.einsum("in,nhw->ihw", pred, proto)  # (n, 32) @ (32, 80, 80) -> (n, 80, 80)
-        loss = F.binary_cross_entropy_with_logits(pred_mask, gt_mask, reduction="none")
-        return (crop_mask(loss, xyxy).mean(dim=(1, 2)) / area).sum()
-
     def calculate_segmentation_loss(
         self,
         fg_mask: torch.Tensor,
@@ -638,41 +613,49 @@ class v8SegmentationLoss(v8DetectionLoss):
         Returns:
             (torch.Tensor): The calculated loss for instance segmentation, normalized by the number of foreground
                 anchors.
-
-        Notes:
-            The batch loss can be computed for improved speed at higher memory usage.
-            For example, pred_mask can be computed as follows:
-                pred_mask = torch.einsum('in,nhw->ihw', pred, proto)  # (i, 32) @ (32, 160, 160) -> (i, 160, 160)
         """
         _, _, mask_h, mask_w = proto.shape
         loss = 0
 
+        # Foreground anchors of the whole batch, found with two host syncs
+        b, a = fg_mask.nonzero(as_tuple=True)
+        counts = fg_mask.sum(1).tolist()
+        mask_idx = target_gt_idx[b, a]
+
         # Normalize to 0-1
-        target_bboxes_normalized = target_bboxes / imgsz[[1, 0, 1, 0]]
+        target_bboxes_normalized = target_bboxes[b, a] / imgsz[[1, 0, 1, 0]]
 
         # Areas of target bboxes
-        marea = xyxy2xywh(target_bboxes_normalized)[..., 2:].prod(2)
+        marea = xyxy2xywh(target_bboxes_normalized)[..., 2:].prod(-1)
 
         # Normalize to mask size
         mxyxy = target_bboxes_normalized * torch.tensor([mask_w, mask_h, mask_w, mask_h], device=proto.device)
 
-        # Foreground anchor indices of each image, found with two host syncs for the whole batch
-        fg_idx = fg_mask.nonzero(as_tuple=True)[1].split(fg_mask.sum(1).tolist())
-        for i, single_i in enumerate(zip(fg_idx, target_gt_idx, pred_masks, proto, mxyxy, marea)):
-            idx, target_gt_idx_i, pred_masks_i, proto_i, mxyxy_i, marea_i = single_i
-            if idx.numel():
-                mask_idx = target_gt_idx_i[idx]
+        if self.overlap:  # (bs, h, w) index masks, compared per image
+            masks, ids = masks.unbind(), (mask_idx + 1).view(-1, 1, 1).split(counts)
+        else:  # row of each anchor's object in the flat (n_objects, h, w) masks
+            n_obj = torch.bincount(batch_idx.view(-1).long().to(b.device), minlength=len(counts))
+            mask_idx = mask_idx + (n_obj.cumsum(0) - n_obj)[b]
+        coefs, protos = pred_masks[b, a].split(counts), proto.flatten(2).unbind()
+        budget = (1 << 22) // (mask_h * mask_w)  # anchors per group, ~4M mask pixels
+        i = s = 0  # image and anchor cursors
+        while i < len(counts):
+            j, n = i + 1, counts[i]
+            while j < len(counts) and n + counts[j] <= budget:
+                n += counts[j]
+                j += 1
+            if n:
+                # Only the prototype product is per image: (1, n_i, 32) @ (1, 32, h*w) -> (1, n_i, h*w)
+                pred_mask = [torch.bmm(c[None], p[None]) for c, p in zip(coefs[i:j], protos[i:j])]
+                pred_mask = (torch.cat(pred_mask, 1) if j - i > 1 else pred_mask[0]).view(n, mask_h, mask_w)
                 if self.overlap:
-                    gt_mask = masks[i] == (mask_idx + 1).view(-1, 1, 1)
-                    gt_mask = gt_mask.float()
+                    gt_mask = [m == g for m, g in zip(masks[i:j], ids[i:j])]
+                    gt_mask = (torch.cat(gt_mask) if j - i > 1 else gt_mask[0]).float()
                 else:
-                    gt_mask = masks[batch_idx.view(-1) == i][mask_idx]
-
-                loss += self.single_mask_loss(gt_mask, pred_masks_i[idx], proto_i, mxyxy_i[idx], marea_i[idx])
-
-            # WARNING: lines below prevents Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
-            else:
-                loss += (proto * 0).sum() + (pred_masks * 0).sum()  # inf sums may lead to nan loss
+                    gt_mask = masks[mask_idx[s : s + n]]
+                pred_mask = F.binary_cross_entropy_with_logits(pred_mask, gt_mask, reduction="none")
+                loss += (crop_mask(pred_mask, mxyxy[s : s + n]).mean(dim=(1, 2)) / marea[s : s + n]).sum()
+            i, s = j, s + n
 
         return loss / fg_mask.sum()
 

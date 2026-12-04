@@ -65,7 +65,8 @@ class SemanticSegmentationPredictor(BasePredictor):
         for i, (pred, orig_img) in enumerate(zip(preds, orig_imgs)):
             img_path = self.batch[0][i] if isinstance(self.batch[0], list) else self.batch[0]
             class_map_input = pred.ndim == 2  # exports with in-graph ArgMax emit a [H, W] class map directly
-            pred = (pred[None, None] if class_map_input else pred[None]).float()
+            # Contiguous: channels_last logits (the x86 CPU default) upsample about 2x slower
+            pred = (pred[None, None] if class_map_input else pred[None]).float().contiguous()
             if class_map_input:
                 # Class maps may arrive as float from OpenCV DNN, but they are still discrete IDs. Nearest-resize only.
                 if pred.shape[2:] != img.shape[2:]:
@@ -74,8 +75,6 @@ class SemanticSegmentationPredictor(BasePredictor):
                 class_map = class_map.to(self._class_map_dtype(int(class_map.max().item()) + 1))
             else:
                 # pred: [1, nc, H, W] logits. Upsample to the input resolution first so LetterBox padding is integer.
-                if pred.device.type == "cpu":  # CPU logits can be channels_last, which upsample ~2x slower
-                    pred = pred.contiguous()
                 if pred.shape[2:] != img.shape[2:]:
                     pred = F.interpolate(pred, img.shape[2:], mode="bilinear", align_corners=False)
                 # Remove letterbox padding, then resize to original image.

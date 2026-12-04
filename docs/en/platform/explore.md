@@ -223,7 +223,7 @@ Use a public dataset for your training:
 4. Click **Clone Dataset** to confirm
 5. Open the copy and [train on it](data/datasets.md#train-on-dataset)
 
-![Ultralytics Platform Explore Clone Dataset](https://cdn.ul.run/i/47c61832cd85e86056b1a58e8c32a8f7.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Clone Dataset](https://cdn.ul.run/i/ff7b2076750229ac04538c852b3660d1.avif)<!-- screenshot -->
 
 !!! note "Cloned Dataset Properties"
 
@@ -265,7 +265,7 @@ Clone a public model to one of your projects:
 4. Optionally, rename the model
 5. Review the source model summary, then click `Clone Model` to confirm
 
-![Ultralytics Platform Explore Clone Model Dialog](https://cdn.ul.run/i/dc44c4c61e4d8276fd1829145c2e493b.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Clone Model Dialog](https://cdn.ul.run/i/34d7c9b867f7845dea9c630f1fefd82f.avif)<!-- screenshot -->
 
 !!! note "Clone vs Download"
 
@@ -279,7 +279,7 @@ Copy a public project to your workspace:
 2. Click `Clone Project`
 3. Review the destination, name, visibility, and license, then click `Clone Project`
 
-![Ultralytics Platform Explore Clone Project](https://cdn.ul.run/i/8622d3c0f37ee586198ab9dd447699b7.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Clone Project](https://cdn.ul.run/i/984a79e9693705e0b8cf0b41aeb4d1a2.avif)<!-- screenshot -->
 
 The cloned project includes completed models that have model files. Deployments and exports are not copied. The models count toward your workspace's [model limit](train/projects.md#how-many-models-can-a-project-contain). Its default visibility follows the same workspace rules as dataset cloning.
 

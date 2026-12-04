@@ -252,7 +252,7 @@ Every error response is a JSON object with an `error` message:
 | `202`       | Accepted, work continues asynchronously                                                            |
 | `400`       | Invalid path, query, or request body                                                               |
 | `401`       | Missing or invalid authentication                                                                  |
-| `402`       | Insufficient credits (training)                                                                    |
+| `402`       | Insufficient credits (training, deployments, annotation models, or Batch Annotation)               |
 | `403`       | Insufficient permissions, plan, or quota                                                           |
 | `404`       | Resource not found                                                                                 |
 | `409`       | Conflict with current state (duplicate name, job in flight)                                        |
@@ -1137,6 +1137,12 @@ POST /v1/images/{imageId}/predict
 
 Runs the model on the image and returns predicted annotations. It does not save them — write the results back with
 `PATCH /v1/images/{imageId}` when you are happy with them.
+
+With an API key, a class-prompted model is billed as on [`POST /v1/predict`](#run-an-annotation-model): each successful
+image is charged to the credit balance of the workspace that owns the dataset, including when a team member calls it
+with a personal key, except with `vlm-2b` and `vlm-4b`, which are free for a limited time. Without credits a billed
+model returns `402`. YOLO models and [Smart annotation](../data/annotation.md#smart-annotation) in the editor are not
+billed.
 
 | Field              | Type   | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2285,7 +2291,7 @@ GET /v1/trash
 | --------- | ------ | --------------------------------------------------------------------------------------------- |
 | `type`    | string | `all` (default), `project`, `dataset`, or `model`                                             |
 | `page`    | int    | Page number (default: 1)                                                                      |
-| `limit`   | int    | Items per page (default: 50, max: 200)                                                        |
+| `limit`   | int    | Items per page (default: 50, max: 200); `0` returns every item on one page                    |
 | `id`      | string | With `type` `project` or `model`, preview the models and deployments that deleting it affects |
 
 The response includes `items` (each with `daysRemaining`), `total`, `page`, `limit`, `totalPages`, and a `summary`

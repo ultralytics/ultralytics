@@ -41,7 +41,7 @@ sent to that address. A Google or GitHub sign-up needs an email address the prov
 reports yours as unverified, Platform creates no account and asks you to verify the email with that provider, for
 example in your GitHub email settings, then try again.
 
-![Ultralytics Platform Signup](https://cdn.ul.run/i/1683ea5d0337eeb6e9099ac434afaedb.avif)<!-- screenshot -->
+![Ultralytics Platform Signup](https://cdn.ul.run/i/78fd3bfc76b20c0ee7343cfdad0c2c7a.avif)<!-- screenshot -->
 
 ### Region Selection
 

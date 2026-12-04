@@ -1327,7 +1327,7 @@ class Exporter:
             model_onnx = float16.convert_float_to_float16(
                 model_onnx, keep_io_types=True, disable_shape_infer=bool(nms), node_block_list=[n.name for n in nms]
             )
-            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime<1.32 repeats shared Casts
+            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime 1.30 repeats shared Casts
             del model_onnx.graph.node[:]
             model_onnx.graph.node.extend(nodes.values())
 

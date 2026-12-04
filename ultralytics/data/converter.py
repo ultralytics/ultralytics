@@ -579,8 +579,19 @@ def min_index(arr1: np.ndarray, arr2: np.ndarray):
         (tuple[int, int]): A tuple (idx1, idx2) where idx1 is the index in arr1 and idx2 is the index in arr2 of the
             pair with the shortest distance.
     """
-    dis = ((arr1[:, None, :] - arr2[None, :, :]) ** 2).sum(-1)
-    return np.unravel_index(np.argmin(dis, axis=None), dis.shape)
+    index = np.unravel_index(0, (len(arr1), len(arr2)))
+    minimum = np.inf
+    step = max(1, 2**20 // len(arr2))  # bound the temporary point-pair array for detailed polygons
+    for start in range(0, len(arr1), step):
+        dis = arr1[start : start + step, None, :] - arr2[None, :, :]
+        dis *= dis
+        dis = dis.sum(-1)
+        i, j = np.unravel_index(np.argmin(dis), dis.shape)
+        if dis[i, j] < minimum or np.isnan(dis[i, j]):
+            minimum, index = dis[i, j], (start + i, j)
+            if np.isnan(minimum):
+                break
+    return index
 
 
 def merge_multi_segment(segments: list[list]):

@@ -1238,7 +1238,7 @@ class Exporter:
         check_requirements(requirements)
         import onnx
 
-        from ultralytics.utils.export.engine import best_onnx_opset, torch2onnx
+        from ultralytics.utils.export.engine import NMS_SCOPE, best_onnx_opset, torch2onnx
 
         opset = self.args.opset or best_onnx_opset(onnx)
         # nearest Upsample needs 9, NMS and depth align_corners Resize need 11, RT-DETR GridSample needs 16
@@ -1319,7 +1319,17 @@ class Exporter:
             from onnxruntime.transformers import float16
 
             LOGGER.info(f"{prefix} converting to FP16...")
-            model_onnx = float16.convert_float_to_float16(model_onnx, keep_io_types=True)
+            nms = [n for n in model_onnx.graph.node if self.args.nms and NMS_SCOPE.match(n.name)]
+            if nms:  # keep NMS_SCOPE in FP32; without value_info for its outputs the converter adds no FP16 round trips
+                model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
+                for v in [v for v in model_onnx.graph.value_info if any(v.name in n.output for n in nms)]:
+                    model_onnx.graph.value_info.remove(v)
+            model_onnx = float16.convert_float_to_float16(
+                model_onnx, keep_io_types=True, disable_shape_infer=bool(nms), node_block_list=[n.name for n in nms]
+            )
+            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime 1.30 repeats shared Casts
+            del model_onnx.graph.node[:]
+            model_onnx.graph.node.extend(nodes.values())
 
         onnx.save(model_onnx, f)
         del model_onnx

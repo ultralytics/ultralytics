@@ -648,8 +648,8 @@ def _row_counts(g, p, w, step):
 def _window_offsets(cum, width, mw, e0, e1):
     """Return each of the packed pixels e0..e1: its window, its index in the window, its offset from the window start.
 
-    Windows are packed row by row without padding; `cum` holds their cumulative sizes from 0 and sets the integer
-    dtype, `width` their widths, and `mw` is the grid row length, so the offset is in grid pixels.
+    Windows are packed row by row without padding; `cum` holds their cumulative sizes from 0 and sets the integer dtype,
+    `width` their widths, and `mw` is the grid row length, so the offset is in grid pixels.
     """
     x = torch.arange(e0, e1, device=cum.device, dtype=cum.dtype)
     w = torch.searchsorted(cum, x, right=True, out_int32=cum.dtype == torch.int32).sub_(1)  # skips empty windows

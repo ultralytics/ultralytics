@@ -2,13 +2,8 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
 # Download ILSVRC2012 ImageNet dataset https://image-net.org
-# Example usage: bash data/scripts/get_imagenet.sh
-# parent
-# ├── ultralytics
-# └── datasets
-#     └── imagenet  ← downloads here
+# Downloads into the current directory, e.g. cd datasets/imagenet && bash path/to/get_imagenet.sh [--train] [--val]
 
-# Arguments (optional) Usage: bash data/scripts/get_imagenet.sh --train --val
 if [ "$#" -gt 0 ]; then
   for opt in "$@"; do
     case "${opt}" in
@@ -21,9 +16,7 @@ else
   val=true
 fi
 
-# Make dir
-d='../datasets/imagenet' # unzip directory
-mkdir -p $d && cd $d
+set -eo pipefail
 
 # Download/unzip train
 if [ "$train" == "true" ]; then

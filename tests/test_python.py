@@ -307,36 +307,28 @@ def test_temporary_modules_restores_preexisting_alias():
 
 
 def test_load_early_yolov8_checkpoint_without_omegaconf(tmp_path):
-    """Checkpoints from ultralytics 8.0.0-8.0.5 store model.args as an OmegaConf DictConfig and load without omegaconf."""
+    """Checkpoints from ultralytics<=8.0.11 pickle OmegaConf objects; without omegaconf, say how to install it."""
     import sys
     import types
 
     from ultralytics.nn.tasks import DetectionModel
 
-    names = ("omegaconf", "omegaconf.base", "omegaconf.dictconfig")
+    names = ("omegaconf", "omegaconf.dictconfig")
     saved = {name: sys.modules.get(name) for name in names}
     try:
-        # Stand-in omegaconf classes, pickled by reference the same way a real DictConfig is
+        # Stand-in omegaconf class, pickled by reference the same way a real DictConfig is
         for name in names:
             sys.modules[name] = types.ModuleType(name)
         DictConfig = type("DictConfig", (), {"__module__": "omegaconf.dictconfig"})
-        ContainerMetadata = type("ContainerMetadata", (), {"__module__": "omegaconf.base"})
         sys.modules["omegaconf.dictconfig"].DictConfig = DictConfig
-        sys.modules["omegaconf.base"].ContainerMetadata = ContainerMetadata
-        args = DictConfig()
-        args._metadata = ContainerMetadata()
-        args._content = {"task": "detect", "imgsz": 640}
-
         model = DetectionModel(CFG, verbose=False)
-        model.args = args
-        torch.save({"model": model, "train_args": {"imgsz": 320}}, tmp_path / "yolov8-8.0.3.pt")
+        model.args = DictConfig()
+        torch.save({"model": model}, tmp_path / "yolov8-8.0.3.pt")
 
         for name in names:
             sys.modules[name] = None  # omegaconf is not installed
-        loaded = YOLO(tmp_path / "yolov8-8.0.3.pt")
-        assert isinstance(loaded.model.args, dict)
-        assert loaded.model.args["imgsz"] == 320
-        assert all(sys.modules[name] is None for name in names)  # placeholders removed after loading
+        with pytest.raises(ModuleNotFoundError, match=r"pip install omegaconf==2\.3\.0"):
+            YOLO(tmp_path / "yolov8-8.0.3.pt")
     finally:
         for name, module in saved.items():
             if module is None:

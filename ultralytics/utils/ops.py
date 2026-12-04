@@ -656,8 +656,7 @@ def process_mask(protos, masks_in, bboxes, shape, upsample: bool = False):
         height_ratio = mh / shape[0]
         ratios = torch.tensor([[width_ratio, height_ratio, width_ratio, height_ratio]], device=bboxes.device)
         bboxes = bboxes * ratios  # scale boxes to prototype resolution
-    # Binarize before cropping so crop_mask runs on uint8 instead of float32, as in process_mask_native. Viewing the
-    # bool comparison as uint8 skips the float32 write and the float32 to uint8 copy of `gt_(0.0).byte()`.
+    # Binarize to uint8 (a free view of the bool mask) so crop_mask runs on uint8, as in process_mask_native
     return crop_mask((masks > 0.0).view(torch.uint8), bboxes)
 
 

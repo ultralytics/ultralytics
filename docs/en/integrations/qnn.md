@@ -214,12 +214,12 @@ On the last 500 images of COCO val2017, which the calibration above does not use
 
 | Model                                                           | mAP<sup>val</sup> 50-95 | mAP<sup>val</sup> 50 |
 | --------------------------------------------------------------- | ----------------------- | -------------------- |
-| PyTorch                                                         | 42.1                    | 57.1                 |
-| ONNX FP32                                                       | 42.0                    | 56.9                 |
-| QNN, calibrated on `coco8.yaml` (4 images)                      | 38.9                    | 54.6                 |
-| QNN, calibrated on `coco.yaml` with `fraction=0.1` (500 images) | 39.1                    | 54.5                 |
+| PyTorch                                                         | 42.3                    | 57.2                 |
+| ONNX FP32                                                       | 42.1                    | 56.9                 |
+| QNN, calibrated on `coco8.yaml` (4 images)                      | 41.2                    | 56.1                 |
+| QNN, calibrated on `coco.yaml` with `fraction=0.1` (500 images) | 41.4                    | 56.3                 |
 
-Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised mAP<sup>val</sup> 50-95 by 0.2 point and lowered mAP<sup>val</sup> 50 by 0.1 point, and both QNN models scored 2.9 to 3.1 points below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the small default datasets, depth estimation lost the most: on the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 56.0% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
+Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised both scores by 0.2 point, and the QNN models scored 0.7 to 0.9 point below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 92.2% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
 
 ## Output Format
 

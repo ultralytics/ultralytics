@@ -19,9 +19,9 @@ from PIL import Image, ImageOps
 from ultralytics.nn.autobackend import check_class_names
 from ultralytics.utils import (
     ASSETS_URL,
-    DATASETS_DIR,
     LOGGER,
     ROOT,
+    SETTINGS,
     SETTINGS_FILE,
     YAML,
     clean_url,
@@ -740,9 +740,10 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
         file = find_dataset_yaml(file)
 
     # Download (optional)
+    datasets_dir = Path(SETTINGS["datasets_dir"])
     extract_dir = ""
     if zipfile.is_zipfile(file) or is_tarfile(file):
-        new_dir = safe_download(file, dir=DATASETS_DIR, unzip=True, delete=False)
+        new_dir = safe_download(file, dir=datasets_dir, unzip=True, delete=False)
         file = new_dir if new_dir.is_file() else find_dataset_yaml(new_dir)
         extract_dir, autodownload = file.parent, False
 
@@ -792,7 +793,7 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
     # Resolve paths
     path = Path(extract_dir or data.get("path") or Path(data.get("yaml_file", "")).parent)  # dataset root
     if not path.exists() and not path.is_absolute():
-        path = (DATASETS_DIR / path).resolve()  # path relative to DATASETS_DIR
+        path = (datasets_dir / path).resolve()  # path relative to datasets_dir
 
     # Set paths
     data["path"] = path  # download scripts
@@ -817,18 +818,18 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
             if s and autodownload:
                 LOGGER.warning(m)
             else:
-                m += f"\nNote dataset download directory is '{DATASETS_DIR}'. You can update this in '{SETTINGS_FILE}'"
+                m += f"\nNote dataset download directory is '{datasets_dir}'. You can update this in '{SETTINGS_FILE}'"
                 raise FileNotFoundError(m)
             t = time.time()
             r = None  # success
             if s.lower().startswith("http") and clean_url(s).lower().endswith(
                 (".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2")
             ):  # URL
-                safe_download(url=s, dir=DATASETS_DIR, delete=True)
+                safe_download(url=s, dir=datasets_dir, delete=True)
             else:  # python script
                 exec(s, {"yaml": data})  # noqa: S102
             dt = f"({round(time.time() - t, 1)}s)"
-            s = f"success ✅ {dt}, saved to {colorstr('bold', DATASETS_DIR)}" if r in {0, None} else f"failure {dt} ❌"
+            s = f"success ✅ {dt}, saved to {colorstr('bold', datasets_dir)}" if r in {0, None} else f"failure {dt} ❌"
             LOGGER.info(f"Dataset download {s}\n")
     if data.get("masks_dir") is None and (path / "masks").is_dir():  # after download so scripts can create it
         data["masks_dir"] = "masks"  # PNG semantic masks in the default folder select SemanticDataset
@@ -863,16 +864,17 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         raise ValueError(f"Invalid classification dataset split '{split}'. Use 'train', 'val', or 'test'.")
 
     # Download (optional if dataset=https://file.zip is passed directly)
+    datasets_dir = Path(SETTINGS["datasets_dir"])
     if str(dataset).lower().startswith(("http:/", "https:/")):
-        dataset = safe_download(dataset, dir=DATASETS_DIR, unzip=True, delete=False)
+        dataset = safe_download(dataset, dir=datasets_dir, unzip=True, delete=False)
     elif not Path(dataset).is_dir() and str(dataset).lower().endswith(
         (".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2")
     ):
         file = check_file(dataset)
-        dataset = safe_download(file, dir=DATASETS_DIR, unzip=True, delete=False)
+        dataset = safe_download(file, dir=datasets_dir, unzip=True, delete=False)
 
     dataset = Path(dataset)
-    data_dir = (dataset if dataset.is_dir() else (DATASETS_DIR / dataset)).resolve()
+    data_dir = (dataset if dataset.is_dir() else (datasets_dir / dataset)).resolve()
     if not data_dir.is_dir():
         if data_dir.suffix != "":
             raise ValueError(
@@ -889,17 +891,16 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         else:
             download(f"{ASSETS_URL}/{dataset}.zip", dir=data_dir.parent)
         LOGGER.info(f"Dataset download success ✅ ({time.time() - t:.1f}s), saved to {colorstr('bold', data_dir)}\n")
-    train_set = data_dir / "train"
-    if not train_set.is_dir():
-        LOGGER.warning(f"Dataset 'split=train' not found at {train_set}")
-        if image_files := [f for f in data_dir.rglob("*.*") if f.suffix[1:].lower() in IMG_FORMATS]:
-            from ultralytics.data.split import split_classify_dataset
+    if not (data_dir / "train").is_dir():
+        dirs = {d.name.lower() for d in data_dir.iterdir() if d.is_dir()}
+        if dirs <= {"train", "training", "val", "valid", "validation", "test", "testing"} or not any(
+            f.suffix[1:].lower() in IMG_FORMATS for f in data_dir.rglob("*.*")
+        ):
+            raise FileNotFoundError(f"Expected a 'train' directory or class directories with images in {data_dir}")
+        from ultralytics.data.split import split_classify_dataset
 
-            LOGGER.info(f"Found {len(image_files)} images in subdirectories. Attempting to split...")
-            data_dir = split_classify_dataset(data_dir, train_ratio=0.8)
-            train_set = data_dir / "train"
-        else:
-            raise FileNotFoundError(f"No images found in {data_dir} or its subdirectories.")
+        data_dir = split_classify_dataset(data_dir, train_ratio=0.8)
+    train_set = data_dir / "train"
     val_set = (
         data_dir / "val"
         if (data_dir / "val").exists()

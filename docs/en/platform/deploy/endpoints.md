@@ -356,7 +356,7 @@ through the Platform predict proxy in the browser.
 ### Direct Endpoint Requests
 
 Send production requests directly to the URL shown on the deployment page. These requests do not pass through the
-Platform API rate limiter, so the 60 requests/minute predict limit does not apply. The endpoint still has its own
+Platform API rate limiter, so the 100 requests/minute predict limit does not apply. The endpoint still has its own
 capacity ceiling:
 
 - A single instance serves each endpoint, processing a limited number of requests at once

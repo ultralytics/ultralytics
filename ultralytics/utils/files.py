@@ -162,11 +162,11 @@ def missing_path_hint(path) -> str:
     from difflib import get_close_matches
 
     path = Path(path).absolute()
-    parent = next((p for p in path.parents if p.is_dir()), None)
-    if path.exists() or parent is None:
+    parent = next((p for p in path.parents if os.path.isdir(p)), None)  # os.path: False, not an error, if unreadable
+    if os.path.exists(path) or parent is None or not os.access(parent, os.R_OK):
         return ""
     name = path.relative_to(parent).parts[0]
-    match = get_close_matches(name, os.listdir(parent) if os.access(parent, os.R_OK) else [], n=1)
+    match = get_close_matches(name, os.listdir(parent), n=1)
     return f" '{parent}' exists but has no '{name}'" + (f", did you mean '{match[0]}'?" if match else ".")
 
 

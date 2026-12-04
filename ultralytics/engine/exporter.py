@@ -1321,7 +1321,7 @@ class Exporter:
             LOGGER.info(f"{prefix} converting to FP16...")
             # Keep NMS_SCOPE in FP32; without value_info for its outputs the converter adds no FP16 round trips inside it
             model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
-            nms = [n for n in model_onnx.graph.node if NMS_SCOPE.match(n.name)]
+            nms = [n for n in model_onnx.graph.node if self.args.nms and NMS_SCOPE.match(n.name)]
             for v in [v for v in model_onnx.graph.value_info if any(v.name in n.output for n in nms)]:
                 model_onnx.graph.value_info.remove(v)
             model_onnx = float16.convert_float_to_float16(

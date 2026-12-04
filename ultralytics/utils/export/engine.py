@@ -57,8 +57,8 @@ class _NormalizeCoords(torch.nn.Module):
         return (det, *y[1:]) if isinstance(y, (tuple, list)) else det
 
 
-# NMSModel's own ops (root ONNX scope, the wrapped model is under /model): its class-offset boxes lose their geometry
-# below FP32 and same-class duplicates survive embedded NMS
+# NMSModel's own ops in nms=True exports (root ONNX scope, the wrapped model is under /model): its class-offset boxes
+# lose their geometry below FP32 and same-class duplicates survive embedded NMS
 NMS_SCOPE = re.compile(r"^/[^/]+$")
 
 
@@ -145,6 +145,7 @@ def modelopt_quantize_onnx(
     shape: tuple[int, int, int, int] = (1, 3, 640, 640),
     dynamic: bool = False,
     prefix: str = "",
+    nms: bool = False,
 ) -> str:
     """Bake reduced precision into an ONNX model for TensorRT 11 strongly-typed builds using NVIDIA ModelOpt.
 
@@ -161,6 +162,7 @@ def modelopt_quantize_onnx(
             of dynamic models.
         dynamic (bool): Whether the ONNX model uses dynamic input shapes.
         prefix (str): Prefix for log messages.
+        nms (bool): Whether the model embeds NMS, whose `NMS_SCOPE` nodes then stay in FP32.
 
     Returns:
         (str): Path to the precision-converted ONNX file.
@@ -171,7 +173,7 @@ def modelopt_quantize_onnx(
     if quantize == 8 and dataset is None:
         raise ValueError("INT8 ModelOpt quantization requires a calibration dataset.")
 
-    # modelopt<0.44 imports onnx.mapping (removed in onnx 1.18); pin torch so modelopt's torch>=2.8 can't replace it
+    # convert_to_f16 takes nodes_to_exclude from modelopt 0.48; pin torch so modelopt's torch>=2.8 can't replace it
     check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION}",))
     import onnx
     from modelopt.onnx.autocast import convert_to_f16
@@ -220,7 +222,7 @@ def modelopt_quantize_onnx(
         )
         onnx_file = out_file
     LOGGER.info(f"{prefix} converting ONNX to FP16 with ModelOpt AutoCast...")
-    onnx.save(convert_to_f16(onnx.load(onnx_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
+    onnx.save(convert_to_f16(onnx.load(onnx_file), nodes_to_exclude=[NMS_SCOPE.pattern] if nms else None), out_file)
     return out_file
 
 
@@ -312,6 +314,7 @@ def onnx2engine(
     use_int8 = getattr(builder, "platform_has_fast_int8", True) and quantize == 8
     qdq = any(n.op_type == "QuantizeLinear" for n in onnx.load(onnx_file, load_external_data=False).graph.node)
     calibrate = use_int8 and not qdq  # explicit quantization carries its ranges in the graph
+    nms = (metadata or {}).get("args", {}).get("nms")  # NMSModel-wrapped export, the only owner of NMS_SCOPE
     if calibrate and dataset is None:
         raise ValueError("INT8 TensorRT export requires a calibration dataset.")
 
@@ -335,7 +338,7 @@ def onnx2engine(
     # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so reduced
     # precision must be baked into the ONNX graph with NVIDIA ModelOpt before parsing (FP16 AutoCast, INT8 Q/DQ)
     if is_trt11 and (use_fp16 or use_int8):
-        onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix)
+        onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix, nms)
 
     # Read ONNX file
     parser = trt.OnnxParser(network, logger)
@@ -449,7 +452,7 @@ def onnx2engine(
             layer = network.get_layer(i)
             float_out = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype == trt.float32]
             # FP32 as on TRT 11, with the NMS layer itself (LayerType.NMS since TRT 8.5, a plugin before)
-            if NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2"))):
+            if nms and NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2"))):
                 dtype = trt.float32
             elif not calibrate or head not in layer.name:
                 continue

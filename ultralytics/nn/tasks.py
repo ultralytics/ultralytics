@@ -1978,14 +1978,12 @@ def torch_safe_load(weight, safe_only=None):
                     "Ultralytics model, i.e. 'yolo predict model=yolo26n.pt'"
                 )
             ) from e
-        elif e.name and e.name.split(".")[0] == "omegaconf":
+        elif e.name == "omegaconf":
             raise ModuleNotFoundError(
                 emojis(
                     f"ERROR ❌️ {weight} was saved by an early YOLOv8 release (ultralytics<=8.0.11) and needs "
-                    f"'omegaconf' to load. Install it in this environment with "
-                    f"'python -m pip install omegaconf==2.3.0' and try again."
-                ),
-                name=e.name,
+                    "'omegaconf' to load. Install it in this environment with 'python -m pip install omegaconf'."
+                )
             ) from e
         raise
 

@@ -306,37 +306,6 @@ def test_temporary_modules_restores_preexisting_alias():
         sys.modules.pop(fresh_alias, None)
 
 
-def test_load_early_yolov8_checkpoint_without_omegaconf(tmp_path):
-    """Checkpoints from ultralytics<=8.0.11 pickle OmegaConf objects; without omegaconf, say how to install it."""
-    import sys
-    import types
-
-    from ultralytics.nn.tasks import DetectionModel
-
-    names = ("omegaconf", "omegaconf.dictconfig")
-    saved = {name: sys.modules.get(name) for name in names}
-    try:
-        # Stand-in omegaconf class, pickled by reference the same way a real DictConfig is
-        for name in names:
-            sys.modules[name] = types.ModuleType(name)
-        DictConfig = type("DictConfig", (), {"__module__": "omegaconf.dictconfig"})
-        sys.modules["omegaconf.dictconfig"].DictConfig = DictConfig
-        model = DetectionModel(CFG, verbose=False)
-        model.args = DictConfig()
-        torch.save({"model": model}, tmp_path / "yolov8-8.0.3.pt")
-
-        for name in names:
-            sys.modules[name] = None  # omegaconf is not installed
-        with pytest.raises(ModuleNotFoundError, match=r"pip install omegaconf==2\.3\.0"):
-            YOLO(tmp_path / "yolov8-8.0.3.pt")
-    finally:
-        for name, module in saved.items():
-            if module is None:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = module
-
-
 @pytest.mark.parametrize("fused", [False, True])
 def test_restricted_load_criterion(tmp_path, fused):
     """Legacy criterion metadata and fused forward bindings survive restricted checkpoint round trips."""

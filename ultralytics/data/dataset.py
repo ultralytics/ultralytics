@@ -18,6 +18,7 @@ from torch.utils.data import ConcatDataset
 
 from ultralytics.nn.autobackend import check_class_names
 from ultralytics.utils import LOCAL_RANK, LOGGER, NUM_THREADS, TQDM, IterableSimpleNamespace, colorstr
+from ultralytics.utils.files import missing_path_hint
 from ultralytics.utils.instance import Instances
 from ultralytics.utils.ops import resample_segments, segments2boxes
 from ultralytics.utils.patches import imread
@@ -160,9 +161,11 @@ class YOLODataset(BaseDataset):
         if msgs:
             LOGGER.info("\n".join(msgs))
         if nf == 0 and x["labels"]:  # with no valid images, get_labels() raises 'No valid images found' and why
+            d = path.parent / path.stem  # labels directory
+            m = f"{self.prefix}No labels found in '{d}' for {total} images.{missing_path_hint(d)} {HELP_URL}"
             if self.augment:  # training requires labels; unlabeled val splits (e.g. COCO test-dev) only warn
-                raise ValueError(f"{self.prefix}No labels found in {path}. {HELP_URL}")
-            LOGGER.warning(f"{self.prefix}No labels found in {path}. {HELP_URL}")
+                raise ValueError(m)
+            LOGGER.warning(m)
         x["hash"] = self.get_cache_hash()
         x["results"] = nf, nm, ne, nc, total
         x["msgs"] = msgs  # warnings

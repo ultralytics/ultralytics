@@ -31,6 +31,7 @@ from ultralytics.utils import (
 )
 from ultralytics.utils.checks import FONT, FONT_UNICODE, check_file, check_font, is_ascii, normalize_platform_uri
 from ultralytics.utils.downloads import download, safe_download
+from ultralytics.utils.files import missing_path_hint
 from ultralytics.utils.ops import segments2boxes
 from ultralytics.utils.patches import imread
 from ultralytics.utils.plotting import Colors
@@ -814,11 +815,14 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
         if not all(x.exists() for x in val):
             name = clean_url(dataset)  # dataset name with URL auth stripped
             LOGGER.info("")
-            m = f"Dataset '{name}' images not found, missing path '{next(x for x in val if not x.exists())}'"
+            missing = next(x for x in val if not x.exists())
+            m = f"Dataset '{name}' images not found, missing path '{missing}'"
             if s and autodownload:
                 LOGGER.warning(m)
             else:
-                m += f"\nNote dataset download directory is '{datasets_dir}'. You can update this in '{SETTINGS_FILE}'"
+                m += f".{missing_path_hint(missing)}"
+                if datasets_dir in missing.parents:  # a relative 'path:' resolves against the datasets directory
+                    m += f"\nNote dataset download directory is '{datasets_dir}'. You can update this in '{SETTINGS_FILE}'"
                 raise FileNotFoundError(m)
             t = time.time()
             r = None  # success

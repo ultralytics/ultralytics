@@ -27,6 +27,7 @@ from ultralytics.utils import (
     ARM64,
     DEFAULT_CFG_DICT,
     DEFAULT_CFG_KEYS,
+    IS_COLAB,
     LOCAL_RANK,
     LOGGER,
     MACOS,
@@ -330,8 +331,12 @@ def select_device(device="", newline=False, verbose=True):
         if not (torch.cuda.is_available() and valid):
             LOGGER.info(s)
             install = (
-                "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
-                "CUDA devices are seen by torch.\n"
+                (
+                    "Enable a Colab GPU with 'Runtime > Change runtime type > T4 GPU', then rerun your notebook.\n"
+                    if IS_COLAB
+                    else "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
+                    "CUDA devices are seen by torch.\n"
+                )
                 if torch.cuda.device_count() == 0
                 else ""
             )

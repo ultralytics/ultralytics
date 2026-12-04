@@ -65,8 +65,9 @@ class SemanticSegmentationPredictor(BasePredictor):
         for i, (pred, orig_img) in enumerate(zip(preds, orig_imgs)):
             img_path = self.batch[0][i] if isinstance(self.batch[0], list) else self.batch[0]
             class_map_input = pred.ndim == 2  # exports with in-graph ArgMax emit a [H, W] class map directly
-            # CPU models can emit channels_last logits, which F.interpolate upsamples about 2x slower than NCHW
-            pred = (pred[None, None] if class_map_input else pred[None]).float().contiguous()
+            pred = (pred[None, None] if class_map_input else pred[None]).float()
+            if pred.is_cpu:  # CPU logits can be channels_last, which F.interpolate upsamples about 2x slower than NCHW
+                pred = pred.contiguous()
             if class_map_input:
                 # Class maps may arrive as float from OpenCV DNN, but they are still discrete IDs. Nearest-resize only.
                 if pred.shape[2:] != img.shape[2:]:

@@ -238,12 +238,15 @@ class SegmentationValidator(DetectionValidator):
             masks = masks[:, (2 - y0) % 4 :: 4, (2 - x0) % 4 :: 4].contiguous()  # pending tile masks 16x smaller
         return {**super().scale_preds(predn, pbatch), "masks": masks}
 
-    def _coco_task_overlap(self, anns, predn, idx, crowd):
-        """Decode original COCO annotations and compare their pixels with the masks used by JSON export."""
-        from faster_coco_eval.core.mask import decode, segmToRle
+    def _coco_task_overlap(self, anns, predn, idx, crowd, records):
+        """Compare original COCO annotations with the masks used by JSON export, as RLE when JSON export encoded them."""
+        from faster_coco_eval.core.mask import decode, iou, segmToRle
 
         masks = predn["masks"]
         h, w = masks.shape[-2:]
-        gt = decode([segmToRle(a["segmentation"], w, h) for a in anns]).transpose(2, 0, 1)
+        gt = [segmToRle(a["segmentation"], w, h) for a in anns]
+        if "segmentation" in records[0]:
+            return iou([records[i]["segmentation"] for i in idx], gt, crowd.tolist()).T
+        gt = decode(gt).transpose(2, 0, 1)
         inter, g, d = _mask_areas(torch.from_numpy(gt).to(masks.device).flatten(1), masks[idx.tolist()].flatten(1))
         return self._coco_iou(inter.cpu().numpy().astype(np.float64), g.cpu().numpy(), d.cpu().numpy(), crowd)

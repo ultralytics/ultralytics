@@ -614,7 +614,7 @@ class DetectionValidator(BaseValidator):
                         inter = _box_intersection(ops.ltwh2xyxy(g), ops.ltwh2xyxy(d))
                         iou = self._coco_iou(inter, g[:, 2:].prod(1), d[:, 2:].prod(1), crowd[gt])
                     else:
-                        iou = self._coco_task_overlap(anns, predn, idx, crowd[gt])
+                        iou = self._coco_task_overlap(anns, predn, idx, crowd[gt], records)
                     matches[idx] = _match_iou(iou, thresholds, ignore[gt], crowd[gt])
                 else:
                     matches[idx] = 0

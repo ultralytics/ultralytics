@@ -152,8 +152,8 @@ def modelopt_quantize_onnx(
     """Bake reduced precision into an ONNX model for TensorRT 11 strongly-typed builds using NVIDIA ModelOpt.
 
     TensorRT 11 is strongly-typed only: it removed the FP16/INT8 builder flags and the ``IInt8Calibrator`` interface, so
-    reduced precision must be expressed in the ONNX graph itself before building. INT8 adds explicit Q/DQ nodes with
-    calibration, then both precisions convert the float ops with ModelOpt AutoCast mixed-precision conversion.
+    reduced precision must be expressed in the ONNX graph itself before building. FP16 is applied via ModelOpt AutoCast
+    mixed-precision conversion and INT8 via explicit Q/DQ quantization with calibration.
 
     Args:
         onnx_file (str): Path to the FP32 ONNX file to convert.
@@ -175,16 +175,16 @@ def modelopt_quantize_onnx(
     if quantize == 8 and dataset is None:
         raise ValueError("INT8 ModelOpt quantization requires a calibration dataset.")
 
-    # modelopt<0.44 imports onnx.mapping (removed in onnx 1.18); pin torch so modelopt's torch>=2.8 can't replace it
-    check_requirements("nvidia-modelopt[onnx]>=0.44", constrain=(f"torch=={TORCH_VERSION}",))
+    # convert_to_f16 takes nodes_to_exclude from modelopt 0.48; pin torch so modelopt's torch>=2.8 can't replace it
+    check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION}",))
     import onnx
 
     graph = onnx.load(onnx_file, load_external_data=False).graph
     input_name = graph.input[0].name
-    out_file = str(Path(onnx_file).with_suffix(".int8.onnx" if quantize == 8 else ".fp16.onnx"))
     if quantize == 8:
         from modelopt.onnx.quantization import quantize as modelopt_quantize
 
+        out_file = str(Path(onnx_file).with_suffix(".int8.onnx"))
         # Collect up to ~500 calibration images (TensorRT recommendation); ModelOpt holds them in memory at once,
         # so cap the count to bound memory instead of materializing the entire (possibly thousands-image) dataset.
         images, n = [], 0
@@ -218,13 +218,18 @@ def modelopt_quantize_onnx(
             + [rf"/model\.{i}/" for i in sorted(transformer)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
             output_path=out_file,
-            high_precision_dtype="fp32",  # converted below with the FP16 exports, which keeps NMS_SCOPE in FP32
+            high_precision_dtype="fp32" if nms else "fp16",  # its FP16 step cannot exclude NMS_SCOPE nodes
             **kwargs,
         )
-        onnx_file = out_file
+        if nms:
+            from modelopt.onnx.autocast import convert_to_f16
+
+            onnx.save(convert_to_f16(onnx.load(out_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
+        return out_file
 
     from modelopt.onnx import autocast
 
+    out_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
     LOGGER.info(f"{prefix} converting ONNX to FP16 mixed precision with ModelOpt AutoCast...")
     # AutoCast keeps a node in FP32 when its observed activation range exceeds `data_max`, so calibrate it on a real
     # image: unstructured noise inflates the early activations and strands the first convolutions of most models.

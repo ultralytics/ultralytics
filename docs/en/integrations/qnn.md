@@ -171,7 +171,7 @@ For FP16, each generation selects the reference phone SoC in the table. The Snap
 
 ### Precision
 
-W8A16 calibrates 8-bit weights and 16-bit activations with ONNX Runtime's QDQ flow. FP16 (`quantize=16`) compiles the float graph directly for the selected SoC and skips calibration. The Snapdragon 888 (`name=68`) supports W8A16 only.
+W8A16 calibrates per-channel 8-bit weights and 16-bit activations with ONNX Runtime's QDQ flow. FP16 (`quantize=16`) compiles the float graph directly for the selected SoC and skips calibration. The Snapdragon 888 (`name=68`) supports W8A16 only.
 
 | `quantize`         | Result                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -214,12 +214,12 @@ On the last 500 images of COCO val2017, which the calibration above does not use
 
 | Model                                                           | mAP<sup>val</sup> 50-95 | mAP<sup>val</sup> 50 |
 | --------------------------------------------------------------- | ----------------------- | -------------------- |
-| PyTorch                                                         | 42.1                    | 57.1                 |
-| ONNX FP32                                                       | 42.0                    | 56.9                 |
-| QNN, calibrated on `coco8.yaml` (4 images)                      | 38.9                    | 54.6                 |
-| QNN, calibrated on `coco.yaml` with `fraction=0.1` (500 images) | 39.1                    | 54.5                 |
+| PyTorch                                                         | 42.3                    | 57.2                 |
+| ONNX FP32                                                       | 42.1                    | 56.9                 |
+| QNN, calibrated on `coco8.yaml` (4 images)                      | 41.2                    | 56.1                 |
+| QNN, calibrated on `coco.yaml` with `fraction=0.1` (500 images) | 41.4                    | 56.3                 |
 
-Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised mAP<sup>val</sup> 50-95 by 0.2 point and lowered mAP<sup>val</sup> 50 by 0.1 point, and both QNN models scored 2.9 to 3.1 points below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the small default datasets, depth estimation lost the most: on the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 56.0% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
+Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised both scores by 0.2 point, and the QNN models scored 0.7 to 0.9 point below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 92.2% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
 
 ## Output Format
 
@@ -245,7 +245,7 @@ The model takes one input named `images` with shape `(batch, height, width, 3)`:
 - **Raw output**: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task. There is no NMS-free or embedded-NMS output: `nms=False` logs `This export format does not support end2end models, disabling the end2end branch.` and `nms=True` logs `format=qnn does not support embedded NMS; using nms=None.`, and both write this raw output.
 - **Semantic segmentation**: the output is the class index of every pixel as `uint8` (`int32` for models with more than 256 classes), computed on the NPU, not a score for each class.
 - **Segmentation**: the second output holds the mask prototypes.
-- **Same layout as ONNX**: on one image per task, every output of the QNN models had the shape and type of the output of an FP32 ONNX export of the same checkpoint. The first output of detection, segmentation, pose, and OBB correlated at 0.999 or higher, and the segmentation mask prototypes at 0.95. The raw outputs differed more for classification (correlation 0.76), semantic segmentation (69% of the pixels agree), and depth estimation (correlation 0.24). In `val` on the small default datasets, depth estimation lost the most, see [Calibration](#calibration).
+- **Same layout as ONNX**: on one image per task, every output of the QNN models had the shape and type of the output of an FP32 ONNX export of the same checkpoint. The first output of detection, segmentation, pose, and OBB correlated at 0.999 or higher, and the segmentation mask prototypes, classification, and depth estimation at 0.99 or higher. The semantic class maps agreed on 97% of the pixels. For the accuracy in `val`, see [Calibration](#calibration).
 
 `YOLO("yolo26n_qnn.onnx")` reads the layout from the ONNX metadata, so you only need these details when you run the model in your own code. The metadata keys include `names`, `task`, `imgsz`, `stride`, `batch`, `end2end`, `args`, and, for pose models, `kpt_shape`.
 

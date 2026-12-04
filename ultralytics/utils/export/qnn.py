@@ -74,7 +74,8 @@ def onnx2qnn(
     """Convert an ONNX model to a Qualcomm QNN context binary using the ONNX Runtime QNN Execution Provider.
 
     The QNN Execution Provider compiles the FP32 graph into an embedded HTP context binary on the host. A calibration
-    dataset selects W8A16 quantization with 8-bit weights and 16-bit activations. Without calibration it compiles FP16.
+    dataset selects W8A16 quantization with per-channel 8-bit weights and 16-bit activations. Without calibration it
+    compiles FP16.
 
     Args:
         onnx_file (str | Path): Path to the source ONNX file (already exported).
@@ -135,12 +136,14 @@ def onnx2qnn(
                     return nchw_transform(data_item).transpose(0, 2, 3, 1)
 
             quant_pre_process(str(onnx_file), str(pre_file))
-            # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend
+            # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend, and
+            # per-channel weight scales keep small-magnitude output channels from rounding away under one shared scale
             qdq_config = get_qnn_qdq_config(
                 str(pre_file),
                 onnx_calibration_reader(dataset, transform_fn),
                 activation_type=QuantType.QUInt16,
                 weight_type=QuantType.QUInt8,
+                per_channel=True,
             )
             quantize(str(pre_file), str(qdq_file), qdq_config)
             source_file = qdq_file

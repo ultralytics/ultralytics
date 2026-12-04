@@ -14,6 +14,7 @@ import os
 import subprocess
 import time
 import warnings
+from contextlib import nullcontext
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
 from functools import partial
@@ -348,9 +349,10 @@ class BaseTrainer:
             init_seeds(self.args.seed + 2 + RANK + ckpt.get("epoch", -1), deterministic=self.args.deterministic)
         self.model = self.model.to(self.device)
         # channels_last (NHWC) is CUDA-only: lossless and Tensor-Core friendly there, but numerically wrong
-        # on MPS and no benefit on CPU. Not auto-enabled on Windows, where it measured 3x slower (#26105).
+        # on MPS and no benefit on CPU. Not auto-enabled on Windows, where it measured 3x slower (#26105), or on
+        # ROCm, where it measured ~90x slower on W7900D (MIOpen naive NHWC kernels) and 1.09x on MI300X (#27257).
         channels_last = self.args.channels_last is True or (
-            self.args.channels_last is None and TORCH_1_11 and not WINDOWS
+            self.args.channels_last is None and TORCH_1_11 and not WINDOWS and not torch.version.hip
         )
         if channels_last and self.device.type == "cuda":
             self.model = self.model.to(memory_format=torch.channels_last)
@@ -437,7 +439,9 @@ class BaseTrainer:
             )
         # resume training would directly load DistillationModel so check here
         if self.args.distill_model is not None and not isinstance(unwrap_model(self.model), DistillationModel):
-            self.model = DistillationModel(student_model=self.model, teacher_model=self.args.distill_model)
+            self.model = DistillationModel(
+                student_model=self.model, teacher_model=load_checkpoint(self.args.distill_model)[0]
+            )
         if self.world_size > 1:
             # static_graph=True permits params used >1 time per forward (e.g. flow_model in
             # o2m+o2o pose loss branches) under torch.compile.
@@ -540,32 +544,36 @@ class BaseTrainer:
                         if "momentum" in x:
                             x["momentum"] = float(np.interp(ni, xi, [self.args.warmup_momentum, self.args.momentum]))
 
+                do_step = ni - last_opt_step >= self.accumulate
+                no_sync = self.world_size > 1 and not self.args.compile and not do_step  # all-reduce on steps only
+
                 # Forward
                 try:
-                    with autocast(torch.bfloat16 if self.args.amp == "bf16" else self.amp, device=self.device.type):
-                        batch = self.preprocess_batch(batch)
-                        if self.args.compile:
-                            # Decouple inference and loss calculations for improved compile performance
-                            preds = self.model(batch["img"])
-                            loss, self.loss_items = unwrap_model(self.model).loss(batch, preds)
-                        else:
-                            loss, self.loss_items = self.model(batch)
-                        self.loss = loss.sum()
-                        if RANK != -1:
-                            self.loss *= self.world_size
-                        if not self.loss_names:  # derive loss names from the criterion's loss dict on first batch
-                            self.loss_names = tuple(self.loss_items)
-                            if RANK in {-1, 0}:
-                                LOGGER.info(self.progress_string())
-                                self.metrics.update(dict.fromkeys(self.label_loss_items(prefix="val"), 0.0))
-                        self.tloss = (
-                            self.loss_items
-                            if self.tloss is None
-                            else {k: (self.tloss[k] * i + v) / (i + 1) for k, v in self.loss_items.items()}
-                        )
+                    with self.model.no_sync() if no_sync else nullcontext():
+                        with autocast(torch.bfloat16 if self.args.amp == "bf16" else self.amp, device=self.device.type):
+                            batch = self.preprocess_batch(batch)
+                            if self.args.compile:
+                                # Decouple inference and loss calculations for improved compile performance
+                                preds = self.model(batch["img"])
+                                loss, self.loss_items = unwrap_model(self.model).loss(batch, preds)
+                            else:
+                                loss, self.loss_items = self.model(batch)
+                            self.loss = loss.sum()
+                            if RANK != -1:
+                                self.loss *= self.world_size
+                            if not self.loss_names:  # derive loss names from the criterion's loss dict on first batch
+                                self.loss_names = tuple(self.loss_items)
+                                if RANK in {-1, 0}:
+                                    LOGGER.info(self.progress_string())
+                                    self.metrics.update(dict.fromkeys(self.label_loss_items(prefix="val"), 0.0))
+                            self.tloss = (
+                                self.loss_items
+                                if self.tloss is None
+                                else {k: (self.tloss[k] * i + v) / (i + 1) for k, v in self.loss_items.items()}
+                            )
 
-                    # Backward
-                    self.scaler.scale(self.loss).backward()
+                        # Backward
+                        self.scaler.scale(self.loss).backward()
                 except RuntimeError as e:
                     is_oom = "out of memory" in str(e).lower()  # torch.cuda.OutOfMemoryError requires torch>=1.13
                     if not is_oom and not any(
@@ -602,7 +610,7 @@ class BaseTrainer:
                     acc0 = self.accumulate  # the rebuild recomputed the nominal for the reduced batch size
                     self.optimizer.zero_grad()
                     break  # restart epoch loop with reduced batch size
-                if ni - last_opt_step >= self.accumulate:
+                if do_step:
                     self.optimizer_step()
                     last_opt_step = ni
 
@@ -633,7 +641,7 @@ class BaseTrainer:
                         self.plot_training_samples(batch, ni)
 
                 self.run_callbacks("on_train_batch_end")
-                if self.stop:
+                if self.stop and RANK == -1:  # DDP ranks finish the epoch and share stop before validation
                     break  # allow external stop (e.g. platform cancellation) between batches
             else:
                 # for/else: this block runs only when the for loop completes without break (no OOM retry)
@@ -652,6 +660,10 @@ class BaseTrainer:
                 self.ema.update_attr(self.model, include=["yaml", "nc", "args", "names", "stride", "class_weights"])
 
             # Validation
+            if RANK != -1:  # an external stop (e.g. platform cancellation) is set on rank 0 only
+                broadcast_list = [self.stop if RANK == 0 else None]
+                dist.broadcast_object_list(broadcast_list, 0)  # all ranks must agree on validating below
+                self.stop = broadcast_list[0]
             final_epoch = epoch + 1 >= self.epochs
             if self.args.val or final_epoch or self.stopper.possible_stop or self.stop:
                 self._clear_memory(None if self.device.type == "mps" else 0.5)  # prevent VRAM spike
@@ -907,7 +919,11 @@ class BaseTrainer:
             student_model = self.get_model(cfg=cfg, weights=weights.student_model, verbose=RANK in {-1, 0})
             student_model.args = self.args
             # teacher is stripped from the checkpoint to save memory/disk; rebuild it from the distill_model path
-            teacher_model = weights.teacher_model if weights.teacher_model is not None else self.args.distill_model
+            teacher_model = (
+                weights.teacher_model
+                if weights.teacher_model is not None
+                else load_checkpoint(self.args.distill_model)[0]
+            )
             model = DistillationModel(student_model=student_model, teacher_model=teacher_model)
             if getattr(weights, "projector", None) is not None:
                 model.projector.load_state_dict(weights.projector.state_dict())  # restore the trained projector
@@ -980,8 +996,36 @@ class BaseTrainer:
         """Set or update model parameters before training."""
         self.model.names = self.data["names"]
 
+    def get_class_counts(self):
+        """Return per-class training label counts for cls_pw weighting; empty skips weighting. Override in subclasses."""
+        return np.zeros(0)
+
+    def compute_class_weights(self, class_counts):
+        """Return inverse-frequency weights raised to cls_pw, giving classes without train labels the mean weight."""
+        present = class_counts > 0
+        weights = (1.0 / np.where(present, class_counts, 1.0)) ** self.args.cls_pw
+        return np.where(present, weights, weights[present].mean())
+
     def set_class_weights(self):
-        """Compute and set class weights for handling class imbalance. Override in subclasses."""
+        """Compute and set class weights for handling class imbalance.
+
+        Class weights are computed based on inverse class frequency in the training dataset,
+        raised to the power of cls_pw (0 < cls_pw <= 1 dampens; values are restricted to the range [0, 1]).
+        Final weights are normalized so their mean equals 1.0.
+        """
+        assert 0 <= self.args.cls_pw <= 1.0, "cls_pw must be in the range [0, 1]"
+        if self.args.cls_pw == 0.0:
+            return
+        class_counts = self.get_class_counts()
+        if not class_counts.any():  # nothing counted (e.g. missing/unreadable masks); keep default weights
+            return
+        weights = self.compute_class_weights(class_counts)
+        weights = weights / weights.mean()  # normalize so mean equals 1.0
+        model = unwrap_model(self.model)
+        if hasattr(model, "student_model"):
+            model = model.student_model  # distillation: the student model builds the loss criterion
+        model.class_weights = torch.from_numpy(weights).to(self.device)
+        LOGGER.info(f"Class weights: {model.class_weights.cpu().numpy().round(3)}")
 
     def progress_string(self):
         """Return a string describing training progress."""

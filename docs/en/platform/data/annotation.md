@@ -1,13 +1,14 @@
 ---
 plans: [free, pro, enterprise]
+title: YOLO Image Annotation Tool with AI Auto-Annotation
 comments: true
-description: Annotate images in Ultralytics Platform by hand or with AI auto-annotation from SAM 3.1, YOLO, and models like Gemini 4 Argon, GPT-6.1 Sol, and Claude Opus 5.5.
-keywords: Ultralytics Platform, annotation, labeling, auto-annotation, AI labeling, SAM 3.1, YOLO, Gemini 4 Argon, GPT-6.1 Sol, GPT-6 Astra, Claude Opus 5.5, Claude Fable 5.1, Claude Sonnet 5.5, Gemini 3.8 Flash, vision language models, Moondream, Gemma 4, Qwen, Nemotron, YOLOE, Grounding DINO, bounding box, polygon, keypoints, skeleton templates, pose estimation, segmentation
+description: Label images for YOLO in the Ultralytics Platform annotation tool, by hand or with AI auto-annotation from Ultralytics VLM1, SAM 3.1, YOLO, GPT-6.2 Sol, Gemini 4 Argon, and Claude Opus 5.5.
+keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOLO annotation tool, auto-annotation, AI labeling, Ultralytics VLM1, Ultralytics VLM1 4B, Ultralytics VLM1 2B, Ultralytics VLM, SAM 3.1, YOLO, Gemini 4 Argon, GPT-6.2 Sol, GPT-6.2 Astra, Claude Opus 5.5, Claude Fable 5.2, Claude Sonnet 5.5, Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.8 Flash, vision language models, Moondream, Gemma 4, Qwen, Nemotron, WeVisOne-VL, Xiaomi-Lens-0, Hy4, Muse Ember, YOLOE, visual prompts, Grounding DINO, bounding box, polygon, keypoints, skeleton templates, pose estimation, keypoint visibility, add keypoints, segmentation
 ---
 
-# Annotation Editor
+# Image Annotation Editor
 
-[Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, keypoints, oriented boxes, and classifications. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on detection datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): hosted open-source models or paid provider models.
+[Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, keypoints, oriented boxes, and classifications. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on detection datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): hosted models, including Ultralytics VLM1, or paid provider models.
 
 ![Ultralytics Platform Annotate Editor Toolbar With Canvas](https://cdn.ul.run/i/5ba36616a9363a036217c9b058daf35c.avif)<!-- screenshot -->
 
@@ -19,6 +20,10 @@ flowchart TD
     C --> E([Labels save automatically])
     D --> E
 ```
+
+!!! tip "New: Ultralytics VLM1 auto-annotation"
+
+    [Ultralytics VLM1](#ultralytics-vlm1) labels a detection dataset from its class names alone. Ultralytics VLM1 4B and Ultralytics VLM1 2B are the most accurate models Platform hosts, answer in under half a second per image, and are free for a limited time.
 
 ## Supported Task Types
 
@@ -119,10 +124,12 @@ flowchart TD
 
 `Draw` is the default mode for spatial annotation tasks. For detect, segment, semantic, pose, and OBB datasets, the toolbar also provides `Smart` mode when Smart annotation is available:
 
-| Mode      | Description                                                                                                                                                                                                                                         | Shortcut |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| **Draw**  | Default manual mode with task-specific drawing tools                                                                                                                                                                                                | `V`      |
-| **Smart** | Model-assisted annotation with SAM on detect, segment, semantic, and OBB datasets, with YOLO models on those and pose datasets, or with class-prompted models (hosted open-source or paid provider models) on detection datasets with 1–200 classes | `S`      |
+| Mode      | Description                                                                                                                                                                                                                             | Shortcut |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| **Draw**  | Default manual mode with task-specific drawing tools                                                                                                                                                                                    | `V`      |
+| **Smart** | Model-assisted annotation with SAM on detect, segment, semantic, and OBB datasets, with YOLO models on those and pose datasets, or with class-prompted models (hosted or paid provider models) on detection datasets with 1–200 classes | `S`      |
+
+On a detection dataset with up to 200 classes `Smart` opens with [Ultralytics VLM1 2B](#ultralytics-vlm1) selected: click **Predict** to label the image from its class names, or pick a SAM model in the picker for click-based annotation. On larger detection datasets and on segment, semantic, and OBB datasets it opens with SAM 3.1. A model you pick on a dataset stays selected the next time you open it.
 
 Pose annotation uses `Draw` with a skeleton template; its `Smart` mode offers YOLO pose models only, with no SAM picker or auto-apply toggle. Classification uses the class sidebar directly and shows no drawing toolbar or `Smart` button at all.
 
@@ -176,7 +183,9 @@ Annotate poses using skeleton templates. Select a template from the toolbar, cli
 3. Click on the image to place all keypoints at once
 4. Drag individual keypoints to adjust their positions
 
-![Ultralytics Platform Annotate Pose Template Dropdown](https://cdn.ul.run/i/740678f4732fd3b862179e209a5ea8c5.avif)<!-- screenshot -->
+To move several keypoints of one pose together, such as a whole arm, select the pose, then `Shift+Click` each keypoint you want; `Shift+Click` a selected keypoint again to drop it. Dragging any selected keypoint moves them all by the same offset, while dragging an unselected keypoint moves only that keypoint and clears the keypoint selection. Keypoints can be selected in one pose at a time, and the selection clears when the pose selection changes.
+
+![Ultralytics Platform Annotate Pose Template Dropdown](https://cdn.ul.run/i/5251858d58bab8d5073c46ec98fe1e65.avif)<!-- screenshot -->
 
 #### Built-in Skeleton Templates
 
@@ -186,11 +195,11 @@ The editor includes 5 built-in templates:
 | ---------- | --------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Person** | 17        | [COCO human body pose](../../datasets/pose/coco.md) — nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles |
 | **Hand**   | 21        | [Ultralytics Hand Keypoints](../../datasets/pose/hand-keypoints.md) — wrist, thumb, index, middle, ring, pinky joints  |
-| **Dog**    | 18        | AP-10K animal pose — nose, head, neck, shoulders, tailbase, tail, and 4 legs (elbows, knees, paws)                     |
+| **Dog**    | 18        | Quadruped pose — nose, head, neck, shoulders, tailbase, tail, and 4 legs (elbows, knees, paws)                         |
 | **Face**   | 68        | iBUG 300W facial landmarks — jaw, eyebrows, nose, eyes, mouth                                                          |
 | **Box**    | 4         | Corner keypoints — top-left, top-right, bottom-right, bottom-left                                                      |
 
-![Ultralytics Platform Annotate Pose Keypoints Skeleton](https://cdn.ul.run/i/e4a90c1619058fa74f045e6ba7d00b27.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Pose Keypoints Skeleton](https://cdn.ul.run/i/39c7d759e6aa99eb6d5dc606f77527b7.avif)<!-- screenshot -->
 
 #### Custom Skeleton Templates
 
@@ -203,7 +212,7 @@ Create custom templates for any pose structure:
 5. Connect keypoints by selecting two points (connections are drawn automatically as you place sequential keypoints)
 6. Save the template for reuse across your dataset
 
-![Ultralytics Platform Annotate Pose Custom Template](https://cdn.ul.run/i/4bced0f094f4707c361de3ca93108835.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Pose Custom Template](https://cdn.ul.run/i/8c8dc5aa884bed7a349c68d8bce025e9.avif)<!-- screenshot -->
 
 Custom templates are saved to the dataset's workspace and available in all of its pose datasets. Edit or delete them from the template picker.
 
@@ -215,6 +224,49 @@ Custom templates are saved to the dataset's workspace and available in all of it
 
     Each keypoint has a visibility flag: `0` = not labeled, `1` = labeled but occluded, `2` = labeled and visible. Keypoints you place are labeled visible (`2`). Right-click a keypoint and choose **Hide Point** to mark it not labeled (`0`), or right-click the pose and choose **Reset Visibility** to show its hidden keypoints again. Imported labels keep their visibility flags.
 
+#### Add Keypoints to a Labeled Dataset
+
+A pose dataset holds one keypoint count, set by the `kpt_shape` of the uploaded files or by the first template you choose or pose you save in the editor, and every pose in it has that many keypoints. Choosing a template with a different count fails with **This dataset has 4 keypoints; choose a 4-keypoint skeleton**. To grow a skeleton, for example from 4 to 6 keypoints, import a copy of the dataset whose poses already have the new keypoints, marked not labeled (`0`):
+
+1. [Export the dataset](datasets.md#export-dataset) as NDJSON.
+2. Run the script below. It builds the YOLO folders, appends the new keypoints to every pose at its box center with visibility `0`, updates `kpt_shape` and `flip_idx`, and zips the result. Custom OKS sigmas and image metadata don't carry over. Datasets uploaded with `kpt_shape: [N, 2]` have no visibility values, so the script stops on them.
+3. [Upload](datasets.md#upload-dataset) the ZIP as a new pose dataset.
+4. Choose **New Template...**, click **Start from...** to load the old template, place the new keypoints after the existing ones, name them, and save. Saving assigns the template to the dataset.
+5. On each image, right-click a pose and choose **Reset Visibility** to show its hidden keypoints, drag the new ones from the box center into place, and choose **Hide Point** on any new keypoint the image doesn't show. **Reset Visibility** also shows keypoints that were already hidden, often in the image's top-left corner, so choose **Hide Point** on each of those again.
+
+```python
+import asyncio
+import shutil
+from pathlib import Path
+
+from ultralytics.data.converter import convert_ndjson_to_yolo
+from ultralytics.utils import YAML
+
+NEW = 2  # keypoints to add to every pose
+
+yaml_path = asyncio.run(convert_ndjson_to_yolo("my-dataset.ndjson", output_path="datasets"))
+data = YAML.load(yaml_path)
+count, dims = data["kpt_shape"]
+assert dims == 3, "keypoints need a visibility value"
+
+# Append each new keypoint at its box center with visibility 0 (not labeled)
+for label in Path(yaml_path).parent.glob("labels/*/*.txt"):
+    rows = [row.split() for row in label.read_text().splitlines() if row.strip()]
+    label.write_text("".join(" ".join(row + [row[1], row[2], "0"] * NEW) + "\n" for row in rows))
+
+data["kpt_shape"] = [count + NEW, 3]
+if "flip_idx" in data:
+    data["flip_idx"] += list(range(count, count + NEW))  # swap the new entries if they are a left/right pair
+for key in ("kpt_oks_sigmas", "kpt_skeleton", "complete"):
+    data.pop(key, None)  # per-keypoint lists for the old count; "complete" makes a rerun reconvert, not pad twice
+YAML.save(yaml_path, data)
+shutil.make_archive("my-dataset-padded", "zip", Path(yaml_path).parent)
+```
+
+!!! warning "Label New Keypoints Where Visible"
+
+    Training leaves keypoints with visibility `0` out of the keypoint position loss, but it also teaches the model's keypoint confidence that they are not visible. A new keypoint left hidden on images where it can be seen therefore teaches the model to miss it.
+
 ### Oriented Bounding Box (OBB)
 
 Draw rotated boxes for angled objects:
@@ -224,7 +276,7 @@ Draw rotated boxes for angled objects:
 3. Use the rotation handle to adjust angle
 4. Drag corner handles to resize
 
-![Ultralytics Platform Annotate Obb Rotated Box](https://cdn.ul.run/i/bfdc7cf3feb3e9000529b3ed40a9889a.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Obb Rotated Box](https://cdn.ul.run/i/e6873fbf7a2504d748062cf4192cc4ae.avif)<!-- screenshot -->
 
 ### Classification (Classify)
 
@@ -237,7 +289,36 @@ Assign image-level class labels:
 
 ## Smart Annotation
 
-Smart annotation adds [model-assisted annotation](https://www.ultralytics.com/blog/how-ultralytics-platform-uses-ai-to-automate-annotation) to the editor. In Smart mode, you can use [Segment Anything Model (SAM)](../../models/sam.md) for click-based annotation or use pretrained Ultralytics YOLO models and your own fine-tuned YOLO models to add predictions as annotations. On detection datasets with 1–200 classes, the picker also offers [class-prompted models](#class-prompted-smart-annotation) that detect the dataset's classes: eight hosted open-source models (one more with [Early access](../account/settings.md#early-access) on), hosted text-prompted [SAM 3](https://platform.ultralytics.com/models/sam3) and [SAM 3.1](https://platform.ultralytics.com/models/sam3.1), and paid vision models from eleven providers. SAM smart annotation is available for **detect**, **segment**, **semantic**, and **OBB** tasks; YOLO smart annotation also covers **pose**.
+Smart annotation adds [model-assisted annotation](https://www.ultralytics.com/blog/how-ultralytics-platform-uses-ai-to-automate-annotation) to the editor. In Smart mode, you can use [Segment Anything Model (SAM)](../../models/sam.md) for click-based annotation or use pretrained Ultralytics YOLO models and your own fine-tuned YOLO models to add predictions as annotations. On detection datasets with 1–200 classes, the picker also offers [class-prompted models](#class-prompted-smart-annotation) that detect the dataset's classes: [Ultralytics VLM1](#ultralytics-vlm1) in two sizes, nine more hosted models, hosted text-prompted [SAM 3](https://platform.ultralytics.com/models/sam3) and [SAM 3.1](https://platform.ultralytics.com/models/sam3.1), and paid vision models from twelve providers. SAM smart annotation is available for **detect**, **segment**, **semantic**, and **OBB** tasks; YOLO smart annotation also covers **pose**.
+
+Model predictions never replace your labels: a prediction that overlaps an existing annotation of the same class by more than the prediction [IoU](https://www.ultralytics.com/glossary/intersection-over-union-iou) setting (default `0.5`, also applied while class-prompted models hide the setting) is skipped. [Batch Annotation](#batch-annotation) applies the same rule to images that already have labels.
+
+### Ultralytics VLM1
+
+Ultralytics VLM1 is Ultralytics' own family of vision-language models for auto-annotation, and Ultralytics VLM1 2B is the default model on detection datasets with up to 200 classes. Give it your dataset's class names and it returns a box for every object it finds, with no training, no prompt writing, and no provider key. It comes in two sizes:
+
+| Model                                                                     | API ID   | Parameters | mAP<sub>50</sub> | mAP<sub>50-95</sub> | Median time per image | Choose it for                       |
+| ------------------------------------------------------------------------- | -------- | ---------- | ---------------- | ------------------- | --------------------- | ----------------------------------- |
+| [**Ultralytics VLM1 4B**](https://platform.ultralytics.com/models/vlm-4b) | `vlm-4b` | 4B         | 46.0             | 29.8                | 0.39 s                | The highest accuracy                |
+| [**Ultralytics VLM1 2B**](https://platform.ultralytics.com/models/vlm-2b) | `vlm-2b` | 2B         | 43.5             | 27.8                | 0.31 s                | The highest throughput; the default |
+
+These are December 2026 results from the [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm), measured on 360 images from 36 real-world detection datasets:
+
+- **Accuracy:** Ultralytics VLM1 4B and Ultralytics VLM1 2B are the most accurate models Platform hosts. Ultralytics VLM1 4B scores about 12 mAP<sub>50</sub> points above the next hosted model.
+- **Speed:** both answer in under half a second per image at the median. Every paid provider model that scores higher than Ultralytics VLM1 4B takes 2 to 24 seconds.
+- **Cost:** both are free for a limited time. [Batch Annotation](#batch-annotation) runs, [`POST /v1/predict`](../api/index.md#run-an-annotation-model) requests, and API-key calls to [`POST /v1/images/{imageId}/predict`](../api/index.md#auto-annotate-image), which other hosted models bill to your credits, cost nothing with either model.
+
+Use Ultralytics VLM1 on any detection dataset with 1–200 classes:
+
+1. **One image:** in the editor, switch to `Smart`, which opens with Ultralytics VLM1 2B on a detection dataset, and click **Predict** or press `P`. For the highest accuracy, open the model picker and select **Ultralytics VLM1 4B** under **Ultralytics** (the first project). See [Class-Prompted Smart Annotation](#class-prompted-smart-annotation).
+2. **A whole dataset:** open [Batch Annotation](#batch-annotation), which opens with Ultralytics VLM1 2B by default, check the sample previews, and click **Start**.
+3. **Your own code:** send an image and class names to [`POST /v1/predict`](../api/index.md#run-an-annotation-model) with `model` set to `vlm-4b` or `vlm-2b`. The IDs stay the same across VLM releases.
+
+!!! tip "Name classes the way you would describe them"
+
+    Ultralytics VLM1 finds objects from your class names alone, so `forklift` and `safety helmet` work well and coded names such as `cls_3` do not. [Rename coded classes](#editing-classes) before you predict.
+
+Each model's page on Platform replays its boxes on benchmark images, shows its accuracy on every benchmark dataset, and compares it [side by side with the other size](https://platform.ultralytics.com/models/vlm-4b?vs=vlm-2b).
 
 ### SAM Smart Annotation
 
@@ -310,7 +391,7 @@ When Smart mode is active, a model picker appears in the toolbar. Six SAM models
 | **SAM 3**         | 0.86B      | Slowest  |                            |
 | **SAM 3.1**       | 0.87B      | Slowest  | Default, latest generation |
 
-![Ultralytics Platform Annotate Sam Model Selector](https://cdn.ul.run/i/28f68e5f2be0ed1599ed87ba08518191.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Sam Model Selector](https://cdn.ul.run/i/37106623751a1068f2d76de30f40046f.avif)<!-- screenshot -->
 
 Switching models while Smart mode is active re-initializes the predictor for the current image automatically.
 
@@ -329,43 +410,62 @@ With a YOLO model selected, Smart annotation can add predictions from [pretraine
 
     - The model picker lists models that match the current dataset task, so a pose dataset offers pose models. Detect and segment datasets also show each other's models, disabled.
     - If the model's classes differ from the dataset's, a **Map classes** dialog maps each model class to a dataset class or skips it, and on a dataset without classes it creates them.
-    - Duplicate predictions are skipped when they overlap an existing annotation of the same class at [IoU](https://www.ultralytics.com/glossary/intersection-over-union-iou) `0.7` or higher.
+    - Each prediction adds up to 1,000 objects (300 for RT-DETR models), and Batch Annotation with a YOLO model uses the same limit.
 
 ### Class-Prompted Smart Annotation
 
-On a detection dataset with 1–200 classes, select a class-prompted model and click `Predict` (or press `P`): it detects the dataset's classes across the whole image with model-specific thresholds and adds editable boxes that you review and save like YOLO predictions. These models return no confidence scores, so the prediction settings (confidence and IoU) are hidden while one is selected.
+On a detection dataset with 1–200 classes, select a class-prompted model and click **Predict** (or press `P`): it detects the dataset's classes across the whole image with model-specific thresholds and adds editable boxes that you review and save like YOLO predictions. These models return no confidence scores, so the prediction settings (confidence and IoU) are hidden while one is selected.
 
-Hosted models run on Ultralytics Platform with no provider key; Moondream 3.1 is the default:
+Hosted models run on Ultralytics Platform with no provider key:
 
 | Model                                                                            | Picker project     | Parameters |
 | -------------------------------------------------------------------------------- | ------------------ | ---------- |
-| [**Moondream 3.1**](https://platform.ultralytics.com/models/moondream)           | Open-source models | 9B         |
+| [**Ultralytics VLM1 2B**](https://platform.ultralytics.com/models/vlm-2b)        | Ultralytics        | 2B         |
+| [**Ultralytics VLM1 4B**](https://platform.ultralytics.com/models/vlm-4b)        | Ultralytics        | 4B         |
 | [**Gemma 4 26B**](https://platform.ultralytics.com/models/gemma)                 | Open-source models | 26B        |
-| [**Qwen3.8 27B**](https://platform.ultralytics.com/models/qwen)                  | Open-source models | 27B        |
 | [**Nemotron 3 Nano Omni**](https://platform.ultralytics.com/models/nemotron)     | Open-source models | 30B        |
-| [**YOLOE-26x**](../../models/yoloe.md)                                           | Open-source models | 0.09B      |
+| [**Moondream 3.1**](https://platform.ultralytics.com/models/moondream)           | Open-source models | 9B         |
+| [**WeVisOne-VL 4B**](https://platform.ultralytics.com/models/wevisone)           | Open-source models | 4B         |
+| [**Xiaomi-Lens-0**](https://platform.ultralytics.com/models/lens)                | Open-source models | 4B         |
 | [**Florence-2 Large**](https://platform.ultralytics.com/models/florence2)        | Open-source models | 0.78B      |
 | [**OWLv2 Large**](https://platform.ultralytics.com/models/owlv2)                 | Open-source models | 0.44B      |
+| [**YOLOE-26x**](../../models/yoloe.md)                                           | Open-source models | 0.09B      |
 | [**Grounding DINO Base**](https://platform.ultralytics.com/models/groundingdino) | Open-source models | 0.23B      |
 | [**SAM 3 Text**](../../models/sam-3.md)                                          | Meta               | 0.86B      |
 | [**SAM 3.1 Text**](../../models/sam-3.md#sam-31)                                 | Meta               | 0.87B      |
 
-Paid vision models from OpenAI (including [GPT-6 Astra](https://platform.ultralytics.com/models/gpt-6-astra) and [GPT-6.1 Sol](https://platform.ultralytics.com/models/gpt-6.1-sol)), Anthropic (including [Claude Fable 5.1](https://platform.ultralytics.com/models/claude-fable-5-1) and [Claude Opus 5.5](https://platform.ultralytics.com/models/claude-opus-5-5)), Google (including [Gemini 4 Argon](https://platform.ultralytics.com/models/gemini-4-argon)), Meta, SpaceXAI, DeepSeek, Z.ai, Kimi, Xiaomi MiMo, Alibaba, and MiniMax appear under each provider's project in the picker, by API name:
+[Ultralytics VLM1](#ultralytics-vlm1) fills the **Ultralytics** project, listed first in the picker, and is free for a limited time. The other hosted non-Meta models follow under **Open-source models**.
+
+Paid vision models from OpenAI (including [GPT-6.2 Astra](https://platform.ultralytics.com/models/gpt-6.2-astra) and [GPT-6.2 Sol](https://platform.ultralytics.com/models/gpt-6.2-sol)), Anthropic (including [Claude Fable 5.2](https://platform.ultralytics.com/models/claude-fable-5-2) and [Claude Opus 5.5](https://platform.ultralytics.com/models/claude-opus-5-5)), Google (including [Gemini 4 Argon](https://platform.ultralytics.com/models/gemini-4-argon), [Gemini 4 Carbon](https://platform.ultralytics.com/models/gemini-4-carbon), [Gemini 4 Neon](https://platform.ultralytics.com/models/gemini-4-neon), and [Gemini 4 Hydrogen](https://platform.ultralytics.com/models/gemini-4-hydrogen)), Meta, SpaceXAI, DeepSeek, Z.ai, Kimi, Xiaomi MiMo, Alibaba (including [Qwen4-Max](https://platform.ultralytics.com/models/qwen4-max)), MiniMax, and Tencent (including [Hy4](https://platform.ultralytics.com/models/hy4) and [Hy4 flash](https://platform.ultralytics.com/models/hy4-flash)) appear under each provider's project in the picker:
 
 <platform-annotation-models></platform-annotation-models>
 
-A paid provider model runs with the provider key saved in the dataset workspace's [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation); without one, the prediction fails with an **Add API key** action. The provider bills your key for each prediction. After each prediction, the toast shows the number of objects detected, the elapsed time, and the cost: **Free** for a hosted model; for a paid model, the estimated provider cost when one is returned, otherwise **Billed by** and the provider name.
+A paid provider model runs with the provider key saved in the dataset workspace's [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation); without one, the prediction fails with an **Add API key** action. The provider bills your key for each prediction. After each prediction, the toast shows the number of objects detected, the elapsed time, the output tokens when the model reports them (for example `1.8s · 1,248 output tokens · Free`), and the cost: **Free** for a hosted model; for a paid model, the estimated provider cost when one is returned, otherwise **Billed by** and the provider name.
+
+While a prediction runs, **Predict** turns into **Stop**; click it or press `P` again to end the prediction. Language models that stream boxes as they find them, such as Gemma 4 26B, Nemotron 3 Nano Omni, and the paid provider models (unless your provider account can't stream, such as an unverified OpenAI organization, whose replies arrive all at once), can take a minute or more on a busy image: **Stop** keeps the objects already found and saves them like any other prediction, with a toast such as **5 objects detected · Stopped early**. Models that return every box at once, such as YOLO, Moondream 3.1, and SAM 3.1 Text, have nothing to keep, so **Stop** only cancels the request. Moving to another image while a prediction runs discards its boxes.
+
+### Annotate Similar Objects with Visual Prompts
+
+On detect, segment, and OBB datasets with smart annotation available, **Annotate similar** uses labels you have already drawn as visual examples: [YOLOE-26x](../../models/yoloe.md#text-and-visual-prompts) finds more objects that look like them, with no class names or training needed.
+
+1. Draw a few labels on an image, then right-click one and choose **Annotate similar**. Every label of the selected classes on the image (at most 200) becomes an example. Right-clicking the image outside any annotation uses every annotation of the dataset task on the image instead; the action stays disabled until the image has one
+2. The dialog shows the **Examples** on the left and the **Result** on the right: the image's existing labels plus only the new objects, with a count such as **3 new objects found**. Adjust the confidence and IoU sliders, which start at `0.01` and `0.5`. On OBB datasets, oriented boxes are fitted to segmentation masks
+3. Click **Apply** to add exactly the new objects to this image, at no cost. **Apply** is disabled when nothing new is found
+
+Re-detections of your examples and of other existing labels are skipped by the same IoU rule as other predictions, and new objects don't repeat each other.
+
+After **Apply**, the toast offers **Annotate all**. It opens [Batch Annotation](#batch-annotation) with the same examples in place of the model picker, listed under **Example classes**: preview the samples, adjust confidence (default `0.25`) and IoU (default `0.5`), and click **Start** to find similar objects in every unlabeled image, or every image with **Include annotated images** on. The examples are read from the image you drew them on, even if you move to another image before clicking **Annotate all**, and the run is billed like any Batch Annotation run.
 
 ### Batch Annotation
 
-Batch Annotation runs one model — a YOLO model, or on detection datasets with 1–200 classes a class-prompted model — over a whole dataset instead of the open image. Open it from the dataset page with **More actions > Batch Annotation**, or from the **Annotate all** action on the toast after an editor prediction that finds objects or after [Find Similar Images](datasets.md#find-similar-images) adds images. It is available to dataset editors on Platform-hosted datasets with up to three image channels, for every task except depth.
+Batch Annotation runs one model — a YOLO model, on detection datasets with 1–200 classes a class-prompted model, or YOLOE-26x with [visual examples](#annotate-similar-objects-with-visual-prompts) — over a whole dataset instead of the open image. Open it from the dataset page with **More actions > Batch Annotation** (or the **Auto-annotate images** button in the dataset header, shown while no image in the dataset is labeled), from the **Annotate all** action on the toast after any editor prediction (including one that finds no objects or only objects already labeled) or after [Find Similar Images](datasets.md#find-similar-images) adds images, or from **Annotate all** after **Annotate similar**. It is available to dataset editors on Platform-hosted datasets with up to three image channels, for every task except depth.
 
-1. Select a model from the picker (`Models`, including the **Open-source models** and provider projects on detection datasets with 1–200 classes, or `My Models`); on a detection dataset the dialog opens with Moondream 3.1 selected
-2. For a YOLO model, adjust the confidence (default `0.25`) and IoU (default `0.7`) sliders — the sample images beside the settings show what the model finds as you move them. A class-prompted model detects the dataset classes (1–200) with model-specific thresholds instead of these settings and returns no scores
-3. Turn on **Include annotated images** to also run over images that already have labels; the run adds what the model finds and keeps the labels they have
-4. Review the **Estimated Cost** and click **Start**
+1. Select a model from the picker (`Models`, including the **Ultralytics**, **Open-source models** and provider projects on detection datasets with 1–200 classes, or `My Models`); the dialog opens with the model you last used in Smart mode, or with Ultralytics VLM1 2B on a detection dataset when that was a SAM model or none
+2. For a YOLO model, adjust the confidence (default `0.25`) and IoU (default `0.5`) sliders — up to six sample images beside the settings, picked at random from the images the run will annotate rather than from the latest upload, show what the model finds as you move them. Click a sample to view it full size with its boxes. A class-prompted model detects the dataset classes (1–200) with model-specific thresholds instead of these settings and returns no scores
+3. Turn on **Include annotated images** to also run over images that already have labels; the run keeps the labels they have and adds only what an image does not already have. Samples of annotated images preview their labels plus what the run adds
+4. Review the **Estimated Cost**, which reads **Free for a limited time** with Ultralytics VLM1 2B or Ultralytics VLM1 4B, and click **Start**
 
-![Ultralytics Platform Datasets Batch Annotation Dialog Sample Previews](https://cdn.ul.run/i/0d60fe240ab6e865901166baf7c6d956.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Batch Annotation Dialog Sample Previews](https://cdn.ul.run/i/70bf6646833b2117ffafb8e57eecd9f5.avif)<!-- screenshot -->
 
 By default only unlabeled images are annotated, and existing labels are never changed. A run needs dataset classes. For a YOLO model, if the model's classes differ from the dataset's, a **Map classes** step maps each model class to a dataset class or skips it, and on a dataset without classes it creates them — the run starts only after the classes exist. Starting a run saves a [dataset version](datasets.md#versions-tab) first, so you can restore the dataset if you don't like the result.
 
@@ -373,7 +473,7 @@ The dataset page shows the run's progress, and **Stop** keeps and bills the imag
 
 !!! note "Batch Annotation Cost"
 
-    Batch Annotation costs $1.00 per 1,000 processed images, with a minimum of $0.01 per run. The estimate is held from your balance when the run starts and settled for the images actually processed; the charge appears on the [Billing tab](../account/billing.md#transaction-types) as **Auto-Annotation** once you dismiss the run summary. With a paid provider model, this is the Platform processing fee only: the provider also bills your API key for the test-run previews and the annotations.
+    Batch Annotation costs $1.00 per 1,000 processed images, with a minimum of $0.01 per run, and nothing with Ultralytics VLM1 2B or Ultralytics VLM1 4B while they are free. The estimate is held from your balance when the run starts and settled for the images actually processed; the charge appears on the [Billing tab](../account/billing.md#transaction-types) as **Auto-Annotation** once you dismiss the run summary. With a paid provider model, this is the Platform processing fee only: the provider also bills your API key for the test-run previews and the annotations.
 
 ## Class Sidebar
 
@@ -404,7 +504,7 @@ Right-click an annotation to open a context menu with:
 | Hide Annotation(s)   |                        |
 | Delete Annotation(s) | `Delete` / `Backspace` |
 
-Right-clicking a polygon vertex or edge adds **Remove Point** or **Add Point**, and right-clicking a pose keypoint adds **Hide Point** and **Reset Visibility**. The menu also offers [**Blur faces**](datasets.md#blur-faces) when available, and on detect, segment, and OBB datasets with smart annotation available, **Annotate similar**: YOLOE-26x takes every label of the selected classes on the image (at most 200) as visual prompts and previews the matches with confidence and IoU sliders, and **Apply** adds them to this image at no cost, skipping duplicates of existing labels. Right-clicking the image outside any annotation also offers **Annotate similar**, with every annotation of the dataset task on the image as the examples (at most 200); it stays disabled until the image has one.
+Right-clicking a polygon vertex or edge adds **Remove Point** or **Add Point**, and right-clicking a pose keypoint adds **Hide Point** and **Reset Visibility**. The menu also offers [**Blur faces**](datasets.md#blur-faces) when available, and on detect, segment, and OBB datasets with smart annotation available, [**Annotate similar**](#annotate-similar-objects-with-visual-prompts), which finds more objects like the selected labels.
 
 ## Visibility Controls
 
@@ -473,7 +573,7 @@ This lets you define classes as you encounter new object types in your data.
 
 ### Class Colors
 
-Each class is assigned a color from the Ultralytics palette. You can customize colors using the color picker on the `Classes` tab; the selected colors are used throughout that dataset.
+Each class is assigned a color from the 20-color Ultralytics palette: class `i` gets entry `i % 20` of the [Colors table](../../reference/utils/plotting.md#ultralytics.utils.plotting.Colors) (class 0 `#042aff`, class 8 `#00f344`). You can customize colors using the color picker on the `Classes` tab; the selected colors are used throughout that dataset. [Model exports](../train/models.md#export-model) carry the dataset's current class colors.
 
 ## Keyboard Shortcuts
 
@@ -490,6 +590,7 @@ Speed up annotation with keyboard shortcuts:
     | `Delete` / `Backspace`            | Delete selected annotation |
     | `Cmd/Ctrl+Delete`                 | Delete image               |
     | `H`                               | Toggle all annotations     |
+    | `R`                               | Rotate image clockwise     |
     | `]`                               | Show or hide class sidebar |
     | `←` / `→`                         | Previous / next image      |
     | `1-9`                             | Select class 1-9           |
@@ -521,9 +622,10 @@ Speed up annotation with keyboard shortcuts:
     | `Click inside mask`    | Subtract region from SAM mask (negative point)                                  |
     | `Click outside mask`   | Add to SAM mask (positive point)                                                |
     | `Shift (hold) + Click` | Place multiple SAM points before auto-apply commits (Smart mode, auto-apply on) |
+    | `Shift+Click keypoint` | Select or deselect a keypoint of the selected pose to drag with others (pose)   |
     | `Z`                    | Remove the last polygon vertex while drawing / last SAM point (Smart mode)      |
     | `A`                    | Toggle auto-apply (SAM Smart mode)                                              |
-    | `P`                    | Run the selected YOLO or class-prompted model (Smart mode)                      |
+    | `P`                    | Run the selected YOLO or class-prompted model, or stop it (Smart mode)          |
     | `Enter`                | Complete polygon / Save SAM annotation                                          |
     | `Escape`               | Complete polygon / Save SAM annotation / Deselect / Exit                        |
 
@@ -536,7 +638,7 @@ Speed up annotation with keyboard shortcuts:
     | `Cmd/Ctrl+Shift+]` | Bring to front |
     | `Cmd/Ctrl+Shift+[` | Send to back   |
 
-![Ultralytics Platform Annotate Keyboard Shortcuts Dialog](https://cdn.ul.run/i/be6c5f8c3abe5ac3d316da3feeb1926e.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Keyboard Shortcuts Dialog](https://cdn.ul.run/i/90be2fbc7f1697eac01adc63727b5f74.avif)<!-- screenshot -->
 
 ??? tip "View All Shortcuts"
 
@@ -617,15 +719,27 @@ SAM smart annotation is available for **detect**, **segment**, **semantic**, and
 
 ### Can I annotate a whole dataset at once?
 
-Yes. Use [Batch Annotation](#batch-annotation) from **More actions > Batch Annotation** on the dataset page. It runs one model over the dataset: an official YOLO model, one of your own trained or uploaded models from `My Models`, or, on detection datasets with 1–200 classes, a class-prompted model such as SAM 3.1 Text that detects your class names. By default it annotates only unlabeled images, existing labels are kept, and a dataset version is saved first so you can restore it. It costs $1.00 per 1,000 images processed (minimum $0.01), and paid provider models are also billed by the provider. Batch Annotation works on Platform-hosted datasets with up to three image channels and is not available for depth.
+Yes. Use [Batch Annotation](#batch-annotation) from **More actions > Batch Annotation** on the dataset page. It runs one model over the dataset: an official YOLO model, one of your own trained or uploaded models from `My Models`, or, on detection datasets with 1–200 classes, a class-prompted model such as SAM 3.1 Text that detects your class names. By default it annotates only unlabeled images, existing labels are kept, and a dataset version is saved first so you can restore it. It costs $1.00 per 1,000 images processed (minimum $0.01), or nothing with Ultralytics VLM1 2B or Ultralytics VLM1 4B while they are free, and paid provider models are also billed by the provider. Batch Annotation works on Platform-hosted datasets with up to three image channels and is not available for depth. To find objects like ones you've already drawn, use [**Annotate similar**](#annotate-similar-objects-with-visual-prompts) and click **Annotate all**.
+
+### What is Ultralytics VLM1?
+
+[Ultralytics VLM1](#ultralytics-vlm1) is Ultralytics' own vision-language model for auto-annotation on Ultralytics Platform, in two sizes: Ultralytics VLM1 4B and Ultralytics VLM1 2B. It detects the classes you name on detection datasets with 1–200 classes, with no training and no provider key, in the editor, in Batch Annotation, and through `POST /v1/predict`. On the [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) both sizes are the most accurate models Platform hosts, and both are free for a limited time.
+
+### Can I download Ultralytics VLM1 or run it offline?
+
+No. Ultralytics VLM1 runs only on Ultralytics Platform's GPUs: it has no downloadable weights and can't run offline, on a device, or on [On Premise](../integrations/on-premise.md) datasets, whose images never leave your computer. To get a model that runs offline or on the edge, label your images with Ultralytics VLM1 on Platform, [train a YOLO model](../train/cloud-training.md) on the labeled dataset, and [export it](../train/models.md#export-model) to the format your device runs.
+
+### How do I change what Ultralytics VLM1 finds?
+
+Change your class names. Ultralytics VLM1 has no prompt or description field: it detects the dataset's class names, so [rename a class](#editing-classes) to [how you would describe the object](#ultralytics-vlm1) and predict again. To find a new kind of object, [add a class](#creating-classes) first. With [`POST /v1/predict`](../api/index.md#run-an-annotation-model), change the `classes` you send.
 
 ### Can I auto-annotate images with GPT, Claude, or Gemini models?
 
-Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Annotation](#batch-annotation) can run paid vision models such as Gemini 4 Argon, GPT-6.1 Sol, GPT-6 Astra, Claude Opus 5.5, and Claude Fable 5.1 with your own provider key from [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation). Select the model under its provider in the model picker and click `Predict`; the provider bills your key for each prediction. The [class-prompted models](#class-prompted-smart-annotation) section lists every model available without Early access.
+Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Annotation](#batch-annotation) can run paid vision models such as Gemini 4 Argon, GPT-6.2 Sol, GPT-6.2 Astra, Claude Opus 5.5, and Claude Fable 5.2 with your own provider key from [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation). Select the model under its provider in the model picker and click `Predict`; the provider bills your key for each prediction. The [class-prompted models](#class-prompted-smart-annotation) section lists every model.
 
 ### Which class-prompted model should I use?
 
-The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its October 2026 results, frontier paid models such as [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), Gemini 4 Argon (`gemini-4-argon`), Claude Opus 5.5, and GPT-6 Astra were the most accurate; [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Gemini 3.5 Flash-Lite](https://platform.ultralytics.com/models/gemini-3.5-flash-lite) (`gemini-3.5-flash-lite`) were the most accurate low-cost models; and Qwen3.8 27B and Gemma 4 26B were the most accurate hosted models, with no provider key needed. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
+Start with [Ultralytics VLM1](#ultralytics-vlm1): Ultralytics VLM1 2B is the default on detection datasets, Ultralytics VLM1 4B is the most accurate model Platform hosts, and both are free for a limited time. Choose a frontier paid model when you need the last points of accuracy and can wait several seconds per image. The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its December 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), GPT-6.2 Astra (`gpt-6.2-astra`), and Gemini 4 Argon (`gemini-4-argon`) were the most accurate, and [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Muse Ember 1.0](https://platform.ultralytics.com/models/muse-ember-1.0) (`muse-ember-1.0`) were the most accurate low-cost models. Each model's page on Platform, such as [Xiaomi-Lens-0](https://platform.ultralytics.com/models/lens), replays its boxes on benchmark images, compares it side by side with up to two other models through **Compare with…**, and shows its accuracy on every benchmark dataset. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
 
 ### Can I create custom skeleton templates for pose annotation?
 

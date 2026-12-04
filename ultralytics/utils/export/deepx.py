@@ -13,6 +13,7 @@ def onnx2deepx(
     onnx_file: str | Path,
     imgsz: tuple[int, int],
     dataset,
+    channels: int = 3,
     metadata: dict | None = None,
     optimize: bool = False,
     prefix: str = "",
@@ -22,7 +23,8 @@ def onnx2deepx(
     Args:
         onnx_file (str | Path): Input ONNX model path.
         imgsz (tuple[int, int]): Export image size as ``(height, width)``.
-        dataset (DataLoader): Calibration dataloader used to build the DEEPX config.
+        channels (int): Input channel count, matching the traced ONNX graph.
+        dataset (str | Path): Directory of calibration images that DX-COM reads.
         metadata (dict | None, optional): Optional metadata to save as YAML. Defaults to None.
         optimize (bool, optional): If True, enables higher compiler optimization which reduces inference latency and
             increases compilation time. Defaults to False.
@@ -32,12 +34,12 @@ def onnx2deepx(
         (str): Path to the exported DEEPX model directory.
     """
     # dx_com requires GUI opencv-python, which would replace headless OpenCV, so install its other requirements only
-    check_requirements("dx_com>=2.4.1", cmds="--no-deps")
+    check_requirements("dx_com>=2.5.0", cmds="--no-deps")
     check_requirements(
         [
-            f"{r.name}{r.specifier}"
+            f"{r.name}{r.specifier.partition(';')[0].strip()}"
             for r in parse_requirements(package="dx_com")
-            if r.name != "opencv-python" and ";" not in r.specifier
+            if r.name != "opencv-python"
         ]
     )
     import dx_com
@@ -50,17 +52,16 @@ def onnx2deepx(
     config_path = export_path / "config.json"
 
     config = {
-        "inputs": {"images": [1, 3, imgsz[0], imgsz[1]]},
+        "inputs": {"images": [1, channels, imgsz[0], imgsz[1]]},
         "calibration_num": 100,  # number of steps used during calibration
         "calibration_method": "ema",  # calibration method used during quantization
         "default_loader": {
-            # JSON needs str; ClassificationDataset stores its image directory as 'root' rather than 'img_path'
-            "dataset_path": str(getattr(dataset.dataset, "img_path", None) or dataset.dataset.root),
+            "dataset_path": str(dataset),  # JSON needs str
             "file_extensions": [val for x in ["jpeg", "jpg", "png"] for val in (x.lower(), x.upper())],
             "preprocessings": [
                 {"resize": {"mode": "pad", "size": imgsz[0], "pad_location": "edge", "pad_value": [114, 114, 114]}},
                 {"div": {"x": 255.0}},
-                {"convertColor": {"form": "BGR2RGB"}},
+                {"convertColor": {"form": "BGR2GRAY" if channels == 1 else "BGR2RGB"}},
                 {"transpose": {"axis": [2, 0, 1]}},
                 {"expandDim": {"axis": 0}},
             ],

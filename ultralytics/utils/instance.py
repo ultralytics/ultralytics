@@ -9,7 +9,17 @@ from numbers import Number
 import cv2
 import numpy as np
 
-from .ops import ltwh2xywh, ltwh2xyxy, resample_segments, xywh2ltwh, xywh2xyxy, xyxy2ltwh, xyxy2xywh
+from .ops import (
+    clip_boxes,
+    ltwh2xywh,
+    ltwh2xyxy,
+    resample_segments,
+    segment2box,
+    xywh2ltwh,
+    xywh2xyxy,
+    xyxy2ltwh,
+    xyxy2xywh,
+)
 
 
 def _ntuple(n):
@@ -112,10 +122,9 @@ class Bboxes:
             scale = to_4tuple(scale)
         assert isinstance(scale, (tuple, list))
         assert len(scale) == 4
-        self.bboxes[:, 0] *= scale[0]
-        self.bboxes[:, 1] *= scale[1]
-        self.bboxes[:, 2] *= scale[2]
-        self.bboxes[:, 3] *= scale[3]
+        for i, value in enumerate(scale):
+            col = self.bboxes[:, i]
+            col *= value
 
     def add(self, offset: float | tuple | list) -> None:
         """Add offset to bounding box coordinates.
@@ -128,10 +137,9 @@ class Bboxes:
             offset = to_4tuple(offset)
         assert isinstance(offset, (tuple, list))
         assert len(offset) == 4
-        self.bboxes[:, 0] += offset[0]
-        self.bboxes[:, 1] += offset[1]
-        self.bboxes[:, 2] += offset[2]
-        self.bboxes[:, 3] += offset[3]
+        for i, value in enumerate(offset):
+            col = self.bboxes[:, i]
+            col += value
 
     def __len__(self) -> int:
         """Return the number of bounding boxes."""
@@ -423,8 +431,7 @@ class Instances:
                     segments[i] = resample_segments([corners @ basis.T], n=len(segment))[0]
                 self.update(bboxes, segments)
         else:
-            self.bboxes[:, [0, 2]] = self.bboxes[:, [0, 2]].clip(0, w)
-            self.bboxes[:, [1, 3]] = self.bboxes[:, [1, 3]].clip(0, h)
+            clip_boxes(self.bboxes, (h, w))
             self.segments[..., 0] = self.segments[..., 0].clip(0, w)
             self.segments[..., 1] = self.segments[..., 1].clip(0, h)
         if ori_format != "xyxy":
@@ -439,6 +446,21 @@ class Instances:
             ] = 0.0
             self.keypoints[..., 0] = self.keypoints[..., 0].clip(0, w)
             self.keypoints[..., 1] = self.keypoints[..., 1].clip(0, h)
+
+    def crop(self, window: tuple[int, int, int, int], preserve_obb: bool = False) -> np.ndarray:
+        """Crop pixel-space instances and return the mask retaining at least 10% of each original box area."""
+        x1, y1, x2, y2 = window
+        w, h = x2 - x1, y2 - y1
+        areas = self.bbox_areas.copy()
+        self.convert_bbox("xyxy")
+        self.add_padding(-x1, -y1)
+        if len(self.segments) and not preserve_obb:
+            outside = ((self.segments < 0) | (self.segments > (w, h))).any((1, 2))
+            for i in np.flatnonzero(outside):
+                self.bboxes[i] = box = segment2box(self.segments[i], w, h)
+                self.segments[i] = self.segments[i].clip(box[:2], box[2:])
+        self.clip(w, h, preserve_obb=preserve_obb)
+        return (self.bbox_areas > 0) & (self.bbox_areas >= areas * 0.1)
 
     def remove_zero_area_boxes(self) -> np.ndarray:
         """Remove zero-area boxes, i.e. after clipping some boxes may have zero width or height.

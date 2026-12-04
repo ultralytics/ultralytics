@@ -27,6 +27,7 @@ GITHUB_ASSETS_NAMES = frozenset(
     + [f"yolo26{k}-objv1{suffix}.pt" for k in "nsmlx" for suffix in ("-150", "-seg")]
     + [f"yolo26{k}-{suffix}.pt" for k in "nsmlx" for suffix in ("distill", "sem-ade20k")]
     + [f"yolo26{k}-reid.onnx" for k in "nsmlx"]
+    + [f"yolo26{k}-text.pt" for k in "nsmlx"]
     + [f"yolov5{k}{resolution}u.pt" for k in "nsmlx" for resolution in ("", "6")]
     + [f"yolov3{k}u.pt" for k in ("", "-spp", "-tiny")]
     + [f"yolov8{k}-world.pt" for k in "smlx"]
@@ -51,6 +52,11 @@ GITHUB_ASSETS_NAMES = frozenset(
         "yolo11n-grayscale.pt",
         "yolov8x-pose-p6.pt",
         "calibration_image_sample_data_20x128x128x3_float32.npy.zip",
+        "PP-OCRv6_medium_rec.onnx",
+    ]
+    + [
+        f"{k}_PP-OCRv5_mobile_rec.onnx"
+        for k in ["arabic", "cyrillic", "devanagari", "el", "en", "eslav", "korean", "latin", "ta", "te", "th"]
     ]
 )
 GITHUB_ASSETS_STEMS = frozenset(k.rpartition(".")[0] for k in GITHUB_ASSETS_NAMES)
@@ -162,9 +168,9 @@ def unzip_file(
 ) -> Path:
     """Unzip a *.zip file to the specified path, excluding specified files.
 
-    If the zipfile does not contain a single top-level directory, the function will create a new directory with the same
-    name as the zipfile (without the extension) to extract its contents. If a path is not provided, the function will
-    use the parent directory of the zipfile as the default path.
+    A zipfile with a single top-level directory or file is extracted directly into the path. Otherwise the function
+    creates a new directory with the same name as the zipfile (without the extension) to extract its contents. If a path
+    is not provided, the function will use the parent directory of the zipfile as the default path.
 
     Args:
         file (str | Path): The path to the zipfile to be extracted.
@@ -174,7 +180,7 @@ def unzip_file(
         progress (bool, optional): Whether to display a progress bar.
 
     Returns:
-        (Path): The path to the directory where the zipfile was extracted.
+        (Path): The extracted top-level directory or file, or the new directory holding several top-level entries.
 
     Raises:
         BadZipFile: If the provided file does not exist or is not a valid zipfile.
@@ -196,9 +202,9 @@ def unzip_file(
         top_level_dirs = {part for f in files for part in Path(f).parts[:1]}
 
         # Decide to unzip directly or unzip into a directory
-        unzip_as_dir = len(top_level_dirs) == 1  # (len(files) > 1 and not files[0].endswith("/"))
+        unzip_as_dir = len(top_level_dirs) == 1
         if unzip_as_dir:
-            # Zip has 1 top-level directory
+            # Zip has 1 top-level directory or file
             extract_path = path  # i.e. ../datasets
             path = Path(path) / next(iter(top_level_dirs))  # i.e. extract coco8/ dir to ../datasets/
         else:
@@ -223,7 +229,7 @@ def unzip_file(
                 continue
             zipObj.extract(f, extract_path)
 
-    return path  # return unzip dir
+    return path
 
 
 def check_disk_space(
@@ -304,7 +310,8 @@ def safe_download(
         progress (bool, optional): Whether to display a progress bar during the download.
 
     Returns:
-        (Path): The path to the downloaded file or extracted directory.
+        (Path): The downloaded file, or the single top-level file or directory extracted from it, else the directory it
+            was extracted into.
 
     Raises:
         ConnectionError: If the download fails after all retries or the environment is offline.
@@ -363,7 +370,8 @@ def safe_download(
                         with requests.get(url, stream=True, headers=headers, timeout=(30, 300)) as response:
                             if response.status_code == 416:  # nothing left to resume, so the next retry restarts
                                 f.unlink()
-                            response.raise_for_status()
+                            if response.status_code >= 400:  # raise_for_status() passes non-standard 6xx codes
+                                raise requests.HTTPError(f"{response.status_code} {response.reason}", response=response)
                             encoding = response.headers.get("Content-Encoding", "").lower()
                             if response.status_code != 206:  # Range ignored, e.g. transcoded GCS objects, so restart
                                 resume = 0
@@ -567,8 +575,8 @@ def attempt_download_asset(
         # URL specified
         name = Path(parse.unquote(str(file))).name  # decode '%2F' to '/' etc.
         download_url = f"https://github.com/{repo}/releases/download"
-        if str(file).lower().startswith(("http:/", "https:/")):  # download
-            url = str(file).replace(":/", "://")  # Pathlib turns :// -> :/
+        if file.as_posix().lower().startswith(("http:/", "https:/")):  # download
+            url = file.as_posix().replace(":/", "://")  # Pathlib turns :// -> :/, as_posix() for Windows
             file = url2file(name)  # parse authentication query strings
             if Path(file).is_file():
                 LOGGER.info(f"Found {clean_url(url)} locally at {file}")  # file already exists

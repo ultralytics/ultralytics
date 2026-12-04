@@ -1,17 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
 # Test and publish docs to https://docs.ultralytics.com
-# Ignores the following Docs rules to match Google-style docstrings:
-# D100: Missing docstring in public module
-# D104: Missing docstring in public package
-# D203: 1 blank line required before class docstring
-# D205: 1 blank line required between summary line and description
-# D212: Multi-line docstring summary should start at the first line
-# D213: Multi-line docstring summary should start at the second line
-# D401: First line of docstring should be in imperative mood
-# D406: Section name should end with a newline
-# D407: Missing dashed underline after section
-# D413: Missing blank line after last section
 
 name: Publish Docs
 
@@ -51,48 +40,74 @@ jobs:
         run: |
           uv pip install -e ".[dev]" ruff --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Ruff fixes
+        if: github.event.pull_request.head.repo.full_name == github.repository # only fixes this run can push are checked
         continue-on-error: true
-        run: |
-          ruff check \
-          --fix \
-          --unsafe-fixes \
-          --extend-select F,I,D,UP,RUF,FA \
-          --target-version py38 \
-          --ignore BLE001,D100,D104,D203,D205,D212,D213,D401,D406,D407,D413,RUF001,RUF002,RUF012,S110 \
-          .
+        run: ruff check --fix --unsafe-fixes . # rules live in pyproject.toml [tool.ruff.lint]
       - name: Update Docs Reference Section and Push Changes
         continue-on-error: true
         run: |
           git config --global user.name "UltralyticsAssistant"
           git config --global user.email "web@ultralytics.com"
-          npm install --global prettier prettier-plugin-sh
           python docs/build_reference.py
+          [[ "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]] || exit 0
           git pull origin "$BRANCH"
           git add .
           git reset HEAD -- .github/workflows/  # workflow changes are not permitted with default token
-          if [[ "${{ github.event_name }}" == "pull_request" ]] && ! git diff --staged --quiet; then
+          if ! git diff --staged --quiet; then
             git commit -m "Auto-update Ultralytics Docs Reference by https://ultralytics.com/actions"
             git push
           else
             echo "No changes to commit"
           fi
       - name: Ruff checks
+        run: ruff check .
+      - name: Update Docs Authors
+        # Same-repo PRs only: fork PRs get a read-only token, so the YAML could never be pushed back. A fork author
+        # is added by the next same-repo PR, which scans all of main's history; noreply addresses need no entry.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
-          ruff check \
-          --extend-select F,I,D,UP,RUF,FA \
-          --target-version py38 \
-          --ignore BLE001,D100,D104,D203,D205,D212,D213,D401,D406,D407,D413,RUF001,RUF002,RUF012,S110 \
-          .
+          python - <<'EOF'
+          import json, os, subprocess, urllib.request, yaml
+          # Add each new docs author to the YAML once, from GitHub's own commit attribution (null: no account)
+          path = "docs/mkdocs_github_authors.yaml"
+          authors = yaml.safe_load(open(path))
+          known = {email.lower() for email in authors}
+          new = {}
+          for line in subprocess.check_output(["git", "log", "--format=%H %ae", "--", "docs/en", "ultralytics"], text=True).splitlines():
+              sha, email = line.split(" ", 1)
+              email = email.lower()
+              if email not in known:
+                  new.setdefault(email, sha)
+          for email, sha in new.items():
+              # GraphQL, not REST: REST still names suspended or deleted accounts, whose profiles 404
+              owner, name = os.environ["REPO"].split("/")
+              query = f'{{repository(owner:"{owner}",name:"{name}"){{object(oid:"{sha}"){{...on Commit{{author{{user{{login databaseId}}}}}}}}}}}}'
+              request = urllib.request.Request(
+                  "https://api.github.com/graphql",
+                  json.dumps({"query": query}).encode(),
+                  {"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"},
+              )
+              user = json.load(urllib.request.urlopen(request))["data"]["repository"]["object"]["author"]["user"] or {}
+              avatar = f"https://avatars.githubusercontent.com/u/{user['databaseId']}?v=4" if user else None
+              authors[email] = {"avatar": avatar, "username": user.get("login")}
+              print(f"{email}: {user.get('login') or 'no GitHub account, omitted from docs pages'}")
+          if new:  # prettier's quote style, so the format bot doesn't rewrite it
+              open(path, "w").write(yaml.safe_dump(authors, sort_keys=True, allow_unicode=True).replace("'", '"'))
+          EOF
       - name: Validate Docs with Zensical
         run: python docs/build_docs.py
       - name: Commit and Push Docs changes
         continue-on-error: true
-        if: always()
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
         run: |
           git pull origin "$BRANCH"
           git add --update  # only add updated files
           git reset HEAD -- .github/workflows/  # workflow changes are not permitted with default token
-          if [[ "${{ github.event_name }}" == "pull_request" ]] && ! git diff --staged --quiet; then
+          if ! git diff --staged --quiet; then
             git commit -m "Auto-update Ultralytics Docs by https://ultralytics.com/actions"
             git push
           else

@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+
+import numpy as np
 
 from ultralytics import __version__
 from ultralytics.utils import (
@@ -52,6 +55,7 @@ SOLUTION_MAP = {
     "region": "RegionCounter",
     "security": "SecurityAlarm",
     "parking": "ParkingManagement",
+    "ocr": "OCR",
     "help": None,
 }
 
@@ -247,6 +251,7 @@ CFG_FRACTION_KEYS = frozenset(
         "fraction",
         "multi_scale",
         "dlam",
+        "tile_overlap",
     }
 )
 CFG_INT_KEYS = frozenset(
@@ -432,6 +437,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
     """
     typed_keys = CFG_FLOAT_KEYS | CFG_FRACTION_KEYS | CFG_INT_KEYS | CFG_BOOL_KEYS | CFG_STR_KEYS | {"scale", "compile"}
     for k, v in cfg.items():
+        if isinstance(v, np.generic):  # NumPy scalars (np.arange() sweeps, Ray Tune searchers) as Python values
+            cfg[k] = v = v.item()
         if v is None and (
             k == "amp" or (DEFAULT_CFG_DICT.get(k) is not None and k in typed_keys and k != "auto_augment")
         ):
@@ -509,6 +516,10 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                 if hard:
                     raise TypeError(f"'{k}={v}' is of invalid type {type(v).__name__}. '{k}' must be a str.")
                 cfg[k] = str(v)
+            elif k == "tile" and not isinstance(v, bool):
+                s = [v, v] if isinstance(v, int) else v
+                if not (isinstance(s, (list, tuple)) and len(s) == 2 and all(isinstance(x, int) and x > 0 for x in s)):
+                    raise ValueError(f"'{k}={v}' is invalid. Valid '{k}' values are False, True, an int or [h, w] > 0.")
             elif k == "compile" and not isinstance(v, (bool, str)):  # False=off, True="default", or a mode string
                 if hard:
                     raise TypeError(
@@ -619,6 +630,12 @@ def _handle_deprecation(custom: dict) -> dict:
         half_on = half is not None and str(half).strip().lower() not in {"none", "false", "0"}
         custom["quantize"] = 8 if int8_on else 16 if half_on else None  # False/0 clears precision back to FP32
         deprecation_warn("int8" if int8 is not None else "half", "quantize")
+
+    device = str(custom.get("device"))
+    if device.lower().startswith("intel:"):  # OpenVINO and LiteRT take PyTorch device names, 'xpu' is the Intel GPU
+        name = device[6:].lower()
+        custom["device"] = None if name == "auto" else name.replace("gpu", "xpu").replace(".", ":")
+        deprecation_warn(f"device={device}", f"device={custom['device']}")
 
     for old_key, (new_key, transform) in deprecated_mappings.items():
         if old_key not in custom:
@@ -1073,6 +1090,11 @@ def entrypoint(debug: str = "") -> None:
         if a.endswith(","):
             LOGGER.warning(f"argument '{a}' does not require trailing comma ',', updating to '{a[:-1]}'.")
             a = a[:-1]
+        if m := re.search(r"=\{([A-Za-z_][\w./-]*)\}$", a):  # i.e. 'data={path}' from a notebook with 'path' undefined
+            raise SyntaxError(
+                f"'{a}' is an unfilled placeholder. Notebooks only replace it once the Python variable '{m[1]}' is "
+                f"defined, so run the cell that defines it first or pass the value directly."
+            )
         if "=" in a:
             try:
                 k, v = parse_key_value_pair(a)

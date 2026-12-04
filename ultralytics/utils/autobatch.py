@@ -114,7 +114,7 @@ def autobatch(
 
     try:
         img = [torch.empty(b, ch, imgsz, imgsz) for b in batch_sizes]
-        results = profile_ops(img, ops, n=1, device=device, max_num_obj=max_num_obj)
+        results = profile_ops(img, ops, n=1, device=device, max_num_obj=max_num_obj, max_memory=t)
 
         # Fit a solution
         xy = [

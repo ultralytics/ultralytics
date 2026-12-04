@@ -176,6 +176,8 @@ Effective management of these aspects helps track progress and makes debugging a
 | `plots`    | `True`  | Controls the generation and saving of training and validation plots. Set to `True` to create plots like loss curves, [precision](https://www.ultralytics.com/glossary/precision)-[recall](https://www.ultralytics.com/glossary/recall) curves, and sample predictions for visual tracking of performance.                                                           |
 | `save`     | `True`  | Enables saving training checkpoints and final model weights. Set to `True` to save model states periodically, allowing training resumption or model deployment.                                                                                                                                                                                                     |
 
+[Where Training Results Are Saved](../modes/train.md#where-training-results-are-saved) shows the folder these arguments build and the files each run writes.
+
 ## Custom Configuration File
 
 Load a saved YAML to reuse a full set of arguments without passing them inline. The `cfg` argument overrides values from `default.yaml`, while additional arguments passed alongside still take precedence.
@@ -210,9 +212,9 @@ The learning rate (`lr0`) is crucial; start with `0.01` for SGD or `0.001` for [
 Default settings include:
 
 - **Confidence Threshold (`conf=0.25`)**: Minimum confidence for detections.
-- **IoU Threshold (`iou=0.7`)**: For Non-Maximum Suppression (NMS).
+- **IoU Threshold (`iou=0.5`)**: For Non-Maximum Suppression (NMS). Validation uses `iou=0.7`.
 - **Image Size (`imgsz=640`)**: Resizes input images.
-- **Device (`device=None`)**: Selects CPU, CUDA GPU, Apple MPS, Intel XPU (`xpu`), or Huawei Ascend NPU (`npu`).
+- **Device (`device=None`)**: Selects CPU, CUDA GPU, Apple MPS, Intel XPU (`xpu`), or Huawei Ascend NPU (`npu`). OpenVINO and LiteRT models run `xpu` and `npu` on the Intel GPU and NPU; see [inference devices](https://docs.ultralytics.com/modes/predict/#inference-devices) for every format.
 
 For a full overview, see [Predict Settings](#predict-settings) and the [Predict Guide](../modes/predict.md).
 

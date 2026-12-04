@@ -1,9 +1,9 @@
 ---
 plans: [free, pro, enterprise]
-title: Cloud GPU Training
+title: Train YOLO Models on Cloud GPUs
 comments: true
-description: Train YOLO models on cloud GPUs with Ultralytics Platform. Configure runs, pick a GPU, monitor live metrics, stream remote training, and manage billing.
-keywords: Ultralytics Platform, cloud training, GPU training, remote training, YOLO, model training, machine learning
+description: Train custom YOLO models on cloud GPUs with Ultralytics Platform. Pick a GPU, see the cost upfront, watch live metrics, or stream local runs.
+keywords: Ultralytics Platform, YOLO cloud training, train YOLO in the cloud, cloud GPU training, remote training, custom YOLO model, model training
 ---
 
 # Cloud Training
@@ -22,9 +22,9 @@ flowchart TD
 
 ## Training Dialog
 
-Start training from the platform UI by clicking **New Model** on any project or dataset page. The training dialog has two tabs: **Cloud Training** and **Local Training**. When the selected dataset lives on an [On Premise](../integrations/on-premise.md) host, the first tab becomes **On Premise** and the Local Training tab is hidden — that dataset can only be trained on its own host, which requires an Enterprise plan and a connected, online worker.
+Click **New Model** from a project or dataset you can edit. To start from another workspace's public dataset page, [clone the dataset](../data/datasets.md#clone-dataset) and open the copy. The training dialog has two tabs: **Cloud Training** and **Local Training**. When the selected dataset lives on an [On Premise](../integrations/on-premise.md) host, the first tab becomes **On Premise** and the Local Training tab is hidden — that dataset can only be trained on its own host, which requires an Enterprise plan and a connected, online worker.
 
-![Ultralytics Platform Training Dialog Cloud Tab](https://cdn.ul.run/i/4b85826e6a1b6b534839a34d86067b7e.avif)<!-- screenshot -->
+![Ultralytics Platform Training Dialog Cloud Tab](https://cdn.ul.run/i/6ca4d4aa87bf818d83393422aa9f36dc.avif)<!-- screenshot -->
 
 The dialog remembers the base model and any non-default parameters it held when you last closed it, per dataset task and workspace in the current browser, and restores them the next time you open it for that task. The GPU selection is not remembered, and **Retry Training** on a failed run restores that run's own arguments instead.
 
@@ -102,6 +102,8 @@ Expand **Advanced Settings** to access the YAML-based parameter editor with 50+ 
 
 Parameters are task-aware (e.g., `copy_paste` only shows for segment, semantic, and OBB tasks, `pose`/`kobj` only for pose tasks, `auto_augment`/`erasing` only for classify). The editor omits `device`, `cache`, `workers`, `iou`, `dropout`, `val`, and `time`, and ignores them in pasted or dropped configurations; set them in your own `yolo train` command when training locally. A **Modified** badge appears when values differ from defaults, and you can reset all to defaults with the reset button. Only non-default advanced values are sent to the training job (the basic epochs, batch, and image size parameters are always included), so the resulting command stays readable.
 
+Training augmentation is on by default: every run applies the **Image Augmentations** defaults, such as mosaic, horizontal flips, scaling, translation and HSV color jitter, so change those values only to make augmentation stronger or weaker. The `augment: false` shown in a model's arguments is [test-time augmentation](../../modes/predict.md#inference-arguments) for prediction and validation, not training augmentation.
+
 ??? example "Example: Tuning Augmentation for Small Datasets"
 
     For small datasets (<1000 images), increase [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) to reduce [overfitting](https://www.ultralytics.com/glossary/overfitting):
@@ -129,7 +131,7 @@ This preserves the data used for the run even if you later add or remove images,
 
 [Choose your GPU](https://www.ultralytics.com/blog/how-to-pick-a-cloud-gpu-for-vision-ai-training-on-ultralytics-platform) from Ultralytics Cloud:
 
-![Ultralytics Platform Training Dialog Gpu Selector And Cost](https://cdn.ul.run/i/9a53e7f94acd24b99713e6c70d0e6f2f.avif)<!-- screenshot -->
+![Ultralytics Platform Training Dialog Gpu Selector And Cost](https://cdn.ul.run/i/6ca4d4aa87bf818d83393422aa9f36dc.avif)<!-- screenshot -->
 
 {% include "macros/platform-gpu-table.md" %}
 
@@ -141,7 +143,7 @@ This preserves the data used for the run even if you later add or remove images,
     - **H200 NVL / H200 SXM**: 141–143 GB Hopper for high-memory workloads (available on all plans)
     - **B200 / B300**: 180–288 GB NVIDIA Blackwell for the largest workloads — requires [Pro or Enterprise](../account/billing.md#plans)
 
-The dialog shows your current **balance** and a **Top Up** button. The cost card estimates the total duration and price for your configuration (model size, dataset images, epochs, image size, batch size, optimizer, and GPU speed) and also reports the estimated seconds per epoch and the dataset image count.
+The dialog shows your current **balance** and a **Top Up** button. The cost card estimates the total duration and price for your configuration (model size, dataset images, epochs, image size, batch size, optimizer, and GPU speed) and also reports the estimated time per epoch and the dataset image count. Durations roll up into hours and days, such as `~5d 19h` total and `~1h 23m` per epoch, and appear once a GPU is selected.
 
 !!! tip "Live Capacity and Automatic Failover"
 
@@ -182,6 +184,8 @@ Training jobs progress through the following statuses:
 | **Cancelled** | Training was cancelled by the user                             |
 
 A fatal Python error in the console stream — a traceback, a CUDA out-of-memory error, or a failed CUDA initialization — ends the run immediately rather than waiting for a timeout, and the extracted message appears in an error banner on the model page with a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher). Runs that stop reporting activity for 4 hours are automatically marked failed, and their compute is released.
+
+**Retry Training** appears only on failed runs. To run a cancelled training again, open **New Model**, choose the same base model and dataset, then [copy the cancelled model's Training Configuration](#can-i-use-custom-training-arguments) into the **Advanced Settings** editor.
 
 To receive the completed and failed results without keeping this page open, connect [Slack alerts](../integrations/slack.md).
 
@@ -254,11 +258,15 @@ Train on your own hardware while streaming metrics to the platform.
 
 1. Go to [`Settings > API Keys`](../account/api-keys.md)
 2. Create a new key (or the platform auto-creates one when you open the Local Training tab)
-3. Set the environment variable:
+3. Save the key once with `yolo login`, which works in any terminal on Linux, macOS, and Windows:
 
 ```bash
-export ULTRALYTICS_API_KEY="YOUR_API_KEY"
+yolo login YOUR_API_KEY
 ```
+
+Or set the `ULTRALYTICS_API_KEY` environment variable for the current terminal session, with the [command for your shell](../account/api-keys.md#environment-variable) (`export` on Linux and macOS, `$env:` in PowerShell, `set` in Command Prompt).
+
+The **Local Training** tab's command starts with the Linux/macOS `export` line, which PowerShell and Command Prompt don't recognize. On Windows, run `yolo login` first, then paste only the `yolo train` line into PowerShell; Command Prompt doesn't understand the single quotes the command puts around values with spaces or brackets.
 
 ### Train with Streaming
 
@@ -267,8 +275,7 @@ Use the `project` and `name` parameters to stream metrics:
 === "CLI"
 
     ```bash
-    yolo train model=yolo26n.pt data=coco.yaml epochs=100 \
-      project=username/my-project name=experiment-1
+    yolo train model=yolo26n.pt data=coco.yaml epochs=100 project=username/my-project name=experiment-1
     ```
 
 === "Python"
@@ -284,6 +291,11 @@ Use the `project` and `name` parameters to stream metrics:
         name="experiment-1",
     )
     ```
+
+`project` names the Platform project and `name` names the model. If the project doesn't exist, the first run creates it
+with the workspace's [default visibility](../account/settings.md#default-visibility). When `project` is a local
+directory, such as `/home/me/runs` or `C:\runs\detect`, the run still saves there, and from `ultralytics` 8.4.213 the
+Platform project is named after its last folder (`runs`, `detect`) instead of the whole path.
 
 The **Local Training** tab in the training dialog shows a pre-configured command with your API key, selected parameters, and advanced arguments included.
 
@@ -304,8 +316,7 @@ Train with datasets stored on the platform using the [`ul://` URI format](../dat
 === "CLI"
 
     ```bash
-    yolo train model=yolo26n.pt data=ul://username/datasets/my-dataset epochs=100 \
-      project=username/my-project name=exp1
+    yolo train model=yolo26n.pt data=ul://username/datasets/my-dataset epochs=100 project=username/my-project name=exp1
     ```
 
 === "Python"
@@ -347,18 +358,6 @@ image size, batch size, epochs, and selected GPU. Estimates are approximate; act
 | **Startup Overhead** | Up to 5 minutes for instance initialization, data download, and warmup (scales with dataset size) |
 
 Estimates are based on real cloud training runs, and the estimate always uses the GPU you selected — so a job routed to faster Ultralytics infrastructure finishes ahead of its estimate.
-
-### Cost Examples
-
-!!! note "Estimates"
-
-    Cost estimates are approximate and depend on many factors. The training dialog shows a real-time estimate before you start training.
-
-| Scenario                         | GPU          | Estimated Cost |
-| -------------------------------- | ------------ | -------------- |
-| 500 images, YOLO26n, 50 epochs   | RTX 4090     | ~$0.03         |
-| 1000 images, YOLO26n, 100 epochs | RTX PRO 6000 | ~$0.23         |
-| 5000 images, YOLO26s, 100 epochs | H100 SXM     | ~$1.56         |
 
 ### Billing Flow
 
@@ -611,11 +610,11 @@ Yes, expand the **Advanced Settings** section in the training dialog to access a
 
 The YAML editor also supports **importing configurations from previous training runs**:
 
-- **Copy from existing model**: On any completed model's page, the Training Configuration card has an **Export data** menu with **Copy JSON**. Paste the JSON directly into the YAML editor — it auto-detects JSON format and imports all parameters. The same menu downloads the configuration as CSV or JSON.
+- **Copy from existing model**: On a model's page, the Training Configuration card has an **Export data** menu with **Copy JSON**. Paste the JSON directly into the YAML editor — it auto-detects JSON format and imports all parameters. The same menu downloads the configuration as CSV or JSON.
 - **Paste YAML or JSON**: Paste any valid YAML or JSON training configuration into the editor. Parameters are validated automatically, with out-of-range values clamped and warnings displayed.
 - **Drag and drop files**: Drag a `.yaml` or `.json` file directly into the editor to import its parameters.
 
-![Ultralytics Platform Training Dialog Copy Training Config JSON](https://cdn.ul.run/i/6910a3d511ca59b4bd99e84fbcccd705.avif)<!-- screenshot -->
+![Ultralytics Platform Training Dialog Copy Training Config JSON](https://cdn.ul.run/i/32b357ab7dd804a177ee122a622bd83c.avif)<!-- screenshot -->
 
 This makes it easy to reproduce or iterate on previous training configurations without manually re-entering each parameter.
 
@@ -632,4 +631,4 @@ Yes. A failed model shows an error banner with a **Retry Training** action (Edit
 
 ### Can I train from a dataset page?
 
-Yes, the **New Model** button on dataset pages opens the training dialog with the dataset preselected and locked. You then select a project and model to begin training.
+Yes. On a dataset you can edit, **New Model** opens the training dialog with that dataset preselected and locked. You then select a project and model to begin training.

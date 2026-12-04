@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ultralytics.nn.modules import Detect, Pose, Pose26
+from ultralytics.nn.modules import Detect, Pose, Pose26, Segment, YOLOESegment
 from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, MACOS, USER_CONFIG_DIR
 from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, ONNXRUNTIME_BUILDS, check_requirements, check_version
 from ultralytics.utils.downloads import attempt_download_asset, safe_download
@@ -17,10 +17,13 @@ from ultralytics.utils.tal import make_anchors
 
 
 def tf_wrapper(model: torch.nn.Module) -> torch.nn.Module:
-    """Patch Detect and Pose head decoding with TensorFlow-export-compatible normalized implementations.
+    """Normalize box and keypoint coordinates and scale segmentation outputs for Edge TPU and ST Edge AI exports.
+
+    Segment heads divide their mask coefficients by 16 and multiply their prototypes by 16, so the coefficients fit the
+    per-tensor INT8 range they share with boxes and scores. The reciprocal factors preserve the float mask logits.
 
     Args:
-        model (torch.nn.Module): Model whose Detect (and Pose) heads are patched in place.
+        model (torch.nn.Module): Model whose Detect, Pose and Segment heads are patched in place.
 
     Returns:
         (torch.nn.Module): The same model with patched head methods.
@@ -33,6 +36,9 @@ def tf_wrapper(model: torch.nn.Module) -> torch.nn.Module:
         m._get_decode_boxes = types.MethodType(_tf_decode_boxes, m)
         if isinstance(m, Pose):
             m.kpts_decode = types.MethodType(partial(_tf_kpts_decode, is_pose26=type(m) is Pose26), m)
+        if isinstance(m, (Segment, YOLOESegment)):
+            m._inference = lambda x, f=m._inference: f({**x, "mask_coefficient": x["mask_coefficient"] / 16})
+            m.proto.forward = lambda *a, f=m.proto.forward, **k: f(*a, **k) * 16
     return model
 
 
@@ -94,14 +100,12 @@ def onnx2saved_model(
         - Downloads the onnx2tf calibration sample data file if not already present.
         - Removes temporary files and renames quantized models after conversion.
     """
+    import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
+
     try:
         import tensorflow as tf
     except ImportError:
         check_requirements("tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
-        import tensorflow as tf
-    if not cuda:
-        with contextlib.suppress(Exception):  # fails only if TF GPUs are already initialized by earlier user code
-            tf.config.set_visible_devices([], "GPU")  # hide GPUs so non-CUDA exports never allocate GPU memory
     check_requirements(
         "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
         cmds="--no-deps",
@@ -117,11 +121,15 @@ def onnx2saved_model(
             "onnxslim>=0.1.82",
             # Interchangeable candidates so an installed variant is never dual-installed over
             (ort, *ONNXRUNTIME_BUILDS),
-            "protobuf>=6.31.1,<7.0.0"
-            if IS_PYTHON_MINIMUM_3_13
-            else "protobuf>=5",  # TF>2.19 (Python 3.13) needs protobuf>=6.31.1; cap <7 to match TF gencode and avoid PaddlePaddle segfault
         )
     )
+    # Checked last as TF<=2.19 installs downgrade protobuf below the ONNX gencode; cap <7 to avoid PaddlePaddle segfault
+    check_requirements("protobuf>=6.31.1,<7.0.0")
+    import tensorflow as tf
+
+    if not cuda:
+        with contextlib.suppress(Exception):  # fails only if TF GPUs are already initialized by earlier user code
+            tf.config.set_visible_devices([], "GPU")  # hide GPUs so non-CUDA exports never allocate GPU memory
 
     LOGGER.info(f"\n{prefix} starting export with tensorflow {tf.__version__}...")
     check_version(
@@ -191,6 +199,7 @@ def onnx2saved_model(
         custom_input_op_name_np_data_path=np_data,
         enable_batchmatmul_unfold=not use_int8,  # fix lower no. of detected objects on GPU delegate
         output_signaturedefs=True,  # fix error with Attention block group convolution
+        output_nms_with_dynamic_tensor=True,  # fix repeated top box when NMS keeps fewer than max_det boxes
         disable_group_convolution=disable_group_convolution,  # fix error with group convolution
     )
 
@@ -293,7 +302,7 @@ def tflite2edgetpu(tflite_file: str | Path, output_dir: str | Path, prefix: str 
         "--show_operations",
         "--search_delegate",
         "--delegate_search_step",
-        "30",
+        "20",
         "--timeout_sec",
         "180",
         str(tflite_file),
@@ -305,8 +314,5 @@ def tflite2edgetpu(tflite_file: str | Path, output_dir: str | Path, prefix: str 
 
 def gd_outputs(gd):
     """Return TensorFlow GraphDef model output node names."""
-    name_list, input_list = [], []
-    for node in gd.node:  # tensorflow.core.framework.node_def_pb2.NodeDef
-        name_list.append(node.name)
-        input_list.extend(node.input)
-    return sorted(f"{x}:0" for x in list(set(name_list) - set(input_list)) if not x.startswith("NoOp"))
+    consumed = {x.split(":")[0].lstrip("^") for n in gd.node for x in n.input}  # inputs are "name:port" or "^name"
+    return sorted(f"{n.name}:0" for n in gd.node if n.name not in consumed)

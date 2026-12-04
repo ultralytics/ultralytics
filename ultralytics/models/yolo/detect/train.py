@@ -114,7 +114,7 @@ class DetectionTrainer(BaseTrainer):
         for k, v in batch.items():
             if isinstance(v, torch.Tensor):
                 batch[k] = v.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
-        batch["img"] = batch["img"].float() / 255
+        batch["img"] = batch["img"].float().div_(255)  # in place on the new float copy of the uint8 batch
         if self.args.multi_scale > 0.0:
             imgs = batch["img"]
             sz = (
@@ -138,6 +138,7 @@ class DetectionTrainer(BaseTrainer):
         """Set model attributes based on dataset information."""
         self.model.nc = self.data["nc"]  # attach number of classes to model
         self.model.names = self.data["names"]  # attach class names to model
+        self.model.colors = self.data.get("colors")  # attach optional class colors to model
         self.model.args = self.args  # attach hyperparameters to model
 
     def set_model_names_for_load(self, model):
@@ -148,35 +149,10 @@ class DetectionTrainer(BaseTrainer):
 
     def get_class_counts(self):
         """Return per-class instance counts from the training dataset labels."""
-        classes = np.concatenate([lb["cls"].flatten() for lb in self.train_loader.dataset.labels], 0)
+        labels = self.train_loader.dataset.labels
+        labels = {lb.get("source_index", i): lb for i, lb in enumerate(labels)}  # count each tiled source once
+        classes = np.concatenate([lb["cls"].flatten() for lb in labels.values()], 0)
         return np.bincount(classes.astype(int), minlength=self.data["nc"]).astype(np.float32)
-
-    def compute_class_weights(self, class_counts):
-        """Return inverse-frequency weights raised to cls_pw, giving classes without train labels the mean weight."""
-        present = class_counts > 0
-        weights = (1.0 / np.where(present, class_counts, 1.0)) ** self.args.cls_pw
-        return np.where(present, weights, weights[present].mean())
-
-    def set_class_weights(self):
-        """Compute and set class weights for handling class imbalance.
-
-        Class weights are computed based on inverse class frequency in the training dataset,
-        raised to the power of cls_pw (0 < cls_pw <= 1 dampens; values are restricted to the range [0, 1]).
-        Final weights are normalized so their mean equals 1.0.
-        """
-        assert 0 <= self.args.cls_pw <= 1.0, "cls_pw must be in the range [0, 1]"
-        if self.args.cls_pw == 0.0:
-            return
-        class_counts = self.get_class_counts()
-        if not class_counts.any():  # nothing counted (e.g. missing/unreadable masks); keep default weights
-            return
-        weights = self.compute_class_weights(class_counts)
-        weights = weights / weights.mean()  # normalize so mean equals 1.0
-        model = unwrap_model(self.model)
-        if hasattr(model, "student_model"):
-            model = model.student_model  # distillation: the student model builds the loss criterion
-        model.class_weights = torch.from_numpy(weights).to(self.device)
-        LOGGER.info(f"Class weights: {model.class_weights.cpu().numpy().round(3)}")
 
     def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
         """Return a YOLO detection model.
@@ -232,8 +208,9 @@ class DetectionTrainer(BaseTrainer):
             paths=batch["im_file"],
             fname=self.save_dir / f"train_batch{ni}.jpg",
             names=self.data["names"] if "semantic_mask" in batch else None,  # World/YOLOE remap cls to prompt slots
+            class_colors=self.data.get("colors"),
             on_plot=self.on_plot,
-        )
+        ).join()  # complete before epoch-end callbacks read trainer.plots
 
     def plot_training_labels(self):
         """Plot the class and bounding box label distributions of the training dataset."""

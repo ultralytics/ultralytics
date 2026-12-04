@@ -85,6 +85,7 @@ class Predictor(BasePredictor):
     """
 
     stride = 16
+    default_iou = 0.7  # SAM mask NMS, not the YOLO predict default
 
     def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
         """Initialize the Predictor with configuration, overrides, and callbacks.
@@ -600,6 +601,10 @@ class Predictor(BasePredictor):
 
     def setup_source(self, source):
         """Set up the data source for SAM inference."""
+        if self.args.tile:
+            raise ValueError(
+                "SAM uses its own crop_n_layers generation; tile is supported by YOLO and RT-DETR predictors."
+            )
         if source is None:  # handle the situation when set_imgsz in advance
             return
         self.reset_image()
@@ -2280,8 +2285,8 @@ class SAM3SemanticPredictor(SAM3Predictor):
             bboxes = bboxes[None] if bboxes.ndim == 1 else bboxes
             # needs xywh as input
             bboxes = ops.xyxy2xywh(bboxes)
-            bboxes[:, 0::2] /= src_shape[1]
-            bboxes[:, 1::2] /= src_shape[0]
+            bboxes[:, 0::2].div_(src_shape[1])
+            bboxes[:, 1::2].div_(src_shape[0])
             # Assuming labels are all positive if users don't pass labels.
             if labels is None:
                 labels = np.ones(bboxes.shape[:-1])
@@ -2356,22 +2361,22 @@ class SAM3SemanticPredictor(SAM3Predictor):
         pred_masks, pred_boxes = pred_masks[keep], pred_boxes[keep]
         pred_boxes[:, :4] = ops.xywh2xyxy(pred_boxes[:, :4])
 
-        c = pred_boxes[:, 5:6] * (0 if self.args.agnostic_nms else 7680)  # classes
-        nms_boxes = pred_boxes[:, :4] + c  # boxes (offset by class)
-        keep = torchvision.ops.nms(nms_boxes, pred_boxes[:, 4], self.args.iou)  # NMS
+        cls = pred_boxes[:, 5] * (0 if self.args.agnostic_nms else 1)
+        # FP32 keeps box precision once batched_nms offsets boxes by class
+        keep = torchvision.ops.batched_nms(pred_boxes[:, :4].float(), pred_boxes[:, 4].float(), cls, self.args.iou)
         pred_boxes, pred_masks = pred_boxes[keep], pred_masks[keep]
 
         names = getattr(self.model, "names", [str(i) for i in range(pred_scores.shape[0])])
         if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)
+            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
         results = []
         for masks, boxes, orig_img, img_path in zip([pred_masks], [pred_boxes], orig_imgs, self.batch[0]):
             if masks.shape[0] == 0:
                 masks, boxes = None, torch.zeros((0, 6), device=pred_masks.device)
             else:
                 masks = self._upscale_masks(masks, orig_img.shape[:2])
-                boxes[..., [0, 2]] *= orig_img.shape[1]
-                boxes[..., [1, 3]] *= orig_img.shape[0]
+                boxes[..., 0:4:2].mul_(orig_img.shape[1])
+                boxes[..., 1:4:2].mul_(orig_img.shape[0])
             results.append(Results(orig_img, path=img_path, names=names, masks=masks, boxes=boxes))
         return results
 
@@ -2426,19 +2431,17 @@ class SAM3SemanticPredictor(SAM3Predictor):
         pred_masks, pred_boxes = pred_masks[keep], pred_boxes[keep]
         pred_boxes[:, :4] = ops.xywh2xyxy(pred_boxes[:, :4])
 
-        c = pred_boxes[:, 5:6] * (0 if self.args.agnostic_nms else 7680)  # classes
-        nms_boxes = pred_boxes[:, :4] + c  # boxes (offset by class)
-        keep = torchvision.ops.nms(nms_boxes, pred_boxes[:, 4], self.args.iou)  # NMS
+        cls = pred_boxes[:, 5] * (0 if self.args.agnostic_nms else 1)
+        # FP32 keeps box precision once batched_nms offsets boxes by class
+        keep = torchvision.ops.batched_nms(pred_boxes[:, :4].float(), pred_boxes[:, 4].float(), cls, self.args.iou)
         pred_boxes, pred_masks = pred_boxes[keep], pred_masks[keep]
 
         if pred_masks.shape[0] == 0:
             pred_masks, pred_boxes = None, torch.zeros((0, 6), device=pred_masks.device)
         else:
             pred_masks = self._upscale_masks(pred_masks, src_shape[:2])
-            pred_boxes[..., 0] *= src_shape[1]
-            pred_boxes[..., 1] *= src_shape[0]
-            pred_boxes[..., 2] *= src_shape[1]
-            pred_boxes[..., 3] *= src_shape[0]
+            pred_boxes[..., 0:4:2].mul_(src_shape[1])
+            pred_boxes[..., 1:4:2].mul_(src_shape[0])
         return pred_masks, pred_boxes
 
     def reset_prompts(self):
@@ -2679,7 +2682,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         obj_id_to_mask = preds["obj_id_to_mask"]  # low res masks
         curr_obj_ids = sorted(obj_id_to_mask.keys())
         if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
-            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)
+            orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
 
         names = self.model.names if self.model.names != ["visual"] else {}
         if len(curr_obj_ids) == 0:

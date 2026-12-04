@@ -341,6 +341,58 @@ def test_model_forward(cfg):
     model(source=None, imgsz=32, augment=True)  # also test no source and augment
 
 
+def test_tiled_prediction_single_window():
+    """A full-image tile must preserve NMS-free predictions even when they overlap above IoU 0.5."""
+    model = YOLO(MODEL)
+    image = cv2.resize(cv2.imread(str(SOURCE)), (640, 640))
+    args = {"imgsz": 640, "iou": 0.9, "conf": 0.1, "device": "cpu", "verbose": False}
+    expected = model(image, tile=False, **args)[0]
+    actual = model(image, tile=640, **args)[0]
+    assert torch.equal(expected.boxes.data, actual.boxes.data)
+    batches = []
+    model.add_callback("on_predict_batch_start", lambda p: batches.append([im.shape for im in p.batch[1]]))
+    model([image, image[:256, :256]], tile=320, **args)
+    assert batches == [[image.shape, (256, 256, 3)]]
+
+
+def test_tiled_merge_drops_seam_fragments():
+    """A box cut by a window edge is dropped when a neighboring window holds the whole object."""
+    from ultralytics.utils.ops import merge_tiles
+
+    windows = [(0, 0, 100, 100), (60, 0, 160, 100)]
+    predictions = [  # window 0 sees the left 30 px of an object at x=70-110; window 1 sees it whole
+        {
+            "bboxes": torch.tensor([[70.0, 10, 100, 30], [5, 5, 20, 20]]),
+            "conf": torch.tensor([0.9, 0.8]),
+            "cls": torch.zeros(2),
+        },
+        {"bboxes": torch.tensor([[10.0, 10, 50, 30]]), "conf": torch.tensor([0.7]), "cls": torch.zeros(1)},
+    ]
+    out = merge_tiles(predictions, windows, (100, 160), iou=0.7, agnostic=False, max_det=300)
+    assert sorted(out["bboxes"].tolist()) == [[5.0, 5.0, 20.0, 20.0], [70.0, 10.0, 110.0, 30.0]]
+
+
+def test_tiled_dataset_targets(tmp_path):
+    """Crop native pixels and targets before formatting, without retaining full-image backing allocations."""
+    from ultralytics.data.dataset import YOLODataset
+
+    images, labels = tmp_path / "images", tmp_path / "labels"
+    images.mkdir()
+    labels.mkdir()
+    cv2.imwrite(str(images / "image.png"), np.full((64, 128, 3), [10, 20, 240], dtype=np.uint8))
+    (labels / "image.txt").write_text("0 0.75 0.5 0.25 0.5\n")
+    dataset = YOLODataset(img_path=str(images), data={"names": {0: "object"}}, imgsz=64, tile=64, augment=False)
+    first, last = dataset[0], dataset[len(dataset) - 1]
+    assert first["img"][:, 32, 32].tolist() == [240, 20, 10]
+    assert len(first["cls"]) == 0
+    assert torch.allclose(last["bboxes"], torch.tensor([[0.5, 0.5, 0.5, 0.5]]))
+    crop, _, _ = dataset.load_image(len(dataset) - 1)
+    assert crop.base is None
+    full = dataset.get_image_and_label(0, full=True)
+    assert full["img"].shape == (64, 128, 3)
+    np.testing.assert_allclose(full["instances"].bboxes, [[0.75, 0.5, 0.25, 0.5]])
+
+
 def test_model_methods():
     """Test various methods and properties of the YOLO model to ensure correct functionality."""
     model = YOLO(MODEL)
@@ -523,6 +575,20 @@ def test_predict_gray_and_4ch(tmp_path):
         f.unlink()  # cleanup
 
 
+def test_imread_exif_orientation(tmp_path):
+    """Test imread returns EXIF-rotated images upright for every format and flag."""
+    from ultralytics.utils.patches import imread
+
+    im = Image.open(SOURCE).resize((64, 48))
+    exif = im.getexif()
+    exif[274] = 6  # stored portrait, displayed landscape
+    for suffix in ".jpg", ".png", ".webp":
+        f = tmp_path / f"exif{suffix}"
+        im.rotate(90, expand=True).save(f, exif=exif)
+        for flags in cv2.IMREAD_COLOR, cv2.IMREAD_GRAYSCALE, cv2.IMREAD_UNCHANGED:
+            assert imread(f, flags).shape[:2] == (48, 64), f"{suffix} read with flags={flags} is not upright"
+
+
 def test_predict_ndarray_channels():
     """Test NumPy channel normalization for grayscale and color models."""
     from ultralytics.data.loaders import LoadPilAndNumpy
@@ -534,8 +600,8 @@ def test_predict_ndarray_channels():
     assert len(model(source=gray.astype("float64"), imgsz=32, verbose=False)) == 1  # non-OpenCV dtype also works
     for source_channels, model_channels in ((1, 3), (2, 1), (2, 3), (3, 1), (4, 1), (4, 3)):
         for dtype in (np.uint8, np.float64):  # float64 is a dtype cvtColor rejects
-            im = np.zeros((8, 8, source_channels), dtype=dtype)
-            assert LoadPilAndNumpy(im, channels=model_channels).im0[0].shape == (8, 8, model_channels)
+            im = LoadPilAndNumpy(np.zeros((8, 8, source_channels), dtype=dtype), channels=model_channels).im0[0]
+            assert im.shape == (8, 8, model_channels) and im.dtype != np.float64  # MPS has no float64
 
 
 def test_single_check_channel_order_and_contiguity():
@@ -704,22 +770,16 @@ def test_track_reid_auto_user_detections(tracker_type):
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
-@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # seg/pose add no lines
 def test_track_stream(model, tmp_path, solution_assets):
     """Test streaming tracking on a short video with all built-in trackers and various GMC/ReID configurations.
 
     Note imgsz=160 required for tracking for higher confidence and better matches.
     """
-    if model in {
-        "yolo26n-cls.pt",
-        "yolo26n-sem.pt",
-        "yolo26n-depth.pt",
-    }:  # classification, semantic, and depth not supported
-        return
     from ultralytics.trackers.track import TRACKER_MAP
 
     video_url = solution_assets("track_video")
-    model = YOLO(model)
+    name, model = model, YOLO(model)
 
     # Default end-to-end run for all built-in trackers
     for tracker_type in TRACKER_MAP:
@@ -733,12 +793,17 @@ def test_track_stream(model, tmp_path, solution_assets):
         YAML.save(custom_yaml, {**default_args, "gmc_method": gmc, "with_reid": True, "model": reidm})
         model.track(video_url, imgsz=160, tracker=custom_yaml)
 
-    # Test ONNX ReID encoder auto-download
-    if model == "yolo26n.pt":
-        default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
-        custom_yaml = tmp_path / "botsort-reid-onnx.yaml"
-        YAML.save(custom_yaml, {**default_args, "with_reid": True, "model": "yolo26n-reid.onnx"})
-        model.track(video_url, imgsz=160, tracker=custom_yaml)
+    if name == "yolo26n.pt":
+        # Track two streams at once from a .streams manifest, one tracker per stream
+        streams = tmp_path / "list.streams"
+        streams.write_text(f"{video_url}\n{video_url}\n")
+        assert model.track(streams, imgsz=160)
+
+        if checks.check_requirements("onnxruntime", install=False):  # Test the ONNX ReID encoder asset
+            default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
+            custom_yaml = tmp_path / "botsort-reid-onnx.yaml"
+            YAML.save(custom_yaml, {**default_args, "with_reid": True, "model": "yolo26n-reid.onnx"})
+            model.track(video_url, imgsz=160, tracker=custom_yaml)
 
 
 @pytest.mark.parametrize("task,weight,data", TASK_MODEL_DATA)
@@ -747,8 +812,8 @@ def test_val(task: str, weight: str, data: str) -> None:
     if IS_RASPBERRYPI and task == "semantic":
         skip_rpi_semantic()
     model = YOLO(weight)
-    for plots in (True, False):  # Test both cases i.e. plots=True and plots=False
-        metrics = model.val(data=data, imgsz=32, plots=plots)
+    for plots in (True, False):  # plots=False also covers NMS-free heads with class-agnostic NMS
+        metrics = model.val(data=data, imgsz=32, plots=plots, nms=None if plots else False, agnostic_nms=not plots)
         metrics.to_df()
         metrics.to_csv()
         metrics.to_json()
@@ -810,6 +875,27 @@ def test_val_save_json_semantic(tmp_path):
             total += (gt != 255).sum()
         # the saved masks score like the letterbox-space pixel accuracy; padding stretched into the image halves it
         assert abs(correct / total - metrics.results_dict["metrics/pixel_acc"]) < 0.05, f"rect={rect}: masks misaligned"
+
+
+def test_coco_average_precision():
+    """Check COCO recall thresholds, score ties, and classes without detections."""
+    from ultralytics.utils.metrics import _match_iou, ap_per_class
+
+    # At the first IoU both objects are found before the FP. At the second, only the second box matches.
+    tp = np.array([[1, 0], [1, 1], [0, 0]], dtype=bool)
+    results = ap_per_class(tp, np.ones(3), np.zeros(3), np.array([0, 0, 1]))
+    np.testing.assert_allclose(results[5], [[1.0, 0.5 * 51 / 101], [0.0, 0.0]])
+    np.testing.assert_array_equal(results[-1][0], 1.0)
+
+    # Prefer an ordinary match over a crowd. Two further detections can both be absorbed by the same crowd.
+    overlap = np.array([[0.8, 0, 0], [1.0, 0.7, 0.7]])
+    crowd = np.array([False, True])
+    np.testing.assert_array_equal(_match_iou(overlap, np.array([0.5, 0.75]), crowd, crowd), [[1, 1], [-1, 0], [-1, 0]])
+
+    # A crowd detection is ignored at the first threshold and counts as an FP at the second.
+    matches = np.array([[-1, 0], [1, 1]], dtype=np.int8)
+    ap = ap_per_class(matches, np.ones(2), np.zeros(2), np.zeros(1))[5]
+    np.testing.assert_array_equal(ap, [[1.0, 0.5]])
 
 
 def test_pose_metrics_curves():
@@ -1015,13 +1101,21 @@ def test_train_ndjson():
     model.train(data=f"{ASSETS_URL}/coco8-ndjson.ndjson", epochs=1, imgsz=32)
 
 
-@pytest.mark.parametrize("scls", [False, True])
 @pytest.mark.skipif(IS_RASPBERRYPI, reason="Edge devices not intended for training")
-def test_train_pretrained(scls):
-    """Test training of the YOLO model starting from a pre-trained checkpoint."""
+def test_train_pretrained():
+    """Test single-class training of the YOLO model starting from a pre-trained checkpoint."""
     model = YOLO(WEIGHTS_DIR / "yolo26n-seg.pt")
     model.train(
-        data="coco8-seg.yaml", epochs=1, imgsz=32, cache="ram", copy_paste=0.5, mixup=0.5, name=0, single_cls=scls
+        data="coco8-seg.yaml",
+        epochs=1,
+        imgsz=32,
+        cache="ram",
+        close_mosaic=0,  # the default closes mosaic, and with it every mix augmentation, for runs under 10 epochs
+        copy_paste=0.5,
+        mixup=0.5,
+        cutmix=0.5,
+        name=0,
+        single_cls=True,
     )
     model(SOURCE)
 
@@ -1037,13 +1131,21 @@ def test_all_model_yamls():
 
 
 @pytest.mark.skipif(WINDOWS, reason="Windows slow CI export bug https://github.com/ultralytics/ultralytics/pull/16003")
-def test_workflow(isolated_model):
+def test_workflow(isolated_model, tmp_path):
     """Test the complete workflow including training, validation, prediction, and exporting."""
+    from ultralytics.utils.logger import ConsoleLogger, SystemLogger
+
+    console = ConsoleLogger(tmp_path / "console.log")  # stream console output as Ultralytics Platform training does
+    console.start_capture()
     model = YOLO(isolated_model)
-    model.train(data="coco8.yaml", epochs=1, imgsz=32, optimizer="SGD")
+    model.train(data="coco8.yaml", epochs=1, imgsz=32, optimizer="MuSGD")
     model.val(imgsz=32)
     model.predict(SOURCE, imgsz=32)
     model.export(format="torchscript")  # WARNING: Windows slow CI export bug
+    console.stop_capture()
+    assert "all" in (tmp_path / "console.log").read_text()  # validation metrics row was captured
+    metrics = SystemLogger(all_drives=True).get_metrics(rates=True)
+    assert 0 <= metrics["cpu"] <= 100 and metrics["disk"]
 
 
 def test_predict_callback_and_setup():
@@ -1174,6 +1276,15 @@ def test_annotator_depth_map():
     ann = Annotator(np.zeros((16, 16, 3), dtype=np.uint8))
     ann.depth_map(np.zeros((16, 16), dtype=np.float32))  # no valid pixels → must not divide-by-zero
     assert ann.result().shape == (16, 16, 3)
+
+
+def test_colors_parse():
+    """Class `colors` parse from a list or its metadata repr; a malformed value is ignored whole, never raised."""
+    from ultralytics.utils.plotting import Colors
+
+    for bad in ([None], ["#00ff00", "#f00"], ["red"], ["#00ff00", "ff0000"], ["#ff0000ff"], [1], "#ff0000", "[None]"):
+        assert Colors.parse(bad) is None
+    assert Colors.parse(["#FF0000", "#00ff00"]) == Colors.parse("['#ff0000', '#00ff00']") == [(255, 0, 0), (0, 255, 0)]
 
 
 def test_dense_result_tensor_indexing():
@@ -1384,8 +1495,24 @@ def test_safe_download_skips_unsafe_tar_members(tmp_path):
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 def test_data_converter(tmp_path):
-    """Test dataset conversion functions from COCO to YOLO format and class mappings."""
-    from ultralytics.data.converter import coco80_to_coco91_class, convert_coco
+    """Test dataset conversion from COCO JSON, segmentation masks and RGB images, and DOTA image splitting."""
+    from ultralytics.data.converter import (
+        coco80_to_coco91_class,
+        convert_coco,
+        convert_segment_masks_to_yolo_seg,
+        convert_to_multispectral,
+    )
+    from ultralytics.data.split_dota import split_trainval
+
+    masks = Path(check_det_dataset("cityscapes8.yaml")["path"]) / "masks" / "train"
+    convert_segment_masks_to_yolo_seg(masks, tmp_path / "mask_labels", classes=34)  # Cityscapes label ids 0-33
+    assert len(list((tmp_path / "mask_labels").glob("*.txt"))) == len(list(masks.iterdir()))
+    images = shutil.copytree(Path(check_det_dataset("coco8.yaml")["path"]) / "images" / "val", tmp_path / "rgb")
+    convert_to_multispectral(images, n_channels=5, replace=True)
+    with Image.open(next(Path(images).glob("*.tiff"))) as im:
+        assert im.n_frames == 5
+    split_trainval(check_det_dataset("dota8.yaml")["path"], tmp_path / "dota_split", crop_size=512, gap=128)
+    assert any((tmp_path / "dota_split/labels/train").glob("*.txt"))
 
     cached_file = DATASETS_DIR / "annotations" / "instances_val2017.json"
     if cached_file.exists():
@@ -2110,9 +2237,7 @@ def test_classify_transforms_train(image, auto_augment, erasing, force_color_jit
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 def test_model_tune():
     """Tune YOLO model for performance improvement."""
-    YOLO("yolo26n.pt").tune(
-        data=["coco8.yaml", "coco8-grayscale.yaml"], plots=False, imgsz=32, epochs=1, iterations=2, device="cpu"
-    )
+    YOLO("yolo26n.pt").tune(data=["coco8.yaml", "coco8-grayscale.yaml"], imgsz=32, epochs=1, iterations=2, device="cpu")
     YOLO("yolo26n-pose.pt").tune(data="coco8-pose.yaml", plots=False, imgsz=32, epochs=1, iterations=2, device="cpu")
     YOLO("yolo26n-cls.pt").tune(data="imagenet10", plots=False, imgsz=32, epochs=1, iterations=2, device="cpu")
 
@@ -2150,6 +2275,28 @@ def test_model_embeddings():
     assert model_classify.predict(SOURCE, imgsz=32)[0].probs is not None
     assert isinstance(model_classify.predict(SOURCE, imgsz=32, embed=[-2])[0], torch.Tensor)
     assert model_classify.predict(SOURCE, imgsz=32)[0].probs is not None
+
+
+def test_process_mask_local():
+    """Box-local masks must match the dense masks they replace, through `Masks` data, outlines and indexing."""
+    from ultralytics.engine.results import Masks
+    from ultralytics.utils import ops
+
+    torch.manual_seed(0)
+    protos, coeffs, xy = torch.randn(32, 160, 160), torch.randn(40, 32), torch.rand(40, 2) * 400
+    bboxes = torch.cat((xy, xy + torch.rand(40, 2) * 240), 1)
+    bboxes[0, 2:] = bboxes[0, :2]  # an empty box
+    dense = ops.process_mask(protos, coeffs, bboxes, (640, 640), upsample=True)
+    rois, masks, keep = ops.process_mask_local(protos, coeffs, bboxes, (640, 640))
+    local = Masks((rois, masks, (640, 640)), (1280, 1280))
+    assert len(local) == 40 and not keep[0] and torch.equal(keep, dense.amax((-2, -1)) > 0)
+    assert local.shape == dense.shape and "data" not in vars(local)  # shape must not expand the dense mask stack
+    assert (local.data != dense).float().mean() < 1e-4  # float rounding may flip a pixel on the mask edge
+    assert (local[keep][::3].data != dense[keep][::3]).float().mean() < 1e-4
+    assert len(local[5].xy) == 1 and local[5].xy[0][:, 0].min() >= bboxes[5, 0] * 2
+    native = ops.process_mask_native(protos[:, :96], coeffs, bboxes, (720, 1280))  # letterboxed, 12 rows of padding
+    rois, masks, _ = ops.process_mask_local(protos[:, :96], coeffs, bboxes, (720, 1280))
+    assert (Masks((rois, masks, (720, 1280)), (720, 1280)).data != native).float().mean() < 1e-4
 
 
 def test_process_mask_native_chunked():
@@ -2199,23 +2346,23 @@ def test_yoloe(tmp_path):
     # Val
     model = YOLOE(WEIGHTS_DIR / "yoloe-26n-seg.pt")
     # text prompts
-    model.val(data="coco128-seg.yaml", imgsz=32)
+    model.val(data="coco8-seg.yaml", imgsz=32)
     # visual prompts
-    model.val(data="coco128-seg.yaml", load_vp=True, imgsz=32)
+    model.val(data="coco8-seg.yaml", load_vp=True, imgsz=32)
 
     # Train, fine-tune
     from ultralytics.models.yolo.yoloe import YOLOEPEFreeTrainer, YOLOEPESegTrainer, YOLOESegTrainerFromScratch
 
     model = YOLOE("yoloe-26n-seg.pt")
     model.train(
-        data="coco128-seg.yaml",
+        data="coco8-seg.yaml",
         epochs=1,
         close_mosaic=1,
         trainer=YOLOEPESegTrainer,
         imgsz=32,
     )
     # Train, from scratch
-    data_dict = {"train": {"yolo_data": ["coco128-seg.yaml"]}, "val": {"yolo_data": ["coco128-seg.yaml"]}}
+    data_dict = {"train": {"yolo_data": ["coco8-seg.yaml"]}, "val": {"yolo_data": ["coco8-seg.yaml"]}}
     data_yaml = tmp_path / "yoloe-data.yaml"
     YAML.save(data=data_dict, file=data_yaml)
     for data in [data_dict, data_yaml]:
@@ -2234,7 +2381,7 @@ def test_yoloe(tmp_path):
     model.predict(SOURCE)
     # val
     model = YOLOE("yoloe-26n-seg.pt")  # or select yoloe-26s/m/l/x-seg.pt for different sizes
-    model.val(data="coco128-seg.yaml", imgsz=32)
+    model.val(data="coco8-seg.yaml", imgsz=32)
     # train, freezing everything but the classification branch
     model = YOLOE("yoloe-26n-seg.pt")
     head = len(model.model.model) - 1
@@ -2242,7 +2389,7 @@ def test_yoloe(tmp_path):
     freeze += [f"{head}.{name}" for name, _ in model.model.model[-1].named_children() if "cv3" not in name]
     freeze += [f"{head}.cv3.{i}.{j}" for i in range(3) for j in (0, 1)]
     model.train(
-        data={"train": {"yolo_data": ["coco128-seg.yaml"]}, "val": {"yolo_data": ["coco128-seg.yaml"]}},
+        data={"train": {"yolo_data": ["coco8-seg.yaml"]}, "val": {"yolo_data": ["coco8-seg.yaml"]}},
         epochs=1,
         close_mosaic=1,
         trainer=YOLOEPEFreeTrainer,
@@ -2332,13 +2479,11 @@ def test_multichannel(tmp_path, grayscale_tiff):
     model.export(format="onnx")
 
 
-@pytest.mark.parametrize("task,model,data", TASK_MODEL_DATA)
+@pytest.mark.parametrize("task,model,data", [x for x in TASK_MODEL_DATA if x[0] in {"segment", "semantic"}])
 def test_grayscale(task: str, model: str, data: str, tmp_path) -> None:
-    """Test YOLO model grayscale training, validation, and prediction functionality."""
+    """Test grayscale training, validation, prediction, and export (segment covers the detect, pose and obb paths)."""
     if IS_RASPBERRYPI and task == "semantic":
         skip_rpi_semantic()
-    if task in {"classify", "depth"}:  # grayscale not supported for classification or depth tasks
-        return
     grayscale_data = tmp_path / f"{Path(data).stem}-grayscale.yaml"
     data = check_det_dataset(data)
     data["channels"] = 1  # add additional channels key for grayscale

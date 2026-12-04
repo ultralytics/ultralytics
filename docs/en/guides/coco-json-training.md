@@ -84,8 +84,8 @@ class COCODataset(YOLODataset):
                 # COCO: [x, y, w, h] top-left in pixels -> YOLO: [cx, cy, w, h] center normalized
                 box = np.array(ann["bbox"], dtype=np.float32)
                 box[:2] += box[2:] / 2  # top-left to center
-                box[[0, 2]] /= w  # normalize x
-                box[[1, 3]] /= h  # normalize y
+                box[0:4:2] /= w  # normalize x
+                box[1:4:2] /= h  # normalize y
                 if box[2] <= 0 or box[3] <= 0:
                     continue
                 cls = categories[ann["category_id"]]
@@ -277,8 +277,8 @@ class COCODataset(YOLODataset):
                     continue
                 box = np.array(ann["bbox"], dtype=np.float32)
                 box[:2] += box[2:] / 2
-                box[[0, 2]] /= w
-                box[[1, 3]] /= h
+                box[0:4:2] /= w
+                box[1:4:2] /= h
                 if box[2] <= 0 or box[3] <= 0:
                     continue
                 cls = categories[ann["category_id"]]

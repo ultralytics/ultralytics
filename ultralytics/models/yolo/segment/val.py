@@ -11,8 +11,7 @@ import torch.nn.functional as F
 
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import LOGGER, ops
-from ultralytics.utils.checks import check_requirements
-from ultralytics.utils.metrics import SegmentMetrics, mask_iou
+from ultralytics.utils.metrics import SegmentMetrics, _mask_areas, mask_iou
 
 
 class SegmentationValidator(DetectionValidator):
@@ -47,8 +46,12 @@ class SegmentationValidator(DetectionValidator):
         self.args.task = "segment"
         self.metrics = SegmentMetrics()
 
-    def preprocess(self, batch: dict[str, Any]) -> dict[str, Any]:
-        """Preprocess batch of images for YOLO segmentation validation.
+    def preprocess_targets(self, batch: dict[str, Any]) -> dict[str, Any]:
+        """Move segmentation targets to the device as float32.
+
+        With `overlap_mask` during training, `masks` becomes the loss's layout (one map per image where j + 1 marks the
+        image's j-th object and smaller objects cover larger ones) and the per-object masks move to `instance_masks`
+        for scoring.
 
         Args:
             batch (dict[str, Any]): Batch containing images and annotations.
@@ -56,8 +59,15 @@ class SegmentationValidator(DetectionValidator):
         Returns:
             (dict[str, Any]): Preprocessed batch.
         """
-        batch = super().preprocess(batch)
+        batch = super().preprocess_targets(batch)
         batch["masks"] = batch["masks"].float()
+        if self.training and self.args.overlap_mask:
+            masks, idx = batch["masks"], batch["batch_idx"].long()
+            n = torch.bincount(idx, minlength=len(batch["img"]))
+            slots = masks.new_zeros(len(n), int(n.max()) + 1, *masks.shape[1:])  # slot j + 1 holds object j
+            area = masks.sum((1, 2), keepdim=True).clamp(min=1)
+            slots[idx, torch.arange(len(idx), device=idx.device) - (n.cumsum(0) - n)[idx] + 1] = masks / area
+            batch.update(masks=slots.argmax(1).float(), instance_masks=masks)  # smallest covering object, 0 if none
         return batch
 
     def init_metrics(self, model: torch.nn.Module) -> None:
@@ -67,25 +77,11 @@ class SegmentationValidator(DetectionValidator):
             model (torch.nn.Module): Model to validate.
         """
         super().init_metrics(model)
-        if self.args.save_json:
-            check_requirements("faster-coco-eval>=1.6.7")
         # More accurate vs faster
-        self.process = ops.process_mask_native if self.args.save_json or self.args.save_txt else ops.process_mask
-
-    def get_desc(self) -> str:
-        """Return a formatted description of evaluation metrics."""
-        return ("%22s" + "%11s" * 10) % (
-            "Class",
-            "Images",
-            "Instances",
-            "Box(P",
-            "R",
-            "mAP50",
-            "mAP50-95)",
-            "Mask(P",
-            "R",
-            "mAP50",
-            "mAP50-95)",
+        self.process = (
+            ops.process_mask_native
+            if self.coco_labels is not None or self.args.save_json or self.args.save_txt or self.args.tile
+            else ops.process_mask
         )
 
     def postprocess(self, preds: list[torch.Tensor]) -> list[dict[str, torch.Tensor]]:
@@ -116,25 +112,17 @@ class SegmentationValidator(DetectionValidator):
             (dict[str, Any]): Prepared batch with processed annotations.
         """
         prepared_batch = super()._prepare_batch(si, batch)
-        nl = prepared_batch["cls"].shape[0]
-        if self.args.overlap_mask:
-            masks = batch["masks"][si]
-            index = torch.arange(1, nl + 1, device=masks.device).view(nl, 1, 1)
-            masks = (masks == index).float()
-        else:
-            masks = batch["masks"][batch["batch_idx"] == si]
-        if nl:
-            mask_size = [s if self.process is ops.process_mask_native else s // 4 for s in prepared_batch["imgsz"]]
+        if self.coco_labels is not None and not (self.args.plots and self.args.visualize):
+            return prepared_batch  # the scorer reads the original COCO masks
+        masks = batch.get("instance_masks", batch["masks"])[batch["batch_idx"] == si]
+        if len(masks):
+            native = self.process is ops.process_mask_native and not self.args.tile  # tiled targets stay at mask_ratio
+            mask_size = [s if native else s // 4 for s in prepared_batch["imgsz"]]
             if masks.shape[1:] != mask_size:
                 masks = F.interpolate(masks[None], mask_size, mode="bilinear", align_corners=False)[0]
                 masks = masks.gt_(0.5)
         prepared_batch["masks"] = masks
         return prepared_batch
-
-    def gather_stats(self) -> None:
-        """Gather stats from all GPUs."""
-        super().gather_stats()  # gather stats from DetectionValidator
-        self._gather_image_metrics(self.metrics.seg)
 
     def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> dict[str, np.ndarray]:
         """Compute correct prediction matrix for a batch based on bounding boxes and optional masks.
@@ -153,14 +141,17 @@ class SegmentationValidator(DetectionValidator):
 
         Notes:
             - This method computes IoU between predicted and ground truth masks.
-            - Overlapping masks are handled based on the overlap_mask argument setting.
         """
         tp = super()._process_batch(preds, batch)
         gt_cls = batch["cls"]
         if gt_cls.shape[0] == 0 or preds["cls"].shape[0] == 0:
             tp_m = np.zeros((preds["cls"].shape[0], self.niou), dtype=bool)
         else:
-            iou = mask_iou(batch["masks"].flatten(1), preds["masks"].flatten(1))
+            masks, (h, w) = preds["masks"], batch["masks"].shape[1:]
+            if masks.shape[1:] != (h, w):  # sample source-size tiled masks at the target resolution
+                ry, rx = masks.shape[1] // h, masks.shape[2] // w
+                masks = masks[:, ry // 2 :: ry, rx // 2 :: rx][:, :h, :w]
+            iou = mask_iou(batch["masks"].flatten(1), masks.flatten(1))
             tp_m = self.match_predictions(preds["cls"], gt_cls, iou).cpu().numpy()
         tp.update({"tp_m": tp_m})  # update tp with mask IoU
         return tp
@@ -203,96 +194,59 @@ class SegmentationValidator(DetectionValidator):
             masks=torch.as_tensor(predn["masks"], dtype=torch.uint8),
         ).save_txt(file, save_conf=save_conf)
 
-    def pred_to_json(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> None:
+    def _coco_predictions(self, predn, pbatch):
         """Save one JSON result for COCO evaluation.
 
         Args:
             predn (dict[str, torch.Tensor]): Predictions containing bboxes, masks, confidence scores, and classes.
             pbatch (dict[str, Any]): Batch dictionary containing 'imgsz', 'ori_shape', 'ratio_pad', and 'im_file'.
         """
-
-        def to_string(counts: list[int]) -> str:
-            """Convert RLE counts into a compact string representation.
-
-            Each count is delta-encoded and variable-length encoded as a string, matching the COCO compressed RLE format.
-
-            Args:
-                counts (list[int]): List of RLE counts.
-
-            Returns:
-                (str): Compressed RLE string.
-            """
-            x = np.asarray(counts, dtype=np.int64)
-            x[3:] -= x[1:-2]  # delta encoding starts at the fourth count
-            chunks = x[:, None] >> np.arange(0, (h * w).bit_length() + 1, 5)  # signed 5-bit groups
-            more = (chunks < -16) | (chunks > 15)
-            keep = np.concatenate((np.ones((len(x), 1), dtype=bool), more[:, :-1]), axis=1)
-            return (((chunks & 0x1F) | (more << 5)) + 48)[keep].astype(np.uint8).tobytes().decode()
-
-        def multi_encode(pixels: torch.Tensor) -> list[list[int]]:
-            """Convert multiple binary masks using Run-Length Encoding (RLE).
-
-            Args:
-                pixels (torch.Tensor): A 2D tensor where each row represents a flattened binary mask with shape [N,
-                    H*W].
-
-            Returns:
-                (list[list[int]]): A list of RLE counts for each mask.
-            """
-            num_masks, width = pixels.shape
-            transitions = pixels[:, 1:] != pixels[:, :-1]
-            row_idx, col_idx = torch.where(transitions)
-            n = len(row_idx)
-            # Pack each (mask, position) pair into one integer for a compact, single device-to-host transfer.
-            row_idx.mul_(width).add_(col_idx).add_(1)
-            del col_idx
-            packed = torch.cat((row_idx, pixels[:, 0].to(row_idx.dtype))).cpu().numpy()
-            positions, starts = np.split(packed, (n,))
-            boundaries = np.searchsorted(positions, np.arange(num_masks + 1) * width)
-
-            # Compute run lengths
-            counts = []
-            for i in range(num_masks):
-                mask_positions = positions[boundaries[i] : boundaries[i + 1]] - i * width
-                if mask_positions.size:
-                    count = np.diff(mask_positions).tolist()
-                    count.insert(0, mask_positions[0])
-                    count.append(width - mask_positions[-1])
-                else:
-                    count = [width]
-
-                # Ensure starting with background (0) count
-                if starts[i] == 1:
-                    count = [0, *count]
-                counts.append(count)
-
-            return counts
-
-        pred_masks = predn["masks"].transpose(2, 1).contiguous().view(len(predn["masks"]), -1)  # N, H*W
-        h, w = predn["masks"].shape[1:3]
-        counts = multi_encode(pred_masks)
-        rles = []
-        for c in counts:
-            rles.append({"size": [h, w], "counts": to_string(c)})
-        super().pred_to_json(predn, pbatch)
-        for i, r in enumerate(rles):
-            self.jdict[-len(rles) + i]["segmentation"] = r  # segmentation
+        masks = predn["masks"]
+        n, h, w = masks.shape
+        area = h * w
+        # COCO RLE runs down columns: find transitions inside each column and from each column end to the next column
+        # start (column 0 against background), then sort them by column-major position offset by mask index.
+        i, y, x = torch.where(masks[:, 1:] != masks[:, :-1])
+        j, k = torch.where(F.pad(masks[:, -1, :-1], (1, 0)) != masks[:, 0])
+        positions = torch.cat((i * area + x * h + y + 1, j * area + k * h)).sort().values.cpu().numpy()
+        edges = np.arange(n + 1) * area
+        first = np.searchsorted(positions, edges)
+        size = np.diff(first) + 1  # runs per mask
+        runs = np.diff(np.insert(positions, first, edges))
+        ends = np.cumsum(size)
+        local = np.arange(len(runs)) - np.repeat(ends - size, size)  # run index within its mask
+        runs[2:] -= runs[:-2] * (local[2:] > 2)  # delta-encode from the fourth run on
+        chunks = runs[:, None] >> np.arange(0, area.bit_length() + 1, 5)  # signed 5-bit groups
+        more = (chunks < -16) | (chunks > 15)
+        keep = np.concatenate((np.ones((len(runs), 1), dtype=bool), more[:, :-1]), axis=1)
+        text = (((chunks & 0x1F) | (more << 5)) + 48)[keep].astype(np.uint8).tobytes().decode()
+        stops = keep.sum(1).cumsum()[ends - 1].tolist()
+        records = super()._coco_predictions(predn, pbatch)
+        for record, a, b in zip(records, [0, *stops], stops):
+            record["segmentation"] = {"size": [h, w], "counts": text[a:b]}
+        return records
 
     def scale_preds(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> dict[str, torch.Tensor]:
         """Scale predictions to the original image size."""
-        return {
-            **super().scale_preds(predn, pbatch),
-            "masks": ops.scale_masks(predn["masks"][None], pbatch["ori_shape"], ratio_pad=pbatch["ratio_pad"])[
-                0
-            ].byte(),
-        }
+        masks = ops.scale_masks(predn["masks"][None], pbatch["ori_shape"], ratio_pad=pbatch["ratio_pad"])[0]
+        if "tile" not in pbatch:  # untiled masks keep the existing COCO-evaluated rounding
+            return {**super().scale_preds(predn, pbatch), "masks": masks.byte()}
+        masks = masks.gt_(0.5).byte()
+        if self.coco_labels is None and not (self.args.save_json or self.args.save_txt):
+            # Sample source pixels 2 mod 4, the target mask centers.
+            x0, y0 = pbatch["tile"][:2]
+            masks = masks[:, (2 - y0) % 4 :: 4, (2 - x0) % 4 :: 4].contiguous()  # pending tile masks 16x smaller
+        return {**super().scale_preds(predn, pbatch), "masks": masks}
 
-    def eval_json(self, stats: dict[str, Any]) -> dict[str, Any]:
-        """Return COCO-style instance segmentation evaluation metrics."""
-        pred_json = self.save_dir / "predictions.json"  # predictions
-        anno_json = (
-            self.data["path"]
-            / "annotations"
-            / ("instances_val2017.json" if self.is_coco else f"lvis_v1_{self.args.split}.json")
-        )  # annotations
-        return super().coco_evaluate(stats, pred_json, anno_json, ["bbox", "segm"], suffix=["Box", "Mask"])
+    def _coco_task_overlap(self, anns, predn, idx, crowd, records):
+        """Compare original COCO annotations with the masks used by JSON export, as RLE when JSON export encoded them."""
+        from faster_coco_eval.core.mask import decode, iou, segmToRle
+
+        masks = predn["masks"]
+        h, w = masks.shape[-2:]
+        gt = [segmToRle(a["segmentation"], w, h) for a in anns]
+        if "segmentation" in records[0]:
+            return iou([records[i]["segmentation"] for i in idx], gt, crowd.tolist()).T
+        gt = decode(gt).transpose(2, 0, 1)
+        inter, g, d = _mask_areas(torch.from_numpy(gt).to(masks.device).flatten(1), masks[idx.tolist()].flatten(1))
+        return self._coco_iou(inter.cpu().numpy().astype(np.float64), g.cpu().numpy(), d.cpu().numpy(), crowd)

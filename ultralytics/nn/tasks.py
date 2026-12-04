@@ -192,7 +192,7 @@ class BaseModel(torch.nn.Module):
                 `embed` is given.
         """
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -622,7 +622,7 @@ class DetectionModel(BaseModel):
         Returns:
             (torch.Tensor): De-scaled predictions.
         """
-        p[:, :4] /= scale  # de-scale
+        p[:, :4].div_(scale)  # de-scale
         x, y, wh, cls = p.split((1, 1, 2, p.shape[dim] - 4), dim)
         if flips == 2:
             y = img_size[0] - y  # de-flip ud
@@ -949,7 +949,7 @@ class ClassificationModel(BaseModel):
 
     def init_criterion(self):
         """Initialize the loss criterion for the ClassificationModel."""
-        return v8ClassificationLoss()
+        return v8ClassificationLoss(self)
 
 
 class RTDETRDetectionModel(DetectionModel):
@@ -1104,7 +1104,7 @@ class RTDETRDetectionModel(DetectionModel):
             (torch.Tensor | tuple): Decoder head output, or per-image embedding vectors if `embed` is given.
         """
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model[:-1]:  # except the head part
             if m.f != -1:  # if not from previous layer
@@ -1211,7 +1211,7 @@ class WorldModel(DetectionModel):
             txt_feats = txt_feats.expand(x.shape[0], -1, -1)
         ori_txt_feats = txt_feats.clone()
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -1470,7 +1470,7 @@ class YOLOEModel(DetectionModel):
         """
         y, dt, embeddings = [], [], []  # outputs
         b = x.shape[0]
-        embed = frozenset(embed) if embed else {-1}
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -1976,6 +1976,13 @@ def torch_safe_load(weight, safe_only=None):
                     f"ERROR ❌️ {weight} requires missing Ultralytics module '{e.name}'. "
                     "Train a new model using the latest 'ultralytics' package or run a command with an official "
                     "Ultralytics model, i.e. 'yolo predict model=yolo26n.pt'"
+                )
+            ) from e
+        elif e.name == "omegaconf":
+            raise ModuleNotFoundError(
+                emojis(
+                    f"ERROR ❌️ {weight} was saved by an early YOLOv8 release (ultralytics<=8.0.11) and needs "
+                    "'omegaconf' to load. Install it in this environment with 'python -m pip install omegaconf'."
                 )
             ) from e
         raise

@@ -1,9 +1,9 @@
 ---
 plans: [free, pro, enterprise]
-title: API Key Management
+title: Ultralytics API Keys and yolo login
 comments: true
-description: Create and manage API keys for Ultralytics Platform with secure AES-256-GCM encryption for remote training and programmatic access.
-keywords: Ultralytics Platform, API keys, authentication, remote training, security, access control
+description: Create Ultralytics Platform API keys, save one with yolo login, or set ULTRALYTICS_API_KEY on Linux, macOS, or Windows for remote training, ul:// datasets, and the REST API.
+keywords: Ultralytics Platform, API keys, ULTRALYTICS_API_KEY, yolo login, set environment variable Windows, PowerShell, authentication, remote training, security, access control
 ---
 
 # API Keys
@@ -27,7 +27,7 @@ Create a new API key:
 3. Enter a name for the key (e.g., "Training Server")
 4. Click **Create Key**
 
-![Ultralytics Platform Settings API Keys Tab Create API Key Dialog](https://cdn.ul.run/i/44264db05b4663de74af579ccaaa610d.avif)<!-- screenshot -->
+![Ultralytics Platform Settings API Keys Tab Create API Key Dialog](https://cdn.ul.run/i/1ac88baa9f6b51ddfae0ecb2758875a1.avif)<!-- screenshot -->
 
 ### Key Name
 
@@ -57,7 +57,7 @@ The same **Settings > API Keys** tab also stores keys for external model provide
 
 An Ultralytics key does not authenticate external model providers. Provider usage is billed through the provider account associated with the saved key. Use the key row's edit control to replace a provider key.
 
-The tab also holds the keys for [Roboflow](../integrations/roboflow.md) and [Weights & Biases](../integrations/weights-biases.md) imports. When the workspace owner connects either import with a key, Platform saves that key here, replacing any key saved before, and later imports in the workspace connect with it automatically. A key that any other team member enters is used for that import only. Delete the key row to stop using a saved key.
+The tab also holds the keys for [Roboflow](../integrations/roboflow.md), [Label Studio](../integrations/label-studio.md), and [Weights & Biases](../integrations/weights-biases.md) imports. When the workspace owner connects one of these imports with a key, Platform saves that key here, replacing any key saved before, and later imports in the workspace connect with it automatically. A Roboflow or W&B key that any other team member enters is used for that import only; Label Studio imports always run with the workspace's saved token. Delete the key row to stop using a saved key.
 
 ![Ultralytics Platform Add API Key dialog with Google Gemini selected as the provider](https://cdn.ul.run/i/d25887575ed998e955cea7ae69901f90.avif)
 
@@ -90,21 +90,29 @@ Set your key as an environment variable:
     export ULTRALYTICS_API_KEY="YOUR_API_KEY"
     ```
 
-=== "Windows"
+=== "Windows PowerShell"
 
     ```powershell
     $env:ULTRALYTICS_API_KEY = "YOUR_API_KEY"
     ```
 
+=== "Windows Command Prompt"
+
+    ```bat
+    set ULTRALYTICS_API_KEY=YOUR_API_KEY
+    ```
+
+These lines set the key for the current terminal session only. To keep it across sessions, save it with [`yolo login`](#yolo-cli) instead.
+
 ### YOLO CLI
 
-Validate and save the key using the YOLO CLI on Python>=3.11:
+Validate and save the key using the YOLO CLI on Python>=3.11. The same command works on Linux, macOS, and Windows:
 
 ```bash
 yolo login YOUR_API_KEY
 ```
 
-Remove the saved key with `yolo logout`.
+Training and `ul://` dataset downloads then use the saved key whenever `ULTRALYTICS_API_KEY` is not set; the environment variable takes precedence. Remove the saved key with `yolo logout`.
 
 ### HTTP Headers
 
@@ -112,7 +120,7 @@ Include the key in API requests:
 
 ```bash
 curl -H "Authorization: Bearer YOUR_API_KEY" \
-  https://platform.ultralytics.com/api/...
+  https://api.ultralytics.com/v1/...
 ```
 
 Or pass it to the Python SDK (`pip install "ultralytics-platform>=0.1.45"`), which reads `ULTRALYTICS_API_KEY` or the key saved by `yolo login` when `api_key` is omitted:
@@ -135,8 +143,9 @@ Install or update the Ultralytics package on Python>=3.11 before starting:
 pip install -U ultralytics
 ```
 
+With the key saved by `yolo login` or set as an [environment variable](#environment-variable), pass a Platform `project`:
+
 ```bash
-export ULTRALYTICS_API_KEY="YOUR_API_KEY"
 yolo train model=yolo26n.pt data=coco.yaml project=username/project name=exp1
 ```
 
@@ -224,8 +233,11 @@ Rotate keys periodically for security:
 ### Invalid Key Error
 
 ```text
-Error: Invalid API key
+Invalid API key. Create an API key at https://platform.ultralytics.com/settings?tab=api-keys and send it as Authorization: Bearer <api_key>
 ```
+
+The API answers `401` with this message. It starts with `Invalid API key format` when a `ul_` value is malformed, such
+as truncated, and with `Sign in or send an API key` when the request carries no `ul_` key.
 
 Solutions:
 
@@ -237,8 +249,11 @@ Solutions:
 ### Permission Denied
 
 ```text
-Error: Permission denied for this operation
+Access denied
 ```
+
+The API answers `403` with this message, or with `Requires editor role or higher` (or another role) when your team role
+is too low. Reading a private resource you cannot access returns `404` instead, for example `Dataset not found`.
 
 Solutions:
 
@@ -251,8 +266,10 @@ Solutions:
 ### Rate Limited
 
 ```text
-Error: Rate limit exceeded
+Rate limit of 100/min exceeded, wait 12s
 ```
+
+The message says how long to wait and, for a [category limit](../api/index.md#rate-limits), names that limit.
 
 Solutions:
 
@@ -286,5 +303,6 @@ to mint a dedicated workspace key for shared automation such as CI.
 
 ### Do keys work in every workspace I belong to?
 
-No. A key belongs to the workspace it was created in and only reaches that workspace's resources. Create a separate key
-for each workspace you automate.
+Partly. Account-scoped endpoints, such as `/v1/account/summary`, `/v1/api-keys`, and `/v1/trash`, act on the workspace
+that created the key. A personal key also reaches a team's datasets, projects, and models through paths or `owner`
+fields that name the team, with your role in that team. Create a key in the team workspace for account-scoped calls and shared automation.

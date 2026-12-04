@@ -26,15 +26,14 @@ from ultralytics.nn.tasks import (
     YOLOEModel,
     YOLOESegModel,
 )
-from ultralytics.utils import ROOT, YAML
 
 
 class YOLO(Model):
     """YOLO (You Only Look Once) object detection model.
 
     This class provides a unified interface for YOLO models, automatically switching to specialized model types
-    (YOLOWorld or YOLOE) based on the loaded model, or on the filename for YAML builds. It supports various computer
-    vision tasks including object detection, instance segmentation, semantic segmentation, depth estimation,
+    (YOLOWorld, YOLOE or RTDETR) based on the loaded model, or on the filename for YAML builds. It supports various
+    computer vision tasks including object detection, instance segmentation, semantic segmentation, depth estimation,
     classification, pose estimation, and oriented bounding box detection.
 
     Attributes:
@@ -60,8 +59,8 @@ class YOLO(Model):
     def __init__(self, model: str | Path | Model = "yolo26n.pt", task: str | None = None, verbose: bool = False):
         """Initialize a YOLO model.
 
-        This constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld or
-        YOLOE) based on the loaded model, or on the filename for YAML builds.
+        This constructor initializes a YOLO model, automatically switching to specialized model types (YOLOWorld,
+        YOLOE or RTDETR) based on the loaded model, or on the filename for YAML builds.
 
         Args:
             model (str | Path | Model): Model name or path to model file, e.g. 'yolo26n.pt', 'yolo26n.yaml', or an
@@ -70,15 +69,16 @@ class YOLO(Model):
                 'pose', 'obb'. Defaults to auto-detection based on model.
             verbose (bool): Display model info on load.
         """
-        path = Path(model if isinstance(model, (str, Path)) else "")
-        if "-world" in path.stem and path.suffix.lower() in {".yaml", ".yml"}:  # if YOLOWorld YAML
+        from ultralytics import RTDETR
+
+        path, new_instance = Path(model if isinstance(model, (str, Path)) else ""), None
+        yaml = path.suffix.lower() in {".yaml", ".yml"}
+        if yaml and "-world" in path.stem:  # if YOLOWorld YAML
             new_instance = YOLOWorld(path, verbose=verbose)
-            self.__class__ = type(new_instance)
-            self.__dict__ = new_instance.__dict__
-        elif "yoloe" in path.stem and path.suffix.lower() in {".yaml", ".yml"}:  # if YOLOE YAML
+        elif yaml and "yoloe" in path.stem:  # if YOLOE YAML
             new_instance = YOLOE(path, task=task, verbose=verbose)
-            self.__class__ = type(new_instance)
-            self.__dict__ = new_instance.__dict__
+        elif yaml and "rtdetr" in path.stem:  # if RT-DETR YAML
+            new_instance = RTDETR(path)
         else:
             # Continue with default YOLO initialization
             super().__init__(model=model, task=task, verbose=verbose)
@@ -86,15 +86,12 @@ class YOLO(Model):
             if not head and isinstance(self.model, (str, Path)):  # an exported model keeps its head name in metadata
                 head = BaseBackend.read_metadata(self.model).get("head", "")
             if "RTDETR" in head:  # if RTDETR head
-                from ultralytics import RTDETR
-
                 new_instance = RTDETR(self)
-                self.__class__ = type(new_instance)
-                self.__dict__ = new_instance.__dict__
             elif isinstance(self.model, (WorldModel, YOLOEModel)):  # route checkpoints by model, not filename
                 new_instance = (YOLOWorld if isinstance(self.model, WorldModel) else YOLOE)(self)
-                self.__class__ = type(new_instance)
-                self.__dict__ = new_instance.__dict__
+        if new_instance is not None:
+            self.__class__ = type(new_instance)
+            self.__dict__ = new_instance.__dict__
 
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
@@ -173,27 +170,21 @@ class YOLOWorld(Model):
     def __init__(self, model: str | Path | Model = "yolov8s-world.pt", verbose: bool = False) -> None:
         """Initialize YOLOv8-World model with a pre-trained model file.
 
-        Loads a YOLOv8-World model for object detection. If no custom class names are provided, it assigns default COCO
-        class names.
-
         Args:
-            model (str | Path | Model): Path to the pre-trained model file (*.pt or *.yaml), or an already initialized
-                Model instance.
+            model (str | Path | Model): Path to a *.pt, *.yaml or exported model file, a Triton Server URL, or an
+                already initialized Model instance.
             verbose (bool): If True, prints additional information during initialization.
         """
         super().__init__(model=model, task="detect", verbose=verbose)
 
-        # Assign default COCO class names when there are no custom names
-        if not hasattr(self.model, "names"):
-            self.model.names = YAML.load(ROOT / "cfg/datasets/coco8.yaml").get("names")
-
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
         """Map head to model, trainer, validator, and predictor classes."""
+        validator = yolo.detect.DetectionValidator if isinstance(self.model, str) else yolo.world.WorldValidator
         return {
             "detect": {
                 "model": WorldModel,
-                "validator": yolo.world.WorldValidator,
+                "validator": validator,
                 "predictor": yolo.detect.DetectionPredictor,
                 "trainer": yolo.world.WorldTrainer,
             }
@@ -254,7 +245,8 @@ class YOLOE(Model):
         """Initialize YOLOE model with a pre-trained model file.
 
         Args:
-            model (str | Path | Model): Path to a pre-trained model file (*.pt or *.yaml), or an initialized Model.
+            model (str | Path | Model): Path to a *.pt, *.yaml or exported model file, a Triton Server URL, or an
+                initialized Model.
             task (str, optional): Task type for the model. Auto-detected if None.
             verbose (bool): If True, prints additional information during initialization.
         """
@@ -263,16 +255,17 @@ class YOLOE(Model):
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
         """Map head to model, trainer, validator, and predictor classes."""
+        exported = isinstance(self.model, str)
         return {
             "detect": {
                 "model": YOLOEModel,
-                "validator": yolo.yoloe.YOLOEDetectValidator,
+                "validator": yolo.detect.DetectionValidator if exported else yolo.yoloe.YOLOEDetectValidator,
                 "predictor": yolo.detect.DetectionPredictor,
                 "trainer": yolo.yoloe.YOLOETrainer,
             },
             "segment": {
                 "model": YOLOESegModel,
-                "validator": yolo.yoloe.YOLOESegValidator,
+                "validator": yolo.segment.SegmentationValidator if exported else yolo.yoloe.YOLOESegValidator,
                 "predictor": yolo.segment.SegmentationPredictor,
                 "trainer": yolo.yoloe.YOLOESegTrainer,
             },
@@ -450,13 +443,15 @@ class YOLOE(Model):
 
         Args:
             validator (type, optional): Validator class to instantiate. If None, the task's default validator is used.
-            load_vp (bool): Whether to load visual prompts. If False, text prompts are used.
-            refer_data (str, optional): Path to the reference data for visual prompts.
+            load_vp (bool): Whether to load visual prompts. If False, text prompts are used. Native models only.
+            refer_data (str, optional): Path to the reference data for visual prompts. Native models only.
             **kwargs (Any): Additional keyword arguments to override default settings.
 
         Returns:
             (DetMetrics | SegmentMetrics): Validation metrics computed by the validator.
         """
+        if isinstance(self.model, str):  # exports have a fixed vocabulary and validate like any YOLO export
+            return super().val(validator, **kwargs)
         custom = {"rect": not load_vp}  # method defaults
         if kwargs.get("data") is None:
             kwargs["data"] = self._val_data()
@@ -489,7 +484,8 @@ class YOLOE(Model):
             refer_image (str | PIL.Image | np.ndarray, optional): Reference image for visual prompts.
             predictor (type, optional): Visual-prompt predictor class. Defaults to the predictor matching the model
                 task.
-            **kwargs (Any): Additional keyword arguments passed to the predictor.
+            **kwargs (Any): Additional keyword arguments passed to the predictor. Calls with `visual_prompts` default to
+                `conf=0.05`.
 
         Returns:
             (list | generator): List of Results objects or generator of Results objects if stream=True.
@@ -503,6 +499,7 @@ class YOLOE(Model):
         """
         visual_prompts = visual_prompts if visual_prompts is not None else {}
         if len(visual_prompts):
+            kwargs.setdefault("conf", 0.05)
             assert not self.model.model[-1].is_fused, "Visual prompts need an unfused YOLOE model."
             assert "bboxes" in visual_prompts and "cls" in visual_prompts, (
                 f"Expected 'bboxes' and 'cls' in visual prompts, but got {visual_prompts.keys()}"
@@ -556,6 +553,8 @@ class YOLOE(Model):
                 if dataset.mode in {"video", "stream"}:
                     # NOTE: set the first frame as refer image for videos/streams inference
                     refer_image = next(iter(dataset))[1][0]
+                    if dataset is not source and hasattr(dataset, "close"):  # prediction reuses a caller's loader
+                        dataset.close()
             if refer_image is not None:
                 vpe = self.predictor.get_vpe(refer_image)
                 self.model.set_classes(self.predictor.model.names, vpe)

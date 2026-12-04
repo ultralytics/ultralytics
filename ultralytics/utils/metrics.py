@@ -379,7 +379,7 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     t2 = c.mul_(x2 - x1).mul_(y1 - y2).div_(det + eps).mul_(0.5)
     t3 = det.div_(4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
     t3 = t3.add_(eps).log_().mul_(0.5)
-    bd = (t1 + t2 + t3).clamp(eps, 100.0)
+    bd = (t1 + t2 + t3).clamp(eps, 80.0)  # exp(-100) is subnormal in float32 and slow on CPU, hd is 1 either way
     hd = (1.0 - (-bd).exp() + eps).sqrt()
     return 1 - hd
 

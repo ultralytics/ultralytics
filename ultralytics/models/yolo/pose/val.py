@@ -215,7 +215,7 @@ class PoseValidator(DetectionValidator):
             ),
         }
 
-    def _coco_task_overlap(self, anns, predn, idx, crowd):
+    def _coco_task_overlap(self, anns, predn, idx, crowd, records):
         """Compute OKS using the annotated area and COCO's expanded boxes for people without visible keypoints."""
         kpts = torch.tensor([a["keypoints"] for a in anns], dtype=torch.float64).reshape(len(anns), -1, 3)
         pred = predn["keypoints"].cpu().double()[idx]

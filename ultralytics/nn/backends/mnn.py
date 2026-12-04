@@ -32,11 +32,13 @@ class MNNBackend(BaseBackend):
 
         MNN = import_execstack("MNN", "_mnncengine*.so", "_tools*.so")
 
-        config = {"precision": "low", "backend": "CPU", "numThread": cpu_threads((os.cpu_count() + 1) // 2)}
+        self.apply_metadata(self.read_metadata(weight))
+        # "low" runs FP16, which collapses embedded NMS class-offset boxes into duplicates
+        precision = "normal" if self.metadata.get("args", {}).get("nms") else "low"
+        config = {"precision": precision, "backend": "CPU", "numThread": cpu_threads((os.cpu_count() + 1) // 2)}
         rt = MNN.nn.create_runtime_manager((config,))
         self.net = MNN.nn.load_module_from_file(str(weight), [], [], runtime_manager=rt, rearrange=True)
         self.expr = MNN.expr
-        self.apply_metadata(self.read_metadata(weight))
 
     def forward(self, im: torch.Tensor) -> list:
         """Run inference using the MNN runtime.

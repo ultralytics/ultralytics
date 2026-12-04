@@ -104,6 +104,7 @@ def onnx2qnn(
     onnx_file = Path(onnx_file)
     ctx_file = Path(output_file)
     ctx_file.parent.mkdir(parents=True, exist_ok=True)
+    ctx_file.unlink(missing_ok=True)  # ONNX Runtime refuses to overwrite an existing EP context model on re-export
     option, soc_model = QNN_HTP_TARGETS[name]
     ep_options = {
         "htp_graph_finalization_optimization_mode": "3",

@@ -193,22 +193,22 @@ def segment2box(segment: np.ndarray, width: int = 640, height: int = 640) -> np.
     start, delta = segment, np.roll(segment, -1, axis=0) - segment
     with np.errstate(divide="ignore", invalid="ignore"):
         t = (bounds - start[:, axes]) / delta[:, axes]
-        inter = start[:, None, :] + t[:, :, None] * delta[:, None, :]
-    other = inter[:, np.arange(4), 1 - axes]
+        i, j = ((t >= 0) & (t <= 1)).nonzero()  # only edges i that reach boundary line j can intersect it
+        inter = start[i] + t[i, j, None] * delta[i]
+    other = inter[np.arange(len(j)), 1 - axes[j]]
     corners = np.array(((0, 0), (width, 0), (0, height), (width, height)), dtype=segment.dtype)
     contour = segment.astype(np.float32)
     points = np.concatenate(
         (
             segment[(x >= 0) & (y >= 0) & (x <= width) & (y <= height)],
-            inter[(t >= 0) & (t <= 1) & (other >= 0) & (other <= lims)],
+            inter[(other >= 0) & (other <= lims[j])],
             corners[[cv2.pointPolygonTest(contour, tuple(map(float, p)), False) >= 0 for p in corners]],
         )
     )
-    return (
-        np.array([*points.min(0), *points.max(0)], dtype=segment.dtype)
-        if len(points)
-        else np.zeros(4, dtype=segment.dtype)
-    )
+    if not len(points):
+        return np.zeros(4, dtype=segment.dtype)
+    x, y = points[:, 0], points[:, 1]  # per-column reductions are much faster than points.min(0) on (N, 2)
+    return np.array([x.min(), y.min(), x.max(), y.max()], dtype=segment.dtype)
 
 
 def scale_boxes(

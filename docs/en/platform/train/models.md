@@ -180,13 +180,13 @@ The **Validation** subtab shows a detailed analysis when validation results are 
 
 Interactive [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) heatmap comparing predicted and true classes:
 
-![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/54d1acf67ececc569c73a27cf49bb035.avif)<!-- screenshot -->
+![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)<!-- screenshot -->
 
 ### PR/F1 Curves
 
 When the training run provides them, the **Validation** view also displays performance curves at different confidence thresholds. Available validation plots depend on the artifacts produced by the run.
 
-![Ultralytics Platform Model Pr F1 Curves](https://cdn.ul.run/i/ef5b9b340a9335771bfacdad87f2f7f0.avif)<!-- screenshot -->
+![Ultralytics Platform Model Pr F1 Curves](https://cdn.ul.run/i/539dc0773fa062f9e3d8094e5c885e27.avif)<!-- screenshot -->
 
 | Curve                    | Description                              |
 | ------------------------ | ---------------------------------------- |

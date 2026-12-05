@@ -47,7 +47,6 @@ import platform
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
 from copy import copy, deepcopy
 from pathlib import Path
 from typing import Any, Callable
@@ -312,17 +311,16 @@ class BasePredictor:
             channels=getattr(self.model, "channels", 3),
         )
         self.source_type = self.dataset.source_type
-        long_sequence = (
+        if (
             self.source_type.stream
             or self.source_type.screenshot
             or len(self.dataset) > 1000  # many images
             or any(getattr(self.dataset, "video_flag", [False]))
-        )
-        if long_sequence or (self.args.tile and self.device.type == "cuda"):
-            with suppress(ImportError, RuntimeError):  # use native NMS if torchvision's custom ops are unavailable
-                import torchvision  # noqa: F401 (selects torchvision NMS in nms.py)
-        if long_sequence and not getattr(self, "stream", True):
-            LOGGER.warning(STREAM_WARNING)
+        ):  # long sequence
+            import torchvision  # noqa (import here triggers torchvision NMS use in nms.py)
+
+            if not getattr(self, "stream", True):  # videos
+                LOGGER.warning(STREAM_WARNING)
         self.vid_writer = {}
 
     def _batches(self, batches):

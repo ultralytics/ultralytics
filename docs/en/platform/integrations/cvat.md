@@ -42,10 +42,10 @@ Platform reads the label types of each project or standalone task and maps them 
 
 Tags beside shapes, skeletons beside other label types, and projects with only `points`, `polyline`, or `cuboid` labels, or no labels, are left out of the preview and counted as unsupported.
 
-- **Task from the annotations**: the preview shows a box project as Detect, because only the annotations record rotation and shape. The import makes the dataset OBB when any box is rotated, or Segment when its `any` labels hold polygons, ellipses, or masks.
+- **Task from the annotations**: the preview forecasts each row's task from its label types, and the import sets it from the annotations drawn: Segment when any polygon, ellipse, or mask is drawn (`any` labels included; its boxes then become polygons), else OBB when any box is rotated, so a project with polygon, ellipse, or mask labels that holds only boxes so far imports as Detect or OBB.
 - **Ellipses and masks**: ellipses become 32-point polygons, and masks become polygons. A mask whose bounding box covers more than 8192 × 8192 pixels is skipped.
 - **Grouped shapes**: shapes that share a CVAT group become one object, named after its largest shape.
-- **Skeletons**: keypoints follow the skeleton's point order. A missing point or one outside the image becomes `0, 0, 0`, and an occluded point gets visibility 1. Skeleton labels with different point counts fail the import.
+- **Skeletons**: keypoints follow the skeleton's point order. A missing point, or one marked outside in CVAT, becomes `0, 0, 0`, a point beyond the image edge is clipped to it, and an occluded point gets visibility 1. Skeleton labels with different point counts fail the import.
 - **Tags**: each image's one tag is its class, and an untagged image imports unlabeled. An image with several tags fails the import.
 - **Skipped shapes**: polylines, points, and cuboids are not imported, and their labels don't become classes.
 - **Classes**: every other label in the project or task becomes a class, even one with no annotations yet.

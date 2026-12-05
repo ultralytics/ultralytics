@@ -735,7 +735,7 @@ Change your class names. Ultralytics VLM1 has no prompt or description field: it
 
 ### What is the difference between Ultralytics VLM1 2B and 4B?
 
-Ultralytics VLM1 4B is the more accurate size, and Ultralytics VLM1 2B is the faster one and the default in the editor and Batch Annotation; the [Ultralytics VLM1 table](#ultralytics-vlm1) gives their benchmark accuracy and speed. Both are free for a limited time and take the same class names. Pick **Ultralytics VLM1 4B** in the model picker, or send `model=vlm-4b` to the API, when accuracy matters more than throughput.
+Ultralytics VLM1 4B is the more accurate size, and Ultralytics VLM1 2B is the faster one and the default on detection datasets in the editor (up to 200 classes) and Batch Annotation; the [Ultralytics VLM1 table](#ultralytics-vlm1) gives their benchmark accuracy and speed. Both are free for a limited time and take the same class names. Pick **Ultralytics VLM1 4B** in the model picker, or send `model=vlm-4b` to the API, when accuracy matters more than throughput.
 
 ### Can Ultralytics VLM1 label polygons or segmentation datasets?
 

@@ -769,6 +769,16 @@ def test_track_reid_auto_user_detections(tracker_type):
     assert len(tracks) == 2, f"native-ReID tracker must keep tracking without feats:\n{tracks}"
 
 
+def test_track_image_sequence(tmp_path):
+    """Test that tracking a folder of frames keeps one tracker state instead of resetting on every image."""
+    for i in range(3):
+        shutil.copy(SOURCE, tmp_path / f"{i}.jpg")
+    model = YOLO(MODEL)
+    results = model.track(tmp_path)
+    assert model.predictor.trackers[0].frame_id == 3
+    assert results[2].boxes.is_track
+
+
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 @pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # seg/pose add no lines
 def test_track_stream(model, tmp_path, solution_assets):

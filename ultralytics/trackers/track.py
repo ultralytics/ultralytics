@@ -102,7 +102,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
     Args:
         predictor (object): The predictor object containing the predictions.
         persist (bool, optional): Whether to keep tracker state when the source video changes. If False, the tracker is
-            reset whenever a new video path is encountered.
+            reset whenever a new video path is encountered. Image sources in one call are tracked as one sequence.
 
     Examples:
         Postprocess predictions and update with tracking
@@ -121,7 +121,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
 
     for i, result in enumerate(predictor.results):
         tracker = predictor.trackers[i if is_stream else 0]
-        vid_path = result.path
+        vid_path = None if predictor.dataset.mode == "image" else result.path  # images of one call are one sequence
         if not persist and predictor.vid_path[i if is_stream else 0] != vid_path:
             tracker.reset()
             predictor.vid_path[i if is_stream else 0] = vid_path

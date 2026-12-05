@@ -8,7 +8,6 @@ import torch
 from ultralytics.utils import LOGGER, PREDICT_IOU
 from ultralytics.utils.metrics import batch_probiou, box_iou
 from ultralytics.utils.ops import xywh2xyxy
-from ultralytics.utils.torch_utils import TORCH_1_13
 
 
 def non_max_suppression(
@@ -69,27 +68,14 @@ def non_max_suppression(
         classes = torch.tensor(classes, device=prediction.device)
 
     if prediction.shape[-1] == 6 or end2end:  # end-to-end model (BNC, i.e. 1,300,6)
-        if not prediction.shape[0]:
-            return ([], []) if return_idxs else []
-        mask = prediction[:, :, 4] > conf_thres
+        mask = prediction[..., 4] > conf_thres
         if classes is not None:
-            mask &= (prediction[:, :, 5:6] == classes).any(-1)
-        if prediction.shape[0] > 1:
-            b_idx, n_idx = mask.nonzero(as_tuple=True)
-            if not b_idx.numel():
-                output = [prediction.new_zeros((0, prediction.shape[-1]), dtype=torch.float32)] * prediction.shape[0]
-                keepi = (
-                    [torch.empty(0, dtype=torch.long, device=prediction.device)] * prediction.shape[0]
-                    if return_idxs
-                    else []
-                )
-                return (output, keepi) if return_idxs else output
-            counts = mask.sum(1).tolist()
-            output = [t[:max_det] for t in prediction[b_idx, n_idx].float().split(counts)]
-            keepi = [t[:max_det] for t in n_idx.split(counts)] if return_idxs else []
-            return (output, keepi) if return_idxs else output
-        idx = mask[0].nonzero(as_tuple=False).view(-1)[:max_det]
-        output, keepi = [prediction[0, idx].float()], [idx]
+            mask &= (prediction[..., 5:6] == classes).any(-1)
+        b, idx = mask.nonzero(as_tuple=True)  # one device sync for the whole batch
+        counts = [len(b)] if len(mask) == 1 else b.bincount(minlength=len(mask)).tolist()
+        # half backend outputs: match the float32 rows the NMS branch returns
+        output = [x[:max_det] for x in prediction[b, idx].float().split(counts)]
+        keepi = [i[:max_det] for i in idx.split(counts)]
         return (output, keepi) if return_idxs else output
 
     bs = prediction.shape[0]  # batch size (BCN, i.e. 1,84,6300)
@@ -97,6 +83,7 @@ def non_max_suppression(
     extra = prediction.shape[1] - nc - 4  # number of extra info
     mi = 4 + nc  # mask start index
     xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
+    xinds = torch.arange(prediction.shape[-1], device=prediction.device).expand(bs, -1)[..., None]  # to track idxs
 
     # Settings
     # min_wh = 2  # (pixels) minimum box width and height
@@ -105,76 +92,41 @@ def non_max_suppression(
 
     prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
 
-    def decode(x: torch.Tensor):
-        if not rotated:
-            x[:, :4] = xywh2xyxy(x[:, :4])
-        box, cls, mask = x.split((4, nc, extra), 1)
-        sel = None
-        if multi_label:
-            i, j = torch.where(cls > conf_thres)
-            x, sel = torch.cat((box[i], x[i, 4 + j, None], j[:, None].float(), mask[i]), 1), i
-        else:
-            conf, j = cls.max(1, keepdim=True)  # every row already passed `xc`, the same best-class threshold
-            x = torch.cat((box, conf, j.float(), mask), 1)
-        if classes is not None:
-            filt = (x[:, 5:6] == classes).any(1)
-            x = x[filt]
-            sel = filt if sel is None else sel[filt]
-        return x, sel
-
+    t = time.time()
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
     keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * bs  # to store the kept idxs
-    if (
-        bs > 1
-        and not rotated
-        and not multi_label
-        and TORCH_1_13
-        and prediction.device.type == "cuda"
-        and sys.modules.get("torchvision") is not None
-    ):
-        b_idx, a_idx = xc.nonzero(as_tuple=True)
-        if not b_idx.numel():
-            return (output, keepi) if return_idxs else output
-        if b_idx.numel() <= min(max_nms, 8192):
-            import torchvision
-
-            x, sel = decode(prediction[b_idx, a_idx])
-            if sel is not None:
-                b_idx = b_idx[sel]
-                if return_idxs:
-                    a_idx = a_idx[sel]
-            if not x.shape[0]:
-                return (output, keepi) if return_idxs else output
-            y_span = (x[:, 1::2].max() - x[:, 1::2].min()).clamp_(min=0) + 1.0
-            y_span = torch.where(torch.isfinite(y_span), y_span, x.new_tensor(max(max_wh, 1)))
-            cx = x[:, 5] * (0 if agnostic else max_wh)
-            by = b_idx * y_span
-            keep = torchvision.ops.nms(x[:, :4] + torch.stack((cx, by, cx, by), 1), x[:, 4], iou_thres)
-            b_keep = b_idx[keep]
-            keep = keep[b_keep.argsort(stable=True)]
-            counts = torch.bincount(b_keep, minlength=bs).tolist()
-            output = [t[:max_det] for t in x[keep].split(counts)]
-            if return_idxs:
-                keepi = [t[:max_det] for t in a_idx[keep].split(counts)]
-            return (output, keepi) if return_idxs else output
-    xinds = (
-        torch.arange(prediction.shape[1], device=prediction.device).expand(bs, -1)[..., None]
-        if return_idxs
-        else [None] * bs
-    )
-    t = time.time()
     for xi, (x, xk) in enumerate(zip(prediction, xinds)):  # image index, (preds, preds indices)
         # Apply constraints
         # x[((x[:, 2:4] < min_wh) | (x[:, 2:4] > max_wh)).any(1), 4] = 0  # width-height
         filt = xc[xi]  # confidence
         x = x[filt]
-        if not x.shape[0]:
-            continue
-        x, sel = decode(x)
+        if not rotated:
+            x[:, :4] = xywh2xyxy(x[:, :4])
         if return_idxs:
             xk = xk[filt]
-            if sel is not None:
-                xk = xk[sel]
+
+        # If none remain process next image
+        if not x.shape[0]:
+            continue
+
+        # Detections matrix nx6 (xyxy, conf, cls)
+        box, cls, mask = x.split((4, nc, extra), 1)
+
+        if multi_label:
+            i, j = torch.where(cls > conf_thres)
+            x = torch.cat((box[i], x[i, 4 + j, None], j[:, None].float(), mask[i]), 1)
+            if return_idxs:
+                xk = xk[i]
+        else:  # best class only
+            conf, j = cls.max(1, keepdim=True)  # every row already passed `xc`, the same best-class threshold
+            x = torch.cat((box, conf, j.float(), mask), 1)
+
+        # Filter by class
+        if classes is not None:
+            filt = (x[:, 5:6] == classes).any(1)
+            x = x[filt]
+            if return_idxs:
+                xk = xk[filt]
 
         # Check shape
         n = x.shape[0]  # number of boxes

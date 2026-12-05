@@ -112,6 +112,8 @@ def merge_tiles(
                 weights[y1:y2, x1:x2].add_(weight)
         return {key: output if discrete else output / weights}
 
+    import torchvision  # noqa (import here triggers torchvision NMS use in nms.py, every tiled image runs it)
+
     boxes = torch.cat([p["bboxes"] for p in predictions]).float()
     rotated = boxes.shape[1] == 5
     regions = boxes.new_tensor(windows)

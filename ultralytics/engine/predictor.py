@@ -185,6 +185,14 @@ class BasePredictor:
         self._lock = threading.Lock()  # for automatic thread-safe inference
         callbacks.add_integration_callbacks(self)
 
+    def _normalize_batch(self, im: torch.Tensor) -> torch.Tensor:
+        """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
+        im = im.to(self.device)  # transfer as uint8, then reorder on device
+        im = im.permute(0, 3, 1, 2).contiguous()  # BHWC to BCHW, (n, 3, h, w), dense first for a faster flip
+        if im.shape[1] == 3:
+            im = im.flip(1)  # BGR to RGB
+        return (im.half() if self.model.fp16 else im.float()).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
+
     def preprocess(self, im: torch.Tensor | list[np.ndarray]) -> torch.Tensor:
         """Prepare input image before inference.
 
@@ -200,13 +208,29 @@ class BasePredictor:
             im = self.pre_transform(im)
             # For a single image, add a batch dimension without the copy required by np.stack().
             im = torch.from_numpy(im[0]).unsqueeze(0) if len(im) == 1 else torch.from_numpy(np.stack(im))
-            im = im.to(self.device)  # transfer as uint8, then reorder on device
-            im = im.permute(0, 3, 1, 2).contiguous()  # BHWC to BCHW, (n, 3, h, w), dense first for a faster flip
-            if im.shape[1] == 3:
-                im = im.flip(1)  # BGR to RGB
-            im = (im.half() if self.model.fp16 else im.float()).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
+            im = self._normalize_batch(im)
         else:
             im = im.to(self.device, torch.float16 if self.model.fp16 else torch.float32)  # already 0-1, MPS no fp64
+        return im
+
+    def _preprocess_tiles(self, im0s: list[np.ndarray], batch, windows: list, last: bool, cache: dict) -> torch.Tensor:
+        """Preprocess one tile batch, cropping exact-size tiles on device from source images uploaded once."""
+        images, needed = batch[1], {i for i, _ in windows}
+        for i in cache.keys() - needed:  # sources with no tiles left
+            del cache[i]
+        if (
+            type(self).preprocess is not BasePredictor.preprocess
+            or type(self).pre_transform is not BasePredictor.pre_transform
+            or {x.shape[:2] for x in im0s} != {tuple(self.imgsz)}  # tiles that need letterboxing
+            or sum(images[i].nbytes for i in needed) > 16 * sum(x.nbytes for x in im0s)  # below these tiles' inference
+            or any(min(images[i].strides) < 0 for i in needed)
+        ):
+            return self.preprocess(im0s)
+        for i in needed - cache.keys():
+            cache[i] = torch.from_numpy(images[i]).to(self.device)
+        im = self._normalize_batch(torch.stack([cache[i][y1:y2, x1:x2] for i, (x1, y1, x2, y2) in windows]))
+        if last:  # release the sources before inference
+            cache.clear()
         return im
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
@@ -338,11 +362,12 @@ class BasePredictor:
             return
         size = self.imgsz if self.args.tile is True else self.args.tile
         paths, images, info = batch
+        cache = {}  # uint8 source images on device, shared by the tile batches that crop them
         for crops, windows, last in tile_batches(images, size, self.args.batch, self.args.tile_overlap):
             yield (
                 ([paths[i] for i, _ in windows], crops, [info[i] for i, _ in windows]),
                 dataset,
-                (batch, windows, last),
+                (batch, windows, last, cache),
             )
 
     def finalize_results(self, results: list) -> list:
@@ -423,7 +448,7 @@ class BasePredictor:
 
                     # Preprocess
                     with profilers[0]:
-                        im = self.preprocess(im0s)
+                        im = self._preprocess_tiles(im0s, *tile_context) if tile_context else self.preprocess(im0s)
 
                     if not self.done_warmup:
                         self.model.warmup(im=im)
@@ -443,7 +468,7 @@ class BasePredictor:
                         if tile_context is not None:
                             from ultralytics.engine.results import Results
 
-                            original, windows, last = tile_context
+                            original, windows, last, _ = tile_context
                             tile_results.extend(self.results)
                             tile_windows.extend(windows)
                             if not last:

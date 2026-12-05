@@ -23,6 +23,7 @@ from ultralytics.utils.torch_utils import TORCHVISION_0_10, TORCHVISION_0_11, TO
 
 DEFAULT_MEAN = (0.0, 0.0, 0.0)
 DEFAULT_STD = (1.0, 1.0, 1.0)
+CV2_DTYPES = (np.uint8, np.uint16, np.float32)  # image dtypes every supported OpenCV flips and splits exactly
 
 
 class BaseTransform:
@@ -1610,7 +1611,8 @@ class RandomFlip(BaseTransform):
             if params["direction"] == "vertical":
                 img = np.flipud(img)
             elif params["direction"] == "horizontal":  # cv2.flip returns a contiguous copy, faster to convert later
-                img = cv2.flip(img, 1) if img.dtype == np.uint8 and img.shape[2:] == (3,) else np.fliplr(img)
+                fast = img.size and img.dtype in CV2_DTYPES and img.shape[2:] == (3,)
+                img = cv2.flip(img, 1) if fast else np.fliplr(img)
         labels["img"] = img
         return labels
 
@@ -2521,7 +2523,7 @@ class Format(BaseTransform):
         if len(img.shape) < 3:
             img = img[..., None]
         flip = random.uniform(0, 1) > self.bgr and img.shape[2] == 3
-        if img.dtype == np.uint8 and img.shape[2] == 3 and img.flags.c_contiguous:
+        if img.dtype in CV2_DTYPES and img.shape[2] == 3 and img.size and img.flags.c_contiguous:
             # Split HWC straight into a CHW array in one pass, faster than a strided transpose copy
             chw = np.empty((3, *img.shape[:2]), dtype=img.dtype)
             cv2.split(img, list(chw[::-1] if flip else chw))

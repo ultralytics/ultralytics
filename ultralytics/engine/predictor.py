@@ -227,12 +227,12 @@ class BasePredictor:
             self.device.type != "cpu"
             and type(self).preprocess is BasePredictor.preprocess
             and type(self).pre_transform is BasePredictor.pre_transform
+            and sum(images[i].nbytes for i in needed) <= 256 << 20
             and all(
                 y2 - y1 == self.imgsz[0]
                 and x2 - x1 == self.imgsz[1]
                 and images[i].ndim == 3
                 and min(images[i].strides) >= 0
-                and images[i].nbytes <= 256 << 20
                 for i, (x1, y1, x2, y2) in windows
             )
         ):

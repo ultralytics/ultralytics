@@ -146,28 +146,26 @@ def non_max_suppression(
         b_idx, a_idx = xc.nonzero(as_tuple=True)
         if not b_idx.numel():
             return (output, keepi) if return_idxs else output
-        batch_max_nms = min(max_nms, 8192)
-        if classes is not None or b_idx.numel() <= batch_max_nms:
+        if b_idx.numel() <= min(max_nms, 8192):
             x, sel = decode(prediction[b_idx, a_idx])
             if sel is not None:
                 b_idx = b_idx[sel]
                 if return_idxs:
                     a_idx = a_idx[sel]
-            if x.shape[0] <= batch_max_nms:
-                if not x.shape[0]:
-                    return (output, keepi) if return_idxs else output
-                y_span = (x[:, 1::2].max() - x[:, 1::2].min()).clamp_(min=0) + 1.0
-                y_span = torch.where(torch.isfinite(y_span), y_span, x.new_tensor(max(max_wh, 1)))
-                cx = x[:, 5] * (0 if agnostic else max_wh)
-                by = b_idx * y_span
-                keep = tv_nms(x[:, :4] + torch.stack((cx, by, cx, by), 1), x[:, 4], iou_thres)
-                b_keep = b_idx[keep]
-                keep = keep[b_keep.argsort(stable=True)]
-                counts = torch.bincount(b_keep, minlength=bs).tolist()
-                output = [t[:max_det] for t in x[keep].split(counts)]
-                if return_idxs:
-                    keepi = [t[:max_det] for t in a_idx[keep].split(counts)]
+            if not x.shape[0]:
                 return (output, keepi) if return_idxs else output
+            y_span = (x[:, 1::2].max() - x[:, 1::2].min()).clamp_(min=0) + 1.0
+            y_span = torch.where(torch.isfinite(y_span), y_span, x.new_tensor(max(max_wh, 1)))
+            cx = x[:, 5] * (0 if agnostic else max_wh)
+            by = b_idx * y_span
+            keep = tv_nms(x[:, :4] + torch.stack((cx, by, cx, by), 1), x[:, 4], iou_thres)
+            b_keep = b_idx[keep]
+            keep = keep[b_keep.argsort(stable=True)]
+            counts = torch.bincount(b_keep, minlength=bs).tolist()
+            output = [t[:max_det] for t in x[keep].split(counts)]
+            if return_idxs:
+                keepi = [t[:max_det] for t in a_idx[keep].split(counts)]
+            return (output, keepi) if return_idxs else output
     xinds = (
         torch.arange(prediction.shape[1], device=prediction.device).expand(bs, -1)[..., None]
         if return_idxs

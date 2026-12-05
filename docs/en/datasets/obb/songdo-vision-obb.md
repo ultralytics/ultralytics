@@ -8,14 +8,14 @@ license:
     name: CC-BY-4.0
     url: https://creativecommons.org/licenses/by/4.0/
 description: Train Ultralytics YOLO OBB models on Songdo Vision OBB, 5,419 4K bird's-eye-view drone frames with 274,190 oriented vehicle boxes in 4 classes, downloaded automatically from Zenodo.
-keywords: Songdo Vision OBB, oriented bounding boxes, OBB, rotated object detection, drone dataset, aerial vehicle detection, bird's-eye view, UAV imagery, vehicle heading, Ultralytics YOLO
+keywords: Songdo Vision OBB, oriented bounding boxes, OBB, rotated object detection, drone dataset, aerial vehicle detection, bird's-eye view, UAV imagery, vehicle orientation, Ultralytics YOLO
 ---
 
 # Songdo Vision OBB Dataset
 
 The [Songdo Vision OBB](https://doi.org/10.5281/zenodo.15050577) dataset is the [Oriented Bounding Box (OBB)](index.md) version of the [Songdo Vision](../detect/songdo-vision.md) dataset. It provides the same 5,419 4K bird's-eye-view (BEV) drone frames of urban traffic in the Songdo International Business District, South Korea, with each of the 274,190 vehicle annotations given as a rotated rectangle instead of an axis-aligned box.
 
-In top-down drone imagery, vehicles appear at any in-plane angle. A vehicle traveling or parked diagonally fills only part of its axis-aligned box, and the rest is road surface or a neighboring vehicle. Oriented boxes fit the vehicle itself, which also makes their angle usable as a vehicle heading.
+In top-down drone imagery, vehicles appear at any in-plane angle. A vehicle traveling or parked diagonally fills only part of its axis-aligned box, and the rest is road surface or a neighboring vehicle. Oriented boxes fit the vehicle itself, and their angle gives the vehicle's orientation.
 
 ## Key Features
 
@@ -105,7 +105,7 @@ To train a YOLO26n-OBB model on Songdo Vision OBB for 100 epochs at an image siz
 Songdo Vision OBB targets oriented vehicle detection from high-altitude drones. Common uses include:
 
 - Benchmarking oriented object detectors on dense urban traffic scenes
-- Estimating vehicle heading for traffic analysis
+- Estimating vehicle orientation for traffic analysis
 - Masking vehicles in drone video, for example to exclude moving objects from video stabilization
 
 For other OBB datasets, see the aerial [DOTA-v2 dataset](dota-v2.md).

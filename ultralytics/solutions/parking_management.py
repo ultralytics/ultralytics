@@ -58,7 +58,7 @@ class ParkingPtsSelection:
 
             install_cmd = {
                 "Linux": "sudo apt install python3-tk (Debian/Ubuntu) | sudo dnf install python3-tkinter (Fedora) | "
-                "sudo pacman -S tk (Arch)",
+                "sudo zypper install python3-tk (SLES/openSUSE) | sudo pacman -S tk (Arch)",
                 "Windows": "reinstall Python and enable the checkbox `tcl/tk and IDLE` on **Optional Features** during installation",
                 "Darwin": "reinstall Python from https://www.python.org/downloads/macos/ or `brew install python-tk`",
             }.get(platform.system(), "Unknown OS. Check your Python installation.")

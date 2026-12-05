@@ -45,9 +45,9 @@ example in your GitHub email settings, then try again.
 
 ### Region Selection
 
-During onboarding, you'll be asked to select your data region. The Platform automatically measures latency to each
-region and recommends the closest one. This choice determines where your datasets, models, and managed training data are
-stored. Dedicated endpoint regions are selected separately when you deploy a model.
+During onboarding, you select your data region. The Platform measures latency to each region from your browser, shows
+it live next to each option, and preselects the closest one. This choice determines where your datasets, models, and
+managed training data are stored. Dedicated endpoint regions are selected separately when you deploy a model.
 
 ![Ultralytics Platform Onboarding Region Map With Latency](https://cdn.ul.run/i/2c511d640b7de911f7a421724af49780.avif)<!-- screenshot -->
 
@@ -72,11 +72,14 @@ Every new account receives free credits for cloud GPU training:
 
 ### Complete Your Profile
 
-The onboarding flow guides you through three steps:
+Onboarding is a single screen, available in the same languages as the Platform (use the language menu in the top right):
 
-1. **Profile** - Enter your display name, unique username (permanent, cannot be changed later), organization (optional), and primary use case
-2. **Data Region** - Select US, EU, or AP with a visual world map showing latency
-3. **Complete** - Review your selections, optionally apply a promo code, and finish signup to claim your welcome credits
+- **Display name** and **username** - Both arrive filled in from your account. The username is your profile URL and is permanent
+- **Data region** - US, EU, or AP, with the closest one preselected and a live latency reading for each
+- **Company** and **primary use case** - Optional
+- **Promo or referral code** - Optional
+
+Select **Get started** to finish signup and claim your welcome credits.
 
 ![Ultralytics Platform Onboarding Profile With Use Case](https://cdn.ul.run/i/94e768849385e8d032ddf0e09007607e.avif)<!-- screenshot -->
 

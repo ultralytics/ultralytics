@@ -343,7 +343,7 @@ Open the [Clustering](#clustering) panel from the gallery toolbar to explore you
 | **Compact** | Smaller thumbnails for quick scanning                                             |
 | **Table**   | List with thumbnail, filename, dimensions, size, split, classes, and label counts |
 
-![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/e1ee0ccc1b65ad62c48fb3f871880a34.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/410a6c54fe1ad2161edce7061dabbc02.avif)<!-- screenshot -->
 
 ### Sorting and Filtering
 
@@ -530,7 +530,7 @@ Manage annotation classes for your dataset:
 - **Merge classes**: Select two or more rows and click `Merge into one`
 - **Delete classes**: Select one or more rows and click `Delete`
 
-![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/963fc97f20389834cb0890b50476b906.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/446eadf4e1a469301338b72fae5c70fc.avif)<!-- screenshot -->
 
 !!! note "Log Scale for Imbalanced Datasets"
 
@@ -608,7 +608,7 @@ View all models trained on this dataset in a searchable table:
 | Metrics | Two headline metrics for each task in the table, such as mAP<sub>50</sub> and mAP<sub>50-95</sub> for detection or Top-1 and Top-5 Accuracy |
 | Created | Creation date                                                                                                                               |
 
-![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/c68f167c5eff1f7fff6a2c8b1772ad7a.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/a21f8c53f40c454a89877a9a861a4c40.avif)<!-- screenshot -->
 
 ### Comments Tab
 

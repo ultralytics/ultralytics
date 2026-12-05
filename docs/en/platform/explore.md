@@ -55,7 +55,7 @@ The Explore page uses a tabbed interface with `Datasets`, `Images`, `Projects`, 
 Each tab has its own search bar. Results update as you type and the query is kept in the URL as `?q=`, so a search is
 easy to bookmark or share.
 
-![Ultralytics Platform Explore Datasets Tab With Search](https://cdn.ul.run/i/105a2c60370c941f1f09cff1e0f576d6.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Datasets Tab With Search](https://cdn.ul.run/i/b79de29248713ab8ab899a8bfe98952c.avif)<!-- screenshot -->
 
 | Tab          | Matched Fields                                                                                           |
 | ------------ | -------------------------------------------------------------------------------------------------------- |
@@ -223,7 +223,7 @@ Use a public dataset for your training:
 4. Click **Clone Dataset** to confirm
 5. Open the copy and [train on it](data/datasets.md#train-on-dataset)
 
-![Ultralytics Platform Explore Clone Dataset](https://cdn.ul.run/i/ff7b2076750229ac04538c852b3660d1.avif)<!-- screenshot -->
+![Ultralytics Platform Explore Clone Dataset](https://cdn.ul.run/i/03405ce4487d418bf0cebec54b15f2f6.avif)<!-- screenshot -->
 
 !!! note "Cloned Dataset Properties"
 

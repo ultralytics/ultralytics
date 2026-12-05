@@ -204,28 +204,6 @@ class BasePredictor:
             (torch.Tensor): Preprocessed image tensor of shape (N, 3, H, W).
         """
         if not isinstance(im, torch.Tensor):
-            if (
-                (tile_state := getattr(self, "_tile_state", None)) is not None
-                and self.device.type != "cpu"
-                and type(self).pre_transform is BasePredictor.pre_transform
-            ):
-                images, windows, tile_gpu = tile_state
-                if all(
-                    y2 - y1 == self.imgsz[0]
-                    and x2 - x1 == self.imgsz[1]
-                    and images[i].ndim == 3
-                    and min(images[i].strides) >= 0
-                    for i, (x1, y1, x2, y2) in windows
-                ):
-                    needed = {i for i, _ in windows}
-                    for k in [k for k in tile_gpu if k not in needed]:
-                        del tile_gpu[k]
-                    for i in needed:
-                        if i not in tile_gpu:
-                            tile_gpu[i] = torch.from_numpy(images[i]).to(self.device)
-                    return self._normalize_batch(
-                        torch.stack([tile_gpu[i][y1:y2, x1:x2] for i, (x1, y1, x2, y2) in windows])
-                    )
             im = self.pre_transform(im)
             # For a single image, add a batch dimension without the copy required by np.stack().
             im = (
@@ -237,6 +215,33 @@ class BasePredictor:
         else:
             im = im.to(self.device, torch.float16 if self.model.fp16 else torch.float32)  # already 0-1, MPS no fp64
         return im
+
+    def _preprocess_tiles(
+        self, im0s: list[np.ndarray], images: list[np.ndarray], windows: list, tile_gpu: dict
+    ) -> torch.Tensor:
+        """Slice exact-imgsz tiles on GPU from cached uint8 source images, or fall back to preprocess."""
+        needed = {i for i, _ in windows}
+        for k in tile_gpu.keys() - needed:
+            del tile_gpu[k]
+        if (
+            self.device.type != "cpu"
+            and type(self).preprocess is BasePredictor.preprocess
+            and type(self).pre_transform is BasePredictor.pre_transform
+            and all(
+                y2 - y1 == self.imgsz[0]
+                and x2 - x1 == self.imgsz[1]
+                and images[i].ndim == 3
+                and min(images[i].strides) >= 0
+                and images[i].nbytes <= 256 << 20
+                for i, (x1, y1, x2, y2) in windows
+            )
+        ):
+            for i in needed:
+                if i not in tile_gpu:
+                    tile_gpu[i] = torch.from_numpy(images[i]).to(self.device)
+            return self._normalize_batch(torch.stack([tile_gpu[i][y1:y2, x1:x2] for i, (x1, y1, x2, y2) in windows]))
+        tile_gpu.clear()
+        return self.preprocess(im0s)
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
         """Run inference on a given image using the specified model and arguments."""
@@ -339,17 +344,16 @@ class BasePredictor:
             channels=getattr(self.model, "channels", 3),
         )
         self.source_type = self.dataset.source_type
-        long_source = (
+        if (
             self.source_type.stream
             or self.source_type.screenshot
             or len(self.dataset) > 1000  # many images
             or any(getattr(self.dataset, "video_flag", [False]))
-        )
-        if long_source or self.args.tile:
+        ):  # long sequence
             import torchvision  # noqa (import here triggers torchvision NMS use in nms.py)
 
-        if long_source and not getattr(self, "stream", True):  # videos
-            LOGGER.warning(STREAM_WARNING)
+            if not getattr(self, "stream", True):  # videos
+                LOGGER.warning(STREAM_WARNING)
         self.vid_writer = {}
 
     def _batches(self, batches):
@@ -452,12 +456,13 @@ class BasePredictor:
                     paths, im0s, s = self.batch
 
                     # Preprocess
-                    self._tile_state = (tile_context[0][1], tile_context[1], tile_gpu) if tile_context else None
-                    try:
-                        with profilers[0]:
+                    with profilers[0]:
+                        if tile_context is not None:
+                            im = self._preprocess_tiles(im0s, tile_context[0][1], tile_context[1], tile_gpu)
+                            if tile_context[2]:  # release source tensors before inference on last tile chunk
+                                tile_gpu.clear()
+                        else:
                             im = self.preprocess(im0s)
-                    finally:
-                        self._tile_state = None
 
                     if not self.done_warmup:
                         self.model.warmup(im=im)
@@ -496,7 +501,6 @@ class BasePredictor:
                             ]
                             tile_results.clear()
                             tile_windows.clear()
-                            tile_gpu.clear()
                         self.results = self.finalize_results(self.results)
                     self.run_callbacks("on_predict_postprocess_end")
 

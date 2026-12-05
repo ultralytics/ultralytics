@@ -236,6 +236,8 @@ def scale_boxes(
         (torch.Tensor | np.ndarray): Rescaled bounding boxes in the same format as input, clipped to img0_shape for xyxy
             boxes.
     """
+    if not len(boxes):
+        return boxes
     if ratio_pad is None:  # calculate from img0_shape
         gain = min(img1_shape[0] / img0_shape[0], img1_shape[1] / img0_shape[1])  # gain  = old / new
         new_h, new_w = (max(round(x * gain), 1) for x in img0_shape[:2])  # LetterBox rounds each side
@@ -245,8 +247,6 @@ def scale_boxes(
         gain_y, gain_x = ratio_pad[0]
         pad_x, pad_y = ratio_pad[1]
 
-    if not len(boxes):
-        return boxes
     for axis, pad, gain in ((0, pad_x, gain_x), (1, pad_y, gain_y)):
         if isinstance(boxes, torch.Tensor):
             coords = boxes[..., axis:4:2]

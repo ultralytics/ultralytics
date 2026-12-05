@@ -16,7 +16,7 @@ keywords: NMS, non-maximum suppression, TorchNMS, YOLO, torchvision-free, rotate
 
 <br><br><hr><br>
 
-## ::: ultralytics.utils.nms._decode_candidates
+## ::: ultralytics.utils.nms._get_torchvision_nms
 
 <br><br><hr><br>
 

@@ -42,7 +42,7 @@ Platform reads the label types of each project or standalone task and maps them 
 
 Tags beside shapes, skeletons beside other label types, and projects with only `points`, `polyline`, or `cuboid` labels, or no labels, are left out of the preview and counted as unsupported.
 
-- **Task from the annotations**: the preview forecasts each row's task from its label types, and the import sets it from the annotations drawn: OBB when any box is rotated, Segment when any polygon, ellipse, or mask is drawn (`any` labels included), and Detect when a project with polygon or mask labels holds only boxes so far.
+- **Task from the annotations**: the preview forecasts each row's task from its label types, and the import sets it from the annotations drawn: Segment when any polygon, ellipse, or mask is drawn (`any` labels included; its boxes then become polygons), else OBB when any box is rotated, so a project with polygon, ellipse, or mask labels that holds only boxes so far imports as Detect or OBB.
 - **Ellipses and masks**: ellipses become 32-point polygons, and masks become polygons. A mask whose bounding box covers more than 8192 × 8192 pixels is skipped.
 - **Grouped shapes**: shapes that share a CVAT group become one object, named after its largest shape.
 - **Skeletons**: keypoints follow the skeleton's point order. A missing point, or one marked outside in CVAT, becomes `0, 0, 0`, a point beyond the image edge is clipped to it, and an occluded point gets visibility 1. Skeleton labels with different point counts fail the import.

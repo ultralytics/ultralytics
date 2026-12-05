@@ -128,11 +128,15 @@ For a native installation without Docker, please refer to the steps below.
 
 Install the Ultralytics package on the Jetson. Export dependencies are installed automatically the first time you export a model, so only the base package is needed here. This guide focuses on [NVIDIA TensorRT exports](../integrations/tensorrt.md) because TensorRT delivers the best performance on Jetson devices.
 
-1. Update packages list, install pip and upgrade to latest
+JetPack 7.2 is based on Ubuntu 24.04, whose system Python is [externally managed](https://peps.python.org/pep-0668/), so `pip install` outside a virtual environment fails with `error: externally-managed-environment`. Create a virtual environment with `--system-site-packages` so it can still import the TensorRT Python bindings that JetPack installs system-wide.
+
+1. Update packages list, install venv and create a virtual environment
 
     ```bash
     sudo apt update
-    sudo apt install python3-pip -y
+    sudo apt install python3-venv -y
+    python3 -m venv --system-site-packages ~/yolo-venv
+    source ~/yolo-venv/bin/activate
     pip install -U pip
     ```
 
@@ -148,11 +152,21 @@ Install the Ultralytics package on the Jetson. Export dependencies are installed
     sudo reboot
     ```
 
+After rebooting, run `source ~/yolo-venv/bin/activate` before using Ultralytics.
+
+!!! note
+
+    If the `python3-matplotlib` or `python3-scipy` APT packages are installed, the virtual environment inherits them. They are built against NumPy 1.x and fail to import once pip installs NumPy 2.x, so install pip copies inside the virtual environment with `pip install --ignore-installed matplotlib scipy`.
+
 #### Install PyTorch and Torchvision
 
-The above ultralytics installation will install Torch and Torchvision. However, these two packages installed via pip are not compatible with JetPack 7.2 devices running CUDA 13, so they need to be installed manually.
+The above ultralytics installation also installs Torch and Torchvision from PyPI. On JetPack 7.2 these ARM64 wheels are CUDA 13 builds (for example `torch 2.15.0+cu132`) that run on both Orin and Thor GPUs, so no separate installation is needed. Check that PyTorch sees the GPU:
 
-Install `torch` and `torchvision` according to JP7.2
+```bash
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+```
+
+To use the CUDA 13.0 builds from the PyTorch index instead, run:
 
 ```bash
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
@@ -160,13 +174,15 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 
 #### Install `onnxruntime-gpu`
 
-Use an ONNX Runtime GPU wheel matched to your JetPack, Python, and CUDA versions. Current PyPI releases include ARM64 wheels, but they do not replace the device-specific packages for every JetPack release.
-
-Download and install `onnxruntime-gpu 1.24.0` with `Python3.12` support.
+On JetPack 7.2, install `onnxruntime-gpu` from PyPI. Its ARM64 CUDA 13 wheels include kernels for both Orin (`sm_87`) and Thor (`sm_110`) and run on the CUDA and cuDNN libraries that JetPack installs, so the `[cuda]` extra is not needed.
 
 ```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.24.0-cp312-cp312-linux_aarch64.whl
+pip install onnxruntime-gpu
 ```
+
+!!! warning
+
+    The `onnxruntime_gpu-1.24.0-cp312-cp312-linux_aarch64.whl` wheel previously listed here only contains kernels for `sm_90` and newer GPUs, so on Orin every CUDA kernel fails with `cudaErrorNoKernelImageForDevice: no kernel image is available for execution on the device`. Replace it with `pip install -U onnxruntime-gpu`.
 
 ### Run on JetPack 6.1
 

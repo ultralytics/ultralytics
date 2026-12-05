@@ -1847,14 +1847,17 @@ class LetterBox(BaseTransform):
         h, w, c = img.shape
         top, bottom = params["top"], params["bottom"]
         left, right = params["left"], params["right"]
-        if c == 3:
-            img = cv2.copyMakeBorder(
-                img, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(self.padding_value,) * 3
-            )
-        else:  # multispectral
-            pad_img = np.full((h + top + bottom, w + left + right, c), fill_value=self.padding_value, dtype=img.dtype)
-            pad_img[top : top + h, left : left + w] = img
-            img = pad_img
+        if top or bottom or left or right:
+            if c == 3:
+                img = cv2.copyMakeBorder(
+                    img, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(self.padding_value,) * 3
+                )
+            else:  # multispectral
+                pad_img = np.full(
+                    (h + top + bottom, w + left + right, c), fill_value=self.padding_value, dtype=img.dtype
+                )
+                pad_img[top : top + h, left : left + w] = img
+                img = pad_img
 
         labels["img"] = img
         labels["resized_shape"] = params["new_shape"]

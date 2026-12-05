@@ -185,6 +185,13 @@ class BasePredictor:
         self._lock = threading.Lock()  # for automatic thread-safe inference
         callbacks.add_integration_callbacks(self)
 
+    def _normalize_batch(self, im: torch.Tensor) -> torch.Tensor:
+        """Reorder channel-last uint8 batch tensor to normalized NCHW float/half RGB on device."""
+        im = im.to(self.device).permute(0, 3, 1, 2).contiguous()  # dense before flip for speed
+        if im.shape[1] == 3:
+            im = im.flip(1)  # BGR to RGB
+        return (im.half() if self.model.fp16 else im.float()).div_(255)
+
     def preprocess(self, im: torch.Tensor | list[np.ndarray]) -> torch.Tensor:
         """Prepare input image before inference.
 
@@ -197,14 +204,34 @@ class BasePredictor:
             (torch.Tensor): Preprocessed image tensor of shape (N, 3, H, W).
         """
         if not isinstance(im, torch.Tensor):
+            if (
+                (tile_state := getattr(self, "_tile_state", None)) is not None
+                and self.device.type != "cpu"
+                and type(self).pre_transform is BasePredictor.pre_transform
+            ):
+                images, windows, tile_gpu = tile_state
+                if all(
+                    y2 - y1 == self.imgsz[0]
+                    and x2 - x1 == self.imgsz[1]
+                    and images[i].ndim == 3
+                    and min(images[i].strides) >= 0
+                    for i, (x1, y1, x2, y2) in windows
+                ):
+                    needed = {i for i, _ in windows}
+                    for k in [k for k in tile_gpu if k not in needed]:
+                        del tile_gpu[k]
+                    for i in needed:
+                        if i not in tile_gpu:
+                            tile_gpu[i] = self._normalize_batch(torch.from_numpy(images[i])[None])[0]
+                    return torch.stack([tile_gpu[i][:, y1:y2, x1:x2] for i, (x1, y1, x2, y2) in windows])
             im = self.pre_transform(im)
             # For a single image, add a batch dimension without the copy required by np.stack().
-            im = torch.from_numpy(im[0]).unsqueeze(0) if len(im) == 1 else torch.from_numpy(np.stack(im))
-            im = im.to(self.device)  # transfer as uint8, then reorder on device
-            im = im.permute(0, 3, 1, 2).contiguous()  # BHWC to BCHW, (n, 3, h, w), dense first for a faster flip
-            if im.shape[1] == 3:
-                im = im.flip(1)  # BGR to RGB
-            im = (im.half() if self.model.fp16 else im.float()).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
+            im = (
+                torch.from_numpy(np.ascontiguousarray(im[0]) if min(im[0].strides) < 0 else im[0]).unsqueeze(0)
+                if len(im) == 1
+                else torch.from_numpy(np.stack(im))
+            )
+            im = self._normalize_batch(im)
         else:
             im = im.to(self.device, torch.float16 if self.model.fp16 else torch.float32)  # already 0-1, MPS no fp64
         return im
@@ -310,16 +337,17 @@ class BasePredictor:
             channels=getattr(self.model, "channels", 3),
         )
         self.source_type = self.dataset.source_type
-        if (
+        long_source = (
             self.source_type.stream
             or self.source_type.screenshot
             or len(self.dataset) > 1000  # many images
             or any(getattr(self.dataset, "video_flag", [False]))
-        ):  # long sequence
+        )
+        if long_source or self.args.tile:
             import torchvision  # noqa (import here triggers torchvision NMS use in nms.py)
 
-            if not getattr(self, "stream", True):  # videos
-                LOGGER.warning(STREAM_WARNING)
+        if long_source and not getattr(self, "stream", True):  # videos
+            LOGGER.warning(STREAM_WARNING)
         self.vid_writer = {}
 
     def _batches(self, batches):
@@ -412,7 +440,7 @@ class BasePredictor:
                 if self.args.tile and (self.source_type.tensor or self.args.embed or self.args.visualize):
                     raise ValueError("tile requires image/video sources without embed or visualize.")
                 self.run_callbacks("on_predict_start")
-                tile_results, tile_windows = [], []
+                tile_results, tile_windows, tile_gpu = [], [], {}
                 for batch, snapshot, tile_context in self._batches(batches):
                     self.batch, self.dataset = batch, snapshot
                     if not tile_results:
@@ -421,8 +449,12 @@ class BasePredictor:
                     paths, im0s, s = self.batch
 
                     # Preprocess
-                    with profilers[0]:
-                        im = self.preprocess(im0s)
+                    self._tile_state = (tile_context[0][1], tile_context[1], tile_gpu) if tile_context else None
+                    try:
+                        with profilers[0]:
+                            im = self.preprocess(im0s)
+                    finally:
+                        self._tile_state = None
 
                     if not self.done_warmup:
                         self.model.warmup(im=im)
@@ -461,6 +493,7 @@ class BasePredictor:
                             ]
                             tile_results.clear()
                             tile_windows.clear()
+                            tile_gpu.clear()
                         self.results = self.finalize_results(self.results)
                     self.run_callbacks("on_predict_postprocess_end")
 
@@ -494,6 +527,7 @@ class BasePredictor:
                     self.run_callbacks("on_predict_batch_end")
                     yield from self.results
             finally:  # also runs when a stream=True consumer abandons the generator or an error aborts the loop
+                tile_gpu.clear()
                 for v in self.vid_writer.values():
                     if isinstance(v, cv2.VideoWriter):
                         v.release()

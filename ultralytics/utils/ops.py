@@ -245,18 +245,22 @@ def scale_boxes(
         gain_y, gain_x = ratio_pad[0]
         pad_x, pad_y = ratio_pad[1]
 
+    if not len(boxes):
+        return boxes
     for axis, pad, gain in ((0, pad_x, gain_x), (1, pad_y, gain_y)):
         if isinstance(boxes, torch.Tensor):
             coords = boxes[..., axis:4:2]
-            if padding:
+            if padding and pad:
                 (coords[..., :1] if xywh else coords).sub_(pad)
-            coords.div_(gain)
+            if gain != 1:
+                coords.div_(gain)
         else:  # Individual NumPy columns preserve scalar precision and scale efficiently on strided arrays.
             for i in (axis, axis + 2):
                 coord = boxes[..., i]
-                if padding and (not xywh or i < 2):
+                if padding and pad and (not xywh or i < 2):
                     coord -= pad
-                coord /= gain
+                if gain != 1:
+                    coord /= gain
     return boxes if xywh else clip_boxes(boxes, img0_shape)
 
 

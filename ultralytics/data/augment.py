@@ -1609,8 +1609,8 @@ class RandomFlip(BaseTransform):
         if params["flip"]:
             if params["direction"] == "vertical":
                 img = np.flipud(img)
-            elif params["direction"] == "horizontal":
-                img = np.fliplr(img)
+            elif params["direction"] == "horizontal":  # cv2.flip returns a contiguous copy, faster to convert later
+                img = cv2.flip(img, 1) if img.ndim == 3 and img.shape[2] == 3 else np.fliplr(img)
         labels["img"] = img
         return labels
 
@@ -2520,10 +2520,14 @@ class Format(BaseTransform):
         """
         if len(img.shape) < 3:
             img = img[..., None]
+        flip = random.uniform(0, 1) > self.bgr and img.shape[2] == 3
+        if img.shape[2] == 3 and img.size and img.flags.c_contiguous:
+            # Split HWC straight into a CHW array in one pass, faster than a strided transpose copy
+            chw = np.empty((3, *img.shape[:2]), dtype=img.dtype)
+            cv2.split(img, [chw[2], chw[1], chw[0]] if flip else [chw[0], chw[1], chw[2]])
+            return torch.from_numpy(chw)
         img = img.transpose(2, 0, 1)
-        img = np.ascontiguousarray(img[::-1] if random.uniform(0, 1) > self.bgr and img.shape[0] == 3 else img)
-        img = torch.from_numpy(img)
-        return img
+        return torch.from_numpy(np.ascontiguousarray(img[::-1] if flip else img))
 
     def _format_segments(
         self, instances: Instances, cls: np.ndarray, w: int, h: int

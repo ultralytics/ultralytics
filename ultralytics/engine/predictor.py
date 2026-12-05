@@ -228,13 +228,8 @@ class BasePredictor:
             and type(self).preprocess is BasePredictor.preprocess
             and type(self).pre_transform is BasePredictor.pre_transform
             and sum(images[i].nbytes for i in needed) <= 256 << 20
-            and all(
-                y2 - y1 == self.imgsz[0]
-                and x2 - x1 == self.imgsz[1]
-                and images[i].ndim == 3
-                and min(images[i].strides) >= 0
-                for i, (x1, y1, x2, y2) in windows
-            )
+            and all(images[i].ndim == 3 and min(images[i].strides) >= 0 for i in needed)
+            and all(y2 - y1 == self.imgsz[0] and x2 - x1 == self.imgsz[1] for _, (x1, y1, x2, y2) in windows)
         ):
             for i in needed:
                 if i not in tile_gpu:
@@ -444,8 +439,14 @@ class BasePredictor:
                 batches = _prefetch((batch, copy(dataset)) for batch in dataset)
             tile_gpu = {}
             try:
-                if self.args.tile and (self.source_type.tensor or self.args.embed or self.args.visualize):
-                    raise ValueError("tile requires image/video sources without embed or visualize.")
+                if self.args.tile:
+                    if self.source_type.tensor or self.args.embed or self.args.visualize:
+                        raise ValueError("tile requires image/video sources without embed or visualize.")
+                    if self.device.type == "cuda":
+                        try:
+                            import torchvision  # noqa (import here triggers torchvision NMS use in nms.py)
+                        except (ImportError, RuntimeError):
+                            pass
                 self.run_callbacks("on_predict_start")
                 tile_results, tile_windows = [], []
                 for batch, snapshot, tile_context in self._batches(batches):

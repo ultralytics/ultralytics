@@ -10,21 +10,6 @@ from ultralytics.utils.metrics import batch_probiou, box_iou
 from ultralytics.utils.ops import xywh2xyxy
 from ultralytics.utils.torch_utils import TORCH_1_13
 
-_TORCHVISION_NMS = None  # False after an ImportError
-
-
-def _get_torchvision_nms(load: bool = False):
-    """Return torchvision.ops.nms when loaded, or lazily import it once when load=True."""
-    global _TORCHVISION_NMS
-    if _TORCHVISION_NMS is None and (load or sys.modules.get("torchvision") is not None):
-        try:
-            import torchvision
-
-            _TORCHVISION_NMS = torchvision.ops.nms
-        except ImportError:
-            _TORCHVISION_NMS = False
-    return _TORCHVISION_NMS or None
-
 
 def non_max_suppression(
     prediction,
@@ -93,7 +78,11 @@ def non_max_suppression(
             b_idx, n_idx = mask.nonzero(as_tuple=True)
             if not b_idx.numel():
                 output = [prediction.new_zeros((0, prediction.shape[-1]), dtype=torch.float32)] * prediction.shape[0]
-                keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * prediction.shape[0]
+                keepi = (
+                    [torch.empty(0, dtype=torch.long, device=prediction.device)] * prediction.shape[0]
+                    if return_idxs
+                    else []
+                )
                 return (output, keepi) if return_idxs else output
             counts = mask.sum(1).tolist()
             output = [t[:max_det] for t in prediction[b_idx, n_idx].float().split(counts)]
@@ -141,12 +130,14 @@ def non_max_suppression(
         and not multi_label
         and TORCH_1_13
         and prediction.device.type == "cuda"
-        and (tv_nms := _get_torchvision_nms(load=True))
+        and sys.modules.get("torchvision") is not None
     ):
         b_idx, a_idx = xc.nonzero(as_tuple=True)
         if not b_idx.numel():
             return (output, keepi) if return_idxs else output
         if b_idx.numel() <= min(max_nms, 8192):
+            import torchvision
+
             x, sel = decode(prediction[b_idx, a_idx])
             if sel is not None:
                 b_idx = b_idx[sel]
@@ -158,7 +149,7 @@ def non_max_suppression(
             y_span = torch.where(torch.isfinite(y_span), y_span, x.new_tensor(max(max_wh, 1)))
             cx = x[:, 5] * (0 if agnostic else max_wh)
             by = b_idx * y_span
-            keep = tv_nms(x[:, :4] + torch.stack((cx, by, cx, by), 1), x[:, 4], iou_thres)
+            keep = torchvision.ops.nms(x[:, :4] + torch.stack((cx, by, cx, by), 1), x[:, 4], iou_thres)
             b_keep = b_idx[keep]
             keep = keep[b_keep.argsort(stable=True)]
             counts = torch.bincount(b_keep, minlength=bs).tolist()
@@ -215,10 +206,11 @@ def nms_boxes(boxes: torch.Tensor, scores: torch.Tensor, iou: float, rotated: bo
     """Suppress boxes already offset by class, retaining the existing device-specific NMS implementation."""
     if rotated:
         return TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
-    if boxes.device.type != "xpu" and (
-        tv_nms := _get_torchvision_nms(load=boxes.device.type == "cuda" and boxes.shape[0] > 32)
-    ):
-        return tv_nms(boxes, scores, iou)
+    # Keep torchvision lazy and preserve XPU's native torch path.
+    if boxes.device.type != "xpu" and "torchvision" in sys.modules:
+        import torchvision
+
+        return torchvision.ops.nms(boxes, scores, iou)
     return TorchNMS.nms(boxes, scores, iou)
 
 

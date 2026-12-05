@@ -62,6 +62,8 @@ The `songdo-vision.yaml` file defines the dataset paths, class names, and the do
 
 ## Usage
 
+Browse the training and validation frames on [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/songdo-vision) to inspect the vehicle boxes on each image.
+
 !!! note "16.1 GB download"
 
     Songdo Vision downloads automatically from its [Zenodo record](https://doi.org/10.5281/zenodo.13828407) the first time you train, as two archives totaling about 16.1 GB. Allow about 35 GB of free disk space during extraction; the archives are deleted afterwards.

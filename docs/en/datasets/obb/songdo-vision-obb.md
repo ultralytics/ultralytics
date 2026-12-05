@@ -72,6 +72,8 @@ The `songdo-vision-obb.yaml` file defines the dataset paths, class names, and th
 
 ## Usage
 
+Browse the training and validation frames on [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/songdo-vision-obb) to inspect the oriented vehicle boxes on each image.
+
 !!! note "16.2 GB download"
 
     Songdo Vision OBB downloads automatically from its [Zenodo record](https://doi.org/10.5281/zenodo.15050577) the first time you train, as two archives totaling about 16.2 GB. Allow about 35 GB of free disk space during extraction; the archives are deleted afterwards.

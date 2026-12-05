@@ -733,6 +733,18 @@ No. Ultralytics VLM1 runs only on Ultralytics Platform's GPUs: it has no downloa
 
 Change your class names. Ultralytics VLM1 has no prompt or description field: it detects the dataset's class names, so [rename a class](#editing-classes) to [how you would describe the object](#ultralytics-vlm1) and predict again. To find a new kind of object, [add a class](#creating-classes) first. With [`POST /v1/predict`](../api/index.md#run-an-annotation-model), change the `classes` you send.
 
+### What is the difference between Ultralytics VLM1 2B and 4B?
+
+Ultralytics VLM1 4B is the more accurate size, and Ultralytics VLM1 2B is the faster one and the default in the editor and Batch Annotation; the [Ultralytics VLM1 table](#ultralytics-vlm1) gives their benchmark accuracy and speed. Both are free for a limited time and take the same class names. Pick **Ultralytics VLM1 4B** in the model picker, or send `model=vlm-4b` to the API, when accuracy matters more than throughput.
+
+### Can Ultralytics VLM1 label polygons or segmentation datasets?
+
+No. Ultralytics VLM1 draws boxes and annotates detection datasets only. To label polygons with AI, use [SAM smart annotation](#sam-smart-annotation) by clicking objects, or a pretrained or your own segmentation model with [YOLO Smart Annotation](#yolo-smart-annotation) and [Batch Annotation](#batch-annotation).
+
+### Can I fine-tune Ultralytics VLM1?
+
+No. Platform doesn't train or fine-tune Ultralytics VLM1. To improve what it finds, [rename your classes](#how-do-i-change-what-ultralytics-vlm1-finds) to how you would describe the objects. For a model tuned to your domain, correct its labels and [train a YOLO model](../train/cloud-training.md) on the dataset.
+
 ### Can I auto-annotate images with GPT, Claude, or Gemini models?
 
 Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Annotation](#batch-annotation) can run paid vision models such as Gemini 4 Argon, GPT-6.2 Sol, GPT-6.2 Astra, Claude Opus 5.5, and Claude Fable 5.2 with your own provider key from [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation). Select the model under its provider in the model picker and click `Predict`; the provider bills your key for each prediction. The [class-prompted models](#class-prompted-smart-annotation) section lists every model.
@@ -751,4 +763,4 @@ Click the template picker dropdown in the annotation toolbar. Select any built-i
 
 ### Can I copy annotations between images?
 
-Yes. Select one or more annotations, press `Cmd/Ctrl+C` to copy (or `Cmd/Ctrl+X` to cut), navigate to another image with the arrow keys or thumbnail strip, and press `Cmd/Ctrl+V` to paste. The clipboard persists while the fullscreen editor stays open.
+Yes. Select one or more annotations, press `Cmd/Ctrl+C` to copy (or `Cmd/Ctrl+X` to cut), navigate to another image with the arrow keys or thumbnail strip, and press `Cmd/Ctrl+V` to paste. Annotations pasted onto another image keep their exact position, such as a mask on the next video frame, while a paste onto the image they came from is offset by 20 pixels. The clipboard persists while the fullscreen editor stays open.

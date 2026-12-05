@@ -81,8 +81,8 @@ owners and admins can change them. Until they are changed, new projects and data
 workspaces and Public otherwise. You can still choose the visibility of each new project or dataset when you create it,
 except [On Premise](../integrations/on-premise.md) datasets, which are always private. Clones start private when the
 default is Private and otherwise keep the source's visibility, which you can change in the clone dialog.
-[Roboflow](../integrations/roboflow.md) and [Label Studio](../integrations/label-studio.md) imports and the projects
-that remote training creates use the default directly.
+[Roboflow](../integrations/roboflow.md), [Label Studio](../integrations/label-studio.md), and
+[CVAT](../integrations/cvat.md) imports and the projects that remote training creates use the default directly.
 
 ### Social Links
 
@@ -242,7 +242,7 @@ are deleted automatically.
 ## API Keys Tab
 
 The `API Keys` tab lets you create and manage API keys for remote training and inference, and stores provider keys for
-Agents, class-prompted annotation, paid image generation, and Roboflow, Label Studio, and W&B imports. Only the
+Agents, class-prompted annotation, paid image generation, and Roboflow, Label Studio, CVAT, and W&B imports. Only the
 workspace owner can view Ultralytics API keys or add, replace, or revoke any key — a workspace key acts as the owner.
 See [API Keys](api-keys.md) for full documentation.
 
@@ -300,21 +300,26 @@ See [Billing](billing.md) for full documentation on credits, payment, and plan m
 
 The `Usage` tab shows usage and spend for the active workspace by UTC day, next to its storage.
 
-![Ultralytics Platform Settings Usage Tab Dashboard](https://cdn.ul.run/i/09ffd91be1684c9db05adec7583f67b1.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Usage Tab Dashboard](https://cdn.ul.run/i/bee0d61c8b2047a36006954c01c535b4.avif)<!-- screenshot -->
 
-- **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and the images of [Batch Annotation](../data/annotation.md#batch-annotation) and whole-dataset face blurring runs, with the success rate and average API response time when the period has successful API calls; **Tokens**, the input and output tokens of language models; and **Errors**, their share of requests and how many were rate limited (`429`). Click a card to chart that metric.
-- **Over time chart**: daily or monthly totals of the selected metric
-- **Group by**: no grouping, category, model, API key, user, status code, GPU type, or dataset — applied to the chart,
+- **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and the images of [Batch Annotation](../data/annotation.md#batch-annotation) and whole-dataset face blurring runs, with the success rate and average API response time when the period has successful API calls; **Tokens**, the input and output tokens of language models; and **Errors**, their share of requests and how many were rate limited (`429`). Click a card to chart that metric. Team workspaces add a **Users** card, the number of distinct accounts with recorded usage; click it to group by user.
+- **Over time chart**: daily or monthly totals of the selected metric, set with **Interval**
+- **Group by**: category (the default), model, API key, user, status code, GPU type, or dataset — applied to the chart,
   the share pie chart, and the table
-- **Usage table**: requests, errors, input and output tokens, and spend per day or month, or per group when grouped;
-  **Export data** downloads it as CSV or JSON, with one row per period and group
+- **Usage table**: requests, errors, input and output tokens, and spend per group. Grouped by user, rows of identified
+  members link to their profiles and a requests column is added per category, such as **Auto-Annotation requests** and
+  **Inference requests**; grouped by model, rows for Platform-hosted annotation models and your project models link to
+  the model; grouped by status code, each code has a short explanation, such as **Too many requests** for `429`. **Export data** downloads the table as CSV or JSON, with one row per period and group
 - **Date range**: any custom range, defaulting to the last 30 days
 - **Storage card**: the same storage breakdown shown on the **Home** page (see [Storage Usage](#storage-usage))
 
 Predict API requests and the images of Batch Annotation and face blurring runs, with their tokens and errors, and
-Predict API spend appear up to ten minutes after they run. Single-image predictions in the annotation editor are not counted as requests.
+Predict API spend appear up to ten minutes after they run. Model predictions you run in the
+[annotation editor](../data/annotation.md#smart-annotation) with **Predict** or **Annotate similar** count as
+**Auto-Annotation** requests in your personal workspace's `Usage` tab, even on a team's dataset, and add no spend.
 
-Grouping by user or API key shows which team member or automation is consuming a shared team balance.
+In a team workspace, grouping by API key shows which automation sent requests; grouped by user, requests appear under
+**Not recorded**, and member rows show charges such as training.
 
 ## Referrals Tab
 
@@ -403,7 +408,7 @@ active workspace.
 - **Roboflow** — preview and import annotated datasets from a [Roboflow](../integrations/roboflow.md) workspace using a Roboflow API key.
 - **Labelbox** — upload a [Labelbox](../integrations/labelbox.md) NDJSON export directly, with no key to connect.
 - **LabelMe** — upload a zipped folder of LabelMe JSON annotations and their images directly, with no conversion or key. See the [LabelMe guide](../integrations/labelme.md).
-- **CVAT** — marked **Coming Soon**; upload a CVAT Ultralytics YOLO export today. See [CVAT](../integrations/cvat.md).
+- **CVAT** — preview and import projects and tasks from [CVAT](../integrations/cvat.md) Online using an access token that the workspace owner connects, or upload an export from self-hosted CVAT.
 - **Label Studio** — preview and import projects from hosted [Label Studio](../integrations/label-studio.md) using an access token that the workspace owner connects.
 
 !!! note "Cloud Storage Requires a Paid Plan"

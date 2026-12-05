@@ -181,15 +181,16 @@ allowance.
 | **Default**    | 100 requests/min | Every route not listed below                                                                                                                                    |
 | **Training**   | 10 requests/min  | `POST /v1/training/start`                                                                                                                                       |
 | **Upload**     | 10 requests/min  | Signed upload URLs, upload completion, and dataset ingest                                                                                                       |
-| **Predict**    | 100 requests/min | `POST /v1/predict`, model and deployment inference, and `POST /v1/images/{imageId}/predict`                                                                     |
+| **Predict**    | 300 requests/min | `POST /v1/predict`, model and deployment inference, and `POST /v1/images/{imageId}/predict`                                                                     |
 | **Export**     | 20 requests/min  | Listing and creating model exports, and creating or updating dataset versions; reading a dataset export (`GET`) and a single model export use the default limit |
 | **Download**   | 30 requests/min  | Model file downloads                                                                                                                                            |
 | **Mutation**   | 10 requests/min  | Listing API keys, listing or connecting cloud storage integrations, discovering storage locations, and deployment updates (`PATCH`)                             |
 | **Hydrate**    | 20 requests/min  | `POST /v1/datasets/{owner}/{dataset}/images` (fetching a selected set of images) and `GET /v1/images/{imageId}/similar`                                         |
 | **Clustering** | 10 requests/min  | `GET /v1/datasets/{owner}/{dataset}/images/clustering` and `GET /v1/models/{owner}/{project}/{model}/similar-images`                                            |
 
-Browser-only Platform routes, such as billing checkout and team management, have their own limits that do not apply to
-API-key traffic.
+Anonymous inference on a public model is limited to 100 requests/min per IP address; add an API key to use your
+account's predict limit. Browser-only Platform routes, such as billing checkout and team management, have their own
+limits that do not apply to API-key traffic.
 
 When throttled, the API returns `429` with both headers and a JSON body:
 
@@ -2554,7 +2555,7 @@ unavailable until the same storage account is reconnected. Requires workspace ad
 
 ## Dataset Import API
 
-Import datasets from third-party services. See the [Roboflow](../integrations/roboflow.md) and [Label Studio](../integrations/label-studio.md) integrations.
+Import datasets from third-party services. See the [Roboflow](../integrations/roboflow.md), [Label Studio](../integrations/label-studio.md), and [CVAT](../integrations/cvat.md) integrations.
 
 ### Preview a Roboflow Import
 
@@ -2642,6 +2643,47 @@ is read again from each project's labeling config, so it can't be chosen in the 
 
 **Response (`201`):** `imported`, `failed`, and `skipped` arrays. Imports require storage headroom; each project gets
 an equal share of it, capped by your plan's per-import size limit.
+
+### Preview a CVAT Import
+
+```http
+POST /v1/integrations/cvat/preview
+```
+
+**Python SDK:** `client.datasets.preview_cvat(api_key=...)`
+
+Lists the projects and standalone tasks in the connected CVAT Online account as an import plan: `newDatasets` and
+`importedDatasets` (each with `projectId`, `projectName`, the forecast `task`, and `imageCount`), `unsupportedCount` for
+projects and tasks whose labels can't be imported, and your `storage`. Each `projectId` is `project:<id>` or
+`task:<id>`, because CVAT numbers projects and tasks separately. `apiKey` is an optional CVAT access token: without it
+the workspace's saved token is used, and without either the request returns `409`. Only the workspace owner can send a
+token, which is saved for the workspace once it lists projects; anyone else who sends one gets `403`.
+
+```json
+{
+    "apiKey": "CVAT_ACCESS_TOKEN"
+}
+```
+
+### Import from CVAT
+
+```http
+POST /v1/integrations/cvat/import
+```
+
+**Python SDK:** `client.datasets.import_cvat(project_ids=...)`
+
+Queues one dataset import for each of up to 500 CVAT projects or standalone tasks, using the workspace's saved token.
+The task is read again from each one's labels, so it can't be chosen in the request.
+
+```json
+{
+    "projectIds": ["project:12", "task:5"]
+}
+```
+
+**Response (`201`):** `imported`, `failed`, and `skipped` arrays. Imports require storage headroom; each project or task
+gets an equal share of it, capped by your plan's per-import size limit.
 
 ---
 

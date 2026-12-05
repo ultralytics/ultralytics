@@ -144,7 +144,7 @@ We would like to thank the authors for creating and maintaining the Songdo Visio
 
 ### How is Songdo Vision OBB different from Songdo Vision?
 
-Both datasets share the same images, splits, classes, and vehicle instances. [Songdo Vision](../detect/songdo-vision.md) provides axis-aligned boxes for the `detect` task, and Songdo Vision OBB provides rotated boxes for the `obb` task. COCO annotation IDs are preserved, so each oriented box can be joined to its source box.
+Both datasets share the same images, splits, classes, and vehicle instances. [Songdo Vision](../detect/songdo-vision.md) provides axis-aligned boxes for the `detect` task, and Songdo Vision OBB provides rotated boxes for the `obb` task. COCO annotation IDs are preserved, so each oriented box can be joined to its source box. Ultralytics can train a `detect` model on the OBB labels by taking each rotated box's axis-aligned envelope, but for diagonal vehicles that envelope is looser than the human-verified Songdo Vision box, so use `songdo-vision.yaml` when comparing detection results with the published Songdo Vision benchmark.
 
 ### Were the oriented boxes drawn by hand?
 

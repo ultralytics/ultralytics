@@ -244,7 +244,8 @@ class BasePredictor:
             scale_fill=self.scale_fill,
             stride=self.model.stride,
         )
-        return [letterbox(image=x) for x in im]
+        size = tuple(self.imgsz)
+        return [x if x.shape[:2] == size and min(x.strides) >= 0 else letterbox(image=x) for x in im]
 
     def postprocess(self, preds, img, orig_imgs):
         """Post-process predictions for an image and return them."""

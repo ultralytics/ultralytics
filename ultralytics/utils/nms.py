@@ -68,15 +68,14 @@ def non_max_suppression(
         classes = torch.tensor(classes, device=prediction.device)
 
     if prediction.shape[-1] == 6 or end2end:  # end-to-end model (BNC, i.e. 1,300,6)
-        output, keepi = [], []
-        for pred in prediction:
-            mask = pred[:, 4] > conf_thres
-            if classes is not None:
-                mask &= (pred[:, 5:6] == classes).any(1)
-            idx = mask.nonzero(as_tuple=False).view(-1)[:max_det]
-            output.append(pred[idx].float())  # half backend outputs: match the float32 rows the NMS branch returns
-            keepi.append(idx)
-        return (output, keepi) if return_idxs else output
+        mask = prediction[..., 4] > conf_thres
+        if classes is not None:
+            mask &= (prediction[..., 5:6] == classes).any(-1)
+        b, idx = mask.nonzero(as_tuple=True)  # one device sync for the whole batch
+        counts = [len(b)] if len(mask) == 1 else mask.sum(1).tolist()
+        # half backend outputs: match the float32 rows the NMS branch returns
+        output = [x[:max_det] for x in prediction[b, idx].float().split(counts)]
+        return (output, [i[:max_det] for i in idx.split(counts)]) if return_idxs else output
 
     bs = prediction.shape[0]  # batch size (BCN, i.e. 1,84,6300)
     nc = nc or (prediction.shape[1] - 4)  # number of classes

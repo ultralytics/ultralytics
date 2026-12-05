@@ -223,7 +223,7 @@ class BasePredictor:
             or type(self).preprocess is not BasePredictor.preprocess
             or type(self).pre_transform is not BasePredictor.pre_transform
             or {x.shape[:2] for x in im0s} != {tuple(self.imgsz)}  # tiles that need letterboxing
-            or sum(images[i].nbytes for i in needed) > 256 << 20  # bound the device memory the sources hold
+            or sum(images[i].nbytes for i in needed) > 16 * sum(x.nbytes for x in im0s)  # below these tiles' inference
             or any(min(images[i].strides) < 0 for i in needed)
         ):
             cache.clear()

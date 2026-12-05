@@ -72,11 +72,10 @@ def non_max_suppression(
         if classes is not None:
             mask &= (prediction[..., 5:6] == classes).any(-1)
         b, idx = mask.nonzero(as_tuple=True)  # one device sync for the whole batch
-        counts = [len(b)] if len(mask) == 1 else b.bincount(minlength=len(mask)).tolist()
+        counts = [len(b)] if len(mask) == 1 else mask.sum(1).tolist()
         # half backend outputs: match the float32 rows the NMS branch returns
         output = [x[:max_det] for x in prediction[b, idx].float().split(counts)]
-        keepi = [i[:max_det] for i in idx.split(counts)]
-        return (output, keepi) if return_idxs else output
+        return (output, [i[:max_det] for i in idx.split(counts)]) if return_idxs else output
 
     bs = prediction.shape[0]  # batch size (BCN, i.e. 1,84,6300)
     nc = nc or (prediction.shape[1] - 4)  # number of classes

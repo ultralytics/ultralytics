@@ -47,6 +47,7 @@ import platform
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from copy import copy, deepcopy
 from pathlib import Path
 from typing import Any, Callable
@@ -198,9 +199,8 @@ class BasePredictor:
         """
         if not isinstance(im, torch.Tensor):
             im = self.pre_transform(im)
-            # For a single image, add a batch dimension without the copy required by np.stack(), copying only views
-            # torch cannot wrap (negative strides) or that pre_transform passed through uncopied.
-            im = torch.from_numpy(np.ascontiguousarray(im[0])[None] if len(im) == 1 else np.stack(im))
+            # For a single image, add a batch dimension without the copy required by np.stack().
+            im = torch.from_numpy(im[0]).unsqueeze(0) if len(im) == 1 else torch.from_numpy(np.stack(im))
             im = im.to(self.device)  # transfer as uint8, then reorder on device
             im = im.permute(0, 3, 1, 2).contiguous()  # BHWC to BCHW, (n, 3, h, w), dense first for a faster flip
             if im.shape[1] == 3:
@@ -245,7 +245,8 @@ class BasePredictor:
             scale_fill=self.scale_fill,
             stride=self.model.stride,
         )
-        return [x if x.shape[:2] == tuple(self.imgsz) else letterbox(image=x) for x in im]  # skip identity copies
+        size = tuple(self.imgsz)
+        return [x if x.shape[:2] == size and min(x.strides) >= 0 else letterbox(image=x) for x in im]
 
     def postprocess(self, preds, img, orig_imgs):
         """Post-process predictions for an image and return them."""
@@ -311,16 +312,17 @@ class BasePredictor:
             channels=getattr(self.model, "channels", 3),
         )
         self.source_type = self.dataset.source_type
-        if (
+        long_sequence = (
             self.source_type.stream
             or self.source_type.screenshot
             or len(self.dataset) > 1000  # many images
             or any(getattr(self.dataset, "video_flag", [False]))
-        ):  # long sequence
-            import torchvision  # noqa (import here triggers torchvision NMS use in nms.py)
-
-            if not getattr(self, "stream", True):  # videos
-                LOGGER.warning(STREAM_WARNING)
+        )
+        if long_sequence or (self.args.tile and self.device.type == "cuda"):
+            with suppress(ImportError, RuntimeError):  # use native NMS if torchvision's custom ops are unavailable
+                import torchvision  # noqa: F401 (selects torchvision NMS in nms.py)
+        if long_sequence and not getattr(self, "stream", True):
+            LOGGER.warning(STREAM_WARNING)
         self.vid_writer = {}
 
     def _batches(self, batches):
@@ -336,8 +338,6 @@ class BasePredictor:
         if not self.args.tile:
             yield batch, dataset, None
             return
-        if self.device.type == "cuda":
-            import torchvision  # noqa (import here triggers torchvision NMS use in nms.py for tile merges)
         size = self.imgsz if self.args.tile is True else self.args.tile
         paths, images, info = batch
         for crops, windows, last in tile_batches(images, size, self.args.batch, self.args.tile_overlap):

@@ -2917,12 +2917,25 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
 
 
 # Classification augmentations -----------------------------------------------------------------------------------------
+def _classify_cv2_interpolation(interpolation: str) -> int:
+    """Map classification interpolation names to OpenCV resize modes."""
+    return {
+        "NEAREST": cv2.INTER_NEAREST,
+        "NEAREST_EXACT": cv2.INTER_NEAREST_EXACT,
+        "BILINEAR": cv2.INTER_LINEAR,
+        "BICUBIC": cv2.INTER_CUBIC,
+        "BOX": cv2.INTER_AREA,
+        "LANCZOS": cv2.INTER_LANCZOS4,
+    }[interpolation]
+
+
 def classify_transforms(
     size: tuple[int, int] | int = 224,
     mean: tuple[float, float, float] = DEFAULT_MEAN,
     std: tuple[float, float, float] = DEFAULT_STD,
     interpolation: str = "BILINEAR",
     crop_fraction: float | None = None,
+    full_frame: bool = False,
 ):
     """Create a composition of image transforms for classification tasks.
 
@@ -2937,6 +2950,7 @@ def classify_transforms(
         std (tuple[float, float, float]): Standard deviation values for each RGB channel used in normalization.
         interpolation (str): Interpolation method of either 'NEAREST', 'BILINEAR' or 'BICUBIC'.
         crop_fraction (float | None): Deprecated, will be removed in a future version.
+        full_frame (bool): Preserve the full image with aspect-ratio padding instead of center cropping.
 
     Returns:
         (torchvision.transforms.Compose): A composition of torchvision transforms.
@@ -2957,12 +2971,12 @@ def classify_transforms(
 
     # Square target uses the scalar shortest-edge mode (preserves aspect); non-square resizes to the exact (h, w).
     resize = scale_size[0] if scale_size[0] == scale_size[1] else scale_size
-    tfl = [
-        T.Resize(resize, interpolation=getattr(T.InterpolationMode, interpolation)),
-        T.CenterCrop(size),
-        T.ToTensor(),
-        T.Normalize(mean=torch.tensor(mean), std=torch.tensor(std)),
-    ]
+    tfl = (
+        [ClassifyLetterBox(size=scale_size, interpolation=_classify_cv2_interpolation(interpolation))]
+        if full_frame
+        else [T.Resize(resize, interpolation=getattr(T.InterpolationMode, interpolation)), T.CenterCrop(size)]
+    )
+    tfl.extend([T.ToTensor(), T.Normalize(mean=torch.tensor(mean), std=torch.tensor(std))])
     return T.Compose(tfl)
 
 
@@ -2982,6 +2996,7 @@ def classify_augmentations(
     force_color_jitter: bool = False,
     erasing: float = 0.0,
     interpolation: str = "BILINEAR",
+    full_frame: bool = False,
 ):
     """Create a composition of image augmentation transforms for classification tasks.
 
@@ -3005,6 +3020,7 @@ def classify_augmentations(
         force_color_jitter (bool): Whether to apply color jitter even if auto augment is enabled.
         erasing (float): Probability of random erasing.
         interpolation (str): Interpolation method of either 'NEAREST', 'BILINEAR' or 'BICUBIC'.
+        full_frame (bool): Preserve the full image by letterboxing instead of using RandomResizedCrop.
 
     Returns:
         (torchvision.transforms.Compose): A composition of image augmentation transforms.
@@ -3019,8 +3035,13 @@ def classify_augmentations(
         raise TypeError(f"classify_augmentations() size {size} must be integer, not (list, tuple)")
     scale = tuple(scale or (0.08, 1.0))  # default imagenet scale range
     ratio = tuple(ratio or (3.0 / 4.0, 4.0 / 3.0))  # default imagenet ratio range
+    cv2_interpolation = _classify_cv2_interpolation(interpolation) if full_frame else None
     interpolation = getattr(T.InterpolationMode, interpolation)
-    primary_tfl = [T.RandomResizedCrop(size, scale=scale, ratio=ratio, interpolation=interpolation)]
+    primary_tfl = [
+        ClassifyLetterBox(size, interpolation=cv2_interpolation)
+        if full_frame
+        else T.RandomResizedCrop(size, scale=scale, ratio=ratio, interpolation=interpolation)
+    ]
     if hflip > 0.0:
         primary_tfl.append(T.RandomHorizontalFlip(p=hflip))
     if vflip > 0.0:
@@ -3136,7 +3157,13 @@ class ClassifyLetterBox:
         (640, 640, 3)
     """
 
-    def __init__(self, size: int | tuple[int, int] = (640, 640), auto: bool = False, stride: int = 32):
+    def __init__(
+        self,
+        size: int | tuple[int, int] = (640, 640),
+        auto: bool = False,
+        stride: int = 32,
+        interpolation: int = cv2.INTER_LINEAR,
+    ):
         """Initialize the ClassifyLetterBox object for image preprocessing.
 
         This class is designed to be part of a transformation pipeline for image classification tasks. It resizes and
@@ -3147,13 +3174,15 @@ class ClassifyLetterBox:
                 size) is created. If a tuple, it should be (height, width).
             auto (bool): If True, automatically calculates the short side based on stride.
             stride (int): The stride value, used when 'auto' is True.
+            interpolation (int): OpenCV interpolation mode for resizing.
         """
         super().__init__()
         self.h, self.w = (size, size) if isinstance(size, int) else size
         self.auto = auto  # pass max size integer, automatically solve for short side using stride
         self.stride = stride  # used with auto
+        self.interpolation = interpolation
 
-    def __call__(self, im: np.ndarray) -> np.ndarray:
+    def __call__(self, im: np.ndarray | Image.Image) -> np.ndarray | Image.Image:
         """Resize and pad an image using the letterbox method.
 
         This method resizes the input image to fit within the specified dimensions while maintaining its aspect ratio,
@@ -3173,6 +3202,9 @@ class ClassifyLetterBox:
             >>> print(resized_image.shape)
             (640, 640, 3)
         """
+        is_pil = isinstance(im, Image.Image)
+        if is_pil:
+            im = np.asarray(im)
         imh, imw = im.shape[:2]
         r = min(self.h / imh, self.w / imw)  # ratio of new/old dimensions
         h, w = round(imh * r), round(imw * r)  # resized image dimensions
@@ -3183,8 +3215,10 @@ class ClassifyLetterBox:
 
         # Create padded image
         im_out = np.full((hs, ws, 3), 114, dtype=im.dtype)
-        im_out[top : top + h, left : left + w] = cv2.resize(im, (w, h), interpolation=cv2.INTER_LINEAR)
-        return im_out
+        im_out[top : top + h, left : left + w] = cv2.resize(
+            im, (w, h), interpolation=getattr(self, "interpolation", cv2.INTER_LINEAR)
+        )
+        return Image.fromarray(im_out) if is_pil else im_out
 
 
 # NOTE: keep this class for backward compatibility

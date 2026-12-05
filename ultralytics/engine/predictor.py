@@ -222,8 +222,10 @@ class BasePredictor:
                         del tile_gpu[k]
                     for i in needed:
                         if i not in tile_gpu:
-                            tile_gpu[i] = self._normalize_batch(torch.from_numpy(images[i])[None])[0]
-                    return torch.stack([tile_gpu[i][:, y1:y2, x1:x2] for i, (x1, y1, x2, y2) in windows])
+                            tile_gpu[i] = torch.from_numpy(images[i]).to(self.device)
+                    return self._normalize_batch(
+                        torch.stack([tile_gpu[i][y1:y2, x1:x2] for i, (x1, y1, x2, y2) in windows])
+                    )
             im = self.pre_transform(im)
             # For a single image, add a batch dimension without the copy required by np.stack().
             im = (
@@ -436,11 +438,12 @@ class BasePredictor:
                 and (dataset.nf > dataset.ni or len(dataset) > 1)
             ):
                 batches = _prefetch((batch, copy(dataset)) for batch in dataset)
+            tile_gpu = {}
             try:
                 if self.args.tile and (self.source_type.tensor or self.args.embed or self.args.visualize):
                     raise ValueError("tile requires image/video sources without embed or visualize.")
                 self.run_callbacks("on_predict_start")
-                tile_results, tile_windows, tile_gpu = [], [], {}
+                tile_results, tile_windows = [], []
                 for batch, snapshot, tile_context in self._batches(batches):
                     self.batch, self.dataset = batch, snapshot
                     if not tile_results:

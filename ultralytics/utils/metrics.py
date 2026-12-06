@@ -91,38 +91,34 @@ def _polygon_intersection(p1: torch.Tensor, p2: torch.Tensor) -> torch.Tensor:
         """Return the 2D cross products of matching last-dim vector pairs."""
         return u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0]
 
-    lo = torch.maximum(p1.min(1)[0][:, None], p2.min(1)[0])
-    hi = torch.minimum(p1.max(1)[0][:, None], p2.max(1)[0])
+    lo = torch.maximum(p1.amin(1)[:, None], p2.amin(1))
+    hi = torch.minimum(p1.amax(1)[:, None], p2.amax(1))
     inter = p1.new_zeros((len(p1), len(p2)))
-    ii, jj = (hi > lo).all(-1).nonzero().T  # only pairs whose axis-aligned extents overlap
-    if ii.numel() == 0:
-        return inter
-    a, b = p1[ii], p2[jj]
-    if a.device.type not in {"cpu", "cuda"}:  # e.g. MPS tensors cannot be float64, so compute there on the CPU
-        a, b = a.cpu(), b.cpu()
-    a, b = a.double(), b.double()  # (P, K, 2) candidate pairs, exact in float64
-    ea, eb = a.roll(-1, 1) - a, b.roll(-1, 1) - b  # (P, K, 2) edge vectors
-    r = b[:, None] - a[:, :, None]  # (P, K, K, 2) corner differences
-    # An intersection polygon's vertices are corners of one polygon inside the other or crossings of two edges, so
-    # collect those candidates per pair and order them around their centroid: they lie on a convex boundary.
-    xa, xb = cross(ea[:, :, None], r), -cross(eb[:, None], r)  # (P, K, K) half-plane distances of corners
-    a_in_b = (xb <= 0).all(2) | (xb >= 0).all(2)  # inside b: same sign for every b edge, either winding
-    b_in_a = (xa <= 0).all(1) | (xa >= 0).all(1)
-    denom = cross(ea[:, :, None], eb[:, None])  # (P, K, K) edge pair cross products
-    safe = torch.where(denom == 0, torch.ones_like(denom), denom)  # keep t and u finite for parallel edges
-    t, u = cross(r, eb[:, None]) / safe, cross(r, ea[:, :, None]) / safe  # crossing parameters along each edge
-    hit = (denom != 0) & (t >= 0) & (t <= 1) & (u >= 0) & (u <= 1)  # segments cross
-    cr = (a[:, :, None] + t[..., None] * ea[:, :, None]) * hit[..., None]  # (P, K, K, 2) crossing points
-    pts = torch.cat([a * a_in_b[..., None], b * b_in_a[..., None], cr.flatten(1, 2)], 1)
-    msk = torch.cat([a_in_b, b_in_a, hit.flatten(1)], 1)
-    ctr = (pts * msk[..., None]).sum(1) / msk.sum(1, keepdim=True).clamp(1)  # (P, 2) candidate centroid
-    ang = torch.atan2(pts[..., 1] - ctr[:, 1:2], pts[..., 0] - ctr[:, 0:1]).masked_fill(~msk, float("inf"))
-    order = ang.argsort(1)
-    q = torch.gather(pts, 1, order.unsqueeze(-1).expand(-1, -1, 2))
-    q = torch.where(msk.gather(1, order).unsqueeze(-1), q, q[:, :1])  # drop empty slots onto the first vertex
-    area = 0.5 * cross(q, q.roll(-1, 1)).sum(1).abs()  # shoelace over the vertices ordered around the centroid
-    ok = (cross(a, a.roll(-1, 1)).sum(1) != 0) & (cross(b, b.roll(-1, 1)).sum(1) != 0)  # degenerate has no interior
-    inter[ii, jj] = (area * ok).to(inter.device, inter.dtype)
+    for pairs in (hi > lo).all(-1).nonzero().split(65536):  # bound temporary storage for dense overlaps
+        i, j = pairs.T
+        a, b = p1[i].double(), p2[j].double()
+        ea, eb = a.roll(-1, 1) - a, b.roll(-1, 1) - b  # (P, K, 2) edge vectors
+        r = b[:, None] - a[:, :, None]  # (P, K, K, 2) corner differences
+        # A convex intersection contains the interior corners and the crossings of the two polygons' edges.
+        xa, xb = cross(ea[:, :, None], r), -cross(eb[:, None], r)  # (P, K, K) half-plane distances of corners
+        a_in_b = (xb <= 0).all(2) | (xb >= 0).all(2)  # inside b: same sign for every b edge, either winding
+        b_in_a = (xa <= 0).all(1) | (xa >= 0).all(1)
+        denom = cross(ea[:, :, None], eb[:, None])  # (P, K, K) edge pair cross products
+        safe = denom.masked_fill(denom == 0, 1)  # keep t and u finite for parallel edges
+        t, u = xb / safe, -xa / safe  # crossing parameters along each edge
+        hit = (denom != 0) & (t >= 0) & (t <= 1) & (u >= 0) & (u <= 1)  # segments cross
+        cr = (a[:, :, None] + t[..., None] * ea[:, :, None]) * hit[..., None]  # (P, K, K, 2) crossing points
+        pts = torch.cat([a * a_in_b[..., None], b * b_in_a[..., None], cr.flatten(1, 2)], 1)
+        msk = torch.cat([a_in_b, b_in_a, hit.flatten(1)], 1)
+        ctr = pts.sum(1) / msk.sum(1, keepdim=True).clamp(1)  # (P, 2) candidate centroid
+        ang = torch.atan2(pts[..., 1] - ctr[:, 1:2], pts[..., 0] - ctr[:, 0:1]).masked_fill(~msk, float("inf"))
+        order = ang.argsort(1)
+        q = torch.gather(pts, 1, order.unsqueeze(-1).expand(-1, -1, 2))
+        q = torch.where(msk.gather(1, order).unsqueeze(-1), q, q[:, :1])  # drop empty slots onto the first vertex
+        q = q.float().double()  # OpenCV stores intersection vertices as float32 before summing the area in float64
+        area = 0.5 * cross(q, q.roll(-1, 1)).sum(1).abs()  # shoelace over the vertices ordered around the centroid
+        ok = (cross(a, a.roll(-1, 1)).sum(1) != 0) & (cross(b, b.roll(-1, 1)).sum(1) != 0)  # degenerate has no interior
+        inter[i, j] = (area * ok).to(inter.dtype)
     return inter
 
 
@@ -165,10 +161,11 @@ def box_iou(box1: torch.Tensor, box2: torch.Tensor, eps: float = 1e-7) -> torch.
         https://github.com/pytorch/vision/blob/main/torchvision/ops/boxes.py
     """
     if box1.shape[-1] == 5:
-        b1, b2 = box1.float(), box2.float()
+        device = box1.device if box1.is_cuda else "cpu"  # MPS cannot clip in float64
+        b1, b2 = box1.to(device, torch.float32), box2.to(device, torch.float32)
         inter = _polygon_intersection(xywhr2xyxyxyxy(b1), xywhr2xyxyxyxy(b2))
         a1, a2 = b1[:, 2:4].prod(1), b2[:, 2:4].prod(1)
-        return inter / (a1[:, None] + a2 - inter + eps)
+        return (inter / (a1[:, None] + a2 - inter + eps)).to(box1.device)
     # NOTE: Need .float() to get accurate iou values
     (a1, a2), (b1, b2) = box1.float().unsqueeze(1).chunk(2, 2), box2.float().unsqueeze(0).chunk(2, 2)
     wh, wh1, wh2 = (torch.min(a2, b2) - torch.max(a1, b1)).clamp_(0), a2 - a1, b2 - b1

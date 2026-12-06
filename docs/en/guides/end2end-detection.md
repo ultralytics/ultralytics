@@ -107,7 +107,7 @@ Published NMS-free speed measurements use `nms=False`. Compare accuracy and late
 
 ### What does `max_det` control?
 
-It limits detections returned by prediction and validation. For end-to-end and embedded-NMS exports, the limit is part of the graph, so re-export to change it; CoreML detection embedded NMS is the exception and has no detection cap. End-to-end output can contain fewer candidates when the image supplies fewer than `max_det` anchors. A `dynamic=True` export fixes the limit for its export size and fails on inputs with fewer anchors: with the default `max_det=1000` the smallest square input is 224 pixels, and `max_det=300` lowers it to 128.
+It limits detections returned by prediction and validation. For end-to-end and embedded-NMS exports, the limit is part of the graph, so re-export to change it; CoreML detection embedded NMS is the exception and has no detection cap. End-to-end output can contain fewer candidates when the image supplies fewer than `max_det` anchors. A `dynamic=True` export fixes the limit for its export size and fails on inputs with fewer anchors: an input needs at least 224x224 pixels with the default `max_det=1000`, or 128x128 with `max_det=300`.
 
 ### My exported ONNX model outputs `(1, 1000, 6)` — is that correct?
 

@@ -163,8 +163,8 @@ def missing_path_hint(path) -> str:
 
     path = Path(path).absolute()
     if os.path.isdir(path) and os.access(path, os.R_OK):  # exists, but lacks what the caller looked for
-        names = os.listdir(path)
-        return f" It holds {len(names)} items, e.g. '{min(names)}'." if names else " It is empty."
+        names = sorted(n for n in os.listdir(path) if not n.startswith("."))  # hidden files (.DS_Store) are not labels
+        return f" It holds {len(names)} item{'s' * (len(names) != 1)}, e.g. '{names[0]}'." if names else " It is empty."
     parent = next((p for p in path.parents if os.path.isdir(p)), None)  # os.path: False, not an error, if unreadable
     if os.path.exists(path) or parent is None or not os.access(parent, os.R_OK):
         return ""

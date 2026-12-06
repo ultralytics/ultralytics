@@ -44,7 +44,7 @@ Then run `/mcp` in a Claude Code session, select `ultralytics`, and sign in from
 
 ### ChatGPT
 
-Custom MCP servers are added on ChatGPT on the web, on Pro, Business, and Enterprise/Edu plans. In Business and Enterprise/Edu workspaces, an admin or owner, or a member they authorize, adds the server. Follow OpenAI's [custom MCP server guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) for the current steps:
+Custom MCP servers are added on ChatGPT on the web, on Pro, Business, and Enterprise/Edu plans. In a Business workspace only admins and owners can add one; in Enterprise/Edu, admins and owners can, as can members they authorize, and only admins and owners publish it for the workspace. Follow OpenAI's [custom MCP server guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) for the current steps:
 
 1. Go to **Plugins**, select the plus button, then **Add custom MCP server**.
 2. Name it `Ultralytics`, enter `https://platform.ultralytics.com/mcp` under **Connection**, and choose OAuth authentication.

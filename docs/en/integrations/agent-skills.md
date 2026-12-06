@@ -33,6 +33,10 @@ The repository contains one router, six lifecycle skills, and one Platform CLI s
 
     On web, desktop, or mobile, open [Ultralytics YOLO](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62) in the plugin directory, or search for it under **Plugins**.
 
+=== "Claude"
+
+    Coming soon to the Claude plugin directory on web, desktop, and mobile. Until the listing is live, use the Claude Code tab.
+
 === "Claude Code"
 
     ```bash

@@ -10,6 +10,7 @@ from typing import Any
 
 import cv2
 import numpy as np
+import torch
 
 from ultralytics.data.utils import IMG_FORMATS, img2label_paths
 from ultralytics.utils import TQDM
@@ -36,7 +37,8 @@ def bbox_iof(polygon1: np.ndarray, bbox2: np.ndarray, eps: float = 1e-6) -> np.n
     polygon1 = polygon1.reshape(-1, 4, 2).astype(np.float32)
     polygon2 = bbox2[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2).astype(np.float32)  # window corners
     areas = np.array([cv2.contourArea(p) for p in polygon1])
-    return _polygon_intersection(polygon1, polygon2) / np.clip(areas, eps, None)[:, None]
+    inter = _polygon_intersection(torch.from_numpy(polygon1), torch.from_numpy(polygon2)).numpy()
+    return inter / np.clip(areas, eps, None)[:, None]
 
 
 def load_yolo_dota(data_root: str, split: str = "train") -> list[dict[str, Any]]:

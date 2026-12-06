@@ -143,6 +143,8 @@ Validate trained YOLO26n-obb model accuracy, measured as [mean average precision
         yolo obb val model=path/to/best.pt data=path/to/data.yaml # val custom model
         ```
 
+OBB validation matches predictions to labels by the exact IoU of the two rotated rectangles (polygon IoU), as the DOTA evaluation does. Before Ultralytics 8.4.227 it used ProbIoU, which is lenient on size and offset errors and cannot see the rotation of a square object, so the same weights now score lower: on DOTAv1 val, about 0.04 lower mAP50 and 0.12 to 0.13 lower mAP50-95 for every YOLO26 OBB model. Compare OBB val numbers only between runs on the same side of 8.4.227, and finish or [resume](../modes/train.md#resuming-interrupted-trainings) an OBB training run on the version it started on, because `best.pt` and early stopping follow val mAP50-95. Training itself is unchanged, and the mAP<sup>test</sup> values in the [Models](#models) table come from the DOTA evaluation server, not from `val`.
+
 ## Predict
 
 Use a trained YOLO26n-obb model to run predictions on images.

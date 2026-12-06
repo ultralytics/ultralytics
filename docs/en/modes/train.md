@@ -136,6 +136,8 @@ Multi-GPU training makes better use of available hardware by [distributing the t
     python -m torch.distributed.run --nproc_per_node 2 your_training_script.py
     ```
 
+Multi-GPU training uses the GPUs of one machine. Training across several machines (multi-node DDP) is not supported: the trainer sizes the distributed process group from the GPUs listed in `device` on each machine, so a `torch.distributed.run --nnodes 2` launch fails. The multi-machine commands in the [YOLOv5 Multi-GPU tutorial](../yolov5/tutorials/multi-gpu-training.md) apply to the YOLOv5 repository only.
+
 AMD GPU training uses a PyTorch ROCm build with the standard `device=0` or `device=cuda:0` syntax. See the [AMD integration guide](../integrations/amd.md) for ROCm installation, multi-GPU training, AMP notes, and [MIGraphX inference](../integrations/amd.md#export-and-inference-with-migraphx) of exported models.
 
 Intel GPU training uses `device=xpu:0`, or multiple XPU IDs with a PyTorch build that provides XCCL.

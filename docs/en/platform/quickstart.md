@@ -41,7 +41,7 @@ sent to that address. A Google or GitHub sign-up needs an email address the prov
 reports yours as unverified, Platform creates no account and asks you to verify the email with that provider, for
 example in your GitHub email settings, then try again.
 
-![Ultralytics Platform Signup](https://cdn.ul.run/i/78fd3bfc76b20c0ee7343cfdad0c2c7a.avif)<!-- screenshot -->
+![Ultralytics Platform Signup](https://cdn.ul.run/i/777b3000bab69758994006965efd0377.avif)<!-- screenshot -->
 
 ### Region Selection
 
@@ -72,7 +72,7 @@ Every new account receives free credits for cloud GPU training:
 
 ### Complete Your Profile
 
-Onboarding is a single screen, available in the same languages as the Platform (use the language menu in the top right):
+Onboarding is a single screen, available in the same languages as the Platform (use the language menu above the form):
 
 - **Display name** and **username** - Both arrive filled in from your account. The username is your profile URL and is permanent
 - **Data region** - US, EU, or AP, with the closest one preselected and a live latency reading for each

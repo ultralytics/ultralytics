@@ -1,7 +1,7 @@
 ---
 comments: true
-description: Install the official Ultralytics Agent Skills in Claude Code, Codex, and other coding agents to guide YOLO training, tuning, inference, export, and Platform CLI tasks.
-keywords: Ultralytics, YOLO, agent skills, Claude Code, Codex, Cursor, Gemini CLI, SKILL.md, training, inference, export, Platform CLI, ul cloud, Ask AI, AutoTrain
+description: Install the official Ultralytics Agent Skills in Claude, ChatGPT, Claude Code, Codex, and other coding agents to guide YOLO training, tuning, inference, export, and Platform CLI tasks.
+keywords: Ultralytics, YOLO, agent skills, Claude, ChatGPT, Claude Code, Codex, Cursor, Gemini CLI, SKILL.md, training, inference, export, Platform CLI, ul cloud, Ask AI, AutoTrain
 ---
 
 # Ultralytics Agent Skills
@@ -28,6 +28,14 @@ The repository contains one router, six lifecycle skills, and one Platform CLI s
 | `platform-cli`   | Automating [Ultralytics Platform](../platform/index.md) with `ul cloud`: resources, uploads, cloud training, exports, and deployments |
 
 ## Installation
+
+=== "Claude"
+
+    On web, desktop, or mobile, open **Plugins**, search for **Ultralytics YOLO**, and select **Add**. The plugin updates automatically and also syncs to Claude Code.
+
+=== "ChatGPT"
+
+    On web, desktop, or mobile, open [Ultralytics YOLO](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62) in the plugin directory, or search for it under **Plugins**.
 
 === "Claude Code"
 
@@ -91,7 +99,7 @@ They are reusable [agent skills](https://www.ultralytics.com/glossary/agent-skil
 
 ### Which agents can use these skills?
 
-The repository provides plugins for Claude Code and Codex. Cursor, Gemini CLI, and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
+The plugin is listed in the Claude and ChatGPT plugin directories, and the repository provides plugins for Claude Code and Codex. Cursor, Gemini CLI, and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
 
 ### Which skill should I install?
 

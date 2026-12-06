@@ -173,18 +173,18 @@ The export writes one directory:
 
 The intermediate `yolo26n.onnx` file stays next to the directory. The `.om` model takes one input named `images` with shape `(batch, 3, height, width)`: RGB, channels first, `float32`, scaled to 0-1. Its outputs had the same shapes and types as the outputs of the intermediate ONNX model in every export on this page. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | Output with `nms=None`                                | Output with `nms=False`                             |
-| -------- | --------------- | ----------------------------------------------------- | --------------------------------------------------- |
-| Detect   | `640`           | `(1, 84, 8400)`                                       | `(1, 300, 6)`                                       |
-| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`              | `(1, 300, 38)` and `(1, 32, 160, 160)`              |
-| Semantic | `1024`          | `(1, 1024, 1024)`, `uint8` class index for each pixel | Same as `nms=None`                                  |
-| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                         | Same as `nms=None`                                  |
-| Classify | `224`           | `(1, 1000)`, class probabilities                      | Same as `nms=None`                                  |
-| Pose     | `640`           | `(1, 56, 8400)`                                       | `(1, 300, 57)`: 6 box values, then 17 keypoints x 3 |
-| OBB      | `1024`          | `(1, 20, 21504)`                                      | `(1, 300, 7)`: 4 box values, score, class, angle    |
+| Task     | Default `imgsz` | Output with `nms=None`                                | Output with `nms=False`                              |
+| -------- | --------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                       | `(1, 1000, 6)`                                       |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`              | `(1, 1000, 38)` and `(1, 32, 160, 160)`              |
+| Semantic | `1024`          | `(1, 1024, 1024)`, `uint8` class index for each pixel | Same as `nms=None`                                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                         | Same as `nms=None`                                   |
+| Classify | `224`           | `(1, 1000)`, class probabilities                      | Same as `nms=None`                                   |
+| Pose     | `640`           | `(1, 56, 8400)`                                       | `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3 |
+| OBB      | `1024`          | `(1, 20, 21504)`                                      | `(1, 1000, 7)`: 4 box values, score, class, angle    |
 
 - **Raw output (`nms=None`)**: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
-- **NMS-free output (`nms=False`)**: `max_det` (default 300) rows of `x1, y1, x2, y2, score, class` in input pixels, followed by the mask coefficients or keypoints. OBB rows are `center x, center y, width, height, score, class, angle`. Filter the rows by score. Available for models with an NMS-free head, such as YOLO26 and YOLOv10.
+- **NMS-free output (`nms=False`)**: `max_det` (default 1000) rows of `x1, y1, x2, y2, score, class` in input pixels, followed by the mask coefficients or keypoints. OBB rows are `center x, center y, width, height, score, class, angle`. Filter the rows by score. Available for models with an NMS-free head, such as YOLO26 and YOLOv10.
 - **Semantic segmentation**: the output is the class index of every pixel as `uint8` (`int32` for models with more than 256 classes), not a score for each class.
 - **Segmentation**: the second output holds the mask prototypes.
 

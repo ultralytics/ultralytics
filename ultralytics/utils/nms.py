@@ -5,7 +5,7 @@ import time
 
 import torch
 
-from ultralytics.utils import LOGGER, PREDICT_IOU
+from ultralytics.utils import LOGGER, PREDICT_IOU, PREDICT_MAX_DET
 from ultralytics.utils.metrics import batch_probiou, box_iou
 from ultralytics.utils.ops import xywh2xyxy
 from ultralytics.utils.torch_utils import TORCH_1_13
@@ -18,7 +18,7 @@ def non_max_suppression(
     classes=None,
     agnostic: bool = False,
     multi_label: bool = False,
-    max_det: int = 300,
+    max_det: int = PREDICT_MAX_DET,
     nc: int = 0,  # number of classes (optional)
     max_time_img: float = 0.05,
     max_nms: int = 30000,

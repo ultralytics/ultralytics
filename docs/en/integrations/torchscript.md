@@ -194,19 +194,19 @@ The export writes `yolo26n.torchscript` next to the `.pt` file. The file is a zi
 
 The model takes one input of shape `(batch, 3, height, width)`: RGB, channels first (NCHW), `float32` (`float16` for an FP16 export), scaled to 0-1. Ultralytics resizes each image to that size with gray padding (letterbox; classification models are resized and center-cropped instead), and the box coordinates in the output refer to the padded image. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | `nms=None` (default)                                                     | `nms=False`                            | `nms=True`                                                 |
-| -------- | --------------- | ------------------------------------------------------------------------ | -------------------------------------- | ---------------------------------------------------------- |
-| Detect   | `640`           | `(1, 84, 8400)`                                                          | `(1, 300, 6)`                          | `(1, 300, 6)`                                              |
-| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                                 | `(1, 300, 38)` and `(1, 32, 160, 160)` | `(1, 300, 38)` and `(1, 32, 160, 160)`                     |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each of the 19 classes and each pixel | Same as `nms=None`                     | Same as `nms=None`                                         |
-| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                                            | Same as `nms=None`                     | Same as `nms=None`                                         |
-| Classify | `224`           | `(1, 1000)`, class probabilities                                         | Same as `nms=None`                     | Fails, see [Limitations](#limitations-and-troubleshooting) |
-| Pose     | `640`           | `(1, 56, 8400)`: 4 box values, 1 class score, then 17 keypoints x 3      | `(1, 300, 57)`                         | `(1, 300, 57)`                                             |
-| OBB      | `1024`          | `(1, 20, 21504)`: 4 box values, 15 class scores, then the angle          | `(1, 300, 7)`                          | `(1, 300, 7)`                                              |
+| Task     | Default `imgsz` | `nms=None` (default)                                                     | `nms=False`                             | `nms=True`                                                 |
+| -------- | --------------- | ------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                                          | `(1, 1000, 6)`                          | `(1, 1000, 6)`                                             |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                                 | `(1, 1000, 38)` and `(1, 32, 160, 160)` | `(1, 1000, 38)` and `(1, 32, 160, 160)`                    |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each of the 19 classes and each pixel | Same as `nms=None`                      | Same as `nms=None`                                         |
+| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                                            | Same as `nms=None`                      | Same as `nms=None`                                         |
+| Classify | `224`           | `(1, 1000)`, class probabilities                                         | Same as `nms=None`                      | Fails, see [Limitations](#limitations-and-troubleshooting) |
+| Pose     | `640`           | `(1, 56, 8400)`: 4 box values, 1 class score, then 17 keypoints x 3      | `(1, 1000, 57)`                         | `(1, 1000, 57)`                                            |
+| OBB      | `1024`          | `(1, 20, 21504)`: 4 box values, 15 class scores, then the angle          | `(1, 1000, 7)`                          | `(1, 1000, 7)`                                             |
 
 - **Raw output (`nms=None`)**: detection, segmentation, pose, and OBB models write shape `(batch, values, anchors)`. For each anchor: the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS to this output yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
-- **NMS-free head (`nms=False`)**: YOLO26 detection, segmentation, pose, and OBB models write up to `max_det` (300 by default) detections per image, each with the box corners x1, y1, x2, y2 in input pixels, the score, the class index, and then the values of the task, so no NMS is needed. OBB rows hold the rotated box center x, center y, width, and height, the score, the class index, and the angle in radians. Keep the rows whose score is above your confidence threshold.
-- **Embedded NMS (`nms=True`)**: YOLO detection, segmentation, pose, and OBB models write the same layout after NMS inside the model, keeping the boxes above the confidence threshold of the export, `conf=0.25` unless you pass another `conf`, and at most `max_det` rows (300 by default; `max_det=100` gave `(1, 100, 6)`). Semantic segmentation and depth models log a warning such as `'nms=True' is not valid for semantic models. Forcing 'nms=None'.` and export as with `nms=None`, and classification models fail with `'nms=True' is not valid for classification models.`
+- **NMS-free head (`nms=False`)**: YOLO26 detection, segmentation, pose, and OBB models write up to `max_det` (1000 by default) detections per image, each with the box corners x1, y1, x2, y2 in input pixels, the score, the class index, and then the values of the task, so no NMS is needed. OBB rows hold the rotated box center x, center y, width, and height, the score, the class index, and the angle in radians. Keep the rows whose score is above your confidence threshold.
+- **Embedded NMS (`nms=True`)**: YOLO detection, segmentation, pose, and OBB models write the same layout after NMS inside the model, keeping the boxes above the confidence threshold of the export, `conf=0.25` unless you pass another `conf`, and at most `max_det` rows (1000 by default; `max_det=100` gave `(1, 100, 6)`). Semantic segmentation and depth models log a warning such as `'nms=True' is not valid for semantic models. Forcing 'nms=None'.` and export as with `nms=None`, and classification models fail with `'nms=True' is not valid for classification models.`
 - **Semantic segmentation and depth**: the semantic output is a `float32` score for each of the 19 Cityscapes classes and each pixel, and Ultralytics takes the class with the highest score; this differs from the [ONNX export](onnx.md#output-format), which writes a `uint8` class map. The depth output is a `float32` depth map. In an FP16 export, both are `float16`. Both are the same for every value of `nms`.
 - **RT-DETR**: the output of RT-DETR-L has shape `(1, 300, 6)`, which needs no NMS. `nms=True` logs `'nms=True' is not available for end2end models or non-YOLO heads. Forcing 'nms=None'.` and exports the same output.
 
@@ -228,7 +228,7 @@ On the same images, the detections that the FP32 `nms=False` exports of the dete
 
 ### Run with LibTorch
 
-The examples below run Ultralytics YOLO26 detection with LibTorch in C++, and with `torch.jit` in Python, without the Ultralytics package. They read an export with `nms=False`, whose `(1, 300, 6)` output needs no NMS, and assume a 640x640 input; the first line of each example is the export command. Both load the metadata through the extra-files argument; the Python example reads the class names from it, and the C++ example prints class indices. Save the Python example as `main.py` and run it next to `yolo26n.torchscript` and `bus.jpg`. For this page, both examples ran on the Linux export host, the Python one with PyTorch 2.15.0 and also with 2.14.0 on macOS, and printed the same 5 objects and the same boxes, to the pixel, as `YOLO("yolo26n.torchscript")`.
+The examples below run Ultralytics YOLO26 detection with LibTorch in C++, and with `torch.jit` in Python, without the Ultralytics package. They read an export with `nms=False`, whose `(1, 1000, 6)` output needs no NMS, and assume a 640x640 input; the first line of each example is the export command. Both load the metadata through the extra-files argument; the Python example reads the class names from it, and the C++ example prints class indices. Save the Python example as `main.py` and run it next to `yolo26n.torchscript` and `bus.jpg`. For this page, both examples ran on the Linux export host, the Python one with PyTorch 2.15.0 and also with 2.14.0 on macOS, and printed the same 5 objects and the same boxes, to the pixel, as `YOLO("yolo26n.torchscript")`.
 
 !!! example "LibTorch"
 
@@ -269,7 +269,7 @@ The examples below run Ultralytics YOLO26 detection with LibTorch in C++, and wi
             torch::Tensor x = torch::from_blob(canvas.data, {1, size, size, 3}, torch::kUInt8);
             x = x.permute({0, 3, 1, 2}).to(torch::kFloat32).div(255);
 
-            // An export with nms=False outputs (1, 300, 6): x1, y1, x2, y2, score, class index
+            // An export with nms=False outputs (1, 1000, 6): x1, y1, x2, y2, score, class index
             torch::NoGradGuard no_grad;
             torch::Tensor y = model.forward({x}).toTensor()[0];
             for (int i = 0; i < y.size(0); i++) {
@@ -324,7 +324,7 @@ The examples below run Ultralytics YOLO26 detection with LibTorch in C++, and wi
         canvas[top : top + nh, left : left + nw] = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
         x = torch.from_numpy(canvas[..., ::-1].copy()).permute(2, 0, 1)[None].float() / 255  # BGR to RGB, NCHW, 0-1
 
-        # An export with nms=False outputs (1, 300, 6): x1, y1, x2, y2, score, class index
+        # An export with nms=False outputs (1, 1000, 6): x1, y1, x2, y2, score, class index
         with torch.no_grad():
             y = model(x)[0]
         for x1, y1, x2, y2, score, cls in y[y[:, 4] > 0.25].tolist():
@@ -370,7 +370,7 @@ docker run -d --rm --name yolo26n-triton --gpus all -p 8000:8000 \
   tritonserver --model-repository=/models --model-control-mode=explicit --load-model=yolo26n
 ```
 
-Triton serves the model over HTTP at `localhost:8000/v2/models/yolo26n/infer`, with the input `input__0` that the [Python example](#run-with-libtorch) prepares as `x`. Triton keeps the model it has loaded: after a new export into `yolo26n-export`, load it again with `curl -X POST localhost:8000/v2/repository/models/yolo26n/load`. That request needs `--model-control-mode=explicit`; without it, Triton answers `explicit model load / unload is not allowed if polling is enabled`. For this page, Triton 26.11 (server 2.75.0) ran these commands on one RTX PRO 6000, with the instance on the GPU (`KIND_GPU`) by default. The export with `nms=None` returned `(1, 84, 8400)`. After a re-export with `nms=False` into `yolo26n-export`, Triton kept returning `(1, 84, 8400)` until the load request; after it, and after a further re-export with `nms=True` and load request, Triton returned `(1, 300, 6)` with the same 5 objects and boxes on `bus.jpg` as `YOLO()` on the new file, with scores within 0.01. To serve Ultralytics models from Triton with ONNX, see the [Triton guide](../guides/triton-inference-server.md).
+Triton serves the model over HTTP at `localhost:8000/v2/models/yolo26n/infer`, with the input `input__0` that the [Python example](#run-with-libtorch) prepares as `x`. Triton keeps the model it has loaded: after a new export into `yolo26n-export`, load it again with `curl -X POST localhost:8000/v2/repository/models/yolo26n/load`. That request needs `--model-control-mode=explicit`; without it, Triton answers `explicit model load / unload is not allowed if polling is enabled`. For this page, Triton 26.11 (server 2.75.0) ran these commands on one RTX PRO 6000, with the instance on the GPU (`KIND_GPU`) by default. The export with `nms=None` returned `(1, 84, 8400)`. After a re-export with `nms=False` into `yolo26n-export`, Triton kept returning `(1, 84, 8400)` until the load request; after it, and after a further re-export with `nms=True` and load request, Triton returned `(1, 1000, 6)` with the same 5 objects and boxes on `bus.jpg` as `YOLO()` on the new file, with scores within 0.01. To serve Ultralytics models from Triton with ONNX, see the [Triton guide](../guides/triton-inference-server.md).
 
 ### Deployment Guides
 

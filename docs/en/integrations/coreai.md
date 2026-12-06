@@ -177,18 +177,18 @@ The export writes `yolo26n.aimodel` next to the `.pt` file. The asset is a direc
 
 The model has one inference function, `main`, with one input, `images`, of shape `(batch, 3, height, width)`: RGB, channels first (NCHW), scaled to 0-1, `float32` (`float16` for an FP16 export). Ultralytics resizes each image to that size with gray padding (letterbox; classification models are resized and center-cropped instead), and the box coordinates in the output refer to the padded image. The outputs are named `output0` and, for segmentation models, `output1`. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Input `images`       | Output with `nms=None`                                    | Output with `nms=False`                             |
-| -------- | -------------------- | --------------------------------------------------------- | --------------------------------------------------- |
-| Detect   | `(1, 3, 640, 640)`   | `(1, 84, 8400)`                                           | `(1, 300, 6)`                                       |
-| Segment  | `(1, 3, 640, 640)`   | `(1, 116, 8400)` and `(1, 32, 160, 160)`                  | `(1, 300, 38)` and `(1, 32, 160, 160)`              |
-| Semantic | `(1, 3, 1024, 1024)` | `(1, 19, 1024, 1024)`, score of each class for each pixel | Same as `nms=None`                                  |
-| Depth    | `(1, 3, 768, 768)`   | `(1, 1, 768, 768)`, depth map                             | Same as `nms=None`                                  |
-| Classify | `(1, 3, 224, 224)`   | `(1, 1000)`, class probabilities                          | Same as `nms=None`                                  |
-| Pose     | `(1, 3, 640, 640)`   | `(1, 56, 8400)`                                           | `(1, 300, 57)`: 6 box values, then 17 keypoints x 3 |
-| OBB      | `(1, 3, 1024, 1024)` | `(1, 20, 21504)`                                          | `(1, 300, 7)`: 4 box values, score, class, angle    |
+| Task     | Input `images`       | Output with `nms=None`                                    | Output with `nms=False`                              |
+| -------- | -------------------- | --------------------------------------------------------- | ---------------------------------------------------- |
+| Detect   | `(1, 3, 640, 640)`   | `(1, 84, 8400)`                                           | `(1, 1000, 6)`                                       |
+| Segment  | `(1, 3, 640, 640)`   | `(1, 116, 8400)` and `(1, 32, 160, 160)`                  | `(1, 1000, 38)` and `(1, 32, 160, 160)`              |
+| Semantic | `(1, 3, 1024, 1024)` | `(1, 19, 1024, 1024)`, score of each class for each pixel | Same as `nms=None`                                   |
+| Depth    | `(1, 3, 768, 768)`   | `(1, 1, 768, 768)`, depth map                             | Same as `nms=None`                                   |
+| Classify | `(1, 3, 224, 224)`   | `(1, 1000)`, class probabilities                          | Same as `nms=None`                                   |
+| Pose     | `(1, 3, 640, 640)`   | `(1, 56, 8400)`                                           | `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3 |
+| OBB      | `(1, 3, 1024, 1024)` | `(1, 20, 21504)`                                          | `(1, 1000, 7)`: 4 box values, score, class, angle    |
 
 - **Raw output (`nms=None`)**: detection, segmentation, pose, and OBB models write shape `(batch, values, anchors)`. For each anchor: the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS to this output yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
-- **NMS-free head (`nms=False`)**: YOLO26 detection, segmentation, pose, and OBB models write 300 rows per image, each with the box corners x1, y1, x2, y2 in input pixels, the score, the class index, and then the values of the task, so no NMS is needed. OBB rows hold the rotated box center x, center y, width, and height, the score, the class index, and the angle in radians. Keep the rows whose score is above your confidence threshold.
+- **NMS-free head (`nms=False`)**: YOLO26 detection, segmentation, pose, and OBB models write 1000 rows per image, each with the box corners x1, y1, x2, y2 in input pixels, the score, the class index, and then the values of the task, so no NMS is needed. OBB rows hold the rotated box center x, center y, width, and height, the score, the class index, and the angle in radians. Keep the rows whose score is above your confidence threshold.
 - **Segmentation**: `output1` holds the mask prototypes.
 - **Semantic segmentation**: the output is the score of every class for every pixel, `(1, 19, 1024, 1024)` for the Cityscapes checkpoint, not a class map as in the [ONNX export](onnx.md#output-format). Ultralytics takes the argmax after inference; an application does the same. The depth output is a depth map. Both are the same for every value of `nms`.
 
@@ -225,7 +225,7 @@ async def main():
     function = model.load_function("main")
     image = np.zeros((1, 3, 640, 640), dtype=np.float32)  # your letterboxed image: RGB, 0-1, NCHW
     outputs = await function({"images": NDArray(image)})
-    detections = outputs["output0"].numpy()[0]  # shape (300, 6): x1, y1, x2, y2, score, class
+    detections = outputs["output0"].numpy()[0]  # shape (1000, 6): x1, y1, x2, y2, score, class
     return detections[detections[:, 4] > 0.25]  # keep rows above the confidence threshold
 
 

@@ -68,14 +68,14 @@ AI model providers are involved only for image generation, whose prompts Google 
 
 Turn the switch off to keep images off Ultralytics GPUs and AI model providers. Turning it off stops new AI work; work already running finishes. Datasets on that credential then show **AI features off** with a link back to these settings, and each unavailable feature explains why. Manual annotation, sharing, and local training keep working, and the labels, models, and search results you already created are kept.
 
-You need the workspace admin or owner [role](../account/teams.md#roles-and-permissions) to change the switch. You can also set it with the [REST API](../api/index.md#set-ai-features), using the integration ID returned by `GET /api/integrations/buckets`:
+You need the workspace admin or owner [role](../account/teams.md#roles-and-permissions) to change the switch. You can also set it with the [REST API](../api/index.md#set-ai-features), using the integration ID returned by `GET /v1/integrations/buckets`:
 
 ```bash
 curl -X PATCH \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"processing": false}' \
-  https://platform.ultralytics.com/api/integrations/buckets/INTEGRATION_ID
+  https://api.ultralytics.com/v1/integrations/buckets/INTEGRATION_ID
 ```
 
 ## Image Generation
@@ -123,12 +123,12 @@ Disconnecting deletes the stored credentials without touching anything in Google
 
 To disconnect, go to **Settings > Integrations**, select **Google Cloud Storage**, click **Disconnect** next to the credential, and confirm. Opening one of its datasets then shows **Google Cloud Storage Disconnected** with a link back to these settings, and the dataset returns automatically once you reconnect.
 
-You can also disconnect with the [REST API](../api/index.md), using the integration ID returned by `GET /api/integrations/buckets`:
+You can also disconnect with the [REST API](../api/index.md), using the integration ID returned by `GET /v1/integrations/buckets`:
 
 ```bash
 curl -X DELETE \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  https://platform.ultralytics.com/api/integrations/buckets/INTEGRATION_ID
+  https://api.ultralytics.com/v1/integrations/buckets/INTEGRATION_ID
 ```
 
 ```python

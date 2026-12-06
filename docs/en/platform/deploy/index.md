@@ -41,7 +41,7 @@ Ultralytics Platform offers multiple deployment paths:
 | **[Predict Tab](inference.md)**               | Image, webcam, examples; IP camera on own endpoints      | Development, validation |
 | **Shared Inference**                          | Multi-tenant service across 3 data regions               | Light usage, testing    |
 | **[Dedicated Endpoints](endpoints.md)**       | Single-tenant services across 42 regions                 | Production, low latency |
-| **[Export](../train/models.md#export-model)** | Download weights in 23 formats for local or edge runtime | Offline, on-device      |
+| **[Export](../train/models.md#export-model)** | Download weights in 24 formats for local or edge runtime | Offline, on-device      |
 
 ## Workflow
 
@@ -185,7 +185,7 @@ Create a deployment:
 | **Regions**     | 3 data regions               | Choose from 42 deployment regions           |
 | **URL**         | Platform model API           | Generated deployment endpoint URL           |
 | **Testing**     | Model `Predict` tab          | Deployment page `Predict` tab or API        |
-| **Rate limits** | 20 requests/minute           | No Platform rate limit on direct calls      |
+| **Rate limits** | 300 requests/minute          | No Platform rate limit on direct calls      |
 | **Auth**        | Any workspace API key        | Only the API key bound to the deployment    |
 
 ### How do I let someone else test my model?

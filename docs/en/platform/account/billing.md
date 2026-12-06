@@ -14,13 +14,13 @@ Ultralytics Enterprise License for commercial use. Every plan uses credits for m
 [batch annotation](../data/annotation.md#batch-annotation), and custom-resource endpoint uptime. Add credits, track
 usage, and manage your subscription from `Settings > Billing`.
 
-![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/9e97863665b58a2b009f700b0df120e9.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/13a13fe33434819e8a484f49030883a7.avif)<!-- screenshot -->
 
 ## Plans
 
 Choose the plan that fits your needs. Compare plans in `Settings > Plans` or on the [Ultralytics pricing page](https://www.ultralytics.com/pricing):
 
-![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/cad040a8c00329e621ab2d0c0cf53b5f.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/35c3ef00fbda8e1c50216c655530a649.avif)<!-- screenshot -->
 
 {% include "macros/platform-plan-comparison.md" %}
 
@@ -34,7 +34,7 @@ Get started at no cost:
 - 3 concurrent cloud training jobs
 - 3 cloud deployments
 - 100 GB storage · 10 GB dataset upload limit
-- Model export to all 23 formats
+- Model export to all 24 formats
 - Manual, SAM 3.1, and YOLO Smart annotation
 - 24 cloud GPU types including 5090, H100 & H200
 - Community support
@@ -89,7 +89,7 @@ Credits are the currency for Platform compute services.
 
 View your balance in `Settings > Billing`:
 
-![Ultralytics Platform Settings Billing Tab Credit Balance With Topup Button](https://cdn.ul.run/i/f45c7ce61c718d4a2517cbffcaece256.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance With Topup Button](https://cdn.ul.run/i/8974d3885fc14ad3f9cac4e95e816145.avif)<!-- screenshot -->
 
 | Balance Type  | Description                           |
 | ------------- | ------------------------------------- |
@@ -105,7 +105,7 @@ Credits are consumed by:
 | Service              | Rate                                                                                                                    |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | **Cloud Training**   | GPU rate x hours                                                                                                        |
-| **Batch Annotation** | $1.00 per 1,000 images, minimum $0.01 per run                                                                           |
+| **Batch Annotation** | $1.00 per 1,000 images, minimum $0.01 per run; free with Ultralytics VLM1 2B or Ultralytics VLM1 4B for a limited time  |
 | **Face Blurring**    | $1.00 per 1,000 images for a whole dataset, minimum $0.01 per run; single images, previews, and blurring on upload free |
 | **Endpoint Uptime**  | Resource rate x hours, custom-resource endpoints only                                                                   |
 
@@ -314,17 +314,17 @@ When your Pro subscription ends (cancelled or expired), your account reverts to 
 View all transactions in `Settings > Billing`. The table covers the selected date range (last 30 days by default),
 supports free-text search across every field, and exports to CSV or JSON from the menu in the card header.
 
-![Ultralytics Platform Settings Billing Tab Transaction History Table](https://cdn.ul.run/i/706d984e623d641af877e83e1d08997c.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Transaction History Table](https://cdn.ul.run/i/77071bca936ef6049a3209af275c26d2.avif)<!-- screenshot -->
 
-| Column          | Description                                                                           |
-| --------------- | ------------------------------------------------------------------------------------- |
-| **Transaction** | Transaction type (see below)                                                          |
-| **Details**     | Additional context — a link to the charged model, a receipt link, or a billing period |
-| **Time**        | When the transaction was recorded                                                     |
-| **User**        | Which member incurred the charge (team workspaces with more than one actor)           |
-| **GPU Type**    | GPU used, on rows where one was recorded                                              |
-| **Amount**      | Transaction value (green for credits, red for charges)                                |
-| **Balance**     | Resulting balance after transaction                                                   |
+| Column          | Description                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| **Transaction** | Transaction type (see below)                                                                          |
+| **Details**     | Additional context — a link to the charged model, a receipt link, a billing period, or an image count |
+| **Time**        | When the transaction was recorded                                                                     |
+| **User**        | Which member incurred the charge (team workspaces with more than one actor)                           |
+| **GPU Type**    | GPU used, on rows where one was recorded                                                              |
+| **Amount**      | Transaction value (green for credits, red for charges)                                                |
+| **Balance**     | Resulting balance after transaction                                                                   |
 
 ### Transaction Types
 
@@ -340,6 +340,7 @@ supports free-text search across every field, and exports to CSV or JSON from th
 | **Training**           | Settled cost of one cloud training run                                  |
 | **Auto-Annotation**    | Settled cost of one Batch Annotation or whole-dataset face-blurring run |
 | **Endpoint Uptime**    | Settled uptime of a custom-resource endpoint                            |
+| **Inference**          | Settled per-image cost of API predictions billed to your credits        |
 | **Refund**             | Refunded charge                                                         |
 | **Promo Bonus**        | Credit from a promotional code or a referral reward                     |
 | **Adjustment**         | Manual correction applied by Ultralytics                                |

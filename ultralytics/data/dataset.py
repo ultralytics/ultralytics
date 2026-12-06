@@ -18,6 +18,7 @@ from torch.utils.data import ConcatDataset
 
 from ultralytics.nn.autobackend import check_class_names
 from ultralytics.utils import LOCAL_RANK, LOGGER, NUM_THREADS, TQDM, IterableSimpleNamespace, colorstr
+from ultralytics.utils.files import missing_path_hint
 from ultralytics.utils.instance import Instances
 from ultralytics.utils.ops import resample_segments, segments2boxes
 from ultralytics.utils.patches import imread
@@ -160,9 +161,11 @@ class YOLODataset(BaseDataset):
         if msgs:
             LOGGER.info("\n".join(msgs))
         if nf == 0 and x["labels"]:  # with no valid images, get_labels() raises 'No valid images found' and why
+            d = path.parent / path.stem  # labels directory
+            m = f"{self.prefix}No labels found in '{d}' for {total} images.{missing_path_hint(d)} {HELP_URL}"
             if self.augment:  # training requires labels; unlabeled val splits (e.g. COCO test-dev) only warn
-                raise ValueError(f"{self.prefix}No labels found in {path}. {HELP_URL}")
-            LOGGER.warning(f"{self.prefix}No labels found in {path}. {HELP_URL}")
+                raise ValueError(m)
+            LOGGER.warning(m)
         x["hash"] = self.get_cache_hash()
         x["results"] = nf, nm, ne, nc, total
         x["msgs"] = msgs  # warnings
@@ -354,7 +357,7 @@ class YOLODataset(BaseDataset):
                 return_obb=self.use_obb,
                 batch_idx=True,
                 mask_ratio=hyp.mask_ratio,
-                mask_overlap=hyp.overlap_mask,
+                mask_overlap=hyp.overlap_mask and self.augment,  # validation scores each object's full mask
                 bgr=hyp.bgr if self.augment else 0.0,  # only affect training.
             )
         )
@@ -555,6 +558,9 @@ class DepthDataset(YOLODataset):
 
     def verify_labels(self, labels: list[dict], cache_path: Path) -> None:
         """Skip box and segment checks; depth datasets carry no box or segment annotations."""
+
+    def update_labels(self, include_class: list[int] | None) -> None:
+        """Depth targets have no class IDs to filter or remap."""
 
     def _load_depth(self, index: int, full: bool = False) -> np.ndarray:
         """Return the native-resolution depth map for an image."""
@@ -763,8 +769,8 @@ class GroundingDataset(YOLODataset):
                     continue
                 box = np.array(ann["bbox"], dtype=np.float32)
                 box[:2] += box[2:] / 2
-                box[[0, 2]] /= float(w)
-                box[[1, 3]] /= float(h)
+                box[0:4:2] /= float(w)
+                box[1:4:2] /= float(h)
                 if box[2] <= 0 or box[3] <= 0:
                     continue
 
@@ -1321,7 +1327,8 @@ class ClassificationDataset:
             samples, self.samples = self.samples, []
             for source_index, sample in enumerate(samples):
                 with Image.open(sample[0]) as image:
-                    windows = tile_windows(exif_size(image)[::-1], args.imgsz if self.tile is True else self.tile)
+                    size = args.imgsz if self.tile is True else self.tile
+                    windows = tile_windows(exif_size(image)[::-1], size, args.tile_overlap)
                 self.tile_counts.append(len(windows))
                 self.samples.extend([*sample, window, source_index] for window in windows)
         if not augment:  # only validation consumes complete source groups

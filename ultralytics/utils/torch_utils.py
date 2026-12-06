@@ -27,6 +27,7 @@ from ultralytics.utils import (
     ARM64,
     DEFAULT_CFG_DICT,
     DEFAULT_CFG_KEYS,
+    IS_COLAB,
     LOCAL_RANK,
     LOGGER,
     MACOS,
@@ -36,6 +37,7 @@ from ultralytics.utils import (
     TORCHVISION_VERSION,
     WINDOWS,
     colorstr,
+    cpu_threads,
 )
 from ultralytics.utils.checks import check_requirements, check_version
 from ultralytics.utils.cpu import CPUInfo
@@ -201,8 +203,6 @@ def parse_device(device: str | int | list | tuple | torch.device = "") -> str:
     if isinstance(device, torch.device):
         if device.type == "cuda" and device.index is None:
             return ""  # indexless torch.device('cuda') means the current CUDA device, i.e. the '' default request
-        if device.type == "cpu":
-            return "cpu"  # an indexed torch.device('cpu', 0) is the same cpu
         if device.type in {"npu", "xpu"}:
             return device.type if device.index is None else f"{device.type}:{device.index}"
     device = str(device).lower()
@@ -210,6 +210,8 @@ def parse_device(device: str | int | list | tuple | torch.device = "") -> str:
         device = device.replace(remove, "")  # to string, 'cuda:0' -> '0' and '(0, 1)' -> '0,1'
     if device == "cuda":
         device = "0"
+    elif device.startswith("cpu:") and device[4:].isdigit():
+        device = "cpu"  # an indexed 'cpu:0' or torch.device('cpu', 0) is the same cpu
     for backend in ("npu", "xpu"):
         if device.startswith(backend):
             indices = device[len(backend) :].lstrip(":").replace(f"{backend}:", "")
@@ -329,8 +331,12 @@ def select_device(device="", newline=False, verbose=True):
         if not (torch.cuda.is_available() and valid):
             LOGGER.info(s)
             install = (
-                "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
-                "CUDA devices are seen by torch.\n"
+                (
+                    "Enable a Colab GPU with 'Runtime > Change runtime type > T4 GPU', then rerun your notebook.\n"
+                    if IS_COLAB
+                    else "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
+                    "CUDA devices are seen by torch.\n"
+                )
                 if torch.cuda.device_count() == 0
                 else ""
             )
@@ -361,7 +367,7 @@ def select_device(device="", newline=False, verbose=True):
         arg = "cpu"
 
     if arg in {"cpu", "mps"}:
-        torch.set_num_threads(NUM_THREADS)  # reset OMP_NUM_THREADS for cpu training
+        torch.set_num_threads(cpu_threads(NUM_THREADS))  # reset OMP_NUM_THREADS for cpu training
     if arg == "cpu" and MACOS and ARM64 and TORCH_2_3:
         torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower than im2col on Apple silicon
     if verbose:
@@ -1036,7 +1042,7 @@ def cuda_memory_usage(device=None):
         yield info
 
 
-def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
+def profile_ops(input, ops, n=10, device=None, max_num_obj=0, max_memory=None):
     """Ultralytics speed, memory and FLOPs profiler.
 
     Args:
@@ -1046,6 +1052,8 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
         device (str | torch.device, optional): Device to profile on.
         max_num_obj (int, optional): Maximum number of objects per image used to simulate training-loss memory for
             AutoBatch. Requires `ops` to have `stride` and `names` attributes. 0 disables the simulation.
+        max_memory (float, optional): Skip the remaining inputs, for every op, once a result uses more than this many
+            GiB. Assumes inputs ascend in size, so later ones need more.
 
     Returns:
         (list): Profile results for each input and operation pair, each either a list of [parameters, GFLOPs, memory
@@ -1074,6 +1082,8 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
     if accelerator is not None:
         accelerator.empty_cache()
     for x in input if isinstance(input, list) else [input]:
+        if max_memory is not None and any(r and r[2] > max_memory for r in results):
+            break  # inputs ascend in size, so the rest need more
         x = x.to(device)
         x.requires_grad = True
         for m in ops if isinstance(ops, list) else [ops]:

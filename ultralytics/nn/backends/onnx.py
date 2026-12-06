@@ -244,7 +244,7 @@ class ONNXBackend(BaseBackend):
                         import psutil  # scoped as slow import
 
                         n = psutil.cpu_count(logical=False) or os.cpu_count()  # physical cores
-                        self.session_options.intra_op_num_threads = cpu_threads(n)
+                        self.session_options.intra_op_num_threads = min(8, cpu_threads(n))
                 if cuda and LINUX and hasattr(onnxruntime, "preload_dlls"):
                     onnxruntime.preload_dlls()  # load pip-installed CUDA libraries that torch does not load itself
                 # Select execution provider
@@ -414,7 +414,6 @@ class ONNXIMXBackend(ONNXBackend):
 
         self.session = onnxruntime.InferenceSession(onnx_file, session_options, providers=["CPUExecutionProvider"])
         self.output_names = [x.name for x in self.session.get_outputs()]
-        self.dynamic = isinstance(self.session.get_outputs()[0].shape[0], str)
         self.fp16 = "float16" in self.session.get_inputs()[0].type
         self.apply_metadata(self.read_metadata(w))
 

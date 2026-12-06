@@ -8,6 +8,7 @@ import torch
 from ultralytics.utils import LOGGER, PREDICT_IOU
 from ultralytics.utils.metrics import batch_probiou, box_iou
 from ultralytics.utils.ops import xywh2xyxy
+from ultralytics.utils.torch_utils import TORCH_1_13
 
 
 def non_max_suppression(
@@ -68,15 +69,15 @@ def non_max_suppression(
         classes = torch.tensor(classes, device=prediction.device)
 
     if prediction.shape[-1] == 6 or end2end:  # end-to-end model (BNC, i.e. 1,300,6)
-        output, keepi = [], []
-        for pred in prediction:
-            mask = pred[:, 4] > conf_thres
-            if classes is not None:
-                mask &= (pred[:, 5:6] == classes).any(1)
-            idx = mask.nonzero(as_tuple=False).view(-1)[:max_det]
-            output.append(pred[idx].float())  # half backend outputs: match the float32 rows the NMS branch returns
-            keepi.append(idx)
-        return (output, keepi) if return_idxs else output
+        mask = prediction[..., 4] > conf_thres
+        if classes is not None:
+            mask &= (prediction[..., 5:6] == classes).any(-1)
+        mask &= mask.cumsum(1) <= max_det  # limit before gathering, so results retain only the rows they return
+        b, idx = mask.nonzero(as_tuple=True)  # one device sync for the whole batch
+        counts = [len(b)] if len(mask) == 1 else mask.sum(1).tolist()
+        # half backend outputs: match the float32 rows the NMS branch returns
+        output = list(prediction[b, idx].float().split(counts))
+        return (output, list(idx.split(counts))) if return_idxs else output
 
     bs = prediction.shape[0]  # batch size (BCN, i.e. 1,84,6300)
     nc = nc or (prediction.shape[1] - 4)  # number of classes
@@ -91,6 +92,26 @@ def non_max_suppression(
     multi_label &= nc > 1  # multiple labels per box (adds 0.5ms/img)
 
     prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
+
+    if bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and "torchvision" in sys.modules:
+        b, a = xc.nonzero(as_tuple=True)  # image and anchor index of every candidate in the batch
+        if len(b) <= min(max_nms, 8192):  # one NMS call for the whole batch, bounded by its suppression-mask memory
+            import torchvision
+
+            box, cls, mask = prediction[b, a].split((4, nc, extra), 1)
+            conf, j = cls.max(1, keepdim=True)
+            x = torch.cat((xywh2xyxy(box), conf, j.float(), mask), 1)
+            if classes is not None:
+                filt = (x[:, 5:6] == classes).any(1)
+                x, b, a = x[filt], b[filt], a[filt]
+            # The class offsets of the loop below, then one row offset per image that float64 adds without rounding
+            boxes = (x[:, :4] + x[:, 5:6] * (0 if agnostic else max_wh)).double()
+            boxes[:, 1::2] += (b * ((nc + 1) * max_wh))[:, None]
+            i = torchvision.ops.nms(boxes, x[:, 4].double(), iou_thres)
+            i = i[b[i].argsort(stable=True)]  # group by image, each still in descending confidence order
+            counts = torch.bincount(b[i], minlength=bs).tolist()
+            output = [v[:max_det] for v in x[i].split(counts)]
+            return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
 
     t = time.time()
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
@@ -118,11 +139,8 @@ def non_max_suppression(
             if return_idxs:
                 xk = xk[i]
         else:  # best class only
-            conf, j = cls.max(1, keepdim=True)
-            filt = conf.view(-1) > conf_thres
-            x = torch.cat((box, conf, j.float(), mask), 1)[filt]
-            if return_idxs:
-                xk = xk[filt]
+            conf, j = cls.max(1, keepdim=True)  # every row already passed `xc`, the same best-class threshold
+            x = torch.cat((box, conf, j.float(), mask), 1)
 
         # Filter by class
         if classes is not None:
@@ -202,8 +220,8 @@ class TorchNMS:
                 iou_func is batch_probiou.
             scores (torch.Tensor): Confidence scores with shape (N,).
             iou_threshold (float): IoU threshold for suppression.
-            use_triu (bool): Whether to use torch.triu operator for upper triangular matrix operations. If False, an
-                export-friendly path zeroes suppressed scores in place and returns all N indices sorted by score.
+            use_triu (bool): Whether to use torch.triu operator for upper triangular matrix operations. If False, the
+                lower triangle is masked by index instead, which exports without Trilu and traces device-agnostically.
             iou_func (callable): Function to compute IoU between boxes.
             exit_early (bool): Whether to return early if there are no boxes.
 
@@ -224,20 +242,11 @@ class TorchNMS:
         ious = iou_func(boxes, boxes)
         if use_triu:
             ious = ious.triu_(diagonal=1)
-            # NOTE: no if-else on len(boxes), keeping this path exportable
-            pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
         else:
-            n = boxes.shape[0]
-            row_idx = torch.arange(n, device=boxes.device).view(-1, 1).expand(-1, n)
-            col_idx = torch.arange(n, device=boxes.device).view(1, -1).expand(n, -1)
-            upper_mask = row_idx < col_idx
-            ious = ious * upper_mask
-            # Zeroing these scores ensures the additional indices would not affect the final results
-            scores_ = scores[sorted_idx]
-            scores_[~((ious > iou_threshold).sum(0) <= 0)] = 0
-            scores[sorted_idx] = scores_  # update original tensor for NMSModel
-            # NOTE: return indices with fixed length to avoid TFLite reshape error
-            pick = torch.topk(scores_, scores_.shape[0]).indices
+            i = torch.ones_like(sorted_idx).cumsum(0)
+            ious = ious * (i.view(-1, 1) < i.view(1, -1))
+        # NOTE: no if-else on len(boxes), keeping this path exportable
+        pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
         return sorted_idx[pick]
 
     @staticmethod

@@ -22,10 +22,10 @@ from PIL import Image
 from ultralytics.data.utils import get_split_fraction, read_mask
 from ultralytics.utils import (
     ASSETS_URL,
-    DATASETS_DIR,
     LOGGER,
     NUM_THREADS,
     PLATFORM_URL,
+    SETTINGS,
     TQDM,
     WINDOWS,
     YAML,
@@ -320,8 +320,8 @@ def convert_coco(
                 # The COCO box format is [top left x, top left y, width, height]
                 box = np.array(ann["bbox"], dtype=np.float64)
                 box[:2] += box[2:] / 2  # xy top-left corner to center
-                box[[0, 2]] /= w  # normalize x
-                box[[1, 3]] /= h  # normalize y
+                box[0:4:2] /= w  # normalize x
+                box[1:4:2] /= h  # normalize y
                 if box[2] <= 0 or box[3] <= 0:  # if w <= 0 or h <= 0
                     continue
 
@@ -677,8 +677,8 @@ def yolo_bbox2segment(
         boxes = label["bboxes"]
         if len(boxes) == 0:  # skip empty labels
             continue
-        boxes[:, [0, 2]] *= w
-        boxes[:, [1, 3]] *= h
+        boxes[:, 0:4:2] *= w
+        boxes[:, 1:4:2] *= h
         res = sam_model(label["im_file"], bboxes=xywh2xyxy(boxes), verbose=False, save=False, device=device)[0]
         label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]  # kept masks
 
@@ -727,7 +727,7 @@ def create_synthetic_coco_dataset():
             ).save(image_file)
 
     # Download labels
-    dir = DATASETS_DIR / "coco"
+    dir = Path(SETTINGS["datasets_dir"]) / "coco"
     download([f"{ASSETS_URL}/coco2017labels-segments.zip"], dir=dir.parent)
 
     # Create synthetic images
@@ -795,7 +795,7 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
             zip_directory(path)
     else:
         # Process a single image
-        output_path = path.with_suffix(".tiff")
+        output_path = str(path.with_suffix(".tiff"))  # str: Pillow < 8.4 rejects Path for compressed TIFFs
         img = imread(path)  # BGR, so channels are already in ascending wavelength order
 
         # Interpolate all pixels at once with linear interpolation and extrapolation across RGB wavelengths
@@ -804,8 +804,9 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         seg = np.clip(np.searchsorted(xp, target_wavelengths) - 1, 0, len(xp) - 2)  # segment per target
         w = (target_wavelengths - xp[seg]) / (xp[seg + 1] - xp[seg])  # weights (<0 or >1 -> extrapolation)
         multispectral = img[..., seg] * (1 - w) + img[..., seg + 1] * w
-        if not cv2.imwritemulti(str(output_path), np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1)):
-            raise OSError(f"Failed to write {output_path}")
+        pages = [Image.fromarray(page) for page in np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1)]
+        # LZW with a horizontal predictor (TIFF tag 317), as OpenCV writes TIFFs
+        pages[0].save(output_path, save_all=True, append_images=pages[1:], compression="tiff_lzw", tiffinfo={317: 2})
         LOGGER.info(f"Converted {output_path}")
 
 
@@ -878,7 +879,7 @@ async def convert_ndjson_to_yolo(
     Args:
         ndjson_path (str | Path): Path to the input NDJSON file containing dataset information.
         output_path (str | Path | None, optional): Directory where the converted YOLO dataset will be saved. If None,
-            uses the DATASETS_DIR directory. Defaults to None.
+            uses the `datasets_dir` setting. Defaults to None.
         fraction (float | int | list[float | int]): Train ratio/count or [train, val, test] ratios/counts to download.
         split (str, optional): Dataset split requested by the caller. When 'train' or 'val', unused test images are
             skipped.
@@ -902,7 +903,7 @@ async def convert_ndjson_to_yolo(
         >>> model.train(data="https://github.com/ultralytics/assets/releases/download/v0.0.0/coco8-ndjson.ndjson")
     """
     source = str(ndjson_path)
-    output_path = Path(output_path or DATASETS_DIR)
+    output_path = Path(output_path or SETTINGS["datasets_dir"])
     output_path.mkdir(parents=True, exist_ok=True)
     if isinstance(fraction, list):
         fraction = [get_split_fraction(fraction, split) for split in ("train", "val", "test")[: len(fraction)]]

@@ -59,6 +59,11 @@ class _NormalizeCoords(torch.nn.Module):
         return (det, *y[1:]) if isinstance(y, (tuple, list)) else det
 
 
+# NMSModel's own ops in nms=True exports (root ONNX scope, the wrapped model is under /model): its class-offset boxes
+# lose their geometry below FP32 and same-class duplicates survive embedded NMS
+NMS_SCOPE = re.compile(r"^/[^/]+$")
+
+
 def best_onnx_opset(onnx: types.ModuleType) -> int:
     """Return max ONNX opset for this torch version with ONNX fallback.
 
@@ -128,6 +133,13 @@ def torch2onnx(
     return str(output_file)
 
 
+def head_output_pattern(graph) -> re.Pattern:
+    """Return a pattern for the head's output layers in an ONNX graph: its bare convolutions and DFL."""
+    # search, not match: nms=True exports prefix every name with "/model"; torch<1.13 and YOLO-NAS graphs have none
+    head = max((int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name))), default=-1)
+    return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
+
+
 def modelopt_quantize_onnx(
     onnx_file: str,
     quantize: int | str | None = None,
@@ -135,6 +147,7 @@ def modelopt_quantize_onnx(
     shape: tuple[int, int, int, int] = (1, 3, 640, 640),
     dynamic: bool = False,
     prefix: str = "",
+    nms: bool = False,
 ) -> str:
     """Bake reduced precision into an ONNX model for TensorRT 11 strongly-typed builds using NVIDIA ModelOpt.
 
@@ -151,6 +164,7 @@ def modelopt_quantize_onnx(
             of dynamic models and for the FP16 AutoCast calibration image.
         dynamic (bool): Whether the ONNX model uses dynamic input shapes.
         prefix (str): Prefix for log messages.
+        nms (bool): Whether the model embeds NMS, whose `NMS_SCOPE` nodes then stay in FP32.
 
     Returns:
         (str): Path to the precision-converted ONNX file.
@@ -161,8 +175,8 @@ def modelopt_quantize_onnx(
     if quantize == 8 and dataset is None:
         raise ValueError("INT8 ModelOpt quantization requires a calibration dataset.")
 
-    # modelopt<0.44 imports onnx.mapping (removed in onnx 1.18); pin torch so modelopt's torch>=2.8 can't replace it
-    check_requirements("nvidia-modelopt[onnx]>=0.44", constrain=(f"torch=={TORCH_VERSION}",))
+    # convert_to_f16 takes nodes_to_exclude from modelopt 0.48; pin torch so modelopt's torch>=2.8 can't replace it
+    check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION}",))
     import onnx
 
     graph = onnx.load(onnx_file, load_external_data=False).graph
@@ -189,13 +203,10 @@ def modelopt_quantize_onnx(
         # On every GPU: RT-DETR's transformer, the AIFI encoder layer and the RTDETRDecoder, stays in float, attention
         # included: TensorRT 11.3 and 11.4 build it broken in INT8 (rtdetr-l 4.9-5.4 mAP), and it adds ~1-2 mAP on 11.2
         transformer = {m[1] for n in graph.node if (m := re.match(r"/model\.(\d+)/(ma|decoder)/", n.name))}
-        # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"
-        head = max(int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name)))
         modelopt_quantize(
             onnx_file,
             quantize_mode="int8",
             calibration_data={input_name: calib.cpu().numpy()},
-            calibration_method="max",
             # Calibrate on CPU. ModelOpt's CUDA EP session can hit an uncatchable cuDNN-ABI segfault (its pinned
             # onnxruntime-gpu's cuDNN vs the installed torch's) and the TensorRT EP aborts on RTX cards (NvTensorRTRTX);
             # scales are EP-independent, so the INT8 engine is equivalent and only this one-time step is slower.
@@ -203,12 +214,17 @@ def modelopt_quantize_onnx(
             # The head's output layers, the bare convolutions outside its `Conv` blocks, and DFL's fixed conv cost most
             # of the INT8 accuracy for a small share of the runtime, so they stay in float as in QAT. Linears export as
             # `Gemm` and stay INT8: keeping `Classify.linear` in float measured no accuracy gain
-            nodes_to_exclude=[rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)"]
+            nodes_to_exclude=[head_output_pattern(graph).pattern]
             + [rf"/model\.{i}/" for i in sorted(transformer)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
             output_path=out_file,
+            high_precision_dtype="fp32" if nms else "fp16",  # its FP16 step cannot exclude NMS_SCOPE nodes
             **kwargs,
         )
+        if nms:
+            from modelopt.onnx.autocast import convert_to_f16
+
+            onnx.save(convert_to_f16(onnx.load(out_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
         return out_file
 
     from modelopt.onnx import autocast
@@ -227,6 +243,7 @@ def modelopt_quantize_onnx(
             data_max=float(np.finfo(np.float16).max),  # the 512 default keeps pixel-space box post-processing in FP32
             keep_io_types=True,
             calibration_data={input_name: im},
+            nodes_to_exclude=[NMS_SCOPE.pattern] if nms else None,
         ),
         out_file,
     )
@@ -321,6 +338,7 @@ def onnx2engine(
     use_int8 = getattr(builder, "platform_has_fast_int8", True) and quantize == 8
     qdq = any(n.op_type == "QuantizeLinear" for n in onnx.load(onnx_file, load_external_data=False).graph.node)
     calibrate = use_int8 and not qdq  # explicit quantization carries its ranges in the graph
+    nms = (metadata or {}).get("args", {}).get("nms")  # NMSModel-wrapped export, the only owner of NMS_SCOPE
     if calibrate and dataset is None:
         raise ValueError("INT8 TensorRT export requires a calibration dataset.")
 
@@ -344,7 +362,7 @@ def onnx2engine(
     # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so reduced
     # precision must be baked into the ONNX graph with NVIDIA ModelOpt before parsing (FP16 AutoCast, INT8 Q/DQ)
     if is_trt11 and (use_fp16 or use_int8):
-        onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix)
+        onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix, nms)
 
     # Read ONNX file
     parser = trt.OnnxParser(network, logger)
@@ -379,9 +397,6 @@ def onnx2engine(
     if use_int8 and not is_trt11:
         config.set_flag(trt.BuilderFlag.INT8)
         config.profiling_verbosity = trt.ProfilingVerbosity.DETAILED
-    if (use_fp16 or use_int8 or qdq) and not is_trt11:  # unquantized layers take the fastest precision allowed
-        config.set_flag(trt.BuilderFlag.FP16)
-
     # Explicit Q/DQ graphs need neither calibration nor per-layer Sigmoid constraints.
     if calibrate and not is_trt11:
 
@@ -444,6 +459,8 @@ def onnx2engine(
         # Load dataset w/ builder (for batching) and calibrate
         config.int8_calibrator = EngineCalibrator(dataset)
 
+    if (use_fp16 or use_int8 or qdq) and not is_trt11:  # unquantized layers take the fastest precision allowed
+        config.set_flag(trt.BuilderFlag.FP16)
         # Implicit quantization cannot exclude op types like ModelOpt on TRT 11, so keep the head Sigmoid (an
         # ACTIVATION layer named after its ONNX node) in FP32 via per-layer precision constraints to preserve
         # confidence-score calibration, mirroring the OpenVINO IgnoredScope
@@ -457,9 +474,13 @@ def onnx2engine(
         count = 0
         for i in range(network.num_layers):
             layer = network.get_layer(i)
-            if head not in layer.name:
+            float_out = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype == trt.float32]
+            # FP32 as on TRT 11, with the NMS layer itself (LayerType.NMS since TRT 8.5, a plugin before)
+            if nms and NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2"))):
+                dtype = trt.float32
+            elif not calibrate or head not in layer.name:
                 continue
-            if layer.type == trt.LayerType.ACTIVATION and "sigmoid" in layer.name.lower():
+            elif layer.type == trt.LayerType.ACTIVATION and "sigmoid" in layer.name.lower():
                 dtype = trt.float32
             elif layer.name.endswith(("/Conv", "/ConvTranspose")) and (
                 "/conv/" not in layer.name or "/dfl/" in layer.name
@@ -468,7 +489,7 @@ def onnx2engine(
             else:
                 continue
             layer.precision = dtype
-            for j in range(layer.num_outputs):
+            for j in float_out:
                 layer.set_output_type(j, dtype)
             count += 1
         if count:
@@ -478,7 +499,7 @@ def onnx2engine(
                 else trt.BuilderFlag.STRICT_TYPES
             )
             config.set_flag(flag)  # OBEY_PRECISION_CONSTRAINTS replaced STRICT_TYPES in TensorRT 8.2
-            LOGGER.info(f"{prefix} keeping {count} head layers out of INT8 for accuracy")
+            LOGGER.info(f"{prefix} keeping {count} layers at their accuracy precision")
 
     # Write file
     if hasattr(builder, "build_serialized_network"):

@@ -54,9 +54,9 @@ class SourceTypes:
     tensor: bool = False
 
 
-def tile_batches(images: list[np.ndarray], size: int | tuple[int, int], batch: int):
+def tile_batches(images: list[np.ndarray], size: int | tuple[int, int], batch: int, overlap: float):
     """Yield bounded crop batches and their (source index, window) metadata without copying source images."""
-    windows = [(i, w) for i, image in enumerate(images) for w in tile_windows(image.shape[:2], size)]
+    windows = [(i, w) for i, image in enumerate(images) for w in tile_windows(image.shape[:2], size, overlap)]
     for start in range(0, len(windows), batch):
         chunk = windows[start : start + batch]
         yield [images[i][y1:y2, x1:x2] for i, (x1, y1, x2, y2) in chunk], chunk, start + batch >= len(windows)
@@ -122,7 +122,7 @@ class LoadStreams:
 
         if os.path.isfile(sources):
             with open(sources, encoding="utf-8") as f:
-                sources = f.read().rsplit()
+                sources = [s for s in map(str.strip, f) if s]  # one source per line, paths may contain spaces
             if not sources:
                 raise FileNotFoundError(f"No streams found in {f.name}. {FORMATS_HELP_MSG}")
         else:
@@ -151,7 +151,9 @@ class LoadStreams:
                     )
                 self.caps[i] = cv2.VideoCapture(s)  # store video capture object
                 if not self.caps[i].isOpened():
-                    raise ConnectionError(f"{st}Failed to open {s}")
+                    raise ConnectionError(
+                        f"{st}Failed to open {s}. Pass a stream or a direct link to an image or video file, not a web page."
+                    )
                 w = int(self.caps[i].get(cv2.CAP_PROP_FRAME_WIDTH))
                 h = int(self.caps[i].get(cv2.CAP_PROP_FRAME_HEIGHT))
                 fps = self.caps[i].get(cv2.CAP_PROP_FPS)  # warning: may return 0, nan or a 90 kHz RTP clock rate

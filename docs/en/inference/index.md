@@ -1,7 +1,7 @@
 ---
 comments: true
-description: Ultralytics Inference for Rust is a high-performance YOLO inference library and CLI built on ONNX Runtime, with GPU acceleration, tiled inference, scene text OCR and no Python runtime.
-keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, segmentation, semantic segmentation, depth estimation, classification, pose, OBB, OCR, tiled inference, CUDA, TensorRT, CoreML, OpenVINO, edge AI, real-time inference
+description: Ultralytics Inference for Rust is a high-performance YOLO inference library and CLI built on ONNX Runtime, with GPU acceleration, tiled inference, scene text OCR, object tracking and no Python runtime.
+keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, segmentation, semantic segmentation, depth estimation, classification, pose, OBB, OCR, object tracking, tiled inference, CUDA, TensorRT, CoreML, OpenVINO, edge AI, real-time inference
 ---
 
 # Ultralytics Inference for Rust
@@ -22,7 +22,7 @@ The project ships as a single crate, `ultralytics-inference`, that you can use t
 
 - **Native speed and a small footprint.** Compiles to a native binary with no interpreter, ideal for servers, containers, and [edge devices](https://www.ultralytics.com/glossary/edge-ai).
 - **Memory safety.** Rust's ownership model removes whole classes of runtime errors without a garbage collector.
-- **All YOLO tasks.** Detect, segment, semantic segmentation, depth estimation, classify, pose, and OBB from one API, plus scene text OCR and tiled inference for large images.
+- **All YOLO tasks.** Detect, segment, semantic segmentation, depth estimation, classify, pose, and OBB from one API, plus scene text OCR, tiled inference for large images, and object tracking with the Ultralytics trackers.
 - **Broad hardware support.** CPU plus CUDA, TensorRT, CoreML, OpenVINO, DirectML, ROCm, MIGraphX, and XNNPACK execution providers selected at build time, and native OpenVINO IR models.
 - **GPU-side preprocessing.** An optional fused CUDA kernel runs letterbox, normalize, and layout conversion on the GPU and hands the result to the model without leaving the device.
 - **Auto-download.** Known YOLO model names, the OCR models, and sample assets download automatically on first use.
@@ -58,12 +58,12 @@ Rust 1.92 or newer is required. The [video](#cargo-features) feature additionall
     ```toml
     # Or add it manually to Cargo.toml
     [dependencies]
-    ultralytics-inference = "0.0.58"
+    ultralytics-inference = "0.0.63"
     ```
 
 ## CLI quickstart
 
-The CLI exposes a `predict` subcommand. With no arguments it downloads a nano detection model and sample images, runs inference, and saves the annotated results to `runs/detect/predict`.
+The CLI exposes a `predict` subcommand, plus a `track` subcommand with the `track` feature (see [object tracking](#object-tracking)). With no arguments it downloads a nano detection model and sample images, runs inference, and saves the annotated results to `runs/detect/predict`.
 
 ```bash
 # Detect on the built-in samples (downloads model and images)
@@ -93,6 +93,9 @@ ultralytics-inference predict --model yolo26n-obb.onnx --source aerial.jpg --til
 # Read scene text (auto-downloads yolo26n-text.onnx and the PaddleOCR models)
 ultralytics-inference predict --ocr --source sign.jpg
 
+# Track objects in a video (track and video features)
+ultralytics-inference track --source video.mp4 --tracker tracktrack.yaml
+
 # Thicker lines, no confidences in labels
 ultralytics-inference predict --source image.jpg --line-width 4 --show-conf false
 ```
@@ -104,14 +107,15 @@ All `predict` flags:
 | `--model`, `-m`          | `yolo26n.onnx`  | Path to an ONNX model or OpenVINO export; a known YOLO name is downloaded automatically.                                                      |
 | `--task`                 | `detect`        | One of `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`; selects the nano model when `--model` is omitted.                 |
 | `--source`, `-s`         | sample          | Image, directory, glob, video, webcam index, stream, or URL.                                                                                  |
-| `--conf`                 | `0.25`          | Confidence threshold.                                                                                                                         |
+| `--conf`                 | `0.25`          | Confidence threshold; `track` defaults to `0.1`.                                                                                              |
 | `--iou`                  | `0.5`           | IoU threshold for non-maximum suppression.                                                                                                    |
 | `--max-det`              | `300`           | Maximum number of detections per image.                                                                                                       |
 | `--imgsz`                | model metadata  | Inference image size.                                                                                                                         |
 | `--rect [<BOOL>]`        | `true`          | Rectangular inference with minimal padding.                                                                                                   |
 | `--tile [<TILE>]`        | off             | Tile size for overlapping-window inference; a bare `--tile` uses `--imgsz`. See [tiled inference](#tiled-inference).                          |
+| `--tile-overlap`         | `0.2`           | Fraction of each tile shared with its neighbor.                                                                                               |
 | `--retina-masks`         | `false`         | Build segmentation masks at the original image size instead of the inference size.                                                            |
-| `--ocr`                  | `false`         | Read the text in each box, oriented box, or mask with PaddleOCR; without `--model` this runs `yolo26n-text.onnx`. See [OCR](#scene-text-ocr). |
+| `--ocr [<RECOGNIZER>]`   | off             | Read the text in each box, oriented box, or mask with PaddleOCR PP-OCRv6 or with a named PP-OCRv5 language model. See [OCR](#scene-text-ocr). |
 | `--batch`                | `1`             | Batch size for inference.                                                                                                                     |
 | `--quantize`             | model precision | Inference precision: `8`, `16`, `32`, `int8`, `fp16`, `fp32`, `w8a8`, `w16a16`, `w32a32`, `w8a16`, or `w8a32`.                                |
 | `--save [<BOOL>]`        | `true`          | Save annotated results to `runs/<task>/predict`.                                                                                              |
@@ -122,7 +126,7 @@ All `predict` flags:
 | `--show-conf [<BOOL>]`   | `true`          | Show confidences in box labels.                                                                                                               |
 | `--show-boxes [<BOOL>]`  | `true`          | Draw boxes and their labels.                                                                                                                  |
 | `--line-width`           | from image size | Box line width in pixels, which also sizes labels.                                                                                            |
-| `--device`               | auto            | Execution device, for example `cpu`, `cuda:0`, `tensorrt:0`, `coreml`, `intel:gpu`, `directml:0`, `rocm:0`, `migraphx:0`, `xnnpack`.          |
+| `--device`               | auto            | Execution device, for example `cpu`, `cuda:0`, `tensorrt:0`, `coreml`, `xpu`, `npu`, `directml:0`, `rocm:0`, `migraphx:0`, `xnnpack`.         |
 | `--verbose [<BOOL>]`     | `true`          | Print per-image results and timing.                                                                                                           |
 | `--classes`              | all             | Filter detections by class IDs, for example `0`, `"0,1,2"`, or `"[0, 1, 2]"`.                                                                 |
 
@@ -380,13 +384,13 @@ All Ultralytics [tasks](../tasks/index.md) are supported. When `--model` is omit
 
 Any Ultralytics model exported to ONNX can be loaded from a local file. Auto-download is available for the standard [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26), [YOLO11](https://platform.ultralytics.com/ultralytics/yolo11), and [YOLOv8](https://platform.ultralytics.com/ultralytics/yolov8) model names in sizes `n`, `s`, `m`, `l`, and `x`:
 
-| Model family | Auto-downloadable variants                                                               |
-| ------------ | ---------------------------------------------------------------------------------------- |
-| YOLO26       | `yolo26{n,s,m,l,x}.onnx`, `-seg`, `-sem`, `-depth`, `-cls`, `-pose`, `-obb`, and `-text` |
-| YOLO11       | `yolo11{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                            |
-| YOLOv8       | `yolov8{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                            |
+| Model family | Auto-downloadable variants                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| YOLO26       | `yolo26{n,s,m,l,x}.onnx`, `-seg`, `-sem`, `-depth`, `-cls`, `-pose`, `-obb`, `-text`, and `-reid` |
+| YOLO11       | `yolo11{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                                     |
+| YOLOv8       | `yolov8{n,s,m,l,x}.onnx`, `-seg`, `-cls`, `-pose`, and `-obb`                                     |
 
-Semantic segmentation (`-sem`), depth estimation (`-depth`), and the `-text` scene text detectors are YOLO26-only. The PaddleOCR `PP-OCRv6_medium_rec.onnx` recognizer and `PP-LCNet_x0_25_textline_ori.onnx` orientation classifier used by `--ocr` (Apache-2.0) also download automatically. [RT-DETR](../models/rtdetr.md) detection models also run, but are not auto-downloaded: export one to ONNX first. Native [OpenVINO](../integrations/openvino.md) IR exports run with the `openvino-native` feature, see [OpenVINO IR models](#openvino-ir-models).
+Semantic segmentation (`-sem`), depth estimation (`-depth`), the `-text` scene text detectors, and the `-reid` tracking appearance models are YOLO26-only. The PaddleOCR `PP-OCRv6_medium_rec.onnx` recognizer, its PP-OCRv5 language recognizers, and the `PP-LCNet_x0_25_textline_ori.onnx` orientation classifier used by `--ocr` (Apache-2.0) also download automatically. [RT-DETR](../models/rtdetr.md) detection models also run, but are not auto-downloaded: export one to ONNX first. Native [OpenVINO](../integrations/openvino.md) IR exports run with the `openvino-native` feature, see [OpenVINO IR models](#openvino-ir-models).
 
 ## Input sources
 
@@ -404,7 +408,7 @@ The `--source` argument (and the `Source` type in the library) accepts many inpu
 
 ## Tiled inference
 
-Large images with small objects, such as aerial or satellite photos, can be split into overlapping windows and merged back into one result, the same as the Python `tile` argument. Windows overlap by 20%, boxes are mapped back to the source image, and duplicates are removed per class. With a dynamic batch export, `--batch` runs several windows in one inference call. Every task is supported.
+Large images with small objects, such as aerial or satellite photos, can be split into overlapping windows and merged back into one result, the same as the Python `tile` argument. Windows overlap by 20% by default (`--tile-overlap`, or `with_tile_overlap` in the library), boxes are mapped back to the source image, and duplicates are removed per class. With a dynamic batch export, `--batch` runs several windows in one inference call. Every task is supported.
 
 ```bash
 # 640 px windows; a bare --tile uses --imgsz
@@ -430,7 +434,12 @@ ultralytics-inference predict --ocr --source sign.jpg
 
 # Any size of the text detector, on the GPU
 ultralytics-inference predict --ocr --model yolo26x-text.onnx --source sign.jpg --device cuda:0
+
+# Read Korean with a PaddleOCR PP-OCRv5 language model
+ultralytics-inference predict --ocr korean_PP-OCRv5_mobile_rec --source sign.jpg
 ```
+
+For other scripts, pass any PP-OCRv5 language model from the [OCR guide](../guides/ocr.md#read-other-scripts) to `--ocr` (or its `.onnx` file to `TextRecognizer::new` in place of `DEFAULT_RECOGNIZER`). These models download automatically.
 
 The library example loads the image with the `image` crate, so add it next to the package with `cargo add image`.
 
@@ -449,23 +458,45 @@ for text in ocr.read(&image, &result)? {
 
 `predict --ocr` draws each text like the Python solution, and `--line-width`, `--show-labels`, and `--show-conf` apply to it too.
 
+## Object tracking
+
+With the `track` feature, the `track` command follows objects across the frames of a video or stream like the Python [track mode](../modes/track.md). It takes every `predict` flag plus `--tracker`, a tracker name (`botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, or `tracktrack`, with or without `.yaml`) or a YAML file with the keys of the [Ultralytics tracker configs](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers). Like Python it defaults to `tracktrack.yaml` and `--conf 0.1`, and saves to `runs/<task>/track`. Detect, segment, pose, and OBB models can be tracked. `with_reid: True` downloads `yolo26n-reid.onnx` for `model: auto`, and `gmc_method` supports `sparseOptFlow` and `none`.
+
+```bash
+cargo install ultralytics-inference --features track,video
+ultralytics-inference track --model yolo26n.onnx --source video.mp4 --tracker botsort.yaml
+```
+
+In the library, `YOLOModel::track` keeps the tracker between calls like `model.track(persist=True)`, `track_image` takes decoded frames, and `reset_tracker` starts a new video. Track IDs come from `Boxes::id()` or `Obb::id()`. `Tracker` tracks your own `Results`.
+
+```rust
+use ultralytics_inference::YOLOModel;
+
+let mut model = YOLOModel::load("yolo26n.onnx")?;
+for frame in ["frame1.jpg", "frame2.jpg"] {
+    let results = model.track(frame, "tracktrack.yaml")?;
+    println!("{:?}", results[0].boxes.as_ref().and_then(|b| b.id()));
+}
+```
+
 ## Devices and execution providers
 
 GPU and accelerator backends are compiled in as [Cargo features](#cargo-features) and selected at runtime with `--device` (CLI) or `Device` (library). Without a device, the providers compiled into the build are registered in a fixed preference order (TensorRT first, then CUDA, and so on), so a build with only the default features runs on CPU.
 
-| Device string | `Device` variant      | Build feature                   | Hardware              |
-| ------------- | --------------------- | ------------------------------- | --------------------- |
-| `cpu`         | `Device::Cpu`         | built in                        | Any CPU               |
-| `cuda:0`      | `Device::Cuda(0)`     | `cuda`                          | NVIDIA GPU            |
-| `tensorrt:0`  | `Device::TensorRt(0)` | `tensorrt`                      | NVIDIA GPU, optimized |
-| `coreml`      | `Device::CoreMl`      | `coreml`                        | Apple Silicon / macOS |
-| `intel:cpu`   | `Device::IntelCpu`    | `openvino` or `openvino-native` | Intel CPU             |
-| `intel:gpu`   | `Device::IntelGpu`    | `openvino` or `openvino-native` | Intel GPU             |
-| `intel:npu`   | `Device::IntelNpu`    | `openvino` or `openvino-native` | Intel NPU             |
-| `directml:0`  | `Device::DirectMl(0)` | `directml`                      | Windows GPU           |
-| `rocm:0`      | `Device::Rocm(0)`     | `rocm`                          | AMD GPU               |
-| `migraphx:0`  | `Device::MiGraphX(0)` | `migraphx`                      | AMD GPU (Linux x64)   |
-| `xnnpack`     | `Device::Xnnpack`     | `xnnpack`                       | Optimized CPU         |
+| Device string  | `Device` variant                   | Build feature                   | Hardware              |
+| -------------- | ---------------------------------- | ------------------------------- | --------------------- |
+| `cpu`          | `Device::Cpu`                      | built in                        | Any CPU               |
+| `cuda:0`       | `Device::Cuda(0)`                  | `cuda`                          | NVIDIA GPU            |
+| `tensorrt:0`   | `Device::TensorRt(0)`              | `tensorrt`                      | NVIDIA GPU, optimized |
+| `coreml`       | `Device::CoreMl`                   | `coreml`                        | Apple Silicon / macOS |
+| `xpu`, `xpu:1` | `Device::Xpu(0)`, `Device::Xpu(1)` | `openvino` or `openvino-native` | Intel GPU             |
+| `npu`          | `Device::Npu`                      | `openvino` or `openvino-native` | Intel NPU             |
+| `directml:0`   | `Device::DirectMl(0)`              | `directml`                      | Windows GPU           |
+| `rocm:0`       | `Device::Rocm(0)`                  | `rocm`                          | AMD GPU               |
+| `migraphx:0`   | `Device::MiGraphX(0)`              | `migraphx`                      | AMD GPU (Linux x64)   |
+| `xnnpack`      | `Device::Xnnpack`                  | `xnnpack`                       | Optimized CPU         |
+
+Intel devices take the same PyTorch names as Ultralytics Python: `xpu` is the Intel GPU (`xpu:1` the second one) and `npu` the Intel NPU. With the `openvino` feature, `cpu` runs ONNX models through OpenVINO on the CPU and falls back to the plain CPU when OpenVINO is missing. The older `intel:cpu`, `intel:gpu`, and `intel:npu` names still work and log a deprecation warning.
 
 ```bash
 # Build the CLI with the providers you need
@@ -474,11 +505,11 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ### OpenVINO IR models
 
-With the `openvino-native` feature, `--model` also takes a native [OpenVINO](../integrations/openvino.md) export, the `.xml` file or the folder from `yolo export format=openvino`, and runs it through the OpenVINO runtime instead of ONNX Runtime. Every task runs on `intel:cpu`, `intel:gpu`, and `intel:npu`, and the library loads it with `YOLOModel::load("yolo26n_openvino_model")`. Building needs no OpenVINO install; the runtime is loaded when the first model opens. See the [OpenVINO guide](https://docs.rs/ultralytics-inference/latest/ultralytics_inference/openvino_guide/index.html) for setup.
+With the `openvino-native` feature, `--model` also takes a native [OpenVINO](../integrations/openvino.md) export, the `.xml` file or the folder from `yolo export format=openvino`, and runs it through the OpenVINO runtime instead of ONNX Runtime. Every task runs on `cpu`, `xpu`, and `npu`, and the library loads it with `YOLOModel::load("yolo26n_openvino_model")`. Building needs no OpenVINO install; the runtime is loaded when the first model opens. See the [OpenVINO guide](https://docs.rs/ultralytics-inference/latest/ultralytics_inference/openvino_guide/index.html) for setup.
 
 ```bash
 yolo export model=yolo26n.pt format=openvino # add quantize=16, quantize=8, dynamic=True, or batch=4
-ultralytics-inference predict --model yolo26n_openvino_model --source bus.jpg --device intel:gpu
+ultralytics-inference predict --model yolo26n_openvino_model --source bus.jpg --device xpu
 ```
 
 ## GPU acceleration and CUDA preprocessing
@@ -515,6 +546,7 @@ Features are enabled at build time. The defaults cover annotation and live displ
 | `annotate`        | yes     | Draw boxes, masks, keypoints, labels, and OCR texts; required for `--save`. |
 | `visualize`       | yes     | Real-time window display for `--show`.                                      |
 | `video`           | no      | Read and write video files (requires FFmpeg 6 to 9).                        |
+| `track`           | no      | Object tracking: the `track` command and `Tracker`.                         |
 | `cuda`            | no      | NVIDIA CUDA execution provider.                                             |
 | `tensorrt`        | no      | NVIDIA TensorRT execution provider (includes `cuda`).                       |
 | `cuda-preprocess` | no      | Fused GPU preprocessing (implies cuda, tensorrt; needs the CUDA toolkit).   |
@@ -526,7 +558,7 @@ Features are enabled at build time. The defaults cover annotation and live displ
 | `directml`        | no      | Windows DirectML execution provider.                                        |
 | `xnnpack`         | no      | XNNPACK execution provider for optimized CPU inference.                     |
 
-Convenience groups bundle related providers: `nvidia` (cuda, tensorrt), `amd` (rocm, migraphx), `intel` (openvino, onednn), `mobile` (nnapi, coreml, qnn), and `all` (annotate, visualize, video). Additional providers `onednn`, `nnapi`, `qnn`, `acl`, `tvm`, `rknpu`, `cann`, `webgpu`, and `azure` are also available.
+Convenience groups bundle related providers: `nvidia` (cuda, tensorrt), `amd` (rocm, migraphx), `intel` (openvino, onednn), `mobile` (nnapi, coreml, qnn), and `all` (annotate, visualize, video, track). Additional providers `onednn`, `nnapi`, `qnn`, `acl`, `tvm`, `rknpu`, `cann`, `webgpu`, and `azure` are also available.
 
 Enable features when installing the CLI or adding the library:
 
@@ -537,7 +569,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ```toml
 [dependencies]
-ultralytics-inference = { version = "0.0.58", features = ["video"] }
+ultralytics-inference = { version = "0.0.63", features = ["video"] }
 ```
 
 ## Output and saving

@@ -196,7 +196,7 @@ class BaseBackend(ABC):
                 return json.loads((p / "metadata.json").read_text()).get("creatorDefinedMetadata", {})
             sidecar = (p if p.is_dir() else p.parent) / "metadata.yaml"  # openvino, ncnn, paddle, saved_model, ...
             if suffix == ".pb":  # a frozen graph keeps its metadata in the sibling saved_model directory
-                sidecar = next(p.resolve().parent.rglob(f"{p.stem}_saved_model*/metadata.yaml"), sidecar)
+                sidecar = min(p.resolve().parent.glob(f"{p.stem}_saved_model*/metadata.yaml"), default=sidecar)
             return YAML.load(sidecar) if sidecar.exists() else {}
         except Exception:  # a third-party, truncated or metadata-less artifact
             return {}
@@ -242,8 +242,8 @@ class BaseBackend(ABC):
         """
         if end2end:
             x = x.transpose(0, 2, 1)  # channels-first view, so the scaling below writes through to the output
-        x[:, [0, 2]] *= w
-        x[:, [1, 3]] *= h
+        x[:, 0:4:2] *= w
+        x[:, 1:4:2] *= h
         if self.task == "pose":  # keypoints follow the box and class scores, or the box, score and class if end2end
             nd, i = self.kpt_shape[1], 6 if end2end else 4 + len(self.names)
             x[:, i::nd] *= w

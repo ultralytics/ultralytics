@@ -927,36 +927,35 @@ class Results(SimpleClass, DataExportMixin):
         data = self.obb if is_obb else self.boxes
         if not data:  # depth maps and results without boxes have no per-instance rows
             return results
-        data = data.cpu()  # one host transfer avoids per-row GPU syncs in the loop below
+        data = data.cpu()  # one host transfer, then Python lists so the loop below builds no per-row objects
         coords = (data.xyxyxyxy if is_obb else data.xyxy).reshape(len(data), -1, 2).tolist()
+        classes, confs = data.cls.tolist(), data.conf.tolist()
+        ids = data.id.tolist() if data.is_track else None
         kpts = self.keypoints
         if kpts is not None:
-            kpts = kpts.cpu()  # ditto for the per-row keypoints sync below
+            kpts = kpts.numpy().data  # (N, K, 2 or 3)
         h, w = self.orig_shape if normalize else (1, 1)
-        for i, row in enumerate(data):  # xyxy, track_id if tracking, conf, class_id
-            class_id, conf = int(row.cls.item()), round(row.conf.item(), decimals)
-            box = coords[i]
+        for i, box in enumerate(coords):
+            class_id, conf = int(classes[i]), round(confs[i], decimals)
             xy = {}
             for j, b in enumerate(box):
                 xy[f"x{j + 1}"] = round(b[0] / w, decimals)
                 xy[f"y{j + 1}"] = round(b[1] / h, decimals)
             result = {"name": self.names[class_id], "class": class_id, "confidence": conf, "box": xy}
-            if data.is_track:
-                result["track_id"] = int(row.id.item())  # track ID
+            if ids is not None:
+                result["track_id"] = int(ids[i])  # track ID
             if self.masks:
                 result["segments"] = {
                     "x": (self.masks.xy[i][:, 0] / w).astype(float).round(decimals).tolist(),
                     "y": (self.masks.xy[i][:, 1] / h).astype(float).round(decimals).tolist(),
                 }
             if kpts is not None:
-                kpt = kpts[i]
-                k = kpt.data[0]
-                k = k.cpu().numpy() if isinstance(k, torch.Tensor) else k
+                k = kpts[i]
                 result["keypoints"] = {
                     "x": (k[:, 0] / w).astype(float).round(decimals).tolist(),
                     "y": (k[:, 1] / h).astype(float).round(decimals).tolist(),
                 }
-                if kpt.has_visible:
+                if k.shape[-1] == 3:
                     result["keypoints"]["visible"] = k[:, 2].astype(float).round(decimals).tolist()
             results.append(result)
 
@@ -1126,8 +1125,8 @@ class Boxes(BaseTensor):
             tensor([[0.1562, 0.1042, 0.4688, 0.8333]])
         """
         xyxy = self.xyxy.clone() if isinstance(self.xyxy, torch.Tensor) else np.copy(self.xyxy)
-        xyxy[..., [0, 2]] /= self.orig_shape[1]
-        xyxy[..., [1, 3]] /= self.orig_shape[0]
+        xyxy[..., 0:4:2] /= self.orig_shape[1]
+        xyxy[..., 1:4:2] /= self.orig_shape[0]
         return xyxy
 
     @cached_property
@@ -1149,8 +1148,8 @@ class Boxes(BaseTensor):
             tensor([[0.1953, 0.1562, 0.0781, 0.1042]])
         """
         xywh = ops.xyxy2xywh(self.xyxy)
-        xywh[..., [0, 2]] /= self.orig_shape[1]
-        xywh[..., [1, 3]] /= self.orig_shape[0]
+        xywh[..., 0:4:2] /= self.orig_shape[1]
+        xywh[..., 1:4:2] /= self.orig_shape[0]
         return xywh
 
 

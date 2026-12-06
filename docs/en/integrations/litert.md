@@ -16,7 +16,7 @@ keywords: YOLO26, LiteRT, LiteRT export, TFLite, TensorFlow Lite, LiteRT.js, INT
 | Output            | `yolo26n.tflite`, one file with the class names, task, and image size stored inside it as [metadata](#output-format); quantized exports are named `yolo26n_w8a32.tflite`, `yolo26n_int8.tflite`, and `yolo26n_w8a16.tflite` |
 | Runs on           | Android and iOS devices, embedded Linux boards, desktop CPUs, web browsers through [LiteRT.js](https://developers.google.com/edge/litert/web), and [Intel GPUs and NPUs](#intel-gpu-and-npu-inference)                      |
 | Runtime           | LiteRT: the `ai-edge-litert` Python package (2.1.4 or newer), the LiteRT libraries for Android and iOS, or LiteRT.js                                                                                                        |
-| Precision         | FP32, `w8a32`, INT8, `w8a16`. YOLO26n is 10.0 MB in FP32, 2.9 MB with `w8a32`, 3.1 MB in INT8, and 3.0 MB with `w8a16`                                                                                                      |
+| Precision         | FP32, `w8a32`, INT8, and `w8a16`. See [Quantization](#quantization) for YOLO26n file sizes.                                                                                                                                 |
 | Export host       | Linux x86-64 or macOS on Apple silicon, with Python 3.10 or newer. The export runs on the CPU and needs no GPU                                                                                                              |
 
 !!! tip "Export in the cloud"
@@ -144,12 +144,12 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 | unset or `32` | FP32    | FP32        | No               | `yolo26n.tflite`       | 10.0 MB |
 | `'w8a32'`     | INT8    | FP32        | No               | `yolo26n_w8a32.tflite` | 2.9 MB  |
 | `8`           | INT8    | INT8        | Yes              | `yolo26n_int8.tflite`  | 3.1 MB  |
-| `'w8a16'`     | INT8    | INT16       | Yes              | `yolo26n_w8a16.tflite` | 3.0 MB  |
+| `'w8a16'`     | INT8    | INT16       | Yes              | `yolo26n_w8a16.tflite` | 3.1 MB  |
 
 - **Inputs and outputs**: the input and the outputs stay `float32` in all four precisions, so inference code written for the FP32 model runs a quantized model exported with the same `nms` layout unchanged.
 - **`'w8a32'`**: dynamic-range quantization. It needs no calibration data and supports the [NMS-free head](#output-format) with `nms=False`, and it is the precision of the official mobile models behind the CPU and GPU columns in [Measured Performance](#measured-performance).
 - **`8` and `'w8a16'`**: static quantization. The export calibrates on every full batch of the `val` split of `data`, or of the split you set with `split`, and warns below 300 images. Use `fraction` to limit the number of images.
-- **Head outputs with `quantize=8`**: for detect, segment, classify, pose, and OBB models the output layers of the head and the operations that decode them stay in floating point, because INT8 clips class scores and coarsens box coordinates. `'w8a16'` quantizes these layers too, with 16-bit activations.
+- **Head outputs with `quantize=8` and `'w8a16'`**: for detect, segment, depth, classify, pose, and OBB models the output layers of the head and the operations that decode them stay in floating point, because static quantization clips class scores and depth values at the calibrated range, and `quantize=8` coarsens box coordinates. Depth models also keep the upsampling and additions between the convolutions of the head in floating point.
 - **NMS-free head**: `quantize=8` and `'w8a16'` exports of a YOLO26 or YOLOv10 model use the one-to-many head and return raw predictions that need NMS, also with `nms=False`.
 - **FP16**: there is no FP16 export. LiteRT GPU delegates run an FP32 model in [half precision](https://www.ultralytics.com/glossary/half-precision) by default, so `quantize=16` is not needed and raises an error.
 
@@ -180,7 +180,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
         yolo predict model=yolo26n_int8.tflite source='https://ultralytics.com/images/bus.jpg'
         ```
 
-Quantization changes accuracy, and the effect depends on the model, the task, and the calibration images. Validate a quantized model on your own data before you deploy it.
+For YOLO26n-depth exported at 768 pixels with `quantize="w8a16"` and the four default `depth8.yaml` calibration images, keeping the head outputs in floating point raised δ<sub>1</sub> from 65.24% to 78.50% and reduced RMSE from 0.816 m to 0.578 m. These results use single-scale validation with median depth alignment on all 654 [NYU Depth v2](../datasets/depth/nyu-depth-v2.md) validation images. Validate a quantized model on your own data before you deploy it.
 
 ## Output Format
 
@@ -231,7 +231,7 @@ with zipfile.ZipFile("yolo26n.tflite") as z:
 
 ## Deploy
 
-`YOLO("yolo26n.tflite")` runs the model with the `ai-edge-litert` interpreter on the CPU, with up to 8 threads. Other `device` values, such as `0` or `mps`, also run on the CPU; `xpu` and `npu` select [Intel hardware](#intel-gpu-and-npu-inference). The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats.
+`YOLO("yolo26n.tflite")` runs the model with the `ai-edge-litert` interpreter on the CPU, with up to 8 threads. On Linux, the CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup v2 CPU quota (Docker `--cpus`) can lower that count, down to one thread. Other `device` values, such as `0` or `mps`, also run on the CPU; `xpu` and `npu` select [Intel hardware](#intel-gpu-and-npu-inference). The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats.
 
 The model always runs at its export `imgsz` and `batch`, which Ultralytics reads from the file metadata. An `imgsz` passed to `predict` or `val` is ignored. Larger batches are split into chunks of the export batch size and smaller ones are padded, so any number of images works.
 
@@ -273,12 +273,12 @@ Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVI
 - **FP16**: `quantize=16` fails with `quantize=16 (FP16) is not supported; format='litert' supports quantize=8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 'w8a32' (dynamic INT8), 32 or None (FP32).` Export FP32 and let the GPU delegate run it in half precision.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='litert' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export the checkpoint you started the fine-tuning from with `quantize=8` instead, or export the fine-tuned checkpoint to [ONNX](onnx.md) or [TensorRT](tensorrt.md).
 - **NMS-free head with `quantize=8` or `'w8a16'`**: with `nms=False`, the export logs `LiteRT INT8 export does not support end2end models, disabling end2end branch.` and writes raw predictions that need NMS. Use FP32 or `'w8a32'` to keep the NMS-free head.
-- **Embedded NMS**: `nms=True` logs `format=litert does not support embedded NMS; exporting native outputs for external NMS.` and writes the raw output.
+- **Embedded NMS**: `nms=True` logs `format=litert does not support embedded NMS; using nms=None.` and writes the raw output.
 - **NMS-free head on other models**: `nms=False` needs a model with an NMS-free head, such as YOLO26 or YOLOv10. For other models, for example YOLO11, the export warns `This model has no one-to-one head; using one-to-many outputs.` and writes the raw `(1, 84, 8400)` output.
 - **Fixed input shape**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='litert'`. Export again to change the image size or the batch size.
 - **Calibration without `data`**: a `quantize=8` or `'w8a16'` export logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` and calibrates on the small default dataset for the task. Pass `data` with images that represent your deployment data.
 - **Calibration size**: the export logs `>300 images recommended for INT8 calibration, found 4 images.` when the calibration split has fewer than 300 images. `coco8.yaml` has only 4 validation images, which is enough to test the export but not to calibrate a model for deployment.
-- **`'w8a16'` on x86 CPUs**: the LiteRT CPU interpreter ran a YOLO26n `'w8a16'` model at about 1 s per image on an AMD EPYC 9655 server CPU with 8 threads, against about 17 ms for the FP32 model. Measure `'w8a16'` on the device and delegate you deploy to.
+- **`'w8a16'` on x86 CPUs**: on an AMD EPYC 9655 with 8 threads, LiteRT 2.3.0 ran YOLO26n detection at 640 pixels in 984 ms per image with `'w8a16'` and 8.8 ms with FP32 (median inference time, batch 1). Measure `'w8a16'` on the device and delegate you deploy to.
 - **File name**: every export of one checkpoint with the same `quantize` value writes the same file, such as `yolo26n.tflite` for FP32, whatever its `imgsz`, `batch`, or `nms`, so the later export replaces the earlier one.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
@@ -408,7 +408,7 @@ For the Android deployment workflow and NPU limitations, see the [MediaTek Dimen
 
 ## About LiteRT
 
-LiteRT, short for Lite Runtime, continues TensorFlow Lite under a new name and runs the same `.tflite` model format. It executes models on the CPU with XNNPACK and on GPUs and NPUs through hardware delegates, and LiteRT.js brings the same file to [browsers and Node.js](https://www.ultralytics.com/blog/export-ultralytics-yolo-with-litert-for-edge-and-browser-deployment). For the full reference, see the [LiteRT documentation](https://developers.google.com/edge/litert/overview).
+LiteRT, short for Lite Runtime, continues TensorFlow Lite under a new name and runs the same `.tflite` model format. It executes models on the CPU with XNNPACK and on GPUs and NPUs through hardware delegates, and LiteRT.js brings the same file to [web browsers](https://www.ultralytics.com/blog/export-ultralytics-yolo-with-litert-for-edge-and-browser-deployment). For the full reference, see the [LiteRT documentation](https://developers.google.com/edge/litert/overview).
 
 <p align="center">
   <img width="75%" src="https://cdn.ul.run/i/77f69836dfc1d1e96a7e9c9968fa98fd.avif" alt="LiteRT edge deployment framework">
@@ -429,7 +429,7 @@ LiteRT, short for Lite Runtime, continues TensorFlow Lite under a new name and r
 
 ### What is the difference between LiteRT, TFLite, and TF.js?
 
-LiteRT is the new name of TensorFlow Lite, with the same `.tflite` model format. In Ultralytics, `format="litert"` replaces two earlier export formats: `tflite` for mobile, embedded, and edge devices, and `tfjs` for browsers and Node.js, where LiteRT.js now runs the same `.tflite` file. Both earlier values still export a LiteRT file with a deprecation warning. The [TFLite](tflite.md) and [TF.js](tfjs.md) pages describe the earlier formats.
+LiteRT is the new name of TensorFlow Lite, with the same `.tflite` model format. In Ultralytics, `format="litert"` replaces two earlier export formats: `tflite` for mobile, embedded, and edge devices, and `tfjs` for browsers and Node.js. LiteRT.js runs the same `.tflite` file in the browser, but [not in Node.js](tfjs.md#does-litertjs-run-ultralytics-yolo26-models-in-nodejs). Both earlier values still export a LiteRT file with a deprecation warning. The [TFLite](tflite.md) and [TF.js](tfjs.md) pages describe the earlier formats.
 
 ### Which quantization should I use for a LiteRT model?
 
@@ -441,7 +441,7 @@ No. The export runs only on Linux x86-64 and on macOS with Apple silicon. Export
 
 ### Can I run a YOLO26 LiteRT model in a web browser?
 
-Yes. [LiteRT.js](https://developers.google.com/edge/litert/web) runs the exported `.tflite` file in a browser or in Node.js with WebGPU or WASM, so there is no separate browser export. The [@ultralytics/yolo npm package](https://www.npmjs.com/package/@ultralytics/yolo) wraps it with webcam and single-image inference for the detect, segment, semantic, classify, pose, and OBB tasks.
+Yes. [LiteRT.js](https://developers.google.com/edge/litert/web) runs the exported `.tflite` file in a browser with WebGPU or WASM, so there is no separate browser export. The [@ultralytics/yolo npm package](https://www.npmjs.com/package/@ultralytics/yolo) wraps it with webcam and single-image inference for the detect, segment, semantic, depth, classify, pose, and OBB tasks.
 
 ### How do I run a YOLO26 LiteRT model in an Android app?
 

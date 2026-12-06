@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, teams, collaboration, enterprise, roles, permiss
 
 [Ultralytics Platform](https://platform.ultralytics.com) team features enable collaborative computer vision workflows. Create a team workspace to share datasets, projects, models, and deployments with your colleagues using role-based access control.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/5f238fe52109870671d17728d8f3ca94.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
 
 ## Overview
 
@@ -117,8 +117,8 @@ Resources created in a team workspace belong to the team, not the individual. Al
 
 Team members share the workspace credit balance and resource limits. All members draw from the same wallet when running cloud training. See [Billing](billing.md#plans) for detailed plan limits.
 
-The [Usage tab](settings.md#usage-tab) can group spend by user or API key, which is how you see where a shared balance
-is going.
+In the [Usage tab](settings.md#usage-tab), grouping by API key shows which automation sent requests, and grouping by user
+shows member charges such as training.
 
 !!! note "Pro Plan Seat Billing"
 

@@ -11,7 +11,7 @@ keywords: Ultralytics Platform, YOLO inference, inference API, predict, object d
 [Ultralytics Platform](https://platform.ultralytics.com) lets you test a trained YOLO model on your own images from its
 `Predict` tab, then call it over REST from shared or dedicated endpoints.
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/563ca77d653d3486e8bf796e3c42016f.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
 
 ## Predict Tab
 
@@ -24,7 +24,7 @@ Every model with weights includes a `Predict` tab for browser-based inference:
 
 Models without weights show an empty state instead — train the model or upload weights first.
 
-![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/d6707bfab821116f76af77008cc0cbea.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/ff6d811a1adde786705a8398767eba98.avif)<!-- screenshot -->
 
 ### Input Methods
 
@@ -95,7 +95,7 @@ Inference results display the output appropriate to the model task: boxes, masks
 classification scores, semantic coverage, or a depth map. Object results use the dataset class colors when available.
 The panel also shows preprocess, inference, postprocess, and network timing.
 
-![Ultralytics Platform Predict Tab Results With Detections And Speed Stats](https://cdn.ul.run/i/0b6527198496efaf3909937fba1b546e.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
 
 The results panel shows:
 
@@ -121,7 +121,7 @@ their decoder.
 
 Adjust inference behavior with the three sliders below the image (depth models show only **Image Size**):
 
-![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/f0d05f100408a6e5fc4fb6496ed9615d.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/6a4b4510cbf7c842cba078f3d681ae42.avif)<!-- screenshot -->
 
 | Parameter      | Range                     | Default | Description                  |
 | -------------- | ------------------------- | ------- | ---------------------------- |
@@ -245,7 +245,7 @@ POST https://YOUR_DEPLOYMENT_URL.run.app/predict
 Shared inference uses the Platform API with the model's full path:
 
 ```http
-POST https://platform.ultralytics.com/api/models/{owner}/{project}/{model}/predict
+POST https://api.ultralytics.com/v1/models/{owner}/{project}/{model}/predict
 ```
 
 Both accept the same `multipart/form-data` body and return the same response shape. With the
@@ -312,7 +312,7 @@ with open("image.jpg", "rb") as f:
     console.log(result);
     ```
 
-![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/b73b37203502202ec46c6a4622880e89.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/101981e889eb4d40e0a44dbffcd0c84c.avif)<!-- screenshot -->
 
 ### Request Parameters
 
@@ -361,7 +361,7 @@ with open("image.jpg", "rb") as f:
 }
 ```
 
-![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/c029c742eca35e11a8cb8297892c5b0e.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/013f559957a1368950011d05b32c6638.avif)<!-- screenshot -->
 
 ### Response Fields
 
@@ -507,8 +507,8 @@ Response format varies by task:
 
 ## Rate Limits
 
-The shared model API is limited to **20 requests/minute** for each API key, signed-in caller, or anonymous IP. The
-Platform deployment predict route (`POST /api/deployments/{owner}/{deployment}/predict`) has the same limit. When
+The shared model API is limited to **300 requests/minute** for each account (shared by all of its API keys), and anonymous requests to a public model to **100 requests/minute** per IP address. The
+Platform deployment predict route (`POST /v1/deployments/{owner}/{deployment}/predict`) shares the account limit. When
 throttled, the API returns `429` with a `Retry-After` header. See the full
 [rate-limit reference](../api/index.md#rate-limits) for all endpoint categories.
 
@@ -537,7 +537,7 @@ Common error responses:
 Both inference methods accept video files:
 
 - **Dedicated endpoints** accept video files directly. Supported formats (up to 32 MB per request): ASF, AVI, GIF, M4V, MKV, MOV, MP4, MPEG, MPG, TS, WEBM, WMV. Results are returned per processed frame, and a request may run for up to 1 hour. See [dedicated endpoints](endpoints.md#request-parameters) for details.
-- **Shared inference** (`POST /api/models/{owner}/{project}/{model}/predict`) uses the same predict service and accepts
+- **Shared inference** (`POST /v1/models/{owner}/{project}/{model}/predict`) uses the same predict service and accepts
   the same video formats, but requests are limited to about 4.5 MB and time out after about 30 seconds, which suits
   only short clips. The browser **Predict** tab uploads images only, so use a [dedicated endpoint](endpoints.md) for
   video files, or [Live Camera Inference](#live-camera-inference) for a webcam or IP camera.

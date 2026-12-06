@@ -185,6 +185,14 @@ class BasePredictor:
         self._lock = threading.Lock()  # for automatic thread-safe inference
         callbacks.add_integration_callbacks(self)
 
+    def _normalize_batch(self, im: torch.Tensor) -> torch.Tensor:
+        """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
+        im = im.to(self.device)  # transfer as uint8, then reorder on device
+        im = im.permute(0, 3, 1, 2).contiguous()  # BHWC to BCHW, (n, 3, h, w), dense first for a faster flip
+        if im.shape[1] == 3:
+            im = im.flip(1)  # BGR to RGB
+        return (im.half() if self.model.fp16 else im.float()).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
+
     def preprocess(self, im: torch.Tensor | list[np.ndarray]) -> torch.Tensor:
         """Prepare input image before inference.
 
@@ -200,13 +208,29 @@ class BasePredictor:
             im = self.pre_transform(im)
             # For a single image, add a batch dimension without the copy required by np.stack().
             im = torch.from_numpy(im[0]).unsqueeze(0) if len(im) == 1 else torch.from_numpy(np.stack(im))
-            im = im.to(self.device)  # transfer as uint8, then reorder on device
-            im = im.permute(0, 3, 1, 2).contiguous()  # BHWC to BCHW, (n, 3, h, w), dense first for a faster flip
-            if im.shape[1] == 3:
-                im = im.flip(1)  # BGR to RGB
-            im = (im.half() if self.model.fp16 else im.float()).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
+            im = self._normalize_batch(im)
         else:
             im = im.to(self.device, torch.float16 if self.model.fp16 else torch.float32)  # already 0-1, MPS no fp64
+        return im
+
+    def _preprocess_tiles(self, im0s: list[np.ndarray], batch, windows: list, last: bool, cache: dict) -> torch.Tensor:
+        """Preprocess one tile batch, cropping exact-size tiles on device from source images uploaded once."""
+        images, needed = batch[1], {i for i, _ in windows}
+        for i in cache.keys() - needed:  # sources with no tiles left
+            del cache[i]
+        if (
+            type(self).preprocess is not BasePredictor.preprocess
+            or type(self).pre_transform is not BasePredictor.pre_transform
+            or {x.shape[:2] for x in im0s} != {tuple(self.imgsz)}  # tiles that need letterboxing
+            or sum(images[i].nbytes for i in needed) > 16 * sum(x.nbytes for x in im0s)  # below these tiles' inference
+            or any(min(images[i].strides) < 0 for i in needed)
+        ):
+            return self.preprocess(im0s)
+        for i in needed - cache.keys():
+            cache[i] = torch.from_numpy(images[i]).to(self.device)
+        im = self._normalize_batch(torch.stack([cache[i][y1:y2, x1:x2] for i, (x1, y1, x2, y2) in windows]))
+        if last:  # release the sources before inference
+            cache.clear()
         return im
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
@@ -240,11 +264,12 @@ class BasePredictor:
             auto=same_shapes
             and self.args.rect
             and not self.scale_fill
-            and (self.model.format == "pt" or (getattr(self.model, "dynamic", False) and self.model.format != "imx")),
+            and (self.model.format == "pt" or getattr(self.model, "dynamic", False)),
             scale_fill=self.scale_fill,
             stride=self.model.stride,
         )
-        return [letterbox(image=x) for x in im]
+        size = tuple(self.imgsz)
+        return [x if x.shape[:2] == size and min(x.strides) >= 0 else letterbox(image=x) for x in im]
 
     def postprocess(self, preds, img, orig_imgs):
         """Post-process predictions for an image and return them."""
@@ -337,11 +362,12 @@ class BasePredictor:
             return
         size = self.imgsz if self.args.tile is True else self.args.tile
         paths, images, info = batch
-        for crops, windows, last in tile_batches(images, size, self.args.batch):
+        cache = {}  # uint8 source images on device, shared by the tile batches that crop them
+        for crops, windows, last in tile_batches(images, size, self.args.batch, self.args.tile_overlap):
             yield (
                 ([paths[i] for i, _ in windows], crops, [info[i] for i, _ in windows]),
                 dataset,
-                (batch, windows, last),
+                (batch, windows, last, cache),
             )
 
     def finalize_results(self, results: list) -> list:
@@ -389,7 +415,7 @@ class BasePredictor:
             self.setup_source(source if source is not None else self.args.source)
 
             # Check if save_dir/ label file exists
-            if self.args.save or self.args.save_txt:
+            if self.args.save or self.args.save_txt or self.args.save_frames:
                 (self.save_dir / "labels" if self.args.save_txt else self.save_dir).mkdir(parents=True, exist_ok=True)
 
             self.seen, self.speed, self.pixels, self.windows, self.batch, self._bases = 0, None, None, [], None, set()
@@ -422,7 +448,7 @@ class BasePredictor:
 
                     # Preprocess
                     with profilers[0]:
-                        im = self.preprocess(im0s)
+                        im = self._preprocess_tiles(im0s, *tile_context) if tile_context else self.preprocess(im0s)
 
                     if not self.done_warmup:
                         self.model.warmup(im=im)
@@ -442,7 +468,7 @@ class BasePredictor:
                         if tile_context is not None:
                             from ultralytics.engine.results import Results
 
-                            original, windows, last = tile_context
+                            original, windows, last, _ = tile_context
                             tile_results.extend(self.results)
                             tile_windows.extend(windows)
                             if not last:
@@ -480,6 +506,7 @@ class BasePredictor:
                                 or self.args.save
                                 or self.args.save_txt
                                 or self.args.save_crop
+                                or self.args.save_frames
                                 or self.args.show
                             ):
                                 s[i] += self.write_results(i, Path(paths[i]), im, s)
@@ -515,7 +542,7 @@ class BasePredictor:
             if self.args.show:
                 cv2.destroyAllWindows()  # close any open windows
 
-            if self.args.save or self.args.save_txt or self.args.save_crop:
+            if self.args.save or self.args.save_txt or self.args.save_crop or self.args.save_frames:
                 nl = len(list(self.save_dir.glob("labels/*.txt")))  # number of labels
                 s = f"\n{nl} label{'s' * (nl > 1)} saved to {self.save_dir / 'labels'}" if self.args.save_txt else ""
                 LOGGER.info(f"Results saved to {colorstr('bold', self.save_dir)}{s}")
@@ -575,7 +602,11 @@ class BasePredictor:
         key = p if self.dataset.mode == "video" else i  # a video keeps one base across its frames, a stream per slot
         if self.dataset.mode == "image" or key not in self._sources:
             base, k = p.stem, 1
-            while base in self._bases:  # same-stem sources (bus.jpg + bus.png, a/clip.mp4 + b/clip.mp4) get -2, -3...
+            # same-stem sources (bus.jpg + bus.png, a/clip.mp4 + b/clip.mp4) get -2, -3..., as does a video whose
+            # <base>_<frame> labels would overwrite an earlier image's (clip_1.jpg + clip.mp4; images load first)
+            while base in self._bases or (
+                key == p and any(re.fullmatch(rf"{re.escape(base)}_[1-9]\d*", b) for b in self._bases)
+            ):
                 k += 1
                 base = f"{p.stem}-{k}"
             self._bases.add(base)
@@ -588,7 +619,7 @@ class BasePredictor:
         string += f"{result.verbose()}{result.speed['inference']:.1f}ms"
 
         # Add predictions to image
-        if self.args.save or self.args.show:
+        if self.args.save or self.args.save_frames or self.args.show:
             self.plotted_img = result.plot(
                 line_width=self.args.line_width,
                 boxes=self.args.show_boxes,
@@ -604,13 +635,13 @@ class BasePredictor:
             result.save_crop(save_dir=self.save_dir / "crops", file_name=f"{self.txt_path.name}.jpg")
         if self.args.show:
             self.show(str(p))
-        if self.args.save:
+        if self.args.save or self.args.save_frames:
             self.save_predicted_images(self.save_dir / (base + p.suffix), frame, i)
 
         return string
 
     def save_predicted_images(self, save_path: Path, frame: int | None = 0, i: int = 0):
-        """Save video predictions as mp4/avi or images as jpg at specified path.
+        """Save video predictions as mp4/avi, video frames as jpg with `save_frames`, or images as jpg.
 
         Args:
             save_path (Path): Path to save the results.
@@ -623,10 +654,11 @@ class BasePredictor:
         if self.dataset.mode in {"stream", "video"}:
             fps = self.dataset.fps[i] if self.source_type.stream else self.dataset.fps
             fps = fps / self.args.vid_stride if fps > 0 else 1  # preserve positive rates, including below 1 FPS
-            frames_path = self.save_dir / f"{save_path.stem}_frames"  # save frames to a separate directory
-            if save_path not in self.vid_writer:  # new video
-                if self.args.save_frames:
-                    Path(frames_path).mkdir(parents=True, exist_ok=True)
+            if self.args.save_frames:  # independent of save, which controls the video file
+                frames_path = self.save_dir / f"{save_path.stem}_frames"  # save frames to a separate directory
+                frames_path.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(frames_path / f"{save_path.stem}_{frame}.jpg"), im)
+            if self.args.save and save_path not in self.vid_writer:  # new video
                 suffix, fourcc = (".mp4", "avc1") if MACOS else (".avi", "WMV2") if WINDOWS else (".avi", "MJPG")
                 self.vid_writer[save_path] = cv2.VideoWriter(
                     filename=str(Path(save_path).with_suffix(suffix)),
@@ -635,10 +667,8 @@ class BasePredictor:
                     frameSize=(im.shape[1], im.shape[0]),  # (width, height)
                 )
 
-            # Save video
-            self.vid_writer[save_path].write(im)
-            if self.args.save_frames:
-                cv2.imwrite(f"{frames_path}/{save_path.stem}_{frame}.jpg", im)
+            if self.args.save:  # save video
+                self.vid_writer[save_path].write(im)
 
         # Save images
         else:

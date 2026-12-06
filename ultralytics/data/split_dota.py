@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import itertools
-from glob import glob
+from glob import escape, glob
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -11,10 +11,10 @@ from typing import Any
 import cv2
 import numpy as np
 
-from ultralytics.data.utils import img2label_paths
+from ultralytics.data.utils import IMG_FORMATS, img2label_paths
 from ultralytics.utils import TQDM
-from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.instance import Instances
+from ultralytics.utils.metrics import _polygon_intersection
 from ultralytics.utils.patches import imread
 
 
@@ -30,38 +30,13 @@ def bbox_iof(polygon1: np.ndarray, bbox2: np.ndarray, eps: float = 1e-6) -> np.n
         (np.ndarray): IoF scores with shape (N, M).
 
     Notes:
-        Polygon format: [x1, y1, x2, y2, x3, y3, x4, y4].
+        Polygon format: [x1, y1, x2, y2, x3, y3, x4, y4], intersected as a convex quadrilateral like DOTA labels.
         Bounding box format: [x_min, y_min, x_max, y_max].
     """
-    check_requirements("shapely>=2.0.0")
-    from shapely.geometry import Polygon
-
-    polygon1 = polygon1.reshape(-1, 4, 2)
-    lt_point = np.min(polygon1, axis=-2)  # left-top
-    rb_point = np.max(polygon1, axis=-2)  # right-bottom
-    bbox1 = np.concatenate([lt_point, rb_point], axis=-1)
-
-    lt = np.maximum(bbox1[:, None, :2], bbox2[..., :2])
-    rb = np.minimum(bbox1[:, None, 2:], bbox2[..., 2:])
-    wh = np.clip(rb - lt, 0, np.inf)
-    h_overlaps = wh[..., 0] * wh[..., 1]
-
-    left, top, right, bottom = (bbox2[..., i] for i in range(4))
-    polygon2 = np.stack([left, top, right, top, right, bottom, left, bottom], axis=-1).reshape(-1, 4, 2)
-
-    sg_polys1 = [Polygon(p) for p in polygon1]
-    sg_polys2 = [Polygon(p) for p in polygon2]
-    overlaps = np.zeros(h_overlaps.shape)
-    for p in zip(*np.nonzero(h_overlaps)):
-        overlaps[p] = sg_polys1[p[0]].intersection(sg_polys2[p[-1]]).area
-    unions = np.array([p.area for p in sg_polys1], dtype=np.float32)
-    unions = unions[..., None]
-
-    unions = np.clip(unions, eps, np.inf)
-    outputs = overlaps / unions
-    if outputs.ndim == 1:
-        outputs = outputs[..., None]
-    return outputs
+    polygon1 = polygon1.reshape(-1, 4, 2).astype(np.float32)
+    polygon2 = bbox2[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2).astype(np.float32)  # window corners
+    areas = np.array([cv2.contourArea(p) for p in polygon1])
+    return _polygon_intersection(polygon1, polygon2) / np.clip(areas, eps, None)[:, None]
 
 
 def load_yolo_dota(data_root: str, split: str = "train") -> list[dict[str, Any]]:
@@ -87,7 +62,7 @@ def load_yolo_dota(data_root: str, split: str = "train") -> list[dict[str, Any]]
     assert split in {"train", "val"}, f"Split must be 'train' or 'val', not {split}."
     im_dir = Path(data_root) / "images" / split
     assert im_dir.exists(), f"Can't find {im_dir}, please check your data root."
-    im_files = glob(str(Path(data_root) / "images" / split / "*"))
+    im_files = [f for f in glob(str(Path(escape(im_dir)) / "*")) if Path(f).suffix[1:].lower() in IMG_FORMATS]
     lb_files = img2label_paths(im_files)
     annos = []
     for im_file, lb_file in zip(im_files, lb_files):
@@ -337,7 +312,7 @@ def split_test(
 
     im_dir = Path(data_root) / "images" / "test"
     assert im_dir.exists(), f"Can't find {im_dir}, please check your data root."
-    im_files = glob(str(im_dir / "*"))
+    im_files = [f for f in glob(str(Path(escape(im_dir)) / "*")) if Path(f).suffix[1:].lower() in IMG_FORMATS]
     for im_file in TQDM(im_files, total=len(im_files), desc="test"):
         crop_and_save({"filepath": im_file, "label": np.zeros((0, 9))}, crop_sizes, gaps, str(save_dir), lb_dir="")
 

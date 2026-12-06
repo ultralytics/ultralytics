@@ -77,7 +77,7 @@ Onboarding is a single screen, available in the same languages as the Platform (
 - **Display name** and **username** - Both arrive filled in from your account. The username is your profile URL and is permanent
 - **Data region** - US, EU, or AP, with the closest one preselected and a live latency reading for each
 - **Company** and **primary use case** - Optional
-- **Promo or referral code** - Optional. Select **Have a promo or referral code?** to enter one; a valid code shows the promo credits it adds at signup, and a Platform link that carries a code opens the field already filled in. Skipped a promo code? [Redeem it](account/billing.md#redeem-a-promo-code) later in Billing; referral codes work only here
+- **Promo or referral code** - Optional. Select **Have a promo or referral code?** to enter one; a valid code shows the promo credits it adds at signup, and a Platform link that carries a code opens the field already filled in. Skipped a promo code? [Redeem it](account/billing.md#redeem-a-promo-code) later in Billing, unless you entered a referral code here, since each account redeems one code; referral codes work only here
 
 Select **Get started** to finish signup and claim your welcome credits.
 

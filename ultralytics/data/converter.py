@@ -1129,8 +1129,7 @@ async def _convert_ndjson_to_yolo(
         source = Path(clean_url(url))
         if not platform or len(source.stem) != 32 or any(c not in "0123456789abcdef" for c in source.stem.lower()):
             return None
-        name = f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
-        return pool / name[:2] / name  # 256 shards: one ext4 directory without large_dir stops near 10 M entries
+        return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
     async def ensure_file(session, path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
@@ -1166,7 +1165,7 @@ async def _convert_ndjson_to_yolo(
                     tmp.unlink(missing_ok=True)
                 if pooled:  # an existing entry wins, and a failed link just skips pooling
                     try:
-                        pooled.parent.mkdir(parents=True, exist_ok=True)
+                        pool.mkdir(parents=True, exist_ok=True)
                         os.link(path, pooled)
                     except OSError:
                         pass

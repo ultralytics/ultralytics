@@ -1181,7 +1181,7 @@ POST /v1/datasets/{owner}/{dataset}/predict/batch
 
 **Python SDK:** `client.datasets.create_batch(owner, dataset, body={...})` (`ultralytics-platform>=0.1.57`)
 
-Saves a dataset version (cloud storage datasets have none), then queues a run that labels the dataset's unlabeled images with the model and returns `202`.
+Queues a run that labels the dataset's unlabeled images with the model and returns `202`. No dataset version is saved unless you set `captureDatasetVersion: true`, which saves one first (Platform-hosted datasets only; a cloud storage dataset returns `409`).
 The body takes the same `modelId`, `confidence`, `iou`, and `classMapping` fields as the single-image endpoint, plus
 `includeAnnotated` (default `false`) to also annotate images that already have labels, and `maxImages` to annotate at most that many target images, oldest first. With `modelId` `yoloe26x`,
 `visualPrompts` and `referenceImageId` (required with them; `422` without it, `404` when that image is no longer in the
@@ -1654,12 +1654,12 @@ key.
 
 **Multipart Form:**
 
-| Field       | Type    | Description                                                    |
-| ----------- | ------- | -------------------------------------------------------------- |
-| `model`     | string  | Model ID, such as `vlm-4b`, `gemma`, `lens`, or `gpt-6.2-sol`  |
-| `file`      | file    | Image to run the model on, one per request                     |
-| `classes`   | string  | Class name to detect; repeat the field for each of 1–200 names |
-| `normalize` | boolean | Return box coordinates from 0 to 1 instead of pixels           |
+| Field       | Type    | Description                                                                                                                             |
+| ----------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`     | string  | Model ID, such as `vlm-4b`, `gemma`, `lens`, or `gpt-6.2-sol`                                                                           |
+| `file`      | file    | Image to run the model on, one per request                                                                                              |
+| `classes`   | string  | Class name to detect; repeat the field for each of 1–200 names, or send one field holding a list (`person, bus` or `["person", "bus"]`) |
+| `normalize` | boolean | Return box coordinates from 0 to 1 instead of pixels                                                                                    |
 
 The `model` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) lists every accepted ID. Other
 fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Keep the request under 4.5 MB, one image and its

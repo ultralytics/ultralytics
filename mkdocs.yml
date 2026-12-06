@@ -654,6 +654,7 @@ nav:
           - Settings: platform/account/settings.md
       - Explore: platform/explore.md
       - REST API: platform/api/index.md
+      - MCP Server: platform/mcp.md
 
   - Rust Inference: inference/index.md
 

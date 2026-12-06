@@ -1,8 +1,8 @@
 ---
 plans: [free, pro, enterprise]
 comments: true
-description: Ultralytics Platform quickstart. Create an account, upload a dataset, train a YOLO model on cloud GPUs, test it in the browser, and deploy an endpoint.
-keywords: Ultralytics Platform, Quickstart, YOLO models, dataset upload, model training, cloud deployment, machine learning
+description: Ultralytics Platform quickstart. Sign up with up to $25 in free credits and an optional promo or referral code, then upload a dataset, train a YOLO model on cloud GPUs, test it in the browser, and deploy an endpoint.
+keywords: Ultralytics Platform, Quickstart, sign up, free credits, promo code, referral code, YOLO models, dataset upload, model training, cloud deployment, machine learning
 ---
 
 # Ultralytics Platform Quickstart
@@ -49,7 +49,7 @@ During onboarding, you select your data region. The Platform measures latency to
 it live next to each option, and preselects the closest one. This choice determines where your datasets, models, and
 managed training data are stored. Dedicated endpoint regions are selected separately when you deploy a model.
 
-![Ultralytics Platform Onboarding Region Map With Latency](https://cdn.ul.run/i/13ca9d2496b963cf45d35922e1e5a147.avif)<!-- screenshot -->
+![Ultralytics Platform onboarding screen with the Data region menu open on Americas, Europe, Middle East & Africa, and Asia Pacific, each with its measured latency and the closest marked Recommended](https://cdn.ul.run/i/13ca9d2496b963cf45d35922e1e5a147.avif)<!-- screenshot -->
 
 {% include "macros/platform-data-regions.md" %}
 
@@ -77,11 +77,11 @@ Onboarding is a single screen, available in the same languages as the Platform (
 - **Display name** and **username** - Both arrive filled in from your account. The username is your profile URL and is permanent
 - **Data region** - US, EU, or AP, with the closest one preselected and a live latency reading for each
 - **Company** and **primary use case** - Optional
-- **Promo or referral code** - Optional
+- **Promo or referral code** - Optional. Select **Have a promo or referral code?** to enter one; a valid code shows the promo credits it adds at signup, and a Platform link that carries a code opens the field already filled in. Skipped a promo code? [Redeem it](account/billing.md#redeem-a-promo-code) later in Billing; referral codes work only here
 
 Select **Get started** to finish signup and claim your welcome credits.
 
-![Ultralytics Platform Onboarding Profile With Use Case](https://cdn.ul.run/i/962b64ae5070067a43ffe6e17b00feb5.avif)<!-- screenshot -->
+![Ultralytics Platform onboarding screen filled in with display name, username, data region, company, and primary use case above the Get started button](https://cdn.ul.run/i/962b64ae5070067a43ffe6e17b00feb5.avif)<!-- screenshot -->
 
 ??? tip "Update Later"
 

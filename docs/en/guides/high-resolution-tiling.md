@@ -108,7 +108,7 @@ During training, boxes and polygons are cropped to their windows, OBB clipping p
 - Source-sized masks and dense maps still require memory proportional to the original image. `max_det` limits the number of retained instance masks.
 - Tiling removes global context. Validate accuracy on your own data, especially for classification and depth, whose tile outputs may not agree globally.
 - A box cut by an interior window edge is dropped when another window sees the object clear of its edges and a kept box covers it, so seams keep the more complete prediction. A cut box returns to the final NMS pass when no kept box of the same class, or of any class with `agnostic_nms=True`, covers more than half of it. Objects larger than the overlap can still be split, because no window sees them whole, and merging does not join separate fragments. An object smaller than the overlap always fits whole in some window, so raise `tile_overlap` or the tile size for objects you need whole.
-- `max_det` caps each window and then the merged image, so a tiled image never returns more than `max_det` detections. Raise it above the default of 300 for dense scenes.
+- `max_det` caps each window and then the merged image, so a tiled image never returns more than `max_det` detections. Raise it above the default of 1000 for denser scenes.
 - Tensor sources, `embed`, and `visualize` are unsupported. Tracking runs on the merged predictions once per source frame, including ReID features.
 
 ## Benchmarks

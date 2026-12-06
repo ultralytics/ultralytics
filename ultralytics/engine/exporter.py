@@ -117,6 +117,7 @@ from ultralytics.utils import (
     MACOS,
     MACOS_VERSION,
     PREDICT_IOU,
+    PREDICT_MAX_DET,
     QNN_HTP_TARGETS,
     RKNN_CHIPS,
     SETTINGS,
@@ -670,6 +671,8 @@ class Exporter:
         self.args = get_cfg(cfg, overrides)
         if self.args.iou is None:
             self.args.iou = PREDICT_IOU  # export-time NMS serves predict
+        if self.args.max_det is None:
+            self.args.max_det = PREDICT_MAX_DET
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
         callbacks.add_integration_callbacks(self)
 

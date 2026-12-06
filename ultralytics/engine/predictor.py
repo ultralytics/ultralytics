@@ -60,7 +60,17 @@ from ultralytics.data import load_inference_source
 from ultralytics.data.augment import LetterBox
 from ultralytics.data.loaders import LoadImagesAndVideos
 from ultralytics.nn.autobackend import AutoBackend
-from ultralytics.utils import DEFAULT_CFG, LOGGER, MACOS, PREDICT_IOU, WINDOWS, callbacks, colorstr, ops
+from ultralytics.utils import (
+    DEFAULT_CFG,
+    LOGGER,
+    MACOS,
+    PREDICT_IOU,
+    PREDICT_MAX_DET,
+    WINDOWS,
+    callbacks,
+    colorstr,
+    ops,
+)
 from ultralytics.utils.checks import check_imgsz, check_imshow
 from ultralytics.utils.plotting import class_activation_map
 from ultralytics.utils.torch_utils import attempt_compile, smart_inference_mode
@@ -400,6 +410,8 @@ class BasePredictor:
                 LOGGER.info("")
             if self.args.iou is None:  # Model.predict resets a reused predictor's args to the defaults
                 self.args.iou = self.default_iou
+            if self.args.max_det is None:
+                self.args.max_det = PREDICT_MAX_DET
             if self.model is None:
                 self.setup_model(model)
             if not getattr(self.model, "base_model", True) and (

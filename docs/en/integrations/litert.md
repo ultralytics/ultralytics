@@ -186,18 +186,18 @@ For YOLO26n-depth exported at 768 pixels with `quantize="w8a16"` and the four de
 
 The export writes one `.tflite` file. The model takes one input with shape `(batch, 3, height, width)`: RGB, channels first (NCHW), `float32`, scaled to 0-1. This differs from the TFLite files of the earlier `format="tflite"` export, which took channels-last (NHWC) images. The `nms` argument and the task set the outputs. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                             |
-| -------- | --------------- | ------------------------------------------------------- | --------------------------------------------------- |
-| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 300, 6)`                                       |
-| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 300, 38)` and `(1, 32, 160, 160)`              |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                  |
-| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                  |
-| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                  |
-| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 300, 57)`: 6 box values, then 17 keypoints x 3 |
-| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 300, 7)`: 4 box values, score, class, angle    |
+| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                              |
+| -------- | --------------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 1000, 6)`                                       |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 1000, 38)` and `(1, 32, 160, 160)`              |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                   |
+| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                   |
+| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3 |
+| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 1000, 7)`: 4 box values, score, class, angle    |
 
 - **Raw output (`nms=None`)**: shape `(batch, values, anchors)`. For each anchor: the box center x, center y, width, and height, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). The box values and the keypoint x and y are normalized to 0-1, so multiply them by the input width and height. Apply NMS yourself.
-- **NMS-free output (`nms=False`)**: `max_det` (default 300) rows of `x1, y1, x2, y2, score, class` in input pixels, with no NMS step. OBB rows are `center x, center y, width, height, score, class, angle`, with the angle in radians. Filter the rows by score. Available for FP32 and `'w8a32'` exports of models with an NMS-free head.
+- **NMS-free output (`nms=False`)**: `max_det` (default 1000) rows of `x1, y1, x2, y2, score, class` in input pixels, with no NMS step. OBB rows are `center x, center y, width, height, score, class, angle`, with the angle in radians. Filter the rows by score. Available for FP32 and `'w8a32'` exports of models with an NMS-free head.
 - **Segmentation**: the 32 mask coefficients are the last 32 values of each anchor or row, and the second output holds the mask prototypes.
 - **Semantic segmentation**: the output holds class scores, not the class map of the [ONNX export](onnx.md#output-format), so take the argmax over the class axis in your own code.
 
@@ -221,8 +221,8 @@ interpreter.allocate_tensors()
 image = np.zeros((1, 3, 640, 640), dtype=np.float32)  # your preprocessed image: RGB, NCHW, 0-1
 interpreter.set_tensor(interpreter.get_input_details()[0]["index"], image)
 interpreter.invoke()
-detections = interpreter.get_tensor(interpreter.get_output_details()[0]["index"])[0]  # shape (300, 6)
-assert detections.shape == (300, 6), "export the model with nms=False"
+detections = interpreter.get_tensor(interpreter.get_output_details()[0]["index"])[0]  # shape (1000, 6)
+assert detections.shape == (1000, 6), "export the model with nms=False"
 detections = detections[detections[:, 4] > 0.25]  # keep rows above the confidence threshold
 
 with zipfile.ZipFile("yolo26n.tflite") as z:

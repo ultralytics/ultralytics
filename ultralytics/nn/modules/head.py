@@ -11,7 +11,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch.nn.init import constant_, xavier_uniform_
 
-from ultralytics.utils import LOGGER
+from ultralytics.utils import LOGGER, PREDICT_MAX_DET
 from ultralytics.utils.tal import dist2bbox, dist2rbox, make_anchors
 from ultralytics.utils.torch_utils import TORCH_1_11, fuse_conv_and_bn, interpolate_bilinear, smart_inference_mode
 
@@ -80,7 +80,7 @@ class Detect(nn.Module):
     dynamic = False  # force grid reconstruction
     export = False  # export mode
     format = None  # export format
-    max_det = 1000  # max_det
+    max_det = PREDICT_MAX_DET  # max_det
     agnostic_nms = False
     shape = None
     anchors = torch.empty(0)  # init

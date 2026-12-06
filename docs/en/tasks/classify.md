@@ -81,6 +81,31 @@ See full `train` mode details in the [Train](../modes/train.md) page. Classifica
 
 YOLO classification dataset format can be found in detail in the [Dataset Guide](../datasets/classify/index.md). Classification datasets can also be managed and labeled with [Ultralytics Platform annotation tools](../platform/data/annotation.md).
 
+### Full-frame preprocessing
+
+Use `classify_full_frame=True` to **preserve the whole image** in training, validation, and prediction.
+This opt-in setting uses aspect-ratio-preserving letterboxing instead of the default training
+random resized crop or evaluation center crop. The existing crop behavior remains the default.
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("yolo26n-cls.pt")
+model.train(data="path/to/classification_dataset", imgsz=224, classify_full_frame=True)
+
+# Saved PyTorch checkpoints remember the training preprocessing mode.
+trained = YOLO("runs/classify/train/weights/best.pt")
+trained.val(data="path/to/classification_dataset")
+trained.predict("wide_image.jpg")
+
+# Explicitly switch back to center cropping for a prediction.
+trained.predict("wide_image.jpg", classify_full_frame=False)
+```
+
+Equivalent CLI usage: `yolo classify train ... classify_full_frame=True`.
+For edge-sensitive training, consider `auto_augment=None` and `erasing=0.0`:
+other augmentations may still hide details even though preprocessing no longer crops them.
+
 ### Custom transforms
 
 Ultralytics YOLO classification uses [`torchvision.transforms.RandomResizedCrop`](https://docs.pytorch.org/vision/stable/generated/torchvision.transforms.RandomResizedCrop.html) for training and [`torchvision.transforms.CenterCrop`](https://docs.pytorch.org/vision/stable/generated/torchvision.transforms.CenterCrop.html) for validation and inference.

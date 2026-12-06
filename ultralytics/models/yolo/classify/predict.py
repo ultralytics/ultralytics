@@ -104,7 +104,8 @@ class ClassificationPredictor(BasePredictor):
 
         # Snapshot reused backend output buffers before the next inference.
         preds = (preds[0] if isinstance(preds, (list, tuple)) else preds).clone()
+        multi_label = getattr(self.args, "multi_label", False)
         return [
-            Results(orig_img, path=img_path, names=self.model.names, probs=pred)
+            Results(orig_img, path=img_path, names=self.model.names, probs=pred, multi_label=multi_label)
             for pred, orig_img, img_path in zip(preds, orig_imgs, self.batch[0])
         ]

@@ -162,7 +162,10 @@ class YOLODataset(BaseDataset):
             LOGGER.info("\n".join(msgs))
         if nf == 0 and x["labels"]:  # with no valid images, get_labels() raises 'No valid images found' and why
             d = path.parent / path.stem  # labels directory
-            m = f"{self.prefix}No labels found in '{d}' for {total} images.{missing_path_hint(d)} {HELP_URL}"
+            m = (
+                f"{self.prefix}No labels found in '{d}' for {total} images like '{Path(self.im_files[0]).name}'."
+                f"{missing_path_hint(d)} {HELP_URL}"
+            )
             if self.augment:  # training requires labels; unlabeled val splits (e.g. COCO test-dev) only warn
                 raise ValueError(m)
             LOGGER.warning(m)

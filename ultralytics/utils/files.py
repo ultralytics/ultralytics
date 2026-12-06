@@ -158,10 +158,13 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
 
 
 def missing_path_hint(path) -> str:
-    """Return a hint naming the first part of a missing path that does not exist, with a close match if any."""
+    """Return a hint naming the first missing part of a path with a close match, or what an existing directory holds."""
     from difflib import get_close_matches
 
     path = Path(path).absolute()
+    if os.path.isdir(path) and os.access(path, os.R_OK):  # exists, but lacks what the caller looked for
+        names = sorted(n for n in os.listdir(path) if not n.startswith("."))  # hidden files (.DS_Store) are not labels
+        return f" It holds {len(names)} item{'s' * (len(names) != 1)}, e.g. '{names[0]}'." if names else " It is empty."
     parent = next((p for p in path.parents if os.path.isdir(p)), None)  # os.path: False, not an error, if unreadable
     if os.path.exists(path) or parent is None or not os.access(parent, os.R_OK):
         return ""

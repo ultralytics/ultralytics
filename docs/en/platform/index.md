@@ -260,7 +260,7 @@ Get started with these resources:
 - [**Trash**](account/trash.md): Recover deleted items
 - [**Integrations**](integrations/index.md): Cloud storage, annotation tools, and Slack
 - [**REST API**](api/index.md): API reference
-- [**MCP Server**](mcp.md): Connect Claude or ChatGPT to your account
+- [**MCP Server**](mcp.md): Connect Claude, ChatGPT, Cursor, and other AI assistants to your account
 
 ## Troubleshooting
 

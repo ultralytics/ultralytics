@@ -8,7 +8,7 @@ keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Co
 
 # MCP Server
 
-Ultralytics is a remote Model Context Protocol (MCP) server that connects an AI assistant to your [Ultralytics Platform](https://platform.ultralytics.com) account. Add it to Claude or ChatGPT and ask about your projects, models, training runs, and datasets in plain language.
+The Ultralytics MCP server connects an AI assistant such as Claude or ChatGPT to your Ultralytics account. Add it to Claude or ChatGPT and ask about your projects, models, training runs, and datasets in plain language.
 
 | Setting        | Value                                  |
 | -------------- | -------------------------------------- |
@@ -58,7 +58,7 @@ codex mcp add ultralytics --url https://platform.ultralytics.com/mcp
 codex mcp login ultralytics
 ```
 
-The Codex CLI, its IDE extension, and the ChatGPT desktop app share this configuration.
+The ChatGPT desktop app, Codex CLI, and IDE extension share this configuration.
 
 ## What the Assistant Can Do
 

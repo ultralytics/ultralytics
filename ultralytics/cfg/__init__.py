@@ -1137,7 +1137,8 @@ def entrypoint(debug: str = "") -> None:
         mode = DEFAULT_CFG.mode or "predict"
         LOGGER.warning(f"'mode' argument is missing. Valid modes are {list(MODES)}. Using default 'mode={mode}'.")
     elif mode not in MODES:
-        raise ValueError(f"Invalid 'mode={mode}'. Valid modes are {list(MODES)}.\n{CLI_HELP_MSG}")
+        fix = f" Run 'yolo {mode}'." if str(mode) in special else f" Use 'task={mode}'." if mode in TASKS else ""
+        raise ValueError(f"Invalid 'mode={mode}'. Valid modes are {list(MODES)}.{fix}\n{CLI_HELP_MSG}")
 
     # Task
     task = overrides.pop("task", None)

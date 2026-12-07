@@ -1,5 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import math
 from functools import partial
 
 import torch
@@ -14,9 +15,11 @@ from .deep_oc_sort import DeepOCSORT
 from .fast_tracker import FASTTracker
 from .oc_sort import OCSORT
 from .track_tracker import TRACKTRACK
+from .ut1 import UltralyticsTracker1
 
 # A mapping of tracker types to corresponding tracker classes
 TRACKER_MAP = {
+    "ut1": UltralyticsTracker1,
     "bytetrack": BYTETracker,
     "botsort": BOTSORT,
     "tracktrack": TRACKTRACK,
@@ -42,6 +45,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         >>> predictor = SomePredictorClass()
         >>> on_predict_start(predictor, persist=True)
     """
+    predictor._feats = None
     if predictor.args.mode != "track":
         return
     trackable = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, in canonical order
@@ -59,33 +63,39 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     if cfg.tracker_type not in TRACKER_MAP:
         raise AssertionError(f"Only {sorted(TRACKER_MAP)} are supported for now, but got '{cfg.tracker_type}'")
 
-    predictor._feats = None  # reset ReID pre-hook state
     if hasattr(predictor, "_hook"):
         predictor._hook.remove()
     if hasattr(predictor, "_orig_postprocess"):  # restore any raw-preds wrapper left by a prior TRACKTRACK run
         predictor.postprocess = predictor._orig_postprocess
         del predictor._orig_postprocess
     if (
-        cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"}
+        cfg.tracker_type in {"ut1", "botsort", "tracktrack", "deepocsort"}
         and cfg.with_reid
-        and getattr(cfg, "model", "auto") == "auto"
+        and (cfg.tracker_type == "ut1" or getattr(cfg, "model", "auto") == "auto")
     ):
         from ultralytics.nn.modules.head import Detect
 
-        if not (
-            isinstance(predictor.model.model, torch.nn.Module)
-            and isinstance(getattr(predictor.model.model, "model", [None])[-1], Detect)
-            and not predictor.model.model.model[-1].end2end
-            and not hasattr(predictor.model.model.model[-1], "lrpc")  # prompt-free head filters anchors
-        ):
+        head = (
+            getattr(predictor.model.model, "model", [None])[-1]
+            if isinstance(predictor.model.model, torch.nn.Module)
+            else None
+        )
+        spatial = cfg.tracker_type == "ut1"
+        if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
+            if spatial:
+                raise ValueError("UT1 native ReID requires a PyTorch YOLO detection head with pyramid features.")
             cfg.model = "yolo26n-cls.pt"
         else:
-            # Register hook to extract input of Detect layer
-            def pre_hook(module, input):
-                # copy the detection levels, forward mutates the list; plain predict() on this predictor extracts none
-                predictor._feats = input[0][: module.nl] if predictor.args.mode == "track" else None
+            level = int(head.stride.argmin()) if spatial else None
 
-            predictor._hook = predictor.model.model.model[-1].register_forward_pre_hook(pre_hook)
+            def pre_hook(module, input):
+                if predictor.args.mode == "track":
+                    if level is None:
+                        predictor._feats = input[0][: module.nl]  # forward mutates the head inputs
+                    elif predictor._feats is None:  # augmented inference starts with the unmodified input
+                        predictor._feats = input[0][level]
+
+            predictor._hook = head.register_forward_pre_hook(pre_hook)
 
     trackers = getattr(predictor, "trackers", []) if persist else []  # persist keeps the state of existing slots
     predictor.trackers = trackers + [TRACKER_MAP[cfg.tracker_type](args=cfg) for _ in range(needed - len(trackers))]
@@ -130,9 +140,17 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         kwargs = {"feats": getattr(result, "feats", None)}
         if dets_del_list is not None:
             kwargs["dets_del"] = dets_del_list[i]
+        if isinstance(tracker, UltralyticsTracker1):
+            fps = getattr(predictor.dataset, "fps", 30)
+            fps = fps[i] if isinstance(fps, (list, tuple)) else fps
+            kwargs["dt"] = getattr(predictor.dataset, "vid_stride", 1) / (
+                fps if fps and math.isfinite(fps) and fps > 0 else 30
+            )
         tracks = tracker.update(det, result.orig_img, **kwargs)
         if len(tracks) == 0:
-            if any(not t.is_activated for t in tracker.tracked_stracks):  # hide new tracks until confirmed
+            if isinstance(tracker, UltralyticsTracker1) or any(
+                not t.is_activated for t in tracker.tracked_stracks
+            ):  # hide new tracks until confirmed
                 predictor.results[i] = result[:0]
             continue
         idx = tracks[:, -1].astype(int)

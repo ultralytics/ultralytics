@@ -109,16 +109,17 @@ To run the tracker on video streams, use a trained Detect, Segment, Pose, or OBB
 
 ## Supported Trackers
 
-Ultralytics YOLO ships with six built-in trackers. Enable one by passing its YAML config file to the `tracker` argument.
+Ultralytics YOLO supports the following trackers. Enable one by passing its YAML config file to the `tracker` argument.
 
-| Tracker                           | Config file       | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
-| --------------------------------- | ----------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
-| **[BoT-SORT](#bot-sort)**         | `botsort.yaml`    | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
-| **[ByteTrack](#bytetrack)**       | `bytetrack.yaml`  | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
-| **[OC-SORT](#oc-sort)**           | `ocsort.yaml`     | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
-| **[Deep OC-SORT](#deep-oc-sort)** | `deepocsort.yaml` | Observation-centric Kalman | Optional (`with_reid`) | Configurable (`gmc_method`) | OC-SORT + optional adaptive appearance EMA      |
-| **[FastTracker](#fasttracker)**   | `fasttrack.yaml`  | Linear Kalman + rollback   | None                   | No                          | Kalman rollback + bbox enlargement on occlusion |
-| **[TrackTrack](#tracktrack)**     | `tracktrack.yaml` | Linear Kalman (NSA)        | Optional (`with_reid`) | Configurable (`gmc_method`) | Iterative multi-cue association + TAI           |
+| Tracker                                             | Config file       | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
+| --------------------------------------------------- | ----------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
+| **[BoT-SORT](#bot-sort)**                           | `botsort.yaml`    | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
+| **[ByteTrack](#bytetrack)**                         | `bytetrack.yaml`  | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
+| **[OC-SORT](#oc-sort)**                             | `ocsort.yaml`     | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
+| **[Deep OC-SORT](#deep-oc-sort)**                   | `deepocsort.yaml` | Observation-centric Kalman | Optional (`with_reid`) | Configurable (`gmc_method`) | OC-SORT + optional adaptive appearance EMA      |
+| **[FastTracker](#fasttracker)**                     | `fasttrack.yaml`  | Linear Kalman + rollback   | None                   | No                          | Kalman rollback + bbox enlargement on occlusion |
+| **[TrackTrack](#tracktrack)**                       | `tracktrack.yaml` | Linear Kalman (NSA)        | Optional (`with_reid`) | Configurable (`gmc_method`) | Iterative multi-cue association + TAI           |
+| **[Ultralytics Tracker 1](#ultralytics-tracker-1)** | `ut1.yaml`        | Constant-velocity Kalman   | Native four-point P3   | Configurable (`gmc_method`) | Joint position and appearance likelihood        |
 
 ### Which Tracker Should I Use?
 
@@ -434,6 +435,14 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 - **Duplicate IDs around overlap:** lower `init_iou_suppress` (e.g. `0.5`).
 - **Long occlusions:** raise `occ_reappear_window` and `track_buffer` together.
 - **Fast-moving targets:** raise `dampen_motion_occ` (closer to `1.0`); raise `enlarge_bbox_occ` only when a wider search region improves recovery.
+
+### Ultralytics Tracker 1
+
+Select the experimental tracker with `model.track(source=video, tracker="ut1.yaml")`. A PyTorch YOLO detector supplies the four quadrant-center features from each object's box on its finest detection map. UT1 uses up to 30 such observations per identity to estimate appearance covariance online. Both motion and appearance uncertainty grow during a gap. As the predicted position spreads across the image, its location contributes less evidence.
+
+UT1 compares each observation with existing identities and the option of starting a new track. It confirms new IDs after three sightings. After a gap of at least one second, it requires three consecutive observations and compares their combined evidence with competing identities before restoring the ID. Lost identities expire after ten seconds by default. Published results contain observed detections. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
+
+Video and stream inputs use the reported frame rate and frame stride. Inputs without timing metadata use 30 FPS. Set `with_reid: False` in a copy of the configuration for motion-only tracking on a backend without native features.
 
 ### TrackTrack
 

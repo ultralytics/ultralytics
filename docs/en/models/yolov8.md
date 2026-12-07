@@ -259,3 +259,7 @@ Yes, YOLOv8 models can be [benchmarked](../modes/benchmark.md) for speed and acc
         ```
 
 For additional information, check the [Performance Metrics](#performance-metrics) section.
+
+### What license does YOLOv8 use?
+
+YOLOv8 is released under AGPL-3.0, and models you train from the [pretrained YOLOv8 checkpoints](#yolov8-usage-examples) are AGPL-3.0 by default. If your project uses YOLOv8 and you plan to keep it closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for YOLOv8 projects](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

@@ -1,13 +1,214 @@
 ---
 title: Weights & Biases YOLO Integration
 comments: true
-description: Track Ultralytics YOLO26 training with Weights & Biases to log metrics, compare runs, upload best-model artifacts, and visualize results in the W&B dashboard.
-keywords: YOLO26, Weights & Biases, model training, experiment tracking, Ultralytics, machine learning, computer vision, model visualization
+description: Log Ultralytics YOLO26 training to Weights & Biases after yolo settings wandb=True. Covers the logged metric keys per task, plots, PR curves, the best.pt model artifact, project and run names, offline sync and resume.
+keywords: YOLO26, Weights & Biases, W&B, wandb, Ultralytics, experiment tracking, yolo settings wandb, WANDB_API_KEY, WANDB_MODE offline, wandb sync, model artifact, resume training
 ---
 
 # YOLO Experiment Tracking and Visualization with Weights & Biases
 
-[Object detection](https://www.ultralytics.com/glossary/object-detection) models like [Ultralytics YOLO26](../models/yolo26.md) have become integral to many [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) applications. However, training, evaluating, and deploying these complex models introduce several challenges. Tracking key training metrics, comparing model variants, analyzing model behavior, and detecting issues require significant instrumentation and experiment management.
+<p align="center">
+  <video width="800" src="https://cdn.ul.run/v/55283d7d84901048e2b19807e4c9ff04.mp4" autoplay loop muted playsinline aria-label="Weights and Biases experiment tracking"></video>
+</p>
+
+[Weights & Biases](https://wandb.ai/site) (W&B) is a hosted service for tracking machine learning experiments. Once the `wandb` package is installed, you are logged in, and the `wandb` [setting](../usage/settings.md) is `True`, [Ultralytics YOLO26](../models/yolo26.md) training logs every training argument, the losses, learning rates and validation metrics of each epoch, the training plots and the trained `best.pt` to a W&B run, with no change to the training code.
+
+Already have [YOLO checkpoints logged in W&B](https://www.ultralytics.com/blog/migrate-yolo-models-from-wandb)? [Import their projects into Ultralytics Platform](../platform/integrations/weights-biases.md) from **Settings > Integrations > Weights & Biases**.
+
+## At a Glance
+
+| Property        | Details                                                                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setting         | `yolo settings wandb=True`; the default is `False`                                                                                                        |
+| Package         | [`wandb`](https://pypi.org/project/wandb/), also installed by `pip install "ultralytics[logging]"`; Ultralytics checks no version                         |
+| Logs            | Training arguments, per-epoch losses, learning rates and validation metrics, plots, curve charts and `best.pt`, see [What Gets Logged](#what-gets-logged) |
+| Destination     | The W&B server you logged in to with `wandb login` or `WANDB_API_KEY`, or local files with `WANDB_MODE=offline`                                           |
+| Project and run | `project`, else `Ultralytics`; run name from `name`, see [Project and Run Names](#project-and-run-names)                                                  |
+| Scope           | Training only, all seven tasks, one run per training under [multi-GPU](#resume-and-multi-gpu)                                                             |
+
+## Quickstart
+
+Install Ultralytics and the W&B client, log in once with your [W&B API key](https://wandb.ai/authorize), and turn on the `wandb` setting:
+
+```bash
+pip install ultralytics wandb
+```
+
+```bash
+wandb login # paste the API key from https://wandb.ai/authorize
+yolo settings wandb=True
+```
+
+| Requirement   | Version                                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python        | What your `wandb` version requires: 3.10 or later for wandb 0.27 and later, 3.9 or later for 0.25 and 0.26, 3.8 or later for 0.19 to 0.24; ran with 3.12.3 and 3.8.20 |
+| `wandb`       | No version check; ran with 0.31.3, 0.24.2 and 0.19.0                                                                                                                  |
+| `ultralytics` | Ran with 8.4.230                                                                                                                                                      |
+| OS            | Ran on Linux x86-64                                                                                                                                                   |
+
+!!! example "Train with W&B logging"
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.train(data="coco8.yaml", epochs=3, imgsz=640, project="yolo26-wandb", name="coco8")
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640 project=yolo26-wandb name=coco8
+        ```
+
+The training log shows where the run went; open the `View run` link to see its charts:
+
+```text
+wandb: Syncing run coco8
+wandb: ⭐️ View project at https://forge.coreweave.com/wandb/<entity>/yolo26-wandb
+wandb: 🚀 View run at https://forge.coreweave.com/wandb/<entity>/yolo26-wandb/runs/coco8_<date>_<time>
+```
+
+With wandb 0.31.3, these links point to `forge.coreweave.com`; with wandb 0.24.2 and 0.19.0, they point to `wandb.ai`. Both reach the same account.
+
+<img width="1024" src="https://cdn.ul.run/i/e6b1a4c0682420f626a153dcedcd3af9.avif" alt="Weights & Biases run page of a YOLO26n model trained on the construction PPE dataset, with metrics/recall(B), metrics/precision(B) and metrics/mAP50-95(B) charted against epoch">
+
+## What Gets Logged
+
+When Ultralytics starts the run, the [Ultralytics W&B callback](../reference/utils/callbacks/wb.md) logs to one W&B run per training, with `epoch` as the x-axis of the `train/`, `val/`, `lr/` and `metrics/` charts:
+
+| Item               | Logged as                                                                                                                                                                                                            | When                                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Training arguments | Run config, one key per [configuration argument](../usage/cfg.md) of the trainer, predict and export ones included, plus `save_dir`                                                                                  | Once, before the first epoch                                                                                        |
+| Model information  | `model/parameters`, `model/GFLOPs`, `model/speed_PyTorch(ms)`                                                                                                                                                        | Once, after the first epoch                                                                                         |
+| Learning rates     | `lr/pg0`, `lr/pg1`, ..., one per optimizer parameter group: 3 with AdamW or SGD, 8 with MuSGD, which `optimizer=auto` picks when `ceil(images / max(batch, 64)) × epochs` exceeds 10,000, such as COCO at 300 epochs | After each epoch                                                                                                    |
+| Training losses    | `train/<loss>`                                                                                                                                                                                                       | After each epoch                                                                                                    |
+| Validation losses  | `val/<loss>`                                                                                                                                                                                                         | After each epoch; with `val=False`, only the last epoch is validated and the other epochs log `0`                   |
+| Validation metrics | `metrics/<metric>`                                                                                                                                                                                                   | As validation losses, plus once more, one epoch after the last trained epoch, for the final validation of `best.pt` |
+| Plots              | Images named after the plot files, such as `labels`, `train_batch0`, `results` and `confusion_matrix`                                                                                                                | After the epoch in which each plot file is written; none with `plots=False`                                         |
+| Curve charts       | `curves/<curve>` charts, such as `curves/Precision-Recall(B)`, for the tasks in the table below                                                                                                                      | Once, when training finishes; none with `plots=False`                                                               |
+| Weights            | Model artifact `run_<run ID>_model` with alias `best`, holding `best.pt`                                                                                                                                             | Once, when training finishes; none with `save=False`                                                                |
+
+The keys keep the column names of `results.csv`, parentheses included, such as `metrics/mAP50-95(B)`. They depend on the task and the model. For YOLO26 models:
+
+| Task     | Validation metrics                                                                                                                                                             | Losses (`train/<loss>` and `val/<loss>`)                                | Curve charts                                                                                                                                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Detect   | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `box_loss`, `cls_loss`, `l1_loss`                                       | `curves/F1-Confidence(B)`, `curves/Precision-Confidence(B)`, `curves/Precision-Recall(B)`, `curves/Recall-Confidence(B)`                                                                                                                           |
+| Segment  | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(M)`, `metrics/recall(M)`, `metrics/mAP50(M)`, `metrics/mAP50-95(M)` | `box_loss`, `cls_loss`, `l1_loss`, `seg_loss`, `sem_loss`               | `curves/F1-Confidence(B)`, `curves/Precision-Confidence(B)`, `curves/Precision-Recall(B)`, `curves/Recall-Confidence(B)`, `curves/F1-Confidence(M)`, `curves/Precision-Confidence(M)`, `curves/Precision-Recall(M)`, `curves/Recall-Confidence(M)` |
+| Semantic | `metrics/mIoU`, `metrics/pixel_acc`                                                                                                                                            | `aux_loss`, `ce_loss`, `dice_loss`                                      | None                                                                                                                                                                                                                                               |
+| Depth    | `metrics/abs_rel`, `metrics/delta1`, `metrics/delta2`, `metrics/delta3`, `metrics/rmse`, `metrics/silog`                                                                       | `dgrad_loss`, `dlog_loss`                                               | None                                                                                                                                                                                                                                               |
+| Classify | `metrics/accuracy_top1`, `metrics/accuracy_top5`                                                                                                                               | `loss`                                                                  | None                                                                                                                                                                                                                                               |
+| Pose     | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(P)`, `metrics/recall(P)`, `metrics/mAP50(P)`, `metrics/mAP50-95(P)` | `box_loss`, `cls_loss`, `kobj_loss`, `l1_loss`, `pose_loss`, `rle_loss` | `curves/F1-Confidence(B)`, `curves/Precision-Confidence(B)`, `curves/Precision-Recall(B)`, `curves/Recall-Confidence(B)`, `curves/F1-Confidence(P)`, `curves/Precision-Confidence(P)`, `curves/Precision-Recall(P)`, `curves/Recall-Confidence(P)` |
+| OBB      | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `angle_loss`, `box_loss`, `cls_loss`, `l1_loss`                         | `curves/F1-Confidence(B)`, `curves/Precision-Confidence(B)`, `curves/Precision-Recall(B)`, `curves/Recall-Confidence(B)`                                                                                                                           |
+
+YOLO11 and YOLOv8 models log `dfl_loss` in place of `l1_loss`, and their pose models log no `rle_loss`.
+
+To log your own values into the same run, add them to `trainer.metrics` in an `on_fit_epoch_end` [callback](../usage/callbacks.md) added with `model.add_callback()`, which runs before the W&B one (in a run Ultralytics starts, keys starting with `train/`, `val/`, `lr/` or `metrics/` are charted against `epoch`, others against W&B's step), or call `wandb.log()` inside a run you started yourself (see [Use a Run You Started](#use-a-run-you-started)).
+
+## Configuration
+
+### Enable and Disable
+
+Turn Ultralytics W&B logging on or off with the `wandb` setting, which is `False` by default:
+
+!!! example "Change the W&B setting"
+
+    === "CLI"
+
+        ```bash
+        yolo settings wandb=False # stop logging to W&B
+        yolo settings wandb=True  # log again
+        ```
+
+    === "Python"
+
+        ```python
+        from ultralytics import settings
+
+        settings.update({"wandb": True})  # log the next training to W&B
+        ```
+
+The setting is read each time a trainer is created, so a `settings.update()` applies to the next `train()` call in the same Python process.
+
+### Project and Run Names
+
+When Ultralytics starts the run, it names it from the training arguments:
+
+| W&B field | Taken from                                                                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project   | The `project` argument, else `Ultralytics`; `/`, `\`, `#`, `?`, `%` and `:` become `-` and only the last 128 characters are kept                                            |
+| Run name  | The run folder name: `name`, else `train`, `train-2`, ...                                                                                                                   |
+| Run ID    | The run name with characters other than letters, digits, `_`, `.` and `-` replaced by `_`, cut to 64 characters, plus the local start time, such as `coco8_20261207_070741` |
+
+The run name follows the run folder, so a second training with `name=exp` is named `exp-2` in W&B, as its folder is, unless `exist_ok=True` reuses the folder. An absolute `project` such as `/data/experiments` becomes the W&B project `-data-experiments`.
+
+### Environment Variables
+
+These variables are read by W&B, not by Ultralytics:
+
+| Variable                      | Effect on Ultralytics training                                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WANDB_API_KEY`               | API key, in place of `wandb login`, for example in CI or on a remote machine                                                                                              |
+| `WANDB_MODE`                  | `offline` writes the run to local files, see [Offline Mode and Sync](#offline-mode-and-sync); `disabled` turns W&B off for the process, and training runs without logging |
+| `WANDB_TAGS`, `WANDB_NOTES`   | Comma-separated tags and a note added to the run                                                                                                                          |
+| `WANDB_PROJECT`, `WANDB_NAME` | No effect when Ultralytics starts the run: it always passes `project` and `name` to W&B, so set those arguments instead, or [start your own run](#use-a-run-you-started)  |
+| `WANDB_BASE_URL`              | Address of the W&B server, for a self-hosted W&B Server; only W&B's hosted service and an unreachable address were run for this page                                      |
+
+### Use a Run You Started
+
+When a W&B run is already active, Ultralytics logs into it instead of starting a new one, and leaves it open after training:
+
+```python
+import wandb
+
+from ultralytics import YOLO
+
+wandb.init(project="my-project", name="yolo26n-coco8", config={"dataset_version": "v2"})
+YOLO("yolo26n.pt").train(data="coco8.yaml", epochs=3, imgsz=640)
+wandb.log({"my_metric": 1.0})  # same run as the training metrics
+wandb.finish()
+```
+
+- **Config**: the training arguments are added to the run config without replacing keys already set, so `lr0` in `wandb.init(config=...)` stays in the config, but training uses the `train()` arguments; with a [W&B sweep](https://docs.coreweave.com/products/wandb/sweeps), pass its values to `train()` yourself.
+- **Charts**: Ultralytics sets `epoch` as the x-axis only in runs it starts, so the charts of your run use W&B's step.
+- **Several trainings in one run**: a second `train()` logs into the same run, so its `epoch` values start again from 1, and its `best.pt` becomes the next version of the same model artifact, which takes the `best` alias.
+- **Multi-GPU**: with `device=0,1`, training runs in a separate process that does not see your run, so the metrics go to a new run in the `project` or `Ultralytics` project and your run stays empty.
+
+## Offline Mode and Sync
+
+With `WANDB_MODE=offline`, Ultralytics YOLO training writes the W&B run to an `offline-run-*` folder in the `wandb/` folder of the run directory and sends nothing; `wandb sync` uploads it later as a normal run, with the same charts and model artifact. W&B prints the exact `wandb sync` command at the end of training; the block below assumes the default `runs/` folder in the current directory:
+
+```bash
+export WANDB_MODE=offline
+yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640 project=yolo26-wandb name=offline
+unset WANDB_MODE
+wandb sync runs/detect/yolo26-wandb/offline/wandb/offline-run-*
+```
+
+Online runs keep their local copy in the same `wandb/` folder, as `run-*` folders.
+
+## Resume and Multi-GPU
+
+- **Resume**: `yolo train resume model=path/to/last.pt` continues the same W&B run, with the same run ID. Ultralytics reads the run ID from the most recent run file in the `wandb/` folder of the original run directory, so keep that folder. A run interrupted seconds after it started and resumed right away was sometimes started again by W&B under the same ID, without the earlier epochs; `results.csv` keeps every epoch.
+- **Ctrl+C**: the run that Ultralytics started ends `failed`, without the model artifact.
+- **Killed process**: when the process is stopped by SIGKILL, as the out-of-memory killer does, its run stays `running` until W&B notices: with wandb 0.31.3, W&B marked a killed run `crashed` within 6 minutes, without the model artifact.
+- **Failed training**: when training raises an error, the run that Ultralytics started ends `failed`, without the model artifact, and the next `train()` in the same process logs to a new run.
+- **Multi-GPU**: with `device=0,1`, only the process on the first GPU logs, so one training is one W&B run.
+
+## Limitations and Troubleshooting
+
+- **``wandb.errors.errors.UsageError: No API key configured. Use `wandb login` to log in.``**: on a machine without a terminal, such as a CI job or a background process, training stops before the first epoch when no API key is stored (wandb 0.19.0 words it `api_key not configured (no-tty)`). Run `wandb login` once, set `WANDB_API_KEY`, or set `WANDB_MODE=offline` and sync later.
+- **`wandb.errors.errors.CommError: Timed out while retrying`**: when W&B cannot reach its server, for example a wrong `WANDB_BASE_URL`, wandb 0.31.3 retries for its 90-second `init_timeout`, and training stopped 102 s after setup began. Check the network and `WANDB_BASE_URL`, or set `WANDB_MODE=offline` to train now and run `wandb sync` later.
+- **Nothing is logged**: check that `yolo settings` shows `wandb: True` (see [Enable and Disable](#enable-and-disable)). When `wandb` is not installed, training runs without a message about W&B; install it with `pip install wandb`.
+- **Runs from several trackers**: the ClearML, Comet, DVC and MLflow [settings](../usage/settings.md) are `True` by default, so each of them that is installed also tries to log the training. Turn off the ones you do not use, for example `yolo settings mlflow=False`.
+
+For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
+
+## About Weights & Biases
+
+[Weights & Biases](https://docs.coreweave.com/products/wandb) is a service for tracking experiments, logging metrics and managing models, run by [CoreWeave](https://www.coreweave.com/). Examples of Ultralytics runs in W&B: [training metrics](https://imgur.com/D6NVnmN) and [validation results](https://imgur.com/a/kU5h7W4). For more, watch [Soumik Rakshit's YOLO VISION 2023 presentation](https://www.ultralytics.com/blog/supercharging-ultralytics-with-weights-biases) on this integration and the video below.
 
 <p align="center">
   <br>
@@ -20,230 +221,20 @@ keywords: YOLO26, Weights & Biases, model training, experiment tracking, Ultraly
   <strong>Watch:</strong> How to use Ultralytics YOLO26 with Weights and Biases
 </p>
 
-This guide showcases Ultralytics YOLO26 integration with Weights & Biases for [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking), best-model artifacts, and visualization of model performance. It also includes instructions for setting up the integration, training, and visualizing results using Weights & Biases' interactive features.
-
-Already have [YOLO checkpoints logged in W&B](https://www.ultralytics.com/blog/migrate-yolo-models-from-wandb)? [Import their projects into Ultralytics Platform](../platform/integrations/weights-biases.md) from **Settings > Integrations > Weights & Biases**.
-
-## Weights & Biases
-
-<p align="center">
-  <video width="800" src="https://cdn.ul.run/v/55283d7d84901048e2b19807e4c9ff04.mp4" autoplay loop muted playsinline aria-label="Weights and Biases experiment tracking"></video>
-</p>
-
-[Weights & Biases](https://wandb.ai/site) is an [MLOps platform](https://www.ultralytics.com/glossary/machine-learning-operations-mlops) designed for tracking, visualizing, and managing [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) experiments. It features automatic logging of training metrics for full experiment reproducibility, an interactive UI for streamlined data analysis, and efficient model management tools for deploying across various environments.
-
-## YOLO26 Training with Weights & Biases
-
-You can use Weights & Biases to bring efficiency and automation to your YOLO26 training process. The integration allows you to track experiments, compare models, and make data-driven decisions to improve your computer vision projects.
-
-## Installation
-
-To install the required packages, run:
-
-!!! tip "Installation"
-
-    === "CLI"
-
-        ```bash
-        # Install the required packages for Ultralytics YOLO and Weights & Biases
-        pip install -U ultralytics wandb
-
-        # Enable W&B logging for Ultralytics
-        yolo settings wandb=True
-        ```
-
-For detailed instructions and best practices related to the installation process, be sure to check our [YOLO26 Installation guide](../quickstart.md). While installing the required packages for YOLO26, if you encounter any difficulties, consult our [Common Issues guide](../guides/yolo-common-issues.md) for solutions and tips.
-
-## Configuring Weights & Biases
-
-After installing the necessary packages, the next step is to set up your Weights & Biases environment. This includes creating a Weights & Biases account and obtaining the necessary API key for a smooth connection between your development environment and the W&B platform.
-
-Start by initializing the Weights & Biases environment in your workspace. You can do this by running the following command and following the prompted instructions.
-
-!!! tip "Initial SDK Setup"
-
-    === "Python"
-
-        ```python
-        import wandb
-
-        # Initialize your Weights & Biases environment (prompts for the API key, or reads WANDB_API_KEY)
-        wandb.login()
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Initialize your Weights & Biases environment
-        wandb login
-        ```
-
-Navigate to the [Weights & Biases authorization page](https://wandb.ai/authorize) to create and retrieve your API key. Use this key when prompted to authenticate your environment with W&B.
-
-## Usage: Training YOLO26 with Weights & Biases
-
-!!! example "Usage: Training YOLO26 with Weights & Biases"
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a YOLO model
-        model = YOLO("yolo26n.pt")
-
-        # Train and Fine-Tune the Model
-        model.train(data="coco8.yaml", epochs=5, project="ultralytics", name="yolo26n")
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Train a YOLO26 model with Weights & Biases
-        yolo train data=coco8.yaml epochs=5 project=ultralytics name=yolo26n
-        ```
-
-Runs that Ultralytics creates chart training metrics against `epoch`. If you start a run with `wandb.init()` before training, Ultralytics logs into that run, with an `epoch` value in every row, and leaves it open so you can keep logging to it and call `wandb.finish()` yourself. Training arguments are added to that run's config, and any key you or a W&B sweep already set keeps its value.
-
-### W&B Arguments
-
-| Argument | Default | Description                                                                                                                                               |
-| -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| project  | `None`  | Specifies the name of the project logged locally and in W&B, grouping multiple runs together. If unset, W&B runs are logged to the `Ultralytics` project. |
-| name     | `None`  | The name of the training run. This determines the name used to create subfolders and the name used for W&B logging.                                       |
-| save     | `True`  | Determines whether to upload the best checkpoint as a W&B model artifact.                                                                                 |
-
-!!! tip "Enable or Disable Weights & Biases"
-
-    If you want to enable or disable Weights & Biases logging in Ultralytics, you can use the `yolo settings` command. By default, Weights & Biases logging is disabled.
-
-    === "CLI"
-
-        ```bash
-        # Enable Weights & Biases logging
-        yolo settings wandb=True
-
-        # Disable Weights & Biases logging
-        yolo settings wandb=False
-        ```
-
-!!! tip "Offline Mode and Resume"
-
-    Set `WANDB_MODE=offline` to log without a network connection, then upload the run with `wandb sync <save_dir>/wandb/offline-run-*`. Resuming training with `resume=True` continues the same W&B run, online or offline and on every operating system, by reading the run ID from the most recent run folder in the original save directory's `wandb/` directory, so keep that directory in place.
-
-### Understanding the Output
-
-Upon running the usage code snippet above, you can expect the following key outputs:
-
-- The setup of a new run with its unique ID, indicating the start of the training process.
-- A concise summary of the model's structure, including the number of layers and parameters.
-- Regular updates on important metrics such as the training losses, [precision](https://www.ultralytics.com/glossary/precision), [recall](https://www.ultralytics.com/glossary/recall), and [mAP scores](https://www.ultralytics.com/glossary/mean-average-precision-map) during each training [epoch](https://www.ultralytics.com/glossary/epoch).
-- At the end of training, detailed metrics including the model's inference speed, and overall [accuracy](https://www.ultralytics.com/glossary/accuracy) metrics are displayed.
-- Links to the Weights & Biases dashboard for in-depth analysis and visualization of the training process, along with information on local log file locations.
-
-### Viewing the Weights & Biases Dashboard
-
-After running the usage code snippet, you can access the Weights & Biases (W&B) dashboard through the provided link in the output. This dashboard offers a comprehensive view of your model's training process with YOLO26.
-
-## Key Features of the Weights & Biases Dashboard
-
-- **Real-Time Metrics Tracking**: Observe metrics like loss, accuracy, and validation scores as they evolve during the training, offering immediate insights for model tuning. [See how experiments are tracked using Weights & Biases](https://imgur.com/D6NVnmN).
-
-- **Hyperparameter Comparison**: Every run logs its training arguments, such as [learning rate](https://www.ultralytics.com/glossary/learning-rate) and [batch size](https://www.ultralytics.com/glossary/batch-size), so you can compare configurations across runs. For automated search with W&B logging, use [Ray Tune](ray-tune.md).
-
-- **Comparative Analysis**: The platform allows side-by-side comparisons of different training runs, essential for assessing the impact of various model configurations and understanding which changes improve performance.
-
-- **Visualization of Training Progress**: Graphical representations of key metrics provide an intuitive understanding of the model's performance across epochs. [See how Weights & Biases helps you visualize validation results](https://imgur.com/a/kU5h7W4).
-
-- **Resource Monitoring**: Keep track of CPU, GPU, and memory usage to optimize the efficiency of the training process and identify potential bottlenecks in your workflow.
-
-- **Model Artifacts Management**: Access and share the best model checkpoint, uploaded as a W&B artifact at the end of training, facilitating easy deployment and collaboration with team members on complex projects.
-
-By using these features, you can track, analyze, and optimize your YOLO26 model's training for your object detection tasks.
-
-## Summary
-
-This guide covered the Ultralytics YOLO integration with Weights & Biases, which tracks and visualizes model training results. With W&B, you can streamline your machine learning workflow, make data-driven decisions, and improve your model's performance.
-
-For further details, explore [Soumik Rakshit's presentation](https://www.ultralytics.com/blog/supercharging-ultralytics-with-weights-biases) from YOLO VISION 2023 on this integration.
-
 ## FAQ
 
-### How do I integrate Weights & Biases with Ultralytics YOLO26?
+### How do I log Ultralytics YOLO training to Weights & Biases?
 
-To integrate Weights & Biases with Ultralytics YOLO26:
+Ultralytics YOLO logs to W&B once `wandb` is installed, `wandb login` has stored your API key and `yolo settings wandb=True` is set; then train as usual and open the `View run` link from the training log, as in the [Quickstart](#quickstart).
 
-1. Install the required packages:
+### Why does my Ultralytics YOLO training not appear in Weights & Biases?
 
-    ```bash
-    pip install -U ultralytics wandb
-    yolo settings wandb=True
-    ```
+Ultralytics YOLO logs to W&B only when the `wandb` setting is `True`, and it is `False` by default; run `yolo settings wandb=True`, and see [Limitations and Troubleshooting](#limitations-and-troubleshooting) for the other causes.
 
-2. Log in to your Weights & Biases account:
+### Can I log Ultralytics YOLO training to Weights & Biases without internet access?
 
-    ```bash
-    wandb login
-    ```
+Ultralytics YOLO training logs to local files when `WANDB_MODE=offline` is set, and `wandb sync` uploads them later as a normal run; see [Offline Mode and Sync](#offline-mode-and-sync).
 
-3. Train your YOLO26 model with W&B logging enabled:
+### How do I log Ultralytics YOLO training into a W&B run I started?
 
-    ```python
-    from ultralytics import YOLO
-
-    model = YOLO("yolo26n.pt")
-    model.train(data="coco8.yaml", epochs=5, project="ultralytics", name="yolo26n")
-    ```
-
-This will automatically log metrics, hyperparameters, and model artifacts to your W&B project.
-
-### What are the key features of Weights & Biases integration with YOLO26?
-
-The key features include:
-
-- Real-time metrics tracking during training
-- Hyperparameter comparison across runs
-- Comparative analysis of different training runs
-- Visualization of training progress through graphs
-- Resource monitoring (CPU, GPU, memory usage)
-- Model artifacts management and sharing
-
-These features help in tracking experiments, optimizing models, and collaborating more effectively on YOLO26 projects.
-
-### How can I view the Weights & Biases dashboard for my YOLO26 training?
-
-After running your training script with W&B integration:
-
-1. A link to your W&B dashboard will be provided in the console output.
-2. Click on the link or go to [wandb.ai](https://wandb.ai/site) and log in to your account.
-3. Navigate to your project to view detailed metrics, visualizations, and model performance data.
-
-The dashboard offers insights into your model's training process, allowing you to analyze and improve your YOLO26 models effectively.
-
-### Can I disable Weights & Biases logging for YOLO26 training?
-
-Yes, you can disable W&B logging using the following command:
-
-```bash
-yolo settings wandb=False
-```
-
-To re-enable logging, use:
-
-```bash
-yolo settings wandb=True
-```
-
-This allows you to control when you want to use W&B logging without modifying your training scripts.
-
-### How does Weights & Biases help in optimizing YOLO26 models?
-
-Weights & Biases helps optimize YOLO26 models by:
-
-1. Providing detailed visualizations of training metrics
-2. Enabling easy comparison between different model versions
-3. Logging the training arguments of every run for [hyperparameter tuning](https://www.ultralytics.com/glossary/hyperparameter-tuning) comparisons
-4. Allowing for collaborative analysis of model performance
-5. Facilitating easy sharing of model artifacts and results
-
-These features help researchers and developers iterate faster and make data-driven decisions to improve their YOLO26 models.
+Ultralytics YOLO logs into the active W&B run when you call `wandb.init()` before `train()`, and leaves it open for your own `wandb.log()` calls; see [Use a Run You Started](#use-a-run-you-started).

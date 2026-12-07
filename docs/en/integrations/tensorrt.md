@@ -351,3 +351,7 @@ Run the export on the target Jetson. For setup, benchmarks, and DLA exports, see
 ### How do I deploy YOLO26 TensorRT models on an NVIDIA Triton Inference Server?
 
 The [Triton Inference Server guide](../guides/triton-inference-server.md) exports the model to ONNX and enables Triton's TensorRT accelerator in `config.pbtxt`. Triton then builds the TensorRT engine on the server GPU at first load and caches it, so the engine always matches the server's GPU and TensorRT version. The guide covers the model repository layout, the server container, and client inference with Ultralytics.
+
+### What license do I need to deploy YOLO26 with TensorRT in production?
+
+If you use YOLO26 with TensorRT in a closed-source deployment, such as a [Triton service with TensorRT acceleration](#how-do-i-deploy-yolo26-tensorrt-models-on-an-nvidia-triton-inference-server) or a product that runs a TensorRT engine on Jetson, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for TensorRT deployments](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

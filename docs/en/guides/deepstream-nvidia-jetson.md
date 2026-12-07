@@ -389,3 +389,7 @@ To run INT8 inference, calibrate the model on a representative image set and swi
 ### How do I run multiple camera streams with DeepStream on Jetson?
 
 To process multiple streams in a single DeepStream application, edit the `deepstream_app_config.txt` file to add a tiled-display grid and list each source URI. Set the `rows` and `columns` under `[tiled-display]` to build the grid, add a separate `[sourceN]` group per stream with its own `uri` and `num-sources=1`, and adjust the grid to fit the number of streams. See the [MultiStream Setup](#multistream-setup) section for a complete example.
+
+### What license do I need to run Ultralytics YOLO in a production DeepStream pipeline?
+
+If your Jetson runs Ultralytics YOLO across [multiple camera streams](#multistream-setup) for a commercial video analytics product or a private monitoring system, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for video analytics](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

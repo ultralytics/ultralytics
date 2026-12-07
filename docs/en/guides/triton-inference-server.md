@@ -82,7 +82,7 @@ def export_cb(exporter):
 model.add_callback("on_export_end", export_cb)
 
 # Export the model
-onnx_file = model.export(format="onnx", dynamic=True)
+onnx_file = model.export(format="onnx", dynamic=True, quantize=16)  # FP16 engine: TensorRT 11 keeps the ONNX precision
 
 
 # 2) Setting Up Triton Model Repository
@@ -216,7 +216,7 @@ Integrating Ultralytics YOLO26 with NVIDIA Triton Inference Server provides seve
 
 ### Why should I export my YOLO26 model to ONNX format before using Triton Inference Server?
 
-Triton serves ONNX models with its ONNX Runtime backend on the GPU, optionally through the TensorRT accelerator shown in the setup, or on the CPU. Triton builds the TensorRT engine from the ONNX file on the server GPU, so you do not rebuild the export for each GPU or TensorRT version. For ONNX export options, see the [ONNX integration](../integrations/onnx.md).
+Triton serves ONNX models with its ONNX Runtime backend on the GPU, optionally through the TensorRT accelerator shown in the setup, or on the CPU. Triton builds the TensorRT engine from the ONNX file on the server GPU, so you do not rebuild the export for each GPU or TensorRT version. The engine keeps the ONNX model's precision, which is why the setup exports with `quantize=16` for FP16. For ONNX export options, see the [ONNX integration](../integrations/onnx.md).
 
 ### Can I run inference using the Ultralytics YOLO26 model on Triton Inference Server?
 

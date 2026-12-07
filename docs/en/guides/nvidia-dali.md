@@ -383,8 +383,6 @@ Serialize the DALI pipeline for the Triton DALI backend:
 
 ### Step 2: Export YOLO to TensorRT
 
-The export below strips the [metadata header](../integrations/tensorrt.md#load-the-engine-outside-ultralytics) that Ultralytics writes at the start of each `.engine` file, so Triton can load the raw TensorRT plan.
-
 !!! example "Export YOLO model to TensorRT engine"
 
     ```python

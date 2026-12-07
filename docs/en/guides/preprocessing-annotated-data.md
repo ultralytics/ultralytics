@@ -190,6 +190,7 @@ Visualizations reveal patterns that summary statistics miss, such as class imbal
 - **Bar charts**: Reveal class imbalance by comparing how many examples each class has.
 - **Scatter plots**: Explore relationships between image features or annotations.
 - **Heatmaps**: Visualize pixel-intensity distributions or the spatial distribution of annotations across images.
+- **Embedding maps**: Place visually similar images next to each other to check that val covers the same scenes as train and to find outlier groups; see [t-SNE Visualization of Image Embeddings](tsne-embedding-visualization.md).
 
 ### Ultralytics Platform for EDA
 

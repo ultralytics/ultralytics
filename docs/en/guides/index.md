@@ -38,6 +38,7 @@ Guides are grouped by project stage — from environment setup and data preparat
 
 - [Data Collection and Annotation](data-collection-and-annotation.md): Explore the tools, techniques, and best practices for collecting and annotating data to create high-quality inputs for your computer vision models.
 - [Preprocessing Annotated Data](preprocessing-annotated-data.md): Learn data preprocessing for computer vision with YOLO26, including image resizing, normalization, dataset splitting, data augmentation, and exploratory data analysis (EDA).
+- [t-SNE Visualization of Image Embeddings](tsne-embedding-visualization.md): Embed every image with `model.embed()` and plot a t-SNE map with scikit-learn to check train and val coverage, see what each cluster holds, and spot outliers.
 - [YOLO Data Augmentation](yolo-data-augmentation.md): Explore the full range of data augmentation techniques in YOLO, from basic transformations to advanced strategies for improving model robustness and performance.
 - [COCO to YOLO Conversion](coco-to-yolo.md): Complete guide to converting COCO JSON annotations to YOLO format for training. Covers detection, segmentation, and keypoints, including class ID mapping and common conversion pitfalls.
 - [COCO JSON Training](coco-json-training.md): Train YOLO directly on COCO JSON annotations without converting to YOLO format, using a custom dataset class and trainer.

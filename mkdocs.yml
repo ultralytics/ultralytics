@@ -492,6 +492,7 @@ nav:
       - Prepare your data:
           - Data Collection and Annotation: guides/data-collection-and-annotation.md
           - Preprocessing Annotated Data: guides/preprocessing-annotated-data.md
+          - t-SNE Visualization of Image Embeddings: guides/tsne-embedding-visualization.md
           - YOLO Data Augmentation: guides/yolo-data-augmentation.md
           - COCO to YOLO Conversion: guides/coco-to-yolo.md
           - COCO JSON Training: guides/coco-json-training.md

@@ -25,7 +25,7 @@ accounts, and account management options.
 
 Update your profile information:
 
-![Ultralytics Platform Settings Profile Tab Display Name Bio Company Fields](https://cdn.ul.run/i/55147df3a6dd2d51b090844848e0c4d5.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Display Name Bio Company Fields](https://cdn.ul.run/i/a6b36b141a5e7cb7c5748843b61c2a73.avif)<!-- screenshot -->
 
 | Field                      | Description                                              |
 | -------------------------- | -------------------------------------------------------- |
@@ -88,7 +88,7 @@ default is Private and otherwise keep the source's visibility, which you can cha
 
 Connect your professional profiles:
 
-![Ultralytics Platform Settings Profile Tab Social Links Grid](https://cdn.ul.run/i/b5c6ee3fb5f4ece6ef9cf782da20709c.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Social Links Grid](https://cdn.ul.run/i/1dfabd4d695fc3b5448c101d5fbcfe14.avif)<!-- screenshot -->
 
 | Platform           | Format         |
 | ------------------ | -------------- |

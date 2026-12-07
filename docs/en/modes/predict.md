@@ -1065,6 +1065,8 @@ results = model.predict(source)  # Results objects
 embeddings = model.embed(source)  # list of torch.Tensor embeddings
 ```
 
+To plot a whole dataset's embeddings on a 2D map, see [t-SNE Visualization of Image Embeddings](../guides/tsne-embedding-visualization.md).
+
 ### How can I visualize and save the results of YOLO predictions?
 
 After running inference with YOLO, the `Results` objects contain methods for displaying and saving annotated images. You can use methods like `result.show()` and `result.save(filename="result.jpg")` to visualize and save the results. Any missing parent directories in the filename path are created automatically (e.g., `result.save("path/to/result.jpg")`). For a comprehensive list of these methods, refer to the [working with results](#working-with-results) section.

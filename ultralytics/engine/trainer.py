@@ -46,7 +46,14 @@ from ultralytics.utils import (
     emojis,
 )
 from ultralytics.utils.autobatch import check_train_batch_size
-from ultralytics.utils.checks import check_amp, check_file, check_imgsz, check_model_file_from_stem, print_args
+from ultralytics.utils.checks import (
+    check_amp,
+    check_file,
+    check_imgsz,
+    check_model_file_from_stem,
+    normalize_platform_uri,
+    print_args,
+)
 from ultralytics.utils.dist import ddp_cleanup, generate_ddp_command
 from ultralytics.utils.files import get_latest_run
 from ultralytics.utils.patches import override_configs
@@ -141,7 +148,10 @@ class BaseTrainer:
             _callbacks (dict, optional): Dictionary of callback functions.
         """
         self.args = get_cfg(cfg, overrides)
+        source = vars(self.args).pop("_ddp_dataset_uri", None)
         self.check_resume(overrides or {})
+        data = normalize_platform_uri(self.args.data)
+        self.platform_dataset_uri = source or (data if isinstance(data, str) and data.startswith("ul://") else None)
         if getattr(self.args, "augmentations", None) and not isinstance(self.args.augmentations[0], dict):
             import albumentations as A
 

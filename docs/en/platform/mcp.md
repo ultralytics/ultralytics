@@ -123,6 +123,8 @@ Tools that start long work, such as training, exports, imports, and deployments,
 
 The consent screen asks for four permissions. **View** is required; untick any other to withhold it. A connected app only sees the tools its permissions allow.
 
+![Ultralytics Platform MCP Consent Screen Permissions](https://cdn.ul.run/i/408a40154774c962f4e71012b7d9c26d.avif)<!-- screenshot -->
+
 | Permission           | Allows                                                                                                                                                                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **View**             | Everything the API reads: projects, models, training results, datasets, images, exports and download links, deployments, plan, credits, teams                                                                             |
@@ -137,6 +139,8 @@ The app acts as your account with those permissions: it reaches your own workspa
     Cloud training, deployments, auto-annotation, and hosted inference are paid from the workspace's credits, and from its saved card if automatic top-up is on, as they are in Platform and through the API. Withhold **Train and deploy** or **Create and edit** from an app that should not spend credits.
 
 To change an app's permissions, disconnect it and connect again. [Settings > Integrations > AI assistants](https://platform.ultralytics.com/settings?tab=integrations&integration=ai-assistants) lists each connected app with the permissions it holds. Click **Disconnect** there and the app's next call is refused.
+
+![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/218353c88d395ce97f67b5382742abfd.avif)<!-- screenshot -->
 
 ## Privacy
 

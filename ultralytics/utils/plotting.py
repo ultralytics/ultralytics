@@ -561,9 +561,8 @@ class Annotator:
                 for m, mcs_band, inv_band in zip(masks.chunk(bands, 1), mcs.chunk(bands), inv_alpha_masks.chunk(bands)):
                     torch.amax(m * colors, 0, out=mcs_band)
                     torch.prod(1 - m * alpha, 0, out=inv_band)
-            im = (self.im if tensor_image else torch.from_numpy(self.im)).to(device).float() / 255.0
-            im = ((im * inv_alpha_masks + mcs) * 255).byte()
-            self.im[:] = im if tensor_image else im.cpu().numpy()
+            im = self.im if tensor_image else torch.from_numpy(self.im)  # blend in one float buffer, cast on device
+            im.copy_(im.to(device).float().div_(255.0).mul_(inv_alpha_masks).add_(mcs).mul_(255).byte().to(im.device))
 
     def semantic_mask(self, mask, alpha: float = 0.5, ignore_index: int = 255, custom: list[tuple] | None = None):
         """Plot a semantic segmentation mask on the image.

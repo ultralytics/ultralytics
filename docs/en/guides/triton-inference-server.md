@@ -117,10 +117,6 @@ optimization {
     gpu_execution_accelerator {
       name: "tensorrt"
       parameters {
-        key: "precision_mode"
-        value: "FP16"
-      }
-      parameters {
         key: "max_workspace_size_bytes"
         value: "3221225472"
       }
@@ -220,7 +216,7 @@ Integrating Ultralytics YOLO26 with NVIDIA Triton Inference Server provides seve
 
 ### Why should I export my YOLO26 model to ONNX format before using Triton Inference Server?
 
-Triton serves ONNX models with its ONNX Runtime backend, on the GPU with the optional TensorRT accelerator shown in the setup, or on the CPU without it. For ONNX export options, see the [ONNX integration](../integrations/onnx.md).
+Triton serves ONNX models with its ONNX Runtime backend on the GPU, optionally through the TensorRT accelerator shown in the setup, or on the CPU. Triton builds the TensorRT engine from the ONNX file on the server GPU, so you do not rebuild the export for each GPU or TensorRT version. For ONNX export options, see the [ONNX integration](../integrations/onnx.md).
 
 ### Can I run inference using the Ultralytics YOLO26 model on Triton Inference Server?
 

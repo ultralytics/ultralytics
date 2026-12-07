@@ -297,8 +297,8 @@ Returns the owner's public datasets, plus private datasets when your key can vie
 
 | Parameter          | Type    | Description                                                     |
 | ------------------ | ------- | --------------------------------------------------------------- |
-| `limit`            | int     | Maximum datasets to return (default: 1000, max: 1000)           |
-| `includeSamples`   | boolean | Include sample image previews (default: `true`)                 |
+| `limit`            | int     | Maximum datasets to return (default: 20, max: 1000)             |
+| `includeSamples`   | boolean | Include sample image previews (default: `false`)                |
 | `includeImageUrls` | boolean | Include full-size sample image fallback URLs (default: `false`) |
 
 === "cURL"
@@ -767,7 +767,7 @@ GET /v1/datasets/{owner}/{dataset}/images/clustering
 
 **Python SDK:** `client.datasets.clustering(owner, dataset)`
 
-Returns the UMAP 2D layout from a completed analysis, paginated with `offset` and `limit` (default and max 50,000).
+Returns the UMAP 2D layout from a completed analysis, paginated with `offset` and `limit` (default 100, max 50,000).
 Each entry has `id`, `umapX`, `umapY`, `cluster`, `split`, `classIds`, `width`, `height`, `bytes`, `labelCount`,
 `labeled`, and `missing`. `cluster` is the point's visual island ranked by size (`0` = largest, `-1` = scattered), or
 `null` for layouts analyzed before clustering was added.
@@ -779,6 +779,9 @@ GET /v1/datasets/{owner}/{dataset}/models
 ```
 
 **Python SDK:** `client.datasets.models(owner, dataset)`
+
+Returns the newest models first, paginated with `offset` and `limit` (default 20, max 10,000). `count` is the total
+number of models, not the number returned.
 
 **Response:**
 

@@ -10,7 +10,7 @@ keywords: YOLO26, TensorRT, TensorRT export, engine file, NVIDIA GPU, FP16, INT8
 
 !!! warning "TensorRT engines are hardware- and runtime-specific"
 
-    TensorRT tunes an engine for the GPU it is built on. Build the engine on the deployment GPU, or on one of the same model, with the same TensorRT version; an `.engine` file is not a portable model format. For edge deployment, [Ultralytics Platform](../platform/train/models.md#nvidia-jetson-tensorrt-targets) offers eight Jetson target selections, with physical build and validation status documented for each, or you can export locally on the destination device.
+    TensorRT tunes an engine for the GPU it is built on. Build the engine on the deployment GPU, or on one of the same model, with the same TensorRT version; an `.engine` file is not a portable model format.
 
 ## At a Glance
 
@@ -127,10 +127,6 @@ TensorRT export supports all seven Ultralytics tasks with [YOLOv8](../models/yol
 | `fraction`  | `float`, `int`, or `list` | `1.0`      | Calibration subset as a ratio, image count, or `[train, val, test]` ratios/counts. Two-item lists leave `test` full, while `0` skips it.                                                                                                                                                                                                                                                              |
 | `device`    | `str`                     | `None`     | Specifies the device for exporting: GPU (`device=0`, used when unset), DLA for NVIDIA Jetson (`device=dla:0` or `device=dla:1`, with `quantize=16` or `quantize=8`).                                                                                                                                                                                                                                  |
 
-!!! warning "JetPack and DLA compatibility"
-
-    On NVIDIA Jetson, Ultralytics exports with the TensorRT runtime of your JetPack release. On JetPack 7 the export requires TensorRT 10.15 or newer and below 11. `device=dla:0` and `device=dla:1` raise an error on TensorRT 11. NVIDIA lists TensorRT 10.7 as the last 10.x release with [DLA support](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-dla.html), and [TensorRT 11.4.1 adds JetPack 7.2.2 support](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html), which Ultralytics does not use yet.
-
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
 
 ### Exporting TensorRT with INT8 Quantization
@@ -216,6 +212,8 @@ An engine exported without `dynamic=True` has a fixed input shape. Predict and v
 - **[NVIDIA DGX Spark quickstart](../guides/nvidia-dgx-spark.md)**: Set up Ultralytics and TensorRT on NVIDIA DGX Spark.
 
 - **[DeepStream on NVIDIA Jetson](../guides/deepstream-nvidia-jetson.md)**: Run exported models in NVIDIA DeepStream video pipelines.
+
+- **[NVIDIA DALI](../guides/nvidia-dali.md)**: Run YOLO preprocessing on the GPU and serve a TensorRT engine in a Triton ensemble.
 
 - **[NVIDIA TensorRT on GitHub](https://github.com/NVIDIA/TensorRT)**: Source code, samples, and tools for TensorRT.
 
@@ -316,7 +314,7 @@ Measured with `ultralytics` 8.4.211, TensorRT 11.4.0, PyTorch 2.15.0, and CUDA 1
 
 ### Can I run a TensorRT engine on a different GPU than the one it was built on?
 
-Only on a GPU of the same model with the same TensorRT version. An engine is built for one GPU model and one TensorRT version. To share one file across different hardware, export to [ONNX](onnx.md) and build the engine on each device. For NVIDIA Jetson, [Ultralytics Platform](../platform/train/models.md#nvidia-jetson-tensorrt-targets) can build engines for eight Jetson targets.
+Only on a GPU of the same model with the same TensorRT version. An engine is built for one GPU model and one TensorRT version. To share one file across different hardware, export to [ONNX](onnx.md) and build the engine on each device.
 
 ### Should I export a TensorRT engine in FP16 or INT8?
 
@@ -348,30 +346,7 @@ Export with `dynamic=True` and set `batch` to the largest batch you plan to run.
 
 ### How do I export a TensorRT engine for NVIDIA Jetson?
 
-Run the export on the Jetson itself with the TensorRT version from your JetPack release. To use a DLA core, add `device=dla:0` with `quantize=16` or `quantize=8`. See the [NVIDIA Jetson guide](../guides/nvidia-jetson.md) for setup and benchmarks.
-
-!!! example "Export on Jetson"
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-        model.export(format="engine", quantize=16)  # FP16 engine on the Jetson GPU
-
-        # Or build the FP16 engine for DLA core 0 instead
-        model.export(format="engine", quantize=16, device="dla:0")
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=engine quantize=16 # FP16 engine on the Jetson GPU
-
-        # Or build the FP16 engine for DLA core 0 instead
-        yolo export model=yolo26n.pt format=engine quantize=16 device=dla:0
-        ```
+Run the export on the target Jetson. For setup, benchmarks, and DLA exports, see the [NVIDIA Jetson guide](../guides/nvidia-jetson.md#use-nvidia-deep-learning-accelerator-dla).
 
 ### How do I deploy YOLO26 TensorRT models on an NVIDIA Triton Inference Server?
 

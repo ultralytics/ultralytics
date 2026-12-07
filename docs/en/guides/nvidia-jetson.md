@@ -114,7 +114,7 @@ The fastest way to get started with Ultralytics YOLO26 on NVIDIA Jetson is to ru
 
 !!! warning "JetPack 7 Docker and TensorRT support"
 
-    The `latest-nvidia-arm64` image uses [NVIDIA PyTorch 26.10](https://docs.nvidia.com/deeplearning/frameworks/pytorch-release-notes/rel-26-10.html), including CUDA 13.4 and TensorRT 11.4. NVIDIA lists JetPack 7.1 for PyTorch in its [compatibility table](https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform-release-notes/pytorch-jetson-rel.html#compatibility), but [TensorRT 11 does not support JetPack](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html), including Thor. Use this image only for PyTorch workloads on a supported host. For Jetson TensorRT exports, use the native installation below with the TensorRT 10.x runtime supported by your JetPack release. JetPack 7.2 on Thor or Orin requires separate container validation. Rebuild engines for the target GPU and TensorRT version.
+    The `latest-nvidia-arm64` image uses [NVIDIA PyTorch 26.10](https://docs.nvidia.com/deeplearning/frameworks/pytorch-release-notes/rel-26-10.html), including CUDA 13.4 and TensorRT 11.4.0. NVIDIA lists JetPack 7.1 for PyTorch in its [compatibility table](https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform-release-notes/pytorch-jetson-rel.html#compatibility), but [TensorRT 11.4.0 does not support JetPack](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html), including Thor; NVIDIA supports only TensorRT 11.4.1 on Jetson, with JetPack 7.2.2 or later. Use this image only for PyTorch workloads on a supported host. For Jetson TensorRT exports, use the native installation below with the TensorRT 10.x runtime supported by your JetPack release. JetPack 7.2 on Thor or Orin requires separate container validation. Rebuild engines for the target GPU and TensorRT version.
 
 For JetPack 4, 5, and 6 images, continue to [Use TensorRT on NVIDIA Jetson](#use-tensorrt-on-nvidia-jetson). The JetPack 7.1 image above is for PyTorch workloads only.
 
@@ -351,7 +351,7 @@ The [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model
 
 !!! warning "TensorRT and DLA compatibility"
 
-    NVIDIA lists TensorRT 10.7 as the last release with [DLA support](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-dla.html); TensorRT 11.x does not support DLA. Use a DLA-capable TensorRT release supported by your JetPack version. TensorRT 11 does not support JetPack, including GPU-only exports.
+    NVIDIA lists TensorRT 10.7 as the last 10.x release with [DLA support](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-dla.html), and Jetson AGX Thor has no DLA. On JetPack 7, Ultralytics exports with TensorRT 10.15 or newer and below 11, so Ultralytics DLA export is not available on JetPack 7. NVIDIA's exception is the [TensorRT 11.4.1 SBSA build](https://docs.nvidia.com/deeplearning/tensorrt/latest/api/migration/tensorrt-10x-to-11x-jetson.html) on JetPack 7.2.2 or later, with DLA on Jetson AGX Orin only; Ultralytics does not use TensorRT 11 on Jetson yet and raises an error for `device=dla:0` on TensorRT 11.
 
 The following Jetson devices are equipped with DLA hardware:
 
@@ -410,7 +410,7 @@ Even though all model exports work on NVIDIA Jetson, the comparison chart below 
 
 <figure style="text-align: center;">
     <img src="https://cdn.ul.run/i/c91110d3c769efabab350f8410d1e56b.avif" alt="Jetson AGX Thor Benchmarks">
-    <figcaption style="font-style: italic; color: gray;">Benchmarked with Ultralytics 8.3.226</figcaption>
+    <figcaption style="font-style: italic; color: gray;">Benchmarked with Ultralytics 8.4.7</figcaption>
 </figure>
 
 #### NVIDIA Jetson AGX Orin Developer Kit (64GB)
@@ -925,7 +925,7 @@ sudo cat /sys/kernel/debug/nvmap/iovmm/clients
 
 ### 4. Run Inference Without a Display in Production
 
-For inference pipelines that have no live-preview requirement, disabling display-related components (Tiler, OSD, DisplaySink) can save **200+ MB** from the pipeline alone. With Ultralytics YOLO, suppress the viewer and write results to disk instead:
+For inference pipelines that have no live-preview requirement, suppress the viewer and write results to disk instead. For DeepStream pipelines, see [Run Without a Display](deepstream-nvidia-jetson.md#run-without-a-display).
 
 !!! example
 
@@ -948,12 +948,11 @@ For inference pipelines that have no live-preview requirement, disabling display
 
 ### Cumulative Impact
 
-| Optimization                             | Approx. Memory Saved |
-| ---------------------------------------- | -------------------- |
-| Disable desktop GUI                      | ~865 MB              |
-| Disable unused OS services               | ~32 MB               |
-| Headless inference pipeline (no display) | ~200+ MB             |
-| **Total (easy wins)**                    | **~1 GB+**           |
+| Optimization               | Approx. Memory Saved |
+| -------------------------- | -------------------- |
+| Disable desktop GUI        | ~865 MB              |
+| Disable unused OS services | ~32 MB               |
+| **Total (easy wins)**      | **~900 MB**          |
 
 Combining these changes is especially valuable when targeting TensorRT INT8 models on memory-constrained devices — it can be the difference between fitting a larger model variant in memory or not.
 
@@ -991,11 +990,10 @@ For commands and additional details, refer to the [Best Practices when using NVI
 
 ### How do I free up memory on NVIDIA Jetson to run larger YOLO models?
 
-Available RAM is often the bottleneck on lower-memory Jetson devices. Three easy wins that together can recover over 1 GB:
+Available RAM is often the bottleneck on lower-memory Jetson devices. Two easy wins that together can recover about 900 MB:
 
 1. **Switch to headless boot** (`sudo systemctl set-default multi-user.target`) to eliminate the desktop GUI (~865 MB saved).
 2. **Disable unused services** such as Bluetooth or connectivity managers (~32 MB saved).
-3. **Run inference without a display** by setting `show=False` in your YOLO `predict` call, which avoids allocating display pipeline memory (~200+ MB saved).
 
 Use `procrank` to profile per-process RAM usage and `sudo cat /sys/kernel/debug/nvmap/iovmm/clients` to inspect GPU allocations. See the [Memory Optimization Tips](#memory-optimization-tips-for-nvidia-jetson) section for full details.
 

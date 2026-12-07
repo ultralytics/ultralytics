@@ -7,7 +7,7 @@ creator:
 license:
     name: AGPL-3.0
     url: https://www.ultralytics.com/license
-description: The Medical Pills dataset provides 115 labeled images across one class (pill) for training Ultralytics YOLO object detection models in pharmaceutical automation.
+description: Train YOLO on 507 images for pill detection, including 112 independent validation images. Explore the image sources, annotations and split counts.
 keywords: Medical Pills dataset, pill detection, pharmaceutical imaging, AI in healthcare, computer vision, object detection, YOLO26, medical automation
 ---
 
@@ -15,7 +15,7 @@ keywords: Medical Pills dataset, pill detection, pharmaceutical imaging, AI in h
 
 <a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-medical-pills-dataset.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Medical Pills Dataset In Colab"></a>
 
-The Ultralytics **Medical Pills** dataset is a proof-of-concept (POC) [object detection](../../tasks/detect.md) dataset of 115 labeled images across a single class, `pill` — 92 for training and 23 for validation. It is built to demonstrate [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models for [pharmaceutical applications](https://www.ultralytics.com/blog/using-computer-vision-in-the-pharmaceutical-industry) such as quality control, packaging automation, and sorting.
+The Ultralytics **Medical Pills** dataset is a compact [object detection](../../tasks/detect.md) dataset of 507 images with 5,594 [bounding boxes](https://www.ultralytics.com/glossary/bounding-box) in a single class, `pill`: 395 for training and 112 for validation. It covers tablets, capsules, softgels and blister packs on many backgrounds and is built to demonstrate [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models for [pharmaceutical applications](https://www.ultralytics.com/blog/using-computer-vision-in-the-pharmaceutical-industry) such as quality control, packaging automation, and sorting.
 
 <p align="center">
   <br>
@@ -30,12 +30,18 @@ The Ultralytics **Medical Pills** dataset is a proof-of-concept (POC) [object de
 
 ## Dataset Structure
 
-The Medical Pills dataset contains 115 images annotated with a single class, `pill`, split into two subsets defined by the `medical-pills.yaml` configuration:
+Each box identifies one visible tablet or capsule, including individual pills inside transparent blister packs. Ultralytics VLM1 4B produced candidate boxes, which were visually reviewed and corrected. COCO background images have empty labels.
 
-| Split      | Images | Description                                     |
-| ---------- | ------ | ----------------------------------------------- |
-| Train      | 92     | Labeled images for model training               |
-| Validation | 23     | Held-out images for evaluation and benchmarking |
+| Split      | Images | Boxes | Original frames | Real images | Generated images | COCO backgrounds |
+| ---------- | -----: | ----: | --------------: | ----------: | ---------------: | ---------------: |
+| Train      |    395 | 4,704 |             115 |         186 |               74 |               20 |
+| Validation |    112 |   890 |               0 |          80 |               26 |                6 |
+
+All 115 video frames from the original release are in training. Validation uses separate source groups and generation prompt families. No training–validation pair had a 64-bit dHash distance of 8 or less or a CLIP ViT-B/32 cosine similarity of 0.95 or higher.
+
+!!! tip "Refresh an existing download"
+
+    If you have the original 115-image dataset, rename the local `medical-pills` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=medical-pills.yaml` downloads the rebuilt archive.
 
 Explore [Medical Pills on Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/medical-pills) to browse the images with their annotation overlays, view the class distribution and bounding-box heatmaps in the **Charts** tab, and clone it to train your own model in the cloud.
 
@@ -84,6 +90,8 @@ To train a [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n
         yolo detect train data=medical-pills.yaml model=yolo26n.pt epochs=100 imgsz=640
         ```
 
+On the same 112 validation images, training YOLO26n on the rebuilt dataset increased mAP50 from 0.848 to 0.989 and mAP50–95 from 0.595 to 0.891 compared with training on the original release. Both runs used 100 epochs and 640-pixel images.
+
 !!! example "Inference Example"
 
     === "Python"
@@ -107,7 +115,7 @@ To train a [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n
 
 ## Sample Images and Annotations
 
-The Medical Pills dataset features labeled images showcasing the diversity of pills. Below is an example of a mosaiced training batch from the dataset:
+The Medical Pills dataset features labeled images showcasing the diversity of pills. The training batch below illustrates the original video frames. The [current Platform gallery](https://platform.ultralytics.com/ultralytics/datasets/medical-pills) also shows the additional photographs and generated scenes.
 
 ![Medical Pills dataset mosaiced training batch with labeled pills](https://cdn.ul.run/i/70a06a40bd512ead35b4f4fb8bcd7966.avif)
 
@@ -119,7 +127,7 @@ For more comprehensive pharmaceutical analysis, consider combining the Medical P
 
 ## Citations and Acknowledgments
 
-The dataset is available under the [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE).
+The Ultralytics compilation and annotations use the [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE). Third-party images retain their individual licenses. The archive’s `SOURCES.csv` lists the source, author and license for each image, including COCO photographs.
 
 If you use the Medical Pills dataset in your research or development work, please cite it using the mentioned details:
 
@@ -143,7 +151,7 @@ If you use the Medical Pills dataset in your research or development work, pleas
 
 ### How many images and classes are in the Medical Pills dataset?
 
-The Medical Pills dataset contains 115 images total — 92 for training and 23 for validation — with no separate test split. Each image is annotated with a single class, `pill`. It ships as an 8.19 MB automatic download defined in the [`medical-pills.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/medical-pills.yaml) configuration.
+The Medical Pills dataset contains 507 images total — 395 for training and 112 for validation — with 5,594 bounding boxes and no separate test split. Every box has the single class `pill`. It ships as a 30.0 MB automatic download defined in the [`medical-pills.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/medical-pills.yaml) configuration.
 
 ### How can I train a YOLO26 model on the Medical Pills dataset?
 

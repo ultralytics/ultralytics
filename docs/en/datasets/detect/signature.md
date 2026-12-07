@@ -7,28 +7,28 @@ creator:
 license:
     name: AGPL-3.0
     url: https://www.ultralytics.com/license
-description: The Ultralytics Signature Detection Dataset provides 143 training and 35 validation document images with one signature class for YOLO object detection models.
+description: Train YOLO on 552 images for signature detection, including 123 independent validation images. Explore the image sources, annotations and split counts.
 keywords: Signature Detection Dataset, signature detection, document verification, fraud detection, object detection, computer vision, YOLO26, Ultralytics, annotated signatures, document analysis
 ---
 
 # Signature Detection Dataset
 
-The Ultralytics Signature Detection Dataset is an [object detection](../../tasks/detect.md) dataset of 178 document images annotated with a single `signature` class, pre-split into 143 training and 35 validation images. The dataset downloads automatically (11.3 MB) the first time you train, making it a compact starting point for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) applications such as document verification, fraud detection, and digital document processing.
+The Ultralytics Signature Detection Dataset is an [object detection](../../tasks/detect.md) dataset of 552 images with a single `signature` class, pre-split into 429 training and 123 validation images. The dataset downloads automatically (34.2 MB) the first time you train, making it a compact starting point for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) applications such as document verification, fraud detection, and digital document processing.
 
 ## Dataset Structure
 
-The dataset contains 178 images of various document types with handwritten signatures, split into two subsets:
+Each box identifies a signed name or signed initials. Images include modern correspondence and guest books, archival manuscripts, and photographed forms. Ultralytics VLM1 4B produced candidate boxes, which were visually reviewed and corrected. COCO background images have empty labels.
 
-| Split      | Images | Description                                          |
-| ---------- | ------ | ---------------------------------------------------- |
-| Train      | 143    | Labeled images for model training                    |
-| Validation | 35     | Held-out images for [evaluation](../../modes/val.md) |
+| Split      | Images | Boxes | Original frames | Real images | Generated images | COCO backgrounds |
+| ---------- | -----: | ----: | --------------: | ----------: | ---------------: | ---------------: |
+| Train      |    429 |   519 |             178 |         148 |               82 |               21 |
+| Validation |    123 |   149 |               0 |          76 |               41 |                6 |
 
-Every image carries bounding-box annotations for one class, `signature`, and the configuration defines no separate test split.
+All 178 video frames from the original release are in training. Validation uses separate source groups and generation prompt families. No training–validation pair had a 64-bit dHash distance of 8 or less or a CLIP ViT-B/32 cosine similarity of 0.95 or higher.
 
-!!! tip "Automatic download"
+!!! tip "Refresh an existing download"
 
-    The Signature Detection Dataset (11.3 MB) downloads automatically from Ultralytics GitHub assets the first time you train, so no manual download or preparation is required.
+    If you have the original 178-image dataset, rename the local `signature` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=signature.yaml` downloads the rebuilt archive.
 
 Explore [Signature on Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/signature) to browse the images with their annotation overlays, view the class distribution and bounding-box heatmaps in the **Charts** tab, and clone it to train your own model in the cloud.
 
@@ -78,6 +78,8 @@ To [train](../../modes/train.md) a [YOLO26n](https://platform.ultralytics.com/ul
         yolo detect train data=signature.yaml model=yolo26n.pt epochs=100 imgsz=640
         ```
 
+On the same 123 validation images, training YOLO26n on the rebuilt dataset increased mAP50 from 0.060 to 0.832 and mAP50–95 from 0.023 to 0.631 compared with training on the original release. Both runs used 100 epochs and 640-pixel images.
+
 Once trained, you can run [inference](../../modes/predict.md) on documents or video with the fine-tuned model. The example below runs prediction on a sample video with a confidence threshold of 0.75:
 
 !!! example "Inference Example"
@@ -103,7 +105,7 @@ Once trained, you can run [inference](../../modes/predict.md) on documents or vi
 
 ## Sample Images and Annotations
 
-The dataset covers a variety of document formats, helping trained models generalize across contracts, forms, and letters. Below is a training batch from the dataset:
+The dataset covers a variety of document formats, helping trained models generalize across contracts, forms, and letters. The training batch below illustrates the original video frames. Browse the [current Platform gallery](https://platform.ultralytics.com/ultralytics/datasets/signature) to see the additional documents and their labels.
 
 ![Signature detection dataset mosaiced training batch of annotated documents](https://cdn.ul.run/i/371b8e9022c575e19d92d66bbe261941.avif)
 
@@ -111,7 +113,7 @@ The dataset covers a variety of document formats, helping trained models general
 
 ## Citations and Acknowledgments
 
-The dataset has been made available under the [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE).
+The Ultralytics compilation and annotations use the [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE). Third-party images retain their individual licenses. The archive’s `SOURCES.csv` lists the source, author and license for each image, including COCO photographs.
 
 If you use the Signature Detection Dataset in your research or development work, please cite it appropriately:
 
@@ -133,15 +135,15 @@ If you use the Signature Detection Dataset in your research or development work,
 
 ### What is the Signature Detection Dataset used for?
 
-The Signature Detection Dataset is a collection of 178 annotated document images for training models to [detect handwritten signatures](https://platform.ultralytics.com/ultralytics/solutions/document-signature-detection-yolo26n). It supports document verification, fraud detection, and archival research, and is a practical base for building [smart document analysis](https://www.ultralytics.com/blog/using-ultralytics-yolo11-for-smart-document-analysis) systems with [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml).
+The Signature Detection Dataset is a collection of 552 images for training models to [detect handwritten signatures](https://platform.ultralytics.com/ultralytics/solutions/document-signature-detection-yolo26n). It supports document verification, fraud detection, and archival research, and is a practical base for building [smart document analysis](https://www.ultralytics.com/blog/using-ultralytics-yolo11-for-smart-document-analysis) systems with [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml).
 
 ### How do I download the Signature Detection Dataset?
 
-The dataset downloads automatically (11.3 MB) from Ultralytics GitHub assets the first time you train with `data="signature.yaml"` — no manual download is required. To explore other datasets, browse the [detection datasets overview](index.md).
+The dataset downloads automatically (34.2 MB) from Ultralytics GitHub assets the first time you train with `data="signature.yaml"` — no manual download is required. To explore other datasets, browse the [detection datasets overview](index.md).
 
 ### How many images and classes are in the Signature Detection Dataset?
 
-The Signature Detection Dataset contains 143 training and 35 validation images — 178 in total — each annotated with a single class, `signature`. There is no separate test split. See the [Dataset Structure](#dataset-structure) section and the [`signature.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/signature.yaml) configuration for details.
+The Signature Detection Dataset contains 429 training and 123 validation images — 552 in total — with one target class, `signature`. There is no separate test split. See the [Dataset Structure](#dataset-structure) section and the [`signature.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/signature.yaml) configuration for details.
 
 ### How do I train a YOLO26n model on the Signature Detection Dataset?
 
@@ -195,4 +197,4 @@ Load your fine-tuned weights and run [prediction](../../modes/predict.md):
 
 ### Can I use the Signature Detection Dataset in commercial projects?
 
-The dataset is released under the [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE), which permits commercial use provided derivative works — including software offered over a network — are made available under the same license. For licensing options that remove the open-source requirements, see [Ultralytics Licensing](https://www.ultralytics.com/license).
+See [Ultralytics Licensing](https://www.ultralytics.com/license) for the compilation and annotations. Consult each image’s entry in `SOURCES.csv` for its license and attribution requirements.

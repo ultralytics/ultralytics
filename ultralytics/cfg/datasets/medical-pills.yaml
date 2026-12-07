@@ -2,6 +2,7 @@
 
 # Medical-pills dataset by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/detect/medical-pills
+# Per-image credits and licenses: https://platform.ultralytics.com/ultralytics/datasets/medical-pills
 # Example usage: yolo train data=medical-pills.yaml
 # parent
 # ├── ultralytics

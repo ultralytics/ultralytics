@@ -113,7 +113,7 @@ The dataset covers a variety of document formats, helping trained models general
 
 ## Citations and Acknowledgments
 
-The Ultralytics compilation and annotations use the [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE). Third-party images retain their individual licenses. The archive’s `SOURCES.csv` lists the source, author and license for each image, including COCO photographs.
+The Ultralytics compilation and annotations use the [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE). Third-party images retain their individual licenses. To find an image’s author, source and license, open the matching filename on [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/signature) and view **Image Information**.
 
 If you use the Signature Detection Dataset in your research or development work, please cite it appropriately:
 
@@ -197,4 +197,4 @@ Load your fine-tuned weights and run [prediction](../../modes/predict.md):
 
 ### Can I use the Signature Detection Dataset in commercial projects?
 
-See [Ultralytics Licensing](https://www.ultralytics.com/license) for the compilation and annotations. Consult each image’s entry in `SOURCES.csv` for its license and attribution requirements.
+See [Ultralytics Licensing](https://www.ultralytics.com/license) for the compilation and annotations. See [image credits and licenses](#citations-and-acknowledgments) for third-party images.

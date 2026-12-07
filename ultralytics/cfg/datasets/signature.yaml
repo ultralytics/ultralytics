@@ -2,6 +2,7 @@
 
 # Signature dataset by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/detect/signature
+# Per-image credits and licenses: https://platform.ultralytics.com/ultralytics/datasets/signature
 # Example usage: yolo train data=signature.yaml
 # parent
 # ├── ultralytics

@@ -24,7 +24,7 @@ from ultralytics.utils.checks import (
 
 from .base import BaseBackend
 
-# AMD wheel indexes for the MIGraphX EP plugin and its C library (ROCm 10.2 / MIGraphX 2.19 / onnxruntime 1.29)
+# AMD wheel indexes for the MIGraphX EP plugin and its C library
 ROCM_EXTRA_INDEX = (
     "--extra-index-url https://stable.repo.amd.com/rocm/onnxruntime/whl-next/ "
     "--extra-index-url https://stable.repo.amd.com/rocm/migraphx/whl-next/"

@@ -8,7 +8,6 @@ from functools import wraps
 from typing import Any
 
 import numpy as np
-import torch
 
 from ultralytics.utils.metrics import bbox_ioa
 
@@ -146,8 +145,9 @@ def attach_raw_preds_hook(predictor) -> None:
             return orig(preds, img, orig_imgs, *args, **kwargs)
         raw = preds[0] if isinstance(preds, (list, tuple)) else preds  # PyTorch models return [inference, extras]
         # Both passes own their coordinates: NMS converts xywh to xyxy in place.
-        loose = orig(raw.clone(), img, orig_imgs, iou=_LOOSE_NMS_IOU)
+        loose_preds = raw.clone()
         results = orig(preds, img, orig_imgs, *args, **kwargs)
+        loose = orig(loose_preds, img, orig_imgs, iou=_LOOSE_NMS_IOU)
         for tight, alternative in zip(results, loose):
             tight._loose = (alternative, _LOOSE_NMS_IOU)
         return results
@@ -407,31 +407,6 @@ class TRACKTRACK:
             getattr(args, "with_reid", False), getattr(args, "model", "auto"), getattr(args, "device", None)
         )
 
-    @staticmethod
-    def _p3_features(fmap: torch.Tensor, stride: int, boxes) -> np.ndarray:
-        """Sample and normalize the four quadrant centers of each high-confidence box on the finest detection map."""
-        from torch.nn import functional as F
-
-        from ultralytics.utils.ops import letterbox_span
-
-        h, w = fmap.shape[-2] * stride, fmap.shape[-1] * stride
-        oh, ow = boxes.orig_shape
-        top, left, height, width = letterbox_span((h, w), (oh, ow))
-        xyxy = boxes.xyxy.astype(np.float32, copy=False)
-        quarters = np.array(((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)), dtype=np.float32)
-        xy = xyxy[:, None, :2] + (xyxy[:, None, 2:] - xyxy[:, None, :2]) * quarters
-        xy *= (width / ow, height / oh)
-        xy += (left, top)
-        # Clamp to feature-cell centers for border sampling on all devices, including MPS.
-        np.clip(xy, stride / 2, (w - stride / 2, h - stride / 2), out=xy)
-        xy *= (2 / w, 2 / h)
-        if fmap.device.type == "cpu":  # CPU grid_sample requires float32 on older PyTorch versions.
-            fmap = fmap.float()
-        grid = torch.as_tensor(xy - 1, device=fmap.device, dtype=fmap.dtype)
-        samples = F.grid_sample(fmap[None], grid[None], align_corners=False)
-        points = F.normalize(samples[0].permute(1, 2, 0).float(), dim=-1)
-        return F.normalize(points.flatten(1), dim=-1).cpu().numpy()
-
     @classmethod
     def setup_predictor(cls, predictor):
         """Attach the raw-predictions hook for Track-Aware Initialization (detect/obb only).
@@ -514,9 +489,7 @@ class TRACKTRACK:
         use_native = getattr(self.args, "model", "auto") == "auto"
         encoder_input = None
         if self.encoder is not None and len(high_boxes) > 0:
-            if (p3 := kwargs.get("p3")) is not None:
-                encoder_input = self._p3_features(*p3, results[high_mask])
-            elif use_native:
+            if use_native:
                 encoder_input = feats[high_mask] if (feats is not None and len(feats)) else None
             elif img is not None:
                 encoder_input = img

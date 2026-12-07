@@ -153,8 +153,10 @@ def build_encoder(with_reid: bool, model: str | None, device: str | torch.device
     if model == "auto":
 
         def _auto_encoder(feats, _dets):
+            if isinstance(feats, torch.Tensor):
+                feats = feats.cpu().numpy()  # transfer the matched rows together
             if isinstance(feats, np.ndarray):
-                return [f for f in feats]
+                return list(feats)
             return [f.cpu().numpy() for f in feats]
 
         return _auto_encoder

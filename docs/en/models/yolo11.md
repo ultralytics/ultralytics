@@ -29,8 +29,6 @@ YOLO11 was released by Ultralytics on September 27, 2024, improving [accuracy](h
 
 <platform-predict src="https://platform.ultralytics.com/ultralytics/yolo11/yolo11n"></platform-predict>
 
-YOLO11 is available under AGPL-3.0 and the Ultralytics Enterprise License. See [What license does YOLO11 use?](#what-license-does-yolo11-use) to find out which applies to your project.
-
 ## Key Features
 
 - **Enhanced Feature Extraction:** YOLO11 employs an improved [backbone](https://www.ultralytics.com/glossary/backbone) and neck architecture, which enhances [feature extraction](https://www.ultralytics.com/glossary/feature-extraction) capabilities for more precise object detection and complex task performance.

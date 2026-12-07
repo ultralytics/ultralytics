@@ -104,7 +104,7 @@ The server has one tool for each operation of the [REST API](api/index.md), gene
 | Projects and models | `projects_list`, `projects_create`, `models_update`              | View, Create and edit             |
 | Datasets and images | `datasets_list`, `datasets_create`, `datasets_ingest`            | View, Create and edit             |
 | Auto-annotation     | `datasets_create_batch`, `images_predict`                        | Create and edit                   |
-| Inference           | `models_predict`, `deployments_predict`                          | Create and edit, Train and deploy |
+| Inference           | `inference_predict`, `models_predict`, `deployments_predict`     | Create and edit, Train and deploy |
 | Training            | `training_estimate`, `training_start`, `models_delete_training`  | View, Train and deploy            |
 | Export              | `exports_create`                                                 | Create and edit                   |
 | Deployments         | `deployments_create`, `deployments_update`, `deployments_delete` | Train and deploy                  |
@@ -125,12 +125,12 @@ The consent screen lists the permissions the app asks for, up to four. **View** 
 
 ![Ultralytics Platform MCP Consent Screen Permissions](https://cdn.ul.run/i/408a40154774c962f4e71012b7d9c26d.avif)<!-- screenshot -->
 
-| Permission           | Allows                                                                                                                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **View**             | Everything the API reads: projects, models, training results, datasets, images, exports and download links, deployments, plan, credits, teams                                                                             |
-| **Create and edit**  | Upload and import data, label and organize images, copy and export models, run models on images, connect cloud storage, save agents                                                                                       |
-| **Train and deploy** | Start and cancel cloud training, and create, change, run, and delete deployments                                                                                                                                          |
-| **Delete**           | Move projects, datasets, and models to trash, empty the trash, and permanently delete images, exports, agents, and storage connections. Trashing a project or model also cancels its training and deletes its deployments |
+| Permission           | Allows                                                                                                                                                                                                                                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **View**             | Everything the API reads: projects, models, training results, datasets, images, exports and download links, deployments, plan, credits, teams                                                                                                                     |
+| **Create and edit**  | Upload and import data, label and organize images, copy and export models, run models on images, connect cloud storage, save agents                                                                                                                               |
+| **Train and deploy** | Start and cancel cloud training, and create, change, run, and delete deployments                                                                                                                                                                                  |
+| **Delete**           | Move projects, datasets, and models to trash, empty the trash, and permanently delete images, exports, agents, storage connections, and dataset classes with their annotations. Trashing a project or model also cancels its training and deletes its deployments |
 
 The app acts as your account with those permissions: it reaches your own workspace, the [team workspaces](account/teams.md) you belong to with your role there, and public content. It gets what an [API key](account/api-keys.md) from your personal workspace gets, so it cannot read stored API key values, create or revoke keys, or transfer workspace ownership.
 
@@ -149,7 +149,7 @@ Tool results go to the app you connected, which handles them under its own terms
 ## Limits
 
 - **Rate limits:** tool calls count against the same per-account [rate limits](api/index.md#rate-limits) as your API keys. When a limit is reached, the tool returns the API's error with the time to retry.
-- **File uploads:** a tool call cannot carry a file. `models_predict` and `deployments_predict` take an image URL; to upload local files, use Platform or the [REST API](api/index.md).
+- **File uploads:** a tool call cannot carry a file. `inference_predict`, `models_predict`, and `deployments_predict` take a public image URL or a base64-encoded image as `source`; to upload local files, use Platform or the [REST API](api/index.md).
 - **Browser-only apps:** an app that calls the server from a web page, with no backend of its own, cannot connect.
 
 ## Troubleshooting

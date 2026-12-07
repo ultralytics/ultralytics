@@ -30,7 +30,7 @@ The Ultralytics HomeObjects-3K dataset is an indoor [object detection](../../tas
 
 ## Dataset Structure
 
-Repeated copies and close views of the same room photograph are grouped in one split. If you previously downloaded this dataset, rename the local `HomeObjects-3K` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=HomeObjects-3K.yaml` downloads the updated splits and annotations.
+Repeated copies and close views of the same room photograph are grouped in one split. If you previously downloaded this dataset, rename the local `homeobjects-3K` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=HomeObjects-3K.yaml` downloads the updated splits and annotations.
 
 The HomeObjects-3K dataset is split into two predefined subsets, defined by the `HomeObjects-3K.yaml` configuration:
 

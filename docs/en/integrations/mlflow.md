@@ -38,7 +38,7 @@ pip install ultralytics mlflow
 | Python        | What your `mlflow` version requires, 3.10 or later for MLflow 3.2 and later; ran with 3.12.3 |
 | `mlflow`      | No version check; ran with 3.18.0 and 2.22.5                                                 |
 | `ultralytics` | Ran with 8.4.229                                                                             |
-| OS            | Ran on Linux x86-64                                                                          |
+| OS            | Ran on Linux x86-64 and macOS on Apple silicon                                               |
 
 !!! example "Train with MLflow logging"
 
@@ -70,7 +70,7 @@ Open the MLflow UI from the directory you trained from, then go to `http://127.0
 mlflow ui
 ```
 
-<img width="1024" src="https://cdn.ul.run/i/53c08cb18b10fcff7b90581057103c82.avif" alt="MLflow run page with Ultralytics YOLO26 validation metric charts">
+<img width="1024" src="https://cdn.ul.run/i/fadeb64c047adb347fa87f3d1571faa4.avif" alt="MLflow run page with validation metric charts of a YOLO26n model trained on the construction PPE dataset">
 
 ## What Gets Logged
 
@@ -78,7 +78,7 @@ The [Ultralytics MLflow callback](../reference/utils/callbacks/mlflow.md) logs t
 
 | Item               | Logged as                                                                                                                                                                 | When                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Training arguments | Parameters, one per [training argument](../modes/train.md#train-settings)                                                                                                 | Once, before the first epoch                                                                             |
+| Training arguments | Parameters, one per [configuration argument](../usage/cfg.md) of the trainer, predict and export ones included, plus `save_dir`                                           | Once, before the first epoch                                                                             |
 | Learning rates     | `lr/pg0`, `lr/pg1`, ..., one per optimizer parameter group: 3 with AdamW or SGD, 8 with MuSGD, which `optimizer=auto` picks for long trainings such as COCO at 300 epochs | After each epoch, at step = epoch index from 0                                                           |
 | Training losses    | `train/<loss>`                                                                                                                                                            | After each epoch                                                                                         |
 | Validation losses  | `val/<loss>`                                                                                                                                                              | After each epoch                                                                                         |
@@ -188,9 +188,9 @@ With `--artifacts-destination`, this server stores the metrics and receives the 
 
 ## Limitations and Troubleshooting
 
-- **Nothing is logged**: when `mlflow` is not installed, training runs without a message about MLflow; install it with `pip install mlflow`, and check that `yolo settings` shows `mlflow: True`. The runs go to the `/Shared/Ultralytics` experiment, or the `project` one, not to `Default`, and `mlflow ui` shows them only when started in the directory you trained from or with the same `MLFLOW_TRACKING_URI`.
+- **Nothing is logged**: when `mlflow` is not installed, training runs without a message about MLflow; install it with `pip install mlflow`, and check that `yolo settings` shows `mlflow: True`. The runs go to the `/Shared/Ultralytics` experiment, or the `project` one, not to `Default`. `mlflow ui` ignores `MLFLOW_TRACKING_URI`: start it in the directory you trained from, pass the store you logged to with `--backend-store-uri`, or open the tracking server's own address.
 - **Tracking server unreachable**: with nothing listening at the address, MLflow 3.18.0's default of 7 retries delayed the start of training to 248 s after setup began (6 s with `MLFLOW_HTTP_REQUEST_MAX_RETRIES=0`); training then logged `MLflow: Failed to initialize` and `MLflow: Not tracking this run` and continued without MLflow. Check the address in `MLFLOW_TRACKING_URI`; set `MLFLOW_HTTP_REQUEST_MAX_RETRIES=0` only to fail fast while you diagnose, as it also drops the retries during training.
-- **`Failed to initialize: The filesystem tracking backend (e.g., './mlruns') is in maintenance mode`**: MLflow 3.18.0 refuses file stores, such as the `mlruns/` folder that MLflow 2 and MLflow 3.6 and earlier created, so in a directory that already holds one, the training runs without MLflow. Set `MLFLOW_TRACKING_URI=sqlite:///mlflow.db` to log new runs to a database, convert the old runs with [`mlflow migrate-filestore`](https://mlflow.org/docs/latest/self-hosting/migrate-from-file-store), or set `MLFLOW_ALLOW_FILE_STORE=true` to keep the file store.
+- **`Failed to initialize: The filesystem tracking backend (e.g., './mlruns') is in maintenance mode`**: MLflow 3.18.0 refuses file stores, such as the `mlruns/` folder that MLflow 2 and MLflow 3.6 and earlier created, so in a directory that already holds one, the training runs without MLflow. Set `MLFLOW_TRACKING_URI=sqlite:///mlflow.db` to log new runs to a database and browse them with `mlflow ui --backend-store-uri sqlite:///mlflow.db`, convert the old runs with [`mlflow migrate-filestore`](https://mlflow.org/docs/latest/self-hosting/migrate-from-file-store), or set `MLFLOW_ALLOW_FILE_STORE=true` to keep the file store.
 - **Runs from several trackers**: the ClearML, Comet and DVC [settings](../usage/settings.md) are also `True` by default, so each of them that is installed also tries to log the training. Turn off the ones you do not use, for example `yolo settings comet=False`.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).

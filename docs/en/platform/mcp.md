@@ -149,7 +149,7 @@ Tool results go to the app you connected, which handles them under its own terms
 ## Limits
 
 - **Rate limits:** tool calls count against the same per-account [rate limits](api/index.md#rate-limits) as your API keys. When a limit is reached, the tool returns the API's error with the time to retry.
-- **File uploads:** a tool call cannot carry a file. `inference_predict`, `models_predict`, and `deployments_predict` take a public image URL as `source`; to upload local files, use Platform or the [REST API](api/index.md).
+- **File uploads:** a tool call cannot carry a file. `inference_predict`, `models_predict`, and `deployments_predict` take a public image URL or a base64-encoded image as `source`; to upload local files, use Platform or the [REST API](api/index.md).
 - **Browser-only apps:** an app that calls the server from a web page, with no backend of its own, cannot connect.
 
 ## Troubleshooting

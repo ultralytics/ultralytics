@@ -213,6 +213,6 @@ yolo train data=coco8.yaml model=yolo26n.pt epochs=10
 
 Explore more commands and usage examples in the full [CLI Guide](usage/cli.md).
 
-### Which license applies to the Ultralytics package I just installed?
+### Is Ultralytics YOLO open source?
 
-The `ultralytics` package lists AGPL-3.0 as its default license, however you install it. If you build on Ultralytics YOLO and keep your project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. See the [YOLO licensing overview](index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) before you integrate the package, or use the [license checker](https://www.ultralytics.com/license#license-qualification-survey).
+Yes. The `ultralytics` package is open source under AGPL-3.0 by default. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. If you build on Ultralytics YOLO and keep your project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. See the [YOLO licensing overview](index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) before you integrate the package, or use the [license checker](https://www.ultralytics.com/license#license-qualification-survey).

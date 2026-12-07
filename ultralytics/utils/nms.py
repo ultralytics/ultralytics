@@ -90,7 +90,6 @@ def non_max_suppression(
     multi_label &= nc > 1  # multiple labels per box (adds 0.5ms/img)
 
     # Gather the candidates of every image at once: one device sync per batch instead of one or two per image
-    t = time.time()
     xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
     prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
     b, a = xc.nonzero(as_tuple=True)  # image and anchor index of every candidate in the batch
@@ -128,6 +127,7 @@ def non_max_suppression(
         output = [v[:max_det] for v in rows(det, i, b, a).split(counts)]
         return (output, [v[:max_det] for v in a.split(counts)]) if return_idxs else output
 
+    t = time.time()
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
     keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * bs  # to store the kept idxs
     counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()

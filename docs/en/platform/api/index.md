@@ -438,7 +438,7 @@ PATCH /v1/datasets/{owner}/{dataset}
 Accepted fields: `name`, `description`, `visibility`, `metadata`, `tags`, `classNames`, `classColors`, `format`, `task`,
 `license`, `iconColor`, `iconLetter`, `starred`, `blurFaces`, `kptSkeletonId` (assign a pose skeleton template to a
 pose dataset), and `initializeClassNames` (the update returns `409` unless the dataset has no classes or annotations
-yet). Send an empty `metadata` object (`{}`) to clear custom metadata. Metadata keys are limited to 128 characters and
+yet). Send `starred` alone to star or unstar for yourself: with any other field the update returns `400`. Send an empty `metadata` object (`{}`) to clear custom metadata. Metadata keys are limited to 128 characters and
 the serialized object to 500,000 characters.
 
 **Response:**
@@ -1358,7 +1358,7 @@ PATCH /v1/projects/{owner}/{project}
 **Python SDK:** `client.projects.update(owner, project)`
 
 Accepted fields: `name`, `description`, `visibility`, `metadata`, `tags`, `license`, `archived`, `iconColor`,
-`iconLetter`, `viewPreferences`, and `starred`.
+`iconLetter`, `viewPreferences`, and `starred`. Send `starred` alone to star or unstar for yourself: with any other field the update returns `400`.
 
 ```json
 {
@@ -1477,7 +1477,7 @@ PATCH /v1/models/{owner}/{project}/{model}
 **Python SDK:** `client.models.update(owner, project, model)`
 
 Accepted fields include `name`, `description`, `color`, `metadata`, `status`, `license`, `datasetSlug`, `trainArgs`,
-`trainResults`, `epochs`, `bestEpoch`, `bestFitness`, `version`, `trainingError`, and `starred`. Passing `projectId` on its
+`trainResults`, `epochs`, `bestEpoch`, `bestFitness`, `version`, `trainingError`, and `starred`. Send `starred` alone to star or unstar for yourself: with any other field the update returns `400`. Passing `projectId` on its
 own moves the model into another project of the same owner; the response returns the model's `slug` in the destination,
 `renamed: true` when that slug was already taken there, and `409` while the model is still training. A `name` change
 that changes the slug returns `409` while training is starting.
@@ -1846,6 +1846,38 @@ features off or is disconnected, and `503` when no capacity is available for the
     26 GPU types are available, from `rtx-2000-ada` through `b300`, including `rtx-4090`, `l40s`, `a100-80gb-pcie`,
     `a100-80gb-sxm`, `rtx-pro-6000`, `h100-sxm`, `h200-sxm`, and `b200`. See
     [Cloud Training](../train/cloud-training.md) for the full list.
+
+### Estimate Training Cost
+
+```http
+POST /v1/training/start/estimate
+```
+
+**Python SDK:** `client.training.estimate(model_id=..., train_args=...)` (`ultralytics-platform>=0.1.138`)
+
+Takes the same body as [Start Training](#start-training) and runs the same checks, then returns what starting would
+cost without starting the run or spending credits. It returns `400`, `402`, `403`, `404`, `409`, or `429` where a start would, including `402` when the balance can't cover the
+estimate and `409` when the model is already training. GPU capacity is checked only when a run starts, so an estimate
+can succeed where the start returns `503`.
+
+```json
+{
+    "payer": "acme-vision",
+    "gpuType": "rtx-4090",
+    "gpuDisplayName": "RTX 4090",
+    "estimatedCost": { "pricePerHour": 0.89, "gpuMemoryGb": 24 },
+    "billing": {
+        "estimatedCostCents": 178,
+        "estimatedCostDisplay": "$1.78",
+        "balanceCents": 2500
+    },
+    "replacesResults": false
+}
+```
+
+`payer` is the workspace whose credits pay for the run, and `replacesResults` is `true` when starting clears the
+model's earlier training results. The estimate is based on `epochs` and ignores `trainArgs.time`. Usage is billed by
+duration, so a run can cost more than its estimate.
 
 ---
 

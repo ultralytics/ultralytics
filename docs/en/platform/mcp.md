@@ -119,6 +119,8 @@ Example prompts:
 
 Tools that start long work, such as training, exports, imports, and deployments, return at once; the assistant checks progress with the matching read tool.
 
+Each tool is marked for the app as read-only or not, and tools that change, replace, or delete existing data or spend credits, such as training, deployments, predictions, and ingesting data into an existing dataset, are also marked destructive. Apps that act on these marks can ask you to confirm before running such a tool.
+
 ## Permissions
 
 The consent screen lists the permissions the app asks for, up to four. **View** is required; uncheck any other to withhold it. A connected app only sees the tools its permissions allow.

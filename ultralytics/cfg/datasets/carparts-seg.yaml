@@ -34,7 +34,7 @@ names:
   15: front_right_light
   16: hood
   17: left_mirror
-  18: object
+  18: object # reserved for compatibility
   19: right_mirror
   20: tailgate
   21: trunk

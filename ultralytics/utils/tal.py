@@ -99,7 +99,7 @@ class TaskAlignedAssigner(nn.Module):
             )
 
         bs, n_max_boxes, na = self.bs, self.n_max_boxes, pd_scores.shape[1]
-        # (image, gt, anchor) pairs at once, then one image at a time after an OOM; MPS keeps 2^n shapes (#26742)
+        # (image, gt, anchor) pairs at once, one image at a time after an OOM; MPS first runs its 2^n padding (#26742)
         for budget in (bs * n_max_boxes * na if mask_gt.device.type == "mps" else 1 << 24, 0):
             results = result = output = x = None  # the retry runs outside the except block, so this frees the attempt
             try:

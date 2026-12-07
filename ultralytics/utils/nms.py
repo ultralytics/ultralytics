@@ -96,23 +96,18 @@ def non_max_suppression(
     # One NMS call for the whole batch, bounded by its suppression-mask memory
     batched = bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and "torchvision" in sys.modules
     batched &= len(b) <= min(max_nms, 8192)
-    x = prediction[b, a] if rotated else prediction[b, a, :mi]  # other extras are gathered after NMS
-    box, cls, angle = x[:, :4], x[:, 4:mi], x[:, mi:]
+    box, cls, mask = prediction[b, a].split((4, nc, extra), 1)
     if multi_label:
         i, j = torch.where(cls > conf_thres)
-        box, conf, angle, b, a = box[i], cls[i, j], angle[i], b[i], a[i]
+        box, conf, mask, b, a = box[i], cls[i, j], mask[i], b[i], a[i]
     else:  # best class only
         # Every row already passed `xc`, the same best-class threshold; older torch cannot reduce an empty tensor
         conf, j = cls.max(1) if len(cls) else (cls[:, 0], cls[:, 0].long())
-    # Detections matrix nx6 (xyxy, conf, cls), plus the angle for rotated boxes
-    det = torch.cat((box if rotated else xywh2xyxy(box), conf[:, None], j[:, None].float(), angle), 1)
+    # Detections matrix nx6 (xyxy, conf, cls) plus extra channels
+    det = torch.cat((box if rotated else xywh2xyxy(box), conf[:, None], j[:, None].float(), mask), 1)
     if classes is not None:  # filter by class
         filt = (det[:, 5:6] == classes).any(1)
         det, b, a = det[filt], b[filt], a[filt]
-
-    def rows(x, i, b, a):
-        """Return rows `i` of `x` with the extra channels (e.g. mask coefficients or keypoints) of image `b`, anchor `a`."""
-        return torch.cat((x[i], prediction[b, a, mi:]), 1) if extra and not rotated else x[i]
 
     if batched:
         import torchvision
@@ -122,10 +117,9 @@ def non_max_suppression(
         boxes[:, 1::2] += (b * ((nc + 1) * max_wh))[:, None]
         i = torchvision.ops.nms(boxes, det[:, 4].double(), iou_thres)
         i = i[b[i].argsort(stable=True)]  # group by image, each still in descending confidence order
-        b, a = b[i], a[i]
-        counts = torch.bincount(b, minlength=bs).tolist()
-        output = [v[:max_det] for v in rows(det, i, b, a).split(counts)]
-        return (output, [v[:max_det] for v in a.split(counts)]) if return_idxs else output
+        counts = torch.bincount(b[i], minlength=bs).tolist()
+        output = [v[:max_det] for v in det[i].split(counts)]
+        return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
 
     t = time.time()
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
@@ -146,9 +140,7 @@ def non_max_suppression(
         i = nms_boxes(boxes, scores, iou_thres, rotated=rotated)
         i = i[:max_det]  # limit detections
 
-        xk = xk[i]
-        output[xi] = rows(x, i, xi, xk)
-        keepi[xi] = xk
+        output[xi], keepi[xi] = x[i], xk[i]
         if (time.time() - t) > time_limit:
             LOGGER.warning(f"NMS time limit {time_limit:.3f}s exceeded")
             break  # time limit exceeded

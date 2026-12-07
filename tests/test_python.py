@@ -2023,7 +2023,7 @@ def test_nms_batch_matches_per_image(multi_label, max_nms):
     torch.manual_seed(0)
     nc, extra, anchors = 3, 2, 200
     pred = torch.rand(3, 4 + nc + extra, anchors)
-    pred[:, :2] *= 600  # box centres
+    pred[:, :2] *= 600  # box centers
     pred[:, 2:4] = pred[:, 2:4] * 60 + 5  # box sizes
     pred[1, 4 : 4 + nc] = 0  # an image with no candidates
     kw = {"conf_thres": 0.5, "multi_label": multi_label, "max_nms": max_nms, "nc": nc, "return_idxs": True}

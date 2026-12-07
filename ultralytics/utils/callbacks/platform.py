@@ -80,8 +80,8 @@ def _validation_payload(image_metrics, sample_limit=5_000, extremes_limit=100):
 def _confusion_payload(matrix, conf, budget):
     """Pack saved examples into the available JSON bytes, giving each outcome a turn before filling deeper pages.
 
-    Rows are [predicted, true, objects, images, examples]. Each example refers to one image hash and carries all of
-    that image's boxes for the outcome. Counts include images and boxes omitted by the recording or upload limit.
+    Rows are [predicted, true, objects, images, examples]. Each example refers to one image hash and carries all of that
+    image's boxes for the outcome. Counts include images and boxes omitted by the recording or upload limit.
     """
 
     def priority(cell):

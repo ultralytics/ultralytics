@@ -8,7 +8,7 @@ keywords: Ultralytics, YOLO, Custom Trainer, DetectionTrainer, BaseTrainer, Cust
 
 The Ultralytics training pipeline is built around `BaseTrainer` and task-specific trainers like `DetectionTrainer`. These classes handle the training loop, validation, checkpointing, and logging out of the box. When you need more control — tracking custom metrics, adjusting loss weighting, or implementing learning rate schedules — you can subclass the trainer and override specific methods.
 
-This guide walks through seven common customizations:
+This guide walks through eight common customizations:
 
 1. [Logging custom metrics (F1 score)](#logging-custom-metrics) at the end of each [epoch](https://www.ultralytics.com/glossary/epoch)
 2. [Adding class weights](#adding-class-weights) to handle class imbalance
@@ -17,6 +17,7 @@ This guide walks through seven common customizations:
 5. [Specifying per-layer learning rates](#per-layer-learning-rates)
 6. [Synchronizing BatchNorm across GPUs](#synchronized-batchnorm-for-multi-gpu-training) for multi-GPU training
 7. [Configuring gradient clipping](#configurable-gradient-clipping) for stability tuning
+8. [Training with partial class annotations](#training-with-partial-class-annotations) when datasets cover different classes
 
 !!! tip "Prerequisites"
 
@@ -127,6 +128,12 @@ model.train(data="custom.yaml", epochs=10, cls_pw=1.0, trainer=WeightedTrainer)
 ```
 
 `set_class_weights()` normalizes these values to a mean of 1.0 and stores them on the model, where the existing detection loss applies them. The indices above require a dataset with at least two classes.
+
+## Training with Partial Class Annotations
+
+When combining detection datasets with different annotation coverage, an image may contain objects from classes its source did not annotate. A custom trainer can provide a boolean class coverage mask for each image. In the detection criterion, keep binary cross-entropy terms for covered classes and for every assigned positive target. This preserves supervision for annotated boxes, including soft positive targets.
+
+The [annotation coverage example](https://github.com/ultralytics/ultralytics/tree/main/examples/python/Annotation-Coverage) compares stock YOLO26 training with a coverage-aware criterion against the same fully annotated validation split. It adapts the loss described in Chapter 3 of Jonathan Hart’s [*Machine Learning for Digital Appraisal of Book Conditions*](https://proquest.com/docview/3419190957). The example covers missing supervision for entire classes in an image. Missing instances within a covered class or boxes with uncertain class labels require additional supervision.
 
 ## Saving the Best Model by Custom Metric
 

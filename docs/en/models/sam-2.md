@@ -230,7 +230,7 @@ SAM 2 can be utilized across a broad spectrum of tasks, including real-time vide
         results = predictor(source="test.mp4", points=[[[920, 470], [909, 138]]], labels=[[1, 0]])
 
         # Track objects across frames already in memory, one result per frame
-        frames = [...]  # list of BGR NumPy arrays, e.g. decoded video or DICOM slices
+        frames = [...]  # list of BGR NumPy arrays, e.g. decoded video frames
         results = predictor(source=frames, points=[920, 470], labels=[1])
         ```
 

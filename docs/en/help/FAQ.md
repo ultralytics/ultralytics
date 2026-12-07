@@ -24,7 +24,7 @@ Ultralytics is a [computer vision](https://www.ultralytics.com/glossary/computer
 
 ### Is YOLO27 available yet?
 
-No. [YOLO27](../models/yolo27.md) is undergoing final R&D for an anticipated launch in early 2027, with no exact launch date set. The documentation previews its features, preliminary benchmarks, and examples for use after release. Continue using [YOLO26](../models/yolo26.md) for current projects.
+No. [YOLO27](../models/yolo27.md) is undergoing final R&D for an anticipated launch in early 2027, with no set launch date. The documentation previews its features, preliminary benchmarks, and examples for use after release. Continue using [YOLO26](../models/yolo26.md) for current projects.
 
 ### How do I install the Ultralytics package?
 

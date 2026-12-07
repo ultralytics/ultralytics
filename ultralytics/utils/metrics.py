@@ -411,17 +411,24 @@ class ConfusionMatrix(DataExportMixin):
         nc (int): The number of classes.
         names (dict[int, str]): The names of the classes, used as labels on the plot.
         matches (dict | None): Contains the indices of ground truths and predictions categorized into TP, FP and FN.
-        cells (dict | None): [objects, images, examples] per (predicted, true) cell. Each example is (score, image file,
+        cells (dict | None): Saved examples per (predicted, true) cell. Each example is (score, image hash,
             boxes) with the image's boxes in that cell as normalized xyxy: prediction and conf, then any matched truth.
     """
 
-    def __init__(self, names: dict[int, str] | None = None, task: str = "detect", save_matches: bool = False):
+    def __init__(
+        self,
+        names: dict[int, str] | None = None,
+        task: str = "detect",
+        save_matches: bool = False,
+        sample_boxes: int = 0,
+    ):
         """Initialize a ConfusionMatrix instance.
 
         Args:
             names (dict[int, str], optional): Names of classes, used as labels on the plot.
             task (str, optional): Type of task, one of 'detect', 'semantic', 'classify', or 'obb'.
             save_matches (bool, optional): Save the indices of GTs, TPs, FPs, FNs for visualization.
+            sample_boxes (int, optional): Maximum detection boxes to retain for Platform examples on this rank.
         """
         names = names if names is not None else {}
         self.task = task
@@ -433,7 +440,13 @@ class ConfusionMatrix(DataExportMixin):
         )
         self.names = names  # name of classes
         self.matches = {} if save_matches else None
-        self.cells = None  # set to {} to record them
+        self.cells = {} if sample_boxes else None
+        if sample_boxes:
+            self.cell_images = np.zeros(self.matrix.shape, dtype=np.int32)
+            self.box_room = [
+                sample_boxes // 2,
+                sample_boxes - sample_boxes // 2,
+            ]  # errors, then correct/false detections
 
     def _append_matches(self, mtype: str, batch: dict[str, Any], idx: int) -> None:
         """Append the matches to TP, FP, FN or GT list for the last batch.
@@ -490,27 +503,24 @@ class ConfusionMatrix(DataExportMixin):
                 return (x2 - x1) * (y2 - y1), gt[g]
             return conf[d], (pred[d] + gt[g] if g >= 0 else pred[d])
 
+        image = Path(batch["im_file"]).stem.partition("_")[0].lower()
         for cell, pairs in hits.items():
+            self.cell_images[cell] += 1
+            easy = cell[0] == cell[1] or cell[1] == self.nc
+            heap = self.cells.get(cell)
+            replace = easy and heap and len(heap) == 10
+            old_size = len(heap[0][2]) if replace else 0
+            if len(pairs) > self.box_room[easy] + old_size:
+                continue
             items = sorted((item(d, g) for d, g in pairs), key=lambda x: -x[0])
-            self._add_cell(cell, len(items), 1, [(items[0][0], batch["im_file"], [box for _, box in items])])
-
-    def _add_cell(self, cell: tuple[int, int], objects: int, images: int, examples: list[tuple]) -> None:
-        """Add counts and examples to a cell, keeping the 10 top-scoring images of a correct or false-detection cell.
-
-        Args:
-            cell (tuple[int, int]): Predicted and true class index, `nc` for background.
-            objects (int): Number of objects to add.
-            images (int): Number of images to add.
-            examples (list[tuple]): (score, image file, boxes) tuples to add.
-        """
-        counts = self.cells.setdefault(cell, [0, 0, []])
-        counts[0] += objects
-        counts[1] += images
-        if cell[0] != cell[1] and cell[1] < self.nc:  # confused or missed: every image
-            counts[2].extend(examples)
-        else:  # min-heap, so a weaker image is dropped without sorting
-            for example in examples:
-                (heapq.heappush if len(counts[2]) < 10 else heapq.heappushpop)(counts[2], example)
+            entry = (items[0][0], image, [box for _, box in items])
+            if replace:
+                if entry <= heap[0]:
+                    continue
+                heapq.heapreplace(heap, entry)
+            else:
+                heapq.heappush(self.cells.setdefault(cell, []), entry)
+            self.box_room[easy] += old_size - len(pairs)
 
     def process_cls_preds(self, preds: list[torch.Tensor], targets: list[torch.Tensor]) -> None:
         """Update confusion matrix for classification task.

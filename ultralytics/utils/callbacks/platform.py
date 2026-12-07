@@ -9,6 +9,7 @@ import socket
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from math import isfinite
 from pathlib import Path, PureWindowsPath
 from time import time
@@ -76,40 +77,43 @@ def _validation_payload(image_metrics, sample_limit=5_000, extremes_limit=100):
     }
 
 
-def _confusion_payload(confusion_matrix, conf, budget):
-    """Return confusion matrix cells with example images in at most `budget` JSON bytes, or its empty frame if smaller.
+def _confusion_payload(matrix, conf, budget):
+    """Pack saved examples into the available JSON bytes, giving each outcome a turn before filling deeper pages.
 
-    Counts are budgeted before examples. Cells are [predicted, true, objects, images, examples], each example [image
-    index, boxes]. Correct and false-detection cells carry at most their top 10 images; a confused or missed cell with
-    fewer examples than images was cut. Cells go confused, missed, false-detection, then correct, largest first, each
-    with its images by confidence (missed: by box area).
+    Rows are [predicted, true, objects, images, examples]. Each example refers to one image hash and carries all of
+    that image's boxes for the outcome. Counts include images and boxes omitted by the recording or upload limit.
     """
-    nc = confusion_matrix.nc
 
-    def rank(item):
-        (p, t), (objects, _, _) = item
-        return (3 if p == t else 1 if p == nc else 2 if t == nc else 0), -objects
+    def priority(cell):
+        p, t = cell
+        return (3 if p == t else 1 if p == matrix.nc else 2 if t == matrix.nc else 0), -matrix.matrix[cell], cell
 
-    ranked = sorted(confusion_matrix.cells.items(), key=rank)
-    cells, size = [], len(json.dumps({"conf": conf, "images": [], "cells": []}))
-    for (p, t), (objects, count, _) in ranked:
-        cost = len(json.dumps([p, t, objects, count, []])) + 2
-        if size + cost > budget:
+    images, rows = {}, {}
+    room = budget - len(json.dumps({"conf": conf, "images": [], "cells": []}))
+    if room <= 0:
+        return
+    ranked = [(cell, iter(sorted(matrix.cells[cell], reverse=True))) for cell in sorted(matrix.cells, key=priority)]
+    first = ((cell, next(examples)) for cell, examples in ranked)
+    rest = ((cell, example) for cell, examples in ranked for example in examples)
+    for cell, (_, image, boxes) in chain(first, rest):
+        if room <= 0:
             break
-        size += cost
-        cells.append([p, t, objects, count, []])
-    index = {}  # image id -> its position in "images", in insertion order
-    for cell, (_, (_, _, examples)) in zip(cells, ranked):
-        for _, name, boxes in sorted(examples, reverse=True):
-            image = Path(name).stem.split("_", 1)[0]
-            i = index.get(image, len(index))
-            cost = len(json.dumps([i, boxes])) + 2 + (len(json.dumps(image)) + 2 if i == len(index) else 0)
-            if size + cost > budget:
-                break  # the cell keeps its top images; later cells may still fit theirs
-            size += cost
-            index[image] = i
-            cell[4].append([i, boxes])
-    return {"conf": conf, "images": list(index), "cells": cells}
+        index = images.get(image, len(images))
+        entry = [index, boxes]
+        row = rows.get(cell)
+        cost = len(json.dumps(entry)) + 2
+        if row is None:
+            row = [*cell, int(matrix.matrix[cell]), int(matrix.cell_images[cell]), []]
+            cost += len(json.dumps(row)) + 2
+        if index == len(images):
+            cost += len(image) + 4  # quoted hash and separator
+        if cost <= room:
+            room -= cost
+            images[image] = index
+            rows[cell] = row
+            row[4].append(entry)
+    if rows:
+        return {"conf": conf, "images": list(images), "cells": list(rows.values())}
 
 
 def _sanitize_json_value(value):
@@ -335,7 +339,6 @@ def _get_system_metrics(trainer):
 def on_pretrain_routine_start(trainer):
     """Initialize Platform logging at training start, continuing the recorded Platform model when resuming."""
     global _api_key
-    _api_key = None  # kept only while Platform tracks this run, which the final validation records cells for
     if TESTS_RUNNING or not trainer.args.project:
         return
     _api_key = os.getenv("ULTRALYTICS_API_KEY") or SETTINGS.get("api_key")
@@ -345,7 +348,6 @@ def on_pretrain_routine_start(trainer):
         LOGGER.warning(
             f"{PREFIX}Platform integration requires Python 3.11 or newer. Training will continue without tracking."
         )
-        _api_key = None
         return
 
     project, name = _get_project_name(trainer)
@@ -421,12 +423,18 @@ def on_pretrain_routine_start(trainer):
         _handle_control_response(trainer, ctx, response)
     else:
         LOGGER.warning(f"{PREFIX}Training will not be tracked on Platform")
-        trainer.platform = _api_key = None  # Disable further callbacks and the final validation's cells
+        trainer.platform = None  # Disable further callbacks
 
 
 def on_pretrain_routine_end(trainer):
     """Apply pre-start cancellation after _setup_train resets trainer.stop."""
     ctx = getattr(trainer, "platform", None)
+    if ctx and trainer.args.task == "detect" and trainer.args.plots:
+        # A tracked validation split must use the content hashes that Platform can open.
+        trainer.validator.platform_images = all(
+            re.fullmatch(r"[a-fA-F0-9]{32}", Path(path).stem.partition("_")[0])
+            for path in trainer.validator.dataloader.dataset.im_files
+        )
     if ctx and ctx["cancelled"]:
         LOGGER.info(f"{PREFIX}Training cancelled from Platform before starting ✅")
         trainer.stop = True
@@ -619,8 +627,8 @@ def on_train_end(trainer):
     confusion_matrix = trainer.validator.confusion_matrix
     if getattr(confusion_matrix, "cells", None):
         room = 4_000_000 - len(json.dumps(_sanitize_json_value(data)))  # fill up to 4 of the 4.5 MB request limit
-        if room > 0:
-            data["results"]["confusion"] = _confusion_payload(confusion_matrix, trainer.validator.args.conf, room)
+        if confusion := _confusion_payload(confusion_matrix, trainer.validator.args.conf, min(room, 1_000_000)):
+            data["results"]["confusion"] = confusion
     _send("training_complete", data, project, name, ctx["model_id"], retry=4)  # Critical, more retries
     if ctx.get("model_url"):
         LOGGER.info(f"{PREFIX}View results at {ctx['model_url']}")

@@ -268,13 +268,13 @@ Every error response is a JSON object with an `error` message:
 
 Pagination style depends on the collection:
 
-| Style             | Endpoints                                              | Parameters                                        |
-| ----------------- | ------------------------------------------------------ | ------------------------------------------------- |
-| Limit only        | Datasets, projects, models, exports, deployments lists | `limit`                                           |
-| Offset and limit  | Dataset images, image clustering, Explore search       | `offset`, `limit`, plus `hasMore` in the response |
-| Cursor            | Dataset images (large datasets)                        | `cursor`, `includeTotal`, plus `nextCursor`       |
-| Page number       | Trash                                                  | `page`, `limit`, plus `totalPages`                |
-| Opaque page token | Deployment logs                                        | `pageToken`, plus `nextPageToken`                 |
+| Style             | Endpoints                                                                     | Parameters                                                   |
+| ----------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Limit only        | Datasets, projects, models, exports, deployments lists                        | `limit`                                                      |
+| Offset and limit  | Dataset images, image clustering, Explore search, models trained on a dataset | `offset`, `limit`, plus `hasMore` or `count` in the response |
+| Cursor            | Dataset images (large datasets)                                               | `cursor`, `includeTotal`, plus `nextCursor`                  |
+| Page number       | Trash                                                                         | `page`, `limit`, plus `totalPages`                           |
+| Opaque page token | Deployment logs                                                               | `pageToken`, plus `nextPageToken`                            |
 
 ---
 

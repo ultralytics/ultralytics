@@ -536,7 +536,7 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - name: Clean up runner
-        uses: eviden-actions/clean-self-hosted-runner@v1.4.46
+        uses: eviden-actions/clean-self-hosted-runner@v1.4.47
       - uses: actions/checkout@v7
       - name: Activate Virtual Environment for Tests
         run: |
@@ -596,7 +596,7 @@ jobs:
         run: |
           tee -a "$GITHUB_STEP_SUMMARY" < benchmarks.log
       - name: Clean up runner
-        uses: eviden-actions/clean-self-hosted-runner@v1.4.46
+        uses: eviden-actions/clean-self-hosted-runner@v1.4.47
 
   NVIDIA_Jetson:
     if: github.repository == 'ultralytics/ultralytics' && (github.event_name == 'schedule' || github.event.inputs.nvidia-jetson == 'true')
@@ -626,7 +626,7 @@ jobs:
             onnxruntime_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.16.3-cp38-cp38-linux_aarch64.whl"
     steps:
       - name: Clean up runner
-        uses: eviden-actions/clean-self-hosted-runner@v1.4.46
+        uses: eviden-actions/clean-self-hosted-runner@v1.4.47
       - uses: actions/checkout@v7
       - uses: ultralytics/actions/setup-uv@main
         with:
@@ -655,7 +655,7 @@ jobs:
       - name: Pytest tests
         run: pytest --slow tests/test_cuda.py
       - name: Clean up runner
-        uses: eviden-actions/clean-self-hosted-runner@v1.4.46
+        uses: eviden-actions/clean-self-hosted-runner@v1.4.47
 
   Conda:
     if: github.repository == 'ultralytics/ultralytics' && (github.event_name == 'schedule' || github.event.inputs.conda == 'true')

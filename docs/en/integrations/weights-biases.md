@@ -35,7 +35,7 @@ pip install ultralytics wandb
 ```
 
 ```bash
-wandb login  # paste the API key from https://wandb.ai/authorize
+wandb login # paste the API key from https://wandb.ai/authorize
 yolo settings wandb=True
 ```
 
@@ -118,8 +118,8 @@ Turn Ultralytics W&B logging on or off with the `wandb` setting, which is `False
     === "CLI"
 
         ```bash
-        yolo settings wandb=False  # stop logging to W&B
-        yolo settings wandb=True   # log again
+        yolo settings wandb=False # stop logging to W&B
+        yolo settings wandb=True  # log again
         ```
 
     === "Python"

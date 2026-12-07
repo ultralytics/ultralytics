@@ -52,7 +52,7 @@ Before you start to follow this guide:
 
 !!! note "Licensing for production video analytics"
 
-    If you use Ultralytics YOLO for video analytics or monitoring with DeepStream and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your deployment](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship a DeepStream video analytics pipeline, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 Here we are using [marcoslucianops/DeepStream-Yolo](https://github.com/marcoslucianops/DeepStream-Yolo) GitHub repository which includes NVIDIA DeepStream SDK support for YOLO models. We appreciate the contributions of marcoslucianops.
 

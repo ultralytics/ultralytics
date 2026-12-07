@@ -220,7 +220,7 @@ names = ast.literal_eval(model.user_defined_metadata["names"])  # {0: 'person', 
 
 !!! note "Licensing for iOS and macOS apps"
 
-    Shipping a YOLO26 Core ML model in a closed-source iOS or macOS app requires an Ultralytics Enterprise License, even if the app is free. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your app](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship a Core ML model in an iOS or macOS app, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 On an iPhone or iPad, add the `.mlpackage` to your Xcode project, or use the [Ultralytics iOS SDK](#ultralytics-ios-sdk-and-flutter-plugin), which loads it and decodes the outputs for you. On a Mac, install the package with `pip install ultralytics` and copy the `.mlpackage` to it: `YOLO("yolo26n.mlpackage")` runs the model with `coremltools`, which Ultralytics installs on first use.
 

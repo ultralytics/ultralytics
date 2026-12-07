@@ -205,7 +205,7 @@ When another tool expects a plain TensorRT engine file, write the bytes after th
 
 !!! note "Licensing for TensorRT deployments"
 
-    If you run a YOLO26 TensorRT engine in a product or production service and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your deployment](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship a TensorRT engine in a product or production service, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 `YOLO("yolo26n.engine")` loads the engine with the TensorRT Python runtime. The engine runs on GPU 0 by default, also when you pass `device="cpu"`. Pass `device=1` to run it on another GPU of the same model. An engine exported with `device=dla:0` or `device=dla:1` runs on that DLA core.
 

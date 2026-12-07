@@ -318,7 +318,7 @@ The HEF takes one `uint8` RGB image, channels last, of shape `(640, 640, 3)` at 
 
 !!! note "Licensing for Hailo-powered devices"
 
-    Shipping a device that runs a YOLO26 HEF on a Hailo accelerator and keeping the project closed-source requires an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) or [check which license fits your device](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship a Hailo-powered device, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 On the device with the Hailo accelerator, install HailoRT as described in [Run Inference on Hailo Hardware](#run-inference-on-hailo-hardware). On Raspberry Pi OS Bookworm or newer, `pip` refuses to install into the system Python with `error: externally-managed-environment`, so install Ultralytics into a virtual environment that can also see the HailoRT Python package that apt installed (`python3-hailort`). This was not run on a device for this page:
 

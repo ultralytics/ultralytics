@@ -306,7 +306,7 @@ For YOLO11n, this printed the same 5 objects in `bus.jpg` as `YOLO()`, with slig
 
 !!! note "Licensing for camera products"
 
-    Selling a closed-source camera product that runs YOLO11n or YOLOv8n on the IMX500 sensor requires an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) or [check which license fits your camera](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship a camera product built on the IMX500, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 `YOLO("yolo11n_imx_model")` loads `model_imx.onnx` from the directory and runs it with ONNX Runtime on the CPU, with the MCT quantizer operators of `mct-quantizers` and the NMS operator of `edge-mdt-cl`. This checks the quantized Ultralytics model on a computer before you copy it to the camera; it does not use the IMX500. The points below were run on the x86-64 export host with copies of one YOLO11n export:
 

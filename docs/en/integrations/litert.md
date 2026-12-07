@@ -233,7 +233,7 @@ with zipfile.ZipFile("yolo26n.tflite") as z:
 
 !!! note "Licensing for Android and browser apps"
 
-    Shipping a YOLO26 LiteRT model in a closed-source Android or web app requires an Ultralytics Enterprise License, even if the app is free. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your app](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship a LiteRT model in an Android or web app, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 `YOLO("yolo26n.tflite")` runs the model with the `ai-edge-litert` interpreter on the CPU, with up to 8 threads. On Linux, the CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup v2 CPU quota (Docker `--cpus`) can lower that count, down to one thread. Other `device` values, such as `0` or `mps`, also run on the CPU; `xpu` and `npu` select [Intel hardware](#intel-gpu-and-npu-inference). The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats.
 

@@ -187,7 +187,7 @@ imgsz = ast.literal_eval(meta["imgsz"])  # [640, 640]
 
 !!! note "Licensing for ONNX deployments"
 
-    If you use a YOLO26 ONNX model in an application, internal tool or SaaS API and keep the project closed-source, you need an Ultralytics Enterprise License, including when you self-host it on your own servers. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your application](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship an ONNX model in your application or API, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 `YOLO("yolo26n.onnx")` runs the model with ONNX Runtime and selects the execution provider from the `device` argument. On a machine with a CUDA GPU, the GPU is used when `device` is not set.
 

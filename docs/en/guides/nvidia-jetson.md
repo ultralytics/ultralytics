@@ -315,7 +315,7 @@ You can also export from the browser without configuring the build environment l
 
 !!! note "Shipping YOLO26 in a Jetson product?"
 
-    If your Jetson product runs Ultralytics YOLO and you keep the project closed-source, you need an Ultralytics Enterprise License, whether it runs online or fully offline. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) or [check which license fits your device](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship YOLO26 in a Jetson product, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 The [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model in PyTorch format is [converted to TensorRT](https://academy.ultralytics.com/courses/yolo-in-production/optimize-with-tensorrt) to run inference with the exported model.
 

@@ -199,7 +199,7 @@ assert predictions.shape == (84, 8400), "export a detection model at imgsz=640"
 
 !!! note "Licensing for mobile and embedded products"
 
-    Shipping a YOLO26 NCNN model in a closed-source phone app or embedded device requires an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your product](https://www.ultralytics.com/license#license-qualification-survey).
+    Before you ship an NCNN model in a phone app or embedded device, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
 
 On the target device, install the package with `pip install ultralytics` and copy the `yolo26n_ncnn_model/` directory to it. `YOLO("yolo26n_ncnn_model")` then runs the model with the `ncnn` Python package, which Ultralytics installs on first use. The `device` argument selects where NCNN runs:
 

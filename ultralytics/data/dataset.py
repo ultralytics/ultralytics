@@ -1269,7 +1269,7 @@ class ClassificationDataset:
             names (dict[int, str], optional): Model class names; class folders are aligned to this order by name and
                 folders the model lacks are dropped, since each split's ImageFolder scan is indexed on its own.
             data (dict[str, Any], optional): Dataset dictionary; if 'multi_label' is set, `root` holds detection images
-                whose label files list each image's classes, returned as multi-hot labels of length len(names or data['names']).
+                whose label files list each image's classes, returned as multi-hot labels with one entry per class.
         """
         import torchvision  # scope for faster 'import ultralytics'
 

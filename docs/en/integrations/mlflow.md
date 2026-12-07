@@ -98,7 +98,7 @@ MLflow keys cannot hold parentheses, so the callback removes them: the `metrics/
 | Pose     | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`, `metrics/precisionP`, `metrics/recallP`, `metrics/mAP50P`, `metrics/mAP50-95P` | `box_loss`, `cls_loss`, `kobj_loss`, `l1_loss`, `pose_loss`, `rle_loss` |
 | OBB      | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`                                                                                 | `angle_loss`, `box_loss`, `cls_loss`, `l1_loss`                         |
 
-YOLO11 and YOLOv8 models log `dfl_loss` in place of `l1_loss`.
+YOLO11 and YOLOv8 models log `dfl_loss` in place of `l1_loss`, and their pose models log no `rle_loss`.
 
 To log your own values into the same run, add them to `trainer.metrics` in an `on_fit_epoch_end` [callback](../usage/callbacks.md) added with `model.add_callback()`, which runs before the MLflow one, or call `mlflow.log_metric()` inside a run you started yourself (see [Use a Run You Started](#use-a-run-you-started)).
 
@@ -167,7 +167,7 @@ with mlflow.start_run(run_name="yolo26n-coco8"):
 
 ## Local Store and Tracking Server
 
-Without `MLFLOW_TRACKING_URI`, MLflow writes to the directory you train from: with MLflow 3.7 and later, the runs go to an SQLite database `mlflow.db` and the weights and plots to `mlruns/`; with earlier versions, both go to `mlruns/`. MLflow 3.18.0 refuses a directory that already holds an `mlruns/` file store, see [Limitations](#limitations-and-troubleshooting). Run `mlflow ui` from that directory to browse it.
+Without `MLFLOW_TRACKING_URI`, MLflow writes to the directory you train from: with MLflow 3.7 and later, the runs go to an SQLite database `mlflow.db` and the weights and plots to `mlruns/`, unless the directory already holds runs in an `mlruns/` file store, which MLflow keeps using; with earlier versions, both go to `mlruns/`. MLflow 3.18.0 refuses such an existing `mlruns/` file store instead, see [Limitations](#limitations-and-troubleshooting). Run `mlflow ui` from that directory to browse it.
 
 To log Ultralytics training to a shared tracking server, start one and point `MLFLOW_TRACKING_URI` at it. With the official MLflow image:
 

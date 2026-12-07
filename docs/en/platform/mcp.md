@@ -21,7 +21,7 @@ You sign in with your existing Ultralytics account: there is no API key to creat
 
 ## Connect
 
-Ultralytics is not yet listed in the Claude or ChatGPT directories, so you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, untick any [permission](#permissions) you do not want the app to have, and click **Allow**.
+Ultralytics is not yet listed in the Claude or ChatGPT directories, so you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
 
 ### Claude
 
@@ -121,7 +121,7 @@ Tools that start long work, such as training, exports, imports, and deployments,
 
 ## Permissions
 
-The consent screen asks for four permissions. **View** is required; untick any other to withhold it. A connected app only sees the tools its permissions allow.
+The consent screen lists the permissions the app asks for, up to four. **View** is required; uncheck any other to withhold it. A connected app only sees the tools its permissions allow.
 
 ![Ultralytics Platform MCP Consent Screen Permissions](https://cdn.ul.run/i/408a40154774c962f4e71012b7d9c26d.avif)<!-- screenshot -->
 
@@ -132,7 +132,7 @@ The consent screen asks for four permissions. **View** is required; untick any o
 | **Train and deploy** | Start and cancel cloud training, and create, change, run, and delete deployments                                                                                                                                          |
 | **Delete**           | Move projects, datasets, and models to trash, empty the trash, and permanently delete images, exports, agents, and storage connections. Trashing a project or model also cancels its training and deletes its deployments |
 
-The app acts as your account with those permissions: it reaches your own workspace, the [team workspaces](account/teams.md) you belong to with your role there, and public content. It gets what an [API key](account/api-keys.md) of your account gets, so it cannot read stored API key values, create or revoke keys, or transfer workspace ownership.
+The app acts as your account with those permissions: it reaches your own workspace, the [team workspaces](account/teams.md) you belong to with your role there, and public content. It gets what an [API key](account/api-keys.md) from your personal workspace gets, so it cannot read stored API key values, create or revoke keys, or transfer workspace ownership.
 
 !!! warning "Paid actions"
 

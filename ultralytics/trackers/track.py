@@ -59,7 +59,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     if cfg.tracker_type not in TRACKER_MAP:
         raise AssertionError(f"Only {sorted(TRACKER_MAP)} are supported for now, but got '{cfg.tracker_type}'")
 
-    predictor._feats = None  # reset ReID pre-hook state
+    predictor._feats = predictor._p3 = None  # reset native ReID features
     if hasattr(predictor, "_hook"):
         predictor._hook.remove()
     if hasattr(predictor, "_orig_postprocess"):  # restore any raw-preds wrapper left by a prior TRACKTRACK run
@@ -80,12 +80,21 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         ):
             cfg.model = "yolo26n-cls.pt"
         else:
-            # Register hook to extract input of Detect layer
-            def pre_hook(module, input):
-                # copy the detection levels, forward mutates the list; plain predict() on this predictor extracts none
-                predictor._feats = input[0][: module.nl] if predictor.args.mode == "track" else None
+            head = predictor.model.model.model[-1]
+            if cfg.tracker_type == "tracktrack" and task != "obb":
+                level = int(head.stride.argmin())  # finest map, including custom detection pyramids
+                stride = int(head.stride[level])
 
-            predictor._hook = predictor.model.model.model[-1].register_forward_pre_hook(pre_hook)
+                def pre_hook(module, input):
+                    predictor._p3 = (input[0][level], stride) if predictor.args.mode == "track" else None
+
+            else:
+
+                def pre_hook(module, input):
+                    # Forward mutates the head inputs, so retain a copy of the list for indexed features.
+                    predictor._feats = input[0][: module.nl] if predictor.args.mode == "track" else None
+
+            predictor._hook = head.register_forward_pre_hook(pre_hook)
 
     trackers = getattr(predictor, "trackers", []) if persist else []  # persist keeps the state of existing slots
     predictor.trackers = trackers + [TRACKER_MAP[cfg.tracker_type](args=cfg) for _ in range(needed - len(trackers))]
@@ -119,6 +128,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         tracker_cls.compute_frame_extras(predictor) if hasattr(tracker_cls, "compute_frame_extras") else None
     )
 
+    p3, predictor._p3 = predictor._p3, None
     for i, result in enumerate(predictor.results):
         tracker = predictor.trackers[i if is_stream else 0]
         vid_path = result.path
@@ -128,6 +138,8 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
 
         det = (src := result.obb if is_obb else result.boxes).cpu().numpy()
         kwargs = {"feats": getattr(result, "feats", None)}
+        if p3 is not None:
+            kwargs["p3"] = (p3[0][i], p3[1])
         if dets_del_list is not None:
             kwargs["dets_del"] = dets_del_list[i]
         tracks = tracker.update(det, result.orig_img, **kwargs)

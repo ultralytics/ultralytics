@@ -242,7 +242,7 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 **ReID model options:**
 
-- **`model: auto`** — Uses native YOLO detector features, adding minimal overhead. Ideal when you need some ReID without a large performance hit. Falls back to `yolo26n-cls.pt` if the detector does not expose compatible features.
+- **`model: auto`** — Uses native YOLO detector features. For horizontal boxes, TrackTrack samples the center of each box quadrant from the detector’s finest feature map (typically P3), reusing the detection forward pass. Falls back to `yolo26n-cls.pt` if the detector does not expose compatible features.
 - **Custom ReID model** — Point `model:` at a `.pt` checkpoint or a compatible exported embedding model, such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. Exported models are loaded through `AutoBackend` and must output an embedding tensor directly.
 
 Ready-to-use ONNX encoders are published for every model size. Set `model:` to one of these names and the file is downloaded automatically the first time the tracker runs (the same way YOLO weights are fetched) — no manual export or download step required:

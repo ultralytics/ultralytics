@@ -8,6 +8,7 @@ from functools import wraps
 from typing import Any
 
 import numpy as np
+import torch
 
 from ultralytics.utils.metrics import bbox_ioa
 
@@ -406,6 +407,29 @@ class TRACKTRACK:
             getattr(args, "with_reid", False), getattr(args, "model", "auto"), getattr(args, "device", None)
         )
 
+    @staticmethod
+    def _p3_features(fmap: torch.Tensor, stride: int, boxes) -> np.ndarray:
+        """Sample and normalize the four quadrant centers of each high-confidence box on the finest detection map."""
+        from torch.nn import functional as F
+
+        from ultralytics.utils.ops import letterbox_span
+
+        h, w = fmap.shape[-2] * stride, fmap.shape[-1] * stride
+        oh, ow = boxes.orig_shape
+        top, left, height, width = letterbox_span((h, w), (oh, ow))
+        xyxy = boxes.xyxy.astype(np.float32, copy=False)
+        quarters = np.array(((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)), dtype=np.float32)
+        xy = xyxy[:, None, :2] + (xyxy[:, None, 2:] - xyxy[:, None, :2]) * quarters
+        xy *= (width / ow, height / oh)
+        xy += (left, top)
+        xy *= (2 / w, 2 / h)
+        if fmap.device.type == "cpu":  # CPU grid_sample requires float32 on older PyTorch versions.
+            fmap = fmap.float()
+        grid = torch.as_tensor(xy - 1, device=fmap.device, dtype=fmap.dtype)
+        samples = F.grid_sample(fmap[None], grid[None], padding_mode="border", align_corners=False)
+        points = F.normalize(samples[0].permute(1, 2, 0).float(), dim=-1)
+        return F.normalize(points.flatten(1), dim=-1).cpu().numpy()
+
     @classmethod
     def setup_predictor(cls, predictor):
         """Attach the raw-predictions hook for Track-Aware Initialization (detect/obb only).
@@ -488,7 +512,9 @@ class TRACKTRACK:
         use_native = getattr(self.args, "model", "auto") == "auto"
         encoder_input = None
         if self.encoder is not None and len(high_boxes) > 0:
-            if use_native:
+            if (p3 := kwargs.get("p3")) is not None:
+                encoder_input = self._p3_features(*p3, results[high_mask])
+            elif use_native:
                 encoder_input = feats[high_mask] if (feats is not None and len(feats)) else None
             elif img is not None:
                 encoder_input = img

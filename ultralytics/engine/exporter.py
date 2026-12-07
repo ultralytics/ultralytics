@@ -1168,7 +1168,9 @@ class Exporter:
             import torchvision.transforms as T  # scope for faster 'import ultralytics'
 
             data = check_cls_dataset(cfg.data, split=cfg.split)
-            dataset = ClassificationDataset(data[cfg.split], args=cfg, augment=False, prefix=cfg.split)
+            dataset = ClassificationDataset(
+                data[cfg.split], cfg, prefix=cfg.split, names=data["names"], multi_label=data.get("multi_label", False)
+            )
             # INT8 backends divide images by 255, so keep the classify_transforms resize and center crop but emit uint8
             dataset.torch_transforms = T.Compose([*dataset.torch_transforms.transforms[:2], T.PILToTensor()])
         else:

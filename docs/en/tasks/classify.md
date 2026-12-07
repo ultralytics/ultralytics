@@ -81,6 +81,33 @@ See full `train` mode details in the [Train](../modes/train.md) page. Classifica
 
 YOLO classification dataset format can be found in detail in the [Dataset Guide](../datasets/classify/index.md). Classification datasets can also be managed and labeled with [Ultralytics Platform annotation tools](../platform/data/annotation.md).
 
+### Multi-label classification
+
+When an image can carry several labels at once, such as every object in a scene or the attributes of a person, train on a [detection dataset](../datasets/detect/index.md) YAML instead of class folders. Each image's labels are the classes in its label file, boxes are ignored, and images without labels are negatives for every class. The model learns an independent sigmoid score per class with binary cross-entropy, keeps that mode in its weights for prediction and export, and validates with mAP, the mean over classes of each class's average precision, in place of top-1 and top-5 accuracy.
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n-cls.pt")
+        model.train(data="coco8.yaml", epochs=100, imgsz=224)  # any detection dataset YAML
+
+        results = model("https://ultralytics.com/images/bus.jpg")
+        scores = results[0].probs.data  # one independent score per class
+        labels = [results[0].names[i] for i in (scores > 0.5).nonzero().flatten().tolist()]
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo classify train data=coco8.yaml model=yolo26n-cls.pt epochs=100 imgsz=224
+        ```
+
+Printed and plotted results show the five highest scores, as for single-label models, so choose the threshold that suits your application.
+
 ### Custom transforms
 
 Ultralytics YOLO classification uses [`torchvision.transforms.RandomResizedCrop`](https://docs.pytorch.org/vision/stable/generated/torchvision.transforms.RandomResizedCrop.html) for training and [`torchvision.transforms.CenterCrop`](https://docs.pytorch.org/vision/stable/generated/torchvision.transforms.CenterCrop.html) for validation and inference.

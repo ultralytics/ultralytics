@@ -65,13 +65,15 @@ class ClassificationTrainer(BaseTrainer):
         super().__init__(cfg, overrides, _callbacks)
 
     def set_model_attributes(self):
-        """Set the YOLO model's class names from the loaded dataset."""
+        """Set the YOLO model's class names and multi-label mode from the loaded dataset."""
         self.model.names = self.data["names"]
+        self.model.model[-1].multi_label = self.data.get("multi_label", False)  # Classify head: sigmoid, not softmax
 
     def get_class_counts(self):
         """Return per-class image counts from the training dataset."""
-        classes = {s[0]: s[1] for s in self.train_loader.dataset.samples}  # count each tiled source once
-        return np.bincount(list(classes.values()), minlength=self.data["nc"]).astype(np.float32)
+        labels = list({s[0]: s[1] for s in self.train_loader.dataset.samples}.values())  # count tiled sources once
+        counts = np.sum(labels, 0) if self.data.get("multi_label") else np.bincount(labels, minlength=self.data["nc"])
+        return counts.astype(np.float32)
 
     def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
         """Return a modified PyTorch model configured for training YOLO classification.
@@ -124,6 +126,7 @@ class ClassificationTrainer(BaseTrainer):
             augment=mode == "train",
             prefix="train" if mode == "train" else self.args.split,
             names=self.data["names"],
+            multi_label=self.data.get("multi_label", False),
         )
 
     def get_dataloader(self, dataset_path: str, batch_size: int = 16, rank: int = 0, mode: str = "train"):
@@ -177,9 +180,11 @@ class ClassificationTrainer(BaseTrainer):
 
     def get_validator(self):
         """Return an instance of ClassificationValidator for validation."""
-        return yolo.classify.ClassificationValidator(
+        validator = yolo.classify.ClassificationValidator(
             self.test_loader, self.save_dir, args=copy(self.args), _callbacks=self.callbacks
         )
+        validator.metrics.multi_label = self.data.get("multi_label", False)  # metric keys are read before validation
+        return validator
 
     def plot_training_samples(self, batch: dict[str, torch.Tensor], ni: int):
         """Plot training samples with their annotations.
@@ -188,9 +193,10 @@ class ClassificationTrainer(BaseTrainer):
             batch (dict[str, torch.Tensor]): Batch containing images and class labels.
             ni (int): Batch index used for naming the output file.
         """
-        batch["batch_idx"] = torch.arange(batch["img"].shape[0])  # add batch index for plotting
+        cls = batch["cls"]
+        batch_idx, cls = cls.nonzero().T if cls.ndim == 2 else (torch.arange(len(cls)), cls)  # multi-hot to rows
         plot_images(
-            labels=batch,
+            labels={"img": batch["img"], "batch_idx": batch_idx, "cls": cls},
             fname=self.save_dir / f"train_batch{ni}.jpg",
             on_plot=self.on_plot,
         ).join()  # complete before epoch-end callbacks read trainer.plots

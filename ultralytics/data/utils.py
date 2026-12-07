@@ -847,12 +847,13 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
     """Check a classification dataset such as Imagenet.
 
     This function accepts a `dataset` name and attempts to retrieve the corresponding dataset information. If the
-    dataset is not found locally, it attempts to download the dataset from the internet and save it locally.
+    dataset is not found locally, it attempts to download the dataset from the internet and save it locally. A detection
+    dataset YAML is a multi-label classification dataset: each image's labels are the classes in its label file.
 
     Args:
-        dataset (str | Path): The dataset name, local directory path, archive file, or archive URL. Archive suffixes
-            match in any letter case, and an existing directory is used as a directory even when its name ends in an
-            archive suffix.
+        dataset (str | Path): The dataset name, local directory path, archive file, archive URL, or detection dataset
+            YAML. Archive suffixes match in any letter case, and an existing directory is used as a directory even when
+            its name ends in an archive suffix.
         split (str, optional): The split of the dataset. Either 'train', 'val', 'test', or ''.
 
     Returns:
@@ -864,9 +865,13 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
             - 'nc' (int): The number of classes in the dataset.
             - 'names' (dict[int, str]): A dictionary of class names in the dataset.
             - 'channels' (int): The number of image channels, always 3.
+
+            A detection dataset YAML returns `check_det_dataset()` output with 'multi_label' set to True.
     """
     if split and split not in {"train", "val", "test"}:
         raise ValueError(f"Invalid classification dataset split '{split}'. Use 'train', 'val', or 'test'.")
+    if str(dataset).lower().endswith((".yaml", ".yml")):
+        return {**check_det_dataset(dataset, split=split), "multi_label": True}
 
     # Download (optional if dataset=https://file.zip is passed directly)
     if str(dataset).lower().startswith(("http:/", "https:/")):

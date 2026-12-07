@@ -1023,11 +1023,11 @@ def plot_images(
                         annotator.box_label(box, label, color=color)
 
             elif len(classes):
-                for c in classes:
+                for j, c in enumerate(classes):  # one line per class, several for multi-label classification
                     color = colors(c, True, custom)
                     c = names.get(c, c) if names else c
-                    label = f"{c}" if labels else f"{c} {conf[0]:.1f}"
-                    annotator.text([x, y], label, txt_color=color, box_color=(64, 64, 64, 128))
+                    label = f"{c}" if labels else f"{c} {conf[j]:.1f}"
+                    annotator.text([x, y + j * fs], label, txt_color=color, box_color=(64, 64, 64, 128))
 
             # Plot keypoints
             if len(kpts):

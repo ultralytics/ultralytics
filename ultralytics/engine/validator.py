@@ -319,8 +319,8 @@ class BaseValidator:
             Profile(device=self.device),
             Profile(device=self.device),
         )
-        bar = TQDM(self.dataloader, desc=self.get_desc(), total=len(self.dataloader))
         self.init_metrics(unwrap_model(model))
+        bar = TQDM(self.dataloader, desc=self.get_desc(), total=len(self.dataloader))
         self.jdict = []  # empty before each val
         tile_results = {}
         for batch_i, batch in enumerate(bar):

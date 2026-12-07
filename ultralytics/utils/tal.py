@@ -81,8 +81,8 @@ class TaskAlignedAssigner(nn.Module):
             target_gt_idx (torch.Tensor): Target ground truth indices with shape (bs, num_total_anchors).
 
         Notes:
-            Batches above 2^24 (image, gt, anchor) pairs are assigned in chunks of images sorted by ground-truth
-            count, and on a CUDA out-of-memory error one image at a time.
+            Batches above 2^24 (image, gt, anchor) pairs may be assigned in chunks of images sorted by ground-truth
+            count, and on an out-of-memory error one image at a time.
 
         References:
             https://github.com/Nioolek/PPYOLOE_pytorch/blob/master/ppyoloe/assigner/tal_assigner.py
@@ -99,22 +99,27 @@ class TaskAlignedAssigner(nn.Module):
             )
 
         bs, n_max_boxes, na = self.bs, self.n_max_boxes, pd_scores.shape[1]
-        for budget in (1 << 24, 0):  # (image, gt, anchor) pairs assigned at once; 0 is one image at a time after an OOM
-            results = result = None  # the retry runs outside the except block, so this frees the failed attempt
+        # (image, gt, anchor) pairs at once, then one image at a time after an OOM; MPS keeps 2^n shapes (#26742)
+        for budget in (bs * n_max_boxes * na if mask_gt.device.type == "mps" else 1 << 24, 0):
+            results = result = output = x = None  # the retry runs outside the except block, so this frees the attempt
             try:
                 chunks = []
-                if bs * n_max_boxes * na > budget:  # images sorted by last real gt, each padded to its chunk's largest
+                if bs * n_max_boxes * na > budget:
                     last = mask_gt.squeeze(-1).bool().mul(torch.arange(1, n_max_boxes + 1, device=mask_gt.device))
-                    order = last.amax(1).clamp_(min=1).sort(descending=True)
-                    counts, i = order.values.tolist(), 0
-                    while i < bs:
-                        chunks.append((order.indices[i : i + max(1, budget // (counts[i] * na))], counts[i]))
-                        i += len(chunks[-1][0])
-                saved = (bs * n_max_boxes - sum(len(idx) * n for idx, n in chunks)) * na
+                    last = last.amax(1).clamp_(min=1)
+                    if not budget:  # views of the batch, in its own order
+                        chunks = [(slice(i, i + 1), 1, n) for i, n in enumerate(last.tolist())]
+                    else:  # images sorted by last real gt, each chunk padded to its own largest
+                        order = last.sort(descending=True)
+                        counts, i = order.values.tolist(), 0
+                        while i < bs:
+                            k = min(bs - i, max(1, budget // (counts[i] * na)))
+                            chunks.append((order.indices[i : i + k], k, counts[i]))
+                            i += k
+                saved = (bs * n_max_boxes - sum(k * n for _, k, n in chunks)) * na
                 if not chunks or saved < len(chunks) * (budget // 4):  # each launch costs ~budget / 4 pairs of work
                     return self._forward(pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, **extra)
-                for idx, self.n_max_boxes in chunks:
-                    self.bs = len(idx)
+                for idx, self.bs, self.n_max_boxes in chunks:
                     gt = (x[idx, : self.n_max_boxes] for x in (gt_labels, gt_bboxes, mask_gt))
                     result = self._forward(
                         pd_scores[idx], pd_bboxes[idx], anc_points, *gt, **{k: v[idx] for k, v in extra.items()}

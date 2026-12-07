@@ -199,7 +199,7 @@ class DetectionValidator(BaseValidator):
             if RANK > -1:
                 dist.broadcast_object_list(record, 0)  # only rank 0 registered the run with Platform
             if record[0]:
-                box_budget = 32_768 // (dist.get_world_size() if RANK > -1 else 1)
+                box_budget = 65_536 // (dist.get_world_size() if RANK > -1 else 1)
         self.confusion_matrix = ConfusionMatrix(
             names=model.names, save_matches=self.args.plots and self.args.visualize, sample_boxes=box_budget
         )

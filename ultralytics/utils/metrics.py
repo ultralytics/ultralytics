@@ -507,8 +507,8 @@ class ConfusionMatrix(DataExportMixin):
         for cell, pairs in hits.items():
             self.cell_images[cell] += 1
             easy = cell[0] == cell[1] or cell[1] == self.nc
-            heap = self.cells.get(cell)
-            replace = easy and heap and len(heap) == 10
+            heap = self.cells.get(cell, ())
+            replace = easy and len(heap) == 10
             old_size = len(heap[0][2]) if replace else 0
             if len(pairs) > self.box_room[easy] + old_size:
                 continue
@@ -564,22 +564,29 @@ class ConfusionMatrix(DataExportMixin):
             self.matches = {k: defaultdict(list) for k in ("TP", "FP", "FN", "GT")}
             for i in range(gt_cls.shape[0]):
                 self._append_matches("GT", batch, i)  # store GT
-        detections = {k: detections[k][detections["conf"] > conf] for k in detections}
-        gt_classes = gt_cls.int().tolist()
-        detection_classes = detections["cls"].int().tolist()
-        gt_match = np.full(len(gt_classes), -1)
+        if detections["cls"].shape[0]:
+            detections = {k: detections[k][detections["conf"] > conf] for k in detections}
+            detection_classes = detections["cls"].int().tolist()
+        elif gt_cls.shape[0]:
+            detection_classes = []
+        else:
+            return
+
+        gt_classes = gt_cls.int().tolist() if gt_cls.shape[0] else []
+        gt_match = [-1] * len(gt_classes)
+        matched_det = set()
         if gt_classes and detection_classes:
             iou = box_iou(gt_bboxes, detections["bboxes"]).cpu().numpy()
             candidates = np.flatnonzero((iou > iou_thres).any(0))
             for det_idx in candidates[np.argsort(-detections["conf"].cpu().numpy()[candidates], kind="stable")]:
                 gt_idx = iou[:, det_idx].argmax()
                 if iou[gt_idx, det_idx] > iou_thres:
-                    gt_match[gt_idx] = det_idx
+                    gt_match[gt_idx] = int(det_idx)
+                    matched_det.add(det_idx)
                     iou[gt_idx] = 0
-        matched_det = set(gt_match[gt_match >= 0].tolist())
         hits = None if self.cells is None else defaultdict(list)  # (detection, truth) pairs per cell, -1 for none
         for i, gc in enumerate(gt_classes):
-            if (di := gt_match[i].item()) >= 0:
+            if (di := gt_match[i]) >= 0:
                 dc = detection_classes[di]
                 self.matrix[dc, gc] += 1  # TP if class is correct else both an FP and an FN
                 if hits is not None:

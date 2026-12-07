@@ -85,7 +85,7 @@ def generate_ddp_file(trainer: BaseTrainer) -> str:
             {
                 "trainer": type(trainer),
                 "args": vars(trainer.args),
-                "dataset_uri": trainer.platform_dataset_uri,
+                "source_data": trainer.source_data,
                 "model": trainer.model,
                 "callbacks": trainer.callbacks,
             },
@@ -105,7 +105,7 @@ if __name__ == "__main__":
     state = torch_load({str(path)!r}, map_location="cpu")
 
     cfg = DEFAULT_CFG_DICT.copy()
-    cfg.update(save_dir='', _ddp_dataset_uri=state["dataset_uri"])  # the workers train with the resolved local data
+    cfg.update(save_dir='', _ddp_source_data=state["source_data"])  # the workers train with the resolved local data
     trainer = state["trainer"](cfg=cfg, overrides=state["args"], _callbacks=state["callbacks"])
     trainer.model = state["model"]
     trainer.train()

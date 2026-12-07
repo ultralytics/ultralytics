@@ -48,7 +48,7 @@ jobs:
             --insecure \
             --accept 100..=103,200..=299,401,403,429,500,502,503,999 \
             --exclude-all-private \
-            --exclude 'https?://(www\.)?(linkedin\.com|twitter\.com|instagram\.com|kaggle\.com|fonts\.gstatic\.com|url\.com|neptune\.ai|gnu\.org/software/make|survey\.stackoverflow\.co|clear\.ml|gitee\.com|st\.com|image-net\.org|img\.shields\.io)' \
+            --exclude 'https?://(www\.)?(linkedin\.com|twitter\.com|instagram\.com|kaggle\.com|fonts\.gstatic\.com|url\.com|neptune\.ai|gnu\.org/software/make|survey\.stackoverflow\.co|clear\.ml|gitee\.com|st\.com|dev\.st\.com|nxp\.com|image-net\.org|img\.shields\.io|youtube\.com/(@[^/?#]*|[Uu]ltralytics))' \
             --exclude-path docs/zh \
             --exclude-path docs/es \
             --exclude-path docs/ru \
@@ -81,7 +81,7 @@ jobs:
             --insecure \
             --accept 100..=103,200..=299,401,403,429,500,502,503,999 \
             --exclude-all-private \
-            --exclude 'https?://(www\.)?(linkedin\.com|twitter\.com|instagram\.com|kaggle\.com|fonts\.gstatic\.com|url\.com|neptune\.ai|gnu\.org/software/make|survey\.stackoverflow\.co|clear\.ml|gitee\.com|st\.com|image-net\.org|img\.shields\.io)' \
+            --exclude 'https?://(www\.)?(linkedin\.com|twitter\.com|instagram\.com|kaggle\.com|fonts\.gstatic\.com|url\.com|neptune\.ai|gnu\.org/software/make|survey\.stackoverflow\.co|clear\.ml|gitee\.com|st\.com|dev\.st\.com|nxp\.com|image-net\.org|img\.shields\.io|youtube\.com/(@[^/?#]*|[Uu]ltralytics))' \
             --exclude 'https?://[^[:space:]]*(%7B|%7D|\{|\}|sentry\.io|google-analytics\.com/mp/collect|storage\.googleapis\.com|packages\.cloud\.google\.com/apt)(/.*)?' \
             --exclude 'https://github\.com/ultralytics/assets/releases/download/v0\.0\.0' \
             --exclude 'https://raw\.githubusercontent\.com/ultralytics/assets/main/yolov8/banner-yolov8\.png/?' \

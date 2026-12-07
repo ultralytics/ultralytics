@@ -43,6 +43,7 @@ Ultralytics supports datasets for [computer vision](https://www.ultralytics.com/
 - [RF100](detect/roboflow-100.md): A diverse object detection benchmark with 100 datasets spanning seven imagery domains for comprehensive model evaluation.
 - [Signature](detect/signature.md): A dataset featuring images of various documents with annotated signatures, supporting document verification and fraud detection research.
 - [SKU-110K](detect/sku-110k.md): A dataset featuring dense object detection in retail environments with over 11K images and 1.7 million bounding boxes.
+- [Songdo Vision](detect/songdo-vision.md): A dataset of 5,419 4K bird's-eye-view drone images with 274,190 vehicle boxes in 4 classes for high-altitude traffic monitoring.
 - [TT100K](detect/tt100k.md): The Tsinghua-Tencent 100K traffic sign dataset with 16,817 street-view images across 221 sign categories.
 - [Ultralytics Benchmark](detect/ultralytics-benchmark.md): A first-party benchmark suite of 37 curated detection datasets across medical, aerial, industrial, retail, and other domains, with a fixed protocol for measuring real-world model generalization.
 - [VisDrone](detect/visdrone.md): A dataset containing object detection and multi-object tracking data from drone-captured imagery with over 10K images and video sequences.
@@ -120,6 +121,7 @@ Oriented Bounding Boxes (OBB) is a method in computer vision for detecting angle
 - [DOTA8](obb/dota8.md): A smaller subset of the first 8 images from the DOTAv1 split set, 4 for training and 4 for validation, suitable for quick tests.
 - [DOTA128](obb/dota128.md): A 128-image subset of DOTAv1 used for both training and validation, providing a good balance between size and diversity for testing OBB models.
 - [Scene Text](obb/scene-text.md): A 65,325-image dataset combining COCO-Text and HierText with 1.29 million legible word polygons for scene-text OBB training.
+- [Songdo Vision OBB](obb/songdo-vision-obb.md): The Songdo Vision drone images with 274,190 oriented vehicle boxes, for rotated vehicle detection in high-altitude traffic scenes.
 
 ## Contribute New Datasets
 

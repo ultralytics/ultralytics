@@ -15,7 +15,7 @@ import torch.distributed as dist
 from ultralytics.data import build_dataloader, build_yolo_dataset, converter
 from ultralytics.data.utils import get_split_fraction
 from ultralytics.engine.validator import BaseValidator
-from ultralytics.utils import DEFAULT_CFG, LOCAL_RANK, LOGGER, RANK, nms, ops
+from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, nms, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.metrics import ConfusionMatrix, DetMetrics, _box_intersection, _match_iou, box_iou
 from ultralytics.utils.plotting import plot_images
@@ -65,7 +65,9 @@ class DetectionValidator(BaseValidator):
 
     @staticmethod
     def _check_max_det(args, datasets: dict[str, torch.utils.data.Dataset]) -> None:
-        """Warn when dataset object counts exceed max_det and raise the default limit to the observed maximum."""
+        """Validate with 300 detections by default, raised to the dataset's largest object count, and warn if over."""
+        if default := args.max_det is None:  # validation fills the limit on nearly every image, unlike predict
+            args.max_det = 300
         maxima = {
             split: max(
                 (
@@ -89,7 +91,7 @@ class DetectionValidator(BaseValidator):
             "This mismatch can cap recall and produce invalid validation metrics."
             " Raising it may increase validation cost but cannot increase model or export capacity, which may cap recall."
         )
-        if args.max_det == DEFAULT_CFG.max_det:
+        if default:
             args.max_det = observed
             message += f" Setting max_det={observed} to match the observed maximum."
         else:
@@ -108,7 +110,7 @@ class DetectionValidator(BaseValidator):
         """
         batch = self.preprocess_targets(batch)
         batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
-        batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()) / 255
+        batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 
     def init_metrics(self, model: torch.nn.Module) -> None:
@@ -629,7 +631,7 @@ class DetectionValidator(BaseValidator):
                         inter = _box_intersection(ops.ltwh2xyxy(g), ops.ltwh2xyxy(d))
                         iou = self._coco_iou(inter, g[:, 2:].prod(1), d[:, 2:].prod(1), crowd[gt])
                     else:
-                        iou = self._coco_task_overlap(anns, predn, idx, crowd[gt])
+                        iou = self._coco_task_overlap(anns, predn, idx, crowd[gt], records)
                     matches[idx] = _match_iou(iou, thresholds, ignore[gt], crowd[gt])
                 else:
                     matches[idx] = 0
@@ -683,7 +685,7 @@ class DetectionValidator(BaseValidator):
                 for _ in range(count)
             ]
         else:
-            pred_json = self.jdict if self.training else self.save_dir / "predictions.json"
+            pred_json = [dict(x) for x in self.jdict]  # faster-coco-eval adds keys to the records it loads
         suffix = [prefix for prefix, _, _ in self.metrics._ap_metrics()]
         iou_types = [{"Box": "bbox", "Mask": "segm", "Pose": "keypoints"}[name] for name in suffix]
         return self.coco_evaluate(stats, pred_json, self.gdict or self._annotation_file, iou_types, suffix)

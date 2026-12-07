@@ -323,6 +323,7 @@ Here is a list of the supported datasets and a brief description for each. Most 
 - [Roboflow 100](roboflow-100.md): A diverse object detection benchmark with 100 datasets spanning seven imagery domains for comprehensive model evaluation.
 - [Signature](signature.md): A dataset featuring images of various documents with annotated signatures, supporting document verification and fraud detection research.
 - [SKU-110K](sku-110k.md): A dataset featuring dense object detection in retail environments with over 11K images and 1.7 million bounding boxes.
+- [Songdo Vision](songdo-vision.md): A dataset of 5,419 4K bird's-eye-view drone images with 274,190 vehicle boxes in 4 classes for high-altitude traffic monitoring.
 - [TT100K](tt100k.md): The Tsinghua-Tencent 100K (TT100K) traffic sign dataset with 16,817 street-view images across 221 sign categories for detection and classification.
 - [Ultralytics Benchmark](ultralytics-benchmark.md): A first-party benchmark suite of 37 curated detection datasets across medical, aerial, industrial, retail, and other domains, with a fixed protocol for measuring real-world model generalization.
 - [VisDrone](visdrone.md): A dataset containing object detection and multi-object tracking data from drone-captured imagery with over 10K images and video sequences.

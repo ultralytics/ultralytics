@@ -22,7 +22,7 @@ Ultralytics Platform accepts images, videos, archives, and NDJSON files.
 
 !!! tip "Already have data elsewhere?"
 
-    If you already have datasets in [Roboflow](../integrations/roboflow.md) or hosted [Label Studio](../integrations/label-studio.md), use [Integrations](../integrations/index.md) to import them directly — no manual export or re-upload needed. Data in [Google Cloud Storage](../integrations/google-cloud-storage.md), [Amazon S3](../integrations/amazon-s3.md), or [Azure Blob Storage](../integrations/azure-blob-storage.md) can be used in place through **Cloud storage**. Enterprise workspaces can use [On Premise](../integrations/on-premise.md) to index and train on local data without sending pixels to Platform.
+    If you already have datasets in [Roboflow](../integrations/roboflow.md), hosted [Label Studio](../integrations/label-studio.md), or [CVAT](../integrations/cvat.md) Online, use [Integrations](../integrations/index.md) to import them directly — no manual export or re-upload needed. Data in [Google Cloud Storage](../integrations/google-cloud-storage.md), [Amazon S3](../integrations/amazon-s3.md), or [Azure Blob Storage](../integrations/azure-blob-storage.md) can be used in place through **Cloud storage**. Enterprise workspaces can use [On Premise](../integrations/on-premise.md) to index and train on local data without sending pixels to Platform.
 
 ### Supported Formats
 
@@ -343,7 +343,7 @@ Open the [Clustering](#clustering) panel from the gallery toolbar to explore you
 | **Compact** | Smaller thumbnails for quick scanning                                             |
 | **Table**   | List with thumbnail, filename, dimensions, size, split, classes, and label counts |
 
-![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/e1ee0ccc1b65ad62c48fb3f871880a34.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/410a6c54fe1ad2161edce7061dabbc02.avif)<!-- screenshot -->
 
 ### Sorting and Filtering
 
@@ -530,7 +530,7 @@ Manage annotation classes for your dataset:
 - **Merge classes**: Select two or more rows and click `Merge into one`
 - **Delete classes**: Select one or more rows and click `Delete`
 
-![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/963fc97f20389834cb0890b50476b906.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/446eadf4e1a469301338b72fae5c70fc.avif)<!-- screenshot -->
 
 !!! note "Log Scale for Imbalanced Datasets"
 
@@ -608,7 +608,7 @@ View all models trained on this dataset in a searchable table:
 | Metrics | Two headline metrics for each task in the table, such as mAP<sub>50</sub> and mAP<sub>50-95</sub> for detection or Top-1 and Top-5 Accuracy |
 | Created | Creation date                                                                                                                               |
 
-![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/c68f167c5eff1f7fff6a2c8b1772ad7a.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/a21f8c53f40c454a89877a9a861a4c40.avif)<!-- screenshot -->
 
 ### Comments Tab
 
@@ -1072,7 +1072,7 @@ Check the visibility toggle before you create a dataset: new datasets start with
 
 ### What label formats are supported?
 
-Ultralytics Platform supports YOLO labels, COCO JSON, [LabelMe](../integrations/labelme.md) JSON, Ultralytics and [Labelbox](../integrations/labelbox.md) NDJSON, [semantic PNG masks and depth maps](#preparing-your-dataset), and raw image uploads. Pascal VOC XML labels are detected but not imported:
+Ultralytics Platform supports YOLO labels, COCO JSON, [LabelMe](../integrations/labelme.md) JSON, [CVAT for images 1.1](../integrations/cvat.md#import-from-self-hosted-cvat) XML, Ultralytics and [Labelbox](../integrations/labelbox.md) NDJSON, [semantic PNG masks and depth maps](#preparing-your-dataset), and raw image uploads. Pascal VOC XML labels are detected but not imported:
 
 === "YOLO Format"
 

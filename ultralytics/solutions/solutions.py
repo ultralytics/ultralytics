@@ -103,7 +103,8 @@ class BaseSolution:
         self.r_s = None
         self.frame_no = -1  # Only for logging
 
-        self.LOGGER.info(f"Ultralytics Solutions: ✅ {self.CFG}")
+        if self.CFG["verbose"]:
+            self.LOGGER.info(f"Ultralytics Solutions: ✅ {self.CFG}")
         self.region = self.CFG["region"]  # Store region data for other classes usage
         self.line_width = self.CFG["line_width"]
 

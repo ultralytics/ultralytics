@@ -42,7 +42,7 @@ The Account section helps you:
 | **API Keys** | Generate AES-256-GCM encrypted keys for programmatic access |
 | **Plans**    | Free, Pro, and Enterprise plan comparison                   |
 | **Billing**  | Credits, payment methods, and transaction history           |
-| **Usage**    | Spend charts, usage events, and storage breakdown           |
+| **Usage**    | Spend, requests, tokens, errors, and storage                |
 | **Teams**    | Members, roles, invites, and seat management                |
 | **Trash**    | Recover deleted items within 30 days                        |
 | **Activity** | Event log with inbox, archive, search, and undo             |
@@ -57,7 +57,7 @@ Account management is organized into nine tabs within `Settings` (in order):
 | `API Keys`     | Create and manage API keys for remote training and programmatic access                     |
 | `Plans`        | Compare Free, Pro, and Enterprise plans                                                    |
 | `Billing`      | Credit balance, top-ups, promo codes, payment methods, billing address, transactions       |
-| `Usage`        | Spend over time, usage events, and storage breakdown for the active workspace              |
+| `Usage`        | Spend, requests, tokens, and errors by day, and storage for the active workspace           |
 | `Referrals`    | Personal referral link and the $10 credit earned once a referred friend tops up $10        |
 | `Teams`        | Member list, roles, invites, seat allocation, and the permission matrix                    |
 | `Integrations` | Connect cloud or On Premise storage and compute, Slack notifications, and dataset imports  |

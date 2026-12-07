@@ -117,6 +117,7 @@ from ultralytics.utils import (
     MACOS,
     MACOS_VERSION,
     PREDICT_IOU,
+    PREDICT_MAX_DET,
     QNN_HTP_TARGETS,
     RKNN_CHIPS,
     SETTINGS,
@@ -487,7 +488,20 @@ EXPORT_ENVS = {
 
 # Export precision support per format. Unset/32 requests are FP32 except for formats listed in FP32_UNSUPPORTED_FORMATS.
 FP16_FORMATS = frozenset(
-    {"torchscript", "onnx", "openvino", "engine", "coreml", "coreai", "mnn", "ncnn", "rknn", "ascend"}
+    {
+        "torchscript",
+        "onnx",
+        "openvino",
+        "engine",
+        "coreml",
+        "coreai",
+        "mnn",
+        "ncnn",
+        "rknn",
+        "ascend",
+        "executorch",
+        "qnn",
+    }
 )
 INT8_FORMATS = frozenset(
     {
@@ -657,6 +671,8 @@ class Exporter:
         self.args = get_cfg(cfg, overrides)
         if self.args.iou is None:
             self.args.iou = PREDICT_IOU  # export-time NMS serves predict
+        if self.args.max_det is None:
+            self.args.max_det = PREDICT_MAX_DET
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
         callbacks.add_integration_callbacks(self)
 
@@ -727,7 +743,7 @@ class Exporter:
         if self.args.nms and "nms" not in fmt_keys:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
-        if fmt in {
+        if self.args.quantize is None and fmt in {
             "deepx",
             "axelera",
             "imx",
@@ -736,12 +752,9 @@ class Exporter:
             "hailo",
             "xilinx",
             "nxp",
-        } and self.args.quantize not in {
-            8,
-            "w8a16",
         }:
-            LOGGER.warning(f"{fmt} export requires INT8 quantization, enabling it.")
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
+            LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
         if fmt in {"axelera", "hailo", "xilinx", "nxp"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "hailo":
@@ -775,6 +788,7 @@ class Exporter:
             if not self.args.nms and model.task in {"detect", "pose", "segment"}:
                 LOGGER.warning("IMX export requires nms=True, setting nms=True.")
                 self.args.nms = True
+            self.args.max_det = min(self.args.max_det, 500)  # IMX500 converter limit for NMS output detections
             if model.task not in {"detect", "pose", "classify", "segment"}:
                 raise ValueError(
                     "IMX export only supported for detection, pose estimation, classification, and segmentation models."
@@ -861,6 +875,8 @@ class Exporter:
             assert self.args.name in QNN_HTP_TARGETS, (
                 f"Invalid Qualcomm QNN target '{self.args.name}'. Valid targets are {tuple(QNN_HTP_TARGETS)}."
             )
+            if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
+                raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
         if fmt == "xilinx":
             self.args.name = str(self.args.name or XILINX_TARGETS[0]).lower()
             assert self.args.name in XILINX_TARGETS, (
@@ -1226,7 +1242,7 @@ class Exporter:
         check_requirements(requirements)
         import onnx
 
-        from ultralytics.utils.export.engine import best_onnx_opset, torch2onnx
+        from ultralytics.utils.export.engine import NMS_SCOPE, best_onnx_opset, torch2onnx
 
         opset = self.args.opset or best_onnx_opset(onnx)
         # nearest Upsample needs 9, NMS and depth align_corners Resize need 11, RT-DETR GridSample needs 16
@@ -1307,7 +1323,17 @@ class Exporter:
             from onnxruntime.transformers import float16
 
             LOGGER.info(f"{prefix} converting to FP16...")
-            model_onnx = float16.convert_float_to_float16(model_onnx, keep_io_types=True)
+            nms = [n for n in model_onnx.graph.node if self.args.nms and NMS_SCOPE.match(n.name)]
+            if nms:  # keep NMS_SCOPE in FP32; without value_info for its outputs the converter adds no FP16 round trips
+                model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
+                for v in [v for v in model_onnx.graph.value_info if any(v.name in n.output for n in nms)]:
+                    model_onnx.graph.value_info.remove(v)
+            model_onnx = float16.convert_float_to_float16(
+                model_onnx, keep_io_types=True, disable_shape_infer=bool(nms), node_block_list=[n.name for n in nms]
+            )
+            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime 1.30 repeats shared Casts
+            del model_onnx.graph.node[:]
+            model_onnx.graph.node.extend(nodes.values())
 
         onnx.save(model_onnx, f)
         del model_onnx
@@ -1337,15 +1363,9 @@ class Exporter:
 
         assert TORCH_2_1, f"OpenVINO export requires torch>=2.1 but torch=={TORCH_VERSION} is installed"
 
-        head = getattr(self.model, "model", [None])[-1]
-
         def serialize(ov_model, file):
             """Set RT info, serialize, and save metadata YAML."""
-            # Raw (no NMS, not end2end) Detect/Segment/OBB outputs have the YOLOv8 layout that DL Streamer decodes
-            # without metadata.yaml (Model API: Detect only)
-            raw = isinstance(head, Detect) and not (self.args.nms or self.metadata["end2end"])
-            model_type = raw and {"detect": "YOLOv8", "segment": "YOLOv8-SEG", "obb": "YOLOv8-OBB"}.get(self.model.task)
-            ov_model.set_rt_info(model_type or "YOLO", ["model_info", "model_type"])
+            ov_model.set_rt_info(self.pretty_name, ["model_info", "model_type"])
             ov_model.set_rt_info(True, ["model_info", "reverse_input_channels"])
             ov_model.set_rt_info(114, ["model_info", "pad_value"])
             ov_model.set_rt_info([255.0], ["model_info", "scale_values"])
@@ -1371,7 +1391,6 @@ class Exporter:
             dynamic=self.args.dynamic,
             quantize=self.args.quantize,
             calibration_dataset=calibration_dataset,
-            int8_detect=isinstance(head, (Detect, RTDETRDecoder)),
             device=self.args.device,
             prefix=prefix,
         )
@@ -1400,9 +1419,9 @@ class Exporter:
     def export_litert(self, prefix=colorstr("LiteRT:")):  # noqa: B008
         """Export YOLO model to LiteRT format using litert_torch with optional INT8 quantization.
 
-        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations, FP32 head outputs on Detect and Classify
-        models, requires calibration ``data``),
-        ``quantize='w8a16'`` (static, int8 weights + int16 activations, requires calibration ``data``) and
+        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations) and ``quantize='w8a16'`` (static, int8
+        weights + int16 activations), both with FP32 head outputs on Detect, Depth, and Classify models and the FP32
+        upsample-and-add steps of the Depth decoder and requiring calibration ``data``, and
         ``quantize='w8a32'`` (dynamic/weight-only INT8, int8 weights + FP32 activations, no calibration needed).
         """
         assert MACOS or (LINUX and not ARM64), "LiteRT export only supported on Linux x86 and macOS"
@@ -1628,7 +1647,7 @@ class Exporter:
 
     @try_export
     def export_executorch(self, prefix=colorstr("ExecuTorch:")):  # noqa: B008
-        """Export YOLO model to ExecuTorch *.pte format, with optional static INT8 (requires calibration ``data``)."""
+        """Export YOLO model to ExecuTorch *.pte format in FP32, FP16, or static INT8 (requires calibration ``data``)."""
         assert TORCH_2_9, f"ExecuTorch requires torch>=2.9.0 but torch=={TORCH_VERSION} is installed"
         from ultralytics.utils.export.executorch import torch2executorch
 
@@ -1639,6 +1658,7 @@ class Exporter:
             metadata=self.metadata,
             prefix=prefix,
             calibration_dataset=self.get_int8_calibration_dataloader(prefix) if self.args.quantize == 8 else None,
+            fp16=self.args.quantize == 16,
         )
 
     @try_export
@@ -1782,7 +1802,7 @@ class Exporter:
         return onnx2qnn(
             onnx_file=f_onnx,
             output_file=str(self.file.with_name(f"{self.file.stem}_qnn.onnx")),
-            dataset=self.get_int8_calibration_dataloader(prefix),
+            dataset=None if self.args.quantize == 16 else self.get_int8_calibration_dataloader(prefix),
             transform_fn=self._transform_fn,
             name=self.args.name,
             metadata=self.metadata,

@@ -31,7 +31,7 @@ The OpenCV DNN module runs grid models and, with OpenCV 4.11 or newer, NMS-free 
 yolo export model=yolo11n.pt format=onnx opset=12 imgsz=640 # detect (also -seg / -cls / -pose / -obb)
 ```
 
-[YOLO26](https://docs.ultralytics.com/models/yolo26) default exports (`nms=None`) emit the same grid `[1, 84, 8400]` output, so the command above works with `yolo26n.pt` as well, and semantic segmentation is YOLO26-only (`yolo26n-sem.pt`). NMS-free exports (`nms=False`) emit a `[1, 300, 6]` tensor that also runs here, but only on OpenCV 4.11 or newer, which added the TopK operator they use.
+[YOLO26](https://docs.ultralytics.com/models/yolo26) default exports (`nms=None`) emit the same grid `[1, 84, 8400]` output, so the command above works with `yolo26n.pt` as well, and semantic segmentation is YOLO26-only (`yolo26n-sem.pt`). NMS-free exports (`nms=False`) emit a `[1, 1000, 6]` tensor that also runs here, but only on OpenCV 4.11 or newer, which added the TopK operator they use.
 
 ## 🛠️ Build
 

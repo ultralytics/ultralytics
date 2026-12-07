@@ -20,8 +20,8 @@ All integrations are managed from your account settings:
 2. Pick a service from the list on the left — grouped into **Infrastructure**, **Notifications**, and **Imports** — or type its name in the search box
 3. Follow the connection prompts
 
-W&B, Roboflow, and Label Studio imports start with a preview so you can select what will be transferred and check your
-[storage](../account/billing.md). Labelbox, LabelMe, and CVAT need no connection at all — upload the
+W&B, Roboflow, Label Studio, and CVAT imports start with a preview so you can select what will be transferred and check your
+[storage](../account/billing.md). Labelbox and LabelMe need no connection at all — upload the
 exported dataset and Platform reads it directly. Cloud storage connections verify list and read access on every
 selected bucket, and check whether each one can also be written to, before anything is saved.
 
@@ -38,7 +38,7 @@ selected bucket, and check whether each one can also be written to, before anyth
 | [**Roboflow**](roboflow.md)                         | Imports        | Imports the datasets you select from a Roboflow workspace using an API key                    |
 | [**Labelbox**](labelbox.md)                         | Imports        | Reads Labelbox NDJSON exports as datasets                                                     |
 | [**LabelMe**](labelme.md)                           | Imports        | Reads zipped LabelMe JSON annotations as detection or segmentation datasets                   |
-| [**CVAT**](cvat.md)                                 | Imports        | Imports CVAT Ultralytics YOLO and COCO exports — direct import coming soon                    |
+| [**CVAT**](cvat.md)                                 | Imports        | Imports the projects and tasks you select from CVAT Online using an access token              |
 | [**Label Studio**](label-studio.md)                 | Imports        | Imports the projects you select from hosted Label Studio using an access token                |
 
 ## Plans and Permissions
@@ -59,7 +59,7 @@ Each cloud storage connection has an **AI features** switch, on by default. Whil
 
 ### Which integrations need a connection and which work from an upload?
 
-On Premise, Amazon S3, Google Cloud Storage, Azure Blob Storage, and Slack are live connections managed from **Settings > Integrations**. W&B and Roboflow imports use an API key and Label Studio imports an access token, which is saved in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation) when the workspace owner connects with it. Labelbox, LabelMe, and CVAT need no connection at all: export from the tool and upload the file as a new dataset, as you can with an export from [self-hosted Label Studio](label-studio.md#import-from-self-hosted-label-studio).
+On Premise, Amazon S3, Google Cloud Storage, Azure Blob Storage, and Slack are live connections managed from **Settings > Integrations**. W&B and Roboflow imports use an API key and Label Studio and CVAT imports an access token, which is saved in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation) when the workspace owner connects with it. Labelbox and LabelMe need no connection at all: export from the tool and upload the file as a new dataset, as you can with an export from [self-hosted Label Studio](label-studio.md#import-from-self-hosted-label-studio) or [self-hosted CVAT](cvat.md#import-from-self-hosted-cvat).
 
 ### Do cloud storage datasets count against my Platform storage?
 

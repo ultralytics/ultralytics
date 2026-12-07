@@ -403,10 +403,10 @@ class Predictor(BasePredictor):
             for (points,) in batch_iterator(points_batch_size, points_for_image):
                 prompts = self._prepare_prompts((ih, iw), (ih, iw), points=points)  # points are in input pixels
                 pred_mask, pred_score = self._inference_features(crop_features, *prompts, multimask_output=True)
-                # Interpolate predicted masks to input size
-                pred_mask = F.interpolate(pred_mask[None], (h, w), mode="bilinear", align_corners=False)[0]
                 idx = pred_score > conf_thres
                 pred_mask, pred_score = pred_mask[idx], pred_score[idx]
+                # Resize only retained masks; an empty batch is valid when every candidate was rejected.
+                pred_mask = F.interpolate(pred_mask[:, None], (h, w), mode="bilinear", align_corners=False)[:, 0]
 
                 stability_score = calculate_stability_score(
                     pred_mask, self.model.mask_threshold, stability_score_offset
@@ -2285,8 +2285,8 @@ class SAM3SemanticPredictor(SAM3Predictor):
             bboxes = bboxes[None] if bboxes.ndim == 1 else bboxes
             # needs xywh as input
             bboxes = ops.xyxy2xywh(bboxes)
-            bboxes[:, 0::2] /= src_shape[1]
-            bboxes[:, 1::2] /= src_shape[0]
+            bboxes[:, 0::2].div_(src_shape[1])
+            bboxes[:, 1::2].div_(src_shape[0])
             # Assuming labels are all positive if users don't pass labels.
             if labels is None:
                 labels = np.ones(bboxes.shape[:-1])
@@ -2375,8 +2375,8 @@ class SAM3SemanticPredictor(SAM3Predictor):
                 masks, boxes = None, torch.zeros((0, 6), device=pred_masks.device)
             else:
                 masks = self._upscale_masks(masks, orig_img.shape[:2])
-                boxes[..., [0, 2]] *= orig_img.shape[1]
-                boxes[..., [1, 3]] *= orig_img.shape[0]
+                boxes[..., 0:4:2].mul_(orig_img.shape[1])
+                boxes[..., 1:4:2].mul_(orig_img.shape[0])
             results.append(Results(orig_img, path=img_path, names=names, masks=masks, boxes=boxes))
         return results
 
@@ -2440,10 +2440,8 @@ class SAM3SemanticPredictor(SAM3Predictor):
             pred_masks, pred_boxes = None, torch.zeros((0, 6), device=pred_masks.device)
         else:
             pred_masks = self._upscale_masks(pred_masks, src_shape[:2])
-            pred_boxes[..., 0] *= src_shape[1]
-            pred_boxes[..., 1] *= src_shape[0]
-            pred_boxes[..., 2] *= src_shape[1]
-            pred_boxes[..., 3] *= src_shape[0]
+            pred_boxes[..., 0:4:2].mul_(src_shape[1])
+            pred_boxes[..., 1:4:2].mul_(src_shape[0])
         return pred_masks, pred_boxes
 
     def reset_prompts(self):

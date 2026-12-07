@@ -622,7 +622,7 @@ class DetectionModel(BaseModel):
         Returns:
             (torch.Tensor): De-scaled predictions.
         """
-        p[:, :4] /= scale  # de-scale
+        p[:, :4].div_(scale)  # de-scale
         x, y, wh, cls = p.split((1, 1, 2, p.shape[dim] - 4), dim)
         if flips == 2:
             y = img_size[0] - y  # de-flip ud
@@ -1976,6 +1976,13 @@ def torch_safe_load(weight, safe_only=None):
                     f"ERROR ❌️ {weight} requires missing Ultralytics module '{e.name}'. "
                     "Train a new model using the latest 'ultralytics' package or run a command with an official "
                     "Ultralytics model, i.e. 'yolo predict model=yolo26n.pt'"
+                )
+            ) from e
+        elif e.name == "omegaconf":
+            raise ModuleNotFoundError(
+                emojis(
+                    f"ERROR ❌️ {weight} was saved by an early YOLOv8 release (ultralytics<=8.0.11) and needs "
+                    "'omegaconf' to load. Install it in this environment with 'python -m pip install omegaconf'."
                 )
             ) from e
         raise

@@ -141,7 +141,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 `quantize=8` applies post-training [quantization](https://www.ultralytics.com/glossary/model-quantization) with [NNCF](https://github.com/openvinotoolkit/nncf): the export runs calibration images through the model and stores weights and activations as 8-bit integers where it can.
 
 - **Calibration data**: the export calibrates on every full batch of the `val` split of `data`, or of the split you set with `split`. Use `fraction` to limit the number of images. The export warns below 300 images.
-- **Detection head**: for models with a YOLO detection head (detect, segment, pose, and OBB) and for [RT-DETR](../models/rtdetr.md), the operations that decode the head outputs (reshape, concatenation, box decoding, and DFL) and all sigmoid operations stay in floating point, while the convolutions of the head are quantized. Classification, semantic segmentation, and depth models have no excluded operations.
+- **Detection and depth heads**: for models with a YOLO detection head (detect, segment, pose, and OBB) and for [RT-DETR](../models/rtdetr.md), the operations that decode the head outputs (reshape, concatenation, box decoding, and DFL) and all sigmoid operations stay in floating point, while the convolutions of the head are quantized. For depth models the operations of the head outside its convolutions stay in floating point: the upsampling and additions of the decoder, the clamp, `exp`, and the final resize, because one INT8 scale on them caps the predicted depth at the range of the calibration images. Classification and semantic segmentation models have no excluded operations.
 - **Inputs and outputs**: an INT8 model keeps the `float32` input and outputs of the FP32 model, so inference code written for the FP32 model runs it unchanged.
 - **Intel NPU**: add `device=npu` to an INT8 export that you plan to run on an Intel NPU. It switches YOLO detect, segment, pose, and OBB models from asymmetric to symmetric activation quantization.
 
@@ -186,7 +186,7 @@ The export writes one directory with three files:
 
 The model takes one input with shape `(batch, 3, height, width)`, RGB and scaled to 0-1. The input and the outputs are `float32` in FP32, FP16, and INT8 models, except the semantic segmentation output, a `uint8` class map (`int32` for models with more than 256 classes). The tensors do not carry the `images` and `output0` names of the ONNX export, so address the input and the outputs by index in your own code.
 
-The output shapes are the same as for the ONNX export and depend on the task and the `nms` argument: a YOLO26n detection model exported at `imgsz=640` returns `(1, 84, 8400)` with the default `nms=None` and `(1, 300, 6)` with `nms=False` or `nms=True`. See the [ONNX output format](onnx.md#output-format) for the shapes and contents of every task. With `nms=True`, the confidence threshold `conf` (default `0.25`), the IoU threshold `iou`, `agnostic_nms`, and `max_det` are fixed in the graph at export. A lower `conf` at prediction or validation time cannot bring back detections the graph already removed, so export again to change these values.
+The output shapes are the same as for the ONNX export and depend on the task and the `nms` argument: a YOLO26n detection model exported at `imgsz=640` returns `(1, 84, 8400)` with the default `nms=None` and `(1, 1000, 6)` with `nms=False` or `nms=True`. See the [ONNX output format](onnx.md#output-format) for the shapes and contents of every task. With `nms=True`, the confidence threshold `conf` (default `0.25`), the IoU threshold `iou`, `agnostic_nms`, and `max_det` are fixed in the graph at export. A lower `conf` at prediction or validation time cannot bring back detections the graph already removed, so export again to change these values.
 
 ## Deploy
 
@@ -223,7 +223,7 @@ model = core.read_model("yolo26n_openvino_model/yolo26n.xml")
 compiled = core.compile_model(model, "AUTO")  # or "CPU", "GPU", "NPU"
 
 image = np.zeros((1, 3, 640, 640), dtype=np.float32)  # your preprocessed image: RGB, NCHW, 0-1
-detections = compiled(image)[0][0]  # first output, first image: shape (300, 6)
+detections = compiled(image)[0][0]  # first output, first image: shape (1000, 6)
 detections = detections[detections[:, 4] > 0.25]  # keep rows above the confidence threshold
 
 with open("yolo26n_openvino_model/metadata.yaml") as f:
@@ -250,7 +250,7 @@ with open("yolo26n_openvino_model/metadata.yaml") as f:
 - **Dynamic shapes with NMS**: an export with `dynamic=True` and `nms=True` logs `'dynamic=True' export requires a maximum batch size, e.g. 'batch=16'.` when `batch` is left at `1`. Ultralytics runs larger batches in chunks of the export `batch`.
 - **Dynamic INT8 models on Intel AMX CPUs**: on Linux with a CPU that supports AMX (Intel Sapphire Rapids and newer), Ultralytics runs a dynamic INT8 model on the `CPU` or `AUTO` device at its export `imgsz`, as it does a static model: an `imgsz` passed to `predict` or `val` is ignored, and `val` uses the export `batch`. `predict` still accepts other batch sizes and compiles the model again for each new batch size, so the first inference at a new batch size is slower.
 - **Windows**: on Windows, Ultralytics sets the CPU inference precision hint to FP32, which stops OpenVINO from using lower-precision floating-point kernels (INT8 models still run in INT8), and limits oneDNN to instruction sets below AMX. Set the `ONEDNN_MAX_CPU_ISA` environment variable before you load the model to use a different limit.
-- **Linux on ARM64**: Ultralytics runs the `CPU` device in the OpenVINO accuracy execution mode with FP32 inference precision.
+- **ARM64**: on Linux, and on any ARM64 system, such as Apple silicon, for models exported with `nms=True`, Ultralytics runs the `CPU` device in the OpenVINO accuracy execution mode with FP32 inference precision. OpenVINO otherwise computes in FP16 on ARM64 CPUs, which lets duplicate boxes of one class through the embedded NMS.
 - **Embedded NMS**: `nms=True` raises `'nms=True' is not valid for classification models.` for classification, and is ignored with a warning for semantic segmentation and depth estimation models (`'nms=True' is not valid for semantic models. Forcing 'nms=None'.`) and for RT-DETR models (`'nms=True' is not available for end2end models or non-YOLO heads. Forcing 'nms=None'.`).
 - **NMS-free head**: `nms=False` needs a model with an NMS-free head, such as YOLO26 or YOLOv10. For other models, for example YOLO11, the export warns `This model has no one-to-one head; using one-to-many outputs.` and writes the raw `(1, 84, 8400)` output.
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from ultralytics.data import YOLOConcatDataset, build_grounding, build_yolo_dataset
 from ultralytics.data.utils import check_det_dataset
 from ultralytics.models.yolo.world import WorldTrainer
-from ultralytics.utils import DATASETS_DIR, DEFAULT_CFG, LOGGER
+from ultralytics.utils import DEFAULT_CFG, LOGGER, SETTINGS
 from ultralytics.utils.checks import check_file
 from ultralytics.utils.torch_utils import unwrap_model
 
@@ -85,8 +85,8 @@ class WorldTrainerFromScratch(WorldTrainer):
         if mode != "train":
             return build_yolo_dataset(self.args, img_path, batch, self.data, mode=mode, rect=False, stride=gs)
         datasets = [
-            build_yolo_dataset(self.args, im_path, batch, self.training_data[im_path], stride=gs, multi_modal=True)
-            if isinstance(im_path, str)
+            build_yolo_dataset(self.args, im_path, batch, self.training_data[str(im_path)], stride=gs, multi_modal=True)
+            if not isinstance(im_path, dict)
             else build_grounding(
                 # assign `nc` from validation set to max number of text samples for training consistency
                 self.args,
@@ -156,7 +156,7 @@ class WorldTrainerFromScratch(WorldTrainer):
                 for k in ("img_path", "json_file"):
                     path = Path(g[k])
                     if not path.exists() and not path.is_absolute():
-                        g[k] = str((DATASETS_DIR / g[k]).resolve())  # path relative to DATASETS_DIR
+                        g[k] = str((Path(SETTINGS["datasets_dir"]) / g[k]).resolve())  # path relative to datasets_dir
             final_data[s] += grounding_data
         # assign the first val dataset as currently only one validation set is supported
         final_data["val"] = final_data["val"][0]
@@ -176,7 +176,7 @@ class WorldTrainerFromScratch(WorldTrainer):
             if self.args.single_cls:
                 d["names"] = {0: "object"}
                 d["nc"] = 1
-            self.training_data[d["train"]] = d
+            self.training_data[str(d["train"])] = d
         return final_data
 
     def plot_training_labels(self):

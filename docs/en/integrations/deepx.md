@@ -147,12 +147,12 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 DX-COM quantizes every model to 8-bit weights and 8-bit activations with post-training quantization. There is no FP32 or FP16 export:
 
-| `quantize`   | Result                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `8` | INT8 `.dxnn` file. YOLO26n is 3.5 MB. Without `quantize`, the export logs `deepx export requires INT8 quantization, enabling it.` |
-| `16`         | Fails with `quantize=16 (FP16) is not supported; format='deepx' supports quantize=8 (INT8).`                                      |
-| `32`         | Fails with `quantize=32 (FP32) is not supported; format='deepx' supports quantize=8 (INT8).`                                      |
-| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='deepx' supports quantize=8 (INT8).`                                        |
+| `quantize`   | Result                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| unset or `8` | INT8 `.dxnn` file. YOLO26n is 3.5 MB.                                                        |
+| `16`         | Fails with `quantize=16 (FP16) is not supported; format='deepx' supports quantize=8 (INT8).` |
+| `32`         | Fails with `quantize=32 (FP32) is not supported; format='deepx' supports quantize=8 (INT8).` |
+| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='deepx' supports quantize=8 (INT8).`   |
 
 The division of the pixel values by 255 is compiled into the model, and the `.dxnn` file takes `uint8` images, see [Output Format](#output-format).
 
@@ -222,18 +222,18 @@ The intermediate `yolo26n.onnx` file stays next to the directory. DX-COM compile
 
 The outputs below are those of the intermediate ONNX graph that DX-COM compiles, for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation. The outputs of the `.dxnn` files were not read on a DEEPX device for this page:
 
-| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                             |
-| -------- | --------------- | ------------------------------------------------------- | --------------------------------------------------- |
-| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 300, 6)`                                       |
-| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 300, 38)` and `(1, 32, 160, 160)`              |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                  |
-| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                  |
-| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                  |
-| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 300, 57)`: 6 box values, then 17 keypoints x 3 |
-| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 300, 7)`: 4 box values, score, class, angle    |
+| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                              |
+| -------- | --------------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 1000, 6)`                                       |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 1000, 38)` and `(1, 32, 160, 160)`              |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                   |
+| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                   |
+| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3 |
+| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 1000, 7)`: 4 box values, score, class, angle    |
 
 - **Raw output (`nms=None`)**: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
-- **NMS-free output (`nms=False`)**: `max_det` (default 300) rows of `x1, y1, x2, y2, score, class` in input pixels, followed by the mask coefficients or keypoints. OBB rows are `center x, center y, width, height, score, class, angle`. Filter the rows by score. Available for models with an NMS-free head, such as YOLO26. For the detection, segmentation, and pose exports with `nms=False`, DX-COM warned that the output of the graph it had modified differed from the original graph, with a cosine similarity of 0.84 to 0.94, and named resize approximation or TopK/NMS as the possible cause: `After surgeon, cosine similarity for output index 0 is below 0.99: 0.9314. This may be due to NPU constraints requiring resize approximation, which can cause slight variations in outputs.` for detection. It did not warn in the exports with the raw output. Compare the detections of such a model with the PyTorch model on your device.
+- **NMS-free output (`nms=False`)**: `max_det` (default 1000) rows of `x1, y1, x2, y2, score, class` in input pixels, followed by the mask coefficients or keypoints. OBB rows are `center x, center y, width, height, score, class, angle`. Filter the rows by score. Available for models with an NMS-free head, such as YOLO26. For the detection, segmentation, and pose exports with `nms=False`, DX-COM warned that the output of the graph it had modified differed from the original graph, with a cosine similarity of 0.84 to 0.94, and named resize approximation or TopK/NMS as the possible cause: `After surgeon, cosine similarity for output index 0 is below 0.99: 0.9314. This may be due to NPU constraints requiring resize approximation, which can cause slight variations in outputs.` for detection. It did not warn in the exports with the raw output. Compare the detections of such a model with the PyTorch model on your device.
 - **Embedded NMS**: `nms=True` logs `format=deepx does not support embedded NMS; using nms=None.` and writes the raw output.
 - **Semantic segmentation**: the output holds a score for each class and pixel, not the class map of the [ONNX export](onnx.md#output-format), so take the argmax over the class axis in your own code.
 - **Segmentation**: the second output holds the mask prototypes.

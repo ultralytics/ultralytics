@@ -10,10 +10,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 import torch
 
 from ultralytics.utils import LOGGER, DataExportMixin, SimpleClass, TryExcept, plt_settings
+from ultralytics.utils.ops import xywhr2xyxyxyxy
 from ultralytics.utils.plotting import colors
 from ultralytics.utils.torch_utils import autocast
 
@@ -84,6 +86,15 @@ def _box_intersection(box1: np.ndarray, box2: np.ndarray) -> np.ndarray:
     ).clip(0)
 
 
+def _polygon_intersection(p1: np.ndarray, p2: np.ndarray) -> np.ndarray:
+    """Return pairwise intersection areas for two sets of convex float32 polygons of shape (N, K, 2) and (M, K, 2)."""
+    lo, hi = np.maximum(p1.min(1)[:, None], p2.min(1)), np.minimum(p1.max(1)[:, None], p2.max(1))
+    inter = np.zeros((len(p1), len(p2)), dtype=np.float32)
+    for i, j in zip(*(hi > lo).all(-1).nonzero()):  # only pairs whose axis-aligned extents overlap
+        inter[i, j] = cv2.intersectConvexConvex(p1[i], p2[j])[0]
+    return inter
+
+
 def _match_iou(iou: np.ndarray, thresholds: np.ndarray, ignore=None, crowd=None) -> np.ndarray:
     """Greedily match ranked detections at each threshold, preferring ordinary targets and allowing crowd reuse."""
     result = np.zeros((iou.shape[1], len(thresholds)), dtype=bool if ignore is None else np.int8)
@@ -108,16 +119,25 @@ def box_iou(box1: torch.Tensor, box2: torch.Tensor, eps: float = 1e-7) -> torch.
     """Calculate intersection-over-union (IoU) of boxes.
 
     Args:
-        box1 (torch.Tensor): A tensor of shape (N, 4) representing N bounding boxes in (x1, y1, x2, y2) format.
-        box2 (torch.Tensor): A tensor of shape (M, 4) representing M bounding boxes in (x1, y1, x2, y2) format.
+        box1 (torch.Tensor): A tensor of shape (N, 4) representing N bounding boxes in (x1, y1, x2, y2) format, or (N,
+            5) representing N rotated boxes in (x, y, w, h, r) format.
+        box2 (torch.Tensor): A tensor of shape (M, 4) or (M, 5), in the same format as box1.
         eps (float, optional): A small value to avoid division by zero.
 
     Returns:
         (torch.Tensor): An NxM tensor containing the pairwise IoU values for every element in box1 and box2.
 
+    Notes:
+        Rotated boxes are scored by the exact area of their polygon intersection on the CPU, as in the DOTA evaluation.
+
     References:
         https://github.com/pytorch/vision/blob/main/torchvision/ops/boxes.py
     """
+    if box1.shape[-1] == 5:
+        b1, b2 = box1.float().cpu(), box2.float().cpu()
+        inter = _polygon_intersection(xywhr2xyxyxyxy(b1).numpy(), xywhr2xyxyxyxy(b2).numpy())
+        a1, a2 = b1[:, 2:4].prod(1).numpy(), b2[:, 2:4].prod(1).numpy()  # numpy: dense torch CPU ops are slower here
+        return torch.from_numpy(inter / (a1[:, None] + a2 - inter + eps)).to(box1.device)
     # NOTE: Need .float() to get accurate iou values
     (a1, a2), (b1, b2) = box1.float().unsqueeze(1).chunk(2, 2), box2.float().unsqueeze(0).chunk(2, 2)
     wh, wh1, wh2 = (torch.min(a2, b2) - torch.max(a1, b1)).clamp_(0), a2 - a1, b2 - b1
@@ -346,19 +366,21 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
 
     x1, y1 = obb1[..., :2].split(1, dim=-1)
     x2, y2 = (x.squeeze(-1)[None] for x in obb2[..., :2].split(1, dim=-1))
-    a1, b1, c1 = _get_covariance_matrix(obb1)
-    a2, b2, c2 = (x.squeeze(-1)[None] for x in _get_covariance_matrix(obb2))
+    cov1 = _get_covariance_matrix(obb1)
+    a1, b1, c1 = cov1
+    a2, b2, c2 = (x.squeeze(-1)[None] for x in (cov1 if obb2 is obb1 else _get_covariance_matrix(obb2)))
 
-    t1 = (
-        ((a1 + a2) * (y1 - y2).pow(2) + (b1 + b2) * (x1 - x2).pow(2)) / ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2) + eps)
-    ) * 0.25
-    t2 = (((c1 + c2) * (x2 - x1) * (y1 - y2)) / ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2) + eps)) * 0.5
-    t3 = (
-        ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2))
-        / (4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
-        + eps
-    ).log() * 0.5
-    bd = (t1 + t2 + t3).clamp(eps, 100.0)
+    # (N, M) sums and determinant shared by t1, t2 and t3: computed once and updated in place to bound peak memory
+    a, b, c = a1 + a2, b1 + b2, c1 + c2
+    det = a * b - c.pow(2)
+    if torch.is_grad_enabled() and (obb1.requires_grad or obb2.requires_grad):
+        a, b, c = a.clone(), b.clone(), c.clone()  # autograd saved a, b, c for det; update copies instead
+    t1 = a.mul_((y1 - y2).pow(2)).add_(b.mul_((x1 - x2).pow(2))).div_(det + eps).mul_(0.25)
+    del b
+    t2 = c.mul_(x2 - x1).mul_(y1 - y2).div_(det + eps).mul_(0.5)
+    t3 = det.div_(4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
+    t3 = t3.add_(eps).log_().mul_(0.5)
+    bd = (t1 + t2 + t3).clamp(eps, 80.0)  # exp(-100) is subnormal in float32 and slow on CPU, hd is 1 either way
     hd = (1.0 - (-bd).exp() + eps).sqrt()
     return 1 - hd
 
@@ -537,11 +559,7 @@ class ConfusionMatrix(DataExportMixin):
         detection_classes = detections["cls"].int().tolist()
         gt_match = np.full(len(gt_classes), -1)
         if gt_classes and detection_classes:
-            is_obb = gt_bboxes.shape[1] == 5  # check if boxes contains angle for OBB
-            bboxes = detections["bboxes"]
-            iou = batch_probiou(gt_bboxes, bboxes) if is_obb else box_iou(gt_bboxes, bboxes)
-
-            iou = iou.cpu().numpy()
+            iou = box_iou(gt_bboxes, detections["bboxes"]).cpu().numpy()
             candidates = np.flatnonzero((iou > iou_thres).any(0))
             for det_idx in candidates[np.argsort(-detections["conf"].cpu().numpy()[candidates], kind="stable")]:
                 gt_idx = iou[:, det_idx].argmax()
@@ -1556,9 +1574,6 @@ class OBBMetrics(DetMetrics):
             target classes, and target images.
         nt_per_class (np.ndarray): Number of targets per class.
         nt_per_image (np.ndarray): Number of images containing each class.
-
-    References:
-        https://arxiv.org/pdf/2106.06072.pdf
     """
 
     def __init__(self, names: dict[int, str] | None = None) -> None:

@@ -56,6 +56,10 @@ keywords: Ultralytics, metrics, model validation, performance analysis, IoU, con
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.metrics._polygon_intersection
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.metrics._match_iou
 
 <br><br><hr><br>

@@ -182,21 +182,6 @@ Interactive [confusion matrix](https://www.ultralytics.com/glossary/confusion-ma
 
 ![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)<!-- screenshot -->
 
-#### Example Images for Each Outcome
-
-[Detection](../../tasks/detect.md) runs trained on a Platform dataset with Ultralytics 8.4.229 or later, with `plots` on (the default), also save example images behind the matrix, so you can see which boxes a count comes from. Signed in, with access to the model's linked dataset, hover a cell with saved examples to see its object and image counts, and click it to open its images:
-
-| Cell                             | Dialog title                                                            |
-| -------------------------------- | ----------------------------------------------------------------------- |
-| Diagonal                         | **helmet detected correctly**                                           |
-| Off the diagonal                 | **no_helmet predicted as helmet** (the true class, then the prediction) |
-| **background** prediction row    | **helmet missed**                                                       |
-| **background** true-class column | **False detections of helmet**                                          |
-
-Predicted boxes are solid and ground-truth boxes dashed, and each image card shows its object count and, when the cell has predictions, the prediction's confidence. Training keeps a bounded sample, up to 10 of the highest-confidence images for each correct-detection or false-detection cell, and the dialog says how many it kept when a cell has more images. Images deleted from the dataset since training are left out. On wider screens, the header beside **Confusion Matrix** shows the thresholds the examples were recorded at, such as `conf 0.001 · IoU 0.50`.
-
-Below the matrix, the **Outcomes by class** table lists every outcome with saved images, including classes beyond the first 100, with its **Objects** and **Images** counts. Search it by class name and select a row to open the same dialog. Runs trained with an earlier Ultralytics version keep the heatmap without examples.
-
 ### PR/F1 Curves
 
 When the training run provides them, the **Validation** view also displays performance curves at different confidence thresholds. Available validation plots depend on the artifacts produced by the run.

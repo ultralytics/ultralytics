@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import heapq
 import math
 import warnings
 from collections import defaultdict
@@ -411,24 +410,15 @@ class ConfusionMatrix(DataExportMixin):
         nc (int): The number of classes.
         names (dict[int, str]): The names of the classes, used as labels on the plot.
         matches (dict | None): Contains the indices of ground truths and predictions categorized into TP, FP and FN.
-        cells (dict | None): Saved examples per (predicted, true) cell. Each example is (score, image hash,
-            boxes) with the image's boxes in that cell as normalized xyxy: prediction and conf, then any matched truth.
     """
 
-    def __init__(
-        self,
-        names: dict[int, str] | None = None,
-        task: str = "detect",
-        save_matches: bool = False,
-        sample_boxes: int = 0,
-    ):
+    def __init__(self, names: dict[int, str] | None = None, task: str = "detect", save_matches: bool = False):
         """Initialize a ConfusionMatrix instance.
 
         Args:
             names (dict[int, str], optional): Names of classes, used as labels on the plot.
             task (str, optional): Type of task, one of 'detect', 'semantic', 'classify', or 'obb'.
             save_matches (bool, optional): Save the indices of GTs, TPs, FPs, FNs for visualization.
-            sample_boxes (int, optional): Maximum detection boxes to retain for Platform examples on this rank.
         """
         names = names if names is not None else {}
         self.task = task
@@ -440,13 +430,6 @@ class ConfusionMatrix(DataExportMixin):
         )
         self.names = names  # name of classes
         self.matches = {} if save_matches else None
-        self.cells = {} if sample_boxes else None
-        if sample_boxes:
-            self.cell_images = np.zeros(self.matrix.shape, dtype=np.int32)
-            self.box_room = [
-                sample_boxes // 2,
-                sample_boxes - sample_boxes // 2,
-            ]  # errors, then correct/false detections
 
     def _append_matches(self, mtype: str, batch: dict[str, Any], idx: int) -> None:
         """Append the matches to TP, FP, FN or GT list for the last batch.
@@ -472,55 +455,6 @@ class ConfusionMatrix(DataExportMixin):
             elif k == "masks":
                 # NOTE: masks.max() > 1.0 means overlap_mask=True with (1, H, W) shape
                 self.matches[mtype][k] += [v[0] == idx + 1] if v.max() > 1.0 else [v[idx]]
-
-    def _save_cells(
-        self, detections: dict[str, torch.Tensor], batch: dict[str, Any], hits: dict[tuple[int, int], list]
-    ) -> None:
-        """Add the image to every cell it has boxes in, ranking boxes by confidence and missed boxes by area.
-
-        Args:
-            detections (dict[str, torch.Tensor]): Detections above the confidence threshold.
-            batch (dict[str, Any]): Ground truth with 'im_file', 'ori_shape', 'imgsz' and 'ratio_pad' keys.
-            hits (dict[tuple[int, int], list]): (detection, ground truth) index pairs per (predicted, true) cell, -1 for
-                none.
-        """
-        from .ops import scale_boxes
-
-        h, w = batch["ori_shape"]
-
-        def normalize(boxes):
-            boxes = boxes.clone().float()  # fp32, as fp16 rounds a wide image's edge past its width
-            boxes = scale_boxes(batch["imgsz"], boxes, (h, w), ratio_pad=batch["ratio_pad"])
-            return (boxes.cpu().numpy() / [w, h, w, h]).round(4)
-
-        conf = detections["conf"].cpu().numpy().astype(float)
-        pred = np.column_stack([normalize(detections["bboxes"]), conf.round(3)]).tolist()
-        gt, conf = normalize(batch["bboxes"]).tolist(), conf.tolist()  # rank by the unrounded confidence
-
-        def item(d, g):
-            if d < 0:  # a missed ground truth, ranked by area
-                x1, y1, x2, y2 = gt[g]
-                return (x2 - x1) * (y2 - y1), gt[g]
-            return conf[d], (pred[d] + gt[g] if g >= 0 else pred[d])
-
-        image = Path(batch["im_file"]).stem.partition("_")[0].lower()
-        for cell, pairs in hits.items():
-            self.cell_images[cell] += 1
-            easy = cell[0] == cell[1] or cell[1] == self.nc
-            heap = self.cells.get(cell, ())
-            replace = easy and len(heap) == 10
-            old_size = len(heap[0][2]) if replace else 0
-            if len(pairs) > self.box_room[easy] + old_size:
-                continue
-            items = sorted((item(d, g) for d, g in pairs), key=lambda x: -x[0])
-            entry = (items[0][0], image, [box for _, box in items])
-            if replace:
-                if entry <= heap[0]:
-                    continue
-                heapq.heapreplace(heap, entry)
-            else:
-                heapq.heappush(self.cells.setdefault(cell, []), entry)
-            self.box_room[easy] += old_size - len(pairs)
 
     def process_cls_preds(self, preds: list[torch.Tensor], targets: list[torch.Tensor]) -> None:
         """Update confusion matrix for classification task.
@@ -548,8 +482,7 @@ class ConfusionMatrix(DataExportMixin):
                 information. Should contain 'cls', 'conf', and 'bboxes' keys, where 'bboxes' can be Array[N, 4] for
                 regular boxes or Array[N, 5] for OBB with angle.
             batch (dict[str, Any]): Batch dictionary containing ground truth data with 'bboxes' (Array[M, 4]| Array[M,
-                5]) and 'cls' (Array[M]) keys, where M is the number of ground truth objects, plus 'im_file',
-                'ori_shape', 'imgsz' and 'ratio_pad' when `cells` is recorded.
+                5]) and 'cls' (Array[M]) keys, where M is the number of ground truth objects.
             conf (float, optional): Confidence threshold for detections.
             iou_thres (float, optional): IoU threshold for matching detections to ground truth, the same criterion as
                 mAP50. This is a matching threshold, not the NMS `iou` argument.
@@ -564,33 +497,41 @@ class ConfusionMatrix(DataExportMixin):
             self.matches = {k: defaultdict(list) for k in ("TP", "FP", "FN", "GT")}
             for i in range(gt_cls.shape[0]):
                 self._append_matches("GT", batch, i)  # store GT
-        if detections["cls"].shape[0]:
-            detections = {k: detections[k][detections["conf"] > conf] for k in detections}
-            detection_classes = detections["cls"].int().tolist()
-        elif gt_cls.shape[0]:
-            detection_classes = []
-        else:
+        no_pred = detections["cls"].shape[0] == 0
+        if gt_cls.shape[0] == 0:  # Check if labels is empty
+            if not no_pred:
+                detections = {k: detections[k][detections["conf"] > conf] for k in detections}
+                detection_classes = detections["cls"].int().tolist()
+                for i, dc in enumerate(detection_classes):
+                    self.matrix[dc, self.nc] += 1  # FP
+                    self._append_matches("FP", detections, i)
+            return
+        if no_pred:
+            gt_classes = gt_cls.int().tolist()
+            for i, gc in enumerate(gt_classes):
+                self.matrix[self.nc, gc] += 1  # FN
+                self._append_matches("FN", batch, i)
             return
 
-        gt_classes = gt_cls.int().tolist() if gt_cls.shape[0] else []
-        gt_match = [-1] * len(gt_classes)
-        matched_det = set()
-        if gt_classes and detection_classes:
-            iou = box_iou(gt_bboxes, detections["bboxes"]).cpu().numpy()
-            candidates = np.flatnonzero((iou > iou_thres).any(0))
-            for det_idx in candidates[np.argsort(-detections["conf"].cpu().numpy()[candidates], kind="stable")]:
-                gt_idx = iou[:, det_idx].argmax()
-                if iou[gt_idx, det_idx] > iou_thres:
-                    gt_match[gt_idx] = int(det_idx)
-                    matched_det.add(det_idx)
-                    iou[gt_idx] = 0
-        hits = None if self.cells is None else defaultdict(list)  # (detection, truth) pairs per cell, -1 for none
+        detections = {k: detections[k][detections["conf"] > conf] for k in detections}
+        gt_classes = gt_cls.int().tolist()
+        detection_classes = detections["cls"].int().tolist()
+        bboxes = detections["bboxes"]
+        iou = box_iou(gt_bboxes, bboxes)
+
+        iou = iou.cpu().numpy()
+        gt_match = np.full(len(gt_classes), -1)
+        candidates = np.flatnonzero((iou > iou_thres).any(0))
+        for det_idx in candidates[np.argsort(-detections["conf"].cpu().numpy()[candidates], kind="stable")]:
+            gt_idx = iou[:, det_idx].argmax()
+            if iou[gt_idx, det_idx] > iou_thres:
+                gt_match[gt_idx] = det_idx
+                iou[gt_idx] = 0
+        matched_det = set(gt_match[gt_match >= 0].tolist())
         for i, gc in enumerate(gt_classes):
-            if (di := gt_match[i]) >= 0:
+            if (di := gt_match[i].item()) >= 0:
                 dc = detection_classes[di]
                 self.matrix[dc, gc] += 1  # TP if class is correct else both an FP and an FN
-                if hits is not None:
-                    hits[dc, gc].append((di, i))
                 if dc == gc:
                     self._append_matches("TP", detections, di)
                 else:
@@ -598,18 +539,12 @@ class ConfusionMatrix(DataExportMixin):
                     self._append_matches("FN", batch, i)
             else:
                 self.matrix[self.nc, gc] += 1  # FN
-                if hits is not None:
-                    hits[self.nc, gc].append((-1, i))
                 self._append_matches("FN", batch, i)
 
         for i, dc in enumerate(detection_classes):
             if i not in matched_det:
                 self.matrix[dc, self.nc] += 1  # FP
-                if hits is not None:
-                    hits[dc, self.nc].append((i, -1))
                 self._append_matches("FP", detections, i)
-        if hits:
-            self._save_cells(detections, batch, hits)
 
     def tp_fp(self) -> tuple[np.ndarray, np.ndarray]:
         """Return true positives and false positives.

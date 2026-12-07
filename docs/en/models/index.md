@@ -16,7 +16,7 @@ Start with [YOLO26](yolo26.md) for a new project: it is the latest Ultralytics r
 
 !!! info "YOLO27 — Coming Soon"
 
-    [YOLO27](yolo27.md) is undergoing final R&D for an anticipated launch later this year, with no set launch date. Preview its architecture, seven planned tasks, and preliminary benchmarks. Model weights and package support are not yet available; use YOLO26 for current projects.
+    [YOLO27](yolo27.md) is undergoing final R&D for an anticipated launch in early 2027, with no exact launch date set. Preview its architecture, seven planned tasks, and preliminary benchmarks. Model weights and package support are not yet available; use YOLO26 for current projects.
 
 The table lists released models and architecture references with their tasks, supported [train, val, predict and export](../modes/index.md) modes, and recommended use cases. [Track](../modes/track.md) is not listed separately: it runs on top of predict for Detect, Segment, Pose and OBB models, while SAM 2 and SAM 3 track through their own video predictors. [Benchmark](../modes/benchmark.md) is not listed either, because it wraps export and val across formats rather than adding support of its own.
 

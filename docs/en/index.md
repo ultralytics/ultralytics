@@ -51,7 +51,7 @@ Request an Enterprise License for commercial use at [Ultralytics Licensing](http
 
 !!! info "YOLO27 is coming soon"
 
-    Explore the [YOLO27 preview](models/yolo27.md), including architecture details, preliminary benchmarks, and examples for use after release. Models are undergoing final R&D for an anticipated launch later this year; they are not yet available, and no launch date is set.
+    Explore the [YOLO27 preview](models/yolo27.md), including architecture details, preliminary benchmarks, and examples for use after release. Models are undergoing final R&D for an anticipated launch in early 2027; they are not yet available, and no exact launch date is set.
 
 !!! tip "🚀 New: Scene Text OCR"
 

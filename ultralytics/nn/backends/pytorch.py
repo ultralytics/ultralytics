@@ -60,6 +60,7 @@ class PyTorchBackend(BaseBackend):
             if IS_JETSON and is_jetson(jetpack=5):
                 model = model.to(self.device)
             model = model.fuse(verbose=self.verbose) if isinstance(model, BaseModel) else model.fuse()
+        model.half() if self.fp16 else model.float()  # cast before the move so the device never holds an FP32 copy
         model = model.to(self.device)
 
         # Extract model attributes
@@ -69,7 +70,6 @@ class PyTorchBackend(BaseBackend):
         self.names = model.module.names if hasattr(model, "module") else getattr(model, "names", {})
         self.colors = getattr(model, "colors", None)
         self.channels = model.yaml.get("channels", 3) if hasattr(model, "yaml") else 3
-        model.half() if self.fp16 else model.float()
 
         for p in model.parameters():
             p.requires_grad = False

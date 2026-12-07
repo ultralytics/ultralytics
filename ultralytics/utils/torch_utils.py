@@ -367,7 +367,8 @@ def select_device(device="", newline=False, verbose=True):
         arg = "cpu"
 
     if arg in {"cpu", "mps"}:
-        torch.set_num_threads(cpu_threads(NUM_THREADS))  # reset OMP_NUM_THREADS for cpu training
+        # reset OMP_NUM_THREADS for cpu training; torch<1.9 CPU kernels return wrong batch-1 outputs at 8+ threads
+        torch.set_num_threads(cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7)))
     if arg == "cpu" and MACOS and ARM64 and TORCH_2_3:
         torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower than im2col on Apple silicon
     if verbose:

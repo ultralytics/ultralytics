@@ -251,6 +251,10 @@ assert predictions.shape == (1, 84, 8400), "export a detection model at imgsz=64
 
 ## Deploy
 
+!!! note "Licensing for Rockchip devices"
+
+    Shipping an embedded product that runs a YOLO26 RKNN model on a Rockchip NPU and keeping the project closed-source requires an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your device](https://www.ultralytics.com/license#license-qualification-survey).
+
 On the Rockchip device, install the package with `pip install ultralytics` and copy the `yolo26n_rknn_model/` directory to it; the `protobuf` and `numpy` versions from the Quickstart are needed only for the export. `YOLO("yolo26n_rknn_model")` then runs the model on the NPU with the `rknn-toolkit-lite2` Python package, which Ultralytics installs on first use together with `onnxruntime` when the directory holds a `tail.onnx`. The device needs Python 3.12 or older, the newest version that `rknn-toolkit-lite2` has builds for.
 
 - **Rockchip device required**: Ultralytics loads an RKNN model only on 64-bit ARM Linux systems whose device tree `compatible` string ends with one of the [supported chip names](#target-chips). Everywhere else, loading fails, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). `rknn-toolkit-lite2` also has builds for 64-bit ARM Linux only, so on a target that does not meet these conditions, run the `.rknn` file with Rockchip's C API and either run `tail.onnx` or implement the same decoding in your own code.

@@ -34,6 +34,10 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-mode
 
 ## Usage Examples
 
+!!! note "Shipping an exported model?"
+
+    Exported Ultralytics YOLO models follow the same licensing options. If you ship one in a closed-source app, device or service, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your deployment](https://www.ultralytics.com/license#license-qualification-survey).
+
 Export a [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model to a different format like ONNX or TensorRT.
 
 !!! example

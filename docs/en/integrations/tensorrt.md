@@ -203,6 +203,10 @@ When another tool expects a plain TensorRT engine file, write the bytes after th
 
 ## Deploy
 
+!!! note "Licensing for TensorRT deployments"
+
+    If you run a YOLO26 TensorRT engine in a product or production service and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your deployment](https://www.ultralytics.com/license#license-qualification-survey).
+
 `YOLO("yolo26n.engine")` loads the engine with the TensorRT Python runtime. The engine runs on GPU 0 by default, also when you pass `device="cpu"`. Pass `device=1` to run it on another GPU of the same model. An engine exported with `device=dla:0` or `device=dla:1` runs on that DLA core.
 
 An engine exported without `dynamic=True` has a fixed input shape. Predict and val use the export `imgsz` and ignore a different `imgsz` argument. Ultralytics splits larger batches into batches of the export size and pads smaller ones, so any number of images works. An engine exported with `dynamic=True` accepts every batch size and image size inside its range and raises `ValueError: input size ... is outside the TensorRT optimization profile` for a shape outside it. With `nms=True`, a batch above the range is split into batches of the export size instead.

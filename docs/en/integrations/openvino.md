@@ -190,6 +190,10 @@ The output shapes are the same as for the ONNX export and depend on the task and
 
 ## Deploy
 
+!!! note "Licensing for OpenVINO deployments"
+
+    If you run a YOLO26 OpenVINO model on Intel hardware in a product or internal tool and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Check which license fits your deployment](https://www.ultralytics.com/license#license-qualification-survey).
+
 `YOLO("yolo26n_openvino_model/")` runs the model with the OpenVINO Runtime and maps the `device` argument onto an OpenVINO device:
 
 | `device`         | OpenVINO device                                                                                                                                                                                                                                                                                     |

@@ -220,7 +220,7 @@ For a detailed walkthrough, check out our [Train a Model](modes/train.md) guide,
 
 Ultralytics offers two licensing options for YOLO:
 
-- **AGPL-3.0 License**: This open-source license is ideal for educational and non-commercial use, promoting open collaboration.
+- **AGPL-3.0 License**: This open-source license suits academic research and open-source projects, including commercial ones, when you open-source your entire project under AGPL-3.0.
 - **Enterprise License**: For development and production use, including internal tools, automated workflows, and production deployments, bypassing the open-source requirements of AGPL-3.0.
 
 For more details, visit our [Licensing](https://www.ultralytics.com/license) page.

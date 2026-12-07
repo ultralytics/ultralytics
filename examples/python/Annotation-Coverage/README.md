@@ -1,6 +1,6 @@
 # Train YOLO26 with partial class annotations
 
-This example adapts the annotation-coverage loss in Chapter 3 of Jonathan Hart's [*Machine Learning for Digital Appraisal of Book Conditions*](https://proquest.com/docview/3419190957) (ProQuest publication no. 32908007). It demonstrates the [custom trainer approach discussed upstream](https://github.com/orgs/ultralytics/discussions/15710).
+This example adapts the annotation-coverage loss in Chapter 3 of Jonathan Hart's [_Machine Learning for Digital Appraisal of Book Conditions_](https://proquest.com/docview/3419190957) (ProQuest publication no. 32908007). It demonstrates the [custom trainer approach discussed upstream](https://github.com/orgs/ultralytics/discussions/15710).
 
 The trainer passes a boolean class coverage mask for each image. The loss keeps classification terms for covered classes and for assigned positive targets, including soft positives. Stock target assignment and box regression still use all available annotations. Validation uses the original labels. This example handles whole-class annotation gaps. It assumes annotations within covered classes are complete.
 
@@ -11,7 +11,7 @@ From the Ultralytics checkout, install the package and download the [COCO128 arc
 ```bash
 python -m pip install -e .
 env -u ULTRALYTICS_API_KEY YOLO_CONFIG_DIR="$(mktemp -d)" \
-    python examples/python/Annotation-Coverage/train.py /path/to/coco128 /path/to/new-comparison-directory
+  python examples/python/Annotation-Coverage/train.py /path/to/coco128 /path/to/new-comparison-directory
 ```
 
 The script sorts images by filename within two groups, images with and without a person annotation. It holds out images with zero-based indices divisible by five in each group and withholds all person annotations from odd-indexed training images in the person-positive group. The generated split and the list of images with withheld labels are saved under `dataset/`. Both runs see the same training images and remaining labels. Image-mixing augmentations are disabled to preserve the meaning of each image's mask.

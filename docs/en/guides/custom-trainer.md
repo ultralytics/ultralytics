@@ -133,7 +133,7 @@ model.train(data="custom.yaml", epochs=10, cls_pw=1.0, trainer=WeightedTrainer)
 
 When combining detection datasets with different annotation coverage, an image may contain objects from classes its source did not annotate. A custom trainer can provide a boolean class coverage mask for each image. In the detection criterion, keep binary cross-entropy terms for covered classes and for every assigned positive target. This preserves supervision for annotated boxes, including soft positive targets.
 
-The [annotation coverage example](https://github.com/ultralytics/ultralytics/tree/main/examples/python/Annotation-Coverage) compares stock YOLO26 training with a coverage-aware criterion against the same fully annotated validation split. It adapts the loss described in Chapter 3 of Jonathan Hart’s [*Machine Learning for Digital Appraisal of Book Conditions*](https://proquest.com/docview/3419190957). The example covers missing supervision for entire classes in an image. Missing instances within a covered class or boxes with uncertain class labels require additional supervision.
+The [annotation coverage example](https://github.com/ultralytics/ultralytics/tree/main/examples/python/Annotation-Coverage) compares stock YOLO26 training with a coverage-aware criterion against the same fully annotated validation split. It adapts the loss described in Chapter 3 of Jonathan Hart’s [_Machine Learning for Digital Appraisal of Book Conditions_](https://proquest.com/docview/3419190957). The example covers missing supervision for entire classes in an image. Missing instances within a covered class or boxes with uncertain class labels require additional supervision.
 
 ## Saving the Best Model by Custom Metric
 

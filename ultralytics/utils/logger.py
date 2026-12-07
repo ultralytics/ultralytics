@@ -331,7 +331,7 @@ class _DriveInfo:
                 mount = Path(partition.mountpoint).resolve()
             except OSError:
                 continue
-            if cwd == mount or cwd.is_relative_to(mount):
+            if mount == cwd or mount in cwd.parents:  # Path.is_relative_to() needs Python>=3.9
                 matches.append(partition.mountpoint)
         return max(matches, key=len, default=Path.cwd().anchor or "/")
 

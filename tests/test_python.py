@@ -1146,6 +1146,7 @@ def test_workflow(isolated_model, tmp_path):
     assert "all" in (tmp_path / "console.log").read_text()  # validation metrics row was captured
     metrics = SystemLogger(all_drives=True).get_metrics(rates=True)
     assert 0 <= metrics["cpu"] <= 100 and metrics["disk"]
+    assert len(SystemLogger().mounts) == 1  # default monitors the drive holding the working directory
 
 
 def test_predict_callback_and_setup():

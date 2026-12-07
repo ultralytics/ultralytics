@@ -59,7 +59,7 @@ The YOLO26 model family is built around four design areas:
 
 Together, these updates improve the accuracy-latency tradeoff across model scales and deployment targets.
 
-YOLO26 is available under AGPL-3.0 and the Ultralytics Enterprise License. See [What license does YOLO26 use?](#what-license-does-yolo26-use) to find out which applies to your project.
+YOLO26 is available under AGPL-3.0 and the Ultralytics Enterprise License. See the [FAQ](#faq) to find out which applies to your project.
 
 ## Key Features
 

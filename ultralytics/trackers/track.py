@@ -75,11 +75,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     ):
         from ultralytics.nn.modules.head import Detect
 
-        head = (
-            getattr(predictor.model.model, "model", [None])[-1]
-            if isinstance(predictor.model.model, torch.nn.Module)
-            else None
-        )
+        head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
         spatial = cfg.tracker_type == "ut1"
         if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
             if spatial:

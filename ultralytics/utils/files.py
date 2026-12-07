@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import contextlib
 import glob
+import importlib.util
 import os
 import shutil
+import struct
+import sys
 import tempfile
 from contextlib import contextmanager
 from datetime import datetime
@@ -154,6 +157,22 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
     return path
 
 
+def missing_path_hint(path) -> str:
+    """Return a hint naming the first missing part of a path with a close match, or what an existing directory holds."""
+    from difflib import get_close_matches
+
+    path = Path(path).absolute()
+    if os.path.isdir(path) and os.access(path, os.R_OK):  # exists, but lacks what the caller looked for
+        names = sorted(n for n in os.listdir(path) if not n.startswith("."))  # hidden files (.DS_Store) are not labels
+        return f" It holds {len(names)} item{'s' * (len(names) != 1)}, e.g. '{names[0]}'." if names else " It is empty."
+    parent = next((p for p in path.parents if os.path.isdir(p)), None)  # os.path: False, not an error, if unreadable
+    if os.path.exists(path) or parent is None or not os.access(parent, os.R_OK):
+        return ""
+    name = path.relative_to(parent).parts[0]
+    match = get_close_matches(name, os.listdir(parent), n=1)
+    return f" '{parent}' exists but has no '{name}'" + (f", did you mean '{match[0]}'?" if match else ".")
+
+
 def file_age(path: str | Path = __file__) -> int:
     """Return days since the last modification of the specified file."""
     dt = datetime.now().astimezone() - datetime.fromtimestamp(Path(path).stat().st_mtime).astimezone()  # delta
@@ -178,10 +197,40 @@ def file_size(path: str | Path | None) -> float:
     return 0.0
 
 
+def import_execstack(name: str, *patterns: str):
+    """Import ``name``, clearing the unused executable-stack flag that glibc>=2.41 refuses on its shared objects.
+
+    Args:
+        name (str): Module to import.
+        *patterns (str): Glob patterns of the module's shared objects, relative to site-packages.
+
+    Returns:
+        (module): The imported module.
+    """
+    try:
+        return importlib.import_module(name)
+    except ImportError as e:
+        if "cannot enable executable stack" not in str(e):
+            raise
+    for file in (f for p in patterns for f in Path(importlib.util.find_spec(name).origin).parents[1].glob(p)):
+        with open(file, "r+b") as f:  # clear PF_X on PT_GNU_STACK, like `patchelf --clear-execstack`
+            h = f.read(64)
+            (phoff,), (phentsize, phnum) = struct.unpack_from("<Q", h, 32), struct.unpack_from("<HH", h, 54)
+            for i in range(phnum):
+                f.seek(phoff + i * phentsize)
+                p_type, p_flags = struct.unpack("<II", f.read(8))
+                if p_type == 0x6474E551 and p_flags & 1:
+                    f.seek(-4, 1)
+                    f.write(struct.pack("<I", p_flags & ~1))
+    for m in [m for m in sys.modules if m.startswith(f"{name}.")]:  # partial submodules of the failed import
+        del sys.modules[m]
+    return importlib.import_module(name)
+
+
 def get_latest_run(search_dir: str = ".") -> str:
     """Return the path to the most recent 'last*.pt' file under a directory for resuming training, or '' if none."""
     last_list = glob.glob(f"{search_dir}/**/last*.pt", recursive=True)
-    return max(last_list, key=os.path.getctime) if last_list else ""
+    return max(last_list, key=os.path.getmtime) if last_list else ""
 
 
 def update_models(model_names: tuple = ("yolo26n.pt",), source_dir: Path = Path("."), update_names: bool = False):

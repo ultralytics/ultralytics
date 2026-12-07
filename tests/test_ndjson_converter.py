@@ -4,7 +4,8 @@ import asyncio
 import json
 import threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
+from socketserver import ThreadingTCPServer
 
 import cv2
 import numpy as np
@@ -60,12 +61,13 @@ def depth_server(tmp_path):
     for split, value in (("train", 0), ("test", 255)):
         cv2.imwrite(str(source / f"{split}.jpg"), np.full((3, 4, 3), value, dtype=np.uint8))
         save_depth_png(source / f"{split}.png", depth)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(_QuietHandler, directory=source))
+    # ThreadingHTTPServer resolves its own FQDN on bind, which stalls ~35 s on GitHub macOS runners
+    server = ThreadingTCPServer(("127.0.0.1", 0), partial(_QuietHandler, directory=source))
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}", depth
+        yield f"http://127.0.0.1:{server.server_address[1]}", depth
     finally:
         server.shutdown()
         server.server_close()
@@ -162,7 +164,7 @@ def test_convert_ndjson_selects_split_fractions(tmp_path, depth_server):
     """Select requested splits while preserving full metadata and two-item list behavior."""
     base_url, _ = depth_server
     records = [
-        {"type": "dataset", "task": "detect"},
+        {"type": "dataset", "task": "detect", "name": "数据集"},
         *[
             {
                 "type": "image",
@@ -175,7 +177,7 @@ def test_convert_ndjson_selects_split_fractions(tmp_path, depth_server):
         ],
     ]
     manifest = tmp_path / "detect.ndjson"
-    manifest.write_text("\n".join(json.dumps(record) for record in records))
+    manifest.write_text("\n".join(json.dumps(record, ensure_ascii=False) for record in records), encoding="utf-8")
 
     for fraction, split, expected_test in (
         ([0.25, 1], None, {"10.jpg"}),
@@ -189,6 +191,7 @@ def test_convert_ndjson_selects_split_fractions(tmp_path, depth_server):
         ]
         assert files == [{"1.jpg", "9.jpg"}, {"8.jpg"}, expected_test]
         assert YAML.load(yaml_path)["nc"] == 3
+        assert YAML.load(yaml_path)["name"] == records[0]["name"]
 
     yaml_path = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "datasets", fraction=0.05))
     train = {p.name for p in (yaml_path.parent / "images" / "train").glob("*")}

@@ -13,7 +13,7 @@ from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS
 from ultralytics.utils import ASSETS, IS_JETSON, WEIGHTS_DIR
 from ultralytics.utils.autodevice import GPUInfo
 from ultralytics.utils.checks import check_amp, check_tensorrt
-from ultralytics.utils.torch_utils import TORCH_1_13
+from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_3
 
 # Try to find idle devices if CUDA is available
 DEVICES = []
@@ -23,7 +23,7 @@ if CUDA_IS_AVAILABLE:
     else:
         gpu_info = GPUInfo()
         gpu_info.print_status()
-        autodevice_fraction = __import__("os").environ.get("YOLO_AUTODEVICE_FRACTION_FREE", 0.3)
+        autodevice_fraction = float(__import__("os").environ.get("YOLO_AUTODEVICE_FRACTION_FREE", 0.3))
         if idle_gpus := gpu_info.select_idle_gpu(
             count=2,
             min_memory_fraction=autodevice_fraction,
@@ -43,6 +43,25 @@ def test_amp():
     """Test AMP training checks."""
     model = YOLO("yolo26n.pt").model.to(f"cuda:{DEVICES[0]}")
     assert check_amp(model)
+
+
+@pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
+def test_onnx_dynamic_spatial_outputs(tmp_path):
+    """Run a real feature backbone with fixed batch and dynamic spatial outputs on CUDA."""
+    from torchvision.models import resnet18
+
+    from ultralytics.nn.backends.onnx import ONNXBackend
+    from ultralytics.utils.export import torch2onnx
+
+    model = torch.nn.Sequential(*list(resnet18(weights=None).children())[:-2]).eval()
+    im = torch.randn(1, 3, 64, 96)
+    file = torch2onnx(model, im, tmp_path / "features.onnx", dynamic={"images": {2: "height", 3: "width"}})
+    backend = ONNXBackend(file, torch.device(f"cuda:{DEVICES[0]}"))
+    assert "CUDAExecutionProvider" in backend.session.get_providers()
+    for x in (im, im.transpose(2, 3)):
+        actual = torch.as_tensor(backend(x.to(backend.device))[0]).cpu()
+        expected = backend.session.run(backend.output_names, {"images": x.numpy()})[0]
+        torch.testing.assert_close(actual, torch.from_numpy(expected), rtol=0, atol=0)
 
 
 @pytest.mark.slow
@@ -143,7 +162,7 @@ def test_train():
     visible = os.environ.get("CUDA_VISIBLE_DEVICES")
     results = YOLO(MODEL).train(data="coco8-grayscale.yaml", imgsz=64, epochs=1, device=DEVICES[0], batch=-1)
     model = YOLO(MODEL)
-    results = model.train(data="coco8.yaml", imgsz=64, epochs=1, device=device, batch=15, compile=True)
+    results = model.train(data="coco8.yaml", imgsz=64, epochs=1, device=device, batch=15, compile=True, tile=320)
     assert model.trainer.device.index == int(model.trainer.args.device.split(",")[0]), "trained on wrong GPU"
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == visible, "CUDA_VISIBLE_DEVICES must never be mutated"
     results = YOLO(MODEL).train(data="coco128.yaml", imgsz=64, epochs=1, device=device, batch=15, val=False)
@@ -199,10 +218,11 @@ def test_predict_multiple_devices():
 
 
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
-def test_track_exported_model():
+@pytest.mark.parametrize("tile", [False, 320])
+def test_track_exported_model(tile):
     """Track with an exported model on GPU; exported backends return raw preds as a single Tensor."""
     file = YOLO(MODEL).export(format="torchscript", imgsz=160, device=DEVICES[0])
-    results = YOLO(file).track(SOURCE, imgsz=160, device=DEVICES[0])
+    results = YOLO(file).track(SOURCE, imgsz=160, device=DEVICES[0], tile=tile, batch=3)
     assert len(results[0].boxes)
     Path(file).unlink()  # cleanup
 
@@ -222,8 +242,6 @@ def test_utils_benchmarks(isolated_model):
     """Profile YOLO models for performance benchmarks."""
     from ultralytics.utils.benchmarks import ProfileModels
 
-    # Pre-export a dynamic engine model to use dynamic inference
-    YOLO(isolated_model).export(format="engine", imgsz=32, dynamic=True, batch=1, device=DEVICES[0])
     ProfileModels(
         [isolated_model],
         imgsz=32,
@@ -235,38 +253,57 @@ def test_utils_benchmarks(isolated_model):
     ).run()
 
 
-@pytest.mark.slow
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
-def test_predict_sam():
-    """Test SAM model predictions using different prompts."""
+def test_predict_sam(tmp_path):
+    """Run the SAM 2 and SAM 3 image, video and interactive predictors with each documented prompt type."""
+    import cv2
+
     from ultralytics import SAM
-    from ultralytics.models.sam import Predictor as SAMPredictor
-
-    model = SAM(WEIGHTS_DIR / "sam2.1_b.pt")
-    model.info()
-
-    # Run inference with various prompts
-    model(SOURCE, device=DEVICES[0])
-    model(SOURCE, bboxes=[439, 437, 524, 709], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[900, 370], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[900, 370], labels=[1], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[[900, 370]], labels=[1], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[[400, 370], [900, 370]], labels=[1, 1], device=DEVICES[0])
-    model(ASSETS / "zidane.jpg", points=[[[900, 370], [1000, 100]]], labels=[[1, 1]], device=DEVICES[0])
-
-    # Test predictor
-    predictor = SAMPredictor(
-        overrides={
-            "conf": 0.25,
-            "task": "segment",
-            "mode": "predict",
-            "imgsz": 1024,
-            "model": WEIGHTS_DIR / "mobile_sam.pt",
-            "device": DEVICES[0],
-            "quantize": 16,
-        }
+    from ultralytics.models.sam import (
+        SAM2DynamicInteractivePredictor,
+        SAM2VideoPredictor,
+        SAM3SemanticPredictor,
+        SAM3VideoPredictor,
+        SAM3VideoSemanticPredictor,
     )
-    predictor.set_image(ASSETS / "zidane.jpg")
-    # predictor(bboxes=[439, 437, 524, 709])
-    # predictor(points=[900, 370], labels=[1])
-    predictor.reset_image()
+
+    device, box, zidane = DEVICES[0], [439, 437, 524, 709], ASSETS / "zidane.jpg"
+    video = str(tmp_path / "video.mp4")
+    writer = cv2.VideoWriter(video, cv2.VideoWriter_fourcc(*"mp4v"), 30, (810, 1080))
+    for _ in range(3):
+        writer.write(cv2.imread(str(SOURCE)))
+    writer.release()
+
+    model = SAM(WEIGHTS_DIR / "sam2.1_t.pt")
+    model.info()
+    model(SOURCE, device=device)  # segment everything
+    model(SOURCE, bboxes=box, device=device)
+    model(zidane, points=[900, 370], labels=[1], device=device)
+    model(zidane, points=[[400, 370], [900, 370]], labels=[1, 0], device=device)
+    model(zidane, points=[[[900, 370], [1000, 100]]], labels=[[1, 1]], device=device)
+
+    overrides = {"model": WEIGHTS_DIR / "sam2.1_t.pt", "device": device, "quantize": 16, "save": False}
+    predictor = SAM2VideoPredictor(overrides=overrides)
+    assert len(predictor(source=video, points=[[400, 600], [100, 300]], labels=[1, 1])) == 3  # two objects
+    state = predictor.inference_state
+    predictor.clear_all_points_in_frame(state, 0, obj_id=0)
+    predictor.remove_object(state, 1)
+    assert list(state["obj_id_to_idx"]) == [0]
+    predictor.clear_all_points_in_video(state)
+    predictor = SAM2DynamicInteractivePredictor(overrides=overrides)
+    predictor(source=SOURCE, bboxes=[box], obj_ids=[0], update_memory=True)
+    assert predictor(source=zidane)[0].masks is not None
+
+    if not TORCH_2_3:  # SAM 3 uses torch.nn.attention (torch>=2.3), e.g. JetPack 5 ships torch 2.2
+        return
+
+    # SAM 3 weights are gated, so an empty checkpoint gives a randomly initialized model with identical code paths
+    overrides["model"] = tmp_path / "sam3.pt"
+    torch.save({}, overrides["model"])
+    SAM(overrides["model"])(SOURCE, points=[400, 600], labels=[1], device=device)
+    predictor = SAM3SemanticPredictor(overrides=overrides)
+    predictor.set_image(SOURCE)
+    predictor(text=["person", "bus"])
+    predictor(bboxes=[box])
+    SAM3VideoPredictor(overrides=overrides)(source=video, bboxes=[box])
+    SAM3VideoSemanticPredictor(overrides=overrides)(source=video, text=["person"])

@@ -188,9 +188,9 @@ class DETRLoss(nn.Module):
             loss_ = self._get_loss(
                 aux_bboxes, aux_scores, gt_bboxes, gt_cls, gt_groups, postfix=postfix, match_indices=match_indices
             )
-            loss[0] += loss_[f"loss_class{postfix}"]
-            loss[1] += loss_[f"loss_bbox{postfix}"]
-            loss[2] += loss_[f"loss_giou{postfix}"]
+            loss[0].add_(loss_[f"loss_class{postfix}"])
+            loss[1].add_(loss_[f"loss_bbox{postfix}"])
+            loss[2].add_(loss_[f"loss_giou{postfix}"])
 
         return {
             f"loss_class_aux{postfix}": loss[0],

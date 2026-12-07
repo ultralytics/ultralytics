@@ -2,7 +2,6 @@
 
 import torch
 
-from ultralytics.data.augment import LetterBox
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
 from ultralytics.utils import ops
@@ -22,7 +21,6 @@ class RTDETRPredictor(BasePredictor):
 
     Methods:
         postprocess: Postprocess raw model predictions to generate bounding boxes and confidence scores.
-        pre_transform: Pre-transform input images before feeding them into the model for inference.
 
     Examples:
         >>> from ultralytics.utils import ASSETS
@@ -31,6 +29,8 @@ class RTDETRPredictor(BasePredictor):
         >>> predictor = RTDETRPredictor(overrides=args)
         >>> predictor.predict_cli()
     """
+
+    scale_fill = True
 
     def postprocess(self, preds, img, orig_imgs):
         """Postprocess the raw predictions from the model to generate bounding boxes and confidence scores.
@@ -63,21 +63,7 @@ class RTDETRPredictor(BasePredictor):
                 idx = (label == torch.tensor(self.args.classes, device=label.device)).any(1) & idx
             pred = torch.cat([bbox, score, label], dim=-1)[idx][: self.args.max_det]
             oh, ow = orig_img.shape[:2]
-            pred[..., [0, 2]] *= ow  # scale x coordinates to original width
-            pred[..., [1, 3]] *= oh  # scale y coordinates to original height
+            pred[..., 0:4:2].mul_(ow)  # scale x coordinates to original width
+            pred[..., 1:4:2].mul_(oh)  # scale y coordinates to original height
             results.append(Results(orig_img, path=img_path, names=self.model.names, boxes=pred))
         return results
-
-    def pre_transform(self, im):
-        """Pre-transform input images before feeding them into the model for inference.
-
-        The input images are letterboxed to ensure a square aspect ratio and scale-filled.
-
-        Args:
-            im (list[np.ndarray]): Input images of shape [(H, W, 3) x N].
-
-        Returns:
-            (list): List of pre-transformed images ready for model inference.
-        """
-        letterbox = LetterBox(self.imgsz, auto=False, scale_fill=True)
-        return [letterbox(image=x) for x in im]

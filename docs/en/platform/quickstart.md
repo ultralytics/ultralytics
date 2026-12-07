@@ -1,8 +1,8 @@
 ---
 plans: [free, pro, enterprise]
 comments: true
-description: Get started with Ultralytics Platform in minutes. Learn to create an account, upload datasets, train YOLO models, and deploy to production.
-keywords: Ultralytics Platform, Quickstart, YOLO models, dataset upload, model training, cloud deployment, machine learning
+description: Ultralytics Platform quickstart. Sign up with up to $25 in free credits and an optional promo or referral code, then upload a dataset, train a YOLO model on cloud GPUs, test it in the browser, and deploy an endpoint.
+keywords: Ultralytics Platform, Quickstart, sign up, free credits, promo code, referral code, YOLO models, dataset upload, model training, cloud deployment, machine learning
 ---
 
 # Ultralytics Platform Quickstart
@@ -20,39 +20,36 @@ keywords: Ultralytics Platform, Quickstart, YOLO models, dataset upload, model t
   <strong>Watch:</strong> Get Started with Ultralytics Platform - QuickStart
 </p>
 
-The following interactive diagram outlines the four primary stages of the Ultralytics Platform workflow. Click any stage or sub-step to access detailed instructions for that section.
+The following interactive diagram outlines the four primary stages of the Ultralytics Platform workflow. Click any stage to jump to its instructions.
 
 ```mermaid
-graph LR
-    A(Sign Up):::start --> B(Prepare Data):::proc --> C(Train):::proc --> D(Deploy):::out
-    A -.- A1["<a href='#get-started'>Create account</a><br/><a href='#region-selection'>Select region</a>"]:::proc
-    B -.- B1["<a href='#upload-your-first-dataset'>Upload dataset</a><br/><a href='#create-your-first-project'>Create Project</a>"]:::proc
-    C -.- C1["<a href='#training-configuration'>Configure training</a><br/><a href='#monitor-training'>Monitor progress</a>"]:::proc
-    D -.- D1["<a href='#test-your-model'>Test model</a><br/><a href='#deploy-to-production'>Deploy endpoint</a>"]:::proc
+flowchart TD
+    A([Sign up]) --> B[Prepare data]
+    B --> C[Train]
+    C --> D([Deploy])
 
     click A "#get-started"
     click B "#upload-your-first-dataset"
     click C "#train-your-first-model"
     click D "#deploy-to-production"
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef out fill:#9C27B0,color:#fff
 ```
 
 ## Get Started
 
-[Ultralytics Platform](https://platform.ultralytics.com) offers a variety of easy signup options. You can register and log in using your Google or GitHub accounts, or with your email address.
+You can sign up and log in with a Google or GitHub account, or with your email address. An email sign-up asks for a code
+sent to that address. A Google or GitHub sign-up needs an email address the provider has already verified. If it
+reports yours as unverified, Platform creates no account and asks you to verify the email with that provider, for
+example in your GitHub email settings, then try again.
 
-![Ultralytics Platform Signup](https://cdn.ul.run/i/a48988bee52c8453f37dc0e750abf717.avif)<!-- screenshot -->
+![Ultralytics Platform Signup](https://cdn.ul.run/i/777b3000bab69758994006965efd0377.avif)<!-- screenshot -->
 
 ### Region Selection
 
-During onboarding, you'll be asked to select your data region. The Platform automatically measures latency to each
-region and recommends the closest one. This choice determines where your datasets, models, and managed training data are
-stored. Dedicated endpoint regions are selected separately when you deploy a model.
+During onboarding, you select your data region. The Platform measures latency to each region from your browser, shows
+it live next to each option, and preselects the closest one. This choice determines where your datasets, models, and
+managed training data are stored. Dedicated endpoint regions are selected separately when you deploy a model.
 
-![Ultralytics Platform Onboarding Region Map With Latency](https://cdn.ul.run/i/6e7f398d48e5d13a6af94dcd5c7ec5f9.avif)<!-- screenshot -->
+![Ultralytics Platform onboarding screen with the Data region menu open on Americas, Europe, Middle East & Africa, and Asia Pacific, each with its measured latency and the closest marked Recommended](https://cdn.ul.run/i/13ca9d2496b963cf45d35922e1e5a147.avif)<!-- screenshot -->
 
 {% include "macros/platform-data-regions.md" %}
 
@@ -71,17 +68,20 @@ Every new account receives free credits for cloud GPU training:
 
 !!! tip "Maximize Your Credits"
 
-    Sign up with a work email to receive $25 in credits. If you signed up with a personal email, you can verify a work email later to unlock the additional $20 in credits.
+    Sign up with a work email to receive $25 in credits. If you signed up with a personal email, you can change your account email to a work email later to unlock the additional $20 in credits.
 
 ### Complete Your Profile
 
-The onboarding flow guides you through three steps:
+Onboarding is a single screen, available in the same languages as the Platform (use the language menu above the form):
 
-1. **Profile** - Enter your display name, unique username (permanent, cannot be changed later), organization (optional), and primary use case
-2. **Data Region** - Select US, EU, or AP with a visual world map showing latency
-3. **Complete** - Review your selections, optionally apply a promo code, and finish signup to claim your welcome credits
+- **Display name** and **username** - Both arrive filled in from your account. The username is your profile URL and is permanent
+- **Data region** - US, EU, or AP, with the closest one preselected and a live latency reading for each
+- **Company** and **primary use case** - Optional
+- **Promo or referral code** - Optional. Select **Have a promo or referral code?** to enter one; a valid code shows the promo credits it adds at signup, and a Platform link that carries a code opens the field already filled in. Skipped a promo code? [Redeem it](account/billing.md#redeem-a-promo-code) later in Billing, unless you entered a referral code here, since each account redeems one code; referral codes work only here
 
-![Ultralytics Platform Onboarding Profile With Use Case](https://cdn.ul.run/i/cf184953e574770a539c58e11b374a70.avif)<!-- screenshot -->
+Select **Get started** to finish signup and claim your welcome credits.
+
+![Ultralytics Platform onboarding screen filled in with display name, username, data region, company, and primary use case above the Get started button](https://cdn.ul.run/i/962b64ae5070067a43ffe6e17b00feb5.avif)<!-- screenshot -->
 
 ??? tip "Update Later"
 
@@ -89,9 +89,9 @@ The onboarding flow guides you through three steps:
 
 ## Home Dashboard
 
-After signing in, you will be directed to the Home page of [Ultralytics Platform](https://platform.ultralytics.com), which provides a welcome card with workspace stats, an overview video, quick access to datasets, projects, and storage, and a recent activity feed.
+After signing in, you will be directed to the Home page of Ultralytics Platform, which provides a welcome card with workspace stats, an overview video, quick access to datasets, projects, and storage, and a recent activity feed. Once you finish the Nav Tour, in a workspace where you can create content, a strip above the welcome card announces what's new, currently [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), and stays hidden in that browser once you close it.
 
-![Ultralytics Platform Home Dashboard Welcome Card](https://cdn.ul.run/i/6b781473a19d1def451215f201c7f707.avif)<!-- screenshot -->
+![Ultralytics Platform Home Dashboard Welcome Card](https://cdn.ul.run/i/ea64f36455f25027bfa0d67b56b69513.avif)<!-- screenshot -->
 
 ### Sidebar Navigation
 
@@ -101,7 +101,8 @@ The sidebar provides access to all Platform sections:
 | ----------- | ----------- | ------------------------------------------------------------------------------------- |
 | **Top**     | Search      | Quick search across all your resources (Cmd+K)                                        |
 |             | Home        | Dashboard with quick actions and recent activity                                      |
-|             | Explore     | Discover public projects and datasets                                                 |
+|             | Explore     | Discover public datasets, images, projects, and models                                |
+|             | Agents      | Build visual [Agents](agents.md) workflows with YOLO, conditions, and VLMs            |
 | **Content** | Annotate    | Your datasets, with a `+` shortcut to create one                                      |
 |             | Train       | Your projects containing trained models                                               |
 |             | Deployments | Your deployments, each opening its deployment page, with a `+` shortcut to create one |
@@ -109,9 +110,9 @@ The sidebar provides access to all Platform sections:
 |             | Settings    | Account, billing, teams, and preferences                                              |
 |             | Account     | Profile menu with workspace switcher, activity, and **Log out**                       |
 
-Each content section lists your five most recent items with a link to the rest. Hovering an item reveals a delete
-action that moves it to [Trash](account/trash.md); Trash itself is reached from search (`Cmd+K`) or by opening
-`platform.ultralytics.com/trash`.
+Each content section lists your five most recent items with a link to the rest. Hovering an item reveals a delete action
+that moves it to [Trash](account/trash.md), except deployments, which are deleted permanently after confirmation; Trash
+itself is reached from search (`Cmd+K`) or by opening `platform.ultralytics.com/trash`.
 
 !!! note "Browsing Signed Out"
 
@@ -142,7 +143,8 @@ Below the welcome card, the dashboard shows three cards:
 - **Storage**: Overview of your storage usage (datasets, models, exports) with plan limits.
 
 A **Recent Activity** table at the bottom shows your latest datasets, projects, and deployments with their status and
-last update time.
+last update time. A dataset still processing an upload shows **Running**, and one whose processing failed shows
+**Failed**.
 
 ### Global Search
 
@@ -150,17 +152,18 @@ Press `Cmd+K` (Mac) or `Ctrl+K` (Windows/Linux) to open the search bar. Search a
 
 ### AI Chat Assistant
 
-Click **Ask AI** to work with an AI agent that automates tasks across Ultralytics Platform. It works directly with your datasets and models to annotate images, run training experiments, compare results, and export or deploy models. See [AutoTrain with Ask AI](train/autotrain.md) for example prompts and setup for your own coding agent.
+Click **Ask AI** to work with an AI agent that automates tasks across Ultralytics Platform. It works directly with your datasets and models to annotate images, run training experiments, compare results, and export or deploy models. See [AutoTrain with Ask AI](train/autotrain.md) for example prompts and setup for your own coding agent. To show it a screenshot or a training log, attach up to 3 files (3 MB in total): click `+` and choose **Add Photos & Files**, drag them into the chat, or paste an image with `Cmd/Ctrl+V`.
 
 ### Onboarding Tours
 
 The Platform includes guided tours that introduce key features as you explore different sections:
 
-| Tour             | Trigger                              | What It Covers                                                                          |
-| ---------------- | ------------------------------------ | --------------------------------------------------------------------------------------- |
-| **Nav Tour**     | First visit to Home after onboarding | Home, Explore, Annotate, Train, Deploy, Settings, Your Account                          |
-| **Project Tour** | First visit to a project page        | Models, Training Charts, Train a Model                                                  |
-| **Dataset Tour** | First visit to a dataset page        | Images, Dataset Splits, Classes, Charts, Train a Model, Upload Images, Download Dataset |
+| Tour                       | Trigger                                                                                                                                                                                | What It Covers                                                                                                                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Nav Tour**               | First visit to Home after onboarding                                                                                                                                                   | Explore, Agents, Annotate, Train, Deploy, Your Account                                                                                                                                                          |
+| **Project Tour**           | Owner's first visit to a project page                                                                                                                                                  | Models, Training Charts, Train a Model                                                                                                                                                                          |
+| **Dataset Tour**           | Owner's first visit to a dataset page                                                                                                                                                  | Images, Dataset Splits, Classes, Train a Model, Upload Images                                                                                                                                                   |
+| **Ultralytics VLM1 Intro** | On desktop, the first unlabeled image you open with edit rights in a detection dataset of up to 200 classes where [smart annotation](data/annotation.md#annotation-modes) is available | A **Try Ultralytics VLM1** callout: **Predict now** switches to Smart mode and labels the image with [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), 2B unless Ultralytics VLM1 4B is already selected |
 
 !!! tip "Enterprise Users"
 
@@ -178,7 +181,7 @@ To replay any tour:
 
 Open `Annotate` in the sidebar and click the `+` to create a new dataset. You can also drag and drop files directly onto the Datasets card on the Home dashboard.
 
-![Ultralytics Platform Quickstart Upload Dialog](https://cdn.ul.run/i/ae0cb43abddd1e486f3cbaca7523e48b.avif)<!-- screenshot -->
+![Ultralytics Platform Quickstart Upload Dialog](https://cdn.ul.run/i/44fd6508d18ed34ba39fe9dad0c23bd0.avif)<!-- screenshot -->
 
 The **New Dataset** dialog offers four sources. This quickstart uses **Upload**; the others are covered in
 [Datasets](data/datasets.md) and [Integrations](integrations/index.md):
@@ -200,25 +203,20 @@ Uploads support multiple formats (full details in [Datasets](data/datasets.md)):
 | **NDJSON**          | 10 / 20 / 50 GB                    | Ultralytics dataset export format for portable metadata                    |
 
 ```mermaid
-graph LR
-    A[Drop Files]:::start --> B[Auto-Package ZIP]:::proc
-    B --> C[Upload to Storage]:::proc
-    C --> D[Process Data]:::proc
-    D --> E[Resize & Thumbnail]:::proc
-    E --> F[Parse Labels]:::proc
-    F --> G[Compute Statistics]:::proc
-    G --> H[Dataset Ready]:::out
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef out fill:#9C27B0,color:#fff
+flowchart TD
+    A([Drop files]) --> B[Package as ZIP]
+    B --> C[Upload to storage]
+    C --> D[Resize and thumbnail]
+    D --> E[Parse labels]
+    E --> F[Compute statistics]
+    F --> G([Dataset ready])
 ```
 
 After upload, the platform automatically processes your data:
 
-1. Images larger than 4096px are resized (preserving aspect ratio; TIFF originals are stored as uploaded)
+1. Images larger than 4096px are resized (preserving aspect ratio; most TIFF originals are stored as uploaded)
 2. 256px thumbnails are generated for fast browsing
-3. YOLO, COCO, and Ultralytics NDJSON labels are parsed and validated
+3. YOLO, COCO, LabelMe, and Ultralytics or Labelbox NDJSON labels are parsed and validated
 4. Statistics are computed (class distribution, heatmaps, dimensions)
 
 !!! tip "YOLO Dataset Structure"
@@ -240,15 +238,13 @@ After upload, the platform automatically processes your data:
         └── labels/
     ```
 
-    For full syntax across tasks, see [detect](../datasets/detect/index.md#ultralytics-yolo-format), [segment](../datasets/segment/index.md#ultralytics-yolo-format), [pose](../datasets/pose/index.md#ultralytics-yolo-format), [OBB](../datasets/obb/index.md#yolo-obb-format), and [classify](../datasets/classify/index.md#dataset-structure-for-yolo-classification-tasks) dataset guides.
-
-Read more about [datasets](data/datasets.md) and supported formats for [detect](../datasets/detect/index.md), [segment](../datasets/segment/index.md), [pose](../datasets/pose/index.md), [OBB](../datasets/obb/index.md), and [classify](../datasets/classify/index.md).
+    Label syntax differs across [detect](../datasets/detect/index.md#ultralytics-yolo-format), [segment](../datasets/segment/index.md#ultralytics-yolo-format), [semantic](../datasets/semantic/index.md#png-mask-format), [depth](../datasets/depth/index.md#depth-map-format), [classify](../datasets/classify/index.md#dataset-structure-for-yolo-classification-tasks), [pose](../datasets/pose/index.md#ultralytics-yolo-format), and [OBB](../datasets/obb/index.md#yolo-obb-format) datasets.
 
 ## Create Your First Project
 
 Projects help you organize related models and experiments. Open `Train` in the sidebar and click the `+` to create a project. You can also drop `.pt` weights onto the Projects card on the Home dashboard to create a project and import them in one step.
 
-![Ultralytics Platform Projects Create](https://cdn.ul.run/i/ed4357df1791892bae5488ef2f170181.avif)<!-- screenshot -->
+![Ultralytics Platform Projects Create](https://cdn.ul.run/i/a976e5512033a2c33eb701337fea1724.avif)<!-- screenshot -->
 
 Enter a name and optional description. Projects organize model runs and imported or cloned model weights, with charts for comparing completed training results.
 
@@ -256,16 +252,16 @@ Read more about [projects](train/projects.md).
 
 ## Train Your First Model
 
-From your project, click `New Model` to open the **Train New Model** dialog. You can also start from a dataset page, in which case the dataset is locked in and you pick the destination project instead.
+Sign in and click `New Model` in a project you can edit to open the **Train New Model** dialog. If you start from a dataset you can edit, the dataset is locked in and you choose the destination project. For another workspace's public dataset, check the **Official** tab in your project's dataset picker. You can select listed datasets such as COCO8 directly. For other Platform-hosted public datasets, [clone the dataset](data/datasets.md#clone-dataset) into a workspace where you can train and open the copy.
 
-![Ultralytics Platform Quickstart Training Dialog Cloud Tab](https://cdn.ul.run/i/d258f93a8b00f2938ee1b2b868b2b80b.avif)<!-- screenshot -->
+![Ultralytics Platform Quickstart Training Dialog Cloud Tab](https://cdn.ul.run/i/6ca4d4aa87bf818d83393422aa9f36dc.avif)<!-- screenshot -->
 
 ### Training Configuration
 
-1. **Base Model**: Select official Ultralytics weights or one of your own trained models. The dialog warns if the model task and dataset task don't match.
+1. **Base Model**: Select official Ultralytics weights (such as [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26)) or one of your own trained models. The dialog warns if the selected model cannot train the dataset task.
 2. **Dataset**: Choose a ready dataset with at least one train image, at least one validation or test image, and at least one labeled image
 3. **Parameters**: Set **Epochs** (default 100), **Batch Size** (blank means auto), **Image Size** (default 640), and an optional run **Name**. Expand **Advanced Settings** to edit any other Ultralytics training argument in a YAML editor.
-4. **Select GPU**: On the **Cloud Training** tab, choose compute based on your budget and model size. The default is **RTX PRO 6000** (96 GB Blackwell, $2.09/hr), which handles every YOLO26 variant. See the full [GPU pricing table](index.md#what-gpu-options-are-available-for-cloud-training) or the [Cloud Training GPU step](train/cloud-training.md#step-5-select-gpu-cloud-tab) for the complete list and tier gating.
+4. **Select GPU**: On the **Cloud Training** tab, choose compute based on your budget and model size. The default is **RTX PRO 6000** (96 GB Blackwell), which handles every YOLO26 variant. See the full [GPU table](index.md#what-gpu-options-are-available-for-cloud-training) or the [Cloud Training GPU step](train/cloud-training.md#step-5-select-gpu-cloud-tab) for the complete list and tier gating.
 5. **Start Training**: Review the estimated cost and duration next to your credit balance, then click `Start Training`.
 
 !!! tip "Save Dataset Version"
@@ -279,17 +275,18 @@ From your project, click `New Model` to open the **Train New Model** dialog. You
 
 ### Monitor Training
 
-Once training starts, open the model's `Train` tab to monitor progress in real time through three subtabs:
+Once training starts, open the model's `Train` tab to monitor progress in real time:
 
-| Subtab      | Content                                                 |
-| ----------- | ------------------------------------------------------- |
-| **Charts**  | Training/validation loss curves, mAP, precision, recall |
-| **Console** | Live training log output                                |
-| **System**  | GPU utilization, memory usage, hardware metrics         |
+| Subtab         | Content                                                 |
+| -------------- | ------------------------------------------------------- |
+| **Metrics**    | Training/validation loss curves, mAP, precision, recall |
+| **Validation** | Recorded validation results, when available             |
+| **Console**    | Live training log output                                |
+| **System**     | GPU utilization, memory usage, hardware metrics         |
 
-![Ultralytics Platform Training Charts Loss And Metrics](https://cdn.ul.run/i/6da2556476cf397f3ad98565de550a7c.avif)<!-- screenshot -->
+![Ultralytics Platform Training Charts Loss And Metrics](https://cdn.ul.run/i/508405c440b56bd4a4c16bd994ccc450.avif)<!-- screenshot -->
 
-Metrics are streamed in real-time via SSE (Server-Sent Events). Once validation artifacts exist, the Charts subtab splits into **Training** and **Validation** views, with the confusion matrix, PR curves, and F1 curves under Validation.
+Metrics stream in real time via Server-Sent Events (SSE). The **Validation** subtab appears when validation results are available, including the [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix), PR curves, and F1 curves produced by the run.
 
 !!! tip "Cancel Training"
 
@@ -305,14 +302,14 @@ After training completes, test your model directly in the browser:
 2. Upload an image, drag and drop, capture one from your webcam, or click an example image (auto-inference on drop)
 3. View task-appropriate prediction overlays, per-stage timings (preprocess, inference, postprocess, network), and the raw JSON response
 
-![Ultralytics Platform Predict Tab With Bounding Boxes](https://cdn.ul.run/i/f91ddda982943417224caabce9151d5a.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
 
 Adjust inference parameters:
 
 | Parameter      | Default | Description                       |
 | -------------- | ------- | --------------------------------- |
 | **Confidence** | 0.25    | Filter low-confidence predictions |
-| **IoU**        | 0.7     | Control overlap for NMS           |
+| **IoU**        | 0.5     | Control overlap for NMS           |
 | **Image Size** | 640     | Resize input for inference        |
 
 Under **API Docs**, the `Predict` tab shows example code in Python, JavaScript, and cURL, pre-filled with the parameters you selected above. Deploy the model first, then replace the placeholder URL and key with the values from your endpoint:
@@ -324,7 +321,7 @@ Under **API Docs**, the `Predict` tab shows example code in Python, JavaScript, 
 
     url = "https://your-deployment-url.run.app/predict"
     api_key = "YOUR_API_KEY"
-    args = {"conf": 0.25, "iou": 0.7, "imgsz": 640}
+    args = {"conf": 0.25, "iou": 0.5, "imgsz": 640}
 
     with open("image.jpg", "rb") as f:
         response = requests.post(
@@ -344,13 +341,13 @@ Under **API Docs**, the `Predict` tab shows example code in Python, JavaScript, 
       -H "Authorization: Bearer YOUR_API_KEY" \
       -F "file=@image.jpg" \
       -F "conf=0.25" \
-      -F "iou=0.7" \
+      -F "iou=0.5" \
       -F "imgsz=640"
     ```
 
 !!! tip "Auto-Inference"
 
-    The Predict tab runs inference automatically when you drop an image — no need to click a button — and re-runs it whenever you change confidence, IoU, or image size. Example images (bus.jpg, zidane.jpg) are preloaded for instant testing.
+    The Predict tab runs inference automatically when you drop an image — no need to click a button — and re-runs it whenever you change confidence, IoU, or image size. Example images are preloaded for instant testing.
 
 Read more about [inference](deploy/inference.md).
 
@@ -363,30 +360,23 @@ Deploy your model to a dedicated endpoint for production use:
 3. In the **Region Latency** table below the map — sorted by latency from your location — find the region you want. Use `Rescan` to re-measure at any time.
 4. Click `Deploy` on that row to create your endpoint
 
-![Ultralytics Platform Deploy Tab Region Map With Latency](https://cdn.ul.run/i/dd8705123618b4994d035b50663a14cf.avif)<!-- screenshot -->
+![Ultralytics Platform Deploy Tab Region Map With Latency](https://cdn.ul.run/i/10b367836b087d68241e529da20a1257.avif)<!-- screenshot -->
 
 ```mermaid
-graph LR
-    A[Select Region]:::start --> B[Deploy]:::proc
-    B --> C[Provisioning]:::proc
-    C --> D[Running]:::out
-    D --> E{Lifecycle}:::decide
-    E --> F[Stop]:::error
-    E --> G[Delete]:::error
-    F --> H[Resume]:::proc
-    H --> D
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef decide fill:#FF9800,color:#fff
-    classDef out fill:#9C27B0,color:#fff
-    classDef error fill:#F44336,color:#fff
+stateDiagram-v2
+    [*] --> Provisioning: deploy
+    Provisioning --> Ready
+    Ready --> Stopped: stop
+    Stopped --> Provisioning: start
+    Ready --> [*]: delete
+    Stopped --> [*]: delete
 ```
 
 Once provisioning completes, your endpoint provides:
 
 - **Unique URL**: HTTPS endpoint for API calls
-- **Scale-to-zero behavior**: Idle endpoints scale to zero (deployments currently run a single active instance)
+- **Scale-to-zero behavior**: Idle default-size endpoints scale to zero; custom sizes stay warm and use hourly uptime
+  billing (deployments currently run a single active instance)
 - **Monitoring**: Request metrics and logs
 
 !!! info "Deployment Lifecycle"
@@ -402,15 +392,15 @@ Read more about [endpoints](deploy/endpoints.md).
 
 If you prefer to train on your own hardware, you can use your API key to train anywhere and stream metrics to Ultralytics Platform.
 
-The fastest route is the **Local Training** tab in the training dialog: it builds the full command for your selected model, dataset, and parameters, and fills in an API key (creating one if you don't have one yet). Copy it and run it in your terminal.
+The fastest route is the **Local Training** tab in the training dialog: it builds the full command for your selected model, dataset, and parameters, and fills in an API key (creating one if you don't have one yet). Copy it and run it in your terminal. On Windows, see [Set Up API Key](train/cloud-training.md#set-up-api-key) first.
 
 To assemble the command yourself:
 
 1. Generate an API key in [`Settings > API Keys`](account/api-keys.md)
-2. Set the environment variable and train with a `username/project` value for `project`:
+2. Save the key with `yolo login`, which works on Linux, macOS, and Windows, and train with a `username/project` value for `project`:
 
 ```bash
-export ULTRALYTICS_API_KEY="YOUR_API_KEY"
+yolo login YOUR_API_KEY
 
 yolo train model=yolo26n.pt data=coco.yaml epochs=100 project=username/my-project name=exp1
 ```
@@ -445,7 +435,7 @@ Your username is permanent, and the data region is set during onboarding and can
 
 ### What dataset formats can I upload?
 
-Upload a ZIP, TAR, or TAR.GZ archive in YOLO format, COCO JSON, or [Ultralytics NDJSON](../datasets/detect/index.md#ultralytics-ndjson-format), or a plain folder of images to annotate in Platform. Platform detects the task and splits from the archive layout. See [Datasets](data/datasets.md#supported-formats) for the full list.
+Upload a ZIP, TAR, or TAR.GZ archive in YOLO format, COCO JSON, [LabelMe](integrations/labelme.md) JSON, or [Ultralytics](../datasets/detect/index.md#ultralytics-ndjson-format) or [Labelbox](integrations/labelbox.md) NDJSON, or a plain folder of images to annotate in Platform. Platform detects the task and splits from the archive layout. See [Datasets](data/datasets.md#supported-formats) for the full list.
 
 ### Can I train on my own hardware instead of cloud GPUs?
 
@@ -453,4 +443,4 @@ Yes. Use the **Local Training** tab in the training dialog to copy a ready-made 
 
 ### How do I use a trained model outside Platform?
 
-Download the `best.pt` weights from the model page, [export](train/models.md#export-model) to formats such as ONNX, TensorRT, or CoreML, or call the model through a [dedicated endpoint](deploy/endpoints.md). You can also load it directly with `YOLO("ul://username/project/model")` in the `ultralytics` package.
+Download the PyTorch weights (`{model}.pt`, the best checkpoint) from the model page, [export](train/models.md#export-model) to formats such as ONNX, TensorRT, or CoreML, or call the model through a [dedicated endpoint](deploy/endpoints.md). You can also load it directly with `YOLO("ul://username/project/model")` in the `ultralytics` package.

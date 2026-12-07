@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -13,10 +15,11 @@ import torch.distributed as dist
 from ultralytics.data import build_dataloader, build_yolo_dataset, converter
 from ultralytics.data.utils import get_split_fraction
 from ultralytics.engine.validator import BaseValidator
-from ultralytics.utils import DEFAULT_CFG, LOGGER, RANK, nms, ops
+from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, nms, ops
 from ultralytics.utils.checks import check_requirements
-from ultralytics.utils.metrics import ConfusionMatrix, DetMetrics, box_iou
+from ultralytics.utils.metrics import ConfusionMatrix, DetMetrics, _box_intersection, _match_iou, box_iou
 from ultralytics.utils.plotting import plot_images
+from ultralytics.utils.torch_utils import torch_distributed_zero_first
 
 
 class DetectionValidator(BaseValidator):
@@ -50,20 +53,21 @@ class DetectionValidator(BaseValidator):
             args (dict[str, Any], optional): Arguments for the validator.
             _callbacks (dict, optional): Dictionary of callback functions.
         """
-        conf = args.get("conf") if isinstance(args, dict) else getattr(args, "conf", None)
-        self.confusion_matrix_conf = 0.25 if conf is None else conf
         super().__init__(dataloader, save_dir, args, _callbacks)
         self.is_coco = False
         self.is_lvis = False
         self.class_map = None
+        self._coco_cache = {}
         self.args.task = "detect"
-        self.iouv = torch.linspace(0.5, 0.95, 10)  # IoU vector for mAP@0.5:0.95
+        self.iouv = torch.linspace(0.5, 0.95, 10)  # IoU vector for mAP50-95
         self.niou = self.iouv.numel()
         self.metrics = DetMetrics()
 
     @staticmethod
     def _check_max_det(args, datasets: dict[str, torch.utils.data.Dataset]) -> None:
-        """Warn when dataset object counts exceed max_det and raise the default limit to the observed maximum."""
+        """Validate with 300 detections by default, raised to the dataset's largest object count, and warn if over."""
+        if default := args.max_det is None:  # validation fills the limit on nearly every image, unlike predict
+            args.max_det = 300
         maxima = {
             split: max(
                 (
@@ -87,7 +91,7 @@ class DetectionValidator(BaseValidator):
             "This mismatch can cap recall and produce invalid validation metrics."
             " Raising it may increase validation cost but cannot increase model or export capacity, which may cap recall."
         )
-        if args.max_det == DEFAULT_CFG.max_det:
+        if default:
             args.max_det = observed
             message += f" Setting max_det={observed} to match the observed maximum."
         else:
@@ -104,10 +108,9 @@ class DetectionValidator(BaseValidator):
         Returns:
             (dict[str, Any]): Preprocessed batch.
         """
-        for k, v in batch.items():
-            if isinstance(v, torch.Tensor):
-                batch[k] = v.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
-        batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()) / 255
+        batch = self.preprocess_targets(batch)
+        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+        batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 
     def init_metrics(self, model: torch.nn.Module) -> None:
@@ -116,6 +119,12 @@ class DetectionValidator(BaseValidator):
         Args:
             model (torch.nn.Module): Model to validate.
         """
+        if self.args.save_txt:  # labels are appended per image, drop those a previous run or epoch left in save_dir
+            with torch_distributed_zero_first(LOCAL_RANK):
+                if LOCAL_RANK in {-1, 0}:
+                    for f in (self.save_dir / "labels").glob("*.txt"):
+                        f.unlink(missing_ok=True)
+        self.label_root = os.path.commonpath([Path(f).absolute().parent for f in self.dataloader.dataset.im_files])
         if not self.training:
             self._check_max_det(self.args, {self.args.split or "val": self.dataloader.dataset})
         val = self.data.get(self.args.split, "")  # validation path
@@ -124,7 +133,7 @@ class DetectionValidator(BaseValidator):
             and "coco" in val
             and (val.endswith((f"{os.sep}val2017.txt", f"{os.sep}test-dev2017.txt")))
         )
-        self.is_lvis = isinstance(val, str) and "lvis" in val and not self.is_coco  # is LVIS
+        self.is_lvis = isinstance(val, str) and "lvis" in Path(val).parts and not self.is_coco  # is LVIS
         self.class_map = converter.coco80_to_coco91_class() if self.is_coco else list(range(1, len(model.names) + 1))
         self.args.save_json |= self.args.val and (self.is_coco or self.is_lvis) and not self.training  # run final val
         self.names = model.names
@@ -132,24 +141,60 @@ class DetectionValidator(BaseValidator):
         self.end2end = getattr(model, "end2end", False)
         native_model = model.model if getattr(model, "format", None) == "pt" else model
         if self.end2end and hasattr(native_model, "set_head_attr"):
-            native_model.set_head_attr(max_det=self.args.max_det, agnostic_nms=self.args.agnostic_nms)
+            # Class filtering needs candidates before max_det truncation.
+            native_model.set_head_attr(max_det=max(self.args.max_det, 300), agnostic_nms=self.args.agnostic_nms)
         self.seen = 0
         self.jdict = []
         self.is_custom_json = self.args.save_json and self.args.task == "detect" and not (self.is_coco or self.is_lvis)
         self.gdict = getattr(self, "gdict", None) if self.is_custom_json else None
         self.build_gdict = self.is_custom_json and self.gdict is None
         self.eval_ids = list(self.dataloader.sampler) if self.is_custom_json else None
+        if self.is_custom_json and self.args.tile:
+            self.eval_ids = list(
+                dict.fromkeys(self.dataloader.dataset.labels[i]["source_index"] for i in self.eval_ids)
+            )
         self.pred_counts = []
         if self.build_gdict:
             self.gdict = {"images": [], "annotations": [], "categories": [{"id": x} for x in self.class_map]}
+        self.coco_labels = None
+        if (
+            self.is_coco
+            and Path(val).name == "val2017.txt"
+            and self.args.task in {"detect", "segment", "pose"}
+            and not self.args.single_cls
+            and self._annotation_file.is_file()
+        ):
+            selected = (
+                self.class_map[: self.nc]
+                if self.args.classes is None
+                else (self.class_map[c] for c in np.atleast_1d(self.args.classes))
+            )
+            key = self._annotation_file, frozenset(selected)
+            if key not in self._coco_cache:
+                if self.args.task == "segment" and not check_requirements(
+                    "faster-coco-eval>=1.6.7", install=not self.training
+                ):
+                    LOGGER.warning("COCO mask decoder unavailable. Evaluating boxes and masks with YOLO text labels.")
+                else:
+                    labels = defaultdict(list)
+                    with open(key[0], encoding="utf-8") as f:
+                        for a in json.load(f)["annotations"]:
+                            if a["category_id"] in key[1]:
+                                labels[a["image_id"]].append(a)
+                    self._coco_cache = {key: labels}
+            self.coco_labels = self._coco_cache.get(key)
         self.metrics.names = model.names
         self.metrics.clear_stats()
         self.metrics.clear_image_metrics()
+        self.metrics.area_ap = {}
         self.confusion_matrix = ConfusionMatrix(names=model.names, save_matches=self.args.plots and self.args.visualize)
 
     def get_desc(self) -> str:
         """Return a formatted string summarizing class metrics of YOLO model."""
-        return ("%22s" + "%11s" * 6) % ("Class", "Images", "Instances", "Box(P", "R", "mAP50", "mAP50-95)")
+        columns = ["Images", "Instances"]
+        for name, _, _ in self.metrics._ap_metrics():
+            columns.extend((f"{name}(P", "R", "mAP50", "mAP50-95)"))
+        return ("%22s" + "%11s" * len(columns)) % ("Class", *columns)
 
     def postprocess(self, preds: torch.Tensor) -> list[dict[str, torch.Tensor]]:
         """Apply Non-maximum suppression to prediction outputs.
@@ -165,6 +210,7 @@ class DetectionValidator(BaseValidator):
             preds,
             self.args.conf,
             self.args.iou,
+            classes=None if self.args.single_cls and self.nc == 1 else self.args.classes,
             nc=0 if self.args.task == "detect" else self.nc,
             multi_label=True,
             agnostic=self.args.single_cls or self.args.agnostic_nms,
@@ -246,41 +292,47 @@ class DetectionValidator(BaseValidator):
             if self.is_custom_json:
                 self.pred_counts.append(len(predn["cls"]))
 
-            no_pred = predn["cls"].shape[0] == 0
-            self.metrics.update_stats(
-                {
+            has_pred = len(predn["cls"]) > 0
+            predn_scaled, records = predn, []
+            if has_pred and (self.args.save_json or self.args.save_txt or self.coco_labels is not None):
+                predn_scaled = self.scale_preds(predn, pbatch)
+                if self.args.save_json:
+                    first = len(self.jdict)
+                    self.pred_to_json(predn_scaled, pbatch)
+                    records = self.jdict[first:]
+                elif self.coco_labels is not None:
+                    records = DetectionValidator._coco_predictions(self, predn_scaled, pbatch)
+            if self.coco_labels is not None:
+                stat = self._coco_stats(records, predn_scaled, pbatch)
+            else:
+                stat = {
                     **self._process_batch(predn, pbatch),
                     "target_cls": cls,
-                    "target_img": np.unique(cls),
-                    "conf": np.zeros(0) if no_pred else predn["conf"].cpu().numpy(),
-                    "pred_cls": np.zeros(0) if no_pred else predn["cls"].cpu().numpy(),
-                    "im_name": Path(pbatch["im_file"]).name,
+                    "conf": predn["conf"].cpu().numpy(),
+                    "pred_cls": predn["cls"].cpu().numpy(),
+                }
+            self.metrics.update_stats(
+                {
+                    **stat,
+                    "target_img": np.unique(stat["target_cls"]),
+                    "im_name": Path(pbatch["im_file"]).absolute().relative_to(self.label_root).as_posix(),
                 }
             )
             if self.args.plots:
-                self.confusion_matrix.process_batch(predn, pbatch, conf=self.confusion_matrix_conf)
+                self.confusion_matrix.process_batch(predn, pbatch, conf=self.args.conf)
                 if self.args.visualize:
                     self.confusion_matrix.plot_matches(
                         batch["img"][si],
-                        pbatch["im_file"],
+                        Path(pbatch["im_file"]).absolute().relative_to(self.label_root),
                         self.save_dir,
                         self.args.show_labels,
                         self.args.show_conf,
                     )
 
-            if no_pred:
-                continue
-
-            if self.args.save_json or self.args.save_txt:
-                predn_scaled = self.scale_preds(predn, pbatch)
-            if self.args.save_json:
-                self.pred_to_json(predn_scaled, pbatch)
-            if self.args.save_txt:
+            if self.args.save_txt and has_pred:  # flatten the split-relative path to avoid filename collisions
+                name = "_".join(Path(pbatch["im_file"]).absolute().relative_to(self.label_root).with_suffix("").parts)
                 self.save_one_txt(
-                    predn_scaled,
-                    self.args.save_conf,
-                    pbatch["ori_shape"],
-                    self.save_dir / "labels" / f"{Path(pbatch['im_file']).stem}.txt",
+                    predn_scaled, self.args.save_conf, pbatch["ori_shape"], self.save_dir / "labels" / f"{name}.txt"
                 )
 
     def finalize_metrics(self) -> None:
@@ -313,7 +365,7 @@ class DetectionValidator(BaseValidator):
             merged_stats = {key: [] for key in self.metrics.stats}
             for stats_dict in gathered_stats:
                 for key, value in stats_dict.items():
-                    merged_stats[key].extend(value)
+                    merged_stats.setdefault(key, []).extend(value)
             gathered_json = [None] * dist.get_world_size()
             dist.gather_object(
                 (self.jdict, self.gdict if self.build_gdict else None, self.pred_counts), gathered_json, dst=0
@@ -324,14 +376,15 @@ class DetectionValidator(BaseValidator):
                 for key in "images", "annotations":
                     self.gdict[key] = [x for _, gdict, _ in gathered_json for x in gdict[key]]
             self.metrics.stats = merged_stats
-            self._gather_image_metrics(self.metrics.box)
-            self.seen = len(self.dataloader.dataset)  # total image count from dataset
+            self.seen = self.num_images
         elif RANK > 0:
             dist.gather_object(self.metrics.stats, None, dst=0)
             dist.gather_object((self.jdict, self.gdict if self.build_gdict else None, self.pred_counts), None, dst=0)
-            self._gather_image_metrics(self.metrics.box)
             self.jdict = []
             self.metrics.clear_stats()
+        if RANK > -1:
+            for _, _, metric in self.metrics._ap_metrics():
+                self._gather_image_metrics(metric)
         if self.args.plots and RANK > -1:
             matrix = torch.as_tensor(self.confusion_matrix.matrix, device=self.device)
             dist.reduce(matrix, dst=0, op=dist.ReduceOp.SUM)
@@ -416,7 +469,8 @@ class DetectionValidator(BaseValidator):
             (torch.utils.data.DataLoader): DataLoader for validation.
         """
         dataset = self.build_dataset(dataset_path, batch=batch_size, mode="val")
-        if self.names and len(self.names) < self.data["nc"]:  # standalone val of a model with fewer classes
+        # standalone val of a model with fewer classes; single_cls already maps every label to class 0
+        if self.names and len(self.names) < self.data["nc"] and not self.args.single_cls:
             LOGGER.warning(f"Skipping labels of classes the model (nc={len(self.names)}) cannot predict.")
             dataset.update_labels(list(range(len(self.names))))
         return build_dataloader(
@@ -425,7 +479,6 @@ class DetectionValidator(BaseValidator):
             self.args.workers,
             shuffle=False,
             rank=-1,
-            drop_last=self.args.compile,
             pin_memory=self.training,
             device=self.device,
         )
@@ -442,6 +495,7 @@ class DetectionValidator(BaseValidator):
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_labels.jpg",
             names=self.names,
+            class_colors=self.data.get("colors"),
             on_plot=self.on_plot,
         )
 
@@ -470,6 +524,7 @@ class DetectionValidator(BaseValidator):
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
+            class_colors=self.data.get("colors"),
             on_plot=self.on_plot,
         )  # pred
 
@@ -508,21 +563,83 @@ class DetectionValidator(BaseValidator):
             ...     "score": 0.236,
             ... }
         """
+        self.jdict.extend(self._coco_predictions(predn, pbatch))
+
+    def _coco_predictions(self, predn, pbatch):
+        """Build the original-image detections used by JSON export and official COCO box matching."""
         path = Path(pbatch["im_file"])
-        stem = path.stem
-        image_id = int(stem) if stem.isnumeric() else stem
-        box = ops.xyxy2xywh(predn["bboxes"])  # xywh
-        box[:, :2] -= box[:, 2:] / 2  # xy center to top-left corner
-        for b, s, c in zip(box.tolist(), predn["conf"].tolist(), predn["cls"].tolist()):
-            self.jdict.append(
-                {
-                    "image_id": image_id,
-                    "file_name": path.name,
-                    "category_id": self.class_map[int(c)],
-                    "bbox": [round(x, 3) for x in b],
-                    "score": round(s, 5),
-                }
-            )
+        image_id = int(path.stem) if path.stem.isnumeric() else path.stem
+        boxes = ops.xyxy2xywh(predn["bboxes"])
+        boxes[:, :2] -= boxes[:, 2:] / 2  # preserve the exported coordinates used by the reference evaluator
+        return [
+            {
+                "image_id": image_id,
+                "file_name": path.name,
+                "category_id": self.class_map[int(c)],
+                "bbox": [round(x, 3) for x in b],
+                "score": round(s, 5),
+            }
+            for b, s, c in zip(boxes.tolist(), predn["conf"].tolist(), predn["cls"].tolist())
+        ]
+
+    def _coco_stats(self, records, predn, batch):
+        """Score official annotations in original pixels using the detections and score precision of COCO export."""
+        image_id = int(Path(batch["im_file"]).stem)
+        labels = self.coco_labels[image_id]
+        conf = np.array([r["score"] for r in records])
+        pred_cls = predn["cls"].cpu().numpy()
+        target_cls = np.array([self.class_map.index(a["category_id"]) for a in labels], dtype=int)
+        crowd = np.array([bool(a["iscrowd"]) for a in labels], dtype=bool)
+        stat = {
+            "image_id": image_id,
+            "target_cls": target_cls[~crowd],
+            "conf": conf,
+            "pred_cls": pred_cls,
+        }
+        thresholds = np.linspace(0.5, 0.95, self.niou)
+        order = np.argsort(-conf, kind="stable")
+        outside = np.array([not 0 <= r["bbox"][2] * r["bbox"][3] <= 1e10 for r in records], dtype=bool)
+        for _, key, _ in self.metrics._ap_metrics():
+            ignore = crowd
+            if key == "tp_p":
+                ignore = crowd | np.array([a["num_keypoints"] == 0 for a in labels], dtype=bool)
+                stat["target_cls_p"] = target_cls[~ignore]
+            matches = np.full((len(records), self.niou), -1, dtype=np.int8)
+            for c in np.unique(pred_cls):
+                idx = order[pred_cls[order] == c][: 20 if key == "tp_p" else 100]
+                gt = np.flatnonzero(target_cls == c)[::-1]  # the last target wins equal-overlap ties in COCO
+                if gt.size:
+                    anns = [labels[i] for i in gt]
+                    if key == "tp":
+                        g = np.array([a["bbox"] for a in anns], dtype=np.float64)
+                        d = np.array([records[i]["bbox"] for i in idx], dtype=np.float64)
+                        inter = _box_intersection(ops.ltwh2xyxy(g), ops.ltwh2xyxy(d))
+                        iou = self._coco_iou(inter, g[:, 2:].prod(1), d[:, 2:].prod(1), crowd[gt])
+                    else:
+                        iou = self._coco_task_overlap(anns, predn, idx, crowd[gt], records)
+                    matches[idx] = _match_iou(iou, thresholds, ignore[gt], crowd[gt])
+                else:
+                    matches[idx] = 0
+            if outside.any():  # COCO ignores unmatched detections outside its all-area range
+                matches[(matches == 0) & outside[:, None]] = -1
+            stat[key] = matches
+        return stat
+
+    @staticmethod
+    def _coco_iou(inter, gt_area, dt_area, crowd):
+        """Normalize box or mask intersection by detection area for crowds and union for ordinary targets."""
+        area = np.where(crowd[:, None], dt_area, dt_area + gt_area[:, None] - inter)
+        return np.divide(inter, area, out=np.zeros_like(inter, dtype=np.float64), where=inter > 0)
+
+    @property
+    def _annotation_file(self):
+        """Return the reference annotation file for this validation split and task."""
+        name = "instances_val2017.json"
+        if self.args.task == "pose":
+            name = "person_keypoints_val2017.json"
+        elif self.is_lvis:
+            name = f"lvis_v1_{self.args.split}.json"
+        return self.data["path"] / "annotations" / name
 
     def scale_preds(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> dict[str, torch.Tensor]:
         """Scale predictions to the original image size."""
@@ -553,13 +670,10 @@ class DetectionValidator(BaseValidator):
                 for _ in range(count)
             ]
         else:
-            pred_json = self.jdict if self.training else self.save_dir / "predictions.json"
-        anno_json = self.gdict or (
-            self.data["path"]
-            / "annotations"
-            / ("instances_val2017.json" if self.is_coco else f"lvis_v1_{self.args.split}.json")
-        )
-        return self.coco_evaluate(stats, pred_json, anno_json)
+            pred_json = [dict(x) for x in self.jdict]  # faster-coco-eval adds keys to the records it loads
+        suffix = [prefix for prefix, _, _ in self.metrics._ap_metrics()]
+        iou_types = [{"Box": "bbox", "Mask": "segm", "Pose": "keypoints"}[name] for name in suffix]
+        return self.coco_evaluate(stats, pred_json, self.gdict or self._annotation_file, iou_types, suffix)
 
     def coco_evaluate(
         self,
@@ -581,7 +695,8 @@ class DetectionValidator(BaseValidator):
         Returns:
             (dict[str, Any]): Updated stats dictionary containing the computed COCO-format evaluation metrics.
         """
-        if self.args.save_json and len(self.jdict) and (self.is_coco or self.is_lvis or self.gdict):
+        # single_cls predictions all carry one category, which COCO/LVIS annotations cannot score
+        if len(self.jdict) and (self.gdict or ((self.is_coco or self.is_lvis) and not self.args.single_cls)):
             LOGGER.info("\nEvaluating faster-coco-eval mAP...")
             try:
                 for x in pred_json, anno_json:
@@ -604,6 +719,8 @@ class DetectionValidator(BaseValidator):
                         if self.gdict
                         else [int(Path(x).stem) for x in self.dataloader.dataset.im_files]
                     )
+                    if not self.gdict and self.args.classes is not None:
+                        val.params.catIds = [self.class_map[c] for c in np.atleast_1d(self.args.classes)]
                     val.evaluate()
                     val.accumulate()
                     val.summarize()
@@ -614,7 +731,8 @@ class DetectionValidator(BaseValidator):
                         stats["fitness"] = 0.9 * val.stats_as_dict["AP_all"] + 0.1 * val.stats_as_dict["AP_50"]
                     for x in "small", "medium", "large":
                         if f"AP_{x}" in val.stats_as_dict:  # COCO keypoint evaluation has no small area range
-                            stats[f"metrics/mAP_{x}({suffix[i][0]})"] = val.stats_as_dict[f"AP_{x}"]
+                            key = f"metrics/mAP_{x}({suffix[i][0]})"
+                            stats[key] = self.metrics.area_ap[key] = val.stats_as_dict[f"AP_{x}"]
                     if not self.training and self.is_lvis:
                         stats[f"metrics/APr({suffix[i][0]})"] = val.stats_as_dict["APr"]
                         stats[f"metrics/APc({suffix[i][0]})"] = val.stats_as_dict["APc"]

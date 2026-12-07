@@ -1,7 +1,7 @@
 ---
 comments: true
-description: Learn how to prepare semantic segmentation datasets for Ultralytics YOLO, including PNG mask labels, dataset YAML fields, ignore labels, and supported datasets.
-keywords: Ultralytics, YOLO, semantic segmentation, semantic, dataset format, pixel masks, Cityscapes, ADE20K
+description: Prepare semantic segmentation datasets for Ultralytics YOLO from PNG masks, polygon labels, or a Pascal VOC-style layout, with the dataset YAML fields, ignore label, and supported datasets.
+keywords: Ultralytics, YOLO, semantic segmentation, semantic, dataset format, pixel masks, masks_dir, Pascal VOC, SegmentationClass, palette PNG, Cityscapes, ADE20K
 title: Semantic Segmentation Datasets
 ---
 
@@ -45,7 +45,7 @@ If your dataset already has Ultralytics YOLO polygon labels (one `.txt` per imag
 This path is selected automatically when the dataset YAML **omits** `masks_dir` **and** no `masks/` folder exists next to your images at the dataset root — remove or rename any leftover `masks/` folder, or the loader falls back to PNG-mask mode and looks for masks there instead. Behavior:
 
 - Polygons are converted to a per-image semantic mask at load time, sorted by area so smaller objects override larger ones in overlap regions.
-- **Multi-class** (`N > 1` in `names`): an extra `background` class is appended after your declared classes for pixels not covered by any polygon. The model is built with `N + 1` output channels and the last channel is background.
+- **Multi-class** (`N > 1` in `names`): an extra `background` class is appended after your declared classes for pixels not covered by any polygon. The model is built with `N + 1` output channels and the last channel is background. Filtering with `classes=[...]` keeps this background class, so training learns the selected classes against background.
 - **Single-class** (`N == 1` in `names`): still trained as 1 class. The mask is binary, with your declared class shown as `1` and pixels not covered by any polygon as `0`. No extra background class is added to `names`.
 - Pixels added by augmentation padding (e.g. random crop) still use `255` as the ignore label.
 
@@ -144,7 +144,69 @@ names:
     1: car
 ```
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides a polygon annotation tool for the semantic task, plus SAM-assisted Smart annotation — annotate directly in the browser and export or train on the resulting polygon-labeled dataset without setting up this layout by hand.
+[Ultralytics Platform](https://platform.ultralytics.com) provides a polygon annotation tool for the semantic task, plus SAM-assisted smart annotation — annotate directly in the browser and export or train on the resulting polygon-labeled dataset without preparing masks or label files by hand.
+
+### Option C — Pascal VOC-style layout
+
+Pascal VOC and many datasets exported in its layout keep images in `JPEGImages/`, one palette PNG mask per image in `SegmentationClass/`, and the split lists in `ImageSets/Segmentation/`. For VOC itself, start from the original `VOCtrainval_11-May-2012` archive: the built-in `VOC.yaml` download moves the 2012 images out of `JPEGImages/` into its detection layout.
+
+```text
+VOCdevkit/VOC2012/
+├── JPEGImages/              # 17,125 images, including the 2,913 with masks
+├── SegmentationClass/       # palette PNG masks, e.g. 2007_000032.png
+└── ImageSets/Segmentation/
+    ├── train.txt            # 1,464 image IDs, one per line, e.g. 2007_000032
+    └── val.txt              # 1,449 image IDs
+```
+
+The masks need no conversion. A palette PNG with a colored palette, such as VOC's, is read as class indices, so VOC's pixel values `0` (background) to `20` are the class IDs and its `255` object borders are ignored. Two things do need changing, because Ultralytics finds each mask by replacing the last `images` folder in the image path with `masks_dir`, and reads a split `.txt` file as a list of image paths, not IDs:
+
+1. Rename `JPEGImages` to `images`, so `images/2007_000032.jpg` pairs with `SegmentationClass/2007_000032.png`.
+2. Write the IDs in each `ImageSets/Segmentation` list as image paths. A path that starts with `./` resolves relative to the list file.
+
+```python
+from pathlib import Path
+
+voc = Path("path/to/VOCdevkit/VOC2012")
+(voc / "JPEGImages").rename(voc / "images")
+for split in ("train", "val"):
+    ids = (voc / "ImageSets" / "Segmentation" / f"{split}.txt").read_text().split()
+    (voc / f"{split}.txt").write_text("".join(f"./images/{i}.jpg\n" for i in ids))
+```
+
+Then save a dataset YAML, here `voc-semantic.yaml`, that points at the new lists and sets `masks_dir` to the mask folder:
+
+```yaml
+path: path/to/VOCdevkit/VOC2012
+train: train.txt # 1,464 images
+val: val.txt # 1,449 images
+masks_dir: SegmentationClass
+
+names:
+    0: background
+    1: aeroplane
+    2: bicycle
+    3: bird
+    4: boat
+    5: bottle
+    6: bus
+    7: car
+    8: cat
+    9: chair
+    10: cow
+    11: diningtable
+    12: dog
+    13: horse
+    14: motorbike
+    15: person
+    16: pottedplant
+    17: sheep
+    18: sofa
+    19: train
+    20: tvmonitor
+```
+
+Train on it as on any semantic dataset, for example `yolo semantic train data=voc-semantic.yaml model=yolo26n-sem.pt imgsz=512`. Keep `background` as class `0`: VOC labels it in every mask, unlike the polygon format, which adds its own. The [PASCAL VOC detection page](../detect/voc.md) covers the built-in `VOC.yaml`, which trains detection from the same dataset's boxes.
 
 ## FAQ
 

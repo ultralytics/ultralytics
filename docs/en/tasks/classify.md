@@ -359,3 +359,7 @@ You can export a trained YOLO26 model to various formats using Python or CLI com
         ```
 
 For detailed export options, refer to the [Export](../modes/export.md) page.
+
+### Can I use a YOLO26 classifier in a commercial application?
+
+Yes, with the right license. YOLO26 classification models, including classifiers you train from the pretrained YOLO26-cls models, are AGPL-3.0 by default. If you use a classifier in a commercial application or an internal tool and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

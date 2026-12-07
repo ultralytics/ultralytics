@@ -142,3 +142,7 @@ Oriented Object Detection (OBB) with YOLO26 predicts an additional angle paramet
 - **Versatile Applications:** Useful for tasks in geospatial analysis, robotics, etc.
 
 Check out the [Oriented Object Detection section](obb.md) for more details and examples.
+
+### Do all YOLO26 tasks use the same license?
+
+Yes. The same licensing options apply to Ultralytics YOLO26 code and models across all tasks on this page. Models you train with Ultralytics YOLO26 are AGPL-3.0 by default. If you use the code or models in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

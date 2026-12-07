@@ -182,3 +182,7 @@ Yes. Ultralytics YOLO26 pose models track body keypoints in real time, so the [w
 ### How does Ultralytics YOLO help in creating heatmaps for data visualization?
 
 Ultralytics YOLO26 can generate [heatmaps](../guides/heatmaps.md) that show where objects appear or move most often in a scene, highlighting regions of high activity. These [data visualizations](https://www.ultralytics.com/glossary/data-visualization) help you understand traffic patterns and trends over time.
+
+### Can I use Ultralytics Solutions in a commercial product?
+
+Solutions such as object counting, queue management and speed estimation run on Ultralytics YOLO, so the same licensing options apply. If you build them into a product or service and keep the project closed-source, you need an Ultralytics Enterprise License, even if your users get the app for free. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

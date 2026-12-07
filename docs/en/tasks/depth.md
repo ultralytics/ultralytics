@@ -611,3 +611,7 @@ Export a YOLO26 depth model to ONNX with Python or CLI:
         ```
 
 For more details on exporting to various formats, refer to the [Export](../modes/export.md) page.
+
+### Can I use YOLO26 depth estimation in a commercial product?
+
+Yes, with the right license. YOLO26 depth models, including models you fine-tune on your own data, are AGPL-3.0 by default. If you use depth estimation in a product, device or internal system and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

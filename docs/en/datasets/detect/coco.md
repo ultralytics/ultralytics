@@ -255,3 +255,7 @@ The COCO dataset is split into three subsets:
 3. **Test2017**: 20,288 test-dev images for benchmarking trained models. Results need to be submitted to the [COCO evaluation server](https://cocodataset.org/#upload) for performance evaluation.
 
 The dataset's YAML configuration file is available at [coco.yaml](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml), which defines paths, classes, and dataset details.
+
+### Can I use the COCO dataset commercially?
+
+According to the [COCO terms of use](https://cocodataset.org/#termsofuse), the annotations are licensed under CC BY 4.0, while the COCO Consortium does not own the copyright of the images, and use of the images must follow the Flickr Terms of Use. Review those terms before any commercial use. YOLO26 models trained on COCO, including the pretrained models on this page, are licensed separately: they are AGPL-3.0 by default, and if you use them in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

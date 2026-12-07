@@ -420,3 +420,7 @@ To start training a YOLO26 model, ensure your dataset is formatted correctly and
 ### Where can I find practical examples of using Ultralytics YOLO for object detection?
 
 Ultralytics provides many examples and practical guides for using YOLO in diverse applications. Visit the [Ultralytics Blog](https://www.ultralytics.com/blog) for case studies, detailed tutorials, and community stories covering object detection, segmentation, and more. For specific examples, check the [Predict mode](../../modes/predict.md) page in the documentation.
+
+### Can I use these detection datasets in a commercial product?
+
+Check each dataset's own terms first. The [COCO](coco.md) annotations and images have different terms. For [VisDrone2019-DET](visdrone.md), ask the VisDrone team which terms apply to commercial use. Ultralytics YOLO models you train on these datasets are licensed separately under AGPL-3.0 by default. If you use one in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

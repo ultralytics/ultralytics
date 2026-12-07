@@ -727,7 +727,7 @@ Yes. Use [Batch Annotation](#batch-annotation) from **More actions > Batch Annot
 
 ### Can I download Ultralytics VLM1 or run it offline?
 
-Only as an Enterprise client. Ultralytics VLM1 has no public weights: on Ultralytics Platform it runs on Platform's GPUs, so it can't run offline, on a device, or on [On Premise](../integrations/on-premise.md) datasets, whose images never leave your computer. Enterprise clients can run Ultralytics VLM1 on premises; contact [sales@ultralytics.com](mailto:sales@ultralytics.com). To get a model that runs offline or on the edge, label your images with Ultralytics VLM1 on Platform, [train a YOLO model](../train/cloud-training.md) on the labeled dataset, and [export it](../train/models.md#export-model) to the format your device runs.
+Not from Ultralytics Platform. Ultralytics VLM1 has no public weights, and on Platform it runs only on Platform's GPUs, so it can't run offline, on a device, or on [On Premise](../integrations/on-premise.md) datasets, whose images never leave your computer. Enterprise clients can run Ultralytics VLM1 on their own premises; contact [sales@ultralytics.com](mailto:sales@ultralytics.com). To get a model that runs offline or on the edge, label your images with Ultralytics VLM1 on Platform, [train a YOLO model](../train/cloud-training.md) on the labeled dataset, and [export it](../train/models.md#export-model) to the format your device runs.
 
 ### How do I change what Ultralytics VLM1 finds?
 

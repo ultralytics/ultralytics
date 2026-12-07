@@ -422,11 +422,13 @@ class TRACKTRACK:
         xy = xyxy[:, None, :2] + (xyxy[:, None, 2:] - xyxy[:, None, :2]) * quarters
         xy *= (width / ow, height / oh)
         xy += (left, top)
+        # Clamp to feature-cell centers for border sampling on all devices, including MPS.
+        np.clip(xy, stride / 2, (w - stride / 2, h - stride / 2), out=xy)
         xy *= (2 / w, 2 / h)
         if fmap.device.type == "cpu":  # CPU grid_sample requires float32 on older PyTorch versions.
             fmap = fmap.float()
         grid = torch.as_tensor(xy - 1, device=fmap.device, dtype=fmap.dtype)
-        samples = F.grid_sample(fmap[None], grid[None], padding_mode="border", align_corners=False)
+        samples = F.grid_sample(fmap[None], grid[None], align_corners=False)
         points = F.normalize(samples[0].permute(1, 2, 0).float(), dim=-1)
         return F.normalize(points.flatten(1), dim=-1).cpu().numpy()
 

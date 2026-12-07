@@ -19,9 +19,9 @@ from PIL import Image, ImageOps
 from ultralytics.nn.autobackend import check_class_names
 from ultralytics.utils import (
     ASSETS_URL,
-    DATASETS_DIR,
     LOGGER,
     ROOT,
+    SETTINGS,
     SETTINGS_FILE,
     YAML,
     clean_url,
@@ -29,10 +29,12 @@ from ultralytics.utils import (
     emojis,
     is_dir_writeable,
 )
-from ultralytics.utils.checks import check_file, check_font, is_ascii, normalize_platform_uri
+from ultralytics.utils.checks import FONT, FONT_UNICODE, check_file, check_font, is_ascii, normalize_platform_uri
 from ultralytics.utils.downloads import download, safe_download
+from ultralytics.utils.files import missing_path_hint
 from ultralytics.utils.ops import segments2boxes
 from ultralytics.utils.patches import imread
+from ultralytics.utils.plotting import Colors
 
 HELP_URL = "See https://docs.ultralytics.com/datasets for dataset formatting guidance."
 IMG_FORMATS = {
@@ -63,6 +65,17 @@ DATASET_KEY_TYPES = {  # dataset YAML keys and their permitted types
 }
 
 DEPTH_PNG_SCALE = 1000  # uint16 millimeters by default; zero is invalid
+
+
+def tile_windows(
+    shape: tuple[int, int], size: int | tuple[int, int], overlap: float = 0.2
+) -> list[tuple[int, int, int, int]]:
+    """Return native-pixel windows covering an image, overlapping by a fraction and edges aligned to its boundary."""
+    h, w = shape
+    th, tw = (size, size) if isinstance(size, int) else size
+    ys = range(0, max(h - th, 0), max(1, round(th * (1 - overlap))))
+    xs = range(0, max(w - tw, 0), max(1, round(tw * (1 - overlap))))
+    return [(x, y, min(x + tw, w), min(y + th, h)) for y in (*ys, max(h - th, 0)) for x in (*xs, max(w - tw, 0))]
 
 
 def save_depth_png(path: str | Path, depth: np.ndarray, scale: float = DEPTH_PNG_SCALE) -> None:
@@ -143,7 +156,8 @@ def img2label_paths(img_paths: list[str | Path], label_dir: str = "labels", suff
         (list[str]): List of label file paths.
     """
     sa, sb = f"{os.sep}images{os.sep}", f"{os.sep}{label_dir}{os.sep}"  # /images/, /labels/ substrings
-    return [sb.join(os.fspath(x).rsplit(sa, 1)).rsplit(".", 1)[0] + f"{suffix}" for x in img_paths]
+    # Prefix a separator so a leading relative images/ component also matches, then remove the prefix.
+    return [sb.join((os.sep + os.fspath(x)).rsplit(sa, 1))[1:].rsplit(".", 1)[0] + f"{suffix}" for x in img_paths]
 
 
 def check_file_speeds(
@@ -253,20 +267,19 @@ def exif_size(img: Image.Image) -> tuple[int, int]:
     return s
 
 
-def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
-    """Verify an image file for integrity and correct corrupt JPEGs if found.
+def check_image(im_file: str) -> tuple[int, int]:
+    """Verify an image file for integrity, fully decoding JPEGs that do not end with an end-of-image marker.
 
     Args:
         im_file (str): Path to the image file to check.
 
     Returns:
-        (str): A message describing any corrective action taken, or an empty string if the image is valid.
         (tuple[int, int]): Image shape as (height, width) in pixels.
 
     Raises:
         AssertionError: If the image size is less than 10 pixels in any dimension or the format is invalid.
+        OSError: If a JPEG without an end-of-image marker is truncated.
     """
-    msg = ""
     im = Image.open(im_file)
     im.verify()  # PIL verify
     shape = exif_size(im)  # image size
@@ -276,11 +289,9 @@ def check_image(im_file: str) -> tuple[str, tuple[int, int]]:
     if im.format.lower() in {"jpg", "jpeg"}:
         with open(im_file, "rb") as f:
             f.seek(-2, 2)
-            corrupt = f.read() != b"\xff\xd9"
-        if corrupt:  # write a new file and swap it in: the image may be a hard link shared with other versions
-            _replace_image(im_file, lambda tmp: _exif_jpeg(im_file).save(tmp, "JPEG", subsampling=0, quality=100))
-            msg = f"{im_file}: corrupt JPEG restored and saved"
-    return msg, shape
+            if f.read() != b"\xff\xd9":  # bytes after the end marker decode fine, truncated data fails a full decode
+                _exif_jpeg(im_file)
+    return shape
 
 
 def _exif_jpeg(im_file: str | Path) -> Image.Image:
@@ -314,8 +325,7 @@ def verify_image(args: tuple) -> tuple:
     # Number (found, corrupt), message
     nf, nc, msg = 0, 0, ""
     try:
-        msg = check_image(im_file)[0]
-        msg = f"{prefix}{msg}" if msg else ""
+        check_image(im_file)
         nf = 1
     except Exception as e:
         nc = 1
@@ -337,8 +347,7 @@ def verify_image_depth(args: tuple) -> tuple:
     # Number (found, missing, corrupt), message
     nf, nm, nc, msg = 0, 0, 0, ""
     try:
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
         if not os.path.isfile(depth_file):
             nm = 1
             msg = f"{prefix}{im_file}: ignoring image with missing depth map {depth_file}"
@@ -382,9 +391,9 @@ def read_mask(mask_file: str, mode: str) -> np.ndarray:
         FileNotFoundError: If the mask file is missing or unreadable.
     """
     if mode == "P":  # colored (VOC-style) palettes hold class ids as indices, gray palettes as gray levels
-        with Image.open(mask_file) as im:
-            p = np.array(im.getpalette()).reshape(-1, 3)
-            return np.array(im.convert("L") if (p == p[:, :1]).all() else im)
+        with Image.open(mask_file) as im:  # unless a short gray palette, e.g. Image.fromarray(m, "P"), merges ids
+            p, gray = np.array(im.getpalette()).reshape(-1, 3), im.convert("L")
+            return np.array(gray if (p == p[:, :1]).all() and len(gray.getcolors()) == len(im.getcolors()) else im)
     mask = cv2.imread(mask_file, cv2.IMREAD_ANYDEPTH)  # keeps 16-bit ids
     if mask is None:
         raise FileNotFoundError(f"Semantic mask not found or unreadable: {mask_file}")
@@ -395,9 +404,8 @@ def verify_image_mask(args: tuple) -> tuple:
     """Verify that an image and its semantic mask exist, are readable, match in shape, and hold valid class ids.
 
     Args:
-        args (tuple): Tuple of (im_file, mask_file, prefix, invalid). If mask_file is missing, masks with the same stem
-            and another image extension are tried. invalid is a 256-entry uint8 lookup table that is nonzero for raw
-            mask ids that map to neither a dataset class nor the 255 ignore label.
+        args (tuple): Tuple of (im_file, mask_file, prefix, invalid), where invalid is a 256-entry uint8 lookup table
+            that is nonzero for raw mask ids that map to neither a dataset class nor the 255 ignore label.
 
     Returns:
         (tuple): Tuple of (im_file, mask_file, shape, mode, nm, nf, nc, msg), where the first four are None for rejected
@@ -408,14 +416,7 @@ def verify_image_mask(args: tuple) -> tuple:
     # Number (found, missing, corrupt), message
     nf, nm, nc, msg = 0, 0, 0, ""
     try:
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
-        if not os.path.isfile(mask_file):
-            for ext in IMG_FORMATS:  # check other suffixes
-                alt_mask_file = mask_file.rsplit(".", 1)[0] + f".{ext}"
-                if os.path.isfile(alt_mask_file):
-                    mask_file = alt_mask_file
-                    break
+        shape = check_image(im_file)
         if os.path.isfile(mask_file):
             with Image.open(mask_file) as im:
                 mode = im.mode  # recorded so load_mask reads each mask once
@@ -437,7 +438,7 @@ def verify_image_mask(args: tuple) -> tuple:
 
 
 def verify_image_label(args: tuple) -> tuple | list:
-    """Verify one image-label pair, accepting UTF-8 labels with or without a byte-order mark.
+    """Verify one image-label pair.
 
     Args:
         args (tuple): Tuple of (im_file, lb_file, prefix, keypoint, num_cls, nkpt, ndim, single_cls).
@@ -453,13 +454,12 @@ def verify_image_label(args: tuple) -> tuple | list:
     nm, nf, ne, nc, msg, segments, keypoints = 0, 0, 0, 0, "", [], None
     try:
         # Verify images
-        msg, shape = check_image(im_file)
-        msg = f"{prefix}{msg}" if msg else ""
+        shape = check_image(im_file)
 
         # Verify labels
         if os.path.isfile(lb_file):
             nf = 1  # label found
-            with open(lb_file, encoding="utf-8-sig") as f:
+            with open(lb_file, encoding="utf-8") as f:
                 lb = [x.split() for x in f.read().strip().splitlines() if x.strip()]
                 if nkpt and not keypoint:  # pose labels for a box task: keep the box, drop the keypoints
                     lb = [x[:5] if len(x) == 5 + nkpt * ndim else x for x in lb]
@@ -676,8 +676,11 @@ def get_split_fraction(fraction: float | list[float | int], split: str) -> float
         (float | int): Fraction of the split to use as a ratio (float) or image count (int).
 
     Raises:
+        TypeError: If the fraction or a per-split value is a boolean.
         ValueError: If the resolved fraction is 0 for the 'train' or 'val' split.
     """
+    if isinstance(fraction, bool) or (isinstance(fraction, list) and any(isinstance(x, bool) for x in fraction)):
+        raise TypeError(f"'fraction' must not contain boolean values: {fraction!r}")
     if isinstance(fraction, list) and split in (splits := ("train", "val", "test")):
         index = splits.index(split)
         fraction = fraction[index] if index < len(fraction) else 1.0
@@ -705,7 +708,7 @@ def convert_ndjson_to_yolo_if_needed(
     """
     data = normalize_platform_uri(data)  # accept Platform web URLs (https://platform.ultralytics.com/.../datasets/...)
     data_str = str(data)
-    if clean_url(data_str).endswith(".ndjson") or (data_str.startswith("ul://") and "/datasets/" in data_str):
+    if clean_url(data_str).endswith(".ndjson") or (data_str.lower().startswith("ul://") and "/datasets/" in data_str):
         import asyncio
 
         from ultralytics.data.converter import convert_ndjson_to_yolo
@@ -738,9 +741,10 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
         file = find_dataset_yaml(file)
 
     # Download (optional)
+    datasets_dir = Path(SETTINGS["datasets_dir"])
     extract_dir = ""
     if zipfile.is_zipfile(file) or is_tarfile(file):
-        new_dir = safe_download(file, dir=DATASETS_DIR, unzip=True, delete=False)
+        new_dir = safe_download(file, dir=datasets_dir, unzip=True, delete=False)
         file = new_dir if new_dir.is_file() else find_dataset_yaml(new_dir)
         extract_dir, autodownload = file.parent, False
 
@@ -783,12 +787,14 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
         data["nc"] = len(data["names"])
 
     data["names"] = check_class_names(data["names"])
+    if not Colors.parse(data.get("colors")):  # a malformed list warns once here and never reaches model or plots
+        data.pop("colors", None)
     data["channels"] = data.get("channels", 3)  # get image channels, default to 3
 
     # Resolve paths
     path = Path(extract_dir or data.get("path") or Path(data.get("yaml_file", "")).parent)  # dataset root
     if not path.exists() and not path.is_absolute():
-        path = (DATASETS_DIR / path).resolve()  # path relative to DATASETS_DIR
+        path = (datasets_dir / path).resolve()  # path relative to datasets_dir
 
     # Set paths
     data["path"] = path  # download scripts
@@ -809,29 +815,29 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
         if not all(x.exists() for x in val):
             name = clean_url(dataset)  # dataset name with URL auth stripped
             LOGGER.info("")
-            m = f"Dataset '{name}' images not found, missing path '{next(x for x in val if not x.exists())}'"
+            missing = next(x for x in val if not x.exists())
+            m = f"Dataset '{name}' images not found, missing path '{missing}'"
             if s and autodownload:
                 LOGGER.warning(m)
             else:
-                m += f"\nNote dataset download directory is '{DATASETS_DIR}'. You can update this in '{SETTINGS_FILE}'"
+                m += f".{missing_path_hint(missing)}"
+                if datasets_dir in missing.parents:  # a relative 'path:' resolves against the datasets directory
+                    m += f"\nNote dataset download directory is '{datasets_dir}'. You can update this in '{SETTINGS_FILE}'"
                 raise FileNotFoundError(m)
             t = time.time()
             r = None  # success
             if s.lower().startswith("http") and clean_url(s).lower().endswith(
                 (".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2")
             ):  # URL
-                safe_download(url=s, dir=DATASETS_DIR, delete=True)
-            elif s.startswith("bash "):  # bash script
-                LOGGER.info(f"Running {s} ...")
-                subprocess.run(s.split(), check=True)
+                safe_download(url=s, dir=datasets_dir, delete=True)
             else:  # python script
                 exec(s, {"yaml": data})  # noqa: S102
             dt = f"({round(time.time() - t, 1)}s)"
-            s = f"success ✅ {dt}, saved to {colorstr('bold', DATASETS_DIR)}" if r in {0, None} else f"failure {dt} ❌"
+            s = f"success ✅ {dt}, saved to {colorstr('bold', datasets_dir)}" if r in {0, None} else f"failure {dt} ❌"
             LOGGER.info(f"Dataset download {s}\n")
     if data.get("masks_dir") is None and (path / "masks").is_dir():  # after download so scripts can create it
         data["masks_dir"] = "masks"  # PNG semantic masks in the default folder select SemanticDataset
-    check_font("Arial.ttf" if is_ascii(data["names"]) else "Arial.Unicode.ttf")  # download fonts
+    check_font(FONT if is_ascii(data["names"]) else FONT_UNICODE)  # download fonts
 
     return data  # dictionary
 
@@ -862,41 +868,44 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         raise ValueError(f"Invalid classification dataset split '{split}'. Use 'train', 'val', or 'test'.")
 
     # Download (optional if dataset=https://file.zip is passed directly)
+    datasets_dir = Path(SETTINGS["datasets_dir"])
     if str(dataset).lower().startswith(("http:/", "https:/")):
-        dataset = safe_download(dataset, dir=DATASETS_DIR, unzip=True, delete=False)
+        dataset = safe_download(dataset, dir=datasets_dir, unzip=True, delete=False)
     elif not Path(dataset).is_dir() and str(dataset).lower().endswith(
         (".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2")
     ):
         file = check_file(dataset)
-        dataset = safe_download(file, dir=DATASETS_DIR, unzip=True, delete=False)
+        dataset = safe_download(file, dir=datasets_dir, unzip=True, delete=False)
 
     dataset = Path(dataset)
-    data_dir = (dataset if dataset.is_dir() else (DATASETS_DIR / dataset)).resolve()
+    data_dir = (dataset if dataset.is_dir() else (datasets_dir / dataset)).resolve()
     if not data_dir.is_dir():
         if data_dir.suffix != "":
             raise ValueError(
                 f'Classification datasets must be a directory (data="path/to/dir") not a file (data="{dataset}"), '
                 "See https://docs.ultralytics.com/datasets/classify"
             )
+        if str(dataset) != dataset.name:  # download only an official dataset by bare name, never a user path
+            raise FileNotFoundError(f"'{data_dir}' does not exist")
         LOGGER.info("")
         LOGGER.warning(f"Dataset not found, missing path {data_dir}, attempting download...")
         t = time.time()
         if str(dataset) == "imagenet":
-            subprocess.run(["bash", str(ROOT / "data/scripts/get_imagenet.sh")], check=True)
+            data_dir.mkdir(parents=True)
+            subprocess.run(["bash", str(ROOT / "data/scripts/get_imagenet.sh")], check=True, cwd=data_dir)
         else:
             download(f"{ASSETS_URL}/{dataset}.zip", dir=data_dir.parent)
         LOGGER.info(f"Dataset download success ✅ ({time.time() - t:.1f}s), saved to {colorstr('bold', data_dir)}\n")
-    train_set = data_dir / "train"
-    if not train_set.is_dir():
-        LOGGER.warning(f"Dataset 'split=train' not found at {train_set}")
-        if image_files := [f for f in data_dir.rglob("*.*") if f.suffix[1:].lower() in IMG_FORMATS]:
-            from ultralytics.data.split import split_classify_dataset
+    if not (data_dir / "train").is_dir():
+        dirs = {d.name.lower() for d in data_dir.iterdir() if d.is_dir()}
+        if dirs <= {"train", "training", "val", "valid", "validation", "test", "testing"} or not any(
+            f.suffix[1:].lower() in IMG_FORMATS for f in data_dir.rglob("*.*")
+        ):
+            raise FileNotFoundError(f"Expected a 'train' directory or class directories with images in {data_dir}")
+        from ultralytics.data.split import split_classify_dataset
 
-            LOGGER.info(f"Found {len(image_files)} images in subdirectories. Attempting to split...")
-            data_dir = split_classify_dataset(data_dir, train_ratio=0.8)
-            train_set = data_dir / "train"
-        else:
-            raise FileNotFoundError(f"No images found in {data_dir} or its subdirectories.")
+        data_dir = split_classify_dataset(data_dir, train_ratio=0.8)
+    train_set = data_dir / "train"
     val_set = (
         data_dir / "val"
         if (data_dir / "val").exists()
@@ -907,6 +916,10 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         else None
     )  # data/test or data/val
     test_set = data_dir / "test" if (data_dir / "test").exists() else None  # data/val or data/test
+    if split in {"val", "test"} and not (val_set or test_set):
+        raise FileNotFoundError(
+            f"No 'val' or 'test' split in {data_dir} ❌. Add a 'val' directory of class directories."
+        )
     if split == "val" and not val_set:
         LOGGER.warning("Dataset 'split=val' not found, using 'split=test' instead.")
         val_set = test_set
@@ -934,11 +947,8 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
                     raise FileNotFoundError(f"{dataset} '{k}:' no training images found")
                 else:
                     LOGGER.warning(f"{prefix} found {nf} images in {nd} classes (no images found)")
-            elif nd != nc and not ndjson_names.is_file():
-                LOGGER.error(f"{prefix} found {nf} images in {nd} classes (requires {nc} classes, not {nd})")
             else:
-                class_count = f"{nd}/{nc}" if ndjson_names.is_file() else nd
-                LOGGER.info(f"{prefix} found {nf} images in {class_count} classes ✅ ")
+                LOGGER.info(f"{prefix} found {nf} images in {nd}/{nc} classes ✅ ")
 
     return {"train": train_set, "val": val_set, "test": test_set, "nc": nc, "names": names, "channels": 3}
 
@@ -969,7 +979,7 @@ def compress_one_image(f: str | Path, f_new: str | Path | None = None, max_dim: 
             im = im.convert("RGB")
         r = max_dim / max(im.height, im.width)  # ratio
         if r < 1.0:  # image too large
-            im = im.resize((int(im.width * r), int(im.height * r)))
+            im = im.resize((max(1, int(im.width * r)), max(1, int(im.height * r))))
         _replace_image(f_new or f, lambda tmp: im.save(tmp, "JPEG", quality=quality, optimize=True))
     except Exception as e:  # use OpenCV
         LOGGER.warning(f"Image compression PIL failure {f}: {e}")
@@ -977,7 +987,7 @@ def compress_one_image(f: str | Path, f_new: str | Path | None = None, max_dim: 
         im_height, im_width = im.shape[:2]
         r = max_dim / max(im_height, im_width)  # ratio
         if r < 1.0:  # image too large
-            im = cv2.resize(im, (int(im_width * r), int(im_height * r)), interpolation=cv2.INTER_AREA)
+            im = cv2.resize(im, (max(1, int(im_width * r)), max(1, int(im_height * r))), interpolation=cv2.INTER_AREA)
         _replace_image(f_new or f, lambda tmp: cv2.imwrite(tmp, im))
 
 
@@ -991,10 +1001,24 @@ def load_dataset_cache_file(path: Path) -> dict:
         (dict): The loaded cache dictionary.
     """
     import gc
+    import pickle
+
+    safe = {("numpy", "ndarray"), ("numpy", "dtype")}
+    safe |= {(f"numpy.{m}.multiarray", "_reconstruct") for m in ("core", "_core")}  # numpy<2, numpy>=2
+    safe |= {(m, c) for m in ("pathlib", "pathlib._local") for c in ("PosixPath", "WindowsPath")}  # _local: Python 3.13
+
+    class Unpickler(pickle.Unpickler):
+        def find_class(self, module, name):  # rebuild only the numpy arrays and paths that real caches contain
+            if (module, name) in safe:
+                return super().find_class(module, name)
+            raise pickle.UnpicklingError(f"'{module}.{name}' is not allowed in a dataset cache file")
 
     gc.disable()  # reduce pickle load time https://github.com/ultralytics/ultralytics/pull/1585
     try:
-        return np.load(str(path), allow_pickle=True).item()  # load dict
+        with open(path, "rb") as f:
+            fmt = np.lib.format
+            (fmt.read_array_header_1_0 if fmt.read_magic(f) == (1, 0) else fmt.read_array_header_2_0)(f)
+            return Unpickler(f).load().item()  # np.save stores the dict as a pickled 0-d object array
     finally:
         gc.enable()  # also when loading raises, e.g. no cache file yet
 
@@ -1010,14 +1034,14 @@ def save_dataset_cache_file(prefix: str, path: Path, x: dict, version: str):
     """
     x["version"] = version  # add cache version
     if is_dir_writeable(path.parent):
-        if path.exists():
-            path.unlink()  # remove *.cache file if exists
+        tmp = path.with_name(f"{uuid4().hex}.tmp")  # short sibling name; readers never see a partly written cache
         try:
-            with open(str(path), "wb") as file:  # context manager here fixes windows async np.save bug
+            with open(tmp, "wb") as file:  # context manager here fixes windows async np.save bug
                 np.save(file, x)
+            os.replace(tmp, path)
             LOGGER.info(f"{prefix}New cache created: {path}")
-        except Exception as e:
-            Path(path).unlink(missing_ok=True)  # remove partially written file
+        except Exception as e:  # e.g. disk full, or Windows denies replacing a cache another process has open
+            tmp.unlink(missing_ok=True)
             LOGGER.warning(f"{prefix}Failed to save cache to {path}: {e}")
     else:
         LOGGER.warning(f"{prefix}Cache directory {path.parent} is not writable, cache not saved.")

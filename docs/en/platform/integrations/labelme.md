@@ -8,8 +8,8 @@ title: Import LabelMe Annotations - Ultralytics Platform
 
 # Import LabelMe Annotations to Ultralytics Platform
 
-[LabelMe](https://labelme.io/) is an offline image annotation tool with an
-[open-source Python application](https://github.com/wkentaro/labelme). There is no live LabelMe connection or API key
+[LabelMe](https://labelme.io/) is an offline image [annotation](https://www.ultralytics.com/glossary/data-annotation) tool
+with an [open-source Python application](https://github.com/wkentaro/labelme). There is no live LabelMe connection or API key
 to configure in [Ultralytics Platform](https://platform.ultralytics.com), and no conversion step: Platform reads the
 LabelMe JSON files directly. Annotate in LabelMe, zip the folder, and upload it as a Platform dataset.
 
@@ -71,13 +71,14 @@ LabelMe runs entirely offline. Only the ZIP file you select in the upload dialog
 | `rectangle`                            | Bounding box, or a 4-point polygon in a segmentation dataset |
 | `polygon`                              | Polygon                                                      |
 | `oriented_rectangle`                   | 4-point polygon                                              |
+| `rotation`, `quadrilateral`            | 4-point polygon (X-AnyLabeling rotated and four-point boxes) |
 | `circle`                               | 32-point polygon                                             |
 | `mask`                                 | Polygon traced from the mask's outer outline, filling holes  |
 | `line`, `linestrip`, `point`, `points` | Skipped, since these shapes have no area to train on         |
 
 - **Task:** a dataset annotated only with rectangles imports as a [detection](../../tasks/detect.md) dataset. Any
-  polygon, oriented rectangle, circle, or mask makes it a [segmentation](../../tasks/segment.md) dataset, and its
-  rectangles become 4-point polygons so no annotation is lost.
+  polygon, oriented rectangle, rotated or four-point box, circle, or mask makes it a
+  [segmentation](../../tasks/segment.md) dataset, and its rectangles become 4-point polygons so no annotation is lost.
 - **Classes:** LabelMe label names become the class names, in alphabetical order. Importing into an existing dataset
   matches labels to its classes by name and adds the rest.
 - **Grouped shapes:** shapes that share a label and group ID are one object. Their parts merge into a single polygon,
@@ -105,7 +106,7 @@ No. LabelMe runs locally, Platform reads its JSON files directly, and only the Z
 
 ### Can I import polygons for segmentation?
 
-Yes. Polygons, oriented rectangles, circles, and masks import as segmentation polygons, and the dataset becomes a segmentation dataset.
+Yes. Polygons, oriented rectangles, rotated and four-point boxes, circles, and masks import as segmentation polygons, and the dataset becomes a segmentation dataset.
 
 ### How are class IDs assigned?
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ultralytics.utils import ARM64, LINUX, LOGGER, WINDOWS
+from ultralytics.utils import ARM64, LINUX, LOGGER, WINDOWS, cpu_threads
 from ultralytics.utils.checks import check_requirements
 
 from .base import BaseBackend
@@ -39,14 +39,14 @@ class OpenVINOBackend(BaseBackend):
             # https://github.com/openvinotoolkit/openvino/issues/37076, so cap oneDNN just below AMX
             os.environ.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_FP16")
         fallback_device = "CPU" if core.available_devices == ["CPU"] else "AUTO"
-        device_name = fallback_device
-
-        if isinstance(self.device, str) and self.device.startswith("intel"):
-            device_name = self.device.partition(":")[2].upper() or fallback_device
-            self.device = torch.device("cpu")
-            if not any(d == device_name or d.startswith(f"{device_name}.") for d in [*core.available_devices, "AUTO"]):
-                LOGGER.warning(f"OpenVINO device '{device_name}' not available. Using '{fallback_device}' instead.")
-                device_name = fallback_device
+        name, _, index = str(self.device).upper().partition(":")  # PyTorch device names, 'xpu' is the Intel GPU
+        device_name = {"CPU": "CPU", "XPU": f"GPU.{index}" if index else "GPU", "NPU": "NPU"}.get(name, fallback_device)
+        self.device = torch.device("cpu")
+        if not any(
+            device_name in {d, f"{d}.0"} or d.startswith(f"{device_name}.") for d in [*core.available_devices, "AUTO"]
+        ):
+            LOGGER.warning(f"OpenVINO device '{device_name}' not available. Using '{fallback_device}' instead.")
+            device_name = fallback_device
 
         w = Path(weight)
         if not w.is_file():
@@ -76,7 +76,8 @@ class OpenVINOBackend(BaseBackend):
         # Force sync inference because AsyncInferQueue can hang indefinitely on Intel and AMD CPUs, see
         # https://github.com/ultralytics/ultralytics/issues/25923.
         config = {"PERFORMANCE_HINT": "LATENCY"}
-        if LINUX and ARM64 and device_name == "CPU":
+        # ARM CPUs default to FP16, which also collapses embedded NMS class-offset boxes into duplicates
+        if ARM64 and device_name == "CPU" and (LINUX or self.metadata.get("args", {}).get("nms")):
             config["EXECUTION_MODE_HINT"] = ov.properties.hint.ExecutionMode.ACCURACY
             config["INFERENCE_PRECISION_HINT"] = ov.Type.f32
         if device_name.startswith("NPU"):  # NPU is wrong at batch>1, so compile batch 1 and AutoBackend splits batches
@@ -94,9 +95,14 @@ class OpenVINOBackend(BaseBackend):
 
         self.compile_model = partial(core.compile_model, device_name=device_name, config=config)
         self.ov_compiled_model = self.compile_model(ov_model)
+        if LINUX and device_name == "CPU":  # CPU plugin ignores cgroup v2 quotas, openvinotoolkit/openvino#37838
+            native = self.ov_compiled_model.get_property("INFERENCE_NUM_THREADS")
+            if (threads := cpu_threads(native)) < native:  # recompile only when the quota is tighter than the pool
+                config["INFERENCE_NUM_THREADS"] = threads  # partial holds this dict, so reshape recompiles keep it
+                self.ov_compiled_model = self.compile_model(ov_model)
         LOGGER.info(
             f"Using OpenVINO LATENCY mode for batch={self.batch} inference on "
-            f"{', '.join(self.ov_compiled_model.get_property('EXECUTION_DEVICES'))}..."
+            f"{', '.join(np.atleast_1d(self.ov_compiled_model.get_property('EXECUTION_DEVICES')))}..."  # NPU is a str
         )
         # Sync CPU inference leaves the main thread waiting, so the predictor can load the next batch meanwhile. Not
         # AUTO, whose EXECUTION_DEVICES can report CPU while an accelerator is still compiling

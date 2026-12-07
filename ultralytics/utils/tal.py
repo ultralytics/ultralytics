@@ -81,12 +81,13 @@ class TaskAlignedAssigner(nn.Module):
             target_gt_idx (torch.Tensor): Target ground truth indices with shape (bs, num_total_anchors).
 
         Notes:
-            On a CUDA out-of-memory error the assignment is retried one image at a time.
+            Batches above 2^24 (image, gt, anchor) pairs may be assigned in chunks of images sorted by ground-truth
+            count, and on an out-of-memory error one image at a time.
 
         References:
             https://github.com/Nioolek/PPYOLOE_pytorch/blob/master/ppyoloe/assigner/tal_assigner.py
         """
-        self.bs = pd_scores.shape[0]
+        self.bs, _, self.num_classes = pd_scores.shape
         self.n_max_boxes = gt_bboxes.shape[1]
         if self.n_max_boxes == 0:
             return (
@@ -97,47 +98,48 @@ class TaskAlignedAssigner(nn.Module):
                 torch.zeros_like(pd_scores[..., 0]),
             )
 
-        try:
-            return self._forward(pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, **extra)
-        except RuntimeError as e:
-            if "out of memory" not in str(e).lower():
-                raise
-        # Recover outside the except block so e.__traceback__ releases the failed attempt's GPU intermediates.
-        bs, n_max_boxes = self.bs, self.n_max_boxes
-        if not self._oom_warned:
-            LOGGER.warning(
-                f"CUDA out of memory in TaskAlignedAssigner with batch_size={bs} and max_num_obj={n_max_boxes}; "
-                "retrying assignment one image at a time on GPU. Model forward batch size is unchanged."
-            )
-            self._oom_warned = True
-        last_gt_idx = (
-            mask_gt.squeeze(-1)
-            .bool()
-            .mul(torch.arange(1, n_max_boxes + 1, device=mask_gt.device))
-            .amax(1)
-            .clamp_(min=1)
-            .tolist()
-        )
-        self.bs = 1
-        results = None
-        try:
-            for i, self.n_max_boxes in enumerate(last_gt_idx):
-                result = self._forward(
-                    pd_scores[i : i + 1],
-                    pd_bboxes[i : i + 1],
-                    anc_points,
-                    gt_labels[i : i + 1, : self.n_max_boxes],
-                    gt_bboxes[i : i + 1, : self.n_max_boxes],
-                    mask_gt[i : i + 1, : self.n_max_boxes],
-                    **{k: v[i : i + 1] for k, v in extra.items()},
+        bs, n_max_boxes, na = self.bs, self.n_max_boxes, pd_scores.shape[1]
+        # (image, gt, anchor) pairs at once, one image at a time after an OOM; MPS first runs its 2^n padding (#26742)
+        for budget in (bs * n_max_boxes * na if mask_gt.device.type == "mps" else 1 << 24, 0):
+            results = result = output = x = None  # the retry runs outside the except block, so this frees the attempt
+            try:
+                chunks = []
+                if bs * n_max_boxes * na > budget:
+                    last = mask_gt.squeeze(-1).bool().mul(torch.arange(1, n_max_boxes + 1, device=mask_gt.device))
+                    last = last.amax(1).clamp_(min=1)
+                    if not budget:  # views of the batch, in its own order
+                        chunks = [(slice(i, i + 1), 1, n) for i, n in enumerate(last.tolist())]
+                    else:  # images sorted by last real gt, each chunk padded to its own largest
+                        order = last.sort(descending=True)
+                        counts, i = order.values.tolist(), 0
+                        while i < bs:
+                            k = min(bs - i, max(1, budget // (counts[i] * na)))
+                            chunks.append((order.indices[i : i + k], k, counts[i]))
+                            i += k
+                saved = (bs * n_max_boxes - sum(k * n for _, k, n in chunks)) * na
+                if not chunks or saved < len(chunks) * (budget // 4):  # each launch costs ~budget / 4 pairs of work
+                    return self._forward(pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, **extra)
+                for idx, self.bs, self.n_max_boxes in chunks:
+                    gt = (x[idx, : self.n_max_boxes] for x in (gt_labels, gt_bboxes, mask_gt))
+                    result = self._forward(
+                        pd_scores[idx], pd_bboxes[idx], anc_points, *gt, **{k: v[idx] for k, v in extra.items()}
+                    )
+                    if results is None:
+                        results = tuple(x.new_empty((bs, *x.shape[1:])) for x in result)
+                    for output, x in zip(results, result):
+                        output[idx] = x
+                return results
+            except RuntimeError as e:
+                if not budget or "out of memory" not in str(e).lower():
+                    raise
+            finally:
+                self.bs, self.n_max_boxes = bs, n_max_boxes
+            if not self._oom_warned:
+                LOGGER.warning(
+                    f"CUDA out of memory in TaskAlignedAssigner with batch_size={bs} and max_num_obj={n_max_boxes}; "
+                    "retrying assignment one image at a time on GPU. Model forward batch size is unchanged."
                 )
-                if results is None:
-                    results = tuple(x.new_empty((bs, *x.shape[1:])) for x in result)
-                for output, x in zip(results, result):
-                    output[i] = x[0]
-        finally:
-            self.bs, self.n_max_boxes = bs, n_max_boxes
-        return results
+                self._oom_warned = True
 
     def _forward(self, pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, **extra):
         """Compute the task-aligned assignment.
@@ -228,16 +230,14 @@ class TaskAlignedAssigner(nn.Module):
         """
         na = pd_bboxes.shape[-2]
         mask_gt = mask_gt.bool()  # b, max_num_obj, h*w
-        shape = self.bs, self.n_max_boxes, na
         indices = mask_gt.nonzero(as_tuple=True)
         bbox_scores = pd_scores[indices[0], indices[2], gt_labels[indices[0], indices[1], 0].long()]
         overlap_values = self.pair_overlaps(indices, gt_bboxes, pd_bboxes, **extra)
         align_values = bbox_scores.pow(self.alpha) * overlap_values.pow(self.beta)
 
-        overlaps = torch.zeros(shape, dtype=pd_bboxes.dtype, device=pd_bboxes.device)
-        align_metric = torch.zeros(shape, dtype=align_values.dtype, device=pd_scores.device)
-        overlaps[indices] = overlap_values
-        align_metric[indices] = align_values
+        flat = (indices[0] * self.n_max_boxes + indices[1]) * na + indices[2]  # x[indices] = v is very slow on MPS
+        overlaps = overlap_values.new_zeros(mask_gt.numel()).scatter_(0, flat, overlap_values).view_as(mask_gt)
+        align_metric = align_values.new_zeros(mask_gt.numel()).scatter_(0, flat, align_values).view_as(mask_gt)
         return align_metric, overlaps
 
     def pair_overlaps(self, indices, gt_bboxes, pd_bboxes):
@@ -459,7 +459,8 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
         iou = super().pair_overlaps(indices, gt_bboxes, pd_bboxes)
         dense = iou.new_zeros(self.bs, self.n_max_boxes, pd_bboxes.shape[1])
         # Box alignment metric of each pair; eps keeps zero-metric pairs selectable
-        dense[indices] = scores[b, a, labels[b, g, 0].long()].pow(self.alpha) * iou.pow(self.beta) + self.eps
+        metric = scores[b, a, labels[b, g, 0].long()].pow(self.alpha) * iou.pow(self.beta) + self.eps
+        dense.view(-1).scatter_(0, (b * self.n_max_boxes + g) * dense.shape[-1] + a, metric)
         top = dense.topk(min(3 * self.topk, dense.shape[-1]), dim=-1).indices
         sel = torch.zeros_like(dense, dtype=torch.bool).scatter_(-1, top, True)[indices].nonzero().squeeze(1)
         miou = torch.zeros_like(iou)
@@ -473,7 +474,9 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
             r, counts = order.argsort()[ub], n[order].tolist()
             coef = pd_coef.new_zeros(self.bs, counts[0], pd_coef.shape[-1])
             boxes = pd_bboxes.new_zeros(self.bs, counts[0], 4)
-            coef[r, slot], boxes[r, slot] = pd_coef[ub, ua], pd_bboxes[ub, ua] * mask_scale[ub]
+            row = (r * counts[0] + slot)[:, None]
+            coef.view(-1, coef.shape[-1]).scatter_(0, row.expand(-1, coef.shape[-1]), pd_coef[ub, ua])
+            boxes.view(-1, 4).scatter_(0, row.expand(-1, 4), pd_bboxes[ub, ua] * mask_scale[ub])
             dtype = torch.half if proto.device.type == "cuda" else torch.float
             ious = iou.new_zeros(self.bs, gt_masks.shape[1], counts[0])  # gt_masks may exceed n_max_boxes
             i = 0
@@ -486,10 +489,10 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 gm, pmt = gt_masks[o].flatten(2).to(dtype), pm.to(dtype).transpose(1, 2)
                 with autocast(False):  # intersections over <=2048-pixel blocks are exact FP16 integers, unlike BF16
                     inter = sum((gm[..., k : k + 2048] @ pmt[:, k : k + 2048]).float() for k in range(0, mh * mw, 2048))
-                union = gm.sum(-1, dtype=torch.float)[..., None] + pm.sum(-1)[:, None] - inter
+                union = gm.sum(-1, dtype=torch.float)[..., None] + pmt.sum(1, dtype=torch.float)[:, None] - inter
                 ious[s, :, :m] = inter / union.clamp(min=1)
                 i = s.stop
-            miou[sel] = ious[r[inv], g[sel], slot[inv]]
+            miou.scatter_(0, sel, ious[r[inv], g[sel], slot[inv]])
         return (iou + miou) / 2
 
 

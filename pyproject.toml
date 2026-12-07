@@ -19,7 +19,7 @@
 # For comprehensive documentation and usage instructions, visit: https://docs.ultralytics.com
 
 [build-system]
-requires = ["setuptools>=70.0.0,<=84.0.0", "wheel"]
+requires = ["setuptools>=70.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 # Project settings -----------------------------------------------------------------------------------------------------
@@ -52,6 +52,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Software Development",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
@@ -68,7 +69,6 @@ dependencies = [
     "matplotlib>=3.3.0",
     "opencv-python>=4.7.0,!=4.13.0.90", # 4.13.0.90 FIPS selftest crash https://github.com/ultralytics/ultralytics/issues/23373
     "pillow>=7.1.2",
-    "pyyaml>=5.3.1",
     "requests>=2.23.0",
     "torch>=1.8.0",
     "torch>=1.8.0,!=2.4.0; sys_platform == 'win32'", # Windows CPU errors w/ 2.4.0 https://github.com/ultralytics/ultralytics/issues/15049
@@ -76,8 +76,8 @@ dependencies = [
     "psutil>=5.8.0", # system utilization
     "polars>=0.20.0",
     "nvidia-ml-py>=12.0.0", # NVIDIA GPU monitoring https://pypi.org/project/nvidia-ml-py
-    "ultralytics-thop>=2.2.3", # FLOPs computation https://github.com/ultralytics/thop
-    "ultralytics-platform>=0.1.45; python_version >= '3.11'",
+    "ultralytics-thop>=2.2.4", # FLOPs computation https://github.com/ultralytics/thop
+    "ultralytics-platform>=0.1.102; python_version >= '3.11'",
 ]
 
 # Optional dependencies ------------------------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ export-executorch = [
     "numpy<=2.3.5",
 ]
 export-deepx = [
-    "dx_com>=2.4.1",
+    "dx_com>=2.5.0",
     "numpy<2; python_version < '3.13'",  # NumPy 1.x wheels stop at Python 3.12
 ]
 export-xilinx = [  # AMD Xilinx Versal AI Edge Gen 2 export, AMD Quark quantizer
@@ -142,6 +142,7 @@ export-litert = [  # LiteRT export, Linux x86 and macOS (litert-torch trace + ai
     "litert-torch>=0.10.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
     "ai-edge-litert>=2.3.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
     "ai-edge-quantizer>=0.10.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
+    "typer<0.29.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.14'",  # typer>=0.29 needs pydantic, held at 2.11 by ai-edge-litert's xdsl==0.28.0 (typing-extensions<4.13): pydantic-core 2.33.2 has no Python 3.14 wheel
 ]
 export = [
     "ultralytics[export-base]",
@@ -176,7 +177,6 @@ extra = [
 typing = [
     "types-pillow",
     "types-psutil",
-    "types-pyyaml",
     "types-requests",
     "types-shapely",
 ]
@@ -223,7 +223,16 @@ norecursedirs = [".git", "dist", "build"]
 [tool.coverage.run]
 source = ["ultralytics/"]
 data_file = "tests/.coverage"
-omit = ["ultralytics/utils/callbacks/*"]
+omit = [
+    "ultralytics/utils/callbacks/*", # third-party logger integrations
+    # inference runtimes that only run on vendor NPUs no CI runner has (their exporters stay measured)
+    "ultralytics/nn/backends/ascend.py",
+    "ultralytics/nn/backends/axelera.py",
+    "ultralytics/nn/backends/deepx.py",
+    "ultralytics/nn/backends/hailo.py",
+    "ultralytics/nn/backends/rknn.py",
+]
+core = "sysmon" # Python>=3.12 sys.monitoring: ~4x less tracing overhead than the default C tracer
 
 [tool.isort]
 line_length = 120
@@ -245,6 +254,23 @@ target-version = "py38"
 
 [tool.ruff.format]
 docstring-code-format = true
+
+[tool.ruff.lint]
+extend-select = ["F", "I", "D", "UP", "RUF", "FA"]
+ignore = [
+    "BLE001", "RUF001", "RUF002", "RUF012", "S110",
+    # Ignores the following Docs rules to match Google-style docstrings:
+    "D100", # Missing docstring in public module
+    "D104", # Missing docstring in public package
+    "D203", # 1 blank line required before class docstring
+    "D205", # 1 blank line required between summary line and description
+    "D212", # Multi-line docstring summary should start at the first line
+    "D213", # Multi-line docstring summary should start at the second line
+    "D401", # First line of docstring should be in imperative mood
+    "D406", # Section name should end with a newline
+    "D407", # Missing dashed underline after section
+    "D413", # Missing blank line after last section
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

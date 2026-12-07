@@ -8,7 +8,7 @@ title: Account Settings
 
 # Settings
 
-[Ultralytics Platform](https://platform.ultralytics.com) settings allow you to configure your profile, social links, workspace preferences, and manage your data with GDPR-compliant export and deletion options.
+[Ultralytics Platform](https://platform.ultralytics.com) settings let you configure your profile, social links, and workspace preferences, and manage your data with GDPR-compliant export and deletion options.
 
 Settings is organized into nine tabs (in order): `Profile`, `API Keys`, `Plans`, `Billing`, `Usage`, `Referrals`, `Teams`, `Integrations`, and `Trash`.
 
@@ -25,7 +25,7 @@ accounts, and account management options.
 
 Update your profile information:
 
-![Ultralytics Platform Settings Profile Tab Display Name Bio Company Fields](https://cdn.ul.run/i/55147df3a6dd2d51b090844848e0c4d5.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Display Name Bio Company Fields](https://cdn.ul.run/i/a6b36b141a5e7cb7c5748843b61c2a73.avif)<!-- screenshot -->
 
 | Field                      | Description                                              |
 | -------------------------- | -------------------------------------------------------- |
@@ -80,14 +80,15 @@ or Private; click **Save changes** to apply them. Each workspace has its own def
 owners and admins can change them. Until they are changed, new projects and datasets start Private in Enterprise
 workspaces and Public otherwise. You can still choose the visibility of each new project or dataset when you create it,
 except [On Premise](../integrations/on-premise.md) datasets, which are always private. Clones start private when the
-default is Private and otherwise keep the source's visibility, which you can change in the clone dialog. [Roboflow
-imports](../integrations/roboflow.md) and the projects that remote training creates use the default directly.
+default is Private and otherwise keep the source's visibility, which you can change in the clone dialog.
+[Roboflow](../integrations/roboflow.md), [Label Studio](../integrations/label-studio.md), and
+[CVAT](../integrations/cvat.md) imports and the projects that remote training creates use the default directly.
 
 ### Social Links
 
 Connect your professional profiles:
 
-![Ultralytics Platform Settings Profile Tab Social Links Grid](https://cdn.ul.run/i/b5c6ee3fb5f4ece6ef9cf782da20709c.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Social Links Grid](https://cdn.ul.run/i/1dfabd4d695fc3b5448c101d5fbcfe14.avif)<!-- screenshot -->
 
 | Platform           | Format         |
 | ------------------ | -------------- |
@@ -137,7 +138,7 @@ sign-in. Click **Connect Google** or **Connect GitHub** to link another provider
 
 Monitor your storage consumption on the [`Usage` tab](#usage-tab) and the **Home** page:
 
-![Ultralytics Platform Settings Profile Tab Storage Usage Card](https://cdn.ul.run/i/8acbf23174b52dd5b6ff18ca4f700ce6.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Profile Tab Storage Usage Card](https://cdn.ul.run/i/c8843292144425576446f1da8ea25451.avif)<!-- screenshot -->
 
 The storage card shows:
 
@@ -150,7 +151,7 @@ The storage card shows:
 | ------------ | ----------------------------------------------------- |
 | **Datasets** | Uploaded images, videos, labels, and annotation files |
 | **Models**   | Trained model checkpoints (`.pt` files)               |
-| **Exports**  | Exported model formats (ONNX, TensorRT, CoreML, etc)  |
+| **Exports**  | Exported model formats (ONNX, TensorRT, CoreML, etc.) |
 
 #### Storage Limits
 
@@ -241,15 +242,15 @@ are deleted automatically.
 ## API Keys Tab
 
 The `API Keys` tab lets you create and manage API keys for remote training and inference, and stores provider keys for
-Agents, class-prompted annotation, paid image generation, and Roboflow and W&B imports. Only the workspace owner can
-view Ultralytics API keys or add, replace, or revoke any key — a workspace key acts as the owner. See
-[API Keys](api-keys.md) for full documentation.
+Agents, class-prompted annotation, paid image generation, and Roboflow, Label Studio, CVAT, and W&B imports. Only the
+workspace owner can view Ultralytics API keys or add, replace, or revoke any key — a workspace key acts as the owner.
+See [API Keys](api-keys.md) for full documentation.
 
 ## Plans Tab
 
 The `Plans` tab lets you compare available plans and upgrade or downgrade your subscription.
 
-![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/cad040a8c00329e621ab2d0c0cf53b5f.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/35c3ef00fbda8e1c50216c655530a649.avif)<!-- screenshot -->
 
 {% include "macros/platform-plan-comparison.md" %}
 
@@ -267,9 +268,9 @@ See [Billing](billing.md) for detailed plan information, pricing, and upgrade in
 ## Billing Tab
 
 The `Billing` tab is where you manage credits, payment methods, and review transaction history. Credits pay for
-metered cloud training.
+metered compute: cloud training, batch annotation, and custom-resource endpoint uptime.
 
-![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/9e97863665b58a2b009f700b0df120e9.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/13a13fe33434819e8a484f49030883a7.avif)<!-- screenshot -->
 
 From this tab you can:
 
@@ -297,16 +298,28 @@ See [Billing](billing.md) for full documentation on credits, payment, and plan m
 
 ## Usage Tab
 
-The `Usage` tab charts credit spend and storage for the active workspace.
+The `Usage` tab shows usage and spend for the active workspace by UTC day, next to its storage.
 
-- **Stat cards**: current balance, total spend, usage events, and average cost per event for the selected period
-- **Spend over time**: a daily or monthly bar chart of settled usage spend
-- **Group by**: no grouping, spend category, GPU type, user, API key, or dataset — applied to both the bar chart and
-  the share-of-spend pie chart
+![Ultralytics Platform Settings Usage Tab Dashboard](https://cdn.ul.run/i/bee0d61c8b2047a36006954c01c535b4.avif)<!-- screenshot -->
+
+- **Stat cards**: **Spend** for the period, with the current balance under it; **Requests**, the [`POST /v1/predict`](../api/index.md#run-an-annotation-model) calls and the images of [Batch Annotation](../data/annotation.md#batch-annotation) and whole-dataset face blurring runs, with the success rate and average API response time when the period has successful API calls; **Tokens**, the input and output tokens of language models; and **Errors**, their share of requests and how many were rate limited (`429`). Click a card to chart that metric. Team workspaces add a **Users** card, the number of distinct accounts with recorded usage; click it to group by user.
+- **Over time chart**: daily or monthly totals of the selected metric, set with **Interval**
+- **Group by**: category (the default), model, API key, user, status code, GPU type, or dataset — applied to the chart,
+  the share pie chart, and the table
+- **Usage table**: requests, errors, input and output tokens, and spend per group. Grouped by user, rows of identified
+  members link to their profiles and a requests column is added per category, such as **Auto-Annotation requests** and
+  **Inference requests**; grouped by model, rows for Platform-hosted annotation models and your project models link to
+  the model; grouped by status code, each code has a short explanation, such as **Too many requests** for `429`. **Export data** downloads the table as CSV or JSON, with one row per period and group
 - **Date range**: any custom range, defaulting to the last 30 days
 - **Storage card**: the same storage breakdown shown on the **Home** page (see [Storage Usage](#storage-usage))
 
-Grouping by user or API key makes it easy to see which team member or automation is consuming a shared team balance.
+Predict API requests and the images of Batch Annotation and face blurring runs, with their tokens and errors, and
+Predict API spend appear up to ten minutes after they run. Model predictions you run in the
+[annotation editor](../data/annotation.md#smart-annotation) with **Predict** or **Annotate similar** count as
+**Auto-Annotation** requests in your personal workspace's `Usage` tab, even on a team's dataset, and add no spend.
+
+In a team workspace, grouping by API key shows which automation sent requests; grouped by user, requests appear under
+**Not recorded**, and member rows show charges such as training.
 
 ## Referrals Tab
 
@@ -332,7 +345,7 @@ The `Teams` tab lets you manage workspace members, roles, and invitations. Membe
 [Pro and Enterprise plans](billing.md#plans) — on the Free plan the tab shows the roles reference and an
 **Upgrade to Pro** button instead of an invite control.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/5f238fe52109870671d17728d8f3ca94.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
 
 The member card header shows the workspace name, plan badge, your own role, and a seat summary such as
 `3 of 5 seats used · 2 available (includes 1 pending invite)`.
@@ -395,8 +408,8 @@ active workspace.
 - **Roboflow** — preview and import annotated datasets from a [Roboflow](../integrations/roboflow.md) workspace using a Roboflow API key.
 - **Labelbox** — upload a [Labelbox](../integrations/labelbox.md) NDJSON export directly, with no key to connect.
 - **LabelMe** — upload a zipped folder of LabelMe JSON annotations and their images directly, with no conversion or key. See the [LabelMe guide](../integrations/labelme.md).
-- **CVAT** — marked **Coming Soon**; upload a CVAT Ultralytics YOLO export today. See [CVAT](../integrations/cvat.md).
-- **Label Studio** — marked **Coming Soon**; upload a Label Studio "YOLO with Images" export today. See [Label Studio](../integrations/label-studio.md).
+- **CVAT** — preview and import projects and tasks from [CVAT](../integrations/cvat.md) Online using an access token that the workspace owner connects, or upload an export from self-hosted CVAT.
+- **Label Studio** — preview and import projects from hosted [Label Studio](../integrations/label-studio.md) using an access token that the workspace owner connects.
 
 !!! note "Cloud Storage Requires a Paid Plan"
 

@@ -59,7 +59,7 @@ jobs:
             os: windows-latest
             extras: export-base,export-openvino,solutions
           - personality: predict-val
-            os: macos-26
+            os: macos-latest
             extras: export-base,export-openvino,export-coreml,solutions
           - personality: chaos
             os: ubuntu-latest
@@ -121,8 +121,6 @@ jobs:
         with:
           name: fuzz-${{ matrix.personality }}
           path: fuzz-out/
-      - name: Prune uv Cache
-        run: uv cache prune --ci
 
   Report:
     needs: Fuzz
@@ -147,7 +145,7 @@ jobs:
         run: python .github/scripts/fuzz.py report --in fuzz-out --max-issues 3
       - name: Notify on new issues
         if: steps.report.outputs.new_issues > 0 && github.event_name == 'schedule' && github.run_attempt == '1'
-        uses: slackapi/slack-github-action@v4.0.0
+        uses: slackapi/slack-github-action@v4.1.0
         with:
           webhook-type: incoming-webhook
           webhook: ${{ secrets.SLACK_WEBHOOK_URL_YOLO }}

@@ -10,9 +10,12 @@ permissions:
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "mkdocs.yml"
+    paths: # images COPY the whole repo; only docs and other workflows can't change them
+      - "**"
+      - "!docs/**"
+      - "!mkdocs.yml"
+      - "!.github/workflows/**"
+      - ".github/workflows/docker.yml"
   workflow_dispatch:
     inputs:
       Dockerfile:
@@ -92,27 +95,27 @@ jobs:
           - dockerfile: "Dockerfile-arm64"
             tags: "latest-arm64"
             platforms: "linux/arm64"
-            runs_on: "ubuntu-24.04-arm"
+            runs_on: "ubuntu-26.04-arm"
             derivatives: ""
           - dockerfile: "Dockerfile-nvidia-arm64"
             tags: "latest-nvidia-arm64"
             platforms: "linux/arm64"
-            runs_on: "ubuntu-24.04-arm"
+            runs_on: "ubuntu-26.04-arm"
             derivatives: ""
           - dockerfile: "Dockerfile-jetson-jetpack6"
             tags: "latest-jetson-jetpack6"
             platforms: "linux/arm64"
-            runs_on: "ubuntu-24.04-arm"
+            runs_on: "ubuntu-26.04-arm"
             derivatives: ""
           - dockerfile: "Dockerfile-jetson-jetpack5"
             tags: "latest-jetson-jetpack5"
             platforms: "linux/arm64"
-            runs_on: "ubuntu-24.04-arm"
+            runs_on: "ubuntu-26.04-arm"
             derivatives: ""
           - dockerfile: "Dockerfile-jetson-jetpack4"
             tags: "latest-jetson-jetpack4"
             platforms: "linux/arm64"
-            runs_on: "ubuntu-24.04-arm"
+            runs_on: "ubuntu-26.04-arm"
             derivatives: ""
           - dockerfile: "Dockerfile-amd"
             tags: "latest-amd"
@@ -127,7 +130,7 @@ jobs:
     runs-on: ${{ matrix.runs_on }}
     steps:
       - name: Cleanup disk space
-        if: ${{ !startsWith(matrix.dockerfile, 'Dockerfile-jetson-') }}
+        if: matrix.runs_on == 'ubuntu-latest'
         uses: ultralytics/actions/cleanup-disk@main
 
       - name: Checkout repo
@@ -279,18 +282,19 @@ jobs:
             test_images+=("latest-python")
           fi
           tests="tests"
+          pytest_package="pytest"
           if [[ "${{ matrix.dockerfile }}" == "Dockerfile-jetson-jetpack4" ]]; then
-            tests="tests/test_cli.py" # its GPU-only torch 1.11 wheel runs CPU inference ~50x slower than other images
+            tests="tests/test_cli.py tests/test_engine.py::test_task" # its GPU-only torch 1.11 wheel runs CPU inference ~50x slower than other images
+          elif [[ "${{ matrix.platforms }}" == "linux/amd64" ]]; then
+            pytest_package="pytest-xdist"
+            tests="-n auto --dist=loadfile --max-worker-restart=0 tests" # parallel like ci.yml's ubuntu Tests
           fi
           for image in "${test_images[@]}"; do
-            test_torch=""
             test_extras="solutions"
-            if [[ "$image" == "latest-python-export" ]]; then
-              test_torch="'torch<2.7'"
-            elif [[ "$image" == "latest-python" ]]; then
+            if [[ "$image" == "latest-python" ]]; then
               test_extras="export-base,export-openvino,solutions"
             fi
-            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" ultralytics/ultralytics:$image /bin/bash -c "uv pip install --system --break-system-packages -e '.[$test_extras]' aiohttp pytest $test_torch 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
+            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" "ultralytics/ultralytics:$image" /bin/bash -c "uv pip install --system --break-system-packages -e '.[$test_extras]' aiohttp $pytest_package 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
           done
 
       - name: Run Benchmarks

@@ -46,7 +46,7 @@ def build_env(env_id, root):
             str(python),
             "-e",
             package,
-            "pytest",
+            "pytest-cov",
             *torch,
             *recipe["requirements"],
             *indexes,

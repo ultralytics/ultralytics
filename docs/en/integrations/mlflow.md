@@ -1,223 +1,218 @@
 ---
 comments: true
-description: Learn how to set up and use MLflow logging with Ultralytics YOLO for enhanced experiment tracking, model reproducibility, and performance improvements.
-keywords: MLflow, Ultralytics YOLO, machine learning, experiment tracking, metrics logging, parameter logging, artifact logging
+description: Log Ultralytics YOLO26 training to MLflow, on by default. Covers the metric keys per task, parameters and artifacts, experiment and run names, environment variables, local store, tracking server and resume.
+keywords: YOLO26, MLflow, Ultralytics, experiment tracking, MLFLOW_TRACKING_URI, MLFLOW_EXPERIMENT_NAME, mlflow ui, tracking server, metrics logging, artifact logging
 ---
 
 # MLflow Integration for Ultralytics YOLO
 
 <img width="1024" src="https://cdn.ul.run/i/64c0da1a71638049a8b218473f6c132d.avif" alt="MLflow experiment tracking with Ultralytics YOLO">
 
-## Introduction
+[MLflow](https://mlflow.org/) is an open-source platform for tracking machine learning experiments. When the `mlflow` package is installed, [Ultralytics YOLO26](../models/yolo26.md) training logs every training argument, the losses, learning rates and validation metrics of each epoch, and the trained weights and plots to MLflow, with no code change: the `mlflow` [setting](../usage/settings.md) that turns this on is `True` by default.
 
-Experiment logging is a crucial aspect of [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) workflows that enables tracking of various metrics, parameters, and artifacts. It helps to enhance model reproducibility, debug issues, and improve model performance. [Ultralytics](https://www.ultralytics.com) YOLO, known for its real-time [object detection](https://www.ultralytics.com/glossary/object-detection) capabilities, now offers integration with [MLflow](https://mlflow.org/), an open-source platform for complete machine learning lifecycle management.
+## At a Glance
 
-This documentation page is a comprehensive guide to setting up and utilizing the MLflow logging capabilities for your Ultralytics YOLO project.
+| Property           | Details                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setting            | `yolo settings mlflow=True`, the default                                                                                                       |
+| Package            | [`mlflow`](https://pypi.org/project/mlflow/); Ultralytics checks no version                                                                    |
+| Logs               | Training arguments, per-epoch losses, learning rates and validation metrics, then weights and plots, see [What Gets Logged](#what-gets-logged) |
+| Destination        | `MLFLOW_TRACKING_URI`, or MLflow's local store in the directory you train from                                                                 |
+| Experiment and run | `MLFLOW_EXPERIMENT_NAME` or `project`, else `/Shared/Ultralytics`; `MLFLOW_RUN` or `name`                                                      |
+| Scope              | Training only, every task, one run per training under [multi-GPU](#resume-and-multi-gpu)                                                       |
 
-## What is MLflow?
+!!! tip "Track on Ultralytics Platform"
 
-[MLflow](https://mlflow.org/) is an open-source platform developed by [Databricks](https://www.databricks.com/) for managing the end-to-end machine learning lifecycle. It includes tools for tracking experiments, packaging code into reproducible runs, and sharing and deploying models. MLflow is designed to work with any machine learning library and programming language.
+    With an [Ultralytics Platform](https://platform.ultralytics.com) API key and a `project` set, the same training also streams its metrics to the Platform dashboard on Python 3.11 or later, with no tracking server to run. See [Remote Training](../platform/train/cloud-training.md#remote-training).
 
-## Features
+## Quickstart
 
-- **Metrics Logging**: Logs learning rates, training losses, and validation metrics at the end of each epoch.
-- **Parameter Logging**: Logs all the parameters used in the training.
-- **Artifacts Logging**: Logs model artifacts, including weights and configuration files, at the end of the training.
-
-## Setup and Prerequisites
-
-Ensure MLflow is installed. If not, install it using pip:
+Install Ultralytics and MLflow in one environment:
 
 ```bash
-pip install mlflow
+pip install ultralytics mlflow
 ```
 
-Make sure that MLflow logging is enabled in Ultralytics settings. Usually, this is controlled by the settings `mlflow` key. See the [settings](../usage/settings.md) page for more info.
+| Requirement   | Version                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| Python        | What your `mlflow` version requires, 3.10 or later for MLflow 3.2 and later; ran with 3.12.3 |
+| `mlflow`      | No version check; ran with 3.18.0 and 2.22.5                                                 |
+| `ultralytics` | Ran with 8.4.229                                                                             |
+| OS            | Ran on Linux x86-64 and macOS on Apple silicon                                               |
 
-!!! example "Update Ultralytics MLflow Settings"
+!!! example "Train with MLflow logging"
 
     === "Python"
 
-        Within the Python environment, call the `update` method on the `settings` object to change your settings:
-
         ```python
-        from ultralytics import settings
+        from ultralytics import YOLO
 
-        # Update a setting
-        settings.update({"mlflow": True})
-
-        # Reset settings to default values
-        settings.reset()
+        model = YOLO("yolo26n.pt")
+        model.train(data="coco8.yaml", epochs=3, imgsz=640)
         ```
 
     === "CLI"
 
-        If you prefer using the command-line interface, the following commands will allow you to modify your settings:
-
         ```bash
-        # Update a setting
-        yolo settings mlflow=True
-
-        # Reset settings to default values
-        yolo settings reset
+        yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640
         ```
 
-## How to Use
+With MLflow 3.7 and later, the Ultralytics training log shows the run going to a local database:
 
-### Commands
-
-1. **Set a Project Name**: You can set the project name via an environment variable:
-
-    ```bash
-    export MLFLOW_EXPERIMENT_NAME=YOUR_EXPERIMENT_NAME
-    ```
-
-    Or use the `project=<project>` argument when training a YOLO model, i.e. `yolo train project=my_project`.
-
-2. **Set a Run Name**: Similar to setting a project name, you can set the run name via an environment variable:
-
-    ```bash
-    export MLFLOW_RUN=YOUR_RUN_NAME
-    ```
-
-    Or use the `name=<name>` argument when training a YOLO model, i.e. `yolo train project=my_project name=my_name`.
-
-3. **Start Local MLflow Server**: Without `MLFLOW_TRACKING_URI`, runs are logged to MLflow's default local store in the directory where you train (`mlflow.db` on MLflow 3.7 and later unless the directory already holds an `mlruns/` history, `mlruns/` on earlier versions). To view them, run this from the same directory:
-
-    ```bash
-    mlflow ui
-    ```
-
-    This will start a local server at `http://127.0.0.1:5000` by default. To point your training runs at a different tracking server, export `MLFLOW_TRACKING_URI` before training:
-
-    ```bash
-    export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
-    ```
-
-4. **Keep the MLflow Run Active After Training**: By default, Ultralytics ends the MLflow run automatically when training finishes, with status `FAILED` if training raised an error before the run was closed. To keep the run open (for example, to log additional metrics or artifacts from the same notebook), set `MLFLOW_KEEP_RUN_ACTIVE` to `True` before training:
-
-    ```bash
-    export MLFLOW_KEEP_RUN_ACTIVE=True
-    ```
-
-    The values `1`, `true`, `yes`, `on`, `y`, and `t` enable this behavior (case-insensitive). Any other value, including an unset variable, keeps the default of closing the run. Remember to close it manually afterwards with `mlflow.end_run()`.
-
-### Logging
-
-The logging is taken care of by the `on_pretrain_routine_end`, `on_train_epoch_end`, `on_fit_epoch_end`, and `on_train_end` [callback functions](../reference/utils/callbacks/mlflow.md). These functions are automatically called during the respective stages of the training process, and they handle the logging of parameters, metrics, and artifacts. The `teardown` callback ends a run that a failed training left open.
-
-## Examples
-
-1. **Logging Custom Metrics**: You can add custom metrics to be logged by modifying the `trainer.metrics` dictionary before `on_fit_epoch_end` is called.
-
-2. **View Experiment**: To view your logs, navigate to your MLflow server (usually `http://127.0.0.1:5000`) and select your experiment and run. <img width="1024" src="https://cdn.ul.run/i/166d68691afdb81a0d2253ce3d025dc0.avif" alt="MLflow experiment tracking interface for YOLO">
-
-3. **View Run**: Runs are individual models inside an experiment. Click on a Run and see the Run details, including uploaded artifacts and model weights. <img width="1024" src="https://cdn.ul.run/i/ef67fdce533e1a7fd330a9df33115325.avif" alt="MLflow run details with YOLO artifacts">
-
-## Disabling MLflow
-
-To turn off MLflow logging:
-
-```bash
-yolo settings mlflow=False
+```text
+MLflow: logging run_id(...) to sqlite:///.../mlflow.db
+MLflow: disable with 'yolo settings mlflow=False'
 ```
 
-## Conclusion
+Open the MLflow UI from the directory you trained from, then go to `http://127.0.0.1:5000`:
 
-MLflow logging integration with Ultralytics YOLO offers a streamlined way to keep track of your [machine learning experiments](https://www.ultralytics.com/blog/log-ultralytics-yolo-experiments-using-mlflow-integration). It empowers you to monitor performance metrics and manage artifacts effectively, thus aiding in robust model development and deployment. For further details please visit the MLflow [official documentation](https://mlflow.org/docs/latest/index.html).
+```bash
+mlflow ui
+```
+
+<img width="1024" src="https://cdn.ul.run/i/fadeb64c047adb347fa87f3d1571faa4.avif" alt="MLflow run page with validation metric charts of a YOLO26n model trained on the construction PPE dataset">
+
+## What Gets Logged
+
+The [Ultralytics MLflow callback](../reference/utils/callbacks/mlflow.md) logs to one MLflow run per training:
+
+| Item               | Logged as                                                                                                                                                                 | When                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Training arguments | Parameters, one per [configuration argument](../usage/cfg.md) of the trainer, predict and export ones included, plus `save_dir`                                           | Once, before the first epoch                                                                             |
+| Learning rates     | `lr/pg0`, `lr/pg1`, ..., one per optimizer parameter group: 3 with AdamW or SGD, 8 with MuSGD, which `optimizer=auto` picks for long trainings such as COCO at 300 epochs | After each epoch, at step = epoch index from 0                                                           |
+| Training losses    | `train/<loss>`                                                                                                                                                            | After each epoch                                                                                         |
+| Validation losses  | `val/<loss>`                                                                                                                                                              | After each epoch                                                                                         |
+| Validation metrics | `metrics/<metric>`                                                                                                                                                        | After each epoch, plus once more at the step after the last epoch, for the final validation of `best.pt` |
+| Weights            | The `weights/` folder: `best.pt`, `last.pt` and the `save_period` checkpoints                                                                                             | Once, when training finishes                                                                             |
+| Run files          | Every `.png`, `.jpg`, `.csv`, `.pt` and `.yaml` file of the run folder, such as `args.yaml`, `results.csv` and the plots                                                  | Once, when training finishes                                                                             |
+
+MLflow keys cannot hold parentheses, so the callback removes them: the `metrics/mAP50-95(B)` column of `results.csv` becomes `metrics/mAP50-95B`. The keys depend on the task and the model. For YOLO26 models:
+
+| Task     | Validation metrics                                                                                                                                             | Losses (`train/<loss>` and `val/<loss>`)                                |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Detect   | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`                                                                                 | `box_loss`, `cls_loss`, `l1_loss`                                       |
+| Segment  | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`, `metrics/precisionM`, `metrics/recallM`, `metrics/mAP50M`, `metrics/mAP50-95M` | `box_loss`, `cls_loss`, `l1_loss`, `seg_loss`, `sem_loss`               |
+| Semantic | `metrics/mIoU`, `metrics/pixel_acc`                                                                                                                            | `aux_loss`, `ce_loss`, `dice_loss`                                      |
+| Depth    | `metrics/abs_rel`, `metrics/delta1`, `metrics/delta2`, `metrics/delta3`, `metrics/rmse`, `metrics/silog`                                                       | `dgrad_loss`, `dlog_loss`                                               |
+| Classify | `metrics/accuracy_top1`, `metrics/accuracy_top5`                                                                                                               | `loss`                                                                  |
+| Pose     | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`, `metrics/precisionP`, `metrics/recallP`, `metrics/mAP50P`, `metrics/mAP50-95P` | `box_loss`, `cls_loss`, `kobj_loss`, `l1_loss`, `pose_loss`, `rle_loss` |
+| OBB      | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`                                                                                 | `angle_loss`, `box_loss`, `cls_loss`, `l1_loss`                         |
+
+YOLO11 and YOLOv8 models log `dfl_loss` in place of `l1_loss`, and their pose models log no `rle_loss`.
+
+To log your own values into the same run, add them to `trainer.metrics` in an `on_fit_epoch_end` [callback](../usage/callbacks.md) added with `model.add_callback()`, which runs before the MLflow one, or call `mlflow.log_metric()` inside a run you started yourself (see [Use a Run You Started](#use-a-run-you-started)).
+
+## Configuration
+
+### Enable and Disable
+
+Turn Ultralytics MLflow logging off or back on with the `mlflow` setting:
+
+!!! example "Change the MLflow setting"
+
+    === "CLI"
+
+        ```bash
+        yolo settings mlflow=False # stop logging to MLflow
+        yolo settings mlflow=True  # log again
+        ```
+
+    === "Python"
+
+        ```python
+        from ultralytics import settings
+
+        settings.update({"mlflow": False})  # stop logging to MLflow
+        ```
+
+The setting is read each time a trainer is created, so a `settings.update()` applies to the next `train()` call in the same Python process.
+
+### Experiment and Run Names
+
+| MLflow name | Taken from, in order                                                              |
+| ----------- | --------------------------------------------------------------------------------- |
+| Experiment  | `MLFLOW_EXPERIMENT_NAME`, then the `project` argument, then `/Shared/Ultralytics` |
+| Run         | `MLFLOW_RUN`, then the run folder name: `name`, or `train` when `name` is not set |
+
+The run name follows the run folder, so a second training with `name=exp` is named `exp-2` in MLflow, as its folder is. An absolute `project` path such as `/data/experiments` becomes the experiment name as written, slashes included.
+
+### Environment Variables
+
+| Variable                          | Default                                 | Effect                                                                                                                                                                |
+| --------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MLFLOW_TRACKING_URI`             | MLflow's local store                    | Tracking server or store to log to, for example `http://127.0.0.1:5000`; read by MLflow                                                                               |
+| `MLFLOW_EXPERIMENT_NAME`          | `project`, else `/Shared/Ultralytics`   | Experiment name                                                                                                                                                       |
+| `MLFLOW_RUN`                      | run folder name                         | Run name                                                                                                                                                              |
+| `MLFLOW_KEEP_RUN_ACTIVE`          | unset: the run is closed after training | `1`, `true`, `yes`, `on`, `y` or `t` (any case) keep the run that Ultralytics started open after training; close it with `mlflow.end_run()` before the next `train()` |
+| `MLFLOW_HTTP_REQUEST_MAX_RETRIES` | `7` in MLflow 3.18.0                    | Retries of each request to a tracking server; read by MLflow, see [Limitations](#limitations-and-troubleshooting)                                                     |
+
+### Use a Run You Started
+
+When an MLflow run is already active, Ultralytics logs into it instead of starting a new one, and leaves it open after training:
+
+```python
+import mlflow
+
+from ultralytics import YOLO
+
+mlflow.set_experiment("my-experiment")
+with mlflow.start_run(run_name="yolo26n-coco8"):
+    YOLO("yolo26n.pt").train(data="coco8.yaml", epochs=3, imgsz=640)
+    mlflow.log_metric("my_metric", 1.0)  # same run as the training metrics
+```
+
+- **One training per run**: a second `train()` inside the same run logs `MLflow: Failed to initialize: Changing param values is not allowed` and is not tracked. Start a new run for each training.
+- **Experiment**: Ultralytics sets the current MLflow experiment to `project` or `/Shared/Ultralytics` during training and creates it if it is missing. Set `MLFLOW_EXPERIMENT_NAME` to your experiment's name to keep it, or call `mlflow.set_experiment()` again before you start another run.
+- **Multi-GPU**: with `device=0,1`, training runs in a separate process that does not see your run, so the metrics go to a new run in the `project` or `/Shared/Ultralytics` experiment and your run stays empty.
+
+## Local Store and Tracking Server
+
+Without `MLFLOW_TRACKING_URI`, MLflow writes to the directory you train from: with MLflow 3.7 and later, the runs go to an SQLite database `mlflow.db` and the weights and plots to `mlruns/`, unless the directory already holds runs in an `mlruns/` file store, which MLflow keeps using; with earlier versions, both go to `mlruns/`. MLflow 3.18.0 refuses such an existing `mlruns/` file store instead, see [Limitations](#limitations-and-troubleshooting). Run `mlflow ui` from that directory to browse it.
+
+To log Ultralytics training to a shared tracking server, start one and point `MLFLOW_TRACKING_URI` at it. With the official MLflow image:
+
+```bash
+docker run -d -p 5000:5000 -v "$PWD/mlflow-server:/srv" ghcr.io/mlflow/mlflow:v3.18.0 \
+  mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////srv/mlflow.db --artifacts-destination /srv/artifacts
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
+yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640
+```
+
+With `--artifacts-destination`, this server stores the metrics and receives the weights and plots, so the training machine keeps no MLflow files.
+
+## Resume and Multi-GPU
+
+- **Resume**: `yolo train resume model=path/to/last.pt` starts a new MLflow run with the same name, which continues the step numbers from the resumed epoch. A run stopped with Ctrl+C ends with status `FAILED` and no artifacts; a killed process, for example by SIGKILL or the out-of-memory killer, leaves its run `RUNNING`.
+- **Failed training**: when training raises an error, the run that Ultralytics started ends with status `FAILED`, and the next `train()` in the same process logs to a new run.
+- **Multi-GPU**: with `device=0,1`, only the process on the first GPU logs, so one training is one MLflow run.
+
+## Limitations and Troubleshooting
+
+- **Nothing is logged**: when `mlflow` is not installed, training runs without a message about MLflow; install it with `pip install mlflow`, and check that `yolo settings` shows `mlflow: True`. The runs go to the `/Shared/Ultralytics` experiment, or the `project` one, not to `Default`. `mlflow ui` ignores `MLFLOW_TRACKING_URI`: start it in the directory you trained from, pass the store you logged to with `--backend-store-uri`, or open the tracking server's own address.
+- **Tracking server unreachable**: with nothing listening at the address, MLflow 3.18.0's default of 7 retries delayed the start of training to 248 s after setup began (6 s with `MLFLOW_HTTP_REQUEST_MAX_RETRIES=0`); training then logged `MLflow: Failed to initialize` and `MLflow: Not tracking this run` and continued without MLflow. Check the address in `MLFLOW_TRACKING_URI`; set `MLFLOW_HTTP_REQUEST_MAX_RETRIES=0` only to fail fast while you diagnose, as it also drops the retries during training.
+- **`Failed to initialize: The filesystem tracking backend (e.g., './mlruns') is in maintenance mode`**: MLflow 3.18.0 refuses file stores, such as the `mlruns/` folder that MLflow 2 and MLflow 3.6 and earlier created, so in a directory that already holds one, the training runs without MLflow. Set `MLFLOW_TRACKING_URI=sqlite:///mlflow.db` to log new runs to a database and browse them with `mlflow ui --backend-store-uri sqlite:///mlflow.db`, convert the old runs with [`mlflow migrate-filestore`](https://mlflow.org/docs/latest/self-hosting/migrate-from-file-store), or set `MLFLOW_ALLOW_FILE_STORE=true` to keep the file store.
+- **Runs from several trackers**: the ClearML, Comet and DVC [settings](../usage/settings.md) are also `True` by default, so each of them that is installed also tries to log the training. Turn off the ones you do not use, for example `yolo settings comet=False`.
+
+For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
+
+## About MLflow
+
+[MLflow](https://mlflow.org/docs/latest/index.html) is an open-source platform from [Databricks](https://www.databricks.com/) for the machine learning lifecycle, with experiment tracking, a model registry and deployment tools. Read more in the [Ultralytics blog post on MLflow logging](https://www.ultralytics.com/blog/log-ultralytics-yolo-experiments-using-mlflow-integration).
 
 ## FAQ
 
-### How do I set up MLflow logging with Ultralytics YOLO?
+### How do I log Ultralytics YOLO training to MLflow?
 
-To set up MLflow logging with Ultralytics YOLO, you first need to ensure MLflow is installed. You can install it using pip:
+Ultralytics YOLO logs to MLflow automatically once `mlflow` is installed: train as usual and open `mlflow ui` from the same directory, as in the [Quickstart](#quickstart).
 
-```bash
-pip install mlflow
-```
+### How do I send Ultralytics YOLO runs to a remote MLflow tracking server?
 
-Next, enable MLflow logging in Ultralytics settings. This can be controlled using the `mlflow` key. For more information, see the [settings guide](../usage/settings.md).
+Ultralytics YOLO logs to the server set in `MLFLOW_TRACKING_URI`, so export it before training, for example `export MLFLOW_TRACKING_URI=http://my-server:5000`; see [Local Store and Tracking Server](#local-store-and-tracking-server).
 
-!!! example "Update Ultralytics MLflow Settings"
+### How do I turn off MLflow logging in Ultralytics?
 
-    === "Python"
+Ultralytics stops logging to MLflow after `yolo settings mlflow=False`, even with `mlflow` installed; see [Enable and Disable](#enable-and-disable).
 
-        ```python
-        from ultralytics import settings
+### How do I keep the MLflow run open after Ultralytics YOLO training?
 
-        # Update a setting
-        settings.update({"mlflow": True})
-
-        # Reset settings to default values
-        settings.reset()
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Update a setting
-        yolo settings mlflow=True
-
-        # Reset settings to default values
-        yolo settings reset
-        ```
-
-Finally, after training, view your runs by starting a local MLflow server from the directory where you trained:
-
-```bash
-mlflow ui
-```
-
-### What metrics and parameters can I log using MLflow with Ultralytics YOLO?
-
-Ultralytics YOLO with MLflow supports logging various metrics, parameters, and artifacts throughout the training process:
-
-- **Metrics Logging**: Tracks metrics at the end of each [epoch](https://www.ultralytics.com/glossary/epoch) and upon training completion.
-- **Parameter Logging**: Logs all parameters used in the training process.
-- **Artifacts Logging**: Saves model artifacts like weights and configuration files after training.
-
-For more detailed information, visit the [Ultralytics YOLO tracking documentation](#features).
-
-### Can I disable MLflow logging once it is enabled?
-
-Yes, you can disable MLflow logging for Ultralytics YOLO by updating the settings. Here's how you can do it using the CLI:
-
-```bash
-yolo settings mlflow=False
-```
-
-For further customization and resetting settings, refer to the [settings guide](../usage/settings.md).
-
-### How can I start and stop an MLflow server for Ultralytics YOLO tracking?
-
-To view your Ultralytics YOLO experiments in a local MLflow server, run the following command from the directory where you trained:
-
-```bash
-mlflow ui
-```
-
-This command starts a local server at `http://127.0.0.1:5000` by default. Press `Ctrl+C` in that terminal to stop it.
-
-Refer to the [commands section](#commands) for more command options.
-
-### How do I keep the MLflow run active after training finishes?
-
-Set the `MLFLOW_KEEP_RUN_ACTIVE` environment variable to `True` before training:
-
-```bash
-export MLFLOW_KEEP_RUN_ACTIVE=True
-```
-
-By default this is `False`, so Ultralytics calls `mlflow.end_run()` once training completes. With `MLFLOW_KEEP_RUN_ACTIVE=True` the run stays open so you can log extra metrics, parameters, or artifacts from the same Python session — close it yourself with `mlflow.end_run()` when finished. The values `1`, `true`, `yes`, `on`, `y`, and `t` enable this behavior (case-insensitive).
-
-### What are the benefits of integrating MLflow with Ultralytics YOLO for experiment tracking?
-
-Integrating MLflow with Ultralytics YOLO offers several benefits for managing your machine learning experiments:
-
-- **Enhanced Experiment Tracking**: Easily track and compare different runs and their outcomes.
-- **Improved Model Reproducibility**: Ensure that your experiments are reproducible by logging all parameters and artifacts.
-- **Performance Monitoring**: Visualize performance metrics over time to make data-driven decisions for model improvements.
-- **Streamlined Workflow**: Automate the logging process to focus more on model development rather than manual tracking.
-- **Collaborative Development**: Share experiment results with team members for better collaboration and knowledge sharing.
-
-For an in-depth look at setting up and leveraging MLflow with Ultralytics YOLO, explore the [MLflow Integration for Ultralytics YOLO](#introduction) documentation.
+Ultralytics YOLO leaves the MLflow run open when `MLFLOW_KEEP_RUN_ACTIVE=True` is set or when you started the run yourself, so you can log more to it; close it with `mlflow.end_run()` before the next training, see [Use a Run You Started](#use-a-run-you-started).

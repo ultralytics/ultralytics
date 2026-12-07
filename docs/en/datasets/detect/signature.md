@@ -5,7 +5,7 @@ creator:
     name: Ultralytics
     url: https://www.ultralytics.com
 license:
-    name: Mixed licenses
+    name: AGPL-3.0
     url: https://docs.ultralytics.com/datasets/detect/signature/#citations-and-acknowledgments
 description: Train YOLO on 552 images for signature detection, including 123 independent validation images. Explore the image sources, annotations and split counts.
 keywords: Signature Detection Dataset, signature detection, document verification, fraud detection, object detection, computer vision, YOLO26, Ultralytics, annotated signatures, document analysis

@@ -5,7 +5,7 @@ creator:
     name: Ultralytics
     url: https://www.ultralytics.com
 license:
-    name: Mixed licenses
+    name: AGPL-3.0
     url: https://docs.ultralytics.com/datasets/detect/medical-pills/#citations-and-acknowledgments
 description: Train YOLO on 507 images for pill detection, including 112 independent validation images. Explore the image sources, annotations and split counts.
 keywords: Medical Pills dataset, pill detection, pharmaceutical imaging, AI in healthcare, computer vision, object detection, YOLO26, medical automation

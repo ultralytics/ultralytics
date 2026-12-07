@@ -30,6 +30,8 @@ The [Ultralytics](https://www.ultralytics.com) Carparts Segmentation Dataset pro
 
 ## Dataset Structure
 
+Augmented versions of a source photograph are grouped in one split, so validation and test images are held out by source photograph.
+
 The Carparts Segmentation Dataset splits its 3,833 images as follows:
 
 - **Training set**: 3,156 images used as [training data](https://www.ultralytics.com/glossary/training-data) for the [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) model.

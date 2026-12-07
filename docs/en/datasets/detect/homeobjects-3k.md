@@ -30,6 +30,8 @@ The Ultralytics HomeObjects-3K dataset is an indoor [object detection](../../tas
 
 ## Dataset Structure
 
+Repeated copies and close views of the same room photograph are grouped in one split.
+
 The HomeObjects-3K dataset is split into two predefined subsets, defined by the `HomeObjects-3K.yaml` configuration:
 
 | Split      | Images | Description                                      |

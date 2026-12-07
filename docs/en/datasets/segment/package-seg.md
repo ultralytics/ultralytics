@@ -28,11 +28,13 @@ The [Ultralytics](https://www.ultralytics.com) Package Segmentation Dataset is a
 
 ## Dataset Structure
 
+Frames and their augmentations are grouped by recording. The Wugu recordings form the validation split, and the ZL recordings from July 18, 2023 form the test split.
+
 The Package Segmentation Dataset splits its 2,197 images as follows:
 
-- **Training set**: 1,920 images used for [training](https://www.ultralytics.com/glossary/training-data) the [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) model.
-- **Validation set**: 188 images used during training to tune [hyperparameters](../../guides/hyperparameter-tuning.md) and prevent [overfitting](https://www.ultralytics.com/glossary/overfitting).
-- **Testing set**: 89 images held out to evaluate the model after training.
+- **Training set**: 1,638 images used for [training](https://www.ultralytics.com/glossary/training-data) the [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) model.
+- **Validation set**: 267 images used during training to tune [hyperparameters](../../guides/hyperparameter-tuning.md) and prevent [overfitting](https://www.ultralytics.com/glossary/overfitting).
+- **Testing set**: 292 images held out to evaluate the model after training.
 - **Classes**: a single `package` class covering every annotated package.
 - **Download size**: ~103 MB.
 
@@ -138,7 +140,7 @@ The Package Segmentation Dataset is a collection of 2,197 annotated images of pa
 
 ### How many images and classes does the Package Segmentation Dataset contain?
 
-The dataset totals 2,197 images — 1,920 for training, 188 for validation, and 89 for testing — all annotated for a single `package` class. The full archive downloads automatically as a ~103 MB `.zip` on first use.
+The dataset totals 2,197 images — 1,638 for training, 267 for validation, and 292 for testing — all annotated for a single `package` class. The full archive downloads automatically as a ~103 MB `.zip` on first use.
 
 ### How do I train an Ultralytics YOLO26 model on the Package Segmentation Dataset?
 

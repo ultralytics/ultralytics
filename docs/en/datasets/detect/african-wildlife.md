@@ -28,6 +28,8 @@ The Ultralytics African Wildlife Dataset is an [object detection](../../tasks/de
 
 ## Dataset Structure
 
+Repeated copies and close crops of the same wildlife photograph are grouped in one split.
+
 The Ultralytics African Wildlife Dataset contains **1,504 images** across **4 classes** (buffalo, elephant, rhino, and zebra), pre-split into three subsets:
 
 - **Training set**: 1,052 images, each with corresponding annotations.

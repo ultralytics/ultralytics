@@ -159,3 +159,7 @@ Ultralytics natively supports YOLOv3, YOLOv5, YOLOv6, YOLOv8, YOLOv9, YOLOv10, Y
 ### What types of tasks can Ultralytics YOLO models perform?
 
 Ultralytics YOLO models can perform [tasks](../tasks/index.md) including object detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, and oriented object detection (OBB). The latest model, YOLO26, supports all seven tasks plus open-vocabulary detection.
+
+### Which license applies to Ultralytics YOLO models?
+
+Ultralytics makes [YOLOv5u](yolov5.md), [YOLOv8](yolov8.md), [YOLO11](yolo11.md) and [YOLO26](yolo26.md) available under AGPL-3.0. If you choose one of these AGPL-3.0 models for a project you plan to keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

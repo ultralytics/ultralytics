@@ -549,3 +549,7 @@ In the DFC emulator, the Ultralytics YOLO26n export for Hailo-8L kept 91.7% of t
 ### Can I test a Hailo model on my PC before I copy it to the device?
 
 Not with `YOLO()` on a computer without a Hailo accelerator: Ultralytics loads the HEF through HailoRT, and the first prediction fails without it. You can validate the PyTorch checkpoint on the export host; the DFC emulator that this page used for the [Benchmarks](#benchmarks) is part of the DFC Python API and is not wired into `YOLO()`.
+
+### What license do I need to ship Ultralytics YOLO on a Hailo-accelerated device?
+
+If you ship a device that runs a YOLO26 HEF on a Hailo accelerator, such as a Raspberry Pi AI HAT+, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) for your device, or use the [license checker](https://www.ultralytics.com/license#license-qualification-survey).

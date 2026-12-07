@@ -1013,3 +1013,7 @@ sudo apt-get install -y tensorrt
 ```
 
 After upgrading, re-run your export. For more details, see [GitHub issue #23841](https://github.com/ultralytics/ultralytics/issues/23841) and [issue #26655](https://github.com/ultralytics/ultralytics/issues/26655).
+
+### What license do I need to run YOLO26 locally on a Jetson product?
+
+If you run YOLO26 on the Jetson inside your product and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The same options apply to [exported Ultralytics YOLO models](../modes/export.md#what-license-do-i-need-to-ship-an-exported-ultralytics-yolo-model). [Request an Enterprise License](https://www.ultralytics.com/license#license-form) for your device, or use the [license checker](https://www.ultralytics.com/license#license-qualification-survey).

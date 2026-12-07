@@ -485,3 +485,7 @@ Export with `dynamic=True` and pass the batch and `imgsz` you need at prediction
 ### Should I use OpenVINO or ONNX on Intel hardware?
 
 Use OpenVINO when the deployment hardware is Intel: `device=xpu` and `device=npu` select the Intel GPU and NPU, and INT8 OpenVINO models ran 1.2 to 3.8 times faster than FP32 on Intel Core Ultra CPUs in the [benchmarks](#intel-core-ultra-cpu-gpu-and-npu). Use [ONNX](onnx.md) when one file must also run on NVIDIA or AMD GPUs or in runtimes other than OpenVINO; on Windows, [Windows ML](onnx.md#windows-ml-inference) can select Intel hardware for an ONNX model.
+
+### What license do I need to deploy YOLO26 with OpenVINO on Intel hardware?
+
+If you run a YOLO26 [OpenVINO export](#deploy) in a closed-source product or a private internal tool on an Intel CPU, GPU or NPU, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

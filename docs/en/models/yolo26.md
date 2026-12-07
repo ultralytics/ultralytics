@@ -315,3 +315,7 @@ results = model("image.jpg")
 ```
 
 See the [Usage Examples](#usage-examples) section for training, validation, and export instructions.
+
+### What license does YOLO26 use?
+
+YOLO26 code and models are available under AGPL-3.0 and the Ultralytics Enterprise License, and YOLO26 models you train on your own dataset are AGPL-3.0 by default. If you [export a YOLO26 model](../modes/export.md) for a closed-source product or a private internal tool, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. Use the [license checker](https://www.ultralytics.com/license#license-qualification-survey) to get a recommendation, or [request an Enterprise License](https://www.ultralytics.com/license#license-form).

@@ -314,3 +314,7 @@ Refer to the [Export Section](#export) for more details. Exported models can be 
 ### What are the available Ultralytics YOLO26-pose models and their performance metrics?
 
 Ultralytics YOLO26 offers various pretrained pose models such as YOLO26n-pose, YOLO26s-pose, YOLO26m-pose, among others. These models differ in size, accuracy (mAP), and speed. For the complete list with COCO keypoint mAP, speed, parameters, and FLOPs per model, see the [Models](#models) section.
+
+### Can I use YOLO26-pose in a commercial fitness app?
+
+Yes, with the right license. If your app uses [YOLO26-pose keypoints](#predict) to track body movements and you keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

@@ -1,3 +1,4 @@
+# Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 """Ultralytics Tracker 1. One predictive association model for detector-native observations."""
 
 from __future__ import annotations
@@ -218,8 +219,8 @@ class UltralyticsTracker1:
         observation that closed the interval. The latest interval and the last confirmed gap are retained.
 
         Returns:
-            (tuple): Box mean, marginal box variances, appearance mean and marginal appearance variances.
-                Appearance entries are None during motion-only tracking.
+            (tuple): Box mean, marginal box variances, appearance mean and marginal appearance variances. Appearance
+                entries are None during motion-only tracking.
         """
         return self.tracks[track_id].estimate(time)
 

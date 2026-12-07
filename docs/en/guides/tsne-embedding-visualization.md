@@ -70,7 +70,7 @@ After the dataset download, the script took about 25 seconds on a 16-thread CPU.
 
 <p align="center"><img width="800" src="https://cdn.ul.run/i/a21e91bf4c653cab090a221549eee0c1.avif" alt="t-SNE scatter plot of Construction-PPE image embeddings with 800 train points in blue and 200 val points in orange spread evenly through every cluster"></p>
 
-The 200 val points are spread through every cluster of the 800 train points, so val tests the same kinds of scene as training and its [metrics](yolo-performance-metrics.md) cover them. Watch for the opposite: a cluster with only train points means val never tests those scenes, and val points far from any train point are scenes the model never trained on. To color by something else, such as the class an image contains or the camera it came from, replace `splits` with that label.
+The 200 val points are spread through every cluster of the 800 train points, so val tests the same kinds of scene as training and its [metrics](yolo-performance-metrics.md) cover them. Watch for the opposite: a cluster with only train points suggests val doesn't test those scenes, and val points with no train points around them suggest scenes training lacks. Because t-SNE keeps neighborhoods but not distances, confirm a suspected gap by checking those images' nearest neighbors in the original embeddings, for example by cosine similarity on `features`. To color by something else, such as the class an image contains or the camera it came from, replace `splits` with that label.
 
 ## See What Each Cluster Holds
 

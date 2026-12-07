@@ -30,7 +30,7 @@ The [Ultralytics](https://www.ultralytics.com) Carparts Segmentation Dataset pro
 
 ## Dataset Structure
 
-Augmented versions of a source photograph are grouped in one split, so validation and test images are held out by source photograph.
+Augmented versions of a source photograph are grouped in one split, so validation and test images are held out by source photograph. If you previously downloaded this dataset, rename the local `carparts-seg` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=carparts-seg.yaml` downloads the updated splits and annotations.
 
 The Carparts Segmentation Dataset splits its 3,833 images as follows:
 

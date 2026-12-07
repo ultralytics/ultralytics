@@ -28,7 +28,7 @@ The Ultralytics African Wildlife Dataset is an [object detection](../../tasks/de
 
 ## Dataset Structure
 
-Repeated copies and close crops of the same wildlife photograph are grouped in one split.
+Repeated copies and close crops of the same wildlife photograph are grouped in one split. If you previously downloaded this dataset, rename the local `african-wildlife` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=african-wildlife.yaml` downloads the updated splits and annotations.
 
 The Ultralytics African Wildlife Dataset contains **1,504 images** across **4 classes** (buffalo, elephant, rhino, and zebra), pre-split into three subsets:
 

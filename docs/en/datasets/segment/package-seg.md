@@ -28,7 +28,7 @@ The [Ultralytics](https://www.ultralytics.com) Package Segmentation Dataset is a
 
 ## Dataset Structure
 
-Frames and their augmentations are grouped by recording. The Wugu recordings form the validation split, and the ZL recordings from July 18, 2023 form the test split.
+Frames and their augmentations are grouped by recording. The Wugu recordings form the validation split, and the ZL recordings from July 18, 2023 form the test split. If you previously downloaded this dataset, rename the local `package-seg` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=package-seg.yaml` downloads the updated splits and annotations.
 
 The Package Segmentation Dataset splits its 2,197 images as follows:
 

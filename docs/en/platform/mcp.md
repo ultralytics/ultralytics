@@ -62,7 +62,7 @@ The ChatGPT desktop app, Codex CLI, and IDE extension share this configuration.
 
 ### Other Apps
 
-Any app that supports remote MCP servers with OAuth can connect: add the server URL and sign in when the app opens your browser. The consent screen names the app, who vouches for it, and where access returns to. An app that registered itself shows **Unverified app**: nothing confirms its name, so allow it only if you started the connection yourself.
+Any app that supports remote MCP servers with OAuth can connect: add the server URL and sign in when the app opens your browser. The consent screen names the app, its publisher, and where access is sent. An app that registered itself shows **Unverified** as its publisher: nothing confirms its name, so allow it only if you started the connection yourself.
 
 === "Cursor"
 
@@ -123,12 +123,12 @@ Tools that start long work, such as training, exports, imports, and deployments,
 
 The consent screen asks for four permissions. **View** is required; untick any other to withhold it. A connected app only sees the tools its permissions allow.
 
-| Permission           | Allows                                                                                                                                        |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **View**             | Everything the API reads: projects, models, training results, datasets, images, exports and download links, deployments, plan, credits, teams |
-| **Create and edit**  | Upload and import data, label and organize images, copy and export models, run models on images, connect cloud storage, save agents           |
-| **Train and deploy** | Start and cancel cloud training, and create, change, run, and delete deployments                                                              |
-| **Delete**           | Move projects, datasets, and models to trash, empty the trash, and permanently delete images, exports, agents, and storage connections        |
+| Permission           | Allows                                                                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **View**             | Everything the API reads: projects, models, training results, datasets, images, exports and download links, deployments, plan, credits, teams                                                                             |
+| **Create and edit**  | Upload and import data, label and organize images, copy and export models, run models on images, connect cloud storage, save agents                                                                                       |
+| **Train and deploy** | Start and cancel cloud training, and create, change, run, and delete deployments                                                                                                                                          |
+| **Delete**           | Move projects, datasets, and models to trash, empty the trash, and permanently delete images, exports, agents, and storage connections. Trashing a project or model also cancels its training and deletes its deployments |
 
 The app acts as your account with those permissions: it reaches your own workspace, the [team workspaces](account/teams.md) you belong to with your role there, and public content. It gets what an [API key](account/api-keys.md) of your account gets, so it cannot read stored API key values, create or revoke keys, or transfer workspace ownership.
 
@@ -150,9 +150,9 @@ Tool results go to the app you connected, which handles them under its own terms
 
 ## Troubleshooting
 
-| Problem                                             | Solution                                                                                                                                                                  |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The consent screen shows the wrong account          | Click **Deny**, sign out at [platform.ultralytics.com](https://platform.ultralytics.com), sign in with the account you want, and connect again from the app               |
-| "This request expired. Connect again from the app." | A connection request lasts 10 minutes. Start again from the app and answer the consent screen within that time                                                            |
-| The app cannot connect                              | Check the URL is exactly `https://platform.ultralytics.com/mcp` and that the app supports remote MCP servers with OAuth. In Claude, keep **Claude's OAuth client (CIMD)** |
-| A private project or dataset is missing             | Ask "Which Ultralytics account am I connected as?" and check that account belongs to the workspace that owns it                                                           |
+| Problem                                    | Solution                                                                                                                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The consent screen shows the wrong account | Click **Deny**, sign out at [platform.ultralytics.com](https://platform.ultralytics.com), sign in with the account you want, and connect again from the app               |
+| "This request expired"                     | A connection request lasts 10 minutes, and the app itself may stop waiting sooner. Start again from the app and answer on the newest browser tab                          |
+| The app cannot connect                     | Check the URL is exactly `https://platform.ultralytics.com/mcp` and that the app supports remote MCP servers with OAuth. In Claude, keep **Claude's OAuth client (CIMD)** |
+| A private project or dataset is missing    | Ask "Which Ultralytics account am I connected as?" and check that account belongs to the workspace that owns it                                                           |

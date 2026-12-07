@@ -59,6 +59,8 @@ The YOLO26 model family is built around four design areas:
 
 Together, these updates improve the accuracy-latency tradeoff across model scales and deployment targets.
 
+YOLO26 is available under AGPL-3.0 and the Ultralytics Enterprise License. See [What license does YOLO26 use?](#what-license-does-yolo26-use) to find out which applies to your project.
+
 ## Key Features
 
 - **DFL-Free Regression**
@@ -318,4 +320,4 @@ See the [Usage Examples](#usage-examples) section for training, validation, and 
 
 ### What license does YOLO26 use?
 
-YOLO26 code and models are available under AGPL-3.0 and the Ultralytics Enterprise License, and YOLO26 models you train on your own dataset are AGPL-3.0 by default. If you [export a YOLO26 model](../modes/export.md) for a closed-source product or a private internal tool, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. Use the [license checker](https://www.ultralytics.com/license#license-qualification-survey) to get a recommendation, or [request an Enterprise License](https://www.ultralytics.com/license#license-form).
+YOLO26 code and models are available under AGPL-3.0 and the Ultralytics Enterprise License, and YOLO26 models you train on your own dataset are AGPL-3.0 by default. If you [export a YOLO26 model](../modes/export.md) for a closed-source product or a private internal tool, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. Use the [license checker for YOLO26 projects](https://www.ultralytics.com/license#license-qualification-survey) to get a recommendation, or [request an Enterprise License](https://www.ultralytics.com/license#license-form). For a full walkthrough of internal tools, SaaS and embedded use, read [Is YOLO free for commercial use?](https://www.ultralytics.com/blog/is-yolo-free-for-commercial-use).

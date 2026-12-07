@@ -83,81 +83,84 @@ def non_max_suppression(
     nc = nc or (prediction.shape[1] - 4)  # number of classes
     extra = prediction.shape[1] - nc - 4  # number of extra info
     mi = 4 + nc  # mask start index
-    xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
-    xinds = torch.arange(prediction.shape[-1], device=prediction.device).expand(bs, -1)[..., None]  # to track idxs
 
     # Settings
     # min_wh = 2  # (pixels) minimum box width and height
     time_limit = 2.0 + max_time_img * bs  # seconds to quit after
     multi_label &= nc > 1  # multiple labels per box (adds 0.5ms/img)
 
-    prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
-
-    if bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and "torchvision" in sys.modules:
-        b, a = xc.nonzero(as_tuple=True)  # image and anchor index of every candidate in the batch
-        if len(b) <= min(max_nms, 8192):  # one NMS call for the whole batch, bounded by its suppression-mask memory
-            import torchvision
-
-            box, cls, mask = prediction[b, a].split((4, nc, extra), 1)
-            conf, j = cls.max(1, keepdim=True)
-            x = torch.cat((xywh2xyxy(box), conf, j.float(), mask), 1)
-            if classes is not None:
-                filt = (x[:, 5:6] == classes).any(1)
-                x, b, a = x[filt], b[filt], a[filt]
-            # The class offsets of the loop below, then one row offset per image that float64 adds without rounding
-            boxes = (x[:, :4] + x[:, 5:6] * (0 if agnostic else max_wh)).double()
-            boxes[:, 1::2] += (b * ((nc + 1) * max_wh))[:, None]
-            i = torchvision.ops.nms(boxes, x[:, 4].double(), iou_thres)
-            i = i[b[i].argsort(stable=True)]  # group by image, each still in descending confidence order
-            counts = torch.bincount(b[i], minlength=bs).tolist()
-            output = [v[:max_det] for v in x[i].split(counts)]
-            return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
-
+    # Gather the candidates of every image at once: one device sync per batch instead of one or two per image
     t = time.time()
+    xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
+    prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
+    b, a = xc.nonzero(as_tuple=True)  # image and anchor index of every candidate in the batch
+    # One NMS call for the whole batch, bounded by its suppression-mask memory
+    batched = bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and "torchvision" in sys.modules
+    batched &= len(b) <= min(max_nms, 8192)
+    if multi_label and bs > 1 and len(b) > max_nms:  # bound the memory of the (box, class) pairs: one image at a time
+        cls_list = None if classes is None else classes.tolist()
+        results = [
+            non_max_suppression(
+                p[None].transpose(-1, -2),
+                conf_thres,
+                iou_thres,
+                classes=cls_list,
+                agnostic=agnostic,
+                multi_label=True,
+                max_det=max_det,
+                nc=nc,
+                max_time_img=max_time_img,
+                max_nms=max_nms,
+                max_wh=max_wh,
+                rotated=rotated,
+                return_idxs=return_idxs,
+            )
+            for p in prediction
+        ]
+        if not return_idxs:
+            return [r[0] for r in results]
+        return [r[0][0] for r in results], [r[1][0] for r in results]
+    x = prediction[b, a] if rotated else prediction[b, a, :mi]  # other extras are gathered after NMS
+    box, cls, angle = x[:, :4], x[:, 4:mi], x[:, mi:]
+    if multi_label:
+        i, j = torch.where(cls > conf_thres)
+        box, conf, angle, b, a = box[i], cls[i, j], angle[i], b[i], a[i]
+    else:  # best class only
+        conf, j = cls.max(1)  # every row already passed `xc`, the same best-class threshold
+    # Detections matrix nx6 (xyxy, conf, cls), plus the angle for rotated boxes
+    det = torch.cat((box if rotated else xywh2xyxy(box), conf[:, None], j[:, None].float(), angle), 1)
+    if classes is not None:  # filter by class
+        filt = (det[:, 5:6] == classes).any(1)
+        det, b, a = det[filt], b[filt], a[filt]
+
+    def rows(x, i, b, a):
+        """Return rows `i` of `x` with the extra channels (e.g. mask coefficients or keypoints) of image `b`, anchor `a`."""
+        return torch.cat((x[i], prediction[b, a, mi:]), 1) if extra and not rotated else x[i]
+
+    if batched:
+        import torchvision
+
+        # The class offsets of the loop below, then one row offset per image that float64 adds without rounding
+        boxes = (det[:, :4] + det[:, 5:6] * (0 if agnostic else max_wh)).double()
+        boxes[:, 1::2] += (b * ((nc + 1) * max_wh))[:, None]
+        i = torchvision.ops.nms(boxes, det[:, 4].double(), iou_thres)
+        i = i[b[i].argsort(stable=True)]  # group by image, each still in descending confidence order
+        b, a = b[i], a[i]
+        counts = torch.bincount(b, minlength=bs).tolist()
+        output = [v[:max_det] for v in rows(det, i, b, a).split(counts)]
+        return (output, [v[:max_det] for v in a.split(counts)]) if return_idxs else output
+
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
     keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * bs  # to store the kept idxs
-    for xi, (x, xk) in enumerate(zip(prediction, xinds)):  # image index, (preds, preds indices)
-        # Apply constraints
-        # x[((x[:, 2:4] < min_wh) | (x[:, 2:4] > max_wh)).any(1), 4] = 0  # width-height
-        filt = xc[xi]  # confidence
-        x = x[filt]
-        if not rotated:
-            x[:, :4] = xywh2xyxy(x[:, :4])
-        if return_idxs:
-            xk = xk[filt]
-
-        # If none remain process next image
-        if not x.shape[0]:
-            continue
-
-        # Detections matrix nx6 (xyxy, conf, cls)
-        box, cls, mask = x.split((4, nc, extra), 1)
-
-        if multi_label:
-            i, j = torch.where(cls > conf_thres)
-            x = torch.cat((box[i], x[i, 4 + j, None], j[:, None].float(), mask[i]), 1)
-            if return_idxs:
-                xk = xk[i]
-        else:  # best class only
-            conf, j = cls.max(1, keepdim=True)  # every row already passed `xc`, the same best-class threshold
-            x = torch.cat((box, conf, j.float(), mask), 1)
-
-        # Filter by class
-        if classes is not None:
-            filt = (x[:, 5:6] == classes).any(1)
-            x = x[filt]
-            if return_idxs:
-                xk = xk[filt]
-
+    counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
+    for xi, (x, xk) in enumerate(zip(det.split(counts), a.split(counts))):  # image index, (preds, preds indices)
         # Check shape
         n = x.shape[0]  # number of boxes
         if not n:  # no boxes
             continue
         if n > max_nms:  # excess boxes
             filt = x[:, 4].argsort(descending=True)[:max_nms]  # sort by confidence and remove excess boxes
-            x = x[filt]
-            if return_idxs:
-                xk = xk[filt]
+            x, xk = x[filt], xk[filt]
 
         c = x[:, 5:6] * (0 if agnostic else max_wh)  # classes
         scores = x[:, 4]  # scores
@@ -165,9 +168,9 @@ def non_max_suppression(
         i = nms_boxes(boxes, scores, iou_thres, rotated=rotated)
         i = i[:max_det]  # limit detections
 
-        output[xi] = x[i]
-        if return_idxs:
-            keepi[xi] = xk[i].view(-1)
+        xk = xk[i]
+        output[xi] = rows(x, i, xi, xk)
+        keepi[xi] = xk
         if (time.time() - t) > time_limit:
             LOGGER.warning(f"NMS time limit {time_limit:.3f}s exceeded")
             break  # time limit exceeded

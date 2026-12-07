@@ -141,7 +141,9 @@ class BaseTrainer:
             _callbacks (dict, optional): Dictionary of callback functions.
         """
         self.args = get_cfg(cfg, overrides)
+        source_data = vars(self.args).pop("_ddp_source_data", None)
         self.check_resume(overrides or {})
+        self.source_data = source_data or self.args.data  # keep the run source when get_dataset resolves args.data
         if getattr(self.args, "augmentations", None) and not isinstance(self.args.augmentations[0], dict):
             import albumentations as A
 

@@ -187,7 +187,22 @@ class DetectionValidator(BaseValidator):
         self.metrics.clear_stats()
         self.metrics.clear_image_metrics()
         self.metrics.area_ap = {}
-        self.confusion_matrix = ConfusionMatrix(names=model.names, save_matches=self.args.plots and self.args.visualize)
+        box_budget = 0
+        if (
+            self.args.task == "detect"
+            and self.args.plots
+            and self.args.project
+            and self.args.mode == "train"
+            and not self.training
+        ):
+            record = [getattr(self, "platform_images", False)]
+            if RANK > -1:
+                dist.broadcast_object_list(record, 0)  # only rank 0 registered the run with Platform
+            if record[0]:
+                box_budget = 65_536 // (dist.get_world_size() if RANK > -1 else 1)
+        self.confusion_matrix = ConfusionMatrix(
+            names=model.names, save_matches=self.args.plots and self.args.visualize, sample_boxes=box_budget
+        )
 
     def get_desc(self) -> str:
         """Return a formatted string summarizing class metrics of YOLO model."""
@@ -386,10 +401,25 @@ class DetectionValidator(BaseValidator):
             for _, _, metric in self.metrics._ap_metrics():
                 self._gather_image_metrics(metric)
         if self.args.plots and RANK > -1:
-            matrix = torch.as_tensor(self.confusion_matrix.matrix, device=self.device)
+            cm = self.confusion_matrix
+            matrix = torch.as_tensor(cm.matrix, device=self.device)
             dist.reduce(matrix, dst=0, op=dist.ReduceOp.SUM)
             if RANK == 0:
-                self.confusion_matrix.matrix = matrix.cpu().numpy()
+                cm.matrix = matrix.cpu().numpy()
+            if cm.cells is not None:
+                counts = torch.as_tensor(cm.cell_images, device=self.device)
+                dist.reduce(counts, dst=0, op=dist.ReduceOp.SUM)
+                gathered = [None] * dist.get_world_size() if RANK == 0 else None
+                dist.gather_object(cm.cells, gathered, dst=0)
+                cm.cells = {}
+                if RANK == 0:
+                    cm.cell_images = counts.cpu().numpy()
+                    for shard in gathered:
+                        for cell, examples in shard.items():
+                            cm.cells.setdefault(cell, []).extend(examples)
+                    for (p, t), examples in cm.cells.items():
+                        if p == t or t == cm.nc:
+                            examples[:] = sorted(examples, reverse=True)[:10]
 
     def get_stats(self) -> dict[str, Any]:
         """Calculate and return metrics statistics.

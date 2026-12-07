@@ -1,5 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import json
 import os
 import platform
 import re
@@ -8,6 +9,7 @@ import socket
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from math import isfinite
 from pathlib import Path, PureWindowsPath
 from time import time
@@ -73,6 +75,45 @@ def _validation_payload(image_metrics, sample_limit=5_000, extremes_limit=100):
         "rows": rows(sample),
         "extremes": {"worst": rows(ranked[:extremes_limit]), "best": rows(reversed(ranked[-extremes_limit:]))},
     }
+
+
+def _confusion_payload(matrix, conf, budget):
+    """Pack saved examples into the available JSON bytes, giving each outcome a turn before filling deeper pages.
+
+    Rows are [predicted, true, objects, images, examples]. Each example refers to one image hash and carries all of that
+    image's boxes for the outcome. Counts include images and boxes omitted by the recording or upload limit.
+    """
+
+    def priority(cell):
+        p, t = cell
+        return (3 if p == t else 1 if p == matrix.nc else 2 if t == matrix.nc else 0), -matrix.matrix[cell], cell
+
+    images, rows = {}, {}
+    room = budget - len(json.dumps({"conf": conf, "images": [], "cells": []}))
+    if room <= 0:
+        return
+    ranked = [(cell, iter(sorted(matrix.cells[cell], reverse=True))) for cell in sorted(matrix.cells, key=priority)]
+    first = ((cell, next(examples)) for cell, examples in ranked)
+    rest = ((cell, example) for cell, examples in ranked for example in examples)
+    for cell, (_, image, boxes) in chain(first, rest):
+        if room <= 0:
+            break
+        index = images.get(image, len(images))
+        entry = [index, boxes]
+        row = rows.get(cell)
+        cost = len(json.dumps(entry)) + 2
+        if row is None:
+            row = [*cell, int(matrix.matrix[cell]), int(matrix.cell_images[cell]), []]
+            cost += len(json.dumps(row)) + 2
+        if index == len(images):
+            cost += len(image) + 4  # quoted hash and separator
+        if cost <= room:
+            room -= cost
+            images[image] = index
+            rows[cell] = row
+            row[4].append(entry)
+    if rows:
+        return {"conf": conf, "images": list(images), "cells": list(rows.values())}
 
 
 def _sanitize_json_value(value):
@@ -312,6 +353,7 @@ def on_pretrain_routine_start(trainer):
     project, name = _get_project_name(trainer)
     LOGGER.info(f"{PREFIX}Streaming training metrics to Platform")
 
+    from ultralytics.utils.checks import normalize_platform_uri
     from ultralytics.utils.logger import ConsoleLogger
 
     # Single dict for all platform callback state
@@ -353,10 +395,13 @@ def on_pretrain_routine_start(trainer):
     # Collect environment info (W&B-style metadata)
     environment = _get_environment_info()
 
-    # Build trainArgs - callback runs before get_dataset() so args.data is still original (e.g., ul:// URIs)
-    # Note: model_info is sent later in on_fit_epoch_end (epoch 0) when the model is actually loaded
+    # Auto-spawned DDP workers train from the local cache but report the dataset URI from the launcher.
+    train_args = vars(trainer.args)
+    source = normalize_platform_uri(trainer.source_data)
+    if isinstance(source, str) and source.startswith("ul://"):
+        train_args = {**train_args, "data": source}
     data = {
-        "trainArgs": vars(trainer.args),  # _send makes values JSON-encodable
+        "trainArgs": train_args,
         "epochs": trainer.epochs,
         "device": str(trainer.device),
         "environment": environment,
@@ -388,6 +433,12 @@ def on_pretrain_routine_start(trainer):
 def on_pretrain_routine_end(trainer):
     """Apply pre-start cancellation after _setup_train resets trainer.stop."""
     ctx = getattr(trainer, "platform", None)
+    if ctx and trainer.args.task == "detect" and trainer.args.plots:
+        # A tracked validation split must use the content hashes that Platform can open.
+        trainer.validator.platform_images = all(
+            re.fullmatch(r"[a-fA-F0-9]{32}", Path(path).stem.partition("_")[0])
+            for path in trainer.validator.dataloader.dataset.im_files
+        )
     if ctx and ctx["cancelled"]:
         LOGGER.info(f"{PREFIX}Training cancelled from Platform before starting ✅")
         trainer.stop = True
@@ -564,26 +615,25 @@ def on_train_end(trainer):
 
     image_metrics = trainer.validator.metrics.box.image_metrics if trainer.args.task == "detect" else {}
     validation = _validation_payload(image_metrics)
-    _send(
-        "training_complete",
-        {
-            "results": {
-                "metrics": {**trainer.metrics, "fitness": trainer.fitness},
-                "bestEpoch": best_epoch,
-                "bestFitness": trainer.best_fitness,
-                **({"calibration": c} if (c := getattr(trainer, "depth_calibration", None)) else {}),
-                **({"validation": validation} if validation["rows"] else {}),
-                **(artifact or {}),
-            },
-            "classNames": class_names,
-            "plots": plots,
-            "runId": ctx["run_id"],
+    data = {
+        "results": {
+            "metrics": {**trainer.metrics, "fitness": trainer.fitness},
+            "bestEpoch": best_epoch,
+            "bestFitness": trainer.best_fitness,
+            **({"calibration": c} if (c := getattr(trainer, "depth_calibration", None)) else {}),
+            **({"validation": validation} if validation["rows"] else {}),
+            **(artifact or {}),
         },
-        project,
-        name,
-        ctx["model_id"],
-        retry=4,  # Critical, more retries
-    )
+        "classNames": class_names,
+        "plots": plots,
+        "runId": ctx["run_id"],
+    }
+    confusion_matrix = trainer.validator.confusion_matrix
+    if getattr(confusion_matrix, "cells", None):
+        room = 4_000_000 - len(json.dumps(_sanitize_json_value(data)))  # fill up to 4 of the 4.5 MB request limit
+        if confusion := _confusion_payload(confusion_matrix, trainer.validator.args.conf, min(room, 1_000_000)):
+            data["results"]["confusion"] = confusion
+    _send("training_complete", data, project, name, ctx["model_id"], retry=4)  # Critical, more retries
     if ctx.get("model_url"):
         LOGGER.info(f"{PREFIX}View results at {ctx['model_url']}")
 

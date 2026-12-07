@@ -429,6 +429,47 @@ Combine [instance segmentation](segment.md) with depth to estimate how far away 
 
 The median is robust to background pixels at mask edges, but it describes the object's visible surface rather than its center, and its accuracy follows the model's depth scale (see [Calibrating the depth scale](#calibrating-the-depth-scale)).
 
+### Camera-frame 3D position and observed bounds per object
+
+Because `result.depth.data` stores optical-axis **Z** depth in meters rather than Euclidean ray distance, backprojecting `(u, v)` pixels with pinhole camera intrinsics `(fx, fy, cx, cy)` aligned to the original-image coordinates yields 3D points in camera coordinates (`+X` right, `+Y` down, `+Z` forward along the optical axis): `X = (u - cx) * Z / fx` and `Y = (v - cy) * Z / fy`.
+
+!!! example "Camera-frame position and observed 3D bounds"
+
+    === "Python"
+
+        ```python
+        import torch
+
+        from ultralytics import YOLO
+
+        image = "https://ultralytics.com/images/bus.jpg"
+        seg = YOLO("yolo26n-seg.pt")(image, retina_masks=True)[0]
+        depth = YOLO("yolo26n-depth.pt")(image)[0].depth.data  # (H, W) optical-axis Z depth in meters
+
+        h, w = depth.shape
+        fx, fy, cx, cy = 1000.0, 1000.0, w / 2.0, h / 2.0  # replace with calibrated original-image intrinsics
+        valid = torch.isfinite(depth) & (depth > 0)
+
+        if seg.masks is not None:
+            for mask, cls in zip(seg.masks.data.bool(), seg.boxes.cls):
+                ys, xs = torch.where(mask & valid)
+                if ys.numel() == 0:
+                    continue
+                z = depth[ys, xs]
+                q_low, q_high = torch.quantile(z, torch.tensor([0.05, 0.95], device=z.device))
+                keep = (z >= q_low) & (z <= q_high)
+                z, xs, ys = z[keep], xs[keep].to(z.dtype), ys[keep].to(z.dtype)
+                pts = torch.stack([(xs - cx) * z / fx, (ys - cy) * z / fy, z], dim=-1)  # (+X, +Y, +Z) meters
+                pos = pts.median(dim=0).values
+                lo, hi = pts.min(dim=0).values, pts.max(dim=0).values
+                print(
+                    f"{seg.names[int(cls)]}: pos=({pos[0]:+.2f}, {pos[1]:+.2f}, {pos[2]:.2f}) m, "
+                    f"bounds X[{lo[0]:+.2f}, {hi[0]:+.2f}] Y[{lo[1]:+.2f}, {hi[1]:+.2f}] Z[{lo[2]:.2f}, {hi[2]:.2f}] m"
+                )
+        ```
+
+The median `(X, Y, Z)` point summarizes the object's visible surface, and the `[min, max]` ranges after trimming the outer 5% depth tails are **camera-axis-aligned bounds of retained visible points** — they are not the object's physical center, orientation, or full hidden 3D dimensions.
+
 ### Colorizing the depth map
 
 The raw depth map is a single-channel float array in meters — useful for computation, but hard to read directly. To turn it into a color image, use the `colorize_depth` helper in `ultralytics.utils.plotting`, which maps the `(H, W)` depth array to a `(H, W, 3)` BGR `uint8` image (invalid pixels `<= 0` are rendered black).

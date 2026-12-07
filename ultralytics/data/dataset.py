@@ -1287,7 +1287,7 @@ class ClassificationDataset:
             )
             self.samples = self.base.samples
             self.root = self.base.root
-        is_ndjson = (Path(root).parent / ".ndjson.yaml").is_file()
+        is_ndjson = not multi_label and (Path(root).parent / ".ndjson.yaml").is_file()  # detection YAMLs list paths
 
         # Initialize attributes
         fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, prefix or ("train" if augment else "val"))

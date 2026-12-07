@@ -1168,9 +1168,7 @@ class Exporter:
             import torchvision.transforms as T  # scope for faster 'import ultralytics'
 
             data = check_cls_dataset(cfg.data, split=cfg.split)
-            dataset = ClassificationDataset(
-                data[cfg.split], cfg, prefix=cfg.split, names=data["names"], multi_label=data.get("multi_label", False)
-            )
+            dataset = ClassificationDataset(data[cfg.split], args=cfg, augment=False, prefix=cfg.split, data=data)
             # INT8 backends divide images by 255, so keep the classify_transforms resize and center crop but emit uint8
             dataset.torch_transforms = T.Compose([*dataset.torch_transforms.transforms[:2], T.PILToTensor()])
         else:
@@ -1852,9 +1850,9 @@ class Exporter:
         task = self.model.task
         raw_detect = task == "detect" and head.reg_max == 1
         if task == "classify":
-            # The Classify head ends in Gemm -> Softmax; cut at the Softmax so the HEF returns the same
-            # (1, nc) probabilities as the PyTorch model. The DFC translates the softmax to a native layer.
-            end_nodes = [f"/model.{head_index}/Softmax"]
+            # The Classify head ends in Gemm -> Softmax (Sigmoid if multi-label); cut there so the HEF returns the same
+            # (1, nc) scores as the PyTorch model. The DFC translates the activation to a native layer.
+            end_nodes = [f"/model.{head_index}/{'Sigmoid' if head.multi_label else 'Softmax'}"]
         elif task == "semantic":
             # Multi-class Hailo-15/10 (DFC 5.x) heads compile the bilinear upsample and ArgMax on chip. Hailo-8/8L
             # (DFC 3.x) cannot compile the Resize, and single-class heads use a threshold instead of ArgMax, so both

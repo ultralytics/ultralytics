@@ -153,10 +153,7 @@ class ClassificationValidator(BaseValidator):
 
     def build_dataset(self, img_path: str) -> ClassificationDataset:
         """Create a ClassificationDataset instance for validation."""
-        multi_label = self.data.get("multi_label", False)
-        return ClassificationDataset(
-            img_path, self.args, prefix=self.args.split, names=self.names, multi_label=multi_label
-        )
+        return ClassificationDataset(img_path, self.args, prefix=self.args.split, names=self.names, data=self.data)
 
     def get_dataloader(self, dataset_path: Path | str, batch_size: int) -> torch.utils.data.DataLoader:
         """Build and return a data loader for classification validation.

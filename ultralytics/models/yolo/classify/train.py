@@ -126,7 +126,7 @@ class ClassificationTrainer(BaseTrainer):
             augment=mode == "train",
             prefix="train" if mode == "train" else self.args.split,
             names=self.data["names"],
-            multi_label=self.data.get("multi_label", False),
+            data=self.data,
         )
 
     def get_dataloader(self, dataset_path: str, batch_size: int = 16, rank: int = 0, mode: str = "train"):

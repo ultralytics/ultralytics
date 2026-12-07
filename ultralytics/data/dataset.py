@@ -1249,18 +1249,18 @@ class ClassificationDataset:
 
     def __init__(
         self,
-        root: str | Path,
+        root: str | Path | list[str],
         args: IterableSimpleNamespace,
         augment: bool = False,
         prefix: str = "",
         names: dict[int, str] | None = None,
-        multi_label: bool = False,
+        data: dict[str, Any] | None = None,
     ):
         """Initialize YOLO classification dataset with root directory, arguments, augmentations, and cache settings.
 
         Args:
-            root (str | Path): Path to the dataset directory where images are stored in a class-specific folder
-                structure.
+            root (str | Path | list[str]): Path to the dataset directory where images are stored in a class-specific
+                folder structure, or the image paths of a multi-label `data` split.
             args (IterableSimpleNamespace): Configuration containing dataset-related settings such as image size,
                 augmentation parameters, and cache settings.
             augment (bool, optional): Whether to apply augmentations to the dataset.
@@ -1268,17 +1268,19 @@ class ClassificationDataset:
                 empty, 'train' is used when augment is True, otherwise 'val'.
             names (dict[int, str], optional): Model class names; class folders are aligned to this order by name and
                 folders the model lacks are dropped, since each split's ImageFolder scan is indexed on its own.
-            multi_label (bool, optional): Read `root` as detection images whose label files list each image's classes,
-                returned as multi-hot labels of length len(names).
+            data (dict[str, Any], optional): Dataset dictionary; if 'multi_label' is set, `root` holds detection images
+                whose label files list each image's classes, returned as multi-hot labels of length len(data['names']).
         """
         import torchvision  # scope for faster 'import ultralytics'
 
-        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
-        if multi_label:  # YOLODataset verifies images and caches labels exactly as for detection
-            labels = YOLODataset(root, args.imgsz, augment=False, hyp=args, prefix=self.prefix, data={"names": names})
-            self.samples = [
-                (x["im_file"], np.isin(range(len(names)), x["cls"]).astype(np.float32)) for x in labels.labels
-            ]
+        multi_label = (data or {}).get("multi_label", False)
+        if multi_label:  # the detection dataset owner verifies, caches and applies fraction and single_cls to labels
+            from .build import build_yolo_dataset
+
+            cfg = IterableSimpleNamespace(**{**vars(args), "cache": False, "tile": False})  # cached, tiled below
+            labels = build_yolo_dataset(cfg, root, 1, data, "train" if augment else "val").labels
+            nc = len(data["names"])
+            self.samples = [(x["im_file"], np.isin(range(nc), x["cls"]).astype(np.float32)) for x in labels]
             self.root = root
         else:  # ImageFolder assigned as attribute rather than base class to allow for scoping slow torchvision import
             kwargs = {"allow_empty": True} if TORCHVISION_0_18 else {}  # 'allow_empty' added in torchvision 0.18
@@ -1287,7 +1289,7 @@ class ClassificationDataset:
             )
             self.samples = self.base.samples
             self.root = self.base.root
-        is_ndjson = not multi_label and (Path(root).parent / ".ndjson.yaml").is_file()  # detection YAMLs list paths
+        is_ndjson = multi_label or (Path(root).parent / ".ndjson.yaml").is_file()  # fraction already applied if True
 
         # Initialize attributes
         fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, prefix or ("train" if augment else "val"))
@@ -1297,6 +1299,7 @@ class ClassificationDataset:
             if count < len(self.samples)
             else self.samples
         )
+        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
         self.cache_ram = args.cache is True or str(args.cache).lower() == "ram"  # cache images into RAM
         self.cache_disk = str(args.cache).lower() == "disk"  # cache images on hard drive as uncompressed *.npy files
         if not multi_label:  # ImageFolder samples still need verifying and mapping to the model's classes

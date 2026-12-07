@@ -126,7 +126,8 @@ def non_max_suppression(
         i, j = torch.where(cls > conf_thres)
         box, conf, angle, b, a = box[i], cls[i, j], angle[i], b[i], a[i]
     else:  # best class only
-        conf, j = cls.max(1)  # every row already passed `xc`, the same best-class threshold
+        # Every row already passed `xc`, the same best-class threshold; older torch cannot reduce an empty tensor
+        conf, j = cls.max(1) if len(cls) else (cls[:, 0], cls[:, 0].long())
     # Detections matrix nx6 (xyxy, conf, cls), plus the angle for rotated boxes
     det = torch.cat((box if rotated else xywh2xyxy(box), conf[:, None], j[:, None].float(), angle), 1)
     if classes is not None:  # filter by class

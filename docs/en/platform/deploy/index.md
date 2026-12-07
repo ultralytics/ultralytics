@@ -219,3 +219,7 @@ First requests after an idle period trigger a cold start. Opening the deployment
 the endpoint, so a test prediction right after it responds quickly.
 
 Custom-resource endpoints stay warm and are charged for uptime, including idle time. Stop an endpoint to stop its uptime charge.
+
+### Do I need an Enterprise License to serve YOLO from a dedicated Ultralytics Platform endpoint?
+
+If your dedicated endpoint serves an Ultralytics YOLO model for a closed-source product or a private internal tool, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [Ultralytics Platform Enterprise plan](../account/billing.md#enterprise) includes that license, while the Free and Pro plans use AGPL-3.0. You can also [request an Enterprise License](https://www.ultralytics.com/license#license-form) directly.

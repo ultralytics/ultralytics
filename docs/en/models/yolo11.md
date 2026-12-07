@@ -238,3 +238,7 @@ YOLO11 achieves greater accuracy with fewer parameters through advancements in m
 ### Can YOLO11 be deployed on edge devices?
 
 Yes. YOLO11's efficient architecture makes it suitable for [deployment](../modes/export.md) on edge devices, cloud platforms, and systems supporting NVIDIA GPUs, so it can be used in diverse applications, from real-time detection on mobile devices to complex segmentation tasks in cloud environments.
+
+### What license does YOLO11 use?
+
+YOLO11 is released under AGPL-3.0, which is also the default for models you train with YOLO11, including when you start from the [pretrained YOLO11 checkpoints](#usage-examples). If you use YOLO11 in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for YOLO11 projects](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions. For a full walkthrough of internal tools, SaaS and embedded use, read [Is YOLO free for commercial use?](https://www.ultralytics.com/blog/is-yolo-free-for-commercial-use).

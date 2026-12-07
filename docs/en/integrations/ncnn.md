@@ -314,3 +314,7 @@ Build or download the NCNN library for your platform as described in the [NCNN b
 ### Why is my NCNN model slower than PyTorch on a desktop or server CPU?
 
 NCNN is built for ARM CPUs in phones and embedded boards. On a server with two 96-core AMD EPYC 9655 processors, YOLO26n took about 30 ms per image with NCNN on 8 threads, against about 13 ms for both PyTorch and ONNX Runtime, and on an Apple M4, where NCNN chooses 4 threads, about 12 ms. For x86-64 servers, [OpenVINO](openvino.md) and [ONNX](onnx.md) are the formats Ultralytics benchmarks.
+
+### What license do I need to ship a YOLO26 NCNN model in an app or device?
+
+If you use a YOLO26 NCNN export in a phone app or a [Raspberry Pi product](../guides/raspberry-pi.md) and keep the project closed-source, you need an Ultralytics Enterprise License, whether you charge for it or give it away. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for mobile and embedded products](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

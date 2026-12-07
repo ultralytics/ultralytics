@@ -441,3 +441,7 @@ The performance of YOLO11 models on NVIDIA Jetson Orin NX 16GB varies based on T
 - **INT8 Precision**: 6.05 ms/im, 165 FPS
 
 These results show how much FP16 and INT8 TensorRT engines speed up YOLO11 models on NVIDIA Jetson hardware.
+
+### What license do I need to run Ultralytics YOLO in a production DeepStream pipeline?
+
+If your Jetson runs Ultralytics YOLO across [multiple camera streams](#multistream-setup) for a commercial video analytics product or a private monitoring system, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for video analytics](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

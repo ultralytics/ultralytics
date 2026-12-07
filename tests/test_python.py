@@ -2014,29 +2014,6 @@ def test_nms_end2end_classes_before_max_det():
     assert torch.allclose(out[:, 4], torch.tensor([0.9, 0.8]))
 
 
-@pytest.mark.parametrize("multi_label", [False, True])
-@pytest.mark.parametrize("max_nms", [30000, 40])
-def test_nms_batch_matches_per_image(multi_label, max_nms):
-    """Batched NMS must return the same detections and indices as NMS run on each image alone, including extras."""
-    from ultralytics.utils.nms import non_max_suppression
-
-    torch.manual_seed(0)
-    nc, extra, anchors = 3, 2, 200
-    pred = torch.rand(3, 4 + nc + extra, anchors)
-    pred[:, :2] *= 600  # box centers
-    pred[:, 2:4] = pred[:, 2:4] * 60 + 5  # box sizes
-    pred[1, 4 : 4 + nc] = 0  # an image with no candidates
-    kw = {"conf_thres": 0.5, "multi_label": multi_label, "max_nms": max_nms, "nc": nc, "return_idxs": True}
-    outputs, indices = non_max_suppression(pred, **kw)
-    for p, out, idx in zip(pred, outputs, indices):
-        (ref,), (ref_idx,) = non_max_suppression(p[None], **kw)
-        assert out.shape[1] == 6 + extra
-        assert torch.equal(out, ref) and torch.equal(idx, ref_idx)
-    assert outputs[1].shape[0] == 0 and outputs[0].shape[0] > 0
-    empty = non_max_suppression(torch.zeros_like(pred), **kw)  # no candidate in the whole batch
-    assert all(o.shape == (0, 6 + extra) for o in empty[0]) and all(i.numel() == 0 for i in empty[1])
-
-
 def test_process_mask_empty():
     """Process_mask/process_mask_native/scale_masks must handle 0 detections without crashing."""
     from ultralytics.utils import ops

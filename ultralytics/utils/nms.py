@@ -97,29 +97,6 @@ def non_max_suppression(
     # One NMS call for the whole batch, bounded by its suppression-mask memory
     batched = bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and "torchvision" in sys.modules
     batched &= len(b) <= min(max_nms, 8192)
-    if multi_label and bs > 1 and len(b) > max_nms:  # bound the memory of the (box, class) pairs: one image at a time
-        cls_list = None if classes is None else classes.tolist()
-        results = [
-            non_max_suppression(
-                p[None].transpose(-1, -2),
-                conf_thres,
-                iou_thres,
-                classes=cls_list,
-                agnostic=agnostic,
-                multi_label=True,
-                max_det=max_det,
-                nc=nc,
-                max_time_img=max_time_img,
-                max_nms=max_nms,
-                max_wh=max_wh,
-                rotated=rotated,
-                return_idxs=return_idxs,
-            )
-            for p in prediction
-        ]
-        if not return_idxs:
-            return [r[0] for r in results]
-        return [r[0][0] for r in results], [r[1][0] for r in results]
     x = prediction[b, a] if rotated else prediction[b, a, :mi]  # other extras are gathered after NMS
     box, cls, angle = x[:, :4], x[:, 4:mi], x[:, mi:]
     if multi_label:

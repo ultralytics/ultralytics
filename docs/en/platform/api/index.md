@@ -1645,7 +1645,7 @@ POST /v1/predict
 **Python SDK:** `client.inference.predict(model=..., file=..., classes=[...])` (`ultralytics-platform>=0.1.125`), or `source=...` in place of `file=...` (`ultralytics-platform>=0.1.139`)
 
 Runs one of Platform's [class-prompted annotation models](../data/annotation.md#class-prompted-smart-annotation) on
-an image you upload or link, with no project or deployment of your own, and detects the classes you name. An API key is
+an image you send, with no project or deployment of your own, and detects the classes you name. An API key is
 required, and each successful image is billed to the workspace's credit balance, except with `vlm-2b` and `vlm-4b`,
 which are free for a limited time and need no credits. A paid provider model, such as
 `gpt-6.2-sol` or `gemini-4-argon`, also runs on the provider key saved in the workspace's
@@ -1663,8 +1663,9 @@ key.
 | `normalize` | boolean | Return box coordinates from 0 to 1 instead of pixels                                                                                    |
 
 The `model` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) lists every accepted ID. Other
-fields, including `conf`, `iou` and `imgsz`, are rejected with `400`. Keep the request under 4.5 MB, one image and its
-fields: a larger request returns `413`, and an image that can't be read returns `422`. Without credits a billed model
+fields, including `conf`, `iou` and `imgsz`, are rejected with `400`, as is a request with neither `file` nor `source`.
+Keep the request under 4.5 MB, one image and its fields: a larger request returns `413`, and an image that can't be read,
+or a `source` that can't be fetched or decoded, returns `422`. Without credits a billed model
 returns `402`, and a paid provider model without a saved provider key, or with one the provider refuses, returns `422`.
 `503` means the prediction service or the model's provider is unavailable, or the model did not finish within about two
 minutes, so retry in a minute.

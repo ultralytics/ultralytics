@@ -332,6 +332,10 @@ SAM 3 supports both Promptable Concept Segmentation (PCS) and Promptable Visual 
             labels=[1, 1],  # Positive labels
             stream=True,
         )
+
+        # Track concepts across frames already in memory, one result per frame
+        frames = [...]  # list of BGR NumPy arrays, e.g. decoded video or DICOM slices
+        results = predictor(source=frames, text=["person"], stream=True)
         ```
 
 ### Visual Prompts (SAM 2 Compatibility)

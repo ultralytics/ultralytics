@@ -113,8 +113,8 @@ Turn Ultralytics MLflow logging off or back on with the `mlflow` setting:
     === "CLI"
 
         ```bash
-        yolo settings mlflow=False  # stop logging to MLflow
-        yolo settings mlflow=True   # log again
+        yolo settings mlflow=False # stop logging to MLflow
+        yolo settings mlflow=True  # log again
         ```
 
     === "Python"

@@ -236,21 +236,13 @@ class OBBValidator(DetectionValidator):
                 f.unlink()
             pred_txt = self.save_dir / "predictions_txt"  # predictions
             pred_txt.mkdir(parents=True, exist_ok=True)
-            data = self.jdict  # the same records just written to predictions.json
+            lines = defaultdict(list)  # (folder, class name) -> Task1 lines, each file written once below
             # Save split results
             LOGGER.info(f"Saving predictions with DOTA format to {pred_txt}...")
-            lines = defaultdict(list)  # lines per class file, written once instead of one open per record
-            for d in data:
-                image_id = d["image_id"]
-                score = d["score"]
+            for d in self.jdict:
                 classname = self.names[d["category_id"] - 1].replace(" ", "-")
-                p = d["poly"]
-                lines[f"Task1_{classname}"].append(
-                    f"{image_id} {score} {p[0]} {p[1]} {p[2]} {p[3]} {p[4]} {p[5]} {p[6]} {p[7]}\n"
-                )
-            for classname, file_lines in lines.items():
-                with open(f"{pred_txt / classname}.txt", "a", encoding="utf-8") as f:
-                    f.writelines(file_lines)
+                p = " ".join(map(str, d["poly"]))
+                lines[pred_txt, classname].append(f"{d['image_id']} {d['score']} {p}\n")
             # Save merged results, this could result slightly lower map than using official merging script,
             # because of the probiou calculation.
             pred_merged_txt = self.save_dir / "predictions_merged_txt"  # predictions
@@ -258,17 +250,13 @@ class OBBValidator(DetectionValidator):
             merged_results = defaultdict(list)
             LOGGER.info(f"Saving merged predictions with DOTA format to {pred_merged_txt}...")
             pattern = re.compile(r"\d+___\d+")
-            for d in data:
+            for d in self.jdict:
                 image_id = str(d["image_id"])
                 tile = pattern.search(image_id)
                 image_id = image_id.split("__", 1)[0] if tile else image_id
                 x, y = map(int, tile[0].split("___")) if tile else (0, 0)  # untiled images have no offset
-                bbox, score, cls = list(d["rbox"]), d["score"], d["category_id"] - 1  # copy: jdict records stay intact
-                bbox[0] += x
-                bbox[1] += y
-                bbox.extend([score, cls])
-                merged_results[image_id].append(bbox)
-            merged_lines = defaultdict(list)  # lines per class file, written once instead of one open per record
+                r = d["rbox"]
+                merged_results[image_id].append([r[0] + x, r[1] + y, *r[2:], d["score"], d["category_id"] - 1])
             for image_id, bbox in merged_results.items():
                 bbox = torch.tensor(bbox)
                 max_wh = torch.max(bbox[:, :2]).item() * 2
@@ -283,13 +271,10 @@ class OBBValidator(DetectionValidator):
                 b = ops.xywhr2xyxyxyxy(bbox[:, :5]).view(-1, 8)
                 for x in torch.cat([b, bbox[:, 5:7]], dim=-1).tolist():
                     classname = self.names[int(x[-1])].replace(" ", "-")
-                    p = [round(i, 3) for i in x[:-2]]  # poly
-                    score = round(x[-2], 3)
-                    merged_lines[f"Task1_{classname}"].append(
-                        f"{image_id} {score} {p[0]} {p[1]} {p[2]} {p[3]} {p[4]} {p[5]} {p[6]} {p[7]}\n"
-                    )
-            for classname, file_lines in merged_lines.items():
-                with open(f"{pred_merged_txt / classname}.txt", "a", encoding="utf-8") as f:
+                    p = " ".join([str(round(i, 3)) for i in x[:-2]])  # poly
+                    lines[pred_merged_txt, classname].append(f"{image_id} {round(x[-2], 3)} {p}\n")
+            for (folder, classname), file_lines in lines.items():
+                with open(folder / f"Task1_{classname}.txt", "a", encoding="utf-8") as f:
                     f.writelines(file_lines)
 
         return stats

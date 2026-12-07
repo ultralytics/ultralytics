@@ -81,7 +81,8 @@ class TaskAlignedAssigner(nn.Module):
             target_gt_idx (torch.Tensor): Target ground truth indices with shape (bs, num_total_anchors).
 
         Notes:
-            On a CUDA out-of-memory error the assignment is retried one image at a time.
+            Batches above 2^24 (image, gt, anchor) pairs are assigned in chunks of images sorted by ground-truth
+            count, and on a CUDA out-of-memory error one image at a time.
 
         References:
             https://github.com/Nioolek/PPYOLOE_pytorch/blob/master/ppyoloe/assigner/tal_assigner.py
@@ -97,47 +98,43 @@ class TaskAlignedAssigner(nn.Module):
                 torch.zeros_like(pd_scores[..., 0]),
             )
 
-        try:
-            return self._forward(pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, **extra)
-        except RuntimeError as e:
-            if "out of memory" not in str(e).lower():
-                raise
-        # Recover outside the except block so e.__traceback__ releases the failed attempt's GPU intermediates.
-        bs, n_max_boxes = self.bs, self.n_max_boxes
-        if not self._oom_warned:
-            LOGGER.warning(
-                f"CUDA out of memory in TaskAlignedAssigner with batch_size={bs} and max_num_obj={n_max_boxes}; "
-                "retrying assignment one image at a time on GPU. Model forward batch size is unchanged."
-            )
-            self._oom_warned = True
-        last_gt_idx = (
-            mask_gt.squeeze(-1)
-            .bool()
-            .mul(torch.arange(1, n_max_boxes + 1, device=mask_gt.device))
-            .amax(1)
-            .clamp_(min=1)
-            .tolist()
-        )
-        self.bs = 1
-        results = None
-        try:
-            for i, self.n_max_boxes in enumerate(last_gt_idx):
-                result = self._forward(
-                    pd_scores[i : i + 1],
-                    pd_bboxes[i : i + 1],
-                    anc_points,
-                    gt_labels[i : i + 1, : self.n_max_boxes],
-                    gt_bboxes[i : i + 1, : self.n_max_boxes],
-                    mask_gt[i : i + 1, : self.n_max_boxes],
-                    **{k: v[i : i + 1] for k, v in extra.items()},
+        bs, n_max_boxes, na = self.bs, self.n_max_boxes, pd_scores.shape[1]
+        for budget in (1 << 24, 0):  # (image, gt, anchor) pairs assigned at once; 0 is one image at a time after an OOM
+            results = result = None  # the retry runs outside the except block, so this frees the failed attempt
+            try:
+                chunks = []
+                if bs * n_max_boxes * na > budget:  # images sorted by last real gt, each padded to its chunk's largest
+                    last = mask_gt.squeeze(-1).bool().mul(torch.arange(1, n_max_boxes + 1, device=mask_gt.device))
+                    order = last.amax(1).clamp_(min=1).sort(descending=True)
+                    counts, i = order.values.tolist(), 0
+                    while i < bs:
+                        chunks.append((order.indices[i : i + max(1, budget // (counts[i] * na))], counts[i]))
+                        i += len(chunks[-1][0])
+                saved = (bs * n_max_boxes - sum(len(idx) * n for idx, n in chunks)) * na
+                if not chunks or saved < len(chunks) * (budget // 4):  # each launch costs ~budget / 4 pairs of work
+                    return self._forward(pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, **extra)
+                for idx, self.n_max_boxes in chunks:
+                    self.bs = len(idx)
+                    gt = (x[idx, : self.n_max_boxes] for x in (gt_labels, gt_bboxes, mask_gt))
+                    result = self._forward(
+                        pd_scores[idx], pd_bboxes[idx], anc_points, *gt, **{k: v[idx] for k, v in extra.items()}
+                    )
+                    if results is None:
+                        results = tuple(x.new_empty((bs, *x.shape[1:])) for x in result)
+                    for output, x in zip(results, result):
+                        output[idx] = x
+                return results
+            except RuntimeError as e:
+                if not budget or "out of memory" not in str(e).lower():
+                    raise
+            finally:
+                self.bs, self.n_max_boxes = bs, n_max_boxes
+            if not self._oom_warned:
+                LOGGER.warning(
+                    f"CUDA out of memory in TaskAlignedAssigner with batch_size={bs} and max_num_obj={n_max_boxes}; "
+                    "retrying assignment one image at a time on GPU. Model forward batch size is unchanged."
                 )
-                if results is None:
-                    results = tuple(x.new_empty((bs, *x.shape[1:])) for x in result)
-                for output, x in zip(results, result):
-                    output[i] = x[0]
-        finally:
-            self.bs, self.n_max_boxes = bs, n_max_boxes
-        return results
+                self._oom_warned = True
 
     def _forward(self, pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, **extra):
         """Compute the task-aligned assignment.

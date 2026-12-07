@@ -5,7 +5,7 @@
 
 # Start FROM ROCm PyTorch image https://hub.docker.com/r/rocm/pytorch
 # See https://hub.docker.com/r/rocm/pytorch/tags for available tags
-FROM rocm/pytorch:rocm10.1.0_ubuntu26.04_py3.14_pytorch_release_2.13.0
+FROM rocm/pytorch:rocm10.2.0_ubuntu26.04_py3.14_pytorch_release_2.15.0
 
 # Set environment variables
 # Suppress TensorFlow and PyTorch warnings
@@ -41,7 +41,7 @@ ADD https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt .
 RUN ln -sf /usr/bin/python3 /usr/local/bin/python && \
     python -m pip install --no-cache-dir uv && \
     uv pip install --system --no-cache -e "." albumentations faster-coco-eval && \
-    uv pip install --system --no-cache "onnxruntime-ep-migraphx==1.0.0+rocm10.1.0" \
+    uv pip install --system --no-cache "onnxruntime-ep-migraphx==1.0.0+rocm10.2.0" \
       --extra-index-url https://stable.repo.amd.com/rocm/onnxruntime/whl-next/ \
       --extra-index-url https://stable.repo.amd.com/rocm/migraphx/whl-next/ --index-strategy unsafe-best-match && \
     uv pip install --system --no-cache "onnx>=1.12.0,<2.0.0" "onnxslim>=0.1.82" && \

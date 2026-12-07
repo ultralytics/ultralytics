@@ -24,15 +24,14 @@ from ultralytics.utils.checks import (
 
 from .base import BaseBackend
 
-# AMD wheel indexes for the MIGraphX EP plugin and its C library (ROCm 10.1 / MIGraphX 2.18 / onnxruntime 1.29)
+# AMD wheel indexes for the MIGraphX EP plugin and its C library (ROCm 10.2 / MIGraphX 2.19 / onnxruntime 1.29)
 ROCM_EXTRA_INDEX = (
     "--extra-index-url https://stable.repo.amd.com/rocm/onnxruntime/whl-next/ "
     "--extra-index-url https://stable.repo.amd.com/rocm/migraphx/whl-next/"
 )
 # Exact local-version pins keep the rolling whl-next indexes on the validated stack (PyPI rejects local versions).
 # check_requirements ignores local versions, so the migraphx-libs pin catches an older plugin build (also 1.0.0).
-ROCM_EP_PLUGIN = "onnxruntime-ep-migraphx==1.0.0+rocm10.1.0"
-ROCM_EP_PACKAGES = [ROCM_EP_PLUGIN, "migraphx-libs==2.18.0+rocm10.1.0"]
+ROCM_EP_PACKAGES = ["onnxruntime-ep-migraphx==1.0.0+rocm10.2.0", "migraphx-libs==2.19.0+rocm10.2.0"]
 MIGRAPHX_CACHE_MODELS = 8  # compiled programs kept in the MIGraphX cache, least recently used evicted first
 # Windows ML (onnxruntime-windowsml) on Windows 11 24H2 (build 26100) or newer, with wheels from Python 3.10
 WINML_SUPPORTED = WINDOWS and sys.getwindowsversion().build >= 26100 and sys.version_info >= (3, 10)
@@ -204,7 +203,7 @@ class ONNXBackend(BaseBackend):
             rocm = cuda and rocm_is_available()  # AMD GPUs run on the MIGraphX plugin EP
             check_requirements("onnx")
             if rocm and IS_PYTHON_MINIMUM_3_11 and not ARM64:  # MIGraphX EP wheels are Python>=3.11 x86_64 only
-                check_requirements(ROCM_EP_PACKAGES, cmds=ROCM_EXTRA_INDEX, constrain=(ROCM_EP_PLUGIN,))
+                check_requirements(ROCM_EP_PACKAGES, cmds=ROCM_EXTRA_INDEX, constrain=ROCM_EP_PACKAGES)
             # Stock onnxruntime underlies the MIGraphX plugin and is the CPU fallback if the plugin is unavailable
             # Use Windows ML only when explicitly installed without another ONNX Runtime build.
             builds = ("onnxruntime", "onnxruntime-gpu", "onnxruntime-qnn", "onnxruntime-vitisai")

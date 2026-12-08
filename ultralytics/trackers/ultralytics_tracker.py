@@ -1,6 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-"""Ultralytics Tracker 1, an online detector-native motion and appearance filter."""
+"""Ultralytics Tracker, an online detector-native motion and appearance filter."""
 
 from __future__ import annotations
 
@@ -24,13 +24,13 @@ _INNOVATION_TIME = 0.22
 
 @lru_cache(maxsize=1)
 def _lap_solver():
-    """Recommend SciPy when UT1 first uses LAP."""
+    """Recommend SciPy when Ultralytics Tracker first uses LAP."""
     LOGGER.warning("Ultralytics Tracker is using LAP. Install SciPy for faster track assignment.")
     return lap.lapjv
 
 
 def _lap_assignment(cost):
-    """Solve UT1's finite assignment costs using the tracker package's existing LAP solver."""
+    """Solve Ultralytics Tracker's finite assignment costs using the tracker package's existing LAP solver."""
     assignment, _ = _lap_solver()(cost, extend_cost=True, return_cost=False)
     rows = np.flatnonzero(assignment >= 0)
     return rows, assignment[rows]
@@ -95,7 +95,7 @@ def _advance_motion(state, velocity, variance, cross, velocity_variance, residua
     return extent, cross, velocity_variance
 
 
-class UltralyticsTracker1:
+class UltralyticsTracker:
     """Associate YOLO observations with a damped motion filter and growing within-identity P3 covariance."""
 
     recovery_floor = 0.065

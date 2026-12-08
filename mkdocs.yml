@@ -834,7 +834,7 @@ nav:
           - oc_sort: reference/trackers/oc_sort.md
           - track: reference/trackers/track.md
           - track_tracker: reference/trackers/track_tracker.md
-          - ut1: reference/trackers/ut1.md
+          - ultralytics_tracker: reference/trackers/ultralytics_tracker.md
           - utils:
               - gmc: reference/trackers/utils/gmc.md
               - kalman_filter: reference/trackers/utils/kalman_filter.md

@@ -753,7 +753,7 @@ def test_tracktrack_new_lifecycle():
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
 
 
-@pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ut1"])
+@pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
     """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""
     from ultralytics.engine.results import Boxes
@@ -768,7 +768,7 @@ def test_track_reid_auto_user_detections(tracker_type):
     for _ in range(3):  # frame 2 used to crash in embedding_distance after storing image rows as track features
         tracks = tracker.update(boxes, img)
     assert len(tracks) == 2, f"native-ReID tracker must keep tracking without feats:\n{tracks}"
-    if tracker_type == "ut1":
+    if tracker_type == "ultralytics-tracker":
         ids = tracks[:, 4].astype(int).tolist()
         feats = np.eye(len(ids), 16, dtype=np.float32)
         missing = boxes[:0]

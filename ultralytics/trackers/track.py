@@ -16,11 +16,11 @@ from .deep_oc_sort import DeepOCSORT
 from .fast_tracker import FASTTracker
 from .oc_sort import OCSORT
 from .track_tracker import TRACKTRACK
-from .ut1 import UltralyticsTracker1
+from .ultralytics_tracker import UltralyticsTracker
 
 # A mapping of tracker types to corresponding tracker classes
 TRACKER_MAP = {
-    "ut1": UltralyticsTracker1,
+    "ultralytics-tracker": UltralyticsTracker,
     "bytetrack": BYTETracker,
     "botsort": BOTSORT,
     "tracktrack": TRACKTRACK,
@@ -47,7 +47,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         >>> on_predict_start(predictor, persist=True)
     """
     predictor._feats = None
-    predictor._ut1_camera = None
+    predictor._prepared_tracker_motion = None
     if predictor.args.mode != "track":
         return
     trackable = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, in canonical order
@@ -69,15 +69,15 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     if hasattr(predictor, "_orig_postprocess"):  # restore any raw-preds wrapper left by a prior TRACKTRACK run
         predictor.postprocess = predictor._orig_postprocess
         del predictor._orig_postprocess
+    spatial = cfg.tracker_type == "ultralytics-tracker"
     if (
-        cfg.tracker_type in {"ut1", "botsort", "tracktrack", "deepocsort"}
+        (spatial or cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"})
         and cfg.with_reid
-        and (cfg.tracker_type == "ut1" or getattr(cfg, "model", "auto") == "auto")
+        and (spatial or getattr(cfg, "model", "auto") == "auto")
     ):
         from ultralytics.nn.modules.head import Detect
 
         head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
-        spatial = cfg.tracker_type == "ut1"
         if spatial and predictor.device.type == "mps" and not (TORCH_2_1 and check_version(MACOS_VERSION, "13.2")):
             head = None  # Older MPS runtimes lack device bilinear grid sampling.
         if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
@@ -108,7 +108,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
                                 warp = camera._apply_retained_sparseoptflow(images[0])
                                 dt = _frame_dt(predictor.dataset, 0)
                                 motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
-                                predictor._ut1_camera = (images[0], warp, camera, dt, motion_prior)
+                                predictor._prepared_tracker_motion = (images[0], warp, camera, dt, motion_prior)
 
             predictor._hook = head.register_forward_pre_hook(pre_hook)
 
@@ -144,8 +144,8 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
     """
     if predictor.args.mode != "track":
         return
-    prepared_camera = getattr(predictor, "_ut1_camera", None)
-    predictor._ut1_camera = None
+    prepared_camera = getattr(predictor, "_prepared_tracker_motion", None)
+    predictor._prepared_tracker_motion = None
     is_obb = predictor.args.task == "obb"
     is_stream = predictor.dataset.mode == "stream"
 
@@ -166,7 +166,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         kwargs = {"feats": feats}
         if dets_del_list is not None:
             kwargs["dets_del"] = dets_del_list[i]
-        if isinstance(tracker, UltralyticsTracker1):
+        if isinstance(tracker, UltralyticsTracker):
             kwargs["dt"] = _frame_dt(predictor.dataset, i)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
                 kwargs["camera_warp"] = prepared_camera[1]
@@ -176,7 +176,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         if "camera_warp" in kwargs:
             tracker.camera = prepared_camera[2]
         if len(tracks) == 0:
-            if isinstance(tracker, UltralyticsTracker1):
+            if isinstance(tracker, UltralyticsTracker):
                 # Preserve detections when independent images cannot accumulate confirmation history.
                 still = not persist and predictor.dataset.mode == "image"
                 predictor.results[i] = result[src.conf > predictor.args.conf] if still else result[:0]

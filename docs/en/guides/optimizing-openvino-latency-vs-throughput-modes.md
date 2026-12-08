@@ -37,7 +37,7 @@ Throughput optimization is crucial for scenarios serving numerous inference requ
 
 1. **OpenVINO Performance Hints:** A high-level, future-proof method to enhance throughput across devices using performance hints.
 
-    The THROUGHPUT hint only pays off when the application keeps several requests in flight, for example with an `AsyncInferQueue`. Export the model first as shown in the [OpenVINO quickstart](../integrations/openvino.md#quickstart):
+    Export the model first as shown in the [OpenVINO quickstart](../integrations/openvino.md#quickstart), then submit requests asynchronously:
 
     ```python
     import numpy as np

@@ -637,6 +637,9 @@ class UltralyticsTracker1:
             floor = 1 - (1 - learned) * adaptation * (1 - 1 / support)
             maturity = 1 - 2 / (1.0 + hits) ** 2
             credible |= maturity * confidence >= floor
+            # Persistent tracks can confirm with weaker detections as the scene gets denser.
+            crowd_support = -np.expm1(-((weak_mass / 34) ** 4))
+            credible |= weights * crowd_support * confidence >= 0.17
             seen = seen[ready & credible & (d["pending"][k] == 0) & trusted[seen] & (conf[seen] >= 0.12)]
             k = match[seen]
         if not len(seen):

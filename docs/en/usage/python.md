@@ -233,8 +233,10 @@ For example, users can load a model, train it, evaluate its performance on a val
         model = YOLO("yolo26n-seg.pt")  # load an official segmentation model
         model = YOLO("path/to/best.pt")  # load a custom model
 
-        # Track with the model
+        # Track with Ultralytics Tracker, the default
         results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True)
+
+        # Switch to ByteTrack
         results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True, tracker="bytetrack.yaml")
         ```
 

@@ -1,8 +1,8 @@
 ---
 title: YOLO Multi-Object Tracking in Video
 comments: true
-description: Multi-object tracking with Ultralytics YOLO26 using TrackTrack, BoT-SORT, ByteTrack, OC-SORT, Deep OC-SORT, or FastTracker, with ReID and Python examples.
-keywords: multi-object tracking, Ultralytics YOLO, video analytics, real-time tracking, object detection, TrackTrack, BoT-SORT, ByteTrack, ReID
+description: Track objects with YOLO26 and the default Ultralytics Tracker, with native ReID, Python and CLI examples, and six alternative trackers.
+keywords: multi-object tracking, Ultralytics Tracker, Ultralytics YOLO, video analytics, real-time tracking, object detection, TrackTrack, BoT-SORT, ByteTrack, ReID
 ---
 
 # Multi-Object Tracking with Ultralytics YOLO
@@ -113,13 +113,13 @@ Ultralytics YOLO supports the following trackers. Enable one by passing its YAML
 
 | Tracker                                         | Config file                | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
 | ----------------------------------------------- | -------------------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
+| **[Ultralytics Tracker](#ultralytics-tracker)** | `ultralytics-tracker.yaml` | Damped-velocity Kalman     | Native four-point P3   | Sparse optical flow         | Motion and appearance uncertainty               |
 | **[BoT-SORT](#bot-sort)**                       | `botsort.yaml`             | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
 | **[ByteTrack](#bytetrack)**                     | `bytetrack.yaml`           | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
 | **[OC-SORT](#oc-sort)**                         | `ocsort.yaml`              | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
 | **[Deep OC-SORT](#deep-oc-sort)**               | `deepocsort.yaml`          | Observation-centric Kalman | Optional (`with_reid`) | Configurable (`gmc_method`) | OC-SORT + optional adaptive appearance EMA      |
 | **[FastTracker](#fasttracker)**                 | `fasttrack.yaml`           | Linear Kalman + rollback   | None                   | No                          | Kalman rollback + bbox enlargement on occlusion |
 | **[TrackTrack](#tracktrack)**                   | `tracktrack.yaml`          | Linear Kalman (NSA)        | Optional (`with_reid`) | Configurable (`gmc_method`) | Iterative multi-cue association + TAI           |
-| **[Ultralytics Tracker](#ultralytics-tracker)** | `ultralytics-tracker.yaml` | Damped-velocity Kalman     | Native four-point P3   | Sparse optical flow         | Motion and appearance uncertainty               |
 
 ### Which Tracker Should I Use?
 

@@ -166,11 +166,12 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         src = result.obb if is_obb else result.boxes
         feats = getattr(result, "feats", None)
         is_ultralytics = isinstance(tracker, UltralyticsTracker)
+        ultralytics_boxes = is_ultralytics and not is_obb
         if (
-            is_ultralytics
-            and not is_obb
-            and src.data.is_cuda
+            ultralytics_boxes
             and isinstance(feats, torch.Tensor)
+            and feats.is_cuda
+            and isinstance(src.data, torch.Tensor)
             and feats.device == src.data.device
             and src.data.dtype == feats.dtype == torch.float32
         ):
@@ -201,15 +202,11 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             elif any(not t.is_activated for t in tracker.tracked_stracks):
                 predictor.results[i] = result[:0]
             continue
-        if (
-            is_ultralytics
-            and not is_obb
-            and all(key == "boxes" or getattr(result, key) is None for key in result._keys)
-        ):
+        if ultralytics_boxes and all(key == "boxes" or getattr(result, key) is None for key in result._keys):
             tracked = result.new()
         else:
             tracked = result[tracks[:, -1].astype(int)]
-        if is_ultralytics and not is_obb:
+        if ultralytics_boxes:
             boxes = clip_boxes(tracks[:, :-1], src.orig_shape)
             tracked.boxes = Boxes(torch.as_tensor(boxes, device=src.data.device), src.orig_shape)
         else:

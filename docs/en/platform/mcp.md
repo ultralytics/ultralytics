@@ -125,7 +125,7 @@ Each tool is marked for the app as read-only or not, and tools that change, repl
 
 The consent screen lists the permissions the app asks for, up to four. **View** is required; uncheck any other to withhold it. A connected app only sees the tools its permissions allow.
 
-![Ultralytics Platform MCP Consent Screen Permissions](https://cdn.ul.run/i/408a40154774c962f4e71012b7d9c26d.avif)<!-- screenshot -->
+![Ultralytics Platform MCP Consent Screen Permissions](https://cdn.ul.run/i/7b20204139342433d986ad74167509a4.avif)<!-- screenshot -->
 
 | Permission           | Allows                                                                                                                                                                                                                                                            |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

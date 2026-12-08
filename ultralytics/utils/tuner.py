@@ -10,7 +10,7 @@ from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
-    "ax": "ax-platform",
+    "ax": "ax-platform<1.3",  # Ray Tune reads Objective.metric, removed in ax-platform 1.3
     "bayesopt": "bayesian-optimization==1.4.3",
     "bohb": ["hpbandster", "ConfigSpace"],
     "hyperopt": "hyperopt",

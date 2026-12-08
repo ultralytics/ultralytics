@@ -19,7 +19,7 @@ keywords: YOLO26, Ray Tune, Ultralytics, hyperparameter tuning, model.tune, use_
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Call      | `model.tune(use_ray=True)` in Python; the `yolo` CLI has no tune mode                                                                                   |
 | Package   | `ray[tune]` 2.41.0 or later, plus `optuna` for the default searcher                                                                                     |
-| Search    | Optuna TPE over 26 training arguments by default; 8 searcher names, 6 of which ran with the default space, or your own searcher object                  |
+| Search    | Optuna TPE over 26 training arguments by default; 8 searcher names, 7 of which ran with the default space, or your own searcher object                  |
 | Scheduler | ASHA on the epoch (HyperBand with `search_alg="bohb"`), `grace_period` 10 by default, reduction factor 3, limit `epochs`                                |
 | GPUs      | `gpu_per_trial=1` reserves one GPU per trial; without it, the device depends on the Ray version, see [Parallel Trials](#parallel-trials-cpus-and-gpus)  |
 | Tasks     | Detect, segment, semantic, depth, classify, pose and OBB, each run                                                                                      |
@@ -163,7 +163,7 @@ result_grid = model.tune(
 | `nevergrad`        | `nevergrad`                    | Ran, with the `OnePlusOne` optimizer (nevergrad 1.0.12)                                                                                                                                                                                                                                                                                                                          |
 | `zoopt`            | `zoopt`                        | Ran with `iterations=3` or more, see [Limitations](#limitations-and-troubleshooting); in a 10-trial search, the first 4 trials ran together and the rest one at a time (zoopt 0.4.2)                                                                                                                                                                                             |
 | `bayesopt`         | `bayesian-optimization==1.4.3` | [Bayesian optimization](https://www.ultralytics.com/glossary/bayesian-optimization); failed with the default space, ran with `tune.uniform()` ranges only, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                                                   |
-| `ax`               | `ax-platform`                  | Failed, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                                                                                                                                                                                                      |
+| `ax`               | `ax-platform<1.3`              | Ran (ax-platform 1.2.4); Ray Tune fails with ax-platform 1.3 or later, which Ultralytics replaces when it installs packages                                                                                                                                                                                                                                                      |
 
 This Ultralytics YOLO26 example selects HyperOpt by name:
 
@@ -274,7 +274,6 @@ result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=4, project="YO
 - **`AttributeError: 'dict' object has no attribute 'results_dict'`**: a trial given several GPUs through `device`, for example `gpu_per_trial=2, device="0,1"`, trains with DDP and then fails. Give each trial one GPU.
 - **``ValueError: BayesOpt does not support parameters of type `Integer` ``**: `search_alg="bayesopt"` takes only continuous ranges: the default space's `close_mosaic` is an integer. Pass a `space` of `tune.uniform()` ranges.
 - **`[zoopt] parameter.py: budget too small` and `SystemExit: 1`**: ZOOpt exits the Python process when `iterations` is below 3. Use `iterations=3` or more.
-- **`AttributeError: 'Objective' object has no attribute 'objectives'`**: `search_alg="ax"` failed with ax-platform 1.3.1 and Ray 2.61.0. Choose another `search_alg`.
 - **`ValueError: Unsupported Ray Tune search_alg 'foo'. Supported values: ax, bayesopt, bohb, hyperopt, nevergrad, optuna, random, zoopt.`**: `search_alg` accepts only these names, in any case, or a searcher object.
 - **`Exception ignored in: <function WeakSet.__init__.<locals>._remove ...>` followed by `SystemExit: 1`**: Ray can print this when the scheduler stops a trial. The search continues.
 - For other training errors, see the [Common Issues guide](../guides/yolo-common-issues.md).

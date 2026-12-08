@@ -130,11 +130,11 @@ Install the Ultralytics package on the Jetson. Export dependencies are installed
 
 JetPack 7.2 is based on Ubuntu 24.04, whose system Python is [externally managed](https://peps.python.org/pep-0668/), so `pip install` outside a virtual environment fails with `error: externally-managed-environment`. Create a virtual environment with `--system-site-packages` so it can still import the TensorRT Python bindings that JetPack installs system-wide.
 
-1. Update packages list, install venv and create a virtual environment
+1. Update packages list, install pip and venv, and create a virtual environment
 
     ```bash
     sudo apt update
-    sudo apt install python3-venv -y
+    sudo apt install python3-pip python3-venv -y
     python3 -m venv --system-site-packages ~/yolo-venv
     source ~/yolo-venv/bin/activate
     pip install -U pip
@@ -173,8 +173,6 @@ On JetPack 7.2, install `onnxruntime-gpu` from PyPI. Its ARM64 CUDA 13 wheels in
 ```bash
 pip install onnxruntime-gpu
 ```
-
-The PyPI wheel provides the `CUDAExecutionProvider` but not the `TensorrtExecutionProvider`, so ONNX models run on CUDA. For the fastest inference, [export to TensorRT](#convert-model-to-tensorrt-and-run-inference) instead.
 
 !!! warning
 
@@ -1012,7 +1010,7 @@ TensorRT is recommended for deploying YOLO26 models on NVIDIA Jetson because it 
 
 ### How can I install PyTorch and Torchvision on NVIDIA Jetson?
 
-On JetPack 7.2, the PyTorch and Torchvision wheels that `pip install ultralytics` installs from PyPI are CUDA 13 builds that run on the Jetson GPU, so no extra steps are needed. On JetPack 6 and 5, first uninstall any existing versions that may have been installed via pip. Then, manually install the compatible PyTorch and Torchvision versions for the Jetson's ARM64 architecture. Detailed instructions for this process are provided in the [Install PyTorch and Torchvision](#install-pytorch-and-torchvision) section.
+On JetPack 7.2, the PyTorch and Torchvision wheels that `pip install ultralytics` installs from PyPI are CUDA 13 builds that run on the Jetson GPU, so no extra steps are needed. On JetPack 6 and 5, first uninstall any existing versions that may have been installed via pip. Then, manually install the compatible PyTorch and Torchvision versions for the Jetson's ARM64 architecture. Detailed instructions are in [Run on JetPack 6.1](#run-on-jetpack-61) and [Run on JetPack 5.1.2](#run-on-jetpack-512).
 
 ### What are the best practices for maximizing performance on NVIDIA Jetson when using YOLO26?
 

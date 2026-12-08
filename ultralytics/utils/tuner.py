@@ -404,7 +404,7 @@ def run_ray_tune(
                 metric: sum((metrics or {}).get(metric, 0.0) for metrics in results.values()) / len(results),
                 "epoch": config.get("epochs") or DEFAULT_CFG_DICT["epochs"],
             }
-        return results.results_dict
+        return {**results.results_dict, "epoch": model_to_train.trainer.epoch + 1}
 
     # Get search space
     if not space:

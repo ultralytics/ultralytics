@@ -8,6 +8,7 @@ from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_s
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.engine.tuner import DEFAULT_SPACE
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
+from ultralytics.utils.torch_utils import parse_device
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
@@ -362,6 +363,8 @@ def run_ray_tune(
         Start tuning hyperparameters for YOLO26n training on the COCO8 dataset
         >>> result_grid = model.tune(data="coco8.yaml", use_ray=True)
     """
+    if "," in parse_device(train_args.get("device", "")):
+        raise ValueError(f"Ray Tune trains each trial on one GPU, not device={train_args['device']}")
     LOGGER.info("💡 Learn about RayTune at https://docs.ultralytics.com/integrations/ray-tune")
     try:
         checks.check_requirements(["ray>=2.41.0", "ray[tune]"], constrain=["pydantic>=2.0,<2.12"])

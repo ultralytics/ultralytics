@@ -407,27 +407,41 @@ For task-specific `Results` fields across every task, see the [Predict Results b
 
 ### Per-object depth with instance segmentation
 
-Combine [instance segmentation](segment.md) with depth to estimate how far away each detected object is. Run both models on the same image with `retina_masks=True` so the masks share the depth map's original-image resolution, then take the median of the valid depth pixels inside each mask.
+Combine [instance segmentation](segment.md) with depth to estimate how far away each detected object is and where it sits in 3D. Run both models on the same image with `retina_masks=True` so the masks share the depth map's original-image resolution. Depth maps store each pixel's distance along the camera's viewing axis (`Z`), so your camera's intrinsics `(fx, fy, cx, cy)` for the original image back-project pixel `(u, v)` to camera coordinates (`+X` right, `+Y` down, `+Z` forward) with `X = (u - cx) * Z / fx` and `Y = (v - cy) * Z / fy`.
 
-!!! example "Median depth per segmented object"
+!!! example "Depth, 3D position and visible extent per segmented object"
 
     === "Python"
 
         ```python
+        import torch
+
         from ultralytics import YOLO
 
         image = "https://ultralytics.com/images/bus.jpg"
         seg = YOLO("yolo26n-seg.pt")(image, retina_masks=True)[0]
-        depth = YOLO("yolo26n-depth.pt")(image)[0].depth.data  # (H, W) meters
+        depth = YOLO("yolo26n-depth.pt")(image)[0].depth.data  # (H, W) meters along the viewing axis
+
+        h, w = depth.shape
+        fx, fy, cx, cy = 1000.0, 1000.0, w / 2, h / 2  # replace with your camera's calibrated intrinsics
 
         if seg.masks is not None:
             for mask, cls in zip(seg.masks.data.bool(), seg.boxes.cls):
-                values = depth[mask & (depth > 0)]  # valid depth pixels inside this mask
-                if values.numel():
-                    print(f"{seg.names[int(cls)]}: {values.median():.2f} m")
+                ys, xs = torch.where(mask & (depth > 0))  # valid depth pixels inside this mask
+                if ys.numel() == 0:
+                    continue
+                z = depth[ys, xs]
+                z_lo, z_hi = z.quantile(z.new_tensor([0.05, 0.95]))
+                keep = (z >= z_lo) & (z <= z_hi)  # drop the outer 5% depth tails
+                pts = torch.stack([(xs - cx) * z / fx, (ys - cy) * z / fy, z], dim=-1)[keep]  # (N, 3) X, Y, Z meters
+                pos, lo, hi = pts.median(0).values, pts.min(0).values, pts.max(0).values
+                print(
+                    f"{seg.names[int(cls)]}: at ({pos[0]:+.2f}, {pos[1]:+.2f}, {pos[2]:.2f}) m, "
+                    f"X[{lo[0]:+.2f}, {hi[0]:+.2f}] Y[{lo[1]:+.2f}, {hi[1]:+.2f}] Z[{lo[2]:.2f}, {hi[2]:.2f}] m"
+                )
         ```
 
-The median is robust to background pixels at mask edges, but it describes the object's visible surface rather than its center, and its accuracy follows the model's depth scale (see [Calibrating the depth scale](#calibrating-the-depth-scale)).
+The median position is robust to background pixels at mask edges, and its `Z` (the object's depth) needs no intrinsics. It describes the object's visible surface rather than its center, and the `[min, max]` ranges are camera-axis-aligned bounds of the visible points that survive the trim, not the object's full 3D size or orientation. Accuracy follows the model's depth scale (see [Calibrating the depth scale](#calibrating-the-depth-scale)) and your intrinsics.
 
 ### Colorizing the depth map
 

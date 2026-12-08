@@ -1,222 +1,215 @@
 ---
 title: YOLO26 TensorBoard Integration
 comments: true
-description: Learn how to integrate YOLO26 with TensorBoard for real-time visual insights into your model's training metrics, performance graphs, and debugging workflows.
-keywords: YOLO26, TensorBoard, model training, visualization, machine learning, deep learning, Ultralytics, training metrics, performance analysis
+description: Log Ultralytics YOLO26 training to TensorBoard after yolo settings tensorboard=True. Covers the scalar keys per task, the model graph, where the event files go, Jupyter, remote viewing and resume.
+keywords: YOLO26, TensorBoard, Ultralytics, yolo settings tensorboard, tensorboard --logdir, event files, training metrics, model graph, Jupyter, Google Colab, remote server, SSH port forwarding, resume training
 ---
 
 # Gain Visual Insights with YOLO26's Integration with TensorBoard
-
-Understanding and fine-tuning [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models like [Ultralytics YOLO26](../models/yolo26.md) becomes more straightforward when you take a closer look at their training processes. Model training visualization helps with getting insights into the model's learning patterns, performance metrics, and overall behavior. [YOLO26's integration with TensorBoard](https://www.ultralytics.com/blog/visualizing-training-metrics-with-the-tensorboard-integration) makes this process of visualization and analysis easier and enables more efficient and informed adjustments to the model.
-
-This guide covers how to use TensorBoard with YOLO26. You'll learn about various visualizations, from tracking metrics to analyzing model graphs. These tools will help you understand your YOLO26 model's performance better.
-
-## TensorBoard
 
 <p align="center">
   <video width="640" src="https://cdn.ul.run/v/9a84f8f496ec26b77cd289d8d2823a39.mp4" autoplay loop muted playsinline aria-label="TensorBoard training visualization dashboard"></video>
 </p>
 
-[TensorBoard](https://www.tensorflow.org/tensorboard), [TensorFlow](https://www.ultralytics.com/glossary/tensorflow)'s visualization toolkit, is widely used for [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) experimentation. TensorBoard features a range of visualization tools for monitoring machine learning models. These tools include tracking key metrics like [loss](https://www.ultralytics.com/glossary/loss-function) and accuracy, visualizing model graphs, and viewing histograms of weights and biases over time. It also provides capabilities for projecting [embeddings](https://www.ultralytics.com/glossary/embeddings) to lower-dimensional spaces and displaying multimedia data.
+[TensorBoard](https://www.tensorflow.org/tensorboard) is TensorFlow's open-source dashboard for machine learning experiments. Once the `tensorboard` package is installed and the `tensorboard` [setting](../usage/settings.md) is `True`, [Ultralytics YOLO26](../models/yolo26.md) training writes the losses, learning rates and validation metrics of each epoch, and the model graph, to TensorBoard event files in the run folder, with no change to the training code.
 
-## YOLO26 Training with TensorBoard
+## At a Glance
 
-Using TensorBoard while training YOLO26 models is straightforward and offers significant benefits.
+| Property    | Details                                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setting     | `yolo settings tensorboard=True`; the default is `False`                                                                                      |
+| Package     | [`tensorboard`](https://pypi.org/project/tensorboard/), also installed by `pip install "ultralytics[logging]"`; Ultralytics checks no version |
+| Logs        | Per-epoch losses, learning rates and validation metrics as scalars, plus the model graph, see [What Gets Logged](#what-gets-logged)           |
+| Destination | `events.out.tfevents.*` files in the run folder, such as `runs/detect/train`; open them with `tensorboard --logdir`                           |
+| Run         | One run folder per training, named by `project` and `name`, see [Log Folder and Comparing Runs](#log-folder-and-comparing-runs)               |
+| Scope       | Training only, all seven tasks, one event file per training under [multi-GPU](#resume-and-multi-gpu)                                          |
 
-## Installation
+!!! tip "Track on Ultralytics Platform"
 
-To install the required package, run:
+    With an [Ultralytics Platform](https://platform.ultralytics.com) API key and a `project` set, the same training also streams its metrics to the Platform dashboard on Python 3.11 or later, with no TensorBoard server to run. See [Remote Training](../platform/train/cloud-training.md#remote-training).
 
-!!! tip "Installation"
+## Quickstart
 
-    === "CLI"
+Install Ultralytics and TensorBoard in one environment, and turn on the `tensorboard` setting:
 
-        ```bash
-        # Install YOLO26 and TensorBoard
-        pip install ultralytics tensorboard
-        ```
+```bash
+pip install ultralytics tensorboard
+yolo settings tensorboard=True
+```
 
-TensorBoard is an optional dependency. After installation, enable the callback once with `yolo settings tensorboard=True`; the setting persists for future training runs.
+| Requirement   | Version                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Python        | What your `tensorboard` version requires: 3.9 or later for tensorboard 2.14.1 and later, 3.8 or later for 2.12.0 to 2.14.0; ran with 3.12.3 and 3.8.20 |
+| `tensorboard` | No version check; ran with 2.22.0, 2.20.0 and 2.14.0                                                                                                   |
+| `ultralytics` | Ran with 8.4.230                                                                                                                                       |
+| OS            | Training ran on Linux x86-64 and, on the CPU, on macOS on Apple silicon, where the dashboard also ran                                                  |
 
-For detailed instructions and best practices related to the installation process, be sure to check our [YOLO26 Installation guide](../quickstart.md). While installing the required packages for YOLO26, if you encounter any difficulties, consult our [Common Issues guide](../guides/yolo-common-issues.md) for solutions and tips.
-
-## Configuring TensorBoard for Google Colab
-
-When using [Google Colab](google-colab.md), set up TensorBoard before starting your training code:
-
-!!! example "Configure TensorBoard for Google Colab"
-
-    === "Python"
-
-        ```bash
-        %load_ext tensorboard
-        %tensorboard --logdir path/to/runs
-        ```
-
-## Usage
-
-!!! tip "Enable or Disable TensorBoard"
-
-    By default, TensorBoard logging is disabled. You can enable or disable the logging by using the `yolo settings` command.
-
-    === "CLI"
-
-        ```bash
-        # Enable TensorBoard logging
-        yolo settings tensorboard=True
-
-        # Disable TensorBoard logging
-        yolo settings tensorboard=False
-        ```
-
-!!! example "Usage"
+!!! example "Train with TensorBoard logging"
 
     === "Python"
 
         ```python
         from ultralytics import YOLO
 
-        # Load a pretrained model
         model = YOLO("yolo26n.pt")
-
-        # Train the model
-        results = model.train(data="coco8.yaml", epochs=100, imgsz=640)
+        model.train(data="coco8.yaml", epochs=3, imgsz=640)
         ```
 
-Upon running the usage code snippet above, you can expect the following output:
+    === "CLI"
 
-```bash
-TensorBoard: Start with 'tensorboard --logdir runs/detect/train', view at http://localhost:6006/
+        ```bash
+        yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640
+        ```
+
+The Ultralytics training log names the folder of the event files, as an absolute path:
+
+```text
+TensorBoard: Start with 'tensorboard --logdir /path/to/runs/detect/train', view at http://localhost:6006/
 ```
 
-This output indicates that TensorBoard is now actively monitoring your YOLO26 training session. You can access the TensorBoard dashboard at `localhost:6006` to view real-time training metrics and model performance. For users working in Google Colab, TensorBoard is displayed in the same cell where you executed the TensorBoard configuration commands.
+Start TensorBoard with that folder, from the directory you trained from or with the absolute path, then open `http://localhost:6006/`:
 
-For more information related to the model training process, be sure to check our [YOLO26 Model Training guide](../modes/train.md). If you are interested in learning more about logging, checkpoints, plotting, and file management, read our [usage guide on configuration](../usage/cfg.md).
+```bash
+tensorboard --logdir runs/detect/train
+```
 
-## Understanding Your TensorBoard for YOLO26 Training
+TensorBoard reads new values from the folder every 5 seconds while the training runs; click the reload button at the top right of the dashboard to show them, or turn on **Reload data** in its settings to refresh the charts every 30 seconds. With TensorFlow installed in the same environment, the event file is written through TensorFlow's file layer, which holds the writes until its buffer fills or the writer flushes every 120 seconds, so a new value can take up to 2 minutes to reach the event file.
 
-This section explains the main features and components of TensorBoard in the context of YOLO26 training. The three key sections of TensorBoard are Time Series, Scalars, and Graphs.
+<img width="1024" src="https://cdn.ul.run/i/5df7f7157dbfceca562e1283b634fec3.avif" alt="TensorBoard Time Series dashboard of a YOLO26n model trained for 30 epochs on the construction PPE dataset, with metrics/mAP50(B) and metrics/mAP50-95(B) charted against step">
 
-### Time Series
+## What Gets Logged
 
-The Time Series feature in TensorBoard offers a dynamic and detailed perspective of various training metrics over time for YOLO26 models. It focuses on the progression and trends of metrics across training epochs. Here's an example of what you can expect to see.
+The [Ultralytics TensorBoard callback](../reference/utils/callbacks/tensorboard.md) writes one event file per training (a [resumed](#resume-and-multi-gpu) training adds a second), with the epoch number, starting at 1, as the step of every value:
 
-![TensorBoard time series training metrics visualization](https://cdn.ul.run/i/aee57d53b8d51fed26cb3ccf370da342.avif)
+| Item               | Logged as                                                                                                                                 | When                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Learning rates     | `lr/pg0`, `lr/pg1`, ..., one per optimizer parameter group: 8 with [MuSGD](../modes/train.md#musgd-optimizer), 3 with any other optimizer | After each epoch                                                                                             |
+| Training losses    | `train/<loss>`                                                                                                                            | After each epoch                                                                                             |
+| Validation losses  | `val/<loss>`                                                                                                                              | After each epoch; with `val=False`, only the last epoch is validated and the other epochs log `0`            |
+| Validation metrics | `metrics/<metric>`                                                                                                                        | As validation losses, plus once more at the step after the last epoch, for the final validation of `best.pt` |
+| Model graph        | The **Graphs** tab, traced from a blank `imgsz` image                                                                                     | Once, before the first epoch; the training log then shows `TensorBoard: model graph visualization added ✅`  |
 
-#### Key Features of Time Series in TensorBoard
+The keys keep the column names of `results.csv`, parentheses included, such as `metrics/mAP50-95(B)`. They depend on the task and the model. For YOLO26 models:
 
-- **Filter Tags and Pinned Cards**: This functionality allows users to filter specific metrics and pin cards for quick comparison and access. It's particularly useful for focusing on specific aspects of the training process.
+| Task     | Validation metrics                                                                                                                                                             | Losses (`train/<loss>` and `val/<loss>`)                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Detect   | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `box_loss`, `cls_loss`, `l1_loss`                                       |
+| Segment  | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(M)`, `metrics/recall(M)`, `metrics/mAP50(M)`, `metrics/mAP50-95(M)` | `box_loss`, `cls_loss`, `l1_loss`, `seg_loss`, `sem_loss`               |
+| Semantic | `metrics/mIoU`, `metrics/pixel_acc`                                                                                                                                            | `aux_loss`, `ce_loss`, `dice_loss`                                      |
+| Depth    | `metrics/abs_rel`, `metrics/delta1`, `metrics/delta2`, `metrics/delta3`, `metrics/rmse`, `metrics/silog`                                                                       | `dgrad_loss`, `dlog_loss`                                               |
+| Classify | `metrics/accuracy_top1`, `metrics/accuracy_top5`                                                                                                                               | `loss`                                                                  |
+| Pose     | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(P)`, `metrics/recall(P)`, `metrics/mAP50(P)`, `metrics/mAP50-95(P)` | `box_loss`, `cls_loss`, `kobj_loss`, `l1_loss`, `pose_loss`, `rle_loss` |
+| OBB      | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `angle_loss`, `box_loss`, `cls_loss`, `l1_loss`                         |
 
-- **Detailed Metric Cards**: Time Series divides metrics into different categories like [learning rate](https://www.ultralytics.com/glossary/learning-rate) (lr), training (train), and validation (val) metrics, each represented by individual cards.
+YOLO11 and YOLOv8 models log `dfl_loss` in place of `l1_loss`, and their pose models log no `rle_loss`; RT-DETR logs `giou_loss`, `cls_loss` and `l1_loss`.
 
-- **Graphical Display**: Each card in the Time Series section shows a detailed graph of a specific metric over the course of training. This visual representation aids in identifying trends, patterns, or anomalies in the training process.
+Ultralytics writes no images, plots, histograms, hyperparameters or weights to TensorBoard, so TensorBoard shows only its Time Series, Scalars and Graphs dashboards; the plots, `results.csv` and `weights/` stay in the run folder. To log your own values into the same event file, add them to `trainer.metrics` in an `on_fit_epoch_end` [callback](../usage/callbacks.md) added with `model.add_callback()`, which runs before the TensorBoard one:
 
-- **In-Depth Analysis**: Time Series provides an in-depth analysis of each metric. For instance, different learning rate segments are shown, offering insights into how adjustments in learning rate impact the model's learning curve.
+```python
+from ultralytics import YOLO
 
-#### Importance of Time Series in YOLO26 Training
+model = YOLO("yolo26n.pt")
+model.add_callback(
+    "on_fit_epoch_end", lambda trainer: trainer.metrics.update({"custom/epoch_time": trainer.epoch_time})
+)
+model.train(data="coco8.yaml", epochs=3, imgsz=640)
+```
 
-The Time Series section is essential for a thorough analysis of the YOLO26 model's training progress. It lets you track the metrics in real time to promptly identify and solve issues. It also offers a detailed view of each metric's progression, which is crucial for fine-tuning the model and enhancing its performance.
+The key gets one more point at the step after the last epoch, as the validation metrics do. Keep the default `val=True` with this pattern: with `val=False`, a key added on epochs without validation also lands in some rows of `results.csv`, so its plot fails with `found more fields than defined in 'Schema'`, and validation values such as `trainer.fitness` are `None` until the last epoch, so logging them stops training with `NotImplementedError`.
 
-### Scalars
+## Configuration
 
-Scalars in TensorBoard are used for plotting and analyzing simple metrics like loss and accuracy during the training of YOLO26 models. They offer a clear and concise view of how these metrics evolve with each training [epoch](https://www.ultralytics.com/glossary/epoch), providing insights into the model's learning effectiveness and stability. Here's an example of what you can expect to see.
+### Enable and Disable
 
-![TensorBoard scalars dashboard showing YOLO training metrics](https://cdn.ul.run/i/8cdee541f8b938c4938e763138c464d3.avif)
+Turn Ultralytics TensorBoard logging on or off with the `tensorboard` setting:
 
-#### Key Features of Scalars in TensorBoard
+!!! example "Change the TensorBoard setting"
 
-- **Learning Rate (lr) Tags**: These tags show the variations in the learning rate across different segments (e.g., `lr/pg0`, `lr/pg1`, `lr/pg2`). This helps you understand the impact of learning rate adjustments on the training process.
+    === "CLI"
 
-- **Metrics Tags**: Scalars include performance indicators such as:
-    - `metrics/mAP50(B)`: [Mean Average Precision](https://www.ultralytics.com/glossary/mean-average-precision-map) at 50% [Intersection over Union](https://www.ultralytics.com/glossary/intersection-over-union-iou) (IoU), crucial for assessing object detection accuracy.
+        ```bash
+        yolo settings tensorboard=False # stop logging to TensorBoard
+        yolo settings tensorboard=True  # log again
+        ```
 
-    - `metrics/mAP50-95(B)`: Mean Average Precision calculated over a range of IoU thresholds, offering a more comprehensive evaluation of accuracy.
+    === "Python"
 
-    - `metrics/precision(B)`: The [precision](https://www.ultralytics.com/glossary/precision) of the detections, meaning the fraction of positive predictions that are correct.
+        ```python
+        from ultralytics import settings
 
-    - `metrics/recall(B)`: Important for models where missing a detection is costly, [recall](https://www.ultralytics.com/glossary/recall) measures the ability to detect all relevant instances.
+        settings.update({"tensorboard": True})  # log the next training to TensorBoard
+        ```
 
-    - To learn more about the different metrics, read our guide on [performance metrics](../guides/yolo-performance-metrics.md).
+The setting is saved in the Ultralytics settings file, so it stays until you change it, and it is read each time a trainer is created, so a `settings.update()` applies to the next `train()` call in the same Python process.
 
-- **Training and Validation Tags (`train`, `val`)**: These tags display metrics specifically for the training and validation datasets, allowing for a comparative analysis of model performance across different data sets.
+### Log Folder and Comparing Runs
 
-#### Importance of Monitoring Scalars
+Ultralytics YOLO writes the event files into the run folder of each training (see [Where Training Results Are Saved](../modes/train.md#where-training-results-are-saved)), the folder the `TensorBoard: Start with` line of the training log names. A second training with the same `name` writes to `<name>-2`, as its other files do; with `exist_ok=True` it writes a second event file into the same folder, and TensorBoard draws both trainings as one run.
 
-Observing scalar metrics is crucial for fine-tuning the YOLO26 model. Variations in these metrics, such as spikes or irregular patterns in loss graphs, can highlight potential issues such as [overfitting](https://www.ultralytics.com/glossary/overfitting), [underfitting](https://www.ultralytics.com/glossary/underfitting), or inappropriate learning rate settings. By closely monitoring these scalars, you can make informed decisions to optimize the training process, ensuring that the model learns effectively and achieves the desired performance.
+Point TensorBoard at the parent folder to see every training as its own run, named by its path, such as `detect/train` and `detect/train-2`, and compare them on the same charts:
 
-### Difference Between Scalars and Time Series
+```bash
+tensorboard --logdir runs
+```
 
-While both Scalars and Time Series in TensorBoard are used for tracking metrics, they serve slightly different purposes. Scalars focus on plotting simple metrics such as loss and accuracy as scalar values. They provide a high-level overview of how these metrics change with each training epoch. Meanwhile, the time-series section of the TensorBoard offers a more detailed timeline view of various metrics. It is particularly useful for monitoring the progression and trends of metrics over time, providing a deeper dive into the specifics of the training process.
+### Jupyter and Google Colab
 
-### Graphs
+In a notebook, load TensorBoard's notebook extension and start it in a cell before training; the dashboard appears in the cell output and shows trainings that start after it once you reload it, as in the [Quickstart](#quickstart):
 
-The Graphs section of the TensorBoard visualizes the computational graph of the YOLO26 model, showing how operations and data flow within the model. It helps with understanding the model's structure, checking that all layers are connected correctly, and identifying any potential bottlenecks in data flow. Here's an example of what you can expect to see.
+```python
+%load_ext tensorboard
+%tensorboard --logdir runs
+```
 
-![TensorBoard computational graph visualization for YOLO model](https://cdn.ul.run/i/814201f5d964b8b43b59896616e6e02b.avif)
+The cell output loads the dashboard from TensorBoard's port, 6006 or the next free one, on the machine that runs Jupyter, so for a Jupyter server on a remote machine forward that port too, as in [View TensorBoard on a Remote Machine](#view-tensorboard-on-a-remote-machine). The extension starts the `tensorboard` command found on the `PATH` of the Jupyter server; set the `TENSORBOARD_BINARY` environment variable to choose another. These cells were run in JupyterLab on macOS and in Jupyter on Linux. [Google Colab](google-colab.md) uses the same notebook extension; it was not run for this page.
 
-Graphs are particularly useful for debugging the model, especially in complex architectures typical in [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) models like YOLO26. They help in verifying layer connections and the overall design of the model.
+## View TensorBoard on a Remote Machine
 
-## Summary
+TensorBoard serves on `localhost` only by default. When Ultralytics YOLO trains on a remote server, forward TensorBoard's port over SSH from your own computer, start TensorBoard on the server, and open `http://localhost:6006/` on your computer:
 
-This guide aims to help you use TensorBoard with YOLO26 for visualization and analysis of machine learning model training. It focuses on explaining how key TensorBoard features can provide insights into training metrics and model performance during YOLO26 training sessions.
+```bash
+ssh -L 6006:localhost:6006 user@server # on your computer
+tensorboard --logdir runs              # on the server, in the directory you trained from
+```
 
-For a more detailed exploration of these features and effective utilization strategies, you can refer to TensorFlow's official [TensorBoard documentation](https://www.tensorflow.org/tensorboard/get_started) and their [GitHub repository](https://github.com/tensorflow/tensorboard).
+To serve on every network interface of the server instead, add `--bind_all`; anyone who can reach the port can then open the dashboard. When port 6006 is in use, TensorBoard moves to the next free port, such as 6007, and prints the address it uses. Forward that port instead, such as `ssh -L 6006:localhost:6007 user@server`, or choose one with `tensorboard --logdir runs --port 6010`.
+
+## Resume and Multi-GPU
+
+- **Resume**: `yolo train resume model=path/to/last.pt` writes a second event file into the same run folder; TensorBoard shows both as one run, with the steps continuing from the resumed epoch.
+- **Ctrl+C**: Ultralytics closes the event file, which keeps every finished epoch except at most the validation metrics of the last one: stopped after 125 epochs with TensorFlow installed, the event file held the learning rates of all 125 and the validation metrics of 124.
+- **Killed process**: a process stopped by SIGKILL, as the out-of-memory killer does, loses the values not yet on disk. Without TensorFlow each value is written at once: killed after 131 epochs, the event file held the learning rates of all 131 and the validation metrics of 130. With TensorFlow installed, values written in the last 2 minutes can be lost, as the [Quickstart](#quickstart) explains: killed after 122 epochs, the event file held 120 of them.
+- **Failed training**: when training raises an error, Ultralytics closes the event file with the epochs finished before the error, and the next `train()` in the same process writes to its own run folder.
+- **Multi-GPU**: with `device=0,1`, only the process on the first GPU logs, so one training writes one event file.
+
+## Limitations and Troubleshooting
+
+- **Nothing is logged**: check that `yolo settings` shows `tensorboard: True` (see [Enable and Disable](#enable-and-disable)). When the `tensorboard` package is not installed, training runs without a message about TensorBoard; install it with `pip install tensorboard`.
+- **`No dashboards are active for the current data set.`**: TensorBoard finds no event file under `--logdir`. Point it at the folder named in the `TensorBoard: Start with` line of the training log, or at its parent.
+- **`TensorFlow installation not found - running with reduced feature set.`**: TensorBoard prints this when TensorFlow is not installed. The Time Series, Scalars and Graphs tabs that Ultralytics YOLO writes to work without it.
+- **`UserWarning: The input to trace is already a ScriptModule, tracing it is a no-op. Returning the object as is.`**: printed when Ultralytics traces the model graph, with PyTorch 2.4.1 and 2.15.0; PyTorch 2.15.0 also prints `FutureWarning` messages to switch from `torch.jit.trace` and `torch.jit.trace_method` to `torch.compile` or `torch.export`. The graph is still written, as the `TensorBoard: model graph visualization added ✅` line shows, and the scalars are logged.
+- **Runs from several trackers**: the ClearML, Comet, DVC and MLflow [settings](../usage/settings.md) are `True` by default, so each of them that is installed also tries to log the training. Turn off the ones you do not use, for example `yolo settings mlflow=False`.
+
+For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
+
+## About TensorBoard
+
+[TensorBoard](https://www.tensorflow.org/tensorboard) is the visualization toolkit of [TensorFlow](https://www.ultralytics.com/glossary/tensorflow), published as its own `tensorboard` package; it runs without TensorFlow, and Ultralytics writes to it through PyTorch's `torch.utils.tensorboard`. See TensorBoard's [get started guide](https://www.tensorflow.org/tensorboard/get_started) and its [GitHub repository](https://github.com/tensorflow/tensorboard), and the [Ultralytics blog post on the TensorBoard integration](https://www.ultralytics.com/blog/visualizing-training-metrics-with-the-tensorboard-integration).
 
 ## FAQ
 
-### What benefits does using TensorBoard with YOLO26 offer?
+### How do I use TensorBoard with Ultralytics YOLO training?
 
-Using TensorBoard with YOLO26 provides several visualization tools essential for efficient model training:
+Ultralytics YOLO logs to TensorBoard once `tensorboard` is installed and `yolo settings tensorboard=True` is set; then train as usual and run `tensorboard --logdir runs/detect/train`, as in the [Quickstart](#quickstart).
 
-- **Real-Time Metrics Tracking:** Track key metrics such as loss, accuracy, precision, and recall live.
-- **Model Graph Visualization:** Understand and debug the model architecture by visualizing computational graphs.
+### Why does my Ultralytics YOLO training not appear in TensorBoard?
 
-These tools enable you to make informed adjustments to enhance your YOLO26 model's performance. For more details on TensorBoard features, check out the TensorFlow [TensorBoard guide](https://www.tensorflow.org/tensorboard/get_started).
+Ultralytics YOLO logs to TensorBoard only when the `tensorboard` setting is `True`, and it is `False` by default; run `yolo settings tensorboard=True`, and see [Limitations and Troubleshooting](#limitations-and-troubleshooting) for the other causes.
 
-### How can I monitor training metrics using TensorBoard when training a YOLO26 model?
+### How do I compare several Ultralytics YOLO trainings in TensorBoard?
 
-To monitor training metrics while training a YOLO26 model with TensorBoard, follow these steps:
+Ultralytics YOLO writes each training to its own run folder, so `tensorboard --logdir runs` shows every training as a separate run on the same charts; see [Log Folder and Comparing Runs](#log-folder-and-comparing-runs).
 
-1. **Install TensorBoard and YOLO26:** Run `pip install ultralytics tensorboard`.
-2. **Enable TensorBoard Logging:** Run `yolo settings tensorboard=True`. During training, YOLO26 writes metrics to the run directory.
-3. **Start TensorBoard:** Launch TensorBoard with `tensorboard --logdir path/to/runs`, pointing it at the training run directory (e.g., `runs/detect/train`).
+### How do I view TensorBoard for Ultralytics YOLO training on a remote server or in a notebook?
 
-The TensorBoard dashboard, accessible at `localhost:6006`, provides real-time insights into various training metrics. For a deeper dive into training configurations, visit our [YOLO26 Configuration guide](../usage/cfg.md).
-
-### What kind of metrics can I visualize with TensorBoard when training YOLO26 models?
-
-When training YOLO26 models, TensorBoard allows you to visualize an array of important metrics including:
-
-- **Loss (Training and Validation):** Indicates how well the model is performing during training and validation.
-- **Accuracy/Precision/Recall:** Key performance metrics to evaluate detection accuracy.
-- **Learning Rate:** Track learning rate changes to understand its impact on training dynamics.
-- **mAP (mean Average Precision):** For a comprehensive evaluation of [object detection](https://www.ultralytics.com/glossary/object-detection) accuracy at various IoU thresholds.
-
-These visualizations are essential for tracking model performance and making necessary optimizations. For more information on these metrics, refer to our [Performance Metrics guide](../guides/yolo-performance-metrics.md).
-
-### Can I use TensorBoard in a Google Colab environment for training YOLO26?
-
-Yes, you can use TensorBoard in a Google Colab environment to train YOLO26 models. Here's a quick setup:
-
-!!! example "Configure TensorBoard for Google Colab"
-
-    === "Python"
-
-        ```bash
-        %load_ext tensorboard
-        %tensorboard --logdir path/to/runs
-        ```
-
-        Then, run the YOLO26 training script:
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a pretrained model
-        model = YOLO("yolo26n.pt")
-
-        # Train the model
-        results = model.train(data="coco8.yaml", epochs=100, imgsz=640)
-        ```
-
-TensorBoard will visualize the training progress within Colab, providing real-time insights into metrics like loss and accuracy.
+Ultralytics YOLO training on a remote server is viewed through an SSH port forward, `ssh -L 6006:localhost:6006 user@server`, and in Jupyter through the `%tensorboard` notebook extension; see [View TensorBoard on a Remote Machine](#view-tensorboard-on-a-remote-machine) and [Jupyter and Google Colab](#jupyter-and-google-colab).

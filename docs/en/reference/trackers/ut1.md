@@ -16,6 +16,14 @@ keywords: Ultralytics, ultralytics.trackers.ut1, API reference, YOLO, Python
 
 <br><br><hr><br>
 
+## ::: ultralytics.trackers.ut1._lap_solver
+
+<br><br><hr><br>
+
+## ::: ultralytics.trackers.ut1._lap_assignment
+
+<br><br><hr><br>
+
 ## ::: ultralytics.trackers.ut1._transition
 
 <br><br><hr><br>

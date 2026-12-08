@@ -413,6 +413,8 @@ def run_ray_tune(
     # Get search space
     if not space:
         space = default_space
+        if _get_ray_search_alg_kind(search_alg) == "bayesopt":  # BayesOpt takes float ranges only
+            space = {k: v for k, v in space.items() if k not in CFG_INT_KEYS}
         if not train_args.get("resume"):
             LOGGER.warning("Search space not provided, using default search space.")
 

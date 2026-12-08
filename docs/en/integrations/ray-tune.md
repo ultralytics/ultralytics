@@ -19,7 +19,7 @@ keywords: YOLO26, Ray Tune, Ultralytics, hyperparameter tuning, model.tune, use_
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Call      | `model.tune(use_ray=True)` in Python; the `yolo` CLI has no tune mode                                                                                   |
 | Package   | `ray[tune]` 2.41.0 or later, plus `optuna` for the default searcher                                                                                     |
-| Search    | Optuna TPE over 26 training arguments by default; 8 searcher names, 7 of which ran with the default space, or your own searcher object                  |
+| Search    | Optuna TPE over 26 training arguments by default; 8 searcher names, all of which ran with the default space, or your own searcher object                |
 | Scheduler | ASHA on the epoch (HyperBand with `search_alg="bohb"`), `grace_period` 10 by default, reduction factor 3, limit `epochs`                                |
 | GPUs      | `gpu_per_trial=1` reserves one GPU per trial; without it, the device depends on the Ray version, see [Parallel Trials](#parallel-trials-cpus-and-gpus)  |
 | Tasks     | Detect, segment, semantic, depth, classify, pose and OBB, each run                                                                                      |
@@ -127,7 +127,7 @@ Ray Tune writes the experiment, with each trial's `progress.csv`, `result.json` 
 
 ### Default Search Space
 
-Without `space`, Ray Tune searches the same 26 training arguments and ranges as the built-in tuner, listed in the [hyperparameter tuning guide](../guides/hyperparameter-tuning.md#default-search-space). Each range is a `tune.uniform()`, except integer arguments such as `close_mosaic`, which use `tune.randint()` with an exclusive upper bound.
+Without `space`, Ray Tune searches the same 26 training arguments and ranges as the built-in tuner, listed in the [hyperparameter tuning guide](../guides/hyperparameter-tuning.md#default-search-space). Each range is a `tune.uniform()`, except the integer `close_mosaic`, which uses `tune.randint()` with an exclusive upper bound and is left out with `search_alg="bayesopt"`.
 
 ### Custom Search Space Example
 
@@ -162,7 +162,7 @@ result_grid = model.tune(
 | `bohb`             | `hpbandster`, `ConfigSpace`    | Ran; uses the `HyperBandForBOHB` scheduler instead of ASHA, so `grace_period` is unused. In a search of 8 trials and 30 epochs, the trials stopped at epoch 3, 9 or 27 and none ran all 30. HyperBand pauses trials, and a paused trial starts again from its first epoch because trials save no checkpoint: the 8 trials started 20 times (hpbandster 0.7.4, ConfigSpace 1.2.2) |
 | `nevergrad`        | `nevergrad`                    | Ran, with the `OnePlusOne` optimizer (nevergrad 1.0.12)                                                                                                                                                                                                                                                                                                                          |
 | `zoopt`            | `zoopt`                        | Ran with `iterations=3` or more, see [Limitations](#limitations-and-troubleshooting); in a 10-trial search, the first 4 trials ran together and the rest one at a time (zoopt 0.4.2)                                                                                                                                                                                             |
-| `bayesopt`         | `bayesian-optimization==1.4.3` | [Bayesian optimization](https://www.ultralytics.com/glossary/bayesian-optimization); failed with the default space, ran with `tune.uniform()` ranges only, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                                                   |
+| `bayesopt`         | `bayesian-optimization==1.4.3` | [Bayesian optimization](https://www.ultralytics.com/glossary/bayesian-optimization); ran, searching the default space without `close_mosaic` because it takes `tune.uniform()` ranges only, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                  |
 | `ax`               | `ax-platform<1.3`              | Ran (ax-platform 1.2.4); Ray Tune fails with ax-platform 1.3 or later, which Ultralytics replaces when it installs packages                                                                                                                                                                                                                                                      |
 
 This Ultralytics YOLO26 example selects HyperOpt by name:
@@ -272,7 +272,7 @@ result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=4, project="YO
 - **`ModuleNotFoundError: Ray Tune search_alg '<name>' requires additional dependencies. Original error: ...`**: importing the searcher's package failed, for example with `YOLO_AUTOINSTALL=false`. Install the package from the [Search Algorithms](#search-algorithms) table.
 - **`RuntimeError: Dataset 'coco8.yaml' error ❌ [Errno 2] No such file or directory: '<datasets_dir>/coco8.zip'` in one trial**: on the first search with a dataset that is not on disk yet, trials that start together download it into the same directory, and one trial can fail. Run one short training or validation on the dataset before tuning, for example `yolo val model=yolo26n.pt data=coco8.yaml`.
 - **`AttributeError: 'dict' object has no attribute 'results_dict'`**: a trial given several GPUs through `device`, for example `gpu_per_trial=2, device="0,1"`, trains with DDP and then fails. Give each trial one GPU.
-- **``ValueError: BayesOpt does not support parameters of type `Integer` ``**: `search_alg="bayesopt"` takes only continuous ranges: the default space's `close_mosaic` is an integer. Pass a `space` of `tune.uniform()` ranges.
+- **``ValueError: BayesOpt does not support parameters of type `Integer` ``**: `search_alg="bayesopt"` takes only continuous ranges, and Ray Tune raises this for a `space` with a `tune.randint()` range, or for a `BayesOptSearch` object with the default space. Pass a `space` of `tune.uniform()` ranges.
 - **`[zoopt] parameter.py: budget too small` and `SystemExit: 1`**: ZOOpt exits the Python process when `iterations` is below 3. Use `iterations=3` or more.
 - **`ValueError: Unsupported Ray Tune search_alg 'foo'. Supported values: ax, bayesopt, bohb, hyperopt, nevergrad, optuna, random, zoopt.`**: `search_alg` accepts only these names, in any case, or a searcher object.
 - **`Exception ignored in: <function WeakSet.__init__.<locals>._remove ...>` followed by `SystemExit: 1`**: Ray can print this when the scheduler stops a trial. The search continues.

@@ -827,17 +827,17 @@ The table below shows the benchmark results for five different [YOLO26 models](h
 
 #### NVIDIA Jetson Orin Nano Super Developer Kit with JetPack 7.2
 
-The table below shows YOLO26n on an Orin Nano Super Developer Kit running JetPack 7.2 (L4T R39.2.1, CUDA 13.2, TensorRT 10.16.2) in `MAXN_SUPER` power mode, set up with the [JetPack 7.2 native installation](#run-on-jetpack-72) steps. mAP<sub>50-95</sub> is measured on the full COCO val2017 set (5000 images) at batch size 1 and image size 640, so it is not directly comparable with the COCO128 values above. The INT8 engine was calibrated on COCO128.
+The table below shows YOLO26n on an Orin Nano Super Developer Kit running JetPack 7.2 (L4T R39.2.1, CUDA 13.2) in `MAXN_SUPER` power mode, set up with the [JetPack 7.2 native installation](#run-on-jetpack-72) steps: PyTorch 2.15.0+cu132, ONNX Runtime 1.32.0 on the CUDA execution provider, and TensorRT 10.16.2. mAP<sub>50-95</sub> is measured on the full COCO val2017 set (5000 images) at batch size 1 and image size 640, so it is not directly comparable with the COCO128 values above. The INT8 engine was calibrated on COCO128.
 
 !!! tip "Performance"
 
-    | Format          | Runtime                    | Size on disk (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
-    | --------------- | -------------------------- | ----------------- | ---------------------- | ---------------------- |
-    | PyTorch         | torch 2.15.0+cu132         | 5.5               | 0.403                  | 23.12                  |
-    | ONNX            | ONNX Runtime 1.32.0 (CUDA) | 9.9               | 0.404                  | 12.58                  |
-    | TensorRT (FP32) | TensorRT 10.16.2           | 11.7              | 0.404                  | 6.80                   |
-    | TensorRT (FP16) | TensorRT 10.16.2           | 8.3               | 0.404                  | 3.80                   |
-    | TensorRT (INT8) | TensorRT 10.16.2           | 5.6               | 0.385                  | 3.18                   |
+    | Format          | Status | Size on disk (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
+    | --------------- | ------ | ----------------- | ---------------------- | ---------------------- |
+    | PyTorch         | ✅     | 5.3               | 0.403                  | 23.12                  |
+    | ONNX            | ✅     | 9.5               | 0.404                  | 12.58                  |
+    | TensorRT (FP32) | ✅     | 11.2              | 0.404                  | 6.80                   |
+    | TensorRT (FP16) | ✅     | 7.9               | 0.404                  | 3.80                   |
+    | TensorRT (INT8) | ✅     | 5.3               | 0.385                  | 3.18                   |
 
     Benchmarked with Ultralytics 8.4.230
 
@@ -882,12 +882,11 @@ Follow these best practices to get maximum performance from YOLO26 on NVIDIA Jet
 
     Enabling MAX Power Mode on the Jetson makes sure all CPU and GPU cores are turned on.
 
-    Power mode IDs differ between modules and JetPack releases, so first find the ID of the maximum mode (`MAXN` or `MAXN_SUPER`), then switch to it. For example, on the Orin Nano Super Developer Kit with JetPack 7.2, mode `0` is 15W and the maximum mode `MAXN_SUPER` is `2`:
+    Power mode IDs differ between modules: the maximum mode (`MAXN` or `MAXN_SUPER`) is `0` on Jetson AGX Orin and Orin NX, but `2` on the Orin Nano Super Developer Kit, where `0` is 15W. List the power modes of your device and switch to its maximum mode ID:
 
     ```bash
     grep "POWER_MODEL ID" /etc/nvpmodel.conf # list the power modes of this device
-    nvpmodel -q                              # show the current power mode
-    sudo nvpmodel -m 2                       # switch to the maximum mode ID found above (2 on Orin Nano Super)
+    sudo nvpmodel -m 0                       # use 2 on Orin Nano Super
     ```
 
 2. Enable Jetson Clocks
@@ -904,7 +903,7 @@ Follow these best practices to get maximum performance from YOLO26 on NVIDIA Jet
 
     ```bash
     sudo apt update
-    sudo pip install jetson-stats
+    sudo pip install jetson-stats # on JetPack 7 (Ubuntu 24.04), add --break-system-packages
     sudo reboot
     jtop
     ```

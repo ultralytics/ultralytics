@@ -721,36 +721,6 @@ def test_track_second_association_low_conf_keeps_id(tracker_type):
     assert int(frame2[0, 4]) == tid, f"id switched on low-confidence frame: {tid} -> {int(frame2[0, 4])}\n{frame2}"
 
 
-def test_ut1_return_and_covariance():
-    """A three-view return preserves the ID, smooths the gap and expires on the clock."""
-    from ultralytics.engine.results import Boxes
-    from ultralytics.trackers.track import TRACKER_MAP
-    from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
-
-    tracker = TRACKER_MAP["ut1"](IterableSimpleNamespace(**YAML.load(ROOT / "cfg/trackers/ut1.yaml")))
-    row = np.array([[10, 10, 60, 80, 0.9, 0]], dtype=np.float32)
-    box, missing = Boxes(row, (200, 300)), Boxes(row[:0], (200, 300))
-    feature = np.eye(1, 16, dtype=np.float32)
-    for _ in range(8):
-        confirmed = tracker.update(box, feats=feature, dt=0.1)
-    tid = int(confirmed[0, 4])
-    last = tracker.time
-    now = tracker.estimate(tid, last)
-    forecast = tracker.estimate(tid, last + 0.5)
-    assert (forecast[1] > now[1]).all() and (forecast[3] > now[3]).all()
-    tracker.update(missing, dt=1.1)
-    for _ in range(2):
-        assert len(tracker.update(box, feats=feature, dt=0.1)) == 0
-    assert tracker.update(box, feats=feature, dt=0.1)[0, 4] == tid
-    smoothed = tracker.estimate(tid, last + 0.5)
-    assert (smoothed[1] < forecast[1]).all() and (smoothed[3] < forecast[3]).all()
-    tracker.update(missing, dt=10.1)
-    assert tid not in tracker.tracks
-    assert [track.track_id for track in tracker.removed_stracks_frame] == [tid]
-    tracker.update(missing)
-    assert not tracker.removed_stracks_frame
-
-
 def test_tracktrack_new_lifecycle():
     """TrackTrack predicts New tracks and confirms them once their history reaches min_track_len."""
     from ultralytics.engine.results import Boxes
@@ -783,7 +753,7 @@ def test_tracktrack_new_lifecycle():
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
 
 
-@pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack"])
+@pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ut1"])
 def test_track_reid_auto_user_detections(tracker_type):
     """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""
     from ultralytics.engine.results import Boxes
@@ -794,9 +764,30 @@ def test_track_reid_auto_user_detections(tracker_type):
     tracker = TRACKER_MAP[tracker_type](IterableSimpleNamespace(**cfg))
     img = np.full((640, 640, 3), 128, dtype=np.uint8)  # nonzero so bogus frame-derived features would not be dropped
     data = torch.tensor([[10, 10, 50, 50, 0.9, 0], [200, 200, 260, 260, 0.9, 0]], dtype=torch.float32)
+    boxes = Boxes(data, img.shape[:2])
     for _ in range(3):  # frame 2 used to crash in embedding_distance after storing image rows as track features
-        tracks = tracker.update(Boxes(data, (640, 640)), img)
+        tracks = tracker.update(boxes, img)
     assert len(tracks) == 2, f"native-ReID tracker must keep tracking without feats:\n{tracks}"
+    if tracker_type == "ut1":
+        ids = tracks[:, 4].astype(int).tolist()
+        feats = np.eye(len(ids), 16, dtype=np.float32)
+        missing = boxes[:0]
+        tracker.update(boxes, feats=feats, dt=0.1)
+        last = tracker.time
+        now = tracker.estimate(ids[0], last)
+        forecast = tracker.estimate(ids[0], last + 0.5)
+        assert all((forecast[i] > now[i]).all() for i in (1, 3))
+        tracker.update(missing, dt=1.1)
+        for _ in range(2):
+            assert not len(tracker.update(boxes, feats=feats, dt=0.1))
+        assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
+        smoothed = tracker.estimate(ids[0], last + 0.5)
+        assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
+        tracker.update(missing, dt=10.1)
+        assert not tracker.tracks
+        assert [track.track_id for track in tracker.removed_stracks_frame] == ids
+        tracker.update(missing)
+        assert not tracker.removed_stracks_frame
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")

@@ -46,7 +46,7 @@ The output from Ultralytics trackers is consistent with standard [object detecti
 
 ## Quick Start
 
-Run tracking on a video with the default TrackTrack tracker. Swap to another tracker by changing the `tracker` argument.
+Run tracking on a video with Ultralytics Tracker. Select another tracker with the `tracker` argument.
 
 !!! example
 
@@ -57,7 +57,7 @@ Run tracking on a video with the default TrackTrack tracker. Swap to another tra
 
         model = YOLO("yolo26n.pt")
 
-        # Default tracker (TrackTrack)
+        # Ultralytics Tracker
         results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True)
 
         # Switch to ByteTrack
@@ -67,7 +67,7 @@ Run tracking on a video with the default TrackTrack tracker. Swap to another tra
     === "CLI"
 
         ```bash
-        # Default tracker (TrackTrack)
+        # Ultralytics Tracker
         yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" show
 
         # Switch to ByteTrack
@@ -209,11 +209,11 @@ The following parameters are common to most tracker YAML files; not every parame
 
 !!! warning "Tracker Threshold Information"
 
-    Detections at or above `track_high_thresh` enter the first association stage. Detections between `track_low_thresh` and `track_high_thresh` can recover existing tracks when the selected tracker enables low-confidence association, but they do not start new tracks. Detections at or below `track_low_thresh` are ignored.
+    For trackers that use `track_high_thresh`, detections at or above it enter the first association stage. Trackers with two-stage matching can use lower-confidence detections to recover existing tracks. Ultralytics Tracker calibrates detection scores and applies its own confirmation rules.
 
 | Parameter           | Valid Values or Ranges                                                    | Description                                                                                                                                                                                                                                                 |
 | ------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tracker_type`      | `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, `tracktrack` | Specifies the tracker type.                                                                                                                                                                                                                                 |
+| `tracker_type`      | `ut1`, `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, `tracktrack` | Specifies the tracker type.                                                                                                                                                                                                                                 |
 | `track_high_thresh` | `0.0-1.0`                                                                 | Threshold for the first association. Affects how confidently a detection is matched to an existing track.                                                                                                                                                   |
 | `track_low_thresh`  | `0.0-1.0`                                                                 | Lower bound for low-confidence recovery detections. OC-SORT and Deep OC-SORT use these only when `use_byte: True`; TrackTrack includes them in its penalized association pool.                                                                              |
 | `new_track_thresh`  | `0.0-1.0`                                                                 | Threshold to initialize a new track if the detection does not match any existing tracks.                                                                                                                                                                    |
@@ -223,13 +223,14 @@ The following parameters are common to most tracker YAML files; not every parame
 | `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none`                             | Global motion compensation method. Helps account for camera movement.                                                                                                                                                                                       |
 | `proximity_thresh`  | `0.0-1.0`                                                                 | Minimum IoU required for a valid ReID match. Ensures spatial closeness before using appearance cues.                                                                                                                                                        |
 | `appearance_thresh` | `0.0-1.0`                                                                 | Minimum normalized appearance similarity required for ReID.                                                                                                                                                                                                 |
-| `with_reid`         | `True`, `False`                                                           | Enable appearance-based matching for better tracking across occlusions. Supported by BoT-SORT, Deep OC-SORT, and TrackTrack.                                                                                                                                |
+| `with_reid`         | `True`, `False`                                                           | Enable appearance-based matching. Supported by Ultralytics Tracker, BoT-SORT, Deep OC-SORT, and TrackTrack.                                                                                                                                                |
 | `model`             | `auto` or compatible ReID model path                                      | ReID model. `auto` uses native YOLO backbone features when available; otherwise falls back to `yolo26n-cls.pt`. A custom encoder can be a `.pt` checkpoint or an exported model such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. |
 
 #### Tracker-specific Arguments
 
 Each algorithm exposes additional knobs on top of the shared parameters. See the per-tracker sections below for descriptions and tuning advice, or refer directly to the config files:
 
+- [`ut1.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/ut1.yaml)
 - [`botsort.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/botsort.yaml)
 - [`bytetrack.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/bytetrack.yaml)
 - [`ocsort.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/ocsort.yaml)
@@ -239,9 +240,9 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 ### Enabling Re-Identification (ReID)
 
-[ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is disabled by default to minimize overhead. Enable it by setting `with_reid: True` in a tracker config file.
+[ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker on compatible YOLO models. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
 
-**ReID model options:**
+**ReID model options for BoT-SORT, Deep OC-SORT, and TrackTrack:**
 
 - **`model: auto`** — Uses native YOLO detector features, adding minimal overhead. Ideal when you need some ReID without a large performance hit. Falls back to `yolo26n-cls.pt` if the detector does not expose compatible features.
 - **Custom ReID model** — Point `model:` at a `.pt` checkpoint or a compatible exported embedding model, such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. Exported models are loaded through `AutoBackend` and must output an embedding tensor directly.
@@ -442,7 +443,9 @@ On compatible PyTorch YOLO models, Ultralytics Tracker samples the center of eac
 
 UT1 compares each observation with existing identities and the option of starting a new track. Longer gaps require corroboration from multiple observations before the ID is restored. Lost identities expire after ten seconds by default. UT1 assigns IDs after confirmation. Independent still images return detections. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
 
-Video and stream inputs use the reported frame rate and frame stride. Inputs without timing metadata use 30 FPS. Backends without native features use motion-only tracking. Set `with_reid: False` in a copy of the configuration to use motion-only tracking on a compatible backend.
+Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata use 30 FPS. Backends without native features use motion-only tracking. Set `with_reid: False` to use motion-only tracking on a compatible backend.
+
+The UT1 config exposes `with_reid`, `track_low_thresh` for trusted detections, `new_track_thresh` for the calibrated birth score, and `max_age` in seconds. PyTorch detection models can retain weaker observations internally to recover existing tracks. Higher detector confidence settings still apply.
 
 ### TrackTrack
 

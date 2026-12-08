@@ -1,14 +1,14 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-import math
 from copy import copy
 from functools import partial
 
 import torch
 
 from ultralytics.cfg import TASKS
-from ultralytics.utils import YAML, IterableSimpleNamespace
-from ultralytics.utils.checks import check_yaml
+from ultralytics.utils import MACOS_VERSION, YAML, IterableSimpleNamespace
+from ultralytics.utils.checks import check_version, check_yaml
+from ultralytics.utils.torch_utils import TORCH_2_1
 
 from .bot_sort import BOTSORT
 from .byte_tracker import BYTETracker
@@ -78,6 +78,8 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
 
         head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
         spatial = cfg.tracker_type == "ut1"
+        if spatial and predictor.device.type == "mps" and not (TORCH_2_1 and check_version(MACOS_VERSION, "13.1")):
+            head = None  # Older MPS runtimes lack device bilinear grid sampling.
         if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
             if not spatial:
                 cfg.model = "yolo26n-cls.pt"
@@ -122,7 +124,9 @@ def _frame_dt(dataset, i):
     """Return the time between processed frames for one source."""
     fps = getattr(dataset, "fps", 30)
     fps = fps[i] if isinstance(fps, (list, tuple)) else fps
-    return getattr(dataset, "vid_stride", 1) / (fps if fps and math.isfinite(fps) and fps > 0 else 30)
+    steps = getattr(dataset, "frame_steps", None)
+    stride = steps[i] if steps is not None else getattr(dataset, "vid_stride", 1)
+    return stride / (fps if fps and 0 < fps < 1000 else 30)
 
 
 def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None:

@@ -551,7 +551,7 @@ class UltralyticsTracker1:
                 d.update(state_prior)
             if len(idx):
                 visibility = self._visibility(boxes, size, label, conf, results.orig_shape)
-                if features is not None and features.shape[1] % 4 == 0:
+                if features is not None and features.shape[1] % 4 == 0 and not rotated:
                     quadrants = self._quadrant_visibility(*visibility)
                 match = self._associate(
                     boxes, state, size, conf, label, features, extent, visibility, quadrants, results.orig_shape

@@ -763,4 +763,4 @@ Click the template picker dropdown in the annotation toolbar. Select any built-i
 
 ### Can I copy annotations between images?
 
-Yes. Select one or more annotations, press `Cmd/Ctrl+C` to copy (or `Cmd/Ctrl+X` to cut), navigate to another image with the arrow keys or thumbnail strip, and press `Cmd/Ctrl+V` to paste. Annotations pasted onto another image keep their exact position, such as a mask on the next video frame, while a paste onto the image they came from is offset by 20 pixels. The clipboard persists while the fullscreen editor stays open.
+Yes. Select one or more annotations, press `Cmd/Ctrl+C` to copy (or `Cmd/Ctrl+X` to cut), navigate to another image with the arrow keys or thumbnail strip, and press `Cmd/Ctrl+V` to paste. Annotations pasted onto another image keep their exact position, such as a mask on the next video frame. Copied annotations pasted back onto the image they came from are offset by 20 pixels so they show beside the originals, while cut annotations pasted back land where they were. The clipboard persists while the fullscreen editor stays open.

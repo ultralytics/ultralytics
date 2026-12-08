@@ -237,7 +237,7 @@ The model always runs at its export `imgsz` and `batch`, which Ultralytics reads
 
 ### Intel GPU and NPU Inference
 
-Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVINO](https://developers.google.com/edge/litert/next/intel) plugin. Pass `device=xpu` for the GPU or `device=npu` for the NPU, and Ultralytics installs `ai-edge-litert>=2.3.0` and `ai-edge-litert-sdk-intel` on first use. The plugin pins its own `openvino` version, so keep it in a separate environment if you also run [OpenVINO](openvino.md) models with a different version. The NPU needs an Intel Core Ultra processor with the [Intel NPU driver](https://github.com/intel/linux-npu-driver) installed; see the [latency measured on a Core Ultra X7 358H](#intel-core-ultra-x7-358h). On a machine without the requested Intel device, the OpenVINO plugin fails to compile the model and LiteRT runs it on its own CPU backend (XNNPACK), not through OpenVINO: on an AMD server CPU, YOLO26n took 29 to 30 ms per image with `device=xpu` and `device=npu`, against 18 ms with `device=cpu`. Ultralytics logs no warning in this case, so compare the latency with `device=cpu` to confirm that the device is in use.
+Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVINO](https://developers.google.com/edge/litert/next/intel) plugin. Pass `device=xpu` for the GPU or `device=npu` for the NPU, and Ultralytics installs `ai-edge-litert>=2.3.0` and `ai-edge-litert-sdk-intel` on first use. The plugin pins its own `openvino` version, so keep it in a separate environment if you also run [OpenVINO](openvino.md) models with a different version. The NPU needs an Intel Core Ultra processor with the [Intel NPU driver](https://docs.openvino.ai/2025/get-started/install-openvino/configurations/configurations-intel-npu.html) installed; see the [latency measured on a Core Ultra X7 358H](#intel-core-ultra-x7-358h). On a machine without the requested Intel device, the OpenVINO plugin fails to compile the model and LiteRT runs it on its own CPU backend (XNNPACK), not through OpenVINO: on an AMD server CPU, YOLO26n took 29 to 30 ms per image with `device=xpu` and `device=npu`, against 18 ms with `device=cpu`. Ultralytics logs no warning in this case, so compare the latency with `device=cpu` to confirm that the device is in use.
 
 !!! example "Predict"
 
@@ -404,7 +404,7 @@ For the Android deployment workflow and NPU limitations, see the [MediaTek Dimen
 | YOLO26n-pose  | Pose     | 640                         | 20.3<br><sup>0.8 / 19.0 / 0.5</sup>    | 28.6<br><sup>1.1 / 26.8 / 0.8</sup>   | **6.3**<br><sup>0.8 / 4.9 / 0.5</sup>   |
 | YOLO26n-obb   | OBB      | 640                         | 17.2<br><sup>0.8 / 16.1 / 0.3</sup>    | 22.1<br><sup>1.2 / 20.5 / 0.4</sup>   | **4.6**<br><sup>0.9 / 3.4 / 0.3</sup>   |
 
-**Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using `ultralytics` 8.4.174 and `ai-edge-litert` 2.3.0 with `w8a32` exports. Each cell shows total time with the preprocess / inference / postprocess split beneath it.
+**Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using `ultralytics` 8.4.174 and `ai-edge-litert` 2.3.0 with `w8a32` exports. Each cell shows total time with the preprocess / inference / postprocess split beneath it. These timings are not comparable with the [OpenVINO Intel Core Ultra benchmarks](openvino.md#intel-core-ultra-x7-358h), which report the inference stage of COCO128 validation.
 
 ## About LiteRT
 
@@ -446,3 +446,7 @@ Yes. [LiteRT.js](https://developers.google.com/edge/litert/web) runs the exporte
 ### How do I run a YOLO26 LiteRT model in an Android app?
 
 Use the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app), which loads LiteRT `.tflite` exports on Android and covers all seven YOLO26 tasks. Export at `imgsz=640`, or `imgsz=224` for classification, to match the official models. For a native app, follow the [LiteRT Android guide](https://developers.google.com/edge/litert/android) and feed the model as described in [Output Format](#output-format). On iPhone, [Core ML](coreml.md) is the native format.
+
+### What license do I need to ship Ultralytics YOLO in an Android app?
+
+If you bundle the [YOLO26 `.tflite` export](#how-do-i-run-a-yolo26-litert-model-in-an-android-app) in an Android app, or run it in a web app, and keep the app's source closed, you need an Ultralytics Enterprise License, even if the app itself is free. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Android apps](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

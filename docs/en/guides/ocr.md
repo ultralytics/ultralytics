@@ -383,14 +383,14 @@ milliseconds of the full `ocr(im0)` call for one already decoded image, includin
 
 ## Dependencies and Licenses
 
-| Component       | Required                                              | Role                                                         | License                |
-| --------------- | ----------------------------------------------------- | ------------------------------------------------------------ | ---------------------- |
-| Ultralytics     | Yes                                                   | YOLO detection, crop geometry, and result orchestration      | AGPL-3.0               |
-| ONNX Runtime    | For all but callables and `"tensorrt"` on NVIDIA GPUs | Recognition runtime, 1.26+ on Python 3.11+                   | MIT                    |
-| PP-OCRv6 medium | For `"paddleocr"` and `"tensorrt"`                    | Recognition weights from the Ultralytics assets release      | Apache-2.0             |
-| PP-OCRv5 mobile | For a PP-OCRv5 language model name                    | Language recognition weights from the Ultralytics assets     | Apache-2.0             |
-| TensorRT        | Only for `recognizer="tensorrt"`                      | FP16 PP-OCRv6 engine on NVIDIA GPUs, instead of ONNX Runtime | NVIDIA proprietary     |
-| Custom callable | No                                                    | User-owned recognition integration                           | Defined by the backend |
+| Component       | Required                                              | Role                                                         | License                                                       |
+| --------------- | ----------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |
+| Ultralytics     | Yes                                                   | YOLO detection, crop geometry, and result orchestration      | AGPL-3.0 or [Enterprise](https://www.ultralytics.com/license) |
+| ONNX Runtime    | For all but callables and `"tensorrt"` on NVIDIA GPUs | Recognition runtime, 1.26+ on Python 3.11+                   | MIT                                                           |
+| PP-OCRv6 medium | For `"paddleocr"` and `"tensorrt"`                    | Recognition weights from the Ultralytics assets release      | Apache-2.0                                                    |
+| PP-OCRv5 mobile | For a PP-OCRv5 language model name                    | Language recognition weights from the Ultralytics assets     | Apache-2.0                                                    |
+| TensorRT        | Only for `recognizer="tensorrt"`                      | FP16 PP-OCRv6 engine on NVIDIA GPUs, instead of ONNX Runtime | NVIDIA proprietary                                            |
+| Custom callable | No                                                    | User-owned recognition integration                           | Defined by the backend                                        |
 
 PP-OCRv6 and PP-OCRv5 weights download on first use. Review the model card, such as
 [PP-OCRv6 medium](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec) or
@@ -447,3 +447,7 @@ inside every detected box and returns it in `result.texts`, with no manual cropp
 You can export the YOLO detector with the normal [Export mode](../modes/export.md), but the PP-OCRv6 or custom
 recognizer is **not** embedded in the ONNX, TensorRT, or other detector artifact. Deploy the exported detector and recognition
 runtime as separate components, or keep this Python composition layer.
+
+### Can I use YOLO26 OCR in a commercial product?
+
+The Ultralytics part of the OCR pipeline, including the YOLO26-Text detector, is available under AGPL-3.0 and the Ultralytics Enterprise License. If you use it in a product you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The recognition weights and runtimes have their own licenses, listed in the [dependencies and licenses table](#dependencies-and-licenses). The [license checker for OCR products](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

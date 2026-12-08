@@ -45,53 +45,7 @@ NVIDIA DGX Spark is a compact desktop AI supercomputer powered by the NVIDIA GB1
 | Connectivity     | 4x USB Type-C, 1x HDMI 2.1a, HDMI multichannel audio                                    |
 | Video Processing | 1x NVENC, 1x NVDEC                                                                      |
 
-### DGX OS
-
-[NVIDIA DGX OS](https://docs.nvidia.com/dgx/dgx-os-7-user-guide/introduction.html) is a customized Linux distribution that provides a stable, tested, and supported operating system foundation for running AI, machine learning, and analytics applications on DGX systems. It includes:
-
-- A robust Linux foundation optimized for AI workloads
-- Pre-configured drivers and system settings for NVIDIA hardware
-- Security updates and system maintenance capabilities
-- Compatibility with the broader NVIDIA software ecosystem
-
-DGX OS follows a regular release schedule with updates typically provided twice per year (around February and August), with additional security patches provided between major releases.
-
-### DGX Dashboard
-
-DGX Spark comes with a built-in [DGX Dashboard](https://docs.nvidia.com/dgx/dgx-spark/dgx-dashboard.html) that provides:
-
-- **Real-time System Monitoring**: Overview of the system's current operational metrics
-- **System Updates**: Ability to apply updates directly from the dashboard
-- **System Settings**: Change device name and other configurations
-- **Integrated JupyterLab**: Access local Jupyter Notebooks for development
-
-<p align="center">
-  <img width="1024" src="https://cdn.ul.run/i/e01bd76ad1c4044ec866f4fad213795b.avif" alt="NVIDIA DGX management dashboard interface">
-</p>
-
-#### Accessing the Dashboard
-
-=== "Locally"
-
-    Click the "Show Apps" button in the bottom left corner of the Ubuntu desktop, then select "DGX Dashboard" to open it in your browser.
-
-=== "Remotely via SSH"
-
-    ```bash
-    # Open an SSH tunnel
-    ssh -L 11000:localhost:11000 username@spark-abcd.local
-
-    # Then open in browser
-    # http://localhost:11000
-    ```
-
-=== "Remotely via NVIDIA Sync"
-
-    After connecting with NVIDIA Sync, click the "DGX Dashboard" button to open the dashboard at `http://localhost:11000`.
-
-!!! tip "Integrated JupyterLab"
-
-    The dashboard includes an integrated JupyterLab instance that automatically creates a virtual environment and installs recommended packages when started. Each user account is assigned a dedicated port for JupyterLab access.
+DGX Spark runs [NVIDIA DGX OS](https://docs.nvidia.com/dgx/dgx-os-7-user-guide/introduction.html). For the DGX Dashboard, JupyterLab, and system updates, see the [NVIDIA DGX Spark documentation](https://docs.nvidia.com/dgx/dgx-spark/index.html).
 
 ## Quick Start with Docker
 
@@ -101,8 +55,6 @@ The fastest way to get started with Ultralytics YOLO26 on NVIDIA DGX Spark is to
 t=ultralytics/ultralytics:latest-nvidia-arm64
 sudo docker pull $t && sudo docker run -it --ipc=host --device nvidia.com/gpu=all $t
 ```
-
-The CDI device request above applies to DGX Spark running DGX OS. For PyTorch workloads on Jetson AGX Thor, see the separate host requirements and TensorRT restriction in the [NVIDIA Jetson guide](nvidia-jetson.md).
 
 This image uses NVIDIA PyTorch 26.10, CUDA 13.4, and TensorRT 11.4. Update the DGX OS host driver to a version supported by [NVIDIA PyTorch 26.10](https://docs.nvidia.com/deeplearning/frameworks/pytorch-release-notes/rel-26-10.html), and rebuild TensorRT engines after changing the image or target GPU.
 
@@ -376,34 +328,6 @@ When using NVIDIA DGX Spark, follow these best practices to get the best perform
     yolo export model=yolo26n.pt format=engine quantize=16 # FP16
     ```
 
-## System Updates (Founders Edition)
-
-Keeping your DGX Spark Founders Edition up to date is crucial for performance and security. NVIDIA provides two primary methods for updating the system OS, drivers, and firmware.
-
-### Using DGX Dashboard (Recommended)
-
-The [DGX Dashboard](https://docs.nvidia.com/dgx/dgx-spark/dgx-dashboard.html) is the recommended way to perform system updates ensuring compatibility. It allows you to:
-
-- View available system updates
-- Install security patches and system updates
-- Manage NVIDIA driver and firmware updates
-
-### Manual System Updates
-
-For advanced users, updates can be performed manually via terminal:
-
-```bash
-sudo apt update
-sudo apt dist-upgrade
-sudo fwupdmgr refresh
-sudo fwupdmgr upgrade
-sudo reboot
-```
-
-!!! warning
-
-    Ensure your system is connected to a stable power source and you have backed up critical data before performing updates.
-
 ## Next Steps
 
 For further learning and support, see the [Ultralytics YOLO26 Docs](../index.md).
@@ -421,11 +345,3 @@ YOLO models run fast on DGX Spark thanks to the GB10 Grace Blackwell Superchip. 
 ### Why should I use TensorRT for YOLO26 on DGX Spark?
 
 TensorRT is recommended for deploying YOLO26 models on DGX Spark because it delivers the fastest inference of the supported export formats, using the Blackwell GPU's Tensor Cores with FP16 or INT8 precision.
-
-### How does DGX Spark compare to Jetson devices for YOLO26?
-
-DGX Spark offers up to 1 PFLOP of AI performance and 128 GB unified memory, compared to Jetson AGX Thor's 2070 TFLOPS and 128 GB memory. DGX Spark is designed as a desktop AI supercomputer, while Jetson devices are embedded systems optimized for edge deployment.
-
-### Can I use the same Docker image for DGX Spark and Jetson AGX Thor?
-
-For PyTorch workloads, `ultralytics/ultralytics:latest-nvidia-arm64` supports DGX Spark with DGX OS and Thor with JetPack 7.1. The bundled TensorRT 11.4 does not support JetPack, so Jetson TensorRT workflows must use the supported TensorRT 10.x runtime for their JetPack release. See the [Jetson Docker requirements](nvidia-jetson.md#quick-start-with-docker).

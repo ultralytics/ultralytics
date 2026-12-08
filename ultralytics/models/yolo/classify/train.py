@@ -147,9 +147,10 @@ class ClassificationTrainer(BaseTrainer):
                 f"See https://docs.ultralytics.com/datasets/classify for cls dataset format."
             )
 
-        drop_last = self.args.compile and mode == "train"
+        shuffle = mode == "train"
+        drop_last = self.args.compile and shuffle
         loader = build_dataloader(
-            dataset, batch_size, self.args.workers, rank=rank, drop_last=drop_last, device=self.device
+            dataset, batch_size, self.args.workers, shuffle=shuffle, rank=rank, drop_last=drop_last, device=self.device
         )
         # Attach inference transforms
         if mode != "train":

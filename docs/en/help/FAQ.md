@@ -24,7 +24,7 @@ Ultralytics is a [computer vision](https://www.ultralytics.com/glossary/computer
 
 ### Is YOLO27 available yet?
 
-No. [YOLO27](../models/yolo27.md) is undergoing final R&D for an anticipated launch later this year, with no set launch date. The documentation previews its features, preliminary benchmarks, and examples for use after release. Continue using [YOLO26](../models/yolo26.md) for current projects.
+No. [YOLO27](../models/yolo27.md) is undergoing final R&D for an anticipated launch in early 2027, with no set launch date. The documentation previews its features, preliminary benchmarks, and examples for use after release. Continue using [YOLO26](../models/yolo26.md) for current projects.
 
 ### How do I install the Ultralytics package?
 
@@ -186,3 +186,7 @@ Ultralytics provides many resources to help you get started with its tools:
 These resources provide code examples, real-world use cases, and step-by-step guides for various tasks using Ultralytics models.
 
 If you need further assistance, consult the Ultralytics documentation or reach out to the community through [GitHub Issues](https://github.com/ultralytics/ultralytics/issues) or the official [discussion forum](https://github.com/orgs/ultralytics/discussions).
+
+### Is Ultralytics YOLO free for commercial use?
+
+Yes, under AGPL-3.0, if you publicly release the complete source code of your entire project under that license. That route suits academic research and open-source applications. If you use Ultralytics YOLO in a commercial product, internal business tool, SaaS platform, API, or embedded edge deployment and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. See the [YOLO licensing overview](../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed), or use the [commercial license checker for Ultralytics YOLO](https://www.ultralytics.com/license#license-qualification-survey) to get a recommendation for your project. For a full walkthrough of internal tools, SaaS and embedded use, read [Is YOLO free for commercial use?](https://www.ultralytics.com/blog/is-yolo-free-for-commercial-use).

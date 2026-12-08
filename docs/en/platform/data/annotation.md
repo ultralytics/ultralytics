@@ -727,7 +727,7 @@ Yes. Use [Batch Annotation](#batch-annotation) from **More actions > Batch Annot
 
 ### Can I download Ultralytics VLM1 or run it offline?
 
-No. Ultralytics VLM1 runs only on Ultralytics Platform's GPUs: it has no downloadable weights and can't run offline, on a device, or on [On Premise](../integrations/on-premise.md) datasets, whose images never leave your computer. To get a model that runs offline or on the edge, label your images with Ultralytics VLM1 on Platform, [train a YOLO model](../train/cloud-training.md) on the labeled dataset, and [export it](../train/models.md#export-model) to the format your device runs.
+Not from Ultralytics Platform. Ultralytics VLM1 has no public weights, and on Platform it runs only on Platform's GPUs, so it can't run offline, on a device, or on [On Premise](../integrations/on-premise.md) datasets, whose images never leave your computer. Enterprise clients can run Ultralytics VLM1 on their own premises; contact [sales@ultralytics.com](mailto:sales@ultralytics.com). To get a model that runs offline or on the edge, label your images with Ultralytics VLM1 on Platform, [train a YOLO model](../train/cloud-training.md) on the labeled dataset, and [export it](../train/models.md#export-model) to the format your device runs.
 
 ### How do I change what Ultralytics VLM1 finds?
 
@@ -763,4 +763,4 @@ Click the template picker dropdown in the annotation toolbar. Select any built-i
 
 ### Can I copy annotations between images?
 
-Yes. Select one or more annotations, press `Cmd/Ctrl+C` to copy (or `Cmd/Ctrl+X` to cut), navigate to another image with the arrow keys or thumbnail strip, and press `Cmd/Ctrl+V` to paste. Annotations pasted onto another image keep their exact position, such as a mask on the next video frame, while a paste onto the image they came from is offset by 20 pixels. The clipboard persists while the fullscreen editor stays open.
+Yes. Select one or more annotations, press `Cmd/Ctrl+C` to copy (or `Cmd/Ctrl+X` to cut), navigate to another image with the arrow keys or thumbnail strip, and press `Cmd/Ctrl+V` to paste. Annotations pasted onto another image keep their exact position, such as a mask on the next video frame. Copied annotations pasted back onto the image they came from are offset by 20 pixels so they show beside the originals, while cut annotations pasted back land where they were. The clipboard persists while the fullscreen editor stays open.

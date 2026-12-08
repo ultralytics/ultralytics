@@ -233,7 +233,7 @@ with open("yolo26n_openvino_model/metadata.yaml") as f:
 ### Deployment Guides
 
 - **[OpenVINO latency and throughput modes](../guides/optimizing-openvino-latency-vs-throughput-modes.md)**: choose between the lowest latency for one stream and the highest throughput for many.
-- **[Intel DL Streamer](../guides/dlstreamer-intel.md)**: run exported models in GStreamer video analytics pipelines on Intel Core Ultra CPUs, GPUs, and NPUs.
+- **[Intel DL Streamer](../guides/dlstreamer-intel.md)**: run exported models in GStreamer video analytics pipelines on Intel CPUs, GPUs, and NPUs, including multi-stream setups.
 - **[OpenVINO inference devices](https://docs.openvino.ai/2025/openvino-workflow/running-inference/inference-devices-and-modes.html)**: the [CPU](https://docs.openvino.ai/2025/openvino-workflow/running-inference/inference-devices-and-modes/cpu-device.html), [GPU](https://docs.openvino.ai/2025/openvino-workflow/running-inference/inference-devices-and-modes/gpu-device.html), and [NPU](https://docs.openvino.ai/2025/openvino-workflow/running-inference/inference-devices-and-modes/npu-device.html) devices and the `AUTO` mode in the OpenVINO documentation.
 - **[OpenVINO notebooks](https://github.com/openvinotoolkit/openvino_notebooks)**: Intel's tutorial notebooks, including [YOLO26 optimization](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/yolov26-optimization).
 
@@ -315,7 +315,7 @@ Measured with `ultralytics` 8.4.212, OpenVINO 2026.4.1, NNCF 3.4.0, and PyTorch 
 
 ### Intel Core Ultra CPU, GPU, and NPU
 
-These tables were measured on three Intel Core Ultra processors with `openvino` 2026.2.1 in [benchmark mode](../modes/benchmark.md): `model.benchmark(data="coco128.yaml", format="openvino", device=...)`, with `device` set to `cpu`, `xpu`, or `npu`. Accuracy is mAP50-95 on the 128-image COCO128 dataset, so it is not comparable with the COCO val2017 values above. PyTorch ran on the CPU of the same processor. YOLO26 models run on the NPU of Intel Core Ultra 2xxV series, 3xx series, and newer processors only.
+These tables were measured on three Intel Core Ultra processors with `openvino` 2026.2.1 in [benchmark mode](../modes/benchmark.md): `model.benchmark(data="coco128.yaml", format="openvino", device=...)`, with `device` set to `cpu`, `xpu`, or `npu`. Accuracy is mAP50-95 on the 128-image COCO128 dataset, so it is not comparable with the COCO val2017 values above. PyTorch ran on the CPU of the same processor. The NPU was measured on the X7 358H and the 258V; the 155H tables cover the CPU and GPU only. The `ultralytics` version, operating system, and driver versions of these runs were not recorded. Latency here is the inference stage of COCO128 validation, so it is not comparable with the [LiteRT Intel Core Ultra X7 358H](litert.md#intel-core-ultra-x7-358h) table, which times whole `predict()` calls on one image.
 
 #### Intel Core Ultra X7 358H
 
@@ -451,7 +451,7 @@ OpenVINO, short for Open Visual Inference and [Neural Network](https://www.ultra
 
 ### Does an OpenVINO model run on AMD or ARM CPUs?
 
-Yes, on the CPU. The OpenVINO `CPU` device runs on x86-64 and ARM64 processors: the [server CPU benchmarks](#fp32-fp16-and-int8-on-a-server-cpu) on this page were measured on AMD EPYC processors, and the same export runs on Apple silicon. The `GPU` and `NPU` devices need Intel hardware, so `device=xpu` and `device=npu` fall back with a warning on other machines. For other targets, see the [model deployment options guide](../guides/model-deployment-options.md).
+Yes, on the CPU. The OpenVINO `CPU` device runs on x86-64 and ARM64 processors: the [server CPU benchmarks](#fp32-fp16-and-int8-on-a-server-cpu) on this page were measured on AMD EPYC processors, the same export runs on Apple silicon, and the [Raspberry Pi 5](../guides/raspberry-pi.md#raspberry-pi-5-yolo26-benchmarks) and [NVIDIA Jetson](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) benchmarks include OpenVINO CPU results on ARM64. The `GPU` and `NPU` devices need Intel hardware, so `device=xpu` and `device=npu` fall back with a warning on other machines. For other targets, see the [model deployment options guide](../guides/model-deployment-options.md).
 
 ### Should I export an OpenVINO model in FP32, FP16, or INT8?
 
@@ -485,3 +485,7 @@ Export with `dynamic=True` and pass the batch and `imgsz` you need at prediction
 ### Should I use OpenVINO or ONNX on Intel hardware?
 
 Use OpenVINO when the deployment hardware is Intel: `device=xpu` and `device=npu` select the Intel GPU and NPU, and INT8 OpenVINO models ran 1.2 to 3.8 times faster than FP32 on Intel Core Ultra CPUs in the [benchmarks](#intel-core-ultra-cpu-gpu-and-npu). Use [ONNX](onnx.md) when one file must also run on NVIDIA or AMD GPUs or in runtimes other than OpenVINO; on Windows, [Windows ML](onnx.md#windows-ml-inference) can select Intel hardware for an ONNX model.
+
+### What license do I need to deploy YOLO26 with OpenVINO on Intel hardware?
+
+If you run a YOLO26 [OpenVINO export](#deploy) in a closed-source product or a private internal tool on an Intel CPU, GPU or NPU, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Intel deployments](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

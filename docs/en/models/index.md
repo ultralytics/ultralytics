@@ -16,7 +16,7 @@ Start with [YOLO26](yolo26.md) for a new project: it is the latest Ultralytics r
 
 !!! info "YOLO27 — Coming Soon"
 
-    [YOLO27](yolo27.md) is undergoing final R&D for an anticipated launch later this year, with no set launch date. Preview its architecture, seven planned tasks, and preliminary benchmarks. Model weights and package support are not yet available; use YOLO26 for current projects.
+    [YOLO27](yolo27.md) is undergoing final R&D for an anticipated launch in early 2027, with no set launch date. Preview its architecture, seven planned tasks, and preliminary benchmarks. Model weights and package support are not yet available; use YOLO26 for current projects.
 
 The table lists released models and architecture references with their tasks, supported [train, val, predict and export](../modes/index.md) modes, and recommended use cases. [Track](../modes/track.md) is not listed separately: it runs on top of predict for Detect, Segment, Pose and OBB models, while SAM 2 and SAM 3 track through their own video predictors. [Benchmark](../modes/benchmark.md) is not listed either, because it wraps export and val across formats rather than adding support of its own.
 
@@ -159,3 +159,7 @@ Ultralytics natively supports YOLOv3, YOLOv5, YOLOv6, YOLOv8, YOLOv9, YOLOv10, Y
 ### What types of tasks can Ultralytics YOLO models perform?
 
 Ultralytics YOLO models can perform [tasks](../tasks/index.md) including object detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, and oriented object detection (OBB). The latest model, YOLO26, supports all seven tasks plus open-vocabulary detection.
+
+### Which license applies to Ultralytics YOLO models?
+
+Ultralytics makes [YOLOv5u](yolov5.md), [YOLOv8](yolov8.md), [YOLO11](yolo11.md) and [YOLO26](yolo26.md) available under AGPL-3.0. If you choose one of these AGPL-3.0 models for a project you plan to keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Ultralytics YOLO models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions. For a full walkthrough of internal tools, SaaS and embedded use, read [Is YOLO free for commercial use?](https://www.ultralytics.com/blog/is-yolo-free-for-commercial-use).

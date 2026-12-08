@@ -609,6 +609,8 @@ class Predictor(BasePredictor):
             return
         self.reset_image()
         super().setup_source(source, self.stride)
+        if self.source_type.from_img:  # SAM predicts one image at a time, video predictors track them as frames
+            self.dataset.bs = 1
         assert isinstance(self.imgsz, (tuple, list)) and self.imgsz[0] == self.imgsz[1], (
             f"SAM models only support square image size, but got {self.imgsz}."
         )
@@ -926,7 +928,7 @@ class SAM2VideoPredictor(SAM2Predictor):
     def setup_source(self, source):
         """Set up the source and build the video inference state before any prediction callback runs."""
         super().setup_source(source)
-        if self.dataset is not None and self.dataset.mode == "video":
+        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
             self.init_state(self)
 
     def get_model(self):
@@ -1203,7 +1205,6 @@ class SAM2VideoPredictor(SAM2Predictor):
             predictor (SAM2VideoPredictor): The predictor object for which to initialize the state.
         """
         assert predictor.dataset is not None
-        assert predictor.dataset.mode == "video"
         predictor.inference_state = predictor._init_state(predictor.dataset.frames)
 
     @staticmethod
@@ -2640,7 +2641,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         self.tracker.model.set_imgsz(self.imgsz)
         self.tracker._bb_feat_sizes = [[int(x / (self.stride * i)) for x in self.imgsz] for i in [1 / 4, 1 / 2, 1]]
         self.interpol_size = self.tracker.model.memory_encoder.mask_downsampler.interpol_size
-        if self.dataset is not None and self.dataset.mode == "video":
+        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
             self.init_state(self)
 
     @staticmethod
@@ -2655,7 +2656,6 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
             predictor (SAM3VideoSemanticPredictor): The predictor object for which to initialize the state.
         """
         assert predictor.dataset is not None
-        assert predictor.dataset.mode == "video"
         num_frames = predictor.dataset.frames
         inference_state = {
             "num_frames": num_frames,

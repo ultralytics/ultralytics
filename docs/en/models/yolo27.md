@@ -9,7 +9,7 @@ keywords: YOLO27, Ultralytics YOLO, object detection, NMS-free, end-to-end detec
 
 !!! info "YOLO27 is coming soon"
 
-    YOLO27 models are undergoing final R&D, with a launch anticipated later this year. **The models are not yet available, and no launch date has been set.** This page previews the upcoming models; features and benchmarks may change before release. Code examples below are intended for use once the models and package support are released and will not work with the current public package. Model weights, configurations, and implementation code are not being released at this time. Join the [YOLO27 waitlist](https://www.ultralytics.com/yolo/yolo27) to be the first to hear when it launches.
+    YOLO27 models are undergoing final R&D, with a launch anticipated in early 2027. **The models are not yet available, and no launch date has been set.** This page previews the upcoming models; features and benchmarks may change before release. Code examples below are intended for use once the models and package support are released and will not work with the current public package. Model weights, configurations, and implementation code are not being released at this time. Join the [YOLO27 waitlist](https://www.ultralytics.com/yolo/yolo27) to be the first to hear when it launches.
 
 ## Overview
 
@@ -298,7 +298,7 @@ feature fusion, and a query-based detector that produces final detections direct
 
 ### When will YOLO27 be available?
 
-YOLO27 is undergoing final R&D, with a launch anticipated later this year. No launch date has been set. Model weights and implementation code are not publicly available yet.
+YOLO27 is undergoing final R&D, with a launch anticipated in early 2027. No launch date has been set. Model weights and implementation code are not publicly available yet.
 
 ### How do I get started with YOLO27?
 

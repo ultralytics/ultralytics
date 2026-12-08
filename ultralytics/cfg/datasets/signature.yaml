@@ -2,16 +2,17 @@
 
 # Signature dataset by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/detect/signature
+# Per-image credits and licenses: https://platform.ultralytics.com/ultralytics/datasets/signature
 # Example usage: yolo train data=signature.yaml
 # parent
 # ├── ultralytics
 # └── datasets
-#     └── signature ← downloads here (11.3 MB)
+#     └── signature ← downloads here (27.6 MB)
 
 # Train/val/test sets as 1) dir: path/to/imgs, 2) file: path/to/imgs.txt, or 3) list: [path/to/imgs1, path/to/imgs2, ..]
 path: signature # dataset root dir
-train: images/train # train images (relative to 'path') 143 images
-val: images/val # val images (relative to 'path') 35 images
+train: images/train # train images (relative to 'path') 475 images
+val: images/val # val images (relative to 'path') 106 images
 
 # Classes
 names:

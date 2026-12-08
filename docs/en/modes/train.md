@@ -140,7 +140,7 @@ Multi-GPU training uses the GPUs of one machine. Training across several machine
 
 AMD GPU training uses a PyTorch ROCm build with the standard `device=0` or `device=cuda:0` syntax. See the [AMD integration guide](../integrations/amd.md) for ROCm installation, multi-GPU training, AMP notes, and [MIGraphX inference](../integrations/amd.md#export-and-inference-with-migraphx) of exported models.
 
-Intel GPU training uses `device=xpu:0`, or multiple XPU IDs with a PyTorch build that provides XCCL.
+Intel GPU training uses `device=xpu:0`, or multiple XPU IDs with a PyTorch build that provides XCCL. To run trained models on Intel CPUs, GPUs, and NPUs, export them to [OpenVINO](../integrations/openvino.md); the [inference devices table](predict.md#inference-devices) lists the `device` names per format.
 
 ### Huawei Ascend NPU Training
 
@@ -627,3 +627,7 @@ Ultralytics YOLO26 allows you to configure a variety of training settings such a
 | `save`   | `True`  | Enables saving of training checkpoints and final model weights.                                                        |
 
 For an in-depth guide on training settings, check the [Train Settings](#train-settings) section.
+
+### What license applies to a model I train on my own dataset?
+
+Models you train with Ultralytics YOLO on your own dataset are AGPL-3.0 by default. That includes the model saved as [`weights/best.pt`](#where-training-results-are-saved), whether you train from scratch or start from pretrained weights. Under AGPL-3.0, the project you release includes your trained model weights where applicable. To use your trained model while keeping your project private, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for trained models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

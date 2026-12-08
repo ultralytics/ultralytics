@@ -7,7 +7,7 @@ creator:
 license:
     name: AGPL-3.0
     url: https://www.ultralytics.com/license
-description: Train YOLO26 on HomeObjects-3K — 2,689 indoor images across 12 household classes like bed, sofa, TV, and laptop for smart home, robotics, and AR detection.
+description: Train YOLO26 on HomeObjects-3K — 2,686 indoor images across 12 household classes like bed, sofa, TV, and laptop for smart home, robotics, and AR detection.
 keywords: HomeObjects-3K, indoor dataset, household items, object detection, computer vision, YOLO26, smart home AI, robotics dataset
 ---
 
@@ -15,7 +15,7 @@ keywords: HomeObjects-3K, indoor dataset, household items, object detection, com
 
 <a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-homeobjects-dataset.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="HomeObjects-3K Dataset In Colab"></a>
 
-The Ultralytics HomeObjects-3K dataset is an indoor [object detection](../../tasks/detect.md) dataset of 2,689 images (2,285 training and 404 validation) labeled across 12 everyday household classes — bed, sofa, chair, table, lamp, tv, laptop, wardrobe, window, door, potted plant, and photo frame. Built for training and benchmarking [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models, it targets indoor scene understanding, smart home devices, [robotics](https://www.ultralytics.com/glossary/robotics), and augmented reality.
+The Ultralytics HomeObjects-3K dataset is an indoor [object detection](../../tasks/detect.md) dataset of 2,686 images (2,283 training and 403 validation) labeled across 12 everyday household classes — bed, sofa, chair, table, lamp, tv, laptop, wardrobe, window, door, potted plant, and photo frame. Built for training and benchmarking [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models, it targets indoor scene understanding, smart home devices, [robotics](https://www.ultralytics.com/glossary/robotics), and augmented reality.
 
 <p align="center">
   <br>
@@ -30,12 +30,14 @@ The Ultralytics HomeObjects-3K dataset is an indoor [object detection](../../tas
 
 ## Dataset Structure
 
+The dataset keeps one copy of each identical image and groups close views of the same room photograph in one split. If you previously downloaded this dataset, rename the local `homeobjects-3K` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=HomeObjects-3K.yaml` downloads the updated splits and annotations.
+
 The HomeObjects-3K dataset is split into two predefined subsets, defined by the `HomeObjects-3K.yaml` configuration:
 
 | Split      | Images | Description                                      |
 | ---------- | ------ | ------------------------------------------------ |
-| Train      | 2,285  | Indoor scenes with labeled household objects     |
-| Validation | 404    | Held-out images for evaluating model performance |
+| Train      | 2,283  | Indoor scenes with labeled household objects     |
+| Validation | 403    | Held-out images for evaluating model performance |
 
 Each image is labeled with bounding boxes in the [Ultralytics YOLO](index.md#ultralytics-yolo-format) format, ready for object detection and [tracking](../../modes/track.md) pipelines.
 
@@ -144,7 +146,7 @@ HomeObjects-3K is designed for detecting everyday household items — like beds,
 
 ### How many images and classes are in the HomeObjects-3K dataset?
 
-HomeObjects-3K contains 2,689 images total — 2,285 for training and 404 for validation — with no separate test split. Every image is labeled across 12 object classes: bed, sofa, chair, table, lamp, tv, laptop, wardrobe, window, door, potted plant, and photo frame.
+HomeObjects-3K contains 2,686 images total — 2,283 for training and 403 for validation — with no separate test split. Every image is labeled across 12 object classes: bed, sofa, chair, table, lamp, tv, laptop, wardrobe, window, door, potted plant, and photo frame.
 
 ### Which object categories are included, and why were they selected?
 

@@ -303,3 +303,7 @@ Exporting a YOLO segmentation model to ONNX format is simple and can be done usi
         ```
 
 For more details on exporting to various formats, refer to the [Export](../modes/export.md) page.
+
+### Do I need a license to use YOLO26 segmentation models?
+
+YOLO26 segmentation models, including the pretrained models on this page, are available under AGPL-3.0 and the Ultralytics Enterprise License, and segmentation models you train on your own data are AGPL-3.0 by default. If you use them in a project you keep closed-source, such as a product that analyzes masks on video streams or edge devices, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for segmentation models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

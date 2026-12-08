@@ -890,15 +890,12 @@ Follow these best practices to get maximum performance from YOLO26 on NVIDIA Jet
 
     Enabling MAX Power Mode on the Jetson makes sure all CPU and GPU cores are turned on.
 
-    ```bash
-    sudo nvpmodel -m 0
-    ```
-
-    Power mode IDs differ between modules and JetPack releases, so check which ID is the maximum mode before switching. For example, on the Orin Nano Super Developer Kit with JetPack 7.2, mode `0` is 15W and the maximum mode `MAXN_SUPER` is `2`:
+    Power mode IDs differ between modules and JetPack releases, so first find the ID of the maximum mode (`MAXN` or `MAXN_SUPER`), then switch to it. For example, on the Orin Nano Super Developer Kit with JetPack 7.2, mode `0` is 15W and the maximum mode `MAXN_SUPER` is `2`:
 
     ```bash
     grep "POWER_MODEL ID" /etc/nvpmodel.conf # list the power modes of this device
     nvpmodel -q                              # show the current power mode
+    sudo nvpmodel -m 2                       # switch to the maximum mode ID found above (2 on Orin Nano Super)
     ```
 
 2. Enable Jetson Clocks

@@ -84,6 +84,8 @@ class Conv(nn.Module):
         Returns:
             (torch.Tensor): Output tensor.
         """
+        if self.training and x.device.type == "mps":  # MPS conv weight grads of strided C2f chunks are ~20x slower
+            x = x.contiguous()
         return self.act(self.bn(self.conv(x)))
 
     def forward_fuse(self, x):

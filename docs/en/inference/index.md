@@ -58,7 +58,7 @@ Rust 1.92 or newer is required. The [video](#cargo-features) feature additionall
     ```toml
     # Or add it manually to Cargo.toml
     [dependencies]
-    ultralytics-inference = "0.0.63"
+    ultralytics-inference = "0.0.65"
     ```
 
 ## CLI quickstart
@@ -109,12 +109,12 @@ All `predict` flags:
 | `--source`, `-s`         | sample          | Image, directory, glob, video, webcam index, stream, or URL.                                                                                  |
 | `--conf`                 | `0.25`          | Confidence threshold; `track` defaults to `0.1`.                                                                                              |
 | `--iou`                  | `0.5`           | IoU threshold for non-maximum suppression.                                                                                                    |
-| `--max-det`              | `300`           | Maximum number of detections per image.                                                                                                       |
+| `--max-det`              | `1000`          | Maximum number of detections per image.                                                                                                       |
 | `--imgsz`                | model metadata  | Inference image size.                                                                                                                         |
 | `--rect [<BOOL>]`        | `true`          | Rectangular inference with minimal padding.                                                                                                   |
 | `--tile [<TILE>]`        | off             | Tile size for overlapping-window inference; a bare `--tile` uses `--imgsz`. See [tiled inference](#tiled-inference).                          |
 | `--tile-overlap`         | `0.2`           | Fraction of each tile shared with its neighbor.                                                                                               |
-| `--retina-masks`         | `false`         | Build segmentation masks at the original image size instead of the inference size.                                                            |
+| `--retina-masks`         | `true`          | Build segmentation masks at the original image size instead of the inference size.                                                            |
 | `--ocr [<RECOGNIZER>]`   | off             | Read the text in each box, oriented box, or mask with PaddleOCR PP-OCRv6 or with a named PP-OCRv5 language model. See [OCR](#scene-text-ocr). |
 | `--batch`                | `1`             | Batch size for inference.                                                                                                                     |
 | `--quantize`             | model precision | Inference precision: `8`, `16`, `32`, `int8`, `fp16`, `fp32`, `w8a8`, `w16a16`, `w32a32`, `w8a16`, or `w8a32`.                                |
@@ -569,7 +569,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ```toml
 [dependencies]
-ultralytics-inference = { version = "0.0.63", features = ["video"] }
+ultralytics-inference = { version = "0.0.65", features = ["video"] }
 ```
 
 ## Output and saving
@@ -598,7 +598,7 @@ let options = AnnotateOptions {
 let annotated = annotate_image_with_options(&image, &results[0], &options);
 ```
 
-Segmentation masks are built at the inference size; pass `--retina-masks` (or `InferenceConfig::with_retina_masks(true)`) to build them at the original image size, which is the Python default.
+Segmentation masks are built at the original image size, as in Python; pass `--retina-masks false` (or `InferenceConfig::with_retina_masks(false)`) to build them at the inference size, which uses less memory.
 
 ## FAQ
 

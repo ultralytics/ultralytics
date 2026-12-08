@@ -7,6 +7,8 @@ from typing import Any
 
 import cv2
 
+from ultralytics.utils import DEFAULT_CFG
+
 
 @dataclass
 class SolutionConfig:
@@ -101,7 +103,7 @@ class SolutionConfig:
     max_det: int | None = None
     quantize: int | str | None = None
     imgsz: int = 640
-    tracker: str | None = "tracktrack.yaml"
+    tracker: str | None = DEFAULT_CFG.tracker
     verbose: bool = True
     data: str = "images"
     recognizer: Any = "paddleocr"

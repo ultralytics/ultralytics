@@ -1,0 +1,7 @@
+# Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
+# Default configuration for Ultralytics Tracker
+tracker_type: ut1
+with_reid: True # Use four-point native YOLO features
+track_low_thresh: 0.1 # Minimum score to associate an observation
+new_track_thresh: 0.55 # Minimum score to start an identity
+max_age: 10.0 # Seconds to retain an unobserved identity

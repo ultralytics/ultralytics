@@ -15,15 +15,15 @@ keywords: YOLO26, Ray Tune, Ultralytics, hyperparameter tuning, model.tune, use_
 
 ## At a Glance
 
-| Property  | Details                                                                                                                                                                                                                           |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Call      | `model.tune(use_ray=True)` in Python; the `yolo` CLI has no tune mode                                                                                                                                                             |
-| Package   | `ray[tune]` 2.41.0 or later, plus `optuna` for the default searcher                                                                                                                                                               |
-| Search    | Optuna TPE over 26 training arguments by default; 9 searcher names, 6 of which ran with the default space, or your own searcher object                                                                                            |
-| Scheduler | ASHA on the epoch (HyperBand with `search_alg="bohb"`), `grace_period` 10 by default, reduction factor 3, limit `epochs`                                                                                                          |
-| GPUs      | `gpu_per_trial=1` reserves one GPU per trial; without it, the device depends on the Ray version, see [Parallel Trials](#parallel-trials-cpus-and-gpus)                                                                            |
-| Tasks     | Detect, segment, semantic, depth, classify, pose and OBB, each run                                                                                                                                                                |
-| Returns   | A Ray `ResultGrid`; Ray Tune's files go to `<runs_dir>/detect/tune`, and trial weights into Ray's temporary directory unless `project` or `runs_dir` is absolute, see [Where Trial Files Are Saved](#where-trial-files-are-saved) |
+| Property  | Details                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Call      | `model.tune(use_ray=True)` in Python; the `yolo` CLI has no tune mode                                                                                   |
+| Package   | `ray[tune]` 2.41.0 or later, plus `optuna` for the default searcher                                                                                     |
+| Search    | Optuna TPE over 26 training arguments by default; 9 searcher names, 6 of which ran with the default space, or your own searcher object                  |
+| Scheduler | ASHA on the epoch (HyperBand with `search_alg="bohb"`), `grace_period` 10 by default, reduction factor 3, limit `epochs`                                |
+| GPUs      | `gpu_per_trial=1` reserves one GPU per trial; without it, the device depends on the Ray version, see [Parallel Trials](#parallel-trials-cpus-and-gpus)  |
+| Tasks     | Detect, segment, semantic, depth, classify, pose and OBB, each run                                                                                      |
+| Returns   | A Ray `ResultGrid`; Ray Tune's files and the trials' weights go to `<runs_dir>/<task>`, see [Where Trial Files Are Saved](#where-trial-files-are-saved) |
 
 ## Quickstart
 
@@ -107,17 +107,7 @@ With two GPUs, `gpu_per_trial=1` ran two trials at a time, each with one reserve
 
 ### Where Trial Files Are Saved
 
-Ray Tune writes the experiment, with each trial's `progress.csv`, `result.json` and `params.json`, to `<runs_dir>/detect/tune` for every task, because Ultralytics builds this path without the model's task. Later searches in the same `runs_dir` write to `tune-2`, `tune-3` and so on; `name` replaces `tune`, a relative `project` adds a directory before it, and an absolute `project` replaces `<runs_dir>/detect`. Each trial's training run is named `<name>_<trial id>`, `tune_<trial id>` by default (`tune_00000`, `tune_00001` with `search_alg="random"`), and is saved relative to the trial's working directory:
-
-- When `runs_dir` is an absolute path, as when the Ultralytics package sits inside a git repository or after `yolo settings runs_dir=<absolute path>`, the training runs are in `<runs_dir>/<task>/<run name>`, or `<runs_dir>/<task>/<project>/<run name>` with a relative `project`.
-- When you pass an absolute `project`, the training runs are in `<project>/<run name>`, next to the experiment, whatever `runs_dir` is.
-- When `runs_dir` is the relative `runs`, the default when the Ultralytics package is not inside a git repository, as in a virtual environment outside one, Ray Tune changes into a working directory inside its temporary session directory (`/tmp/ray` on Linux and macOS, or `ray` under `RAY_TMPDIR` or, on Linux, `TMPDIR` when set), and the training runs are in `<session dir>/artifacts/<time>/<experiment name>/working_dirs/_tune_<trial id>/runs/<task>/<run name>`, with `<project>/` before the run name when you pass a relative `project`.
-
-To keep each Ultralytics YOLO trial's weights next to the experiment, pass an absolute `project` to `model.tune()`, or set an absolute `runs_dir` before tuning; the setting applies to every later Ultralytics run:
-
-```bash
-yolo settings runs_dir="$PWD/runs"
-```
+Ray Tune writes the experiment, with each trial's `progress.csv`, `result.json` and `params.json`, to `<runs_dir>/<task>/tune`, for example `runs/segment/tune` for a segmentation model. Later searches in the same `runs_dir` write to `tune-2`, `tune-3` and so on; `name` replaces `tune`, a relative `project` adds a directory before it, and an absolute `project` replaces `<runs_dir>/<task>`. Each trial's training run, with `weights/best.pt`, is named `<name>_<trial id>`, `tune_<trial id>` by default (`tune_00000`, `tune_00001` with `search_alg="random"`), and is saved next to the experiment: in `<runs_dir>/<task>/<run name>`, in `<runs_dir>/<task>/<project>/<run name>` with a relative `project`, or in `<project>/<run name>` with an absolute one. With a list of datasets in `data`, each trial saves its runs in its own `multitrain` directory instead (`multitrain`, `multitrain-2` and so on). A relative `runs_dir`, such as the default `runs` when the Ultralytics package is not inside a git repository, and other relative paths you pass resolve against the directory you start the search from, as with `model.train()`.
 
 ## Arguments
 
@@ -205,7 +195,7 @@ result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=8, search_alg=
 
 ### Resuming an Interrupted Hyperparameter Tuning Session with Ray Tune
 
-One Ctrl+C ends a search: Ray Tune logs `Stop signal received (e.g. via SIGINT/Ctrl+C), ending Ray Tune run.`, saves the experiment state, and `model.tune()` returns the trials so far. `resume=True` continues the experiment in `<runs_dir>/detect/tune`, or in `<runs_dir>/detect/<name>` with `name`, so pass the `name` of the interrupted search, for example `tune-2`, and its `project` if it had one; it does not look for the most recent experiment. If that directory holds no experiment, `resume=True` starts a new search there. Ray Tune restores the search space, the scheduler and the number of trials, but not `epochs` or your other training arguments, so pass them again. This Ultralytics YOLO26 example resumes the first search:
+One Ctrl+C ends a search: Ray Tune logs `Stop signal received (e.g. via SIGINT/Ctrl+C), ending Ray Tune run.`, saves the experiment state, and `model.tune()` returns the trials so far. `resume=True` continues the experiment in `<runs_dir>/<task>/tune`, or in `<runs_dir>/<task>/<name>` with `name`, so pass the `name` of the interrupted search, for example `tune-2`, and its `project` if it had one; it does not look for the most recent experiment. If that directory holds no experiment, `resume=True` starts a new search there. Earlier Ultralytics versions saved the experiments of every task under `<runs_dir>/detect`; to resume one of a non-detect model, pass the absolute path of the directory that holds it as `project`, for example `<runs_dir>/detect` or, with `project="myproj"`, `<runs_dir>/detect/myproj`. Ray Tune restores the search space, the scheduler and the number of trials, but not `epochs` or your other training arguments, so pass them again. This Ultralytics YOLO26 example resumes the first search:
 
 ```python
 from ultralytics import YOLO
@@ -303,7 +293,7 @@ Ultralytics YOLO26 runs a Ray Tune search when you call `model.tune(data=..., ep
 
 ### Where are the weights of each Ultralytics YOLO Ray Tune trial saved?
 
-Ultralytics YOLO saves each trial's training run, with `weights/best.pt`, under an absolute `project` or `runs_dir`, and inside Ray's temporary session directory otherwise; [Where Trial Files Are Saved](#where-trial-files-are-saved) gives both paths and the setting that changes it.
+Ultralytics YOLO saves each trial's training run, with `weights/best.pt`, next to the Ray Tune experiment, in `<runs_dir>/<task>/tune_<trial id>` by default; [Where Trial Files Are Saved](#where-trial-files-are-saved) gives the paths with `name` and `project`.
 
 ### How do I run Ultralytics YOLO Ray Tune trials on GPUs?
 

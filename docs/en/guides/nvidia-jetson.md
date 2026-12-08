@@ -128,11 +128,15 @@ For a native installation without Docker, please refer to the steps below.
 
 Install the Ultralytics package on the Jetson. Export dependencies are installed automatically the first time you export a model, so only the base package is needed here. This guide focuses on [NVIDIA TensorRT exports](../integrations/tensorrt.md) because TensorRT delivers the best performance on Jetson devices.
 
-1. Update packages list, install pip and upgrade to latest
+JetPack 7.2 is based on Ubuntu 24.04, whose system Python is [externally managed](https://peps.python.org/pep-0668/), so `pip install` outside a virtual environment fails with `error: externally-managed-environment`. Create a virtual environment with `--system-site-packages` so it can still import the TensorRT Python bindings that JetPack installs system-wide.
+
+1. Update packages list, install pip and venv, and create a virtual environment
 
     ```bash
     sudo apt update
-    sudo apt install python3-pip -y
+    sudo apt install python3-pip python3-venv -y
+    python3 -m venv --system-site-packages ~/yolo-venv
+    source ~/yolo-venv/bin/activate
     pip install -U pip
     ```
 
@@ -148,25 +152,31 @@ Install the Ultralytics package on the Jetson. Export dependencies are installed
     sudo reboot
     ```
 
+After rebooting, run `source ~/yolo-venv/bin/activate` before using Ultralytics.
+
+!!! note
+
+    If the `python3-matplotlib` or `python3-scipy` APT packages are installed, the virtual environment inherits them. They are built against NumPy 1.x and fail to import once pip installs NumPy 2.x, so install pip copies inside the virtual environment with `pip install --ignore-installed matplotlib scipy`.
+
 #### Install PyTorch and Torchvision
 
-The above ultralytics installation will install Torch and Torchvision. However, these two packages installed via pip are not compatible with JetPack 7.2 devices running CUDA 13, so they need to be installed manually.
-
-Install `torch` and `torchvision` according to JP7.2
+The above ultralytics installation also installs Torch and Torchvision from PyPI. On JetPack 7.2 these ARM64 wheels are CUDA 13 builds (for example `torch 2.15.0+cu132`) that run on both Orin and Thor GPUs, so no separate installation is needed. Check that PyTorch sees the GPU:
 
 ```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
 #### Install `onnxruntime-gpu`
 
-Use an ONNX Runtime GPU wheel matched to your JetPack, Python, and CUDA versions. Current PyPI releases include ARM64 wheels, but they do not replace the device-specific packages for every JetPack release.
-
-Download and install `onnxruntime-gpu 1.24.0` with `Python3.12` support.
+On JetPack 7.2, install `onnxruntime-gpu` from PyPI. Its ARM64 CUDA 13 wheels include kernels for both Orin (`sm_87`) and Thor (`sm_110`) and run on the CUDA and cuDNN libraries that JetPack installs, so the `[cuda]` extra is not needed.
 
 ```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.24.0-cp312-cp312-linux_aarch64.whl
+pip install onnxruntime-gpu
 ```
+
+!!! warning
+
+    The `onnxruntime_gpu-1.24.0-cp312-cp312-linux_aarch64.whl` wheel previously listed here only contains kernels for `sm_90` and newer GPUs, so on Orin every CUDA kernel fails with `cudaErrorNoKernelImageForDevice: no kernel image is available for execution on the device`. Replace it with `pip install -U onnxruntime-gpu`.
 
 ### Run on JetPack 6.1
 
@@ -813,6 +823,26 @@ The table below shows the benchmark results for five different [YOLO26 models](h
 
         Inference time does not include pre/post-processing.
 
+#### NVIDIA Jetson Orin Nano Super Developer Kit with JetPack 7.2
+
+The table below shows YOLO26n on an Orin Nano Super Developer Kit running JetPack 7.2 (L4T R39.2.1, CUDA 13.2) in `MAXN_SUPER` power mode, set up with the [JetPack 7.2 native installation](#run-on-jetpack-72) steps: PyTorch 2.15.0+cu132, ONNX Runtime 1.32.0 on the CUDA execution provider, and TensorRT 10.16.2. mAP<sub>50-95</sub> is measured on the full COCO val2017 set (5000 images) at batch size 1 and image size 640, so it is not directly comparable with the COCO128 values above. The INT8 engine was calibrated on COCO128.
+
+!!! tip "Performance"
+
+    | Format          | Status | Size on disk (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
+    | --------------- | ------ | ----------------- | ---------------------- | ---------------------- |
+    | PyTorch         | ✅     | 5.3               | 0.403                  | 23.12                  |
+    | ONNX            | ✅     | 9.5               | 0.404                  | 12.58                  |
+    | TensorRT (FP32) | ✅     | 11.2              | 0.404                  | 6.80                   |
+    | TensorRT (FP16) | ✅     | 7.9               | 0.404                  | 3.80                   |
+    | TensorRT (INT8) | ✅     | 5.3               | 0.385                  | 3.18                   |
+
+    Benchmarked with Ultralytics 8.4.230
+
+    !!! note
+
+        Inference time does not include pre/post-processing. Building the TensorRT engines on the device took about 4 minutes (FP32), 7 minutes (FP16), and 12 minutes (INT8, including calibration).
+
 [Explore more benchmarking efforts by Seeed Studio](https://www.seeedstudio.com/blog/2023/03/30/yolov8-performance-benchmarks-on-nvidia-jetson-devices/) running on different versions of NVIDIA Jetson hardware.
 
 ## Reproduce Our Results
@@ -850,8 +880,11 @@ Follow these best practices to get maximum performance from YOLO26 on NVIDIA Jet
 
     Enabling MAX Power Mode on the Jetson makes sure all CPU and GPU cores are turned on.
 
+    Power mode IDs differ between modules: the maximum mode (`MAXN` or `MAXN_SUPER`) is `0` on Jetson AGX Orin and Orin NX, but `2` on the Orin Nano Super Developer Kit, where `0` is 15W. List the power modes of your device and switch to its maximum mode ID:
+
     ```bash
-    sudo nvpmodel -m 0
+    grep "POWER_MODEL ID" /etc/nvpmodel.conf # list the power modes of this device
+    sudo nvpmodel -m 0                       # use 2 on Orin Nano Super
     ```
 
 2. Enable Jetson Clocks
@@ -868,7 +901,7 @@ Follow these best practices to get maximum performance from YOLO26 on NVIDIA Jet
 
     ```bash
     sudo apt update
-    sudo pip install jetson-stats
+    sudo pip install jetson-stats # on JetPack 7 (Ubuntu 24.04), add --break-system-packages
     sudo reboot
     jtop
     ```
@@ -976,7 +1009,7 @@ TensorRT is recommended for deploying YOLO26 models on NVIDIA Jetson because it 
 
 ### How can I install PyTorch and Torchvision on NVIDIA Jetson?
 
-To install PyTorch and Torchvision on NVIDIA Jetson, first uninstall any existing versions that may have been installed via pip. Then, manually install the compatible PyTorch and Torchvision versions for the Jetson's ARM64 architecture. Detailed instructions for this process are provided in the [Install PyTorch and Torchvision](#install-pytorch-and-torchvision) section.
+On JetPack 7.2, the PyTorch and Torchvision wheels that `pip install ultralytics` installs from PyPI are CUDA 13 builds that run on the Jetson GPU, so no extra steps are needed. On JetPack 6 and 5, first uninstall any existing versions that may have been installed via pip. Then, manually install the compatible PyTorch and Torchvision versions for the Jetson's ARM64 architecture. Detailed instructions are in [Run on JetPack 6.1](#run-on-jetpack-61) and [Run on JetPack 5.1.2](#run-on-jetpack-512).
 
 ### What are the best practices for maximizing performance on NVIDIA Jetson when using YOLO26?
 

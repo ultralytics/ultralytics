@@ -937,7 +937,8 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
 
     Uses `scipy.optimize.linear_sum_assignment` when SciPy is installed, otherwise uses the supplied fallback or an
     equivalent pure-NumPy implementation of the modified Jonker-Volgenant shortest augmenting path algorithm (Crouse
-    2016). SciPy is imported lazily and is optional. For a rectangular matrix only min(rows, columns) entries are matched.
+    2016). SciPy is imported lazily and is optional. For a rectangular matrix only min(rows, columns) entries are
+    matched.
 
     The NumPy fallback supports `+inf` as a forbidden assignment and raises `ValueError("cost matrix is infeasible")`
     when no assignment exists; callers must sanitize `NaN` and `-inf`. The two backends may return a different

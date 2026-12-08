@@ -6,7 +6,8 @@ creator:
     type: Person
     url: https://www.kaggle.com/datasets/biancaferreira/african-wildlife
 license:
-    name: None
+    name: CC-BY-4.0
+    url: https://www.ultralytics.com/license
 description: Train YOLO object detection models on the African Wildlife Dataset — 1,463 images across 4 classes (buffalo, elephant, rhino, zebra) with automatic download.
 keywords: African Wildlife Dataset, object detection, computer vision, YOLO26, buffalo, elephant, rhino, zebra, wildlife conservation, animal detection
 ---
@@ -119,7 +120,7 @@ The African Wildlife Dataset comprises a wide variety of images showing diverse 
 
 ## Citations, License and Acknowledgments
 
-We'd like to thank the original dataset author, [Bianca Ferreira](https://www.kaggle.com/datasets/biancaferreira/african-wildlife), for releasing this dataset to the community. The Ultralytics team has updated and adapted it internally for use with [Ultralytics YOLO](https://www.ultralytics.com/yolo) models. The source dataset does not specify a license.
+We'd like to thank the original dataset author, [Bianca Ferreira](https://www.kaggle.com/datasets/biancaferreira/african-wildlife), for releasing this dataset to the community. The Ultralytics team has updated and adapted it internally for use with [Ultralytics YOLO](https://www.ultralytics.com/yolo) models. The updated Ultralytics release is available under CC BY 4.0.
 
 If you use this dataset in your research, please cite it using the mentioned details:
 
@@ -133,7 +134,7 @@ If you use this dataset in your research, please cite it using the mentioned det
             title   = {African Wildlife Detection Dataset (Ultralytics YOLO Adaptation)},
             url     = {https://docs.ultralytics.com/datasets/detect/african-wildlife},
             note    = {Original dataset by Bianca Ferreira; adapted for Ultralytics YOLO by Glenn Jocher and Muhammad Rizwan Munawar},
-            license = {Not specified},
+            license = {CC BY 4.0},
             version = {1.0.0},
             year    = {2024}
         }
@@ -182,4 +183,4 @@ The African Wildlife Dataset's YAML configuration file, [`african-wildlife.yaml`
 
 ### What license is the African Wildlife Dataset released under?
 
-The [source dataset](https://www.kaggle.com/datasets/biancaferreira/african-wildlife) does not specify a license. It was originally published on Kaggle by Bianca Ferreira and adapted by Ultralytics for use with Ultralytics YOLO models. If you use the dataset in your research, please cite it using the BibTeX entry in the [Citations](#citations-license-and-acknowledgments) section.
+The Ultralytics release is available under CC BY 4.0. It was originally published on Kaggle by Bianca Ferreira and adapted by Ultralytics for use with Ultralytics YOLO models. If you use the dataset in your research, please cite it using the BibTeX entry in the [Citations](#citations-license-and-acknowledgments) section.

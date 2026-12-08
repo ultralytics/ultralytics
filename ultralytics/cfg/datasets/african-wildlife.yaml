@@ -1,6 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-# African Wildlife dataset by Ultralytics
+# African Wildlife dataset curated by Ultralytics
+# Dataset license: CC BY 4.0
 # Documentation: https://docs.ultralytics.com/datasets/detect/african-wildlife
 # Example usage: yolo train data=african-wildlife.yaml
 # parent

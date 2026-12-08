@@ -140,7 +140,7 @@ Multi-GPU training uses the GPUs of one machine. Training across several machine
 
 AMD GPU training uses a PyTorch ROCm build with the standard `device=0` or `device=cuda:0` syntax. See the [AMD integration guide](../integrations/amd.md) for ROCm installation, multi-GPU training, AMP notes, and [MIGraphX inference](../integrations/amd.md#export-and-inference-with-migraphx) of exported models.
 
-Intel GPU training uses `device=xpu:0`, or multiple XPU IDs with a PyTorch build that provides XCCL.
+Intel GPU training uses `device=xpu:0`, or multiple XPU IDs with a PyTorch build that provides XCCL. To run trained models on Intel CPUs, GPUs, and NPUs, export them to [OpenVINO](../integrations/openvino.md); the [inference devices table](predict.md#inference-devices) lists the `device` names per format.
 
 ### Huawei Ascend NPU Training
 

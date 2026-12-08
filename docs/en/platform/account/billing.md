@@ -349,9 +349,9 @@ supports free-text search across every field, and exports to CSV or JSON from th
 
 ### How much does an Ultralytics Enterprise License cost?
 
-Enterprise License pricing is custom, so no list price is published. Request a quote through the form on
-[Ultralytics Licensing](https://www.ultralytics.com/license). On Platform, the license is included in the
-[Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
+Enterprise License pricing is custom, so no list price is published.
+[Request a quote](https://www.ultralytics.com/license#license-form) for your deployment. On Platform, the license is
+included in the [Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
 [YOLO Licenses](../../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) for what each license allows.
 
 ### What happens when I run out of credits?

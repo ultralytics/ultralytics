@@ -97,7 +97,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 ## Serving & Pipelines
 
-- [Intel DL Streamer](../guides/dlstreamer-intel.md): Quickstart guide for deploying YOLO26 models on Intel Core Ultra Series 3 devices using DL Streamer and OpenVINO™.
+- [Intel DL Streamer](../guides/dlstreamer-intel.md): Run exported YOLO26 OpenVINO™ models in GStreamer video analytics pipelines on Intel CPUs, GPUs, and NPUs, including multi-stream setups.
 
 - [NVIDIA DALI](../guides/nvidia-dali.md): Eliminate CPU preprocessing bottlenecks by running YOLO letterbox resize, padding, and normalization on the GPU using NVIDIA DALI, with Triton Inference Server integration.
 

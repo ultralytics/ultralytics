@@ -42,9 +42,9 @@ def sanitize_dict(x: dict) -> dict:
 def on_pretrain_routine_end(trainer):
     """Log training parameters to MLflow at the end of the pretraining routine.
 
-    This function sets up MLflow logging based on environment variables and trainer arguments. It sets the experiment
-    name and run name, then starts the MLflow run if not already active. It finally logs the parameters from the
-    trainer.
+    This function sets up MLflow logging based on environment variables and trainer arguments. If no run is active, it
+    sets the experiment and starts a run; an active run and its experiment are used as they are. It finally logs the
+    parameters from the trainer.
 
     Args:
         trainer (ultralytics.engine.trainer.BaseTrainer): The training object with arguments and parameters to log.
@@ -67,12 +67,12 @@ def on_pretrain_routine_end(trainer):
     trainer._mlflow_active = False
     trainer._mlflow_started_run = False
     try:
-        mlflow.set_experiment(experiment_name)
-        mlflow.autolog()
         active_run = mlflow.active_run()
         if active_run is None:
+            mlflow.set_experiment(experiment_name)
             active_run = mlflow.start_run(run_name=run_name)
             trainer._mlflow_started_run = True
+        mlflow.autolog()
         LOGGER.info(f"{PREFIX}logging run_id({active_run.info.run_id}) to {mlflow.get_tracking_uri()}")
         LOGGER.info(f"{PREFIX}disable with 'yolo settings mlflow=False'")
         mlflow.log_params(dict(trainer.args))

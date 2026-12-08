@@ -80,7 +80,7 @@ You can customize each parameter using the Python API, the command line interfac
 
 !!! note "Zeroing the augmentation arguments does not disable Albumentations"
 
-    The transforms listed on this page are the ones you control through training arguments. Ultralytics also applies a small [Albumentations](../integrations/albumentations.md) set — blur, median blur, grayscale, and CLAHE, each at `p=0.01` — whenever the `albumentations` package is installed, and no argument in `default.yaml` switches it off. Pass `augmentations=[]` to remove it (quoted on the CLI, as `'augmentations=[]'`), or your own list to [`augmentations`](#custom-albumentations-transforms-augmentations) to replace it.
+    The transforms listed on this page are the ones you control through training arguments. Ultralytics also applies a small default [Albumentations](../integrations/albumentations.md#what-gets-applied) set whenever the `albumentations` package is installed; pass `augmentations=[]` to [turn it off](../integrations/albumentations.md#turn-albumentations-off).
 
 #### Using a configuration file
 
@@ -449,89 +449,50 @@ Each run draws new random values, so run it a few times. Check that boxes still 
 
 - **Type**: `list` of Albumentations transforms
 - **Default**: `None`
-- **Usage**: Allows you to provide custom [Albumentations](https://albumentations.ai/) transforms for data augmentation using the Python API. This parameter accepts a list of Albumentations transform objects that will be applied during training instead of the default Albumentations transforms.
-- **Purpose**: Provides fine-grained control over data augmentation strategies by leveraging the extensive library of Albumentations transforms. This is particularly useful when you need specialized augmentations beyond the built-in YOLO options, such as elastic deformations and grid distortions for medical imaging, transforms tuned for overhead aerial and satellite perspectives, noise and brightness shifts that simulate low-light conditions, or defect-like texture variations for industrial inspection.
+- **Usage**: Replaces the default Albumentations set with your own list of [Albumentations](https://albumentations.ai/) transforms, such as elastic deformations for medical imaging or noise and brightness shifts that simulate low-light conditions. Every other augmentation on this page stays active. The [Albumentations integration](../integrations/albumentations.md) covers the default set, the CLI and YAML forms, how labels follow spatial transforms, your own transform classes, versions and resume.
 - **Ultralytics' implementation**: [Albumentations](../reference/data/augment.md#ultralytics.data.augment.Albumentations)
-- **Note**:
-    - Building the transform objects requires the Python API. Ultralytics serializes them with `A.to_dict()` when training starts, so an already-serialized list round-trips through a YAML configuration file or the CLI, which is what lets `resume` restore them.
-    - Custom transforms completely replace the default Albumentations set. Every augmentation configured elsewhere on this page — `mosaic`, `hsv_h`, `degrees`, and the rest — stays active and is applied independently.
-    - Spatial transforms that change image geometry, including ones nested in `A.OneOf` or `A.Compose`, move bounding boxes, polygons, keypoints, and depth or semantic masks together with the image; `A.RandomGridShuffle` cannot preserve polygon or keypoint topology and raises on segmentation, pose, and OBB samples.
-    - Albumentations offers 70+ transforms; the [Albumentations documentation](https://albumentations.ai/docs/) lists them all. Adding many transforms, or computationally expensive ones, slows training down, so start with a small set and watch the epoch time.
-    - Applies to the `detect`, `segment`, `semantic`, `depth`, `pose`, and `obb` tasks. Classification is excluded, as it uses a separate augmentation pipeline.
 
-The examples below need Albumentations 1.4.22 or newer, and therefore Python 3.9 or newer.
+This example groups transforms with `A.OneOf` and needs Albumentations 1.4.22 or newer, and therefore Python 3.9 or newer:
 
-!!! example "Custom Albumentations Example"
+```python
+import albumentations as A
 
-    === "Python API"
+from ultralytics import YOLO
 
-        ```python
-        import albumentations as A
+# Load a model
+model = YOLO("yolo26n.pt")
 
-        from ultralytics import YOLO
+# Define advanced custom Albumentations transforms with specific parameters
+advanced_transforms = [
+    A.OneOf(
+        [
+            A.MotionBlur(blur_limit=7, p=1.0),
+            A.MedianBlur(blur_limit=7, p=1.0),
+            A.GaussianBlur(blur_limit=7, p=1.0),
+        ],
+        p=0.3,
+    ),
+    A.OneOf(
+        [
+            A.GaussNoise(std_range=(0.0124, 0.0277), p=1.0),
+            A.ISONoise(color_shift=(0.01, 0.05), intensity=(0.1, 0.5), p=1.0),
+        ],
+        p=0.2,
+    ),
+    A.CLAHE(clip_limit=4.0, tile_grid_size=(8, 8), p=0.5),
+    A.RandomBrightnessContrast(brightness_limit=0.3, contrast_limit=0.3, brightness_by_max=True, p=0.5),
+    A.HueSaturationValue(hue_shift_limit=20, sat_shift_limit=30, val_shift_limit=20, p=0.5),
+    A.CoarseDropout(num_holes_range=(1, 8), hole_height_range=(8, 32), hole_width_range=(8, 32), fill=0, p=0.2),
+]
 
-        # Load a model
-        model = YOLO("yolo26n.pt")
-
-        # Define custom Albumentations transforms
-        custom_transforms = [
-            A.Blur(blur_limit=7, p=0.5),
-            A.GaussNoise(std_range=(0.0124, 0.0277), p=0.3),
-            A.CLAHE(clip_limit=4.0, p=0.5),
-            A.RandomBrightnessContrast(brightness_limit=0.2, contrast_limit=0.2, p=0.5),
-            A.HueSaturationValue(hue_shift_limit=20, sat_shift_limit=30, val_shift_limit=20, p=0.5),
-        ]
-
-        # Train with custom Albumentations transforms
-        model.train(
-            data="coco8.yaml",
-            epochs=100,
-            augmentations=custom_transforms,  # Pass custom transforms
-            imgsz=640,
-        )
-        ```
-
-    === "More Advanced Example"
-
-        ```python
-        import albumentations as A
-
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")
-
-        # Define advanced custom Albumentations transforms with specific parameters
-        advanced_transforms = [
-            A.OneOf(
-                [
-                    A.MotionBlur(blur_limit=7, p=1.0),
-                    A.MedianBlur(blur_limit=7, p=1.0),
-                    A.GaussianBlur(blur_limit=7, p=1.0),
-                ],
-                p=0.3,
-            ),
-            A.OneOf(
-                [
-                    A.GaussNoise(std_range=(0.0124, 0.0277), p=1.0),
-                    A.ISONoise(color_shift=(0.01, 0.05), intensity=(0.1, 0.5), p=1.0),
-                ],
-                p=0.2,
-            ),
-            A.CLAHE(clip_limit=4.0, tile_grid_size=(8, 8), p=0.5),
-            A.RandomBrightnessContrast(brightness_limit=0.3, contrast_limit=0.3, brightness_by_max=True, p=0.5),
-            A.HueSaturationValue(hue_shift_limit=20, sat_shift_limit=30, val_shift_limit=20, p=0.5),
-            A.CoarseDropout(num_holes_range=(1, 8), hole_height_range=(8, 32), hole_width_range=(8, 32), fill=0, p=0.2),
-        ]
-
-        # Train with advanced custom transforms
-        model.train(
-            data="coco8.yaml",
-            epochs=100,
-            augmentations=advanced_transforms,
-            imgsz=640,
-        )
-        ```
+# Train with advanced custom transforms
+model.train(
+    data="coco8.yaml",
+    epochs=100,
+    augmentations=advanced_transforms,
+    imgsz=640,
+)
+```
 
 ## Pipeline Order
 
@@ -549,13 +510,9 @@ Choosing the right augmentations depends on your specific use case and dataset. 
 
 In short: keep it simple. Start with a small set of augmentations and gradually add more as needed. The goal is to improve the model's generalization and robustness, not to overcomplicate the training process. Also, make sure the augmentations you apply reflect the same data distribution your model will encounter in production.
 
-### Why does training log an `albumentations:` line, or none at all?
-
-For every task except classification, Ultralytics YOLO applies a built-in [Albumentations](../integrations/albumentations.md) set (blur, median blur, grayscale, and CLAHE, each at `p=0.01`) whenever the `albumentations` package is installed, and logs it when training starts as `albumentations: Blur(p=0.01, blur_limit=(3, 7)), ...`. If no line appears, the usual cause is a missing package: install it with `pip install albumentations`. Pass `augmentations=[]` to remove the set, which leaves the line empty, or your own list to [`augmentations`](#custom-albumentations-transforms-augmentations) to replace it.
-
 ### How do I customize my augmentations?
 
-In Ultralytics YOLO, set the transforms on this page with training arguments, and pass other compatible Albumentations transforms, such as noise or elastic distortion, to the [`augmentations`](#custom-albumentations-transforms-augmentations) argument from the Python API for detect, segment, semantic, depth, pose, and OBB training. Other transforms, such as torchvision transforms for classification, need a custom dataset class and trainer, as in the [classification custom transforms example](../tasks/classify.md#custom-transforms).
+In Ultralytics YOLO, set the transforms on this page with training arguments, and pass other compatible Albumentations transforms, such as noise or elastic distortion, to the [`augmentations`](#custom-albumentations-transforms-augmentations) argument for detect, segment, semantic, depth, pose, and OBB training. Other transforms, such as torchvision transforms for classification, need a custom dataset class and trainer, as in the [classification custom transforms example](../tasks/classify.md#custom-transforms).
 
 ### Does data augmentation add images to my dataset?
 

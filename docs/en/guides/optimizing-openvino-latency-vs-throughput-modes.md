@@ -37,7 +37,10 @@ Throughput optimization is crucial for scenarios serving numerous inference requ
 
 1. **OpenVINO Performance Hints:** A high-level, future-proof method to enhance throughput across devices using performance hints.
 
+    Export the model first as shown in the [OpenVINO quickstart](../integrations/openvino.md#quickstart), then submit requests asynchronously:
+
     ```python
+    import numpy as np
     import openvino as ov
     import openvino.properties.hint as hints
 
@@ -45,6 +48,12 @@ Throughput optimization is crucial for scenarios serving numerous inference requ
     model = core.read_model("yolo26n_openvino_model/yolo26n.xml")
     config = {hints.performance_mode: hints.PerformanceMode.THROUGHPUT}
     compiled_model = core.compile_model(model, "GPU", config)
+
+    queue = ov.AsyncInferQueue(compiled_model)  # one request per optimal parallel slot
+    queue.set_callback(lambda request, frame_id: print(frame_id, request.get_output_tensor(0).data.shape))
+    for frame_id in range(8):
+        queue.start_async(np.zeros((1, 3, 640, 640), dtype=np.float32), frame_id)  # your preprocessed images
+    queue.wait_all()
     ```
 
 2. **Explicit Batching and Streams:** A more granular approach involving explicit batching and the use of streams for advanced performance tuning.
@@ -61,35 +70,9 @@ To maximize throughput, applications should:
 
 OpenVINO's multi-device mode simplifies scaling throughput by automatically balancing inference requests across devices without requiring application-level device management.
 
-## Real-World Performance Gains
+## Use with Ultralytics
 
-Implementing OpenVINO optimizations with Ultralytics YOLO models can yield significant performance improvements. As demonstrated in [benchmarks](../integrations/openvino.md#openvino-yolo26-benchmarks), INT8 OpenVINO models ran 2.9 to 6.0 times faster than PyTorch on Intel Core Ultra CPUs, and the integrated GPUs of the same processors ran FP32 models 3.6 to 29.1 times faster than PyTorch on the CPU. The [Intel Core Ultra Series 3 blog post](https://www.ultralytics.com/blog/accelerating-ultralytics-yolo26-with-openvino-on-intel-core-ultra-series-3-panther-lake) covers the newest of these processors.
-
-For example, on the CPU of an Intel Core Ultra X7 358H, the INT8 YOLO26n model ran in 9.99 ms per image against 29.28 ms for PyTorch, with an mAP50-95 of 0.4720 against 0.4765 on COCO128, a small loss of [accuracy](https://www.ultralytics.com/glossary/accuracy).
-
-## Practical Implementation
-
-To export and [optimize your Ultralytics YOLO model for OpenVINO](https://academy.ultralytics.com/courses/yolo-in-production/openvino-on-cpu), use the [export](../modes/export.md) functionality:
-
-```python
-from ultralytics import YOLO
-
-# Load a model
-model = YOLO("yolo26n.pt")
-
-# Export the model to OpenVINO format
-model.export(format="openvino", quantize=16)  # Export with FP16 precision
-```
-
-After exporting, you can run inference with the optimized model:
-
-```python
-# Load the OpenVINO model
-ov_model = YOLO("yolo26n_openvino_model/")
-
-# Run inference (Ultralytics compiles OpenVINO models with the LATENCY performance hint)
-results = ov_model("https://ultralytics.com/images/bus.jpg", verbose=True)
-```
+Ultralytics compiles OpenVINO models with the `LATENCY` hint and runs inference synchronously, so `YOLO("yolo26n_openvino_model/")` is already tuned for one stream. To serve many parallel requests, load the exported `.xml` with the OpenVINO Runtime API and the `THROUGHPUT` hint shown above. For export options, devices, and benchmarks, see the [OpenVINO integration](../integrations/openvino.md); for multi-stream video pipelines on Intel hardware, see [Intel DL Streamer](dlstreamer-intel.md#multi-stream-setup).
 
 ## Conclusion
 
@@ -117,19 +100,7 @@ OpenVINO enhances Ultralytics YOLO model throughput by maximizing device resourc
 - **Explicit Batching and Streams:** Fine-tuning for advanced performance.
 - **Multi-Device Execution:** Automated inference load balancing, easing application-level management.
 
-Example configuration:
-
-```python
-import openvino as ov
-import openvino.properties.hint as hints
-
-core = ov.Core()
-model = core.read_model("yolo26n_openvino_model/yolo26n.xml")
-config = {hints.performance_mode: hints.PerformanceMode.THROUGHPUT}
-compiled_model = core.compile_model(model, "GPU", config)
-```
-
-Learn more about throughput optimization in the [Throughput Optimization section](#optimizing-for-throughput) of our detailed guide.
+For a configuration example, see the [Throughput Optimization section](#optimizing-for-throughput).
 
 ### What is the best practice for reducing first-inference latency in OpenVINO?
 
@@ -149,13 +120,3 @@ Balancing latency and throughput optimization requires understanding your applic
 - **Throughput Optimization:** Best for scenarios with many concurrent inferences, maximizing resource use (e.g., large-scale deployments).
 
 Using OpenVINO's high-level performance hints and multi-device modes can help strike the right balance. Choose the appropriate [OpenVINO performance hints](#optimizing-for-throughput) based on your specific requirements.
-
-### Can I use Ultralytics YOLO models with other AI frameworks besides OpenVINO?
-
-Yes, Ultralytics YOLO models can be exported to many other runtimes. Options include:
-
-- **TensorRT:** For NVIDIA GPU optimization, follow the [TensorRT integration guide](../integrations/tensorrt.md).
-- **CoreML:** For Apple devices, refer to our [CoreML export instructions](../integrations/coreml.md).
-- **LiteRT.js:** For web apps, see the [LiteRT integration guide](../integrations/litert.md) and the [LiteRT.js web runtime](https://developers.google.com/edge/litert/web).
-
-Explore more integrations on the [Ultralytics Integrations page](../integrations/index.md).

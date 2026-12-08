@@ -162,7 +162,7 @@ with mlflow.start_run(run_name="yolo26n-coco8"):
 ```
 
 - **One training per run**: a second `train()` inside the same run logs `MLflow: Failed to initialize: Changing param values is not allowed` and is not tracked. Start a new run for each training.
-- **Experiment**: Ultralytics sets the current MLflow experiment to `project` or `/Shared/Ultralytics` during training and creates it if it is missing. Set `MLFLOW_EXPERIMENT_NAME` to your experiment's name to keep it, or call `mlflow.set_experiment()` again before you start another run.
+- **Experiment**: your run and the current MLflow experiment stay as you set them; `MLFLOW_EXPERIMENT_NAME` and `project` only name the experiment of a run Ultralytics starts.
 - **Multi-GPU**: with `device=0,1`, training runs in a separate process that does not see your run, so the metrics go to a new run in the `project` or `/Shared/Ultralytics` experiment and your run stays empty.
 
 ## Local Store and Tracking Server

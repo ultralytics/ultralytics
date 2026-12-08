@@ -141,21 +141,21 @@ Without `space`, Ultralytics searches these 26 training arguments. Every range i
 
 | Parameter         | Range                      | Description                                                                                                                                      |
 | ----------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lr0`             | `tune.uniform(1e-5, 1e-2)` | Initial learning rate                                                                                                                            |
-| `lrf`             | `tune.uniform(0.01, 1.0)`  | Final learning rate factor                                                                                                                       |
-| `momentum`        | `tune.uniform(0.7, 0.98)`  | Momentum                                                                                                                                         |
-| `weight_decay`    | `tune.uniform(0.0, 0.001)` | Weight decay                                                                                                                                     |
-| `warmup_epochs`   | `tune.uniform(0.0, 5.0)`   | Warmup epochs                                                                                                                                    |
+| `lr0`             | `tune.uniform(1e-5, 1e-2)` | Initial learning rate that controls the step size during optimization. Higher values speed up training but may cause instability.                |
+| `lrf`             | `tune.uniform(0.01, 1.0)`  | Final learning rate factor that determines how much the learning rate decreases by the end of training.                                          |
+| `momentum`        | `tune.uniform(0.7, 0.98)`  | Momentum factor for the optimizer that helps accelerate training and overcome local minima.                                                      |
+| `weight_decay`    | `tune.uniform(0.0, 0.001)` | Regularization parameter that prevents overfitting by penalizing large weight values.                                                            |
+| `warmup_epochs`   | `tune.uniform(0.0, 5.0)`   | Number of epochs with gradually increasing learning rate to stabilize early training.                                                            |
 | `warmup_momentum` | `tune.uniform(0.0, 0.95)`  | Initial momentum value that gradually increases during the warmup period.                                                                        |
-| `box`             | `tune.uniform(1.0, 20.0)`  | Box loss weight                                                                                                                                  |
-| `cls`             | `tune.uniform(0.1, 4.0)`   | Class loss weight                                                                                                                                |
-| `cls_pw`          | `tune.uniform(0.0, 1.0)`   | Class weighting power                                                                                                                            |
-| `dfl`             | `tune.uniform(0.4, 12.0)`  | Box-distance loss weight                                                                                                                         |
-| `hsv_h`           | `tune.uniform(0.0, 0.1)`   | Hue augmentation range                                                                                                                           |
+| `box`             | `tune.uniform(1.0, 20.0)`  | Weight for the bounding box loss component, balancing localization accuracy in the model.                                                        |
+| `cls`             | `tune.uniform(0.1, 4.0)`   | Weight for the classification loss component, balancing class prediction accuracy in the model.                                                  |
+| `cls_pw`          | `tune.uniform(0.0, 1.0)`   | Class weighting power, from disabled (`0.0`) to full inverse-frequency weighting (`1.0`).                                                        |
+| `dfl`             | `tune.uniform(0.4, 12.0)`  | Weight for the box-distance regression component, emphasizing precise bounding box localization.                                                 |
+| `hsv_h`           | `tune.uniform(0.0, 0.1)`   | Hue augmentation range that introduces color variability to help the model generalize.                                                           |
 | `hsv_s`           | `tune.uniform(0.0, 0.9)`   | Saturation augmentation range that varies color intensity to improve robustness.                                                                 |
 | `hsv_v`           | `tune.uniform(0.0, 0.9)`   | Value (brightness) augmentation range that helps the model perform under various lighting conditions.                                            |
 | `degrees`         | `tune.uniform(0.0, 45.0)`  | Rotation augmentation range in degrees, improving recognition of rotated objects.                                                                |
-| `translate`       | `tune.uniform(0.0, 0.9)`   | Translation augmentation range                                                                                                                   |
+| `translate`       | `tune.uniform(0.0, 0.9)`   | Translation augmentation range that shifts images horizontally and vertically.                                                                   |
 | `scale`           | `tune.uniform(0.0, 0.95)`  | Scaling augmentation range that simulates objects at different distances.                                                                        |
 | `shear`           | `tune.uniform(0.0, 10.0)`  | Shear augmentation range in degrees, simulating perspective shifts.                                                                              |
 | `perspective`     | `tune.uniform(0.0, 0.001)` | Perspective augmentation range that simulates 3D viewpoint changes.                                                                              |

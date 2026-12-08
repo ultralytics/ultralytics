@@ -4,7 +4,8 @@ comments: true
 creator:
     name: factorypackage
 license:
-    name: None
+    name: CC-BY-4.0
+    url: https://www.ultralytics.com/license
 description: Train Ultralytics YOLO segmentation models on the Package Segmentation Dataset — 2,197 annotated images across a single package class for logistics AI.
 keywords: Package Segmentation Dataset, Ultralytics, computer vision, package identification, logistics, warehouse automation, segmentation models, YOLO, deep learning
 ---
@@ -30,13 +31,13 @@ The [Ultralytics](https://www.ultralytics.com) Package Segmentation Dataset is a
 
 Frames and their augmentations are grouped by recording. The Wugu recordings form the validation split, and the ZL recordings from July 18, 2023 form the test split. If you previously downloaded this dataset, rename the local `package-seg` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=package-seg.yaml` downloads the updated splits and annotations.
 
-The Package Segmentation Dataset splits its 2,197 images as follows:
+The dataset contains 2,197 images and 11,836 package masks. The images are grouped into three splits.
 
 - **Training set**: 1,638 images used for [training](https://www.ultralytics.com/glossary/training-data) the [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) model.
 - **Validation set**: 267 images used during training to tune [hyperparameters](../../guides/hyperparameter-tuning.md) and prevent [overfitting](https://www.ultralytics.com/glossary/overfitting).
 - **Testing set**: 292 images held out to evaluate the model after training.
-- **Classes**: a single `package` class covering every annotated package.
-- **Download size**: ~103 MB.
+- **Classes**: a single `package` class for visible parcels, including stationary parcels beside the conveyor.
+- **Download size**: ~109 MB.
 
 ## Applications
 
@@ -64,7 +65,7 @@ A [YAML](https://www.ultralytics.com/glossary/yaml) file defines the dataset con
 
 ## Usage
 
-To [train](../../modes/train.md) an Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) model on the Package Segmentation dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) with an image size of 640, use the following code snippets. The dataset (~103 MB) downloads automatically on first use.
+To [train](../../modes/train.md) an Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) model on the Package Segmentation dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) with an image size of 640, use the following code snippets. The dataset (~109 MB) downloads automatically on first use.
 
 !!! example "Train Example"
 
@@ -112,7 +113,7 @@ The dataset spans varied locations, environments, and package densities, so mode
 
 ## Citations and Acknowledgments
 
-If you integrate the Package Segmentation dataset into your research or development initiatives, please cite the source appropriately:
+The updated release is available under CC BY 4.0. Ultralytics revised the instance masks and grouped images by recording. Cite the original dataset when using this release.
 
 !!! quote "Citation"
 
@@ -140,7 +141,7 @@ The Package Segmentation Dataset is a collection of 2,197 annotated images of pa
 
 ### How many images and classes does the Package Segmentation Dataset contain?
 
-The dataset totals 2,197 images — 1,638 for training, 267 for validation, and 292 for testing — all annotated for a single `package` class. The full archive downloads automatically as a ~103 MB `.zip` on first use.
+The dataset totals 2,197 images — 1,638 for training, 267 for validation, and 292 for testing — with one `package` class and package-free backgrounds. The full archive downloads automatically as a ~109 MB `.zip` on first use.
 
 ### How do I train an Ultralytics YOLO26 model on the Package Segmentation Dataset?
 

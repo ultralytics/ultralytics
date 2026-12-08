@@ -436,12 +436,12 @@ Combine [instance segmentation](segment.md) with depth to estimate how far away 
                 pts = torch.stack([(xs - cx) * z / fx, (ys - cy) * z / fy, z], dim=-1)[keep]  # (N, 3) X, Y, Z meters
                 pos, lo, hi = pts.median(0).values, pts.min(0).values, pts.max(0).values
                 print(
-                    f"{seg.names[int(cls)]}: depth {z.median():.2f} m, at ({pos[0]:+.2f}, {pos[1]:+.2f}, {pos[2]:.2f}) m, "
+                    f"{seg.names[int(cls)]}: at ({pos[0]:+.2f}, {pos[1]:+.2f}, {pos[2]:.2f}) m, "
                     f"X[{lo[0]:+.2f}, {hi[0]:+.2f}] Y[{lo[1]:+.2f}, {hi[1]:+.2f}] Z[{lo[2]:.2f}, {hi[2]:.2f}] m"
                 )
         ```
 
-The median depth needs no intrinsics and is robust to background pixels at mask edges. Like the per-axis median position, it describes the object's visible surface rather than its center, and the `[min, max]` ranges are camera-axis-aligned bounds of the visible points that survive the trim, not the object's full 3D size or orientation. Accuracy follows the model's depth scale (see [Calibrating the depth scale](#calibrating-the-depth-scale)) and your intrinsics.
+The median position is robust to background pixels at mask edges, and its `Z` (the object's depth) needs no intrinsics. It describes the object's visible surface rather than its center, and the `[min, max]` ranges are camera-axis-aligned bounds of the visible points that survive the trim, not the object's full 3D size or orientation. Accuracy follows the model's depth scale (see [Calibrating the depth scale](#calibrating-the-depth-scale)) and your intrinsics.
 
 ### Colorizing the depth map
 

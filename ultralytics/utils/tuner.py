@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ultralytics.cfg import TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
+from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
+from ultralytics.engine.tuner import DEFAULT_SPACE
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
@@ -371,33 +372,8 @@ def run_ray_tune(
         raise ModuleNotFoundError('Ray Tune required but not found. To install run: pip install "ray[tune]"')
 
     default_space = {
-        # 'optimizer': tune.choice(['SGD', 'Adam', 'AdamW', 'NAdam', 'RAdam', 'RMSProp']),
-        "lr0": tune.uniform(1e-5, 1e-2),  # initial learning rate (i.e. SGD=1E-2, Adam=1E-3)
-        "lrf": tune.uniform(0.01, 1.0),  # final learning rate fraction (lr0 * lrf)
-        "momentum": tune.uniform(0.7, 0.98),  # SGD momentum/Adam beta1
-        "weight_decay": tune.uniform(0.0, 0.001),  # optimizer weight decay
-        "warmup_epochs": tune.uniform(0.0, 5.0),  # warmup epochs (fractions ok)
-        "warmup_momentum": tune.uniform(0.0, 0.95),  # warmup initial momentum
-        "box": tune.uniform(1.0, 20.0),  # box loss gain
-        "cls": tune.uniform(0.1, 4.0),  # cls loss gain (scale with pixels)
-        "cls_pw": tune.uniform(0.0, 1.0),  # class weights power for class imbalance (0.0=disable)
-        "dfl": tune.uniform(0.4, 12.0),  # dfl loss gain
-        "hsv_h": tune.uniform(0.0, 0.1),  # image HSV-Hue augmentation (fraction)
-        "hsv_s": tune.uniform(0.0, 0.9),  # image HSV-Saturation augmentation (fraction)
-        "hsv_v": tune.uniform(0.0, 0.9),  # image HSV-Value augmentation (fraction)
-        "degrees": tune.uniform(0.0, 45.0),  # image rotation (+/- deg)
-        "translate": tune.uniform(0.0, 0.9),  # image translation (+/- fraction)
-        "scale": tune.uniform(0.0, 0.95),  # image scale (+/- gain)
-        "shear": tune.uniform(0.0, 10.0),  # image shear (+/- deg)
-        "perspective": tune.uniform(0.0, 0.001),  # image perspective (+/- fraction), range 0-0.001
-        "flipud": tune.uniform(0.0, 1.0),  # image flip up-down (probability)
-        "fliplr": tune.uniform(0.0, 1.0),  # image flip left-right (probability)
-        "bgr": tune.uniform(0.0, 1.0),  # swap RGB↔BGR channels (probability)
-        "mosaic": tune.uniform(0.0, 1.0),  # image mosaic (probability)
-        "mixup": tune.uniform(0.0, 1.0),  # image mixup (probability)
-        "cutmix": tune.uniform(0.0, 1.0),  # image cutmix (probability)
-        "copy_paste": tune.uniform(0.0, 1.0),  # segment/obb copy-paste (object fraction)
-        "close_mosaic": tune.randint(0, 11),  # close dataloader mosaic (epochs)
+        k: tune.randint(round(v[0]), round(v[1]) + 1) if k in CFG_INT_KEYS else tune.uniform(*v[:2])
+        for k, v in DEFAULT_SPACE.items()
     }
 
     # Put the model in ray store

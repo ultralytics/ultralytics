@@ -21,18 +21,16 @@ You sign in with your existing Ultralytics account: there is no API key to creat
 
 ## Connect
 
-Ultralytics is not yet listed in the Claude or ChatGPT directories, so you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
+Ultralytics is listed in Claude's connectors directory. In ChatGPT and other apps you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
 
 ### Claude
 
-Custom connectors work on every Claude plan; the Free plan allows one. Follow Anthropic's [custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) for the current steps:
+1. Open [Ultralytics in Claude's connectors directory](https://claude.ai/directory/ultralytics), or select **Customize**, then **Connectors**, and search for **Ultralytics**.
+2. Click **Connect to Claude** or **Add**, whichever the page shows. On a Team or Enterprise plan, an Owner first adds it for the organization with **Connect for your team**, and each member then connects their own account.
+3. Sign in to Ultralytics and click **Allow**.
+4. In a conversation, turn Ultralytics on from the **+** button in the message box.
 
-1. On an individual plan, open **Customize > Connectors**, click **+ Add**, then **Add custom connector**. On a Team or Enterprise plan, an Owner adds it once in **Organization settings > Connectors** (**Add**, then **Custom > Web**), and each member clicks **Connect** on it in **Customize > Connectors**.
-2. Enter `https://platform.ultralytics.com/mcp` and click **Continue**.
-3. Keep the sign-in method **OAuth** with **Claude's OAuth client (CIMD)**, click **Add**, then connect it and sign in to Ultralytics.
-4. In a conversation, turn Ultralytics on from the **+** button under **Connectors**.
-
-The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps.
+The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps, and in Claude Code when you sign in there with the same Claude account.
 
 ### Claude Code
 
@@ -118,6 +116,8 @@ Example prompts:
 - "Export my best model to ONNX and deploy it in the region closest to Frankfurt."
 
 Tools that start long work, such as training, exports, imports, and deployments, return at once; the assistant checks progress with the matching read tool.
+
+No tool takes a key, password, or other secret, so an assistant never needs one in the chat. Save a [Roboflow](integrations/roboflow.md), [Label Studio](integrations/label-studio.md), or [CVAT](integrations/cvat.md) key in **Settings > API Keys**, connect [cloud storage](integrations/index.md) in **Settings > Integrations**, and set an IP camera URL on the deployment's [Predict tab](deploy/inference.md#background-camera); the tools then work with what you saved. The two API operations that require storage credentials, connecting and discovering cloud storage, are not tools.
 
 Each tool is marked for the app as read-only or not, and tools that change, replace, or delete existing data or spend credits, such as training, deployments, predictions, and ingesting data into an existing dataset, are also marked destructive. Apps that act on these marks can ask you to confirm before running such a tool.
 

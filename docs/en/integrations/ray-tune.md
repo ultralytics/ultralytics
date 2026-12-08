@@ -72,7 +72,7 @@ Each trial calls `model.train()` with the sampled hyperparameters plus every oth
 
 ### Reported Metrics and Early Stopping
 
-After every epoch, the Ultralytics `raytune` callback reports the validation metrics and losses and the epoch number to Ray Tune. ASHA compares trials on the task's metric, maximized, at `grace_period` epochs and every further factor of 3 below `epochs` (10, 30 and 90 with the defaults), and stops a trial that ranks in the lower two thirds of the trials that reached that epoch; with the default `grace_period`, a search of 10 epochs or fewer stops no trial early. In an 8-trial search of 40 epochs on COCO8, six trials stopped at epoch 10, one at epoch 30, and one ran all 40.
+After every epoch except the last, the Ultralytics `raytune` callback reports the validation metrics and losses and the epoch number to Ray Tune. ASHA compares trials on the task's metric, maximized, at `grace_period` epochs and every further factor of 3 below `epochs` (10, 30 and 90 with the defaults), and stops a trial that ranks in the lower two thirds of the trials that reached that epoch; with the default `grace_period`, a search of 10 epochs or fewer stops no trial early. In an 8-trial search of 40 epochs on COCO8, six trials stopped at epoch 10, one at epoch 30, and one ran all 40.
 
 | Task     | Metric ASHA maximizes   | Other reported keys                                                                                                                                                                                                                                      |
 | -------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,7 +86,7 @@ After every epoch, the Ultralytics `raytune` callback reports the validation met
 
 The keys are those of YOLO26 models; YOLO11 detection models report `val/dfl_loss` instead of `val/l1_loss`.
 
-In a new search on one dataset, Ray Tune stops every trial when it reports its last epoch, as the scheduler's limit equals `epochs`. A trial therefore ends without the final validation of `best.pt`, without the end-of-training plots, and without the experiment trackers' end-of-training step; its result is the metrics of its last epoch, and `weights/last.pt` and `weights/best.pt` are saved with the optimizer state still in them (`best.pt` 26.5 MB for YOLO26n detection with AdamW, against 5.5 MB from a trial that ran to the end). `yolo settings raytune=False` turns the per-epoch reports off: trials then run to the end and report their final metrics once, without `epoch` and the `val/*` losses, and ASHA can no longer stop a trial early.
+In a search on one dataset, a trial that runs to `epochs`, or that `patience` stops, runs the final validation of `best.pt`, the end-of-training plots and the experiment trackers' end-of-training step, and its last result holds the `best.pt` metrics and `fitness`, without the `val/*` losses, at its last epoch. A trial that ASHA stops ends at that epoch without them, and its `weights/last.pt` and `weights/best.pt` keep the optimizer state (`best.pt` 26.5 MB for YOLO26n detection with AdamW, against 5.5 MB from a trial that ran to the end). `yolo settings raytune=False` turns the per-epoch reports off: trials then run to the end and report only that last result, and ASHA can no longer stop a trial early.
 
 ### Parallel Trials, CPUs and GPUs
 
@@ -258,12 +258,12 @@ Ray Tune's [Analyze Results](https://docs.ray.io/en/latest/tune/examples/tune-an
 
 ## Logging Trials to Weights & Biases
 
-With the Ultralytics [Weights & Biases](weights-biases.md) integration on, each Ray Tune trial starts its own W&B run, named like the trial's training run, in the project you pass as `project`. Because Ray Tune stops each trial at its last epoch report (see [Reported Metrics and Early Stopping](#reported-metrics-and-early-stopping)), the runs of a 2-epoch search, read back from the [W&B](https://wandb.ai/site) server minutes after it ended, were still `running` with no logged metrics. With the `raytune` callback off, the W&B runs finished and held every epoch's metrics. Install W&B and set Ultralytics to log to it without the per-epoch reports:
+With the Ultralytics [Weights & Biases](weights-biases.md) integration on, each Ray Tune trial starts its own W&B run, named like the trial's training run, in the project you pass as `project`. In a 6-trial, 3-epoch search with `grace_period=1`, read back from the [W&B](https://wandb.ai/site) server after it ended, the run of the trial that reached its last epoch finished with its metrics, plots and model, while the runs of the 5 trials ASHA stopped (see [Reported Metrics and Early Stopping](#reported-metrics-and-early-stopping)) stayed `running` with no logged metrics. With `yolo settings raytune=False`, every trial runs to the end and finishes its W&B run, but ASHA stops none. Install W&B and set Ultralytics to log to it:
 
 ```bash
 pip install wandb
 wandb login
-yolo settings wandb=True raytune=False
+yolo settings wandb=True
 ```
 
 This Ultralytics YOLO26 example then logs each trial to W&B:
@@ -276,8 +276,6 @@ model = YOLO("yolo26n.pt")
 # Each trial logs a W&B run named tune_<trial id> to the YOLO26-Tuning project
 result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=4, project="YOLO26-Tuning", use_ray=True)
 ```
-
-Turn the reports back on with `yolo settings raytune=True` before the next search that should stop trials early.
 
 ## Limitations and Troubleshooting
 

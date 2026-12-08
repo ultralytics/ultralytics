@@ -13,7 +13,6 @@ RAY_SEARCH_ALG_REQUIREMENTS = {
     "ax": "ax-platform",
     "bayesopt": "bayesian-optimization==1.4.3",
     "bohb": ["hpbandster", "ConfigSpace"],
-    "hebo": "HEBO>=0.2.0",
     "hyperopt": "hyperopt",
     "nevergrad": "nevergrad",
     "optuna": "optuna",

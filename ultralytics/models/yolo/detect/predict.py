@@ -125,10 +125,10 @@ class DetectionPredictor(BasePredictor):
 
     @staticmethod
     def _spatial_features(fmap: torch.Tensor, boxes: Boxes | OBB, shape: torch.Size) -> torch.Tensor:
-        """Sample four quadrant centers on the finest detection map and pool their normalized channels."""
+        """Sample four quadrant centers on the finest detection map and pool each point's normalized channels."""
         if not len(boxes):
             channels = 4 * fmap.shape[0]
-            return fmap.new_empty((0, 64 if channels % 64 == 0 else channels), dtype=torch.float32)
+            return fmap.new_empty((0, 256 if channels % 256 == 0 else channels), dtype=torch.float32)
         quarters, scale, offset = _spatial_grid_parameters(fmap.device, shape, boxes.orig_shape)
         if isinstance(boxes, OBB):
             corners = boxes.xyxyxyxy.float()
@@ -151,7 +151,7 @@ class DetectionPredictor(BasePredictor):
         samples = F.grid_sample(fmap[None], grid[None].to(fmap.dtype), align_corners=False)
         points = F.normalize(samples[0].permute(1, 2, 0).float(), dim=-1)
         features = F.normalize(points.flatten(1), dim=-1)
-        return features.reshape(len(boxes), 64, -1).mean(2) if features.shape[1] % 64 == 0 else features
+        return features.reshape(len(boxes), 256, -1).mean(2) if features.shape[1] % 256 == 0 else features
 
     @staticmethod
     def get_obj_feats(feat_maps, idxs):

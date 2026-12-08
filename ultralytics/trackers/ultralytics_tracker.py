@@ -249,7 +249,7 @@ class UltralyticsTracker:
         score *= np.exp(-0.2 * np.abs(conf[None] - d["confidence"][:, None]) / (1 + age[:, None]))
         return iou, score, gate
 
-    def _associate(self, boxes, state, size, conf, label, features, extent, visibility, quadrants, shape, pred):
+    def _associate(self, boxes, state, size, conf, label, features, full, extent, visibility, quadrants, shape, pred):
         d = self.data
         age = self.time - d["last"]
         missed = d["missed"] > 0
@@ -280,6 +280,14 @@ class UltralyticsTracker:
                 else:
                     evidence = channel_evidence.mean(1)
                 score[i, j] += 0.4 * ((0.5 + evidence).clip(0, 1) - 0.3) * scale
+        if full is not None and "full" in d:
+            # Per-point descriptors only rank known candidates against each other: zero-mean per detection.
+            known = gate & d["has_feature"][:, None]
+            cols = np.flatnonzero(known.sum(0) >= 2)
+            if len(cols):
+                mask = known[:, cols]
+                cos = d["full"] @ full[cols].T
+                score[:, cols] += (cos - (cos * mask).sum(0) / mask.sum(0)) * mask
         self._finalize_scores(score, gate, age, missed, extent, discount, penalty, shape)
         match = np.full(len(boxes), -1, np.int32)
         mature = d["hits"] >= 3
@@ -403,7 +411,7 @@ class UltralyticsTracker:
         return delta, low, high, trust_low, trust_high, correction_low, correction_high
 
     def _update_matches(
-        self, obs, k, reliable, boxes, state, size, conf, features, visibility, quadrants, evidence, dt, pred
+        self, obs, k, reliable, boxes, state, size, conf, features, full, visibility, quadrants, evidence, dt, pred
     ):
         """Apply the accepted observations to their motion and appearance posteriors."""
         d = self.data
@@ -478,6 +486,10 @@ class UltralyticsTracker:
             diff = features[obs] - appearance
             d["appearance"][k] = appearance + alpha * diff
             d["appearance_var"][k] = (1 - alpha) * (d["appearance_var"][k] + alpha * diff**2)
+            if full is not None:
+                d["full"][k[first]] = full[obs[first]]
+                d["full"][k] += alpha.mean(1, keepdims=True) * (full[obs] - d["full"][k])
+                d["full"][k] /= np.maximum(np.linalg.norm(d["full"][k], axis=1, keepdims=True), 1e-8)
         gap = self.time - d["last"][k]
         d["confidence_integral"][k] = np.exp(-gap / 0.5) * d["confidence_integral"][k] + evidence[obs] * reliable
         confidence, pending = d["confidence"][k], d["pending"][k]
@@ -542,10 +554,13 @@ class UltralyticsTracker:
         trusted = conf >= self.args.track_low_thresh
         size = np.maximum(boxes[:, 2:] - boxes[:, :2], 1)
         state = np.concatenate((boxes[:, :2] + size * 0.5, np.log(size)), 1)
-        features = None
+        features = full = None
         if self.args.with_reid and feats is not None and len(idx):
             f = feats.detach().float().cpu().numpy() if hasattr(feats, "detach") else np.asarray(feats, np.float32)
-            features = f[idx]
+            full = f[idx]
+            full = full / np.maximum(np.sqrt((full * full).sum(1, keepdims=True)), 1e-8)
+            # Scene-relative evidence uses 64 pooled channels; the per-point channels rank known candidates.
+            features = full.reshape(len(full), 64, -1).mean(2) if full.shape[1] % 64 == 0 else full
             features = features / np.maximum(np.sqrt((features * features).sum(1, keepdims=True)), 1e-8)
         d = self.data
         if d:
@@ -563,6 +578,8 @@ class UltralyticsTracker:
         if features is not None and count and "appearance" not in d:
             d["appearance"] = np.zeros((count, features.shape[1]), np.float32)
             d["appearance_var"] = np.full_like(d["appearance"], 0.3 / features.shape[1])
+        if full is not None and count and "full" not in d:
+            d["full"] = np.zeros((count, full.shape[1]), np.float32)
         warp = camera_warp
         if warp is None:
             warp = self.camera._apply_retained_sparseoptflow(img) if img is not None else np.eye(2, 3, dtype=np.float32)
@@ -581,7 +598,18 @@ class UltralyticsTracker:
                 if features is not None and features.shape[1] % 4 == 0 and not rotated:
                     quadrants = self._quadrant_visibility(*visibility)
                 match = self._associate(
-                    boxes, state, size, conf, label, features, extent, visibility, quadrants, results.orig_shape, pred
+                    boxes,
+                    state,
+                    size,
+                    conf,
+                    label,
+                    features,
+                    full,
+                    extent,
+                    visibility,
+                    quadrants,
+                    results.orig_shape,
+                    pred,
                 )
             d["missed"] += 1
         if features is not None and trusted.any():
@@ -603,7 +631,7 @@ class UltralyticsTracker:
             k = match[obs]
             reliable = trusted[obs]
             self._update_matches(
-                obs, k, reliable, boxes, state, size, conf, features, visibility, quadrants, evidence, dt, pred
+                obs, k, reliable, boxes, state, size, conf, features, full, visibility, quadrants, evidence, dt, pred
             )
         birth = ((match == -1) & trusted & (calibrated_conf >= self.args.new_track_thresh)).nonzero()[0]
         if len(birth):
@@ -636,9 +664,12 @@ class UltralyticsTracker:
             if features is not None:
                 new["appearance"] = features[birth].copy()
                 new["appearance_var"] = np.full_like(new["appearance"], 0.3 / features.shape[1])
+                new["full"] = full[birth].copy()
             elif "appearance" in d:
                 new["appearance"] = np.zeros((n, d["appearance"].shape[1]), np.float32)
                 new["appearance_var"] = np.full_like(new["appearance"], 0.3 / d["appearance"].shape[1])
+                if "full" in d:
+                    new["full"] = np.zeros((n, d["full"].shape[1]), np.float32)
             d.update({k: np.concatenate((d[k], v)) if count else v for k, v in new.items()})
             self.next_id += n
             match[birth] = np.arange(count, count + n)

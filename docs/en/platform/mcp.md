@@ -25,8 +25,8 @@ Ultralytics is listed in Claude's connectors directory. In ChatGPT and other app
 
 ### Claude
 
-1. Open Claude's [connectors directory](https://claude.ai/customize/connectors) and search for **Ultralytics**. In the desktop app, select **Customize**, then **Connectors**.
-2. On the Ultralytics page, click **Connect to Claude**. On a Team or Enterprise plan, an Owner first adds it for the organization with **Connect for your team**, and each member then connects their own account.
+1. Open [Ultralytics in Claude's connectors directory](https://claude.ai/directory/ultralytics), or select **Customize**, then **Connectors**, and search for **Ultralytics**.
+2. Click **Connect to Claude** or **Add**, whichever the page shows. On a Team or Enterprise plan, an Owner first adds it for the organization with **Connect for your team**, and each member then connects their own account.
 3. Sign in to Ultralytics and click **Allow**.
 4. In a conversation, turn Ultralytics on from the **+** button in the message box.
 

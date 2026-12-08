@@ -448,19 +448,17 @@ Because `result.depth.data` stores optical-axis **Z** depth in meters rather tha
 
         h, w = depth.shape
         fx, fy, cx, cy = 1000.0, 1000.0, w / 2.0, h / 2.0  # replace with calibrated original-image intrinsics
-        valid = torch.isfinite(depth) & (depth > 0)
 
         if seg.masks is not None:
             for mask, cls in zip(seg.masks.data.bool(), seg.boxes.cls):
-                ys, xs = torch.where(mask & valid)
+                ys, xs = torch.where(mask & (depth > 0))  # valid depth pixels inside this mask
                 if ys.numel() == 0:
                     continue
                 z = depth[ys, xs]
-                q_low, q_high = torch.quantile(z, torch.tensor([0.05, 0.95], device=z.device))
-                keep = (z >= q_low) & (z <= q_high)
-                z, xs, ys = z[keep], xs[keep].to(z.dtype), ys[keep].to(z.dtype)
-                pts = torch.stack([(xs - cx) * z / fx, (ys - cy) * z / fy, z], dim=-1)  # (+X, +Y, +Z) meters
-                pos = pts.median(dim=0).values
+                q_low, q_high = z.quantile(z.new_tensor([0.05, 0.95]))
+                keep = (z >= q_low) & (z <= q_high)  # trim the outer 5% depth tails
+                pts = torch.stack([(xs - cx) * z / fx, (ys - cy) * z / fy, z], dim=-1)[keep]  # (N, 3) X, Y, Z meters
+                pos = pts.median(dim=0).values  # per-axis median
                 lo, hi = pts.min(dim=0).values, pts.max(dim=0).values
                 print(
                     f"{seg.names[int(cls)]}: pos=({pos[0]:+.2f}, {pos[1]:+.2f}, {pos[2]:.2f}) m, "
@@ -468,7 +466,7 @@ Because `result.depth.data` stores optical-axis **Z** depth in meters rather tha
                 )
         ```
 
-The median `(X, Y, Z)` point summarizes the object's visible surface, and the `[min, max]` ranges after trimming the outer 5% depth tails are **camera-axis-aligned bounds of retained visible points** — they are not the object's physical center, orientation, or full hidden 3D dimensions.
+The per-axis median `(X, Y, Z)` summarizes the object's visible surface, and the `[min, max]` ranges after trimming the outer 5% depth tails are **camera-axis-aligned bounds of retained visible points** — they are not the object's physical center, orientation, or full hidden 3D dimensions.
 
 ### Colorizing the depth map
 

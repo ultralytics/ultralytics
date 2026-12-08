@@ -85,6 +85,7 @@ class DetectionPredictor(BasePredictor):
         confidence = self.args.conf
         if spatial and self.args.task == "detect" and (trackers := getattr(self, "trackers", ())):
             tracker = trackers[0]
+            # Retain low-score recovery candidates while respecting stricter detector confidence cutoffs.
             if confidence <= tracker.args.track_low_thresh:
                 confidence = min(confidence, tracker.recovery_floor)
         iou = kwargs.pop("iou", self.args.iou)

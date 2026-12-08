@@ -172,9 +172,11 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         if "camera_warp" in kwargs:
             tracker.camera = prepared_camera[2]
         if len(tracks) == 0:
-            if isinstance(tracker, UltralyticsTracker1) or any(
-                not t.is_activated for t in tracker.tracked_stracks
-            ):  # hide new tracks until confirmed
+            if isinstance(tracker, UltralyticsTracker1):
+                # Preserve detections when independent images cannot accumulate confirmation history.
+                still = not persist and predictor.dataset.mode == "image"
+                predictor.results[i] = result[src.conf > predictor.args.conf] if still else result[:0]
+            elif any(not t.is_activated for t in tracker.tracked_stracks):
                 predictor.results[i] = result[:0]
             continue
         idx = tracks[:, -1].astype(int)

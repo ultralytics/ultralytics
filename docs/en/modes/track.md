@@ -440,7 +440,7 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 On compatible PyTorch YOLO models, Ultralytics Tracker samples the center of each box quadrant from the detector's finest feature map. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
 
-UT1 compares each observation with existing identities and the option of starting a new track. Longer gaps require corroboration from multiple observations before the ID is restored. Lost identities expire after ten seconds by default. Published results contain confirmed observations. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
+UT1 compares each observation with existing identities and the option of starting a new track. Longer gaps require corroboration from multiple observations before the ID is restored. Lost identities expire after ten seconds by default. UT1 assigns IDs after confirmation. Independent still images return detections. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
 
 Video and stream inputs use the reported frame rate and frame stride. Inputs without timing metadata use 30 FPS. Backends without native features use motion-only tracking. Set `with_reid: False` in a copy of the configuration to use motion-only tracking on a compatible backend.
 

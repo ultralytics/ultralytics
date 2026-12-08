@@ -103,7 +103,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
                             ):
                                 # Backbone kernels can continue while the CPU prepares the motion prior.
                                 camera = copy(predictor.trackers[0].camera)
-                                warp = camera.apply(images[0])
+                                warp = camera._apply_retained_sparseoptflow(images[0])
                                 dt = _frame_dt(predictor.dataset, 0)
                                 motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
                                 predictor._ut1_camera = (images[0], warp, camera, dt, motion_prior)

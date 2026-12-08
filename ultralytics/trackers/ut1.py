@@ -7,52 +7,13 @@ from __future__ import annotations
 from functools import lru_cache
 from types import SimpleNamespace
 
-import cv2
 import numpy as np
 
 from ultralytics.engine.results import OBB, Boxes
 from ultralytics.utils.metrics import bbox_ioa
 from ultralytics.utils.ops import linear_sum_assignment
 
-
-class _Camera:
-    """Track a small set of background corners in a reduced image and estimate camera similarity motion."""
-
-    def __init__(self):
-        self.previous = self.points = None
-        self.frames = 0
-
-    def apply(self, image):
-        scale = min(1.0, 224 / image.shape[1])
-        size = (max(1, round(image.shape[1] * scale)), max(1, round(image.shape[0] * scale)))
-        gray = cv2.cvtColor(cv2.resize(image, size), cv2.COLOR_BGR2GRAY)
-        warp = np.eye(2, 3, dtype=np.float32)
-        if (
-            self.previous is not None
-            and gray.shape == self.previous.shape
-            and self.points is not None
-            and len(self.points) >= 6
-        ):
-            points, status, error = cv2.calcOpticalFlowPyrLK(
-                self.previous, gray, self.points, None, winSize=(11, 11), maxLevel=2, criteria=(3, 12, 0.04)
-            )
-            valid = status.ravel().astype(bool) & (error.ravel() < 28)
-            old, points = self.points[valid], points[valid]
-            if len(old) >= 6:
-                transform, inliers = cv2.estimateAffinePartial2D(
-                    old, points, method=cv2.RANSAC, ransacReprojThreshold=1.5, maxIters=100
-                )
-                if transform is not None and inliers.sum() >= max(5, 0.45 * len(old)):
-                    warp[:] = transform
-                    points = points[inliers.ravel().astype(bool)]
-            self.points = points
-        if self.points is None or len(self.points) < 24 or self.frames % 5 == 0:
-            self.points = cv2.goodFeaturesToTrack(gray, 64, 0.015, 5)
-        self.previous = gray
-        self.frames += 1
-        warp[:, 2] /= scale
-        return warp
-
+from .utils.gmc import GMC
 
 _VELOCITY_TIME = 2.0
 _INNOVATION_TIME = 0.22
@@ -86,6 +47,37 @@ def _corners(state):
     return np.concatenate((state[..., :2] - half, state[..., :2] + half), axis=-1)
 
 
+def _warp_motion(state, velocity, variance, cross, velocity_variance, warp):
+    """Transform motion and its covariance to the current camera coordinates."""
+    linear = warp[:, :2]
+    zoom = np.log(max(0.1, np.linalg.norm(linear[0])))
+    state[..., :2] = state[..., :2] @ linear.T + warp[:, 2]
+    state[..., 2:] += zoom
+    velocity[..., :2] = velocity[..., :2] @ linear.T
+    squared = (linear**2).T
+    for covariance in (variance, cross, velocity_variance):
+        covariance[..., :2] = covariance[..., :2] @ squared
+    return linear, zoom
+
+
+def _advance_motion(state, velocity, variance, cross, velocity_variance, residual_noise, dt):
+    """Propagate the live and interpolated motion posteriors with the same transition."""
+    decay, step, integral, integrated = _transition(dt)
+    state += step * velocity
+    velocity *= decay
+    extent = np.exp(np.clip(state[..., 2:], 0, 10))
+    noise = np.concatenate((0.7 * extent, np.full_like(extent, 0.315)), axis=-1) ** 2
+    excess = noise[..., :2] * residual_noise
+    qxx, qxv, qvv = _innovation_transition(dt)
+    variance += 2 * step * cross + step**2 * velocity_variance + noise * integrated
+    cross = decay * (cross + step * velocity_variance) + 0.5 * noise * step**2
+    velocity_variance = decay**2 * velocity_variance + noise * integral
+    variance[..., :2] += qxx * excess
+    cross[..., :2] += qxv * excess
+    velocity_variance[..., :2] += qvv * excess
+    return extent, cross, velocity_variance
+
+
 class UltralyticsTracker1:
     """Associate YOLO observations with a damped motion filter and growing within-identity P3 covariance."""
 
@@ -99,7 +91,7 @@ class UltralyticsTracker1:
     def reset(self):
         """Clear sequence-local identities, scene statistics and camera coordinates."""
         self.data = {}
-        self.camera = _Camera()
+        self.camera = GMC()
         self.pose = np.eye(3)
         self.tracks = {}
         self.gaps = {}
@@ -126,34 +118,18 @@ class UltralyticsTracker1:
 
     def _predict(self, warp, dt, motion=None):
         d = self.data if motion is None else motion
-        linear = warp[:, :2]
-        zoom = np.log(max(0.1, np.linalg.norm(linear[0])))
-        for field in ("state", "anchor"):
-            d[field][:, :2] = d[field][:, :2] @ linear.T + warp[:, 2]
-            d[field][:, 2:] += zoom
-        for field in ("variance", "velocity_variance", "cross"):
-            d[field][:, :2] = d[field][:, :2] @ (linear**2).T
-        d["velocity"][:, :2] = d["velocity"][:, :2] @ linear.T
-        decay, step, integral, integrated = _transition(dt)
-        d["state"] += step * d["velocity"]
-        d["velocity"] *= decay
-        extent = np.exp(np.clip(d["state"][:, 2:], 0, 10))
-        noise = np.column_stack((0.7 * extent, np.full_like(extent, 0.315))) ** 2
+        state = (d["state"], d["velocity"], d["variance"], d["cross"], d["velocity_variance"])
+        linear, zoom = _warp_motion(*state, warp)
+        d["anchor"][:, :2] = d["anchor"][:, :2] @ linear.T + warp[:, 2]
+        d["anchor"][:, 2:] += zoom
         memory, last = self.data["innovation_mean"], self.data["last"]
-        if len(memory) != len(noise):
+        if len(memory) != len(d["state"]):
             keep = self._keep(self.time + dt)
             memory, last = memory[keep], last[keep]
         start = self.time if motion is not None else self.time - dt
         age = np.maximum(0, start - last)
-        excess = noise[:, :2] * (2 * np.minimum(4, memory**2) * np.exp(-2 * age[:, None] / _INNOVATION_TIME))
-        qxx, qxv, qvv = _innovation_transition(dt)
-        cross, variance = d["cross"], d["velocity_variance"]
-        d["variance"] += 2 * step * cross + step**2 * variance + noise * integrated
-        d["cross"] = decay * (cross + step * variance) + 0.5 * noise * step**2
-        d["velocity_variance"] = decay**2 * variance + noise * integral
-        d["variance"][:, :2] += qxx * excess
-        d["cross"][:, :2] += qxv * excess
-        d["velocity_variance"][:, :2] += qvv * excess
+        residual_noise = 2 * np.minimum(4, memory**2) * np.exp(-2 * age[:, None] / _INNOVATION_TIME)
+        extent, d["cross"], d["velocity_variance"] = _advance_motion(*state, residual_noise, dt)
         return extent
 
     @staticmethod
@@ -556,7 +532,7 @@ class UltralyticsTracker1:
             d["appearance_var"] = np.full_like(d["appearance"], 0.3 / features.shape[1])
         warp = camera_warp
         if warp is None:
-            warp = self.camera.apply(img) if img is not None else np.eye(2, 3, dtype=np.float32)
+            warp = self.camera._apply_retained_sparseoptflow(img) if img is not None else np.eye(2, 3, dtype=np.float32)
         self.pose[:2] = warp @ self.pose
         match = np.full(len(idx), -1, np.int32)
         quadrants = None
@@ -702,23 +678,12 @@ class UltralyticsTracker1:
         x, v, p, c, u = state.astype(np.float64)
         if pose is not origin:
             warp = np.linalg.solve(origin.T, pose.T).T[:2]
-            A = warp[:, :2]
-            x[:2] = A @ x[:2] + warp[:, 2]
-            x[2:] += np.log(max(0.1, np.linalg.norm(A[0])))
-            v[:2] = A @ v[:2]
-            for row in (p, c, u):
-                row[:2] = A**2 @ row[:2]
-        elapsed = time - last
-        decay, step, integral, integrated = _transition(elapsed)
-        x += step * v
-        v *= decay
-        q = np.r_[0.7 * np.exp(np.clip(x[2:], 0, 10)), 0.315, 0.315] ** 2
+            _warp_motion(x, v, p, c, u, warp)
+        _, c, u = _advance_motion(x, v, p, c, u, extra, time - last)
         cov = np.empty((4, 2, 2))
-        cov[:, 0, 0] = p + 2 * step * c + step**2 * u + integrated * q
-        cov[:, 0, 1] = cov[:, 1, 0] = decay * (c + step * u) + 0.5 * step**2 * q
-        cov[:, 1, 1] = decay**2 * u + integral * q
-        qxx, qxv, qvv = _innovation_transition(elapsed)
-        cov[:2] += (q[:2] * extra)[:, None, None] * np.array([[qxx, qxv], [qxv, qvv]])
+        cov[:, 0, 0] = p
+        cov[:, 0, 1] = cov[:, 1, 0] = c
+        cov[:, 1, 1] = u
         return np.stack((x, v), 1), cov
 
     def estimate(self, track_id: int, time: float) -> tuple:

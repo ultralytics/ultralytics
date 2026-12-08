@@ -252,7 +252,7 @@ Ultralytics accepts `albumentations` 1.0.3 or later. Each version below trained 
 
 ## Resume and Multi-GPU
 
-- **Resume**: `last.pt` holds the `augmentations` list while training runs, and `resume` restores it; the `albumentations:` line of the resumed training shows the restored list. Pass `augmentations=` together with `resume=True` to train the remaining epochs with another list. Once training finishes, `best.pt` and `last.pt` keep only the arguments of [`default.yaml`](../usage/cfg.md), so the list stays in the run's `args.yaml` only.
+- **Resume**: `last.pt` holds the `augmentations` list while training runs, and `resume` restores it; the `albumentations:` line of the resumed training shows the restored list. Pass `augmentations=` together with `resume=True` to train the remaining epochs with another list. Once training finishes, the training arguments in `best.pt` and `last.pt` keep only those of [`default.yaml`](../usage/cfg.md), so a new training started from either file uses the default set unless you pass `augmentations=` again; the run's `args.yaml` keeps the list.
 - **Multi-GPU**: the list reaches the worker processes in the serialized form of `A.to_dict()`. A multi-GPU training was not run for this page, with the built-in transforms or with your own class.
 
 ## Limitations and Troubleshooting

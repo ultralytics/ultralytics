@@ -146,6 +146,13 @@ JetPack 7.2 is based on Ubuntu 24.04, whose system Python is [externally managed
     pip install ultralytics
     ```
 
+    Alternatively, to use the CUDA 13.0 builds of PyTorch from the PyTorch index, install them first in a fresh virtual environment, so `pip install ultralytics` keeps them instead of installing the PyPI builds:
+
+    ```bash
+    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+    pip install ultralytics
+    ```
+
 3. Reboot the device
 
     ```bash
@@ -166,13 +173,7 @@ The above ultralytics installation also installs Torch and Torchvision from PyPI
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
-To use the CUDA 13.0 builds from the PyTorch index instead, run:
-
-```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
-```
-
-On Orin, these `cu130` builds print a `No published PyTorch CUDA builds ... support this GPU` warning because they have no `sm_87` kernels, but they still run on the GPU through their `sm_80` kernels.
+On Orin, the optional `cu130` builds from step 2 print a `No published PyTorch CUDA builds ... support this GPU` warning because they have no `sm_87` kernels, but they still run on the GPU through their `sm_80` kernels.
 
 #### Install `onnxruntime-gpu`
 

@@ -79,7 +79,7 @@ For organizations with advanced needs:
 
 Enterprise plans are provisioned by the Ultralytics team. Click **Request Enterprise Demo** on the Enterprise card in
 `Settings > Plans` to get in touch, or see [Ultralytics Licensing](https://www.ultralytics.com/license) for plan
-details. For pricing, see [How much does an Ultralytics Enterprise License cost?](#how-much-does-an-ultralytics-enterprise-license-cost).
+details.
 
 ## Credits
 
@@ -349,14 +349,10 @@ supports free-text search across every field, and exports to CSV or JSON from th
 
 ### How much does an Ultralytics Enterprise License cost?
 
-Enterprise License pricing is custom, so no list price is published. [Request a quote](https://www.ultralytics.com/license#license-form)
-for your deployment. On Platform, the license is included in the
-[Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
+Enterprise License pricing is custom, so no list price is published.
+[Request a quote](https://www.ultralytics.com/license#license-form) for your deployment. On Platform, the license is
+included in the [Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
 [YOLO Licenses](../../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) for what each license allows.
-
-### Does the Ultralytics Platform Pro plan include the Enterprise License?
-
-Pro uses AGPL-3.0. The Ultralytics Enterprise License is included with the [Enterprise plan](#enterprise). If you use Ultralytics YOLO in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Ultralytics Platform users](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.
 
 ### What happens when I run out of credits?
 

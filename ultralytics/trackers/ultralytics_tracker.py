@@ -157,18 +157,22 @@ class UltralyticsTracker:
         border = np.maximum(2.0, 0.025 * size)
         trust_low = np.clip(low / border, 0, 1)
         trust_high = np.clip((np.asarray(shape[::-1]) - high) / border, 0, 1)
-        if len(boxes) > 1:
-            # Use detection bottoms as a weak foreground cue for overlapping same-class objects.
-            dx = np.maximum(0, np.minimum(high[:, None, 0], high[:, 0]) - np.maximum(low[:, None, 0], low[:, 0]))
-            dy = np.maximum(0, np.minimum(high[:, None, 1], high[:, 1]) - np.maximum(low[:, None, 1], low[:, 1]))
-            i, j = np.nonzero(
+        foreground = np.flatnonzero(conf > 0.45)
+        if len(boxes) > 1 and len(foreground):
+            dx = np.maximum(
+                0, np.minimum(high[:, None, 0], high[foreground, 0]) - np.maximum(low[:, None, 0], low[foreground, 0])
+            )
+            dy = np.maximum(
+                0, np.minimum(high[:, None, 1], high[foreground, 1]) - np.maximum(low[:, None, 1], low[foreground, 1])
+            )
+            i, col = np.nonzero(
                 (dx * dy >= 0.15 * size.prod(1)[:, None])
-                & (high[None, :, 1] > high[:, None, 1] + 0.05 * size[:, None, 1])
-                & (conf[None] > 0.45)
-                & (label[:, None] == label)
+                & (high[None, foreground, 1] > high[:, None, 1] + 0.05 * size[:, None, 1])
+                & (label[:, None] == label[foreground])
             )
             if len(i):
-                cover = np.minimum(np.column_stack((dx[i, j], dy[i, j])) / size[i], 1)[:, ::-1]
+                j = foreground[col]
+                cover = np.minimum(np.column_stack((dx[i, col], dy[i, col])) / size[i], 1)[:, ::-1]
                 hidden_low = (low[j] <= low[i]) & (high[j] > low[i])
                 hidden_high = (low[j] < high[i]) & (high[j] >= high[i])
                 occluded_low, occluded_high = np.zeros_like(trust_low), np.zeros_like(trust_high)

@@ -789,6 +789,11 @@ def test_track_reid_auto_user_detections(tracker_type):
         tracker.update(missing)
         assert not tracker.removed_stracks_frame
 
+        # A lower-scored detection can precede its foreground occluder in a caller-supplied batch.
+        overlap = Boxes(torch.tensor([[130, 100, 150, 160, 0.3, 0], [120, 115, 148, 185, 0.9, 0]]), img.shape[:2])
+        tracker.update(overlap, img)
+        assert len(tracker.update(overlap, img)) == 1
+
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 @pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # seg/pose add no lines

@@ -6,8 +6,10 @@ from functools import partial
 import torch
 
 from ultralytics.cfg import TASKS
+from ultralytics.engine.results import Boxes
 from ultralytics.utils import MACOS_VERSION, YAML, IterableSimpleNamespace
 from ultralytics.utils.checks import check_version, check_yaml
+from ultralytics.utils.ops import clip_boxes
 from ultralytics.utils.torch_utils import TORCH_2_1
 
 from .bot_sort import BOTSORT
@@ -163,31 +165,57 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
 
         src = result.obb if is_obb else result.boxes
         feats = getattr(result, "feats", None)
+        is_ultralytics = isinstance(tracker, UltralyticsTracker)
+        if (
+            is_ultralytics
+            and not is_obb
+            and src.data.is_cuda
+            and isinstance(feats, torch.Tensor)
+            and feats.device == src.data.device
+            and src.data.dtype == feats.dtype == torch.float32
+        ):
+            # One device transfer for the observations and their appearance features.
+            width = src.data.shape[1]
+            packed = torch.cat((src.data, feats), 1).cpu().numpy()
+            observations = Boxes(packed[:, :width], src.orig_shape)
+            feats = packed[:, width:]
+        else:
+            observations = src.cpu().numpy()
         kwargs = {"feats": feats}
         if dets_del_list is not None:
             kwargs["dets_del"] = dets_del_list[i]
-        if isinstance(tracker, UltralyticsTracker):
+        if is_ultralytics:
             kwargs["dt"] = _frame_dt(predictor.dataset, i)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
                 kwargs["camera_warp"] = prepared_camera[1]
                 if kwargs["dt"] == prepared_camera[3]:
                     kwargs["motion_prior"] = prepared_camera[4]
-        tracks = tracker.update(src.cpu().numpy(), result.orig_img, **kwargs)
+        tracks = tracker.update(observations, result.orig_img, **kwargs)
         if "camera_warp" in kwargs:
             tracker.camera = prepared_camera[2]
         if len(tracks) == 0:
-            if isinstance(tracker, UltralyticsTracker):
+            if is_ultralytics:
                 # Preserve detections when independent images cannot accumulate confirmation history.
                 still = not persist and predictor.dataset.mode == "image"
                 predictor.results[i] = result[src.conf > predictor.args.conf] if still else result[:0]
             elif any(not t.is_activated for t in tracker.tracked_stracks):
                 predictor.results[i] = result[:0]
             continue
-        idx = tracks[:, -1].astype(int)
-        predictor.results[i] = result[idx]
-
-        update_args = {"obb" if is_obb else "boxes": torch.as_tensor(tracks[:, :-1], device=src.data.device)}
-        predictor.results[i].update(**update_args)
+        if (
+            is_ultralytics
+            and not is_obb
+            and all(key == "boxes" or getattr(result, key) is None for key in result._keys)
+        ):
+            tracked = result.new()
+        else:
+            tracked = result[tracks[:, -1].astype(int)]
+        if is_ultralytics and not is_obb:
+            boxes = clip_boxes(tracks[:, :-1], src.orig_shape)
+            tracked.boxes = Boxes(torch.as_tensor(boxes, device=src.data.device), src.orig_shape)
+        else:
+            update_args = {"obb" if is_obb else "boxes": torch.as_tensor(tracks[:, :-1], device=src.data.device)}
+            tracked.update(**update_args)
+        predictor.results[i] = tracked
 
 
 def register_tracker(model: object, persist: bool) -> None:

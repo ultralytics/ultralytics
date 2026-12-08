@@ -7,6 +7,7 @@ creator:
     url: https://github.com/grusso98
 license:
     name: CC-BY-4.0
+    url: https://www.ultralytics.com/license
 description: Train Ultralytics YOLO segmentation models on Carparts-Seg — 3,833 annotated images across 22 car-part classes for automotive AI applications.
 keywords: Carparts Segmentation Dataset, computer vision, automotive AI, vehicle maintenance, Ultralytics, YOLO, segmentation models, deep learning, object segmentation
 ---
@@ -32,13 +33,15 @@ The [Ultralytics](https://www.ultralytics.com) Carparts Segmentation Dataset pro
 
 Augmented versions of a source photograph are grouped in one split, so validation and test images are held out by source photograph. If you previously downloaded this dataset, rename the local `carparts-seg` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=carparts-seg.yaml` downloads the updated splits and annotations.
 
+The refreshed annotations include revised masks for partially visible parts and augmented photos. The class IDs are compatible with existing models.
+
 The Carparts Segmentation Dataset splits its 3,833 images as follows:
 
 - **Training set**: 3,156 images used as [training data](https://www.ultralytics.com/glossary/training-data) for the [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) model.
 - **Validation set**: 401 images used during training to tune [hyperparameters](../../guides/hyperparameter-tuning.md) and prevent [overfitting](https://www.ultralytics.com/glossary/overfitting) on [validation data](https://www.ultralytics.com/glossary/validation-data).
 - **Testing set**: 276 images used to evaluate the model on held-out [test data](https://www.ultralytics.com/glossary/test-data) after training.
 - **Classes**: 22 car-part categories cover bumpers, doors, lights, glass, mirrors, the hood, tailgate, trunk, and wheels. Class ID 18 (`object`) is reserved for compatibility with existing models.
-- **Download size**: ~133 MB.
+- **Download size**: ~142 MB.
 
 ## Applications
 
@@ -113,7 +116,7 @@ The dataset spans varied locations, lighting conditions, and object densities, g
 
 ## Citations and Acknowledgments
 
-If you use the Carparts Segmentation dataset in your research or development efforts, please cite the original source:
+The dataset is available under CC BY 4.0. Ultralytics revised the masks and grouped images by source photograph for the updated splits. Please cite Gianmarco Russo’s original release when using the dataset.
 
 !!! quote "Citation"
 
@@ -141,7 +144,7 @@ The **Carparts Segmentation Dataset** is a curated collection of 3,833 annotated
 
 ### How many images and classes does the Carparts Segmentation Dataset contain?
 
-The dataset totals 3,833 images — 3,156 for training, 401 for validation, and 276 for testing — across 22 car-part categories. The full archive downloads automatically as a ~133 MB `.zip` on first use.
+The dataset totals 3,833 images — 3,156 for training, 401 for validation, and 276 for testing — across 22 car-part categories. The full archive downloads automatically as a ~142 MB `.zip` on first use.
 
 ### How can I train an Ultralytics YOLO26 model on the Carparts Segmentation Dataset?
 

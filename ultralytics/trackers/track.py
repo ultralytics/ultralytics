@@ -78,7 +78,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
 
         head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
         spatial = cfg.tracker_type == "ut1"
-        if spatial and predictor.device.type == "mps" and not (TORCH_2_1 and check_version(MACOS_VERSION, "13.1")):
+        if spatial and predictor.device.type == "mps" and not (TORCH_2_1 and check_version(MACOS_VERSION, "13.2")):
             head = None  # Older MPS runtimes lack device bilinear grid sampling.
         if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
             if not spatial:

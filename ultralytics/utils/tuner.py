@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
+from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.engine.tuner import DEFAULT_SPACE
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
 
@@ -451,18 +452,16 @@ def run_ray_tune(
         )
 
     # Create the Ray Tune hyperparameter search tuner
-    tune_dir = get_save_dir(
-        get_cfg(
-            DEFAULT_CFG,
-            {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)},  # resume w/ same tune_dir
-        ),
-        name=train_args.pop("name", "tune"),  # runs/{task}/{tune_dir}
-    )  # must be absolute dir
+    cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
+    tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
     tune_dir.mkdir(parents=True, exist_ok=True)
     if tune.Tuner.can_restore(tune_dir):
         LOGGER.info(f"{colorstr('Tuner: ')} Resuming tuning run {tune_dir}...")
         tuner = tune.Tuner.restore(str(tune_dir), trainable=trainable_with_resources, resume_errored=True)
     else:
+        for d in data if isinstance(data, (list, tuple)) else [data]:  # download once, not in every trial at once
+            d = convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split)
+            (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
         tuner = tune.Tuner(
             trainable_with_resources,
             param_space=tuner_param_space,

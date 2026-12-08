@@ -55,7 +55,7 @@ model = YOLO("yolo26n.pt")
 result_grid = model.tune(data="coco8.yaml", epochs=3, iterations=4, use_ray=True)
 ```
 
-Ultralytics logs `WARNING ⚠️ Search space not provided, using default search space.`, and Ray prints `View detailed results here: <runs_dir>/detect/tune` when the search starts. Leave out `epochs` and `iterations` only for a real search, see their defaults under [Arguments](#arguments). On a machine without COCO8 on disk, download the dataset before the first search, see [Limitations](#limitations-and-troubleshooting).
+Ultralytics logs `WARNING ⚠️ Search space not provided, using default search space.`, and Ray prints `View detailed results here: <runs_dir>/detect/tune` when the search starts. Leave out `epochs` and `iterations` only for a real search, see their defaults under [Arguments](#arguments). On a machine without COCO8 on disk, Ultralytics downloads it once before the trials start.
 
 `model.tune(use_ray=True)` returns a Ray [`ResultGrid`](https://docs.ray.io/en/latest/tune/api/doc/ray.tune.ResultGrid.html). This Ultralytics YOLO26 snippet reads the best trial's configuration and detection metric; other tasks use their metric from the [table below](#reported-metrics-and-early-stopping):
 
@@ -270,7 +270,6 @@ result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=4, project="YO
 
 - **`ModuleNotFoundError: Ray Tune required but not found. To install run: pip install "ray[tune]"`**: Ultralytics raises it when importing Ray Tune fails after any install attempt. It appeared with `YOLO_AUTOINSTALL=false`; on Python 3.8, where pip finds no `ray>=2.41.0`; and on Python 3.9 with Ray 2.51.2 when `pydantic` was missing, which Ray reports as `` `ray.train.v2` requires the pydantic package ``. Install `"ray[tune]"` and `"pydantic>=2.0,<2.12"`, or use Python 3.10 or later.
 - **`ModuleNotFoundError: Ray Tune search_alg '<name>' requires additional dependencies. Original error: ...`**: importing the searcher's package failed, for example with `YOLO_AUTOINSTALL=false`. Install the package from the [Search Algorithms](#search-algorithms) table.
-- **`RuntimeError: Dataset 'coco8.yaml' error ❌ [Errno 2] No such file or directory: '<datasets_dir>/coco8.zip'` in one trial**: on the first search with a dataset that is not on disk yet, trials that start together download it into the same directory, and one trial can fail. Run one short training or validation on the dataset before tuning, for example `yolo val model=yolo26n.pt data=coco8.yaml`.
 - **`AttributeError: 'dict' object has no attribute 'results_dict'`**: a trial given several GPUs through `device`, for example `gpu_per_trial=2, device="0,1"`, trains with DDP and then fails. Give each trial one GPU.
 - **``ValueError: BayesOpt does not support parameters of type `Integer` ``**: `search_alg="bayesopt"` takes only continuous ranges, and Ray Tune raises this for a `space` with a `tune.randint()` range, or for a `BayesOptSearch` object with the default space. Pass a `space` of `tune.uniform()` ranges.
 - **`[zoopt] parameter.py: budget too small` and `SystemExit: 1`**: ZOOpt exits the Python process when `iterations` is below 3. Use `iterations=3` or more.

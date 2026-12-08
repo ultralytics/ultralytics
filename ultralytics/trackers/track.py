@@ -1,5 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import math
+from copy import copy
 from functools import partial
 
 import torch
@@ -14,9 +16,11 @@ from .deep_oc_sort import DeepOCSORT
 from .fast_tracker import FASTTracker
 from .oc_sort import OCSORT
 from .track_tracker import TRACKTRACK
+from .ut1 import UltralyticsTracker1
 
 # A mapping of tracker types to corresponding tracker classes
 TRACKER_MAP = {
+    "ut1": UltralyticsTracker1,
     "bytetrack": BYTETracker,
     "botsort": BOTSORT,
     "tracktrack": TRACKTRACK,
@@ -42,6 +46,8 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         >>> predictor = SomePredictorClass()
         >>> on_predict_start(predictor, persist=True)
     """
+    predictor._feats = None
+    predictor._ut1_camera = None
     if predictor.args.mode != "track":
         return
     trackable = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, in canonical order
@@ -55,45 +61,68 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     tracker = check_yaml(predictor.args.tracker)
     cfg = IterableSimpleNamespace(**YAML.load(tracker))
     cfg.device = predictor.device  # run any ReID encoder on the predictor's device
-
     if cfg.tracker_type not in TRACKER_MAP:
         raise AssertionError(f"Only {sorted(TRACKER_MAP)} are supported for now, but got '{cfg.tracker_type}'")
 
-    predictor._feats = None  # reset ReID pre-hook state
     if hasattr(predictor, "_hook"):
         predictor._hook.remove()
     if hasattr(predictor, "_orig_postprocess"):  # restore any raw-preds wrapper left by a prior TRACKTRACK run
         predictor.postprocess = predictor._orig_postprocess
         del predictor._orig_postprocess
     if (
-        cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"}
+        cfg.tracker_type in {"ut1", "botsort", "tracktrack", "deepocsort"}
         and cfg.with_reid
-        and getattr(cfg, "model", "auto") == "auto"
+        and (cfg.tracker_type == "ut1" or getattr(cfg, "model", "auto") == "auto")
     ):
         from ultralytics.nn.modules.head import Detect
 
-        if not (
-            isinstance(predictor.model.model, torch.nn.Module)
-            and isinstance(getattr(predictor.model.model, "model", [None])[-1], Detect)
-            and not predictor.model.model.model[-1].end2end
-            and not hasattr(predictor.model.model.model[-1], "lrpc")  # prompt-free head filters anchors
-        ):
-            cfg.model = "yolo26n-cls.pt"
+        head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
+        spatial = cfg.tracker_type == "ut1"
+        if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
+            if not spatial:
+                cfg.model = "yolo26n-cls.pt"
         else:
-            # Register hook to extract input of Detect layer
-            def pre_hook(module, input):
-                # copy the detection levels, forward mutates the list; plain predict() on this predictor extracts none
-                predictor._feats = input[0][: module.nl] if predictor.args.mode == "track" else None
+            level = int(head.stride.argmin()) if spatial else None
 
-            predictor._hook = predictor.model.model.model[-1].register_forward_pre_hook(pre_hook)
+            def pre_hook(module, input):
+                if predictor.args.mode == "track":
+                    if level is None:
+                        predictor._feats = input[0][: module.nl]  # forward mutates the head inputs
+                    elif predictor._feats is None:  # augmented inference starts with the unmodified input
+                        predictor._feats = input[0][level]
+                        if (
+                            predictor.batch is not None
+                            and predictor.device.type == "cuda"
+                            and not (predictor.args.tile or predictor.args.compile)
+                        ):
+                            paths, images, _ = predictor.batch
+                            if (
+                                isinstance(images, list)
+                                and len(images) == 1
+                                and (persist or predictor.vid_path[0] == paths[0])
+                            ):
+                                # Backbone kernels can continue while the CPU prepares the motion prior.
+                                camera = copy(predictor.trackers[0].camera)
+                                warp = camera.apply(images[0])
+                                dt = _frame_dt(predictor.dataset, 0)
+                                motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
+                                predictor._ut1_camera = (images[0], warp, camera, dt, motion_prior)
+
+            predictor._hook = head.register_forward_pre_hook(pre_hook)
 
     trackers = getattr(predictor, "trackers", []) if persist else []  # persist keeps the state of existing slots
-    predictor.trackers = trackers + [TRACKER_MAP[cfg.tracker_type](args=cfg) for _ in range(needed - len(trackers))]
-    predictor.vid_path = [None] * predictor.dataset.bs  # used to reset the tracker when switching videos
-
     tracker_cls = TRACKER_MAP[cfg.tracker_type]
+    predictor.trackers = trackers + [tracker_cls(args=cfg) for _ in range(needed - len(trackers))]
+    predictor.vid_path = [None] * predictor.dataset.bs  # used to reset the tracker when switching videos
     if hasattr(tracker_cls, "setup_predictor"):
         tracker_cls.setup_predictor(predictor)
+
+
+def _frame_dt(dataset, i):
+    """Return the time between processed frames for one source."""
+    fps = getattr(dataset, "fps", 30)
+    fps = fps[i] if isinstance(fps, (list, tuple)) else fps
+    return getattr(dataset, "vid_stride", 1) / (fps if fps and math.isfinite(fps) and fps > 0 else 30)
 
 
 def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None:
@@ -111,6 +140,8 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
     """
     if predictor.args.mode != "track":
         return
+    prepared_camera = getattr(predictor, "_ut1_camera", None)
+    predictor._ut1_camera = None
     is_obb = predictor.args.task == "obb"
     is_stream = predictor.dataset.mode == "stream"
 
@@ -126,13 +157,24 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             tracker.reset()
             predictor.vid_path[i if is_stream else 0] = vid_path
 
-        det = (src := result.obb if is_obb else result.boxes).cpu().numpy()
-        kwargs = {"feats": getattr(result, "feats", None)}
+        src = result.obb if is_obb else result.boxes
+        feats = getattr(result, "feats", None)
+        kwargs = {"feats": feats}
         if dets_del_list is not None:
             kwargs["dets_del"] = dets_del_list[i]
-        tracks = tracker.update(det, result.orig_img, **kwargs)
+        if isinstance(tracker, UltralyticsTracker1):
+            kwargs["dt"] = _frame_dt(predictor.dataset, i)
+            if prepared_camera is not None and prepared_camera[0] is result.orig_img:
+                kwargs["camera_warp"] = prepared_camera[1]
+                if kwargs["dt"] == prepared_camera[3]:
+                    kwargs["motion_prior"] = prepared_camera[4]
+        tracks = tracker.update(src.cpu().numpy(), result.orig_img, **kwargs)
+        if "camera_warp" in kwargs:
+            tracker.camera = prepared_camera[2]
         if len(tracks) == 0:
-            if any(not t.is_activated for t in tracker.tracked_stracks):  # hide new tracks until confirmed
+            if isinstance(tracker, UltralyticsTracker1) or any(
+                not t.is_activated for t in tracker.tracked_stracks
+            ):  # hide new tracks until confirmed
                 predictor.results[i] = result[:0]
             continue
         idx = tracks[:, -1].astype(int)

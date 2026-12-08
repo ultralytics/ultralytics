@@ -13,6 +13,7 @@ from ultralytics.engine.results import OBB, Boxes
 from ultralytics.utils.metrics import bbox_ioa
 from ultralytics.utils.ops import linear_sum_assignment
 
+from .basetrack import BaseTrack
 from .utils.gmc import GMC
 
 _VELOCITY_TIME = 2.0
@@ -95,6 +96,7 @@ class UltralyticsTracker1:
         self.pose = np.eye(3)
         self.tracks = {}
         self.gaps = {}
+        self.removed_stracks_frame = []
         self.next_id = 1
         self.background = self.between = None
         self.time = 0.0
@@ -483,6 +485,7 @@ class UltralyticsTracker1:
             motion_prior (tuple | None): Prepared motion state and predicted extents for this image.
         """
         self.time += dt
+        self.removed_stracks_frame = []
         rotated = hasattr(results, "xywhr")
         source = results.xywhr if rotated else results.xyxy
         boxes, conf, label = results.xyxy, results.conf, results.cls
@@ -525,6 +528,10 @@ class UltralyticsTracker1:
                 for identity in d["id"][~keep]:
                     self.tracks.pop(identity, None)
                     self.gaps.pop(identity, None)
+                    retired = BaseTrack()
+                    retired.track_id = int(identity)
+                    retired.mark_removed()
+                    self.removed_stracks_frame.append(retired)
                 d.update({k: v[keep] for k, v in d.items()})
         count = len(d["id"]) if d else 0
         if features is not None and count and "appearance" not in d:

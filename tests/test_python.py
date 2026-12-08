@@ -746,6 +746,9 @@ def test_ut1_return_and_covariance():
     assert (smoothed[1] < forecast[1]).all() and (smoothed[3] < forecast[3]).all()
     tracker.update(missing, dt=10.1)
     assert tid not in tracker.tracks
+    assert [track.track_id for track in tracker.removed_stracks_frame] == [tid]
+    tracker.update(missing)
+    assert not tracker.removed_stracks_frame
 
 
 def test_tracktrack_new_lifecycle():

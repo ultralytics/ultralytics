@@ -93,7 +93,12 @@ class UltralyticsTracker1:
 
     def __init__(self, args: SimpleNamespace):
         """Initialize tracker configuration and an empty stream."""
-        self.args = args
+        self.args = SimpleNamespace(
+            with_reid=getattr(args, "with_reid", True),
+            track_low_thresh=getattr(args, "track_low_thresh", 0.1),
+            new_track_thresh=getattr(args, "new_track_thresh", 0.55),
+            max_age=getattr(args, "max_age", 10.0),
+        )
         self.reset()
 
     def reset(self):

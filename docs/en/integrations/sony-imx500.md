@@ -685,3 +685,7 @@ An Ultralytics IMX500 export is INT8, and by default its NMS keeps only detectio
 ### Can I export an Ultralytics IMX500 model on a Raspberry Pi or a Mac?
 
 The Ultralytics IMX500 export runs only on Linux with Python 3.10 to 3.12; on a Mac it stops with `Export only supported on Linux. See https://developer.aitrios.sony-semicon.com/en/docs/raspberry-pi-ai-camera/imx500-converter?version=3.17.3&progLang=`. On a Raspberry Pi, it does not stop on Raspberry Pi OS Bookworm with Python 3.11, but this was not run for this page, and the Ultralytics tests skip it there because it ran out of memory on a Raspberry Pi 5 with 16 GB. Export on a Linux computer or with [Ultralytics Platform](../platform/train/models.md#export-model) and copy `packerOut.zip` and `labels.txt` to the Raspberry Pi, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
+
+### What license do I need to sell a camera product that runs Ultralytics YOLO on the IMX500?
+
+If you sell a closed-source camera product that runs YOLO11n or YOLOv8n [on the IMX500 sensor](#deploy), you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) for your camera, or use the [license checker for camera products](https://www.ultralytics.com/license#license-qualification-survey).

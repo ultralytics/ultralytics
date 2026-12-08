@@ -77,9 +77,9 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [MediaTek Dimensity](mediatek.md): Deploy Ultralytics YOLO on MediaTek Dimensity Android phones with the [LiteRT](litert.md) export and the official Flutter plugin, with measured CPU, GPU, and prototype NPU results.
 
-- [NVIDIA DGX Spark](../guides/nvidia-dgx-spark.md): Quickstart guide for deploying YOLO models on NVIDIA DGX Spark devices.
+- [NVIDIA DGX Spark](../guides/nvidia-dgx-spark.md): Set up Ultralytics YOLO on NVIDIA DGX Spark with Docker or a native install, export TensorRT engines, and compare FP16 and INT8 results.
 
-- [NVIDIA Jetson](../guides/nvidia-jetson.md): Quickstart guide for deploying YOLO models on NVIDIA Jetson devices.
+- [NVIDIA Jetson](../guides/nvidia-jetson.md): Set up Ultralytics YOLO on Jetson with JetPack, export TensorRT engines for the GPU or DLA, and compare export formats on Thor and Orin devices.
 
 - [NXP i.MX95](nxp.md): Compile calibrated INT8 YOLO models for the i.MX95 Neutron NPU with Neutron SDK 3.3.0.
 
@@ -101,7 +101,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [NVIDIA DALI](../guides/nvidia-dali.md): Eliminate CPU preprocessing bottlenecks by running YOLO letterbox resize, padding, and normalization on the GPU using NVIDIA DALI, with Triton Inference Server integration.
 
-- [NVIDIA DeepStream](../guides/deepstream-nvidia-jetson.md): Quickstart guide for deploying YOLO models on NVIDIA Jetson devices using DeepStream and TensorRT.
+- [NVIDIA DeepStream](../guides/deepstream-nvidia-jetson.md): Run YOLO in DeepStream video pipelines on Jetson with DeepStream-Yolo, including INT8 calibration and multi-stream setup.
 
 - [NVIDIA Triton](../guides/triton-inference-server.md): Integrate Ultralytics YOLO26 with NVIDIA Triton Inference Server for scalable, efficient deep learning inference deployments.
 

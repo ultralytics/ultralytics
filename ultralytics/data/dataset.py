@@ -1299,14 +1299,17 @@ class ClassificationDataset:
         self.samples = self.verify_images()  # filter out bad images
         classes = list(check_class_names(self.base.classes).values())  # resolve ImageNet folder codes like model names
         names = check_class_names(names) if names else names
-        if args.single_cls:
-            index = dict.fromkeys(classes, 0)
-        elif is_ndjson:  # folders are the class ids
+        if is_ndjson:  # folders are the class ids
             index = {c: int(c) for c in classes}
         elif names and not set(classes).isdisjoint(names.values()):  # align to the model's class order by name
             index = {n: i for i, n in names.items()}
         else:  # unrecognized folder names keep ImageFolder's ordering
             index = {c: i for i, c in enumerate(classes)}
+        if args.classes is not None:  # keep the requested class ids before single_cls merges them, as YOLODataset does
+            keep = set(np.atleast_1d(args.classes).tolist())
+            self.samples = [(f, t) for f, t in self.samples if index.get(classes[t]) in keep]
+        if args.single_cls:
+            index = dict.fromkeys(classes, 0)
         extra = {c for c in classes if index.get(c, len(names)) >= len(names)} if names else set()  # not in the model
         n = len(self.samples)
         self.samples = [(f, index[classes[t]]) for f, t in self.samples if classes[t] not in extra]

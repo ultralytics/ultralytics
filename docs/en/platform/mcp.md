@@ -21,18 +21,16 @@ You sign in with your existing Ultralytics account: there is no API key to creat
 
 ## Connect
 
-Ultralytics is not yet listed in the Claude or ChatGPT directories, so you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
+Ultralytics is listed in Claude's connectors directory. In ChatGPT and other apps you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
 
 ### Claude
 
-Custom connectors work on every Claude plan; the Free plan allows one. Follow Anthropic's [custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) for the current steps:
+1. Open Claude's [connectors directory](https://claude.ai/customize/connectors) and search for **Ultralytics**. In the desktop app, select **Customize**, then **Connectors**.
+2. On the Ultralytics page, click **Connect to Claude**. On a Team or Enterprise plan, an Owner first adds it for the organization with **Connect for your team**, and each member then connects their own account.
+3. Sign in to Ultralytics and click **Allow**.
+4. In a conversation, turn Ultralytics on from the **+** button in the message box.
 
-1. On an individual plan, open **Customize > Connectors**, click **+ Add**, then **Add custom connector**. On a Team or Enterprise plan, an Owner adds it once in **Organization settings > Connectors** (**Add**, then **Custom > Web**), and each member clicks **Connect** on it in **Customize > Connectors**.
-2. Enter `https://platform.ultralytics.com/mcp` and click **Continue**.
-3. Keep the sign-in method **OAuth** with **Claude's OAuth client (CIMD)**, click **Add**, then connect it and sign in to Ultralytics.
-4. In a conversation, turn Ultralytics on from the **+** button under **Connectors**.
-
-The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps.
+The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps, and in Claude Code when you sign in there with the same Claude account.
 
 ### Claude Code
 

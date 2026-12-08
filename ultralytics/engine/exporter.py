@@ -181,7 +181,7 @@ def export_formats():
             ".onnx",
             True,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction", "features"],
             "base",
         ],
         [
@@ -1273,6 +1273,13 @@ class Exporter:
             self.args.opset = opset  # for NMSModel
 
         model = NMSModel(self.model, self.args) if self.args.nms else self.model
+        if self.args.features:
+            head = self.model.model[-1] if isinstance(self.model, DetectionModel) else None
+            assert isinstance(head, Detect), "features=True requires a Detect, Segment, Pose or OBB model"
+            model = FeatureModel(model, head)
+            output_names = [*output_names, "features"]
+            if dynamic:
+                dynamic["features"] = {0: "batch", 2: "feature_height", 3: "feature_width"}  # shape(1,C,80,80)
         with arange_patch(dynamic=bool(dynamic), quantize=self.args.quantize, fmt=self.args.format):
             torch2onnx(
                 model.cpu() if self.qat else model,
@@ -2074,6 +2081,25 @@ class ClassMapModel(ExportWrapper):
         y = y[0] if isinstance(y, (list, tuple)) else y
         # Single-channel (binary) models threshold the logit, matching predict/val semantics for nc == 1
         return (y.argmax(1) if y.shape[1] > 1 else y[:, 0].gt(0)).to(self.dtype)
+
+
+class FeatureModel(torch.nn.Module):
+    """Model wrapper that adds the input of the finest Detect level as an extra output, for native appearance."""
+
+    def __init__(self, model, head):
+        """Initialize the wrapper and hook the head input."""
+        super().__init__()
+        self.model, self.level, self.feats = model, int(head.stride.argmin()), None
+        head.register_forward_pre_hook(self._hook)
+
+    def _hook(self, module, args):
+        """Keep the finest level, since the head mutates its input list."""
+        self.feats = args[0][self.level]
+
+    def forward(self, x):
+        """Return the wrapped outputs followed by the feature map."""
+        y = self.model(x)
+        return (*y, self.feats) if isinstance(y, (list, tuple)) else (y, self.feats)
 
 
 class NMSModel(torch.nn.Module):

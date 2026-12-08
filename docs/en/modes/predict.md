@@ -1070,3 +1070,7 @@ To plot a whole dataset's embeddings on a 2D map, see [t-SNE Visualization of Im
 ### How can I visualize and save the results of YOLO predictions?
 
 After running inference with YOLO, the `Results` objects contain methods for displaying and saving annotated images. You can use methods like `result.show()` and `result.save(filename="result.jpg")` to visualize and save the results. Any missing parent directories in the filename path are created automatically (e.g., `result.save("path/to/result.jpg")`). For a comprehensive list of these methods, refer to the [working with results](#working-with-results) section.
+
+### What license do I need to run Ultralytics YOLO inference in production?
+
+If you use [predict mode](#inference-sources) in a private production workflow, such as detecting vehicle spare parts on a manufacturing line, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. For a closed-source project, the licensing options are the same whether inference runs on-premises, at a customer site or behind a product, SaaS platform or API. The [license checker for production inference](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

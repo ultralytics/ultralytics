@@ -11,7 +11,7 @@ keywords: Ultralytics Platform, AutoTrain, Ask AI, Platform CLI, ul cloud, agent
 
 Sign in to [Ultralytics Platform](https://platform.ultralytics.com), open your dataset or project, and click **Ask AI**.
 
-To use Platform actions, first create an [Ultralytics API key](../account/api-keys.md) in your personal workspace's **Settings > API Keys**. Ask AI uses your existing personal key automatically; you do not need to paste it into the conversation. Include the project or dataset link when working with a team workspace.
+Ask AI acts with your signed-in account, so Platform actions need no API key. Include the project or dataset link when working with a team workspace.
 
 ![Ultralytics Platform PPE detection dataset with Ask AI reviewing classes, annotations, and training readiness](https://cdn.ul.run/i/94b13a80c2fb15e32ca6044d0ebe1d37.avif)
 

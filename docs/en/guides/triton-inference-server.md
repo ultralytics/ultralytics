@@ -29,16 +29,6 @@ Triton Inference Server is designed to deploy a variety of AI models in producti
 - Ensemble inference, allowing multiple models to be used together to achieve results
 - Model versioning for A/B testing and rolling updates
 
-## Key Benefits of Triton Inference Server
-
-Using Triton Inference Server with Ultralytics YOLO26 provides several advantages:
-
-- **Automatic batching**: Groups multiple AI requests together before processing them, improving throughput and GPU utilization
-- **Kubernetes integration**: Cloud-native design works with [Kubernetes](https://www.ultralytics.com/glossary/kubernetes) for managing and scaling AI applications
-- **Hardware-specific optimizations**: Takes full advantage of NVIDIA GPUs for maximum performance
-- **Framework flexibility**: Supports multiple AI frameworks including PyTorch, TensorFlow, ONNX, OpenVINO and TensorRT
-- **Open-source and customizable**: Can be modified to fit specific needs, ensuring flexibility for various AI applications
-
 ## Prerequisites
 
 Ensure you have the following prerequisites before proceeding:
@@ -92,7 +82,7 @@ def export_cb(exporter):
 model.add_callback("on_export_end", export_cb)
 
 # Export the model
-onnx_file = model.export(format="onnx", dynamic=True)
+onnx_file = model.export(format="onnx", dynamic=True, quantize=16)  # FP16 engine: TensorRT 11 keeps the ONNX precision
 
 
 # 2) Setting Up Triton Model Repository
@@ -127,10 +117,6 @@ optimization {
     gpu_execution_accelerator {
       name: "tensorrt"
       parameters {
-        key: "precision_mode"
-        value: "FP16"
-      }
-      parameters {
         key: "max_workspace_size_bytes"
         value: "3221225472"
       }
@@ -153,7 +139,7 @@ with open(triton_model_path / "config.pbtxt", "w") as f:
 # 3) Running Triton Inference Server
 
 # Define image https://catalog.ngc.nvidia.com/orgs/nvidia/containers/tritonserver
-tag = "nvcr.io/nvidia/tritonserver:26.02-py3"  # 16.17 GB (Compressed Size)
+tag = "nvcr.io/nvidia/tritonserver:26.11-py3"
 
 subprocess.call(f"{runtime} pull {tag}", shell=True)
 
@@ -203,30 +189,12 @@ container_name = "triton_server"  # Kill the named container
 subprocess.call(f"{runtime} kill {container_name}", shell=True)
 ```
 
-## TensorRT Optimization (Optional)
+## Other Model Formats and Clients
 
-For even greater performance, you can use TensorRT with Triton Inference Server. TensorRT is a high-performance deep learning optimizer built specifically for NVIDIA GPUs that can significantly increase inference speed.
-
-Key benefits of using TensorRT with Triton include:
-
-- Up to 36x faster inference than CPU-only platforms, according to NVIDIA
-- Hardware-specific optimizations for maximum GPU utilization
-- Support for reduced precision formats (INT8, FP16) while maintaining accuracy
-- Layer fusion to reduce computational overhead
-
-The `config.pbtxt` above already enables Triton's TensorRT accelerator for the ONNX model. To run TensorRT directly with Ultralytics instead, export your Ultralytics YOLO26 model to TensorRT format:
-
-```python
-from ultralytics import YOLO
-
-# Load the YOLO26 model
-model = YOLO("yolo26n.pt")
-
-# Export the model to TensorRT format
-model.export(format="engine")  # creates 'yolo26n.engine'
-```
-
-For more information on TensorRT optimization, see the [TensorRT integration guide](../integrations/tensorrt.md).
+- **TensorRT**: to serve an Ultralytics `.engine` file as a `tensorrt_plan` model, strip its [metadata header](../integrations/tensorrt.md#load-the-engine-outside-ultralytics) and build the engine with the same TensorRT version as the Triton container, for example TensorRT 11.5 in `26.11-py3`. The [NVIDIA DALI guide](nvidia-dali.md#step-3-configure-triton) shows a `tensorrt_plan` model configuration.
+- **TorchScript**: serve a TorchScript export with Triton's PyTorch backend, as shown in the [TorchScript integration](../integrations/torchscript.md#nvidia-triton-inference-server).
+- **GPU preprocessing**: run letterbox resize and normalization on the server in a [DALI ensemble](nvidia-dali.md#triton-inference-server-with-dali).
+- **C++ client**: the [Triton C++ example](https://github.com/ultralytics/ultralytics/tree/main/examples/cpp/Triton) runs Ultralytics YOLO models on Triton over gRPC; publish port `8001` with `-p 8001:8001` when starting the container above.
 
 You can now deploy and run Ultralytics YOLO26 models on [Triton Inference Server](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/index.html) for scalable, high-performance inference. If you prefer managed hosting, Ultralytics Platform offers [dedicated deployment endpoints](../platform/deploy/endpoints.md).
 
@@ -234,70 +202,7 @@ You can now deploy and run Ultralytics YOLO26 models on [Triton Inference Server
 
 ### How do I set up Ultralytics YOLO26 with NVIDIA Triton Inference Server?
 
-Setting up [Ultralytics YOLO26](../models/yolo26.md) with [NVIDIA Triton Inference Server](https://developer.nvidia.com/dynamo-triton) involves a few key steps:
-
-1. **Export YOLO26 to ONNX format**:
-
-    ```python
-    from ultralytics import YOLO
-
-    # Load a model
-    model = YOLO("yolo26n.pt")  # load an official model
-
-    # Export the model to ONNX format
-    onnx_file = model.export(format="onnx", dynamic=True)
-    ```
-
-2. **Set up Triton Model Repository**:
-
-    ```python
-    from pathlib import Path
-
-    # Define paths
-    model_name = "yolo"
-    triton_repo_path = Path("tmp") / "triton_repo"
-    triton_model_path = triton_repo_path / model_name
-
-    # Create directories
-    (triton_model_path / "1").mkdir(parents=True, exist_ok=True)
-    Path(onnx_file).rename(triton_model_path / "1" / "model.onnx")
-    (triton_model_path / "config.pbtxt").touch()
-    ```
-
-3. **Run the Triton Server**:
-
-    ```python
-    import contextlib
-    import subprocess
-    import time
-
-    from tritonclient.http import InferenceServerClient
-
-    # Define image https://catalog.ngc.nvidia.com/orgs/nvidia/containers/tritonserver
-    tag = "nvcr.io/nvidia/tritonserver:26.02-py3"
-
-    runtime = "docker"  # set to "podman" to use Podman
-    subprocess.call(f"{runtime} pull {tag}", shell=True)
-
-    # CDI GPU request works identically on Docker and Podman
-    gpu_flags = "--device nvidia.com/gpu=all"
-
-    container_name = "triton_server"
-    subprocess.call(
-        f"{runtime} run -d --rm --name {container_name} {gpu_flags} -v {triton_repo_path.absolute()}:/models:z -p 8000:8000 {tag} tritonserver --model-repository=/models",
-        shell=True,
-    )
-
-    triton_client = InferenceServerClient(url="127.0.0.1:8000", verbose=False, ssl=False)
-
-    for _ in range(10):
-        with contextlib.suppress(Exception):
-            assert triton_client.is_model_ready(model_name)
-            break
-        time.sleep(1)
-    ```
-
-This setup can help you efficiently deploy Ultralytics YOLO26 models at scale on Triton Inference Server for high-performance AI model inference.
+Export the model to ONNX, place it in a Triton model repository with a `config.pbtxt` that carries the Ultralytics metadata, and start the Triton container. See [Setting Up Triton Inference Server](#setting-up-triton-inference-server) and [Running Inference](#running-inference).
 
 ### What benefits does using Ultralytics YOLO26 with NVIDIA Triton Inference Server offer?
 
@@ -306,29 +211,12 @@ Integrating Ultralytics YOLO26 with NVIDIA Triton Inference Server provides seve
 - **Scalable AI Inference**: Triton allows serving multiple models from a single server instance, supporting dynamic model loading and unloading, making it highly scalable for diverse AI workloads.
 - **High Performance**: Optimized for NVIDIA GPUs, Triton Inference Server ensures high-speed inference operations, perfect for real-time applications such as [object detection](https://www.ultralytics.com/glossary/object-detection).
 - **Ensemble and Model Versioning**: Triton's ensemble mode enables combining multiple models to improve results, and its model versioning supports A/B testing and rolling updates.
-- **Automatic Batching**: Triton automatically groups multiple inference requests together, significantly improving throughput.
+- **Dynamic Batching**: for a model exported with a dynamic batch dimension, a `dynamic_batching` block in `config.pbtxt` lets Triton group concurrent requests into batches to improve throughput.
 - **Simplified Deployment**: Ultralytics [loads a Triton endpoint like a local model](#running-inference), so you can adopt Triton without rewriting your inference code.
 
 ### Why should I export my YOLO26 model to ONNX format before using Triton Inference Server?
 
-Using [ONNX (Open Neural Network Exchange)](https://www.ultralytics.com/glossary/onnx-open-neural-network-exchange) format for your Ultralytics YOLO26 model before deploying it on NVIDIA Triton Inference Server offers several key benefits:
-
-- **Interoperability**: ONNX format supports transfer between different deep learning frameworks (such as PyTorch, TensorFlow), ensuring broader compatibility.
-- **Optimization**: Many deployment environments, including Triton, optimize for ONNX, enabling faster inference and better performance.
-- **Ease of Deployment**: ONNX is widely supported across frameworks and platforms, simplifying the deployment process in various operating systems and hardware configurations.
-- **Framework Independence**: Once converted to ONNX, your model is no longer tied to its original framework, making it more portable.
-- **Standardization**: ONNX provides a standardized representation that helps overcome compatibility issues between different AI frameworks.
-
-To export your model, use:
-
-```python
-from ultralytics import YOLO
-
-model = YOLO("yolo26n.pt")
-onnx_file = model.export(format="onnx", dynamic=True)
-```
-
-You can follow the steps in the [ONNX integration guide](../integrations/onnx.md) to complete the process.
+Triton serves ONNX models with its ONNX Runtime backend on the GPU, optionally through the TensorRT accelerator shown in the setup, or on the CPU. Triton builds the TensorRT engine from the ONNX file on the server GPU, so you do not rebuild the export for each GPU or TensorRT version. The engine keeps the ONNX model's precision, which is why the setup exports with `quantize=16` for FP16. For ONNX export options, see the [ONNX integration](../integrations/onnx.md).
 
 ### Can I run inference using the Ultralytics YOLO26 model on Triton Inference Server?
 
@@ -345,15 +233,3 @@ results = model("path/to/image.jpg")
 ```
 
 This approach allows you to leverage Triton's optimizations while using the familiar Ultralytics YOLO interface.
-
-### How does Ultralytics YOLO26 compare to TensorFlow and PyTorch models for deployment?
-
-Ultralytics YOLO26 offers several unique advantages compared to [TensorFlow](https://www.ultralytics.com/glossary/tensorflow) and PyTorch models for deployment:
-
-- **Real-time Performance**: Optimized for real-time object detection tasks, Ultralytics YOLO26 provides high [accuracy](https://www.ultralytics.com/glossary/accuracy) and speed, making it well suited to applications requiring live video analytics.
-- **Ease of Use**: Ultralytics YOLO26 works with Triton Inference Server and supports diverse export formats (ONNX, TensorRT), making it flexible for various deployment scenarios.
-- **Advanced Features**: Serving through Triton adds dynamic model loading, model versioning, and ensemble inference, which are crucial for scalable and reliable AI deployments.
-- **Simplified API**: The Ultralytics API provides a consistent interface across different deployment targets, reducing the learning curve and development time.
-- **Edge Optimization**: Ultralytics YOLO26 models are designed with edge deployment in mind, offering strong performance even on resource-constrained devices.
-
-For more details, compare the deployment options in the [model export guide](../modes/export.md).

@@ -3,7 +3,7 @@ plans: [free, pro, enterprise]
 title: Dataset Management
 comments: true
 description: Upload, browse, split, version, and export computer vision datasets in Ultralytics Platform, with YOLO, COCO, NDJSON, and video import and automatic statistics.
-keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, train val test split, split redistribution, YOLO, data upload, training data, computer vision, machine learning
+keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, train val test split, split redistribution, merge datasets, YOLO, data upload, training data, computer vision, machine learning
 ---
 
 # Datasets
@@ -309,7 +309,7 @@ flowchart TD
 4. **Label Parsing**: [YOLO](../../datasets/detect/index.md#ultralytics-yolo-format), COCO, [LabelMe](../integrations/labelme.md), and [Ultralytics](../../datasets/detect/index.md#ultralytics-ndjson-format) or [Labelbox](../integrations/labelbox.md) NDJSON labels extracted
 5. **Statistics**: Class distributions and image dimensions computed
 
-File uploads and URL imports skip conflicts without prompting: an image is not added when its content was already in the dataset before the import, under any filename or split, or when an image in the same split has the same content or filename. If any were skipped, the completion message gives the count without listing filenames. To keep both versions of a filename or replace a conflicting image, set `conflictPolicy` through the [ingest API](../api/index.md#ingest-dataset-data).
+File uploads and URL imports skip conflicts without prompting: an image is not added when its content was already in the dataset before the import, under any filename or split, or when an image in the same split has the same content or filename. If any were skipped, the completion message gives the count without listing filenames. To keep both versions of a filename or replace a conflicting image, set `conflictPolicy` through the [ingest API](../api/index.md#ingest-dataset-data), as in [Merge Datasets](#merge-datasets).
 
 !!! info "Stored Image Encoding"
 
@@ -772,7 +772,7 @@ Reassign selected images to a different split within the same dataset:
 3. Right-click to open the context menu
 4. Choose `Move to split` > **Train**, **Validation**, or **Test**
 
-You can also drag and drop images onto the split filter tabs in grid view. If moving an image would collide with an identical image already in the target split, Platform asks whether to skip, keep both, or replace.
+You can also drag and drop images onto the split filter tabs in grid view. If an image would collide with an image of the same filename or identical content already in the target split, Platform asks **How should conflicts be handled?**: **Skip** leaves the conflicting images where they are, **Keep Both** moves them and renames a filename clash to `<name> copy` (identical images are still skipped), and **Replace** deletes the existing images they collide with (in a depth dataset, a moved image without a depth map is skipped instead when the identical existing image holds one).
 
 !!! tip "Organizing Train/Val Splits"
 
@@ -822,9 +822,29 @@ Copy or move images from one dataset you can edit into another, including a data
 1. In the source dataset, right-click an image in **Grid** or **Compact** view and choose **Copy** or **Cut**, or select images in **Table** view and press `Cmd/Ctrl+C` or `Cmd/Ctrl+X`. `Esc` clears the clipboard.
 2. Open the destination dataset, right-click an image and choose **Paste**, or press `Cmd/Ctrl+V`.
 
-Pasted images keep their labels and splits, and images the destination already holds in the same split are skipped. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
+Pasted images keep their labels, splits, and filenames, and an image identical to one the destination already holds in the same split is skipped. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
 
 Classes are matched by name, ignoring case except for one- and two-character names, and a destination without classes takes the source's class list. When a pasted image uses a class the destination does not have, the **Map classes** dialog asks you to map each such class to a dataset class or a new class, or to clear its **Include** checkbox to drop that class's labels; the images are pasted either way.
+
+### Merge Datasets
+
+To merge two Platform datasets, [copy and paste](#copy-and-move-images) the images of one into the other. Copy and paste never renames: a pasted image that shares a filename with a different image in the destination is added under the same name.
+
+To add images from outside Platform whose filenames clash with images already in the dataset and keep both, import them through the [ingest API](../api/index.md#ingest-dataset-data) with `"conflictPolicy": "keep_both"`. In each split, an incoming image whose filename is taken is added as `<name> copy` (then `<name> copy 2`, and so on), and an image identical to one already in that split is skipped.
+
+```python
+from ultralytics_platform import Platform
+
+client = Platform()  # reads ULTRALYTICS_API_KEY
+job = client.datasets.ingest(
+    "acme-vision",
+    "warehouse",
+    body={"sourceUrl": "https://example.com/warehouse-night.zip", "conflictPolicy": "keep_both"},
+)
+print(job)  # {'jobId': '...', 'status': 'queued'}
+```
+
+For an archive on your computer, upload it as in the [ingest API example](../api/index.md#ingest-dataset-data) and send its `sessionId` in place of `sourceUrl`. Don't merge two Platform datasets by importing one's [NDJSON export](#export-dataset) into the other: images stored as JPEG are re-encoded on import and no longer match the copies the destination already holds, so `keep_both` adds them again. Neither copy and paste nor an upload or URL import can add images to a [connected dataset](#what-is-not-available-for-connected-datasets), and images in a connected dataset cannot be copied.
 
 ### Generate Similar Images
 

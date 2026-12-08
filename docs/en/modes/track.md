@@ -111,15 +111,15 @@ To run the tracker on video streams, use a trained Detect, Segment, Pose, or OBB
 
 Ultralytics YOLO supports the following trackers. Enable one by passing its YAML config file to the `tracker` argument.
 
-| Tracker                                             | Config file       | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
-| --------------------------------------------------- | ----------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
-| **[BoT-SORT](#bot-sort)**                           | `botsort.yaml`    | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
-| **[ByteTrack](#bytetrack)**                         | `bytetrack.yaml`  | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
-| **[OC-SORT](#oc-sort)**                             | `ocsort.yaml`     | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
-| **[Deep OC-SORT](#deep-oc-sort)**                   | `deepocsort.yaml` | Observation-centric Kalman | Optional (`with_reid`) | Configurable (`gmc_method`) | OC-SORT + optional adaptive appearance EMA      |
-| **[FastTracker](#fasttracker)**                     | `fasttrack.yaml`  | Linear Kalman + rollback   | None                   | No                          | Kalman rollback + bbox enlargement on occlusion |
-| **[TrackTrack](#tracktrack)**                       | `tracktrack.yaml` | Linear Kalman (NSA)        | Optional (`with_reid`) | Configurable (`gmc_method`) | Iterative multi-cue association + TAI           |
-| **[Ultralytics Tracker](#ultralytics-tracker)**       | `ut1.yaml`        | Damped-velocity Kalman     | Native four-point P3   | Sparse optical flow         | Motion and appearance uncertainty               |
+| Tracker                                         | Config file       | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
+| ----------------------------------------------- | ----------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
+| **[BoT-SORT](#bot-sort)**                       | `botsort.yaml`    | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
+| **[ByteTrack](#bytetrack)**                     | `bytetrack.yaml`  | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
+| **[OC-SORT](#oc-sort)**                         | `ocsort.yaml`     | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
+| **[Deep OC-SORT](#deep-oc-sort)**               | `deepocsort.yaml` | Observation-centric Kalman | Optional (`with_reid`) | Configurable (`gmc_method`) | OC-SORT + optional adaptive appearance EMA      |
+| **[FastTracker](#fasttracker)**                 | `fasttrack.yaml`  | Linear Kalman + rollback   | None                   | No                          | Kalman rollback + bbox enlargement on occlusion |
+| **[TrackTrack](#tracktrack)**                   | `tracktrack.yaml` | Linear Kalman (NSA)        | Optional (`with_reid`) | Configurable (`gmc_method`) | Iterative multi-cue association + TAI           |
+| **[Ultralytics Tracker](#ultralytics-tracker)** | `ut1.yaml`        | Damped-velocity Kalman     | Native four-point P3   | Sparse optical flow         | Motion and appearance uncertainty               |
 
 ### Which Tracker Should I Use?
 

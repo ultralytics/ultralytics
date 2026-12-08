@@ -1,5 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from functools import partial
 
@@ -68,6 +69,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
 
     if hasattr(predictor, "_hook"):
         predictor._hook.remove()
+        predictor._tracker_pool = None
     if hasattr(predictor, "_orig_postprocess"):  # restore any raw-preds wrapper left by a prior TRACKTRACK run
         predictor.postprocess = predictor._orig_postprocess
         del predictor._orig_postprocess
@@ -94,25 +96,21 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
                         predictor._feats = input[0][: module.nl]  # forward mutates the head inputs
                     elif predictor._feats is None:  # augmented inference starts with the unmodified input
                         predictor._feats = input[0][level]
-                        if (
-                            predictor.batch is not None
-                            and predictor.device.type == "cuda"
-                            and not (predictor.args.tile or predictor.args.compile)
-                        ):
-                            paths, images, _ = predictor.batch
-                            if (
-                                isinstance(images, list)
-                                and len(images) == 1
-                                and (persist or predictor.vid_path[0] == paths[0])
-                            ):
-                                # Backbone kernels can continue while the CPU prepares the motion prior.
-                                camera = copy(predictor.trackers[0].camera)
-                                warp = camera._apply_retained_sparseoptflow(images[0])
-                                dt = _frame_dt(predictor.dataset, 0)
-                                motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
-                                predictor._prepared_tracker_motion = (images[0], warp, camera, dt, motion_prior)
+                        if job := getattr(predictor, "_camera_job", None):
+                            # Backbone kernels can continue while the CPU prepares the motion prior.
+                            predictor._camera_job = None
+                            image, camera, future = job
+                            # Overlap the next estimate with preprocessing only while the GPU waits for the CPU.
+                            predictor._cpu_bound = torch.cuda.current_stream(predictor.device).query()
+                            warp = future.result() if future else camera._apply_retained_sparseoptflow(image)
+                            dt = _frame_dt(predictor.dataset, 0)
+                            motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
+                            predictor._prepared_tracker_motion = (image, warp, camera, dt, motion_prior)
 
             predictor._hook = head.register_forward_pre_hook(pre_hook)
+            if spatial and predictor.device.type == "cuda":
+                predictor._tracker_pool = ThreadPoolExecutor(max_workers=1)
+                predictor._cpu_bound = True
 
     trackers = getattr(predictor, "trackers", []) if persist else []  # persist keeps the state of existing slots
     tracker_cls = TRACKER_MAP[cfg.tracker_type]
@@ -120,6 +118,19 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     predictor.vid_path = [None] * predictor.dataset.bs  # used to reset the tracker when switching videos
     if hasattr(tracker_cls, "setup_predictor"):
         tracker_cls.setup_predictor(predictor)
+
+
+def on_predict_batch_start(predictor: object, persist: bool = False) -> None:
+    """Start the camera estimate for a single CUDA video frame, on a worker thread while the CPU limits latency."""
+    pool = getattr(predictor, "_tracker_pool", None)
+    predictor._camera_job = None
+    if pool is None or predictor.args.mode != "track" or predictor.args.tile or predictor.args.compile:
+        return
+    paths, images, _ = predictor.batch
+    if isinstance(images, list) and len(images) == 1 and (persist or predictor.vid_path[0] == paths[0]):
+        camera = copy(predictor.trackers[0].camera)
+        future = pool.submit(camera._apply_retained_sparseoptflow, images[0]) if predictor._cpu_bound else None
+        predictor._camera_job = (images[0], camera, future)
 
 
 def _frame_dt(dataset, i):
@@ -232,6 +243,7 @@ def register_tracker(model: object, persist: bool) -> None:
     """
     for event, fn in (
         ("on_predict_start", on_predict_start),
+        ("on_predict_batch_start", on_predict_batch_start),
         ("on_predict_postprocess_end", on_predict_postprocess_end),
     ):
         callbacks = model.callbacks[event]

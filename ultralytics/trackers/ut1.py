@@ -10,14 +10,30 @@ from types import SimpleNamespace
 import numpy as np
 
 from ultralytics.engine.results import OBB, Boxes
+from ultralytics.utils import LOGGER
 from ultralytics.utils.metrics import bbox_ioa
 from ultralytics.utils.ops import linear_sum_assignment
 
 from .basetrack import BaseTrack
 from .utils.gmc import GMC
+from .utils.matching import lap
 
 _VELOCITY_TIME = 2.0
 _INNOVATION_TIME = 0.22
+
+
+@lru_cache(maxsize=1)
+def _lap_solver():
+    """Recommend SciPy when UT1 first uses LAP."""
+    LOGGER.warning("Ultralytics Tracker is using LAP. Install SciPy for faster track assignment.")
+    return lap.lapjv
+
+
+def _lap_assignment(cost):
+    """Solve UT1's finite assignment costs using the tracker package's existing LAP solver."""
+    assignment, _ = _lap_solver()(cost, extend_cost=True, return_cost=False)
+    rows = np.flatnonzero(assignment >= 0)
+    return rows, assignment[rows]
 
 
 @lru_cache(maxsize=32)
@@ -270,7 +286,7 @@ class UltralyticsTracker1:
             dets = np.flatnonzero((match < 0) & ~weak)
             if len(tracks) and len(dets):
                 local = score[np.ix_(tracks, dets)]
-                a, b = linear_sum_assignment(-np.maximum(local - 0.25, 0))
+                a, b = linear_sum_assignment(-np.maximum(local - 0.25, 0), fallback=_lap_assignment)
                 use = local[a, b] > 0.25
                 match[dets[b[use]]] = tracks[a[use]]
         if weak.any():
@@ -283,7 +299,7 @@ class UltralyticsTracker1:
                 dets = np.flatnonzero(weak)
                 pairs = np.ix_(tracks, dets)
                 recovery = np.where((iou[pairs] >= 0.30) & (score[pairs] > 0.25), score[pairs], 0)
-                a, b = linear_sum_assignment(-recovery)
+                a, b = linear_sum_assignment(-recovery, fallback=_lap_assignment)
                 use = recovery[a, b] > 0
                 match[dets[b[use]]] = tracks[a[use]]
         observed = np.flatnonzero(match >= 0)
@@ -314,7 +330,7 @@ class UltralyticsTracker1:
                     if supported.any():
                         gain = np.zeros_like(advantage)
                         gain[row[supported], col[supported]] = advantage[row[supported], col[supported]]
-                        left, right = linear_sum_assignment(-gain)
+                        left, right = linear_sum_assignment(-gain, fallback=_lap_assignment)
                         better = gain[left, right] > 0
                         match[observed[right[better]]] = challengers[left[better]]
         self._defer_ambiguous(match, observed, mature, age, extent, state, iou, score)

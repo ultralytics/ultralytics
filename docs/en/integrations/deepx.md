@@ -51,7 +51,7 @@ ULTRALYTICS_ISOLATED_VENVS="$PWD/.venvs" python .github/scripts/create-export-en
 
 !!! warning "Runtime compatibility"
 
-    DX-COM 2.5.0 produces `.dxnn` file format v9, which only loads on DX-RT 3.5.0 or newer. Install the matching DEEPX runtime described in [Runtime Installation](#runtime-installation), and check the [DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/docs/source/04_Version_Compatibility.md) before upgrading individual components.
+    DX-COM 2.5.0 produces `.dxnn` file format v9, which only loads on DX-RT 3.5.0 or newer. Install the matching DEEPX runtime described in [Runtime Installation](#runtime-installation), and check the [DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/version_compat.json) before upgrading individual components.
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export your model:
 
@@ -351,7 +351,7 @@ sudo lspci -vvv | grep -iA 33 accelerators | grep -E "LnkCap|LnkSta"
 
 ### Deployment Guides
 
-- **[DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/docs/source/04_Version_Compatibility.md)**: the DX-COM, DX-RT, driver, and firmware versions that DEEPX releases together.
+- **[DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/version_compat.json)**: the DX-COM, DX-RT, driver, and firmware versions that DEEPX releases together.
 - **[DX-RT on GitHub](https://github.com/DEEPX-AI/dx_rt)**: the runtime, its release packages and release notes, and the `dxcli` tool.
 - **[DEEPX troubleshooting guide](https://developer.deepx.ai/tech-docs/2.4.0/DX-AllSuite/FAQ_Troubleshooting_Guide/)**: DEEPX's answers to installation and firmware problems.
 - **[Ultralytics and DEEPX](https://www.ultralytics.com/blog/ultralytics-yolo-partners-with-deepx-edge-ai-inference-for-physical-ai)**: an overview of the partnership on the Ultralytics blog.

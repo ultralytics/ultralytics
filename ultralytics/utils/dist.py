@@ -158,7 +158,9 @@ def ddp_cleanup(trainer: BaseTrainer, file: str) -> None:
     Examples:
         >>> from types import SimpleNamespace
         >>> from ultralytics.utils.dist import ddp_cleanup, generate_ddp_file
-        >>> trainer = SimpleNamespace(args=SimpleNamespace(), model=None, callbacks={})  # minimal trainer stand-in
+        >>> trainer = SimpleNamespace(
+        ...     args=SimpleNamespace(), source_data=None, model=None, callbacks={}
+        ... )  # minimal trainer stand-in
         >>> file = generate_ddp_file(trainer)
         >>> ddp_cleanup(trainer, file)  # deletes the temporary .py script and its .pt state file
     """

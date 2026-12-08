@@ -119,6 +119,8 @@ Example prompts:
 
 Tools that start long work, such as training, exports, imports, and deployments, return at once; the assistant checks progress with the matching read tool.
 
+No tool takes a key, password, or other secret, so an assistant never needs one in the chat. Save a [Roboflow](integrations/roboflow.md), [Label Studio](integrations/label-studio.md), or [CVAT](integrations/cvat.md) key in **Settings > API Keys**, connect [cloud storage](integrations/index.md) in **Settings > Integrations**, and set an IP camera URL on the deployment's [Predict tab](deploy/inference.md#background-camera); the tools then work with what you saved. The two API operations that require storage credentials, connecting and discovering cloud storage, are not tools.
+
 Each tool is marked for the app as read-only or not, and tools that change, replace, or delete existing data or spend credits, such as training, deployments, predictions, and ingesting data into an existing dataset, are also marked destructive. Apps that act on these marks can ask you to confirm before running such a tool.
 
 ## Permissions

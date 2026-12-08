@@ -74,7 +74,8 @@ class LoadStreams:
         buffer (bool): Whether to buffer input streams.
         running (bool): Flag to indicate if the streaming thread is running.
         mode (str): Set to 'stream' indicating real-time capture.
-        imgs (list[list[np.ndarray]]): List of image frames for each stream.
+        imgs (list[list[tuple[np.ndarray, int]]]): Buffered images paired with source frame indices.
+        frame_steps (list[int]): Source frame distance between delivered images for each stream.
         fps (list[float]): List of FPS for each stream.
         frames (list[int]): List of total frames for each stream.
         threads (list[Thread]): List of threads for each stream.

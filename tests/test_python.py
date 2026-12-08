@@ -784,7 +784,7 @@ def test_track_reid_auto_user_detections(tracker_type):
         smoothed = tracker.estimate(ids[0], last + 0.5)
         assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
         tracker.update(missing, dt=10.1)
-        assert not tracker.tracks
+        assert not tracker.data["id"].size
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids
         tracker.update(missing)
         assert not tracker.removed_stracks_frame

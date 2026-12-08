@@ -20,6 +20,10 @@ from .utils.matching import lap
 
 _VELOCITY_TIME = 2.0
 _INNOVATION_TIME = 0.22
+_MOTION = ("state", "velocity", "variance", "cross", "velocity_variance")
+# Columns of a stored history endpoint: time, camera pose, P3 time, P3 availability, the four-wide _MOTION fields,
+# the two motion residuals, then the P3 mean and variance. _remember writes them in this order.
+_POSE, _P3_TIME, _P3_KNOWN, _MOTION_COLUMNS, _RESIDUAL, _P3 = slice(1, 10), 10, 11, slice(12, 32), slice(32, 34), 34
 
 
 @lru_cache(maxsize=1)
@@ -110,7 +114,6 @@ class UltralyticsTracker:
         self.data = {}
         self.camera = GMC()
         self.pose = np.eye(3)
-        self.tracks = {}
         self.gaps = {}
         self.removed_stracks_frame = []
         self.next_id = 1
@@ -258,21 +261,22 @@ class UltralyticsTracker:
         )
         discount = np.exp(-age * 0.15)
         penalty = 0.25 * np.maximum(0, 0.6 - conf)
+        known = gate & d["has_feature"][:, None]
         if features is not None and self.background is not None:
-            i, j = (gate & d["has_feature"][:, None] & ((gate.sum(0) > 1) | missed[:, None])).nonzero()
-            scale = np.maximum(0.3, 1 - iou[i, j])
+            scale = np.maximum(0.3, 1 - iou)
             # The maximum possible appearance score cannot help pairs below the match threshold.
-            plausible = (score[i, j] + 0.28 * scale) * discount[i] - penalty[j] > 0.249999
-            i, j, scale = i[plausible], j[plausible], scale[plausible]
+            plausible = (score + 0.28 * scale) * discount[:, None] - penalty > 0.249999
+            i, j = (known & ((gate.sum(0) > 1) | missed[:, None]) & plausible).nonzero()
             if len(i):
-                appearance_age = self.time - d["appearance_time"][:, None]
-                variance = np.maximum(d["appearance_var"], 0.06 / features.shape[1]) * (1 + appearance_age)
+                # Appearance statistics are elementwise, so evaluate them only for the candidate pairs.
+                scale, candidate = scale[i, j], features[j]
+                appearance_age = self.time - d["appearance_time"][i, None]
+                variance = np.maximum(d["appearance_var"][i], 0.06 / features.shape[1]) * (1 + appearance_age)
                 scene = np.maximum(self.between, 0.08 / features.shape[1])
                 variance = np.maximum(variance, 0.08 * scene)
-                normalization = 0.5 * np.log(scene / variance)
-                other = np.log1p((features - self.background) ** 2 / (3 * scene))
-                same = np.log1p((features[j] - d["appearance"][i]) ** 2 / (3 * variance[i]))
-                channel_evidence = normalization[i] + 2 * (other[j] - same)
+                other = np.log1p((candidate - self.background) ** 2 / (3 * scene))
+                same = np.log1p((candidate - d["appearance"][i]) ** 2 / (3 * variance))
+                channel_evidence = 0.5 * np.log(scene / variance) + 2 * (other - same)
                 if quadrants is not None:
                     evidence_by_quadrant = channel_evidence.reshape(len(i), 4, features.shape[1] // 4).mean(2)
                     reliability = 1 - 0.9 * (1 - quadrants[j])
@@ -282,12 +286,12 @@ class UltralyticsTracker:
                 score[i, j] += 0.4 * ((0.5 + evidence).clip(0, 1) - 0.3) * scale
         if full is not None and "full" in d:
             # Per-point descriptors only rank known candidates against each other: zero-mean per detection.
-            known = gate & d["has_feature"][:, None]
-            cols = np.flatnonzero(known.sum(0) >= 2)
+            count = known.sum(0)
+            cols = np.flatnonzero(count >= 2)
             if len(cols):
                 mask = known[:, cols]
                 cos = d["full"] @ full[cols].T
-                score[:, cols] += (cos - (cos * mask).sum(0) / mask.sum(0)) * mask
+                score[:, cols] += (cos - (cos * mask).sum(0) / count[cols]) * mask
         self._finalize_scores(score, gate, age, missed, extent, discount, penalty, shape)
         match = np.full(len(boxes), -1, np.int32)
         mature = d["hits"] >= 3
@@ -567,7 +571,6 @@ class UltralyticsTracker:
             keep = self._keep(self.time)
             if not keep.all():
                 for identity in d["id"][~keep]:
-                    self.tracks.pop(identity, None)
                     self.gaps.pop(identity, None)
                     retired = BaseTrack()
                     retired.track_id = int(identity)
@@ -708,35 +711,56 @@ class UltralyticsTracker:
         return np.column_stack((output, d["id"][k], conf[seen], label[seen], idx[seen])).astype(np.float32)
 
     def _remember(self, indices, dt):
-        """Keep two observed endpoints and the most recent gap per surviving identity."""
+        """Keep two observed endpoints in each identity's row and the most recent gap per surviving identity."""
         d = self.data
-        states = np.stack([d[k] for k in ("state", "velocity", "variance", "cross", "velocity_variance")], 1)[indices]
-        pose = self.pose.copy()
-        appearance = d["appearance"][indices] if "appearance" in d else [None] * len(indices)
-        spread = d["appearance_var"][indices] if "appearance_var" in d else [None] * len(indices)
-        motion_noise = 2 * np.minimum(4, d["innovation_mean"][indices] ** 2)
-        for key, state, extra, feat, variance, known, appearance_time in zip(
-            d["id"][indices],
-            states,
-            motion_noise,
-            appearance,
+        columns = [  # endpoint columns from _P3_TIME onward
+            d["appearance_time"][:, None],
+            d["has_feature"][:, None],
+            *(d[k] for k in _MOTION),
+            d["innovation_mean"],
+        ]
+        if "appearance" in d:
+            columns += [d["appearance"], d["appearance_var"]]
+        right = np.concatenate(columns, 1)[indices]
+        # Identities born this frame, and P3 columns first seen after births, start without stored endpoints.
+        width = _P3_TIME + right.shape[1]
+        history = d.get("history", np.empty((0, 2, width)))
+        if history.shape[2] < width:
+            history = np.concatenate((history, np.full((len(history), 2, width - history.shape[2]), np.nan)), 2)
+        if len(history) < len(d["id"]):
+            history = np.concatenate((history, np.full((len(d["id"]) - len(history), 2, width), np.nan)))
+        d["history"] = history
+        endpoints = history[indices]
+        endpoints[:, 0] = endpoints[:, 1]
+        endpoints[:, 1, 0] = self.time
+        endpoints[:, 1, _POSE] = self.pose.ravel()
+        endpoints[:, 1, _P3_TIME:] = right
+        history[indices] = endpoints
+        for i in (self.time - endpoints[:, 0, 0] > 1.5 * dt).nonzero()[0]:
+            self.gaps[d["id"][indices[i]]] = endpoints[i].copy()
+
+    def _snapshot(self, endpoint):
+        """Unpack a stored endpoint as time, pose, motion, residual noise, P3 mean, P3 variance and P3 time."""
+        if np.isnan(endpoint[0]):
+            return None
+        feat = spread = None
+        if endpoint[_P3_KNOWN]:
+            feat, spread = endpoint[_P3:].reshape(2, -1).astype(self.data["appearance"].dtype)
+        return (
+            float(endpoint[0]),
+            endpoint[_POSE].reshape(3, 3),
+            endpoint[_MOTION_COLUMNS].reshape(len(_MOTION), 4),
+            2 * np.minimum(4, endpoint[_RESIDUAL] ** 2),
+            feat,
             spread,
-            d["has_feature"][indices],
-            d["appearance_time"][indices],
-        ):
-            if not known:
-                feat = variance = None
-            left = self.tracks[key][1] if key in self.tracks else None
-            right = (self.time, pose, state, extra, feat, variance, appearance_time)
-            self.tracks[key] = (left, right)
-            if left is not None and self.time - left[0] > 1.5 * dt:
-                self.gaps[key] = (left, right)
+            endpoint[_P3_TIME],
+        )
 
     @staticmethod
     def _trajectory(snapshot, time, pose):
         """Propagate the four position/velocity pairs into the requested camera coordinates."""
         last, origin, state, extra = snapshot[:4]
-        x, v, p, c, u = state.astype(np.float64)
+        x, v, p, c, u = state.astype(np.float64)  # copy: the motion updates below work in place
         if pose is not origin:
             warp = np.linalg.solve(origin.T, pose.T).T[:2]
             _warp_motion(x, v, p, c, u, warp)
@@ -756,14 +780,15 @@ class UltralyticsTracker:
         approximates scale changes during a gap.
         Appearance uncertainty grows from the last trusted P3 observation, including through motion-only updates.
         """
-        left, right = self.tracks[track_id]
+        ids = self.data.get("id", ())
+        row = np.searchsorted(ids, track_id)
+        if row == len(ids) or ids[row] != track_id:
+            raise KeyError(track_id)
+        left, right = map(self._snapshot, self.data["history"][row])
         if time >= right[0]:
             snapshot = right
             if time >= self.time:
-                row = np.searchsorted(self.data["id"], track_id)
-                state = np.stack(
-                    [self.data[k][row] for k in ("state", "velocity", "variance", "cross", "velocity_variance")]
-                )
+                state = np.stack([self.data[k][row] for k in _MOTION])
                 age = self.time - self.data["last"][row]
                 extra = 2 * np.minimum(4, self.data["innovation_mean"][row] ** 2) * np.exp(-2 * age / _INNOVATION_TIME)
                 snapshot = (self.time, self.pose, state, extra)
@@ -775,7 +800,7 @@ class UltralyticsTracker:
             if left is None or time < left[0]:
                 if track_id not in self.gaps:
                     raise ValueError("Time is outside the retained track intervals.")
-                left, right = self.gaps[track_id]
+                left, right = map(self._snapshot, self.gaps[track_id])
             if not left[0] <= time <= right[0]:
                 raise ValueError("Time is outside the retained track intervals.")
             mean, cov = self._trajectory(left, time, right[1])

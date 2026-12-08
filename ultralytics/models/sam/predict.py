@@ -609,7 +609,8 @@ class Predictor(BasePredictor):
             return
         self.reset_image()
         super().setup_source(source, self.stride)
-        if self.source_type.from_img:  # SAM predicts one image at a time, video predictors track them as frames
+        # SAM predicts one image at a time, video predictors track them as frames
+        if self.source_type.from_img or self.source_type.tensor:
             self.dataset.bs = 1
         assert isinstance(self.imgsz, (tuple, list)) and self.imgsz[0] == self.imgsz[1], (
             f"SAM models only support square image size, but got {self.imgsz}."
@@ -928,7 +929,9 @@ class SAM2VideoPredictor(SAM2Predictor):
     def setup_source(self, source):
         """Set up the source and build the video inference state before any prediction callback runs."""
         super().setup_source(source)
-        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
+        if self.dataset is not None and (
+            self.dataset.mode == "video" or self.source_type.from_img or self.source_type.tensor
+        ):
             self.init_state(self)
 
     def get_model(self):
@@ -2641,7 +2644,9 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         self.tracker.model.set_imgsz(self.imgsz)
         self.tracker._bb_feat_sizes = [[int(x / (self.stride * i)) for x in self.imgsz] for i in [1 / 4, 1 / 2, 1]]
         self.interpol_size = self.tracker.model.memory_encoder.mask_downsampler.interpol_size
-        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
+        if self.dataset is not None and (
+            self.dataset.mode == "video" or self.source_type.from_img or self.source_type.tensor
+        ):
             self.init_state(self)
 
     @staticmethod

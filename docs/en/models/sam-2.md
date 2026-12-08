@@ -232,6 +232,10 @@ SAM 2 can be used across a broad range of tasks, including real-time video editi
         # Track objects across frames already in memory, one result per frame
         frames = [...]  # list of BGR NumPy arrays, e.g. decoded video frames
         results = predictor(source=frames, points=[920, 470], labels=[1])
+
+        # Track objects across a batched image tensor, one result per frame
+        frames = torch.rand(3, 3, 1024, 1024)  # (N, C, H, W), normalized 0.0-1.0 RGB, H=W matching `imgsz`
+        results = predictor(source=frames, points=[920, 470], labels=[1])
         ```
 
 ## Dynamic Interactive Segment and Track

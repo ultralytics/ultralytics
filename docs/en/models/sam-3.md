@@ -335,6 +335,11 @@ SAM 3 supports both Promptable Concept Segmentation (PCS) and Promptable Visual 
         # Track concepts across frames already in memory, one result per frame
         frames = [...]  # list of BGR NumPy arrays, e.g. decoded video frames
         results = predictor(source=frames, text=["person"], stream=True)
+
+        # Track concepts across a batched image tensor, one result per frame
+        predictor = SAM3VideoSemanticPredictor(overrides={**overrides, "imgsz": 448})  # H=W at a stride-14 multiple
+        frames = torch.rand(3, 3, 448, 448)  # (N, C, H, W), normalized 0.0-1.0 RGB
+        results = predictor(source=frames, text=["person"], stream=True)
         ```
 
 ### Visual Prompts (SAM 2 Compatibility)

@@ -643,7 +643,9 @@ class LoadTensor:
 
     Attributes:
         im0 (torch.Tensor): The input tensor containing the image(s) with shape (B, C, H, W).
-        bs (int): Batch size, inferred from the shape of `im0`.
+        bs (int): Batch size, the length of `im0` unless a predictor that runs one image at a time lowers it to 1.
+        frame (int): 1-based index of the last image yielded, the frame a SAM video predictor tracks.
+        frames (int): Number of images, the frame count when a SAM video predictor tracks them as one sequence.
         mode (str): Current processing mode, set to 'image'.
         paths (list[str]): List of image paths or auto-generated filenames.
 
@@ -665,7 +667,7 @@ class LoadTensor:
             im0 (torch.Tensor): Input tensor with shape (B, C, H, W).
         """
         self.im0 = self._single_check(im0)
-        self.bs = self.im0.shape[0]
+        self.bs = self.frames = self.im0.shape[0]
         self.mode = "image"
         self.paths = [f"image{i}.jpg" for i in range(self.bs)]
         self.count = 0
@@ -698,15 +700,16 @@ class LoadTensor:
         return self
 
     def __next__(self) -> tuple[list[str], torch.Tensor, list[str]]:
-        """Return the next batch of tensor images and metadata for processing."""
-        if self.count == 1:
+        """Return the next `bs` images with their paths and metadata, all images in one batch by default."""
+        if self.count >= self.frames:
             raise StopIteration
-        self.count += 1
-        return self.paths, self.im0, [""] * self.bs
+        i = self.count
+        self.count = self.frame = i + self.bs
+        return self.paths[i : self.count], self.im0[i : self.count], [""] * self.bs
 
     def __len__(self) -> int:
-        """Return the batch size of the tensor input."""
-        return self.bs
+        """Return the number of images in the tensor input."""
+        return self.frames
 
 
 def autocast_list(source: list[Any]) -> list[Image.Image | np.ndarray]:

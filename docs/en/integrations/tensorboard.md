@@ -109,7 +109,9 @@ Ultralytics writes no images, plots, histograms, hyperparameters or weights to T
 from ultralytics import YOLO
 
 model = YOLO("yolo26n.pt")
-model.add_callback("on_fit_epoch_end", lambda trainer: trainer.metrics.update({"custom/epoch_time": trainer.epoch_time}))
+model.add_callback(
+    "on_fit_epoch_end", lambda trainer: trainer.metrics.update({"custom/epoch_time": trainer.epoch_time})
+)
 model.train(data="coco8.yaml", epochs=3, imgsz=640)
 ```
 

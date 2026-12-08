@@ -98,10 +98,6 @@ Here we will install the Ultralytics package on the Raspberry Pi. Export depende
 
 ## Use NCNN on Raspberry Pi
 
-!!! note "Turning your Raspberry Pi project into a product?"
-
-    Before you ship a Raspberry Pi product, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 Out of all the model [export formats](../modes/export.md) supported by Ultralytics, [NCNN](../integrations/ncnn.md) delivers the best inference performance on Raspberry Pi devices because it is highly optimized for mobile and embedded platforms such as ARM. Convert your [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) PyTorch model to NCNN, then run inference with the exported model:
 
 !!! example
@@ -523,3 +519,7 @@ There are two methods to set up a Raspberry Pi Camera for YOLO26 inference:
     ```
 
 For detailed setup instructions, visit the [Inference with Camera](#inference-with-camera) section.
+
+### What license do I need to sell a Raspberry Pi product that runs Ultralytics YOLO?
+
+If you turn a [Raspberry Pi camera setup](#inference-with-camera) into a product that runs YOLO26 and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Raspberry Pi products](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

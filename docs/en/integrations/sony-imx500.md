@@ -304,10 +304,6 @@ For YOLO11n, this printed the same 5 objects in `bus.jpg` as `YOLO()`, with slig
 
 ## Deploy
 
-!!! note "Licensing for camera products"
-
-    Before you ship a camera product built on the IMX500, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 `YOLO("yolo11n_imx_model")` loads `model_imx.onnx` from the directory and runs it with ONNX Runtime on the CPU, with the MCT quantizer operators of `mct-quantizers` and the NMS operator of `edge-mdt-cl`. This checks the quantized Ultralytics model on a computer before you copy it to the camera; it does not use the IMX500. The points below were run on the x86-64 export host with copies of one YOLO11n export:
 
 - **CPU only**: Ultralytics runs the model with the CPU execution provider of ONNX Runtime, also when you pass `device=0`. The MCT quantizer operators make it slow: on 32 CPUs of the shared export host, the inference stage of `val` took 2032 to 4078 ms per image for the eight YOLO11n and YOLOv8n detection exports of the [benchmarks](#benchmarks), against 18.1 to 18.5 ms for their FP32 ONNX exports in the same runs. This is not the speed on the camera, see [Benchmarks](#benchmarks).
@@ -689,3 +685,7 @@ An Ultralytics IMX500 export is INT8, and by default its NMS keeps only detectio
 ### Can I export an Ultralytics IMX500 model on a Raspberry Pi or a Mac?
 
 The Ultralytics IMX500 export runs only on Linux with Python 3.10 to 3.12; on a Mac it stops with `Export only supported on Linux. See https://developer.aitrios.sony-semicon.com/en/docs/raspberry-pi-ai-camera/imx500-converter?version=3.17.3&progLang=`. On a Raspberry Pi, it does not stop on Raspberry Pi OS Bookworm with Python 3.11, but this was not run for this page, and the Ultralytics tests skip it there because it ran out of memory on a Raspberry Pi 5 with 16 GB. Export on a Linux computer or with [Ultralytics Platform](../platform/train/models.md#export-model) and copy `packerOut.zip` and `labels.txt` to the Raspberry Pi, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
+
+### What license do I need to sell a camera product that runs Ultralytics YOLO on the IMX500?
+
+If you sell a closed-source camera product that runs YOLO11n or YOLOv8n [on the IMX500 sensor](#deploy), you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) for your camera, or use the [license checker for camera products](https://www.ultralytics.com/license#license-qualification-survey).

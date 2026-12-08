@@ -34,10 +34,6 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-mode
 
 ## Usage Examples
 
-!!! note "Shipping an exported model?"
-
-    Before you ship an exported model in an app, device or service, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 Export a [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model to a different format like ONNX or TensorRT.
 
 !!! example
@@ -356,3 +352,7 @@ When exporting with `quantize=16` (FP16) or `quantize=8` (INT8), most tensors ar
 The `output0` tensor contains class indices, which are internally represented as floating-point values. FP16 cannot reliably represent integer values above 2048 due to its limited mantissa precision. To avoid potential precision loss or incorrect class IDs, `output0` is intentionally kept in FP32.
 
 If full FP16 outputs are required, export with `nms=None` on a GPU and perform post-processing externally. FP16 ONNX exports on CPU keep FP32 inputs and outputs regardless, converting only the internal graph.
+
+### What license do I need to ship an exported Ultralytics YOLO model?
+
+If you ship an exported YOLO26 model in a closed-source product, such as a [LiteRT export in an Android app](../integrations/litert.md) or an [NCNN export on an edge device](../integrations/ncnn.md), you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) or use the [license checker for exported models](https://www.ultralytics.com/license#license-qualification-survey) to confirm which license you need.

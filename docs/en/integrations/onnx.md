@@ -185,10 +185,6 @@ imgsz = ast.literal_eval(meta["imgsz"])  # [640, 640]
 
 ## Deploy
 
-!!! note "Licensing for ONNX deployments"
-
-    Before you ship an ONNX model in your application or API, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 `YOLO("yolo26n.onnx")` runs the model with ONNX Runtime and selects the execution provider from the `device` argument. On a machine with a CUDA GPU, the GPU is used when `device` is not set.
 
 | `device`               | Execution provider                                                                                              |
@@ -385,3 +381,7 @@ Use ONNX when one file must run on different hardware, or when the deployment ma
 ### Can I run a YOLO26 ONNX model in a web browser or on a mobile device?
 
 Yes. ONNX Runtime has [web](https://onnxruntime.ai/docs/tutorials/web/) and [mobile](https://onnxruntime.ai/docs/tutorials/mobile/) builds that load the same `.onnx` file. Export with `nms=False` to keep post-processing out of your application code. For phones, [Core ML](coreml.md) on iOS and [LiteRT](litert.md) on Android are the native formats.
+
+### Do I need a license to run YOLO26 ONNX models on my own servers?
+
+Self-hosting doesn't change the licensing options. If your closed-source application, internal tool or API loads a YOLO26 `.onnx` file with [ONNX Runtime](#deploy) on your own servers, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for self-hosted ONNX models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

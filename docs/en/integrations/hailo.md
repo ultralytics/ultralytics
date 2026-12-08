@@ -316,10 +316,6 @@ The HEF takes one `uint8` RGB image, channels last, of shape `(640, 640, 3)` at 
 
 ## Deploy
 
-!!! note "Licensing for Hailo-powered devices"
-
-    Before you ship a Hailo-powered device, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 On the device with the Hailo accelerator, install HailoRT as described in [Run Inference on Hailo Hardware](#run-inference-on-hailo-hardware). On Raspberry Pi OS Bookworm or newer, `pip` refuses to install into the system Python with `error: externally-managed-environment`, so install Ultralytics into a virtual environment that can also see the HailoRT Python package that apt installed (`python3-hailort`). This was not run on a device for this page:
 
 ```bash
@@ -553,3 +549,7 @@ In the DFC emulator, the Ultralytics YOLO26n export for Hailo-8L kept 91.7% of t
 ### Can I test a Hailo model on my PC before I copy it to the device?
 
 Not with `YOLO()` on a computer without a Hailo accelerator: Ultralytics loads the HEF through HailoRT, and the first prediction fails without it. You can validate the PyTorch checkpoint on the export host; the DFC emulator that this page used for the [Benchmarks](#benchmarks) is part of the DFC Python API and is not wired into `YOLO()`.
+
+### What license do I need to ship Ultralytics YOLO on a Hailo-accelerated device?
+
+If you ship a device that runs a YOLO26 HEF on a Hailo accelerator, such as a Raspberry Pi AI HAT+, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) for your device, or use the [license checker for Hailo devices](https://www.ultralytics.com/license#license-qualification-survey).

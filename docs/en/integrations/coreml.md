@@ -218,10 +218,6 @@ names = ast.literal_eval(model.user_defined_metadata["names"])  # {0: 'person', 
 
 ## Deploy
 
-!!! note "Licensing for iOS and macOS apps"
-
-    Before you ship a Core ML model in an iOS or macOS app, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 On an iPhone or iPad, add the `.mlpackage` to your Xcode project, or use the [Ultralytics iOS SDK](#ultralytics-ios-sdk-and-flutter-plugin), which loads it and decodes the outputs for you. On a Mac, install the package with `pip install ultralytics` and copy the `.mlpackage` to it: `YOLO("yolo26n.mlpackage")` runs the model with `coremltools`, which Ultralytics installs on first use.
 
 - **Compute units**: Ultralytics loads a model with the Core ML compute units `CPU_AND_NE`, the CPU and the Neural Engine, and RT-DETR models with `ALL`. If the model does not load with them, it loads with `CPU_ONLY`. There is no argument to choose other compute units; load the package with [`coremltools`](#run-with-coremltools) to do that. On an Apple M4 with macOS 27.2, `ALL` and `CPU_AND_GPU` also ran the FP32, FP16, and INT8 models of all seven YOLO26n tasks; other macOS versions were not tested.
@@ -420,3 +416,7 @@ It depends on who decodes the output. With the [Ultralytics iOS SDK](#ultralytic
 ### Can I export or test a Core ML model without a Mac?
 
 You can export without one: the export runs on x86-64 Linux, and [Ultralytics Platform](../platform/train/models.md#export-model) exports in the cloud. Running the model needs Apple hardware, because Core ML is part of Apple's operating systems. On Linux and Windows, validate the PyTorch checkpoint or an [ONNX](onnx.md) export of it, then validate the Core ML model itself on a Mac, where `YOLO("yolo26n.mlpackage").val()` runs it, or on the device.
+
+### What license do I need to ship Ultralytics YOLO in an iOS app?
+
+If you bundle a YOLO26 Core ML export in an iOS or macOS app for on-device inference, including on the Neural Engine, and keep the app's source closed, you need an Ultralytics Enterprise License, even if the app is free on the App Store. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. For device and runtime details, see [Core ML deployment](#deploy). The [license checker for iOS apps](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

@@ -231,10 +231,6 @@ with zipfile.ZipFile("yolo26n.tflite") as z:
 
 ## Deploy
 
-!!! note "Licensing for Android and browser apps"
-
-    Before you ship a LiteRT model in an Android or web app, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 `YOLO("yolo26n.tflite")` runs the model with the `ai-edge-litert` interpreter on the CPU, with up to 8 threads. On Linux, the CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup v2 CPU quota (Docker `--cpus`) can lower that count, down to one thread. Other `device` values, such as `0` or `mps`, also run on the CPU; `xpu` and `npu` select [Intel hardware](#intel-gpu-and-npu-inference). The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats.
 
 The model always runs at its export `imgsz` and `batch`, which Ultralytics reads from the file metadata. An `imgsz` passed to `predict` or `val` is ignored. Larger batches are split into chunks of the export batch size and smaller ones are padded, so any number of images works.
@@ -450,3 +446,7 @@ Yes. [LiteRT.js](https://developers.google.com/edge/litert/web) runs the exporte
 ### How do I run a YOLO26 LiteRT model in an Android app?
 
 Use the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app), which loads LiteRT `.tflite` exports on Android and covers all seven YOLO26 tasks. Export at `imgsz=640`, or `imgsz=224` for classification, to match the official models. For a native app, follow the [LiteRT Android guide](https://developers.google.com/edge/litert/android) and feed the model as described in [Output Format](#output-format). On iPhone, [Core ML](coreml.md) is the native format.
+
+### What license do I need to ship Ultralytics YOLO in an Android app?
+
+If you bundle the [YOLO26 `.tflite` export](#how-do-i-run-a-yolo26-litert-model-in-an-android-app) in an Android app, or run it in a web app, and keep the app's source closed, you need an Ultralytics Enterprise License, even if the app itself is free. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Android apps](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

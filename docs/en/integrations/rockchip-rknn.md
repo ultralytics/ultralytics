@@ -251,10 +251,6 @@ assert predictions.shape == (1, 84, 8400), "export a detection model at imgsz=64
 
 ## Deploy
 
-!!! note "Licensing for Rockchip devices"
-
-    Before you ship an RKNN model on a Rockchip device, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 On the Rockchip device, install the package with `pip install ultralytics` and copy the `yolo26n_rknn_model/` directory to it; the `protobuf` and `numpy` versions from the Quickstart are needed only for the export. `YOLO("yolo26n_rknn_model")` then runs the model on the NPU with the `rknn-toolkit-lite2` Python package, which Ultralytics installs on first use together with `onnxruntime` when the directory holds a `tail.onnx`. The device needs Python 3.12 or older, the newest version that `rknn-toolkit-lite2` has builds for.
 
 - **Rockchip device required**: Ultralytics loads an RKNN model only on 64-bit ARM Linux systems whose device tree `compatible` string ends with one of the [supported chip names](#target-chips). Everywhere else, loading fails, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). `rknn-toolkit-lite2` also has builds for 64-bit ARM Linux only, so on a target that does not meet these conditions, run the `.rknn` file with Rockchip's C API and either run `tail.onnx` or implement the same decoding in your own code.
@@ -349,3 +345,7 @@ Not with `YOLO()`, which loads RKNN models only on Rockchip devices. To check th
 ### Can I run a YOLO26 model on other edge accelerators?
 
 Yes, with the export format of each accelerator: an RKNN model runs only on Rockchip NPUs. See [TensorRT](tensorrt.md) for NVIDIA Jetson, [Hailo](hailo.md), [Axelera](axelera.md), [DEEPX](deepx.md), and [Coral Edge TPU](edge-tpu.md), or the [model deployment options guide](../guides/model-deployment-options.md) for an overview.
+
+### What license do I need to ship Ultralytics YOLO on a Rockchip board?
+
+If you ship an embedded product that runs a YOLO26 RKNN export on a Rockchip chip, such as the RK3588 in the Radxa Rock 5B, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for Rockchip devices](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

@@ -24,10 +24,6 @@ Deployment is the stage in the [computer vision project workflow](./steps-of-a-c
 
 ## How to Select the Right Deployment Option for Your YOLO26 Model
 
-!!! note "Licensing applies to every deployment option"
-
-    Before you ship your chosen deployment format in a product or service, check which license applies to your project. See the [licensing FAQ](#faq) on this page for your options and a license checker.
-
 When it's time to deploy your YOLO26 model, choosing the right export format matters. As outlined in the [Ultralytics YOLO26 export documentation](../modes/export.md#usage-examples), the `model.export()` function converts your trained model into a variety of formats tailored to diverse environments and performance requirements.
 
 The ideal format depends on your model's intended operational context and [hardware](https://www.ultralytics.com/blog/how-to-make-yolo-models-fast-on-your-favorite-chip).
@@ -197,3 +193,7 @@ To deploy YOLO26 models in a web application, you can use [LiteRT.js](https://de
 2. Integrate the exported model into your web application using LiteRT.js.
 
 For step-by-step instructions, refer to our [LiteRT integration guide](../integrations/litert.md).
+
+### Which license do I need for my YOLO26 deployment?
+
+If you're comparing [deployment formats](#deployment-options-compared) for a closed-source YOLO26 product or internal tool, you need an Ultralytics Enterprise License whichever format you choose, from a browser to an edge NPU. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for YOLO26 deployments](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

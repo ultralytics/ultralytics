@@ -14,4 +14,8 @@ keywords: YOLO, Ultralytics, DetectionPredictor, object detection, Python, machi
 
 ## ::: ultralytics.models.yolo.detect.predict.DetectionPredictor
 
+<br><br><hr><br>
+
+## ::: ultralytics.models.yolo.detect.predict._spatial_grid_parameters
+
 <br><br>

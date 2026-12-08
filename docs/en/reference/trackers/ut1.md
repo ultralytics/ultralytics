@@ -12,11 +12,7 @@ keywords: Ultralytics, ultralytics.trackers.ut1, API reference, YOLO, Python
 
 <br>
 
-## ::: ultralytics.trackers.ut1._Appearance
-
-<br><br><hr><br>
-
-## ::: ultralytics.trackers.ut1._Identity
+## ::: ultralytics.trackers.ut1._Camera
 
 <br><br><hr><br>
 
@@ -24,6 +20,14 @@ keywords: Ultralytics, ultralytics.trackers.ut1, API reference, YOLO, Python
 
 <br><br><hr><br>
 
-## ::: ultralytics.trackers.ut1._motion
+## ::: ultralytics.trackers.ut1._transition
+
+<br><br><hr><br>
+
+## ::: ultralytics.trackers.ut1._innovation_transition
+
+<br><br><hr><br>
+
+## ::: ultralytics.trackers.ut1._corners
 
 <br><br>

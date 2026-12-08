@@ -195,7 +195,7 @@ Set `size` to the training `imgsz`; see [Limitations](#limitations-and-troublesh
 This image comes from the Ultralytics training transforms run on one construction PPE image at `imgsz=1280`, with `mosaic` and the geometric warp off and `RandomResizedCrop(scale=(0.3, 0.3), ratio=(1.0, 1.0), p=1.0)`. The crop kept 16 of the 27 boxes: boxes inside the crop are scaled with the image, boxes cut by its edge are clipped, and boxes outside it are dropped. Two cases differ:
 
 - **Pose**: a reflection such as `A.HorizontalFlip` swaps left and right keypoints by the dataset's `flip_idx`. Without `flip_idx` in the dataset YAML, the keypoints are mirrored but keep their left and right names.
-- **`A.RandomGridShuffle`**: shuffles tiles, which no polygon or keypoint can follow, so it raises `NotImplementedError` on segment, pose and OBB data. It works on detect, semantic and depth data.
+- **`A.RandomGridShuffle`**: shuffles tiles, which no polygon or keypoint can follow, so it raises `NotImplementedError` on segment, pose and OBB data, and on detect or semantic data labeled with polygons. It works on box-labeled detect data, semantic data with mask images, and depth data.
 
 ### Your Own Transform Class
 
@@ -231,7 +231,7 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=3, imgsz=640, augmentations=[Darken(factor=0.7, p=0.5)])
 ```
 
-Albumentations finds the class again only in a process that has imported its module. Import it before you [resume](#resume-and-multi-gpu) such a training, which rules out `yolo train resume` from the CLI.
+Albumentations finds the class again only in a process that has imported its module. Import it before you [resume](#resume-and-multi-gpu) such a training, which rules out `yolo train resume` from the CLI; multi-GPU training cannot use it, because its processes import only Ultralytics before they rebuild the list.
 
 ## Albumentations Versions
 
@@ -252,8 +252,8 @@ Ultralytics accepts `albumentations` 1.0.3 or later. Each version below trained 
 
 ## Resume and Multi-GPU
 
-- **Resume**: `last.pt` holds the `augmentations` list while training runs, and `resume` restores it; the `albumentations:` line of the resumed training shows the restored list. Pass `augmentations=` together with `resume=True` to train the remaining epochs with another list. Once training finishes, the training arguments in `best.pt` and `last.pt` keep only those of [`default.yaml`](../usage/cfg.md), so a new training started from either file uses the default set unless you pass `augmentations=` again; the run's `args.yaml` keeps the list.
-- **Multi-GPU**: the list reaches the worker processes in the serialized form of `A.to_dict()`. A multi-GPU training was not run for this page, with the built-in transforms or with your own class.
+- **Resume**: `last.pt` holds the `augmentations` list while training runs, and `resume` restores it; the `albumentations:` line of the resumed training shows the restored list. Pass `augmentations=` together with `resume=True` to train the remaining epochs with another list. A new training started from a finished `best.pt` or `last.pt` uses the default set unless you pass `augmentations=` again; the run's `args.yaml` keeps the list.
+- **Multi-GPU**: the list reaches each GPU process in the serialized form of `A.to_dict()`, so built-in transforms are rebuilt there; your own class is not, see [Your Own Transform Class](#your-own-transform-class).
 
 ## Limitations and Troubleshooting
 
@@ -262,7 +262,7 @@ Ultralytics accepts `albumentations` 1.0.3 or later. Each version below trained 
 - **`albumentations: '...'` with a quoted name, for example `albumentations: 'my_transforms.Darken'` or `albumentations: 'transform'`, or `albumentations: To deserialize a non-serializable transform with name ...`**: Ultralytics could not rebuild a serialized list, because the module of a custom class was not imported, an entry lacks the `transform` key, or the list holds a named `A.Lambda`. The training continues without any Albumentations transform; import the module, or fix the entry.
 - **`TypeError: A.Lambda augmentations can't be saved in checkpoints. Subclass A.ImageOnlyTransform or A.DualTransform in an importable module instead.`**: see [Your Own Transform Class](#your-own-transform-class).
 - **`RuntimeError: stack expects each tensor to be equal size`**: the `size` of a spatial transform such as `A.RandomResizedCrop` differs from `imgsz`, and the transform runs on some images of a batch only. Set `size=(imgsz, imgsz)`.
-- **`NotImplementedError: RandomGridShuffle cannot preserve polygon or keypoint topology`**: remove `A.RandomGridShuffle` from segment, pose and OBB trainings.
+- **`NotImplementedError: RandomGridShuffle cannot preserve polygon or keypoint topology`**: remove `A.RandomGridShuffle` from trainings whose labels are polygons or keypoints: segment, pose and OBB, and detect or semantic datasets labeled with polygons.
 - **`UserWarning: Argument(s) 'var_limit' are not valid for transform GaussNoise`** or **`UserWarning: Argument 'std_range' is not valid and will be ignored`**: the argument name belongs to another `albumentations` version, and the transform runs with its default value; see [Albumentations Versions](#albumentations-versions).
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).

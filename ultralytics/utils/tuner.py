@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
 from ultralytics.engine.tuner import DEFAULT_SPACE
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
@@ -380,9 +382,12 @@ def run_ray_tune(
     task = model.task
     model_in_store = ray.put(model)
     base_name = train_args.get("name", "tune")
+    cwd = os.getcwd()
 
     def _tune(config):
         """Train the YOLO model with the specified hyperparameters and return results."""
+        if os.path.isdir(cwd):  # absent on a remote worker
+            os.chdir(cwd)  # relative runs_dir and data resolve as in the caller
         model_to_train = ray.get(model_in_store)  # get the model from ray store for tuning
         model_to_train.trainer = None
         model_to_train.reset_callbacks()

@@ -102,7 +102,7 @@ class HailoBackend(BaseBackend):
         if self.task == "obb":
             return self._decode_obb(outputs)
         if self.task == "classify":
-            return torch.from_numpy(outputs[0]).reshape(outputs[0].shape[0], -1)  # on-chip softmax probabilities
+            return torch.from_numpy(outputs[0]).reshape(outputs[0].shape[0], -1)  # on-chip softmax or sigmoid scores
         if self.task == "semantic":
             out = torch.from_numpy(outputs[0])
             if self.metadata.get("semantic_baked"):

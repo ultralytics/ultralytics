@@ -1435,11 +1435,13 @@ class PoseMetrics(DetMetrics):
 
 
 class ClassifyMetrics(SimpleClass, DataExportMixin):
-    """Class for computing classification metrics including top-1 and top-5 accuracy.
+    """Class for computing classification metrics including top-1 and top-5 accuracy, or mAP for multi-label data.
 
     Attributes:
         top1 (float): The top-1 accuracy.
         top5 (float): The top-5 accuracy.
+        map (float): Mean over classes of the average precision of each class's scores, for multi-label data.
+        multi_label (bool): Whether targets are multi-hot labels, reported as mAP instead of top-1 and top-5 accuracy.
         speed (dict[str, float]): A dictionary containing the time taken for each step in the pipeline.
 
     Methods:
@@ -1456,34 +1458,43 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
         """Initialize a ClassifyMetrics instance."""
         self.top1 = 0
         self.top5 = 0
+        self.map = 0.0
+        self.multi_label = False
         self.speed = {"preprocess": 0.0, "inference": 0.0, "loss": 0.0, "postprocess": 0.0}
 
     def process(self, targets: list[torch.Tensor], pred: list[torch.Tensor]):
         """Process target classes and predicted classes to compute metrics.
 
         Args:
-            targets (list[torch.Tensor]): Target classes, each of shape (N,).
-            pred (list[torch.Tensor]): Top-k predicted classes sorted by confidence, each of shape (N, k).
+            targets (list[torch.Tensor]): Target classes, each of shape (N,), or multi-hot labels of shape (N, nc).
+            pred (list[torch.Tensor]): Top-k predicted classes sorted by confidence, each of shape (N, k), or class
+                scores of shape (N, nc) for multi-hot labels.
         """
         pred, targets = torch.cat(pred), torch.cat(targets)
+        if self.multi_label:  # rank every image's score for each class, as detection ranks boxes
+            cls = torch.arange(targets.shape[1]).repeat(len(targets)).numpy()
+            tp = targets.flatten().numpy() > 0
+            self.map = float(ap_per_class(tp[:, None], pred.flatten().numpy(), cls, cls[tp])[5].mean())
+            return
         correct = (targets[:, None] == pred).float()
         acc = torch.stack((correct[:, 0], correct.max(1).values), dim=1)  # (top1, top5) accuracy
         self.top1, self.top5 = acc.mean(0).tolist()
 
     @property
     def fitness(self) -> float:
-        """Return mean of top-1 and top-5 accuracies as fitness score."""
-        return (self.top1 + self.top5) / 2
+        """Return mAP for multi-label data, otherwise the mean of top-1 and top-5 accuracies, as fitness score."""
+        return self.map if self.multi_label else (self.top1 + self.top5) / 2
 
     @property
     def results_dict(self) -> dict[str, float]:
         """Return a dictionary with model's performance metrics and fitness score."""
-        return dict(zip([*self.keys, "fitness"], [self.top1, self.top5, self.fitness]))
+        values = [self.map] if self.multi_label else [self.top1, self.top5]
+        return dict(zip([*self.keys, "fitness"], [*values, self.fitness]))
 
     @property
     def keys(self) -> list[str]:
         """Return a list of keys for the results_dict property."""
-        return ["metrics/accuracy_top1", "metrics/accuracy_top5"]
+        return ["metrics/mAP"] if self.multi_label else ["metrics/accuracy_top1", "metrics/accuracy_top5"]
 
     @property
     def curves(self) -> list:
@@ -1496,7 +1507,7 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
         return []
 
     def summary(self, normalize: bool = True, decimals: int = 5) -> list[dict[str, float]]:
-        """Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy).
+        """Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy, or mAP if multi-label).
 
         Args:
             normalize (bool): For Classify metrics, everything is normalized by default [0-1].
@@ -1512,6 +1523,8 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
             >>> classify_summary = results.summary(decimals=4)
             >>> print(classify_summary)
         """
+        if self.multi_label:
+            return [{"mAP": round(self.map, decimals)}]
         return [{"top1_acc": round(self.top1, decimals), "top5_acc": round(self.top5, decimals)}]
 
 

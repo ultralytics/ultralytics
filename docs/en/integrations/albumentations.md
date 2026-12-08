@@ -120,7 +120,7 @@ model.train(
 )
 ```
 
-The [augmentation guide](../guides/yolo-data-augmentation.md#custom-albumentations-transforms-augmentations) has a longer example with `A.OneOf` groups, and the [Albumentations documentation](https://albumentations.ai/docs/) lists every transform.
+Many transforms, or expensive ones, slow training, so start with a small set and watch the epoch time. The [augmentation guide](../guides/yolo-data-augmentation.md#custom-albumentations-transforms-augmentations) has a longer example with `A.OneOf` groups, and the [Albumentations documentation](https://albumentations.ai/docs/) lists every transform.
 
 ### Use the CLI or a YAML File
 

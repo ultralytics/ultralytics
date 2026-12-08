@@ -211,6 +211,8 @@ SAM 2 can be used across a broad range of tasks, including real-time video editi
     === "Python"
 
         ```python
+        import torch
+
         from ultralytics.models.sam import SAM2VideoPredictor
 
         # Create SAM2VideoPredictor

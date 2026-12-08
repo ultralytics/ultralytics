@@ -7,6 +7,7 @@ from .fast_tracker import FASTTracker
 from .oc_sort import OCSORT
 from .track import register_tracker
 from .track_tracker import TRACKTRACK
+from .ultralytics_tracker import UltralyticsTracker
 
 __all__ = (
     "BOTSORT",
@@ -15,5 +16,6 @@ __all__ = (
     "BYTETracker",
     "DeepOCSORT",
     "FASTTracker",
+    "UltralyticsTracker",
     "register_tracker",
 )  # allow simpler import

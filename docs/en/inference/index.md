@@ -460,7 +460,7 @@ for text in ocr.read(&image, &result)? {
 
 ## Object tracking
 
-With the `track` feature, the `track` command follows objects across the frames of a video or stream like the Python [track mode](../modes/track.md). It takes every `predict` flag plus `--tracker`, a tracker name (`botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, or `tracktrack`, with or without `.yaml`) or a YAML file with the keys of the [Ultralytics tracker configs](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers). Like Python it defaults to `tracktrack.yaml` and `--conf 0.1`, and saves to `runs/<task>/track`. Detect, segment, pose, and OBB models can be tracked. `with_reid: True` downloads `yolo26n-reid.onnx` for `model: auto`, and `gmc_method` supports `sparseOptFlow` and `none`.
+With the `track` feature, the `track` command follows objects across the frames of a video or stream like the Python [track mode](../modes/track.md). It takes every `predict` flag plus `--tracker`, a tracker name (`botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, or `tracktrack`, with or without `.yaml`) or a YAML configuration for one of those trackers. The Rust CLI defaults to `tracktrack.yaml` and `--conf 0.1`, and saves to `runs/<task>/track`. The Python package’s [`yolo track` command](../modes/track.md#quick-start) defaults to `ultralytics-tracker.yaml`. Detect, segment, pose, and OBB models can be tracked. `with_reid: True` downloads `yolo26n-reid.onnx` for `model: auto`, and `gmc_method` supports `sparseOptFlow` and `none`.
 
 ```bash
 cargo install ultralytics-inference --features track,video

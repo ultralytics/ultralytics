@@ -181,7 +181,7 @@ def export_formats():
             ".onnx",
             True,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction", "features"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction"],
             "base",
         ],
         [
@@ -1212,13 +1212,22 @@ class Exporter:
             link.symlink_to(Path(x).resolve())
         return links
 
+    def wrap_model(self):
+        """Return the model with embedded NMS, plus a `features` output if `model.model.features = True` is set."""
+        model = NMSModel(self.model, self.args) if self.args.nms else self.model
+        if getattr(self.model, "features", False):
+            head = self.model.model[-1] if isinstance(self.model, DetectionModel) else None
+            assert isinstance(head, Detect), "model.features requires a Detect, Segment, Pose or OBB model"
+            model = FeatureModel(model, head)
+        return model
+
     @try_export
     def export_torchscript(self, prefix=colorstr("TorchScript:")):  # noqa: B008
         """Export YOLO model to TorchScript format."""
         from ultralytics.utils.export.torchscript import torch2torchscript
 
         return torch2torchscript(
-            model=NMSModel(self.model, self.args) if self.args.nms else self.model,
+            model=self.wrap_model(),
             im=self.im,
             output_file=self.file.with_suffix(".torchscript"),
             metadata=self.metadata,
@@ -1272,11 +1281,8 @@ class Exporter:
         if self.args.nms and self.model.task == "obb":
             self.args.opset = opset  # for NMSModel
 
-        model = NMSModel(self.model, self.args) if self.args.nms else self.model
-        if self.args.features:
-            head = self.model.model[-1] if isinstance(self.model, DetectionModel) else None
-            assert isinstance(head, Detect), "features=True requires a Detect, Segment, Pose or OBB model"
-            model = FeatureModel(model, head)
+        model = self.wrap_model()
+        if getattr(self.model, "features", False):
             output_names = [*output_names, "features"]
             if dynamic:
                 dynamic["features"] = {0: "batch", 2: "feature_height", 3: "feature_width"}  # shape(1,C,80,80)
@@ -1394,7 +1400,7 @@ class Exporter:
             calibration_dataset = nncf.Dataset(self.get_int8_calibration_dataloader(prefix), self._transform_fn)
 
         ov_model = torch2openvino(
-            model=NMSModel(self.model, self.args) if self.args.nms else self.model,
+            model=self.wrap_model(),
             im=self.im,
             dynamic=self.args.dynamic,
             quantize=self.args.quantize,
@@ -1474,7 +1480,7 @@ class Exporter:
         from ultralytics.utils.export.ncnn import torch2ncnn
 
         return torch2ncnn(
-            model=self.model,
+            model=self.wrap_model(),
             im=self.im,
             output_dir=str(self.file).replace(self.file.suffix, "_ncnn_model/"),
             quantize=self.args.quantize,
@@ -2084,7 +2090,10 @@ class ClassMapModel(ExportWrapper):
 
 
 class FeatureModel(torch.nn.Module):
-    """Model wrapper that adds the input of the finest Detect level as an extra output, for native appearance."""
+    """Add the finest Detect level input as an extra last output (Segment: after output0, output1).
+
+    Enabled by setting `model.model.features = True` before export.
+    """
 
     def __init__(self, model, head):
         """Initialize the wrapper and hook the head input."""

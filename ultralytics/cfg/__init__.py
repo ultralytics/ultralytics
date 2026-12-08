@@ -307,7 +307,6 @@ CFG_BOOL_KEYS = frozenset(
         "stream_buffer",
         "show_boxes",
         "optimize",
-        "features",
         "dynamic",
         "simplify",
         "nms",

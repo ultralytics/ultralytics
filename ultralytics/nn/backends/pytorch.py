@@ -53,7 +53,7 @@ class PyTorchBackend(BaseBackend):
         """
         from ultralytics.nn.tasks import BaseModel, load_checkpoint
 
-        model = weight if isinstance(weight, torch.nn.Module) else load_checkpoint(weight, device=self.device)[0]
+        model = weight if isinstance(weight, torch.nn.Module) else load_checkpoint(weight)[0]
         if self.end2end_override is not None and hasattr(model, "end2end"):
             model.end2end = self.end2end_override
         if self.fuse and hasattr(model, "fuse"):

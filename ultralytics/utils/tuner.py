@@ -462,7 +462,8 @@ def run_ray_tune(
         LOGGER.info(f"{colorstr('Tuner: ')} Resuming tuning run {tune_dir}...")
         tuner = tune.Tuner.restore(str(tune_dir), trainable=trainable_with_resources, resume_errored=True)
     else:
-        for d in data if isinstance(data, (list, tuple)) else [data]:  # download once, not in every trial at once
+        # download once; trials keep the original data (e.g. ul:// for Platform) and find the converted copy on disk
+        for d in data if isinstance(data, (list, tuple)) else [data]:
             d = convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split)
             (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
         tuner = tune.Tuner(

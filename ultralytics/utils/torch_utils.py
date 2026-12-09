@@ -22,7 +22,7 @@ from torch import nn
 from torch.nn.utils.fusion import fuse_conv_bn_weights
 from torch.utils._pytree import tree_flatten
 
-from ultralytics import _OMP_NUM_THREADS_DEFAULTED, __version__
+from ultralytics import _USER_OMP_NUM_THREADS, __version__
 from ultralytics.utils import (
     ARM64,
     DEFAULT_CFG_DICT,
@@ -367,12 +367,11 @@ def select_device(device="", newline=False, verbose=True):
         arg = "cpu"
 
     if arg in {"cpu", "mps"}:
-        # Respect explicit user OMP_NUM_THREADS; otherwise default to NUM_THREADS (torch<1.9 fails batch-1 at 8+)
-        omp = os.environ.get("OMP_NUM_THREADS", "").strip()
+        # Respect OMP_NUM_THREADS set before import; otherwise default to NUM_THREADS (torch<1.9 fails batch-1 at 8+)
         threads = NUM_THREADS
-        if omp and not (_OMP_NUM_THREADS_DEFAULTED and omp == "1"):
+        if _USER_OMP_NUM_THREADS:
             try:
-                if (n := int(omp)) > 0:
+                if (n := int(_USER_OMP_NUM_THREADS.strip())) > 0:
                     threads = n
             except ValueError:
                 pass

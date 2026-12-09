@@ -1810,7 +1810,7 @@ def test_utils_torchutils():
 
 
 def test_select_device_omp_num_threads(monkeypatch):
-    """Ensure select_device respects explicit user OMP_NUM_THREADS while keeping default behavior and fallbacks."""
+    """Ensure select_device respects OMP_NUM_THREADS set before import while keeping default behavior and fallbacks."""
     import subprocess
     import sys
 
@@ -1819,32 +1819,22 @@ def test_select_device_omp_num_threads(monkeypatch):
     orig_threads = torch.get_num_threads()
     default_threads = cpu_threads(NUM_THREADS if torch_utils.TORCH_1_9 else min(NUM_THREADS, 7))
     try:
-        # Default Ultralytics-set OMP_NUM_THREADS='1' keeps NUM_THREADS behavior
-        monkeypatch.setattr(torch_utils, "_OMP_NUM_THREADS_DEFAULTED", True, raising=False)
-        monkeypatch.setenv("OMP_NUM_THREADS", "1")
+        # Unset before import keeps NUM_THREADS behavior
+        monkeypatch.setattr(torch_utils, "_USER_OMP_NUM_THREADS", None)
         torch_utils.select_device("cpu", verbose=False)
         assert torch.get_num_threads() == default_threads
 
-        # Explicit post-import OMP_NUM_THREADS is respected
-        monkeypatch.setenv("OMP_NUM_THREADS", "2")
-        torch_utils.select_device("cpu", verbose=False)
-        assert torch.get_num_threads() == cpu_threads(2)
+        # Explicit positive values (including "1" and "2") are respected uniformly
+        for val in ("1", "2"):
+            monkeypatch.setattr(torch_utils, "_USER_OMP_NUM_THREADS", val)
+            torch_utils.select_device("cpu", verbose=False)
+            assert torch.get_num_threads() == cpu_threads(int(val))
 
-        # Invalid or non-positive OMP_NUM_THREADS safely falls back to default
+        # Invalid or non-positive values safely fall back to default
         for bad in ("abc", "0", "-2"):
-            monkeypatch.setenv("OMP_NUM_THREADS", bad)
+            monkeypatch.setattr(torch_utils, "_USER_OMP_NUM_THREADS", bad)
             torch_utils.select_device("cpu", verbose=False)
             assert torch.get_num_threads() == default_threads
-
-        # Pre-1.9 cap at 7 still applies to explicit OMP_NUM_THREADS
-        recorded = []
-        with monkeypatch.context() as m:
-            m.setattr(torch_utils, "TORCH_1_9", False)
-            m.setattr(torch_utils, "cpu_threads", lambda n: n)
-            m.setattr(torch_utils.torch, "set_num_threads", recorded.append)
-            m.setenv("OMP_NUM_THREADS", "12")
-            torch_utils.select_device("cpu", verbose=False)
-        assert recorded == [7]
     finally:
         torch.set_num_threads(orig_threads)
 

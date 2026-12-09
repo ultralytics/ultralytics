@@ -8,8 +8,8 @@ import sys
 from typing import TYPE_CHECKING
 
 # Set ENV variables (place before imports)
-_OMP_NUM_THREADS_DEFAULTED = not os.environ.get("OMP_NUM_THREADS")
-if _OMP_NUM_THREADS_DEFAULTED:
+_USER_OMP_NUM_THREADS = os.environ.get("OMP_NUM_THREADS")
+if not _USER_OMP_NUM_THREADS:
     os.environ["OMP_NUM_THREADS"] = "1"  # default for reduced CPU utilization during training
 
 from ultralytics.utils import ASSETS, SETTINGS

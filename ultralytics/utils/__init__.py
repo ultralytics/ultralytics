@@ -1005,8 +1005,8 @@ def cpu_threads(n: int) -> int:
         n = min(n, len(os.sched_getaffinity(0)))
         proc = Path("/proc/self/cgroup")
         for _, ctrl, own in (s.split(":", 2) for s in proc.read_text().splitlines()) if proc.is_file() else ():
-            # v2 lines name no controllers and keep "<quota|max> <period>" in cpu.max; v1 mounts each hierarchy at
-            # /sys/fs/cgroup/<controllers>, and the cpu one splits quota (-1 for none) and period into two files
+            # v2 lines name no controllers and keep "<quota|max> <period>" in cpu.max; systemd and container runtimes
+            # mount each v1 hierarchy at /sys/fs/cgroup/<controllers>, the cpu one with quota (-1 for none) and period
             files = ("cpu.cfs_quota_us", "cpu.cfs_period_us") if ctrl else ("cpu.max",)
             cg = Path(f"/sys/fs/cgroup/{ctrl}{own}")
             for d in (d for d in (cg, *cg.parents) if (d / files[0]).is_file()):

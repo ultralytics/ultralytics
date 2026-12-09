@@ -553,7 +553,7 @@ Every annotation belonging to the source classes is reassigned to the target cla
 2. Click `Delete` in the table header, or right-click the selection
 3. Confirm
 
-Deleting a class removes the class **and all of its annotations**. For classification datasets the labels are removed but the images remain, becoming unannotated.
+Deleting a class removes the class **and all of its annotations**. For classification datasets the labels are removed but the images remain, becoming unannotated. To clear every label and annotate the whole dataset again, follow [Delete all annotations and re-annotate a dataset](annotation.md#how-do-i-delete-all-annotations-and-re-annotate-a-dataset).
 
 !!! warning "Class Indices Shift"
 
@@ -865,7 +865,7 @@ Click **Generate**, or press ⌘/Ctrl+Enter in **Instructions**. Images appear a
 
 #### Paid Image Generation Models
 
-![Ultralytics Platform Datasets Generate Similar Images Model Picker](https://cdn.ul.run/i/75c5b3225c5f6ddba70ede28b6d3b2fd.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Generate Similar Images Model Picker](https://cdn.ul.run/i/6862b3bdf706aeb9ed1a03099e1f5bbe.avif)<!-- screenshot -->
 
 The model picker also lists paid models from each provider. OpenAI models generate at low quality.
 

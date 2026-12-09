@@ -74,7 +74,8 @@ class LoadStreams:
         buffer (bool): Whether to buffer input streams.
         running (bool): Flag to indicate if the streaming thread is running.
         mode (str): Set to 'stream' indicating real-time capture.
-        imgs (list[list[np.ndarray]]): List of image frames for each stream.
+        imgs (list[list[tuple[np.ndarray, int]]]): Buffered images paired with source frame indices.
+        frame_steps (list[int]): Source frame distance between delivered images for each stream.
         fps (list[float]): List of FPS for each stream.
         frames (list[int]): List of total frames for each stream.
         threads (list[Thread]): List of threads for each stream.
@@ -133,7 +134,9 @@ class LoadStreams:
         self.frames = [0] * n
         self.threads = [None] * n
         self.caps = [None] * n  # video capture objects
-        self.imgs = [[] for _ in range(n)]  # images
+        self.imgs = [[] for _ in range(n)]  # images paired with their source frame indices
+        self.frame_indices = [0] * n
+        self.frame_steps = [vid_stride] * n
         self.shape = [[] for _ in range(n)]  # image shapes
         self.sources = [ops.clean_str(x).replace(os.sep, "_") for x in sources]  # clean source names for later
         try:
@@ -166,7 +169,7 @@ class LoadStreams:
                 if not success or im is None:
                     raise ConnectionError(f"{st}Failed to read images from {s}")
                 im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None] if self.cv2_flag == cv2.IMREAD_GRAYSCALE else im
-                self.imgs[i].append(im)
+                self.imgs[i].append((im, 0))
                 self.shape[i] = im.shape
                 self.threads[i] = Thread(target=self.update, args=([i, self.caps[i], s]), daemon=True)
                 LOGGER.info(f"{st}Success ✅ ({self.frames[i]} frames of shape {w}x{h} at {self.fps[i]:.2f} FPS)")
@@ -198,9 +201,9 @@ class LoadStreams:
                     elif self.cv2_flag == cv2.IMREAD_GRAYSCALE:
                         im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None]
                     if self.buffer:
-                        self.imgs[i].append(im)
+                        self.imgs[i].append((im, n))
                     else:
-                        self.imgs[i] = [im]
+                        self.imgs[i] = [(im, n)]
             else:
                 time.sleep(0.01)  # wait until the buffer has room
 
@@ -239,14 +242,12 @@ class LoadStreams:
                 if not x:
                     LOGGER.warning(f"Waiting for stream {i}")
 
-            # Get and remove the first frame from imgs buffer
-            if self.buffer:
-                images.append(x.pop(0))
-
-            # Get the last frame, and clear the rest from the imgs buffer
-            else:
-                images.append(x.pop(-1) if x else np.zeros(self.shape[i], dtype=np.uint8))
+            image, frame_index = x.pop(0 if self.buffer else -1)
+            if not self.buffer:
                 x.clear()
+            images.append(image)
+            self.frame_steps[i] = max(self.vid_stride, frame_index - self.frame_indices[i])
+            self.frame_indices[i] = frame_index
 
         return self.sources, images, [""] * self.bs
 

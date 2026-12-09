@@ -113,7 +113,7 @@ See the [Quickstart](quickstart.md) guide for every installation method and your
 
     ***
 
-    Track objects with persistent IDs using TrackTrack (default), BoT-SORT, ByteTrack, OC-SORT, Deep OC-SORT, or FastTracker
+    Track objects with persistent IDs using Ultralytics Tracker, TrackTrack, BoT-SORT, ByteTrack, OC-SORT, Deep OC-SORT, or FastTracker
 
     ***
 

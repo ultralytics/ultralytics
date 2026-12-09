@@ -753,7 +753,7 @@ def test_tracktrack_new_lifecycle():
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
 
 
-@pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack"])
+@pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
     """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""
     from ultralytics.engine.results import Boxes
@@ -764,9 +764,35 @@ def test_track_reid_auto_user_detections(tracker_type):
     tracker = TRACKER_MAP[tracker_type](IterableSimpleNamespace(**cfg))
     img = np.full((640, 640, 3), 128, dtype=np.uint8)  # nonzero so bogus frame-derived features would not be dropped
     data = torch.tensor([[10, 10, 50, 50, 0.9, 0], [200, 200, 260, 260, 0.9, 0]], dtype=torch.float32)
+    boxes = Boxes(data, img.shape[:2])
     for _ in range(3):  # frame 2 used to crash in embedding_distance after storing image rows as track features
-        tracks = tracker.update(Boxes(data, (640, 640)), img)
+        tracks = tracker.update(boxes, img)
     assert len(tracks) == 2, f"native-ReID tracker must keep tracking without feats:\n{tracks}"
+    if tracker_type == "ultralytics-tracker":
+        ids = tracks[:, 4].astype(int).tolist()
+        feats = np.eye(len(ids), 16, dtype=np.float32)
+        missing = boxes[:0]
+        tracker.update(boxes, feats=feats, dt=0.1)
+        last = tracker.time
+        now = tracker.estimate(ids[0], last)
+        forecast = tracker.estimate(ids[0], last + 0.5)
+        assert all((forecast[i] > now[i]).all() for i in (1, 3))
+        tracker.update(missing, dt=1.1)
+        for _ in range(2):
+            assert not len(tracker.update(boxes, feats=feats, dt=0.1))
+        assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
+        smoothed = tracker.estimate(ids[0], last + 0.5)
+        assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
+        tracker.update(missing, dt=10.1)
+        assert not tracker.data["id"].size
+        assert [track.track_id for track in tracker.removed_stracks_frame] == ids
+        tracker.update(missing)
+        assert not tracker.removed_stracks_frame
+
+        # A lower-scored detection can precede its foreground occluder in a caller-supplied batch.
+        overlap = Boxes(torch.tensor([[130, 100, 150, 160, 0.3, 0], [120, 115, 148, 185, 0.9, 0]]), img.shape[:2])
+        tracker.update(overlap, img)
+        assert len(tracker.update(overlap, img)) == 1
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")

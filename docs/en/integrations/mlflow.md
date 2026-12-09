@@ -86,19 +86,9 @@ The [Ultralytics MLflow callback](../reference/utils/callbacks/mlflow.md) logs t
 | Weights            | The `weights/` folder: `best.pt`, `last.pt` and the `save_period` checkpoints                                                                                             | Once, when training finishes                                                                             |
 | Run files          | Every `.png`, `.jpg`, `.csv`, `.pt` and `.yaml` file of the run folder, such as `args.yaml`, `results.csv` and the plots                                                  | Once, when training finishes                                                                             |
 
-MLflow keys cannot hold parentheses, so the callback removes them: the `metrics/mAP50-95(B)` column of `results.csv` becomes `metrics/mAP50-95B`. The keys depend on the task and the model. For YOLO26 models:
+MLflow keys cannot hold parentheses, so the callback removes them: the `metrics/mAP50-95(B)` column of `results.csv` becomes `metrics/mAP50-95B`. The keys depend on the task and the model. For YOLO26 models, before the parentheses are removed:
 
-| Task     | Validation metrics                                                                                                                                             | Losses (`train/<loss>` and `val/<loss>`)                                |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Detect   | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`                                                                                 | `box_loss`, `cls_loss`, `l1_loss`                                       |
-| Segment  | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`, `metrics/precisionM`, `metrics/recallM`, `metrics/mAP50M`, `metrics/mAP50-95M` | `box_loss`, `cls_loss`, `l1_loss`, `seg_loss`, `sem_loss`               |
-| Semantic | `metrics/mIoU`, `metrics/pixel_acc`                                                                                                                            | `aux_loss`, `ce_loss`, `dice_loss`                                      |
-| Depth    | `metrics/abs_rel`, `metrics/delta1`, `metrics/delta2`, `metrics/delta3`, `metrics/rmse`, `metrics/silog`                                                       | `dgrad_loss`, `dlog_loss`                                               |
-| Classify | `metrics/accuracy_top1`, `metrics/accuracy_top5`                                                                                                               | `loss`                                                                  |
-| Pose     | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`, `metrics/precisionP`, `metrics/recallP`, `metrics/mAP50P`, `metrics/mAP50-95P` | `box_loss`, `cls_loss`, `kobj_loss`, `l1_loss`, `pose_loss`, `rle_loss` |
-| OBB      | `metrics/precisionB`, `metrics/recallB`, `metrics/mAP50B`, `metrics/mAP50-95B`                                                                                 | `angle_loss`, `box_loss`, `cls_loss`, `l1_loss`                         |
-
-YOLO11 and YOLOv8 models log `dfl_loss` in place of `l1_loss`, and their pose models log no `rle_loss`.
+{% include "macros/train-log-keys.md" %}
 
 To log your own values into the same run, add them to `trainer.metrics` in an `on_fit_epoch_end` [callback](../usage/callbacks.md) added with `model.add_callback()`, which runs before the MLflow one, or call `mlflow.log_metric()` inside a run you started yourself (see [Use a Run You Started](#use-a-run-you-started)).
 

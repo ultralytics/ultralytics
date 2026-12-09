@@ -1284,10 +1284,9 @@ class BaseTrainer:
                 g_.extend([{"params": p1, **x, "lr": lr * 3}, {"params": p2, **x}])
             g = g_
         # fused=True must go to the constructor: that is where Adam registers _step_supports_amp_scaling, which lets
-        # GradScaler pass found_inf to the kernel instead of reading it back on the host. Under torch<2.5 compile, grads
-        # of channels_last (C, 1, k, k) weights come back with other strides, which the fused kernel rejects
-        fused = TORCH_2_5 or (TORCH_2_0 and not self.args.compile)
-        fused = {"fused": True} if name in {"Adam", "AdamW"} and fused and next(model.parameters()).is_cuda else {}
+        # GradScaler pass found_inf to the kernel instead of reading it back on the host. torch<2.5 fused kernels reject
+        # grads whose strides differ from the param on size-1 dims, e.g. channels_last (C, 1, k, k) conv weights
+        fused = {"fused": True} if name in {"Adam", "AdamW"} and TORCH_2_5 and next(model.parameters()).is_cuda else {}
         optimizer = (partial(MuSGD, muon=muon, sgd=sgd) if use_muon else getattr(optim, name))(params=g, **fused)
 
         LOGGER.info(

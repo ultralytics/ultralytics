@@ -31,7 +31,7 @@ def _get_ray_search_alg_kind(search_alg):
 
     Returns:
         (str | None): The stripped, lowercased name for a non-empty string, the algorithm name for a recognized Ax,
-            BOHB, or ZOOpt searcher object, or None otherwise.
+            BayesOpt, BOHB, or ZOOpt searcher object, or None otherwise.
     """
     if search_alg is None:
         return None
@@ -43,6 +43,8 @@ def _get_ray_search_alg_kind(search_alg):
     module, name = cls.__module__, cls.__name__
     if name == "AxSearch" and module.startswith("ray.tune.search.ax"):
         return "ax"
+    if name == "BayesOptSearch" and module.startswith("ray.tune.search.bayesopt"):
+        return "bayesopt"
     if name == "TuneBOHB" and module.startswith("ray.tune.search.bohb"):
         return "bohb"
     if name == "ZOOptSearch" and module.startswith("ray.tune.search.zoopt"):

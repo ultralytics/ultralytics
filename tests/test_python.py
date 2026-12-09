@@ -2587,3 +2587,25 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
     )
     annos = load_yolo_dota(str(tmp_path), split="train")
     assert len(annos) == 1 and annos[0]["label"].shape == (2, 9)  # both rows parsed
+
+
+def test_save_one_box_empty_crop(tmp_path):
+    """Test save_one_box skips saving empty crops instead of raising ValueError."""
+    from ultralytics.utils.plotting import save_one_box
+
+    im = np.zeros((32, 32, 3), dtype=np.uint8)
+    out_oob = tmp_path / "oob" / "crop.jpg"
+    crop_oob = save_one_box([50, 10, 60, 20], im, file=out_oob, save=True)
+    assert crop_oob.size == 0 and not out_oob.parent.exists()
+
+    out_zero = tmp_path / "zero" / "crop.jpg"
+    crop_zero = save_one_box([10, 10, 10, 10], im, file=out_zero, pad=0, save=True)
+    assert crop_zero.size == 0 and not out_zero.parent.exists()
+
+    im_gray = np.zeros((32, 32), dtype=np.uint8)
+    crop_gray = save_one_box([50, 10, 60, 20], im_gray, file=tmp_path / "gray" / "crop.jpg", save=True)
+    assert crop_gray.size == 0 and not (tmp_path / "gray").exists()
+
+    out_valid = tmp_path / "valid" / "crop.jpg"
+    crop_valid = save_one_box([4, 4, 20, 20], im, file=out_valid, pad=0, save=True)
+    assert crop_valid.size > 0 and out_valid.is_file()

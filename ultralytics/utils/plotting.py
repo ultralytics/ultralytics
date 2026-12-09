@@ -845,7 +845,7 @@ def save_one_box(
         pad (int, optional): The number of pixels to add to the width and height of the bounding box.
         square (bool, optional): If True, the bounding box will be transformed into a square.
         BGR (bool, optional): If True, the image will be returned in BGR format, otherwise in RGB.
-        save (bool, optional): If True, the cropped image will be saved to disk.
+        save (bool, optional): If True, the non-empty cropped image will be saved to disk.
 
     Returns:
         (np.ndarray): The cropped image.
@@ -875,7 +875,7 @@ def save_one_box(
     xyxy = ops.clip_boxes(xyxy, im.shape)
     grayscale = im.ndim == 2 or im.shape[2] == 1  # grayscale image
     crop = im[int(xyxy[0, 1]) : int(xyxy[0, 3]), int(xyxy[0, 0]) : int(xyxy[0, 2])]
-    if save:
+    if save and crop.size:
         file.parent.mkdir(parents=True, exist_ok=True)  # make directory
         f = str(increment_path(file.with_suffix(".jpg")))
         # cv2.imwrite(f, crop)  # save BGR, https://github.com/ultralytics/yolov5/issues/7007 chroma subsampling issue

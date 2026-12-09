@@ -5,7 +5,7 @@ Conventions every stage follows:
 
 - Images are ``torch.uint8``, NCHW, **BGR** (the channel order of the CPU pipeline until ``Format``), on the rank's
   device. Each stage returns exactly the uint8 values the CPU pipeline holds at that point (warp round-half-up, MixUp
-  truncation, HSV truncation). Only the final step converts to RGB float32 ``/ 255``.
+  truncation, HSV truncation). The final step swaps to RGB as ``Format`` does; the trainer then normalizes.
 - Boxes travel as one packed ``Boxes`` struct: ``xyxy`` absolute pixels in the frame of the current stage's output
   image, ``cls``, ``owner`` (row of the image a box belongs to) and ``valid``. Stages update ``xyxy`` and AND into
   ``valid``; compaction (boolean indexing, one host sync) happens once at the end. Box order: per mosaic tile 0..3, then

@@ -199,8 +199,8 @@ def test_photometric(device):
     )
     out = photometric.apply(torch.from_numpy(imgs).permute(0, 3, 1, 2).contiguous().to(device), boxes, params)
     for i, labels in enumerate(cpu):
-        diff = (out["img"][i] - labels["img"].to(device).float().div_(255)).abs()
-        assert diff.max() < 1.5 / 255 and (diff > 0).float().mean() < 1e-3
+        diff = (out["img"][i].cpu().int() - labels["img"].int()).abs()
+        assert diff.max() <= 1 and (diff > 0).float().mean() < 1e-3
         torch.testing.assert_close(out["bboxes"][i].cpu(), labels["bboxes"][0], rtol=0, atol=1e-6)
 
 
@@ -218,8 +218,7 @@ def test_gpu_aug_pipeline(device):
         batch = dataset.collate_fn([dataset[i] for i in range(len(dataset))])
         assert batch["mosaic"] == (phase == "mosaic") and len(batch["mix_owner"]) == (4 if phase == "mosaic" else 0)
         out = aug(batch)
-        assert out["img"].shape == (4, 3, 128, 128) and out["img"].dtype == torch.float32
-        assert 0 <= out["img"].min() and out["img"].max() <= 1
+        assert out["img"].shape == (4, 3, 128, 128) and out["img"].dtype == torch.uint8
         n = len(out["bboxes"])
         assert n and out["cls"].shape == (n, 1) and out["batch_idx"].shape == (n,)
         assert ((0 <= out["bboxes"]) & (out["bboxes"] <= 1)).all() and (out["batch_idx"] < 4).all()

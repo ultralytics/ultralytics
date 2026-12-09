@@ -1,14 +1,14 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 """GPU ``RandomHSV`` + ``RandomFlip`` + ``Format``: the last step of the GPU pipeline, one pass over the batch.
 
-``apply`` turns the augmented uint8 BGR batch and its packed boxes into the batch the trainer consumes::
+``apply`` turns the augmented uint8 BGR batch and its packed boxes into the collated batch the CPU pipeline's
+``Format`` produces, already on the device::
 
-    {"img": float32 (B, 3, H, W) RGB in [0, 1], "cls": float32 (N, 1), "bboxes": float32 (N, 4) normalized xywh,
+    {"img": uint8 (B, 3, H, W) RGB, "cls": float32 (N, 1), "bboxes": float32 (N, 4) normalized xywh,
      "batch_idx": float32 (N,)}
 
 Pixels run in one Triton kernel that reads each pixel once: OpenCV's uint8 HSV round trip with ``RandomHSV``'s lookup
-tables, the per-image flips, ``Format``'s BGR -> RGB swap and the float32 ``x / 255`` the trainer would compute.
-Exactness notes (OpenCV uint8 HSV):
+tables, the per-image flips and ``Format``'s BGR -> RGB swap. Exactness notes (OpenCV uint8 HSV):
 
 - BGR -> HSV is integer arithmetic with OpenCV's ``sdiv``/``hdiv`` tables (``shift = 12``).
 - HSV -> BGR is float32 with a fused multiply-add in the ``1 - s * f`` terms and a truncating store. The kernel is
@@ -37,11 +37,11 @@ _SECTOR_DATA = ((1, 3, 0), (1, 0, 2), (3, 0, 1), (0, 2, 1), (0, 1, 3), (2, 1, 0)
 _PACKED = tuple(sum(_SECTOR_DATA[s][c] << (2 * s) for s in range(6)) for c in range(3))  # 2 bits per sector
 _F32_6_180 = float(np.float32(6.0 / 180.0))
 _F32_1_255 = float(np.float32(1.0 / 255.0))
-_TABLES: dict[str, tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
+_TABLES: dict[str, tuple[torch.Tensor, torch.Tensor]] = {}
 
 
-def _tables(device) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """OpenCV's ``sdiv`` and ``hdiv`` int32 tables and the float32 ``i / 255`` table, cached per device."""
+def _tables(device) -> tuple[torch.Tensor, torch.Tensor]:
+    """OpenCV's ``sdiv`` and ``hdiv`` int32 tables, cached per device."""
     key = str(device)
     if key not in _TABLES:
         i = torch.arange(1, 256, dtype=torch.float64)
@@ -49,8 +49,7 @@ def _tables(device) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         hdiv = torch.zeros(256, dtype=torch.int32)
         sdiv[1:] = torch.round((255 << _SHIFT) / i).to(torch.int32)  # cvRound: half to even
         hdiv[1:] = torch.round((180 << _SHIFT) / (6.0 * i)).to(torch.int32)
-        f32 = torch.arange(256, device=device).float() / 255  # the trainer's img.float() / 255 on this device
-        _TABLES[key] = (sdiv.to(device), hdiv.to(device), f32)
+        _TABLES[key] = (sdiv.to(device), hdiv.to(device))
     return _TABLES[key]
 
 
@@ -94,13 +93,8 @@ if HAS_TRITON:
         flags_ptr,
         sdiv_ptr,
         hdiv_ptr,
-        f32_ptr,
         H,
         W,
-        d_b,
-        d_c,
-        d_y,
-        d_x,
         DO_HSV: tl.constexpr,
         BLOCK: tl.constexpr,
         PACK_B: tl.constexpr,
@@ -152,10 +146,10 @@ if HAS_TRITON:
             g = tl.minimum(tl.maximum(tl.floor(og * 255.0), 0.0), 255.0).to(tl.int32)
             r = tl.minimum(tl.maximum(tl.floor(orr * 255.0), 0.0), 255.0).to(tl.int32)
         rgb = (flags & 4) != 0
-        dst = dst_ptr + b * d_b + y * d_y + x * d_x
-        tl.store(dst, tl.load(f32_ptr + tl.where(rgb, r, bl), mask=mask, other=0.0), mask=mask)
-        tl.store(dst + d_c, tl.load(f32_ptr + g, mask=mask, other=0.0), mask=mask)
-        tl.store(dst + 2 * d_c, tl.load(f32_ptr + tl.where(rgb, bl, r), mask=mask, other=0.0), mask=mask)
+        dst = dst_ptr + b * 3 * H * W + offs
+        tl.store(dst, tl.where(rgb, r, bl).to(tl.uint8), mask=mask)
+        tl.store(dst + H * W, g.to(tl.uint8), mask=mask)
+        tl.store(dst + 2 * H * W, tl.where(rgb, bl, r).to(tl.uint8), mask=mask)
 
 
 # Torch reference ------------------------------------------------------------------------------------------------------
@@ -169,7 +163,7 @@ def _fma32(a, b, c):
 def random_hsv_torch(img: torch.Tensor, luts: torch.Tensor) -> torch.Tensor:
     """Pure torch ``RandomHSV`` of a uint8 BGR (B, 3, H, W) batch with (B, 3, 256) lookup tables (any device)."""
     dev, f32 = img.device, torch.float32
-    sdiv, hdiv, _ = _tables(dev)
+    sdiv, hdiv = _tables(dev)
     b, g, r = img.to(torch.int32).unbind(1)
     v = torch.maximum(torch.maximum(b, g), r)
     diff = v - torch.minimum(torch.minimum(b, g), r)
@@ -200,7 +194,7 @@ def _photometric_torch(img, luts, params: PhotometricParams, out: torch.Tensor) 
     for flag, dim in ((params.lr, 3), (params.ud, 2), (params.rgb, 1)):
         m = flag.to(img.device).view(-1, 1, 1, 1)
         x = torch.where(m, x.flip(dim), x)
-    out.copy_(_tables(img.device)[2][x.long()])
+    out.copy_(x)
     return out
 
 
@@ -216,17 +210,17 @@ def apply(img: torch.Tensor, boxes: Boxes, params: PhotometricParams) -> dict:
         params (PhotometricParams): Per-image parameters (host tensors).
 
     Returns:
-        (dict): ``img`` float32 RGB ``x / 255``, ``cls`` (N, 1), ``bboxes`` (N, 4) normalized xywh and ``batch_idx``
-            (N,), boxes grouped by image in input order.
+        (dict): ``img`` uint8 RGB, ``cls`` (N, 1), ``bboxes`` (N, 4) normalized xywh and ``batch_idx`` (N,), boxes
+            grouped by image in input order.
     """
     img = img.contiguous()
     B, _, H, W = img.shape
     dev = img.device
-    out = torch.empty(img.shape, dtype=torch.float32, device=dev)
+    out = torch.empty_like(img)
     do_hsv = bool(params.gains.any())  # RandomHSV is a no-op when every gain is 0
     luts = to_device(hsv_luts(params.gains), dev) if do_hsv else None
     if B and HAS_TRITON and img.is_cuda:
-        sdiv, hdiv, f32 = _tables(dev)
+        sdiv, hdiv = _tables(dev)
         flags = params.lr.int() | params.ud.int() << 1 | params.rgb.int() << 2
         with torch.cuda.device(dev):
             _photometric_kernel[(triton.cdiv(H * W, 1024), B)](
@@ -236,10 +230,8 @@ def apply(img: torch.Tensor, boxes: Boxes, params: PhotometricParams) -> dict:
                 to_device(flags, dev),
                 sdiv,
                 hdiv,
-                f32,
                 H,
                 W,
-                *out.stride(),
                 DO_HSV=luts is not None,
                 BLOCK=1024,
                 PACK_B=_PACKED[0],

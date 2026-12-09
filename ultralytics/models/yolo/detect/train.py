@@ -130,11 +130,10 @@ class DetectionTrainer(BaseTrainer):
         Returns:
             (dict): Preprocessed batch with normalized images.
         """
-        if not self.args.gpu_aug:  # GPU-augmented batches arrive on the device, normalized
-            for k, v in batch.items():
-                if isinstance(v, torch.Tensor):
-                    batch[k] = v.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
-            batch["img"] = batch["img"].float().div_(255)  # in place on the new float copy of the uint8 batch
+        for k, v in batch.items():
+            if isinstance(v, torch.Tensor):
+                batch[k] = v.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+        batch["img"] = batch["img"].float().div_(255)  # in place on the new float copy of the uint8 batch
         if self.args.multi_scale > 0.0:
             imgs = batch["img"]
             sz = (

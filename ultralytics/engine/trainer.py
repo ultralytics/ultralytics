@@ -871,20 +871,11 @@ class BaseTrainer:
         try:
             self.args.data = convert_ndjson_to_yolo_if_needed(self.args.data, self.args.fraction, split=self.args.split)
 
-            # Task-specific dataset checking
-            if self.args.task == "classify":
-                data = check_cls_dataset(self.args.data, split=self.args.split)
-            elif str(self.args.data).rsplit(".", 1)[-1] in {"yaml", "yml"} or self.args.task in {
-                "detect",
-                "segment",
-                "pose",
-                "obb",
-                "semantic",
-                "depth",
-            }:
-                data = check_det_dataset(self.args.data, split=self.args.split)
-                if "yaml_file" in data:
-                    self.args.data = data["yaml_file"]  # for validating 'yolo train data=url.zip' usage
+            data = (check_cls_dataset if self.args.task == "classify" else check_det_dataset)(
+                self.args.data, split=self.args.split
+            )
+            if "yaml_file" in data:
+                self.args.data = data["yaml_file"]  # for validating 'yolo train data=url.zip' usage
         except Exception as e:
             raise RuntimeError(emojis(f"Dataset '{clean_url(self.args.data)}' error ❌ {e}")) from e
         if self.args.single_cls:

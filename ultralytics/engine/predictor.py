@@ -616,12 +616,12 @@ class BasePredictor:
             base, k = p.stem, 1
             # same-stem sources (bus.jpg + bus.png, a/clip.mp4 + b/clip.mp4) get -2, -3..., as does a video whose
             # <base>_<frame> labels would overwrite an earlier image's (clip_1.jpg + clip.mp4; images load first)
-            while base in self._bases or (
-                key == p and any(re.fullmatch(rf"{re.escape(base)}_[1-9]\d*", b) for b in self._bases)
+            while base.casefold() in self._bases or (
+                key == p and any(re.fullmatch(rf"{re.escape(base.casefold())}_[1-9]\d*", b) for b in self._bases)
             ):
                 k += 1
                 base = f"{p.stem}-{k}"
-            self._bases.add(base)
+            self._bases.add(base.casefold())
             self._sources[key] = base
         base = self._sources[key]
         self.txt_path = self.save_dir / "labels" / (base + ("" if self.dataset.mode == "image" else f"_{frame}"))

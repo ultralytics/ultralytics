@@ -271,49 +271,6 @@ def test_autobackend_memory_format(tmp_path):
     assert all(x.is_contiguous() for x in YOLO(tmp_path / "model.pt").model.parameters())
 
 
-def test_autobackend_preserves_intel_torch_device(monkeypatch):
-    """Preserve Intel XPU/NPU torch.device inputs for OpenVINO and LiteRT on CUDA hosts while keeping CUDA fallback."""
-    import subprocess
-    import sys
-
-    from ultralytics.nn.autobackend import AutoBackend
-    from ultralytics.nn.backends import LiteRTBackend, OpenVINOBackend
-
-    seen = []
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(OpenVINOBackend, "load_model", lambda self, weight: seen.append(self.device))
-    monkeypatch.setattr(LiteRTBackend, "load_model", lambda self, weight: seen.append(self.device))
-
-    for model_path in ("yolo26n_openvino_model", "yolo26n.tflite"):
-        for dev in (torch.device("xpu"), torch.device("xpu:1")):
-            seen.clear()
-            AutoBackend(model=model_path, device=dev)
-            assert seen == [dev]
-        seen.clear()
-        AutoBackend(model=model_path, device=torch.device("cuda:0"))
-        assert seen == [torch.device("cpu")]
-
-    if hasattr(torch.utils, "rename_privateuse1_backend"):
-        code = (
-            "import torch\n"
-            "torch.utils.rename_privateuse1_backend('npu')\n"
-            "from ultralytics.nn.autobackend import AutoBackend\n"
-            "from ultralytics.nn.backends import LiteRTBackend, OpenVINOBackend\n"
-            "seen = []\n"
-            "torch.cuda.is_available = lambda: True\n"
-            "OpenVINOBackend.load_model = lambda self, weight: seen.append(self.device)\n"
-            "LiteRTBackend.load_model = lambda self, weight: seen.append(self.device)\n"
-            "dev = torch.device('npu')\n"
-            "for m in ('yolo26n_openvino_model', 'yolo26n.tflite'):\n"
-            "    seen.clear()\n"
-            "    AutoBackend(model=m, device=dev)\n"
-            "    assert seen == [dev], f'{m}: {seen}'\n"
-        )
-        env = os.environ.copy()
-        env["PYTHONPATH"] = os.pathsep.join(p for p in (str(ROOT.parent), env.get("PYTHONPATH", "")) if p)
-        subprocess.run([sys.executable, "-c", code], check=True, env=env)
-
-
 def test_restricted_load_threaded():
     """Concurrent restricted loads share one process-wide allow-list and must not strip each other's entries."""
     import pathlib

@@ -103,8 +103,6 @@ The metric keys keep the column names of `results.csv`, parentheses included, su
 
 {% include "macros/train-log-keys.md" %}
 
-With `save_json=True`, detect training also logs `metrics/mAP_small(B)`, `metrics/mAP_medium(B)` and `metrics/mAP_large(B)`, computed with [`faster-coco-eval`](https://pypi.org/project/faster-coco-eval/), which Ultralytics installs on first use; when it cannot be installed, for example with `YOLO_AUTOINSTALL=False`, the three are logged as `0`.
-
 Each metric carries the epoch, and Comet charts it against a step that Ultralytics sets to the epoch times the number of whole batches in the training set. With fewer training images than `batch`, such as `coco8.yaml` at the default `batch=16`, that step is `0` for every epoch, so set the chart's x-axis to `epoch` in Comet.
 
 The predicted boxes of an image are every box that the validation keeps, so filter them by score in Comet. Their scores are multiplied by `COMET_MAX_CONFIDENCE_SCORE`, `100` by default; ground-truth boxes are labeled `gt_<class>` and carry that factor as their score. Segment predictions carry mask outlines only when [`faster-coco-eval`](https://pypi.org/project/faster-coco-eval/) is installed; otherwise they are boxes.

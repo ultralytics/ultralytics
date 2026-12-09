@@ -87,37 +87,37 @@ triton_model_path = triton_repo_path / model_name
 # Move ONNX model to Triton Model path
 Path(onnx_file).rename(triton_model_path / "1" / "model.onnx")
 
-data = """
+data = f"""
 # Add metadata
-parameters {
+parameters {{
   key: "metadata"
-  value {
-    string_value: %s
-  }
-}
+  value {{
+    string_value: {json.dumps(str(metadata[0]))}
+  }}
+}}
 
 # Enable TensorRT acceleration on the GPU (a CPU-only server ignores this block)
 # The first request builds the TensorRT engine, so it is slow
-optimization {
-  execution_accelerators {
-    gpu_execution_accelerator {
+optimization {{
+  execution_accelerators {{
+    gpu_execution_accelerator {{
       name: "tensorrt"
-      parameters {
+      parameters {{
         key: "max_workspace_size_bytes"
         value: "3221225472"
-      }
-      parameters {
+      }}
+      parameters {{
         key: "trt_engine_cache_enable"
         value: "1"
-      }
-      parameters {
+      }}
+      parameters {{
         key: "trt_engine_cache_path"
-        value: "/models/%s/1"
-      }
-    }
-  }
-}
-""" % (json.dumps(str(metadata[0])), model_name)  # quoted and escaped, so class names may contain quotes
+        value: "/models/{model_name}/1"
+      }}
+    }}
+  }}
+}}
+"""  # quoted and escaped, so class names may contain quotes
 
 with open(triton_model_path / "config.pbtxt", "w") as f:
     f.write(data)

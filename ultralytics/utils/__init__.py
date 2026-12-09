@@ -992,8 +992,8 @@ def cpu_threads(n: int) -> int:
     """Cap an inference runtime's CPU thread count, on Linux, at the CPUs the process may use.
 
     Runtimes such as ONNX Runtime and NCNN size their default pools to the host's cores, ignoring the affinity mask
-    (`taskset`, Docker `--cpuset-cpus`) and a cgroup v2 CPU quota (Docker `--cpus`, Kubernetes CPU limits, systemd
-    `CPUQuota`) on the process cgroup or any of its ancestors.
+    (`taskset`, Docker `--cpuset-cpus`) and a cgroup v1 or v2 CPU quota (Docker `--cpus`, Kubernetes CPU limits,
+    systemd `CPUQuota`) on the process cgroup or any of its ancestors.
 
     Args:
         n (int): Thread count the runtime would use.
@@ -1004,11 +1004,14 @@ def cpu_threads(n: int) -> int:
     if LINUX:
         n = min(n, len(os.sched_getaffinity(0)))
         proc = Path("/proc/self/cgroup")
-        own = next((s[3:] for s in proc.read_text().splitlines() if s.startswith("0::")), "") if proc.is_file() else ""
-        cg = Path("/sys/fs/cgroup" + own)
-        for cpu_max in (d / "cpu.max" for d in (cg, *cg.parents)):
-            if cpu_max.is_file() and (q := cpu_max.read_text().split())[0] != "max":
-                n = min(n, int(q[0]) // int(q[1]))
+        for _, ctrl, own in (s.split(":", 2) for s in proc.read_text().splitlines()) if proc.is_file() else ():
+            # v2 lines name no controllers and keep "<quota|max> <period>" in cpu.max; v1 mounts each hierarchy at
+            # /sys/fs/cgroup/<controllers>, and the cpu one splits quota (-1 for none) and period into two files
+            files = ("cpu.cfs_quota_us", "cpu.cfs_period_us") if ctrl else ("cpu.max",)
+            cg = Path(f"/sys/fs/cgroup/{ctrl}{own}")
+            for d in (d for d in (cg, *cg.parents) if (d / files[0]).is_file()):
+                if (q := " ".join((d / f).read_text() for f in files).split())[0] not in {"max", "-1"}:
+                    n = min(n, int(q[0]) // int(q[1]))
     return max(1, n)
 
 

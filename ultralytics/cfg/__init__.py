@@ -804,8 +804,8 @@ def handle_yolo_settings(args: list[str]) -> None:
         args (list[str]): A list of command line arguments for YOLO settings management.
 
     Examples:
-        >>> handle_yolo_settings(["reset"])  # Reset YOLO settings
-        >>> handle_yolo_settings(["runs_dir=path/to/dir"])  # Update a specific setting
+        >>> handle_yolo_settings(["reset"])  # Reset YOLO settings  # doctest: +SKIP
+        >>> handle_yolo_settings(["runs_dir=path/to/dir"])  # Update a specific setting  # doctest: +SKIP
 
     Notes:
         - If no arguments are provided, the function will display the current settings.

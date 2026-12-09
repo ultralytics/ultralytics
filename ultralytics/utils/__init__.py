@@ -1680,8 +1680,8 @@ class SettingsManager(JSONDict):
     Examples:
         Initialize and update settings:
         >>> settings = SettingsManager()
-        >>> settings.update(runs_dir="/new/runs/dir")
-        >>> print(settings["runs_dir"])
+        >>> settings.update(runs_dir="/new/runs/dir")  # doctest: +SKIP
+        >>> print(settings["runs_dir"])  # doctest: +SKIP
         /new/runs/dir
     """
 

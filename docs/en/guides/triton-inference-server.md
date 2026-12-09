@@ -48,6 +48,7 @@ import json
 import subprocess
 import time
 from pathlib import Path
+from string import Template
 
 from tritonclient.http import InferenceServerClient
 
@@ -92,7 +93,7 @@ data = """
 parameters {
   key: "metadata"
   value {
-    string_value: METADATA
+    string_value: $metadata
   }
 }
 
@@ -112,14 +113,14 @@ optimization {
       }
       parameters {
         key: "trt_engine_cache_path"
-        value: "/models/MODEL_NAME/1"
+        value: "/models/$model_name/1"
       }
     }
   }
 }
 """
 # json.dumps quotes and escapes the metadata, so class names may contain quotes
-data = data.replace("MODEL_NAME", model_name).replace("METADATA", json.dumps(str(metadata[0])))
+data = Template(data).substitute(metadata=json.dumps(str(metadata[0])), model_name=model_name)
 
 with open(triton_model_path / "config.pbtxt", "w") as f:
     f.write(data)

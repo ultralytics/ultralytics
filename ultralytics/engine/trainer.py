@@ -55,6 +55,7 @@ from ultralytics.utils.torch_utils import (
     TORCH_1_11,
     TORCH_2_0,
     TORCH_2_4,
+    TORCH_2_5,
     TORCH_2_8,
     TORCH_2_13,
     EarlyStopping,
@@ -1283,8 +1284,10 @@ class BaseTrainer:
                 g_.extend([{"params": p1, **x, "lr": lr * 3}, {"params": p2, **x}])
             g = g_
         # fused=True must go to the constructor: that is where Adam registers _step_supports_amp_scaling, which lets
-        # GradScaler pass found_inf to the kernel instead of reading it back on the host
-        fused = {"fused": True} if name in {"Adam", "AdamW"} and TORCH_2_0 and next(model.parameters()).is_cuda else {}
+        # GradScaler pass found_inf to the kernel instead of reading it back on the host. Under torch<2.5 compile, grads
+        # of channels_last (C, 1, k, k) weights come back with other strides, which the fused kernel rejects
+        fused = TORCH_2_5 or (TORCH_2_0 and not self.args.compile)
+        fused = {"fused": True} if name in {"Adam", "AdamW"} and fused and next(model.parameters()).is_cuda else {}
         optimizer = (partial(MuSGD, muon=muon, sgd=sgd) if use_muon else getattr(optim, name))(params=g, **fused)
 
         LOGGER.info(

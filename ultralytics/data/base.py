@@ -220,9 +220,10 @@ class BaseDataset(Dataset):
         self.transforms = self.build_transforms(hyp=copy(hyp))  # subclasses zero unsupported keys, never the caller's
 
     def get_img_files(self, img_path: str | list[str]) -> list[str]:
-        """Read image files from the specified path.
+        r"""Read image files from the specified path.
 
-        A text file lists one image path per line, and paths starting with `./` resolve relative to the text file.
+        A text file lists one image path per line, and paths starting with `./` or `.\` resolve relative to the text
+        file.
 
         Args:
             img_path (str | list[str]): Path or list of paths to image directories, image files, or text files.
@@ -245,7 +246,14 @@ class BaseDataset(Dataset):
                     with open(p, encoding="utf-8") as t:
                         t = t.read().strip().splitlines()
                         parent = str(p.parent) + os.sep
-                        f += [x.replace("./", parent, 1) if x.startswith("./") else x for x in t]  # local to global
+                        f += [
+                            parent + x[2:]
+                            if x.startswith("./")
+                            else parent + x[2:].replace("\\", os.sep)
+                            if x.startswith(".\\")
+                            else x
+                            for x in t
+                        ]  # local to global
                 else:
                     raise FileNotFoundError(f"{self.prefix}{p} does not exist")
             im_files = sorted(x.replace("/", os.sep) for x in f if x.rpartition(".")[-1].lower() in IMG_FORMATS)

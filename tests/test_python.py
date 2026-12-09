@@ -2587,3 +2587,32 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
     )
     annos = load_yolo_dota(str(tmp_path), split="train")
     assert len(annos) == 1 and annos[0]["label"].shape == (2, 9)  # both rows parsed
+
+
+def test_get_img_files_backslash_relative_paths(tmp_path, monkeypatch):
+    r"""Test text split files resolve both `./` and `.\` paths relative to the split file."""
+    from ultralytics.data.dataset import YOLODataset
+
+    dataset_dir = tmp_path / "dataset"
+    images, labels = dataset_dir / "images", dataset_dir / "labels"
+    images.mkdir(parents=True)
+    labels.mkdir()
+    for name in ("a", "b", "c"):
+        cv2.imwrite(str(images / f"{name}.jpg"), np.zeros((16, 16, 3), dtype=np.uint8))
+        (labels / f"{name}.txt").write_text("0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+
+    other_cwd = tmp_path / "other"
+    (other_cwd / "images").mkdir(parents=True)
+    (other_cwd / "labels").mkdir(parents=True)
+    cv2.imwrite(str(other_cwd / "images" / "d.jpg"), np.zeros((16, 16, 3), dtype=np.uint8))
+    (other_cwd / "labels" / "d.txt").write_text("0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+    monkeypatch.chdir(other_cwd)
+
+    abs_img = str(images / "c.jpg")
+    split_txt = dataset_dir / "train.txt"
+    split_txt.write_text(f"./images/a.jpg\n.\\images\\b.jpg\n{abs_img}\nimages/d.jpg\n", encoding="utf-8")
+
+    dataset = YOLODataset(img_path=str(split_txt), data={"names": {0: "object"}}, imgsz=32, augment=False)
+    expected = sorted([str(images / "a.jpg"), str(images / "b.jpg"), abs_img, str(Path("images") / "d.jpg")])
+    assert dataset.im_files == expected
+    assert len(dataset) == 4

@@ -337,6 +337,15 @@ SAM 3 supports both Promptable Concept Segmentation (PCS) and Promptable Visual 
         results = predictor(source=frames, text=["person"], stream=True)
         ```
 
+If your video is a PyTorch tensor `video` with shape `(N, 3, H, W)` and RGB values scaled to `[0, 1]`, convert it to a list of `uint8` BGR frames before passing it to the predictor above:
+
+```python
+import torch
+
+video_bgr = video.mul(255).round().to(torch.uint8).flip(1)
+frames = list(video_bgr.permute(0, 2, 3, 1).contiguous().cpu().numpy())
+```
+
 ### Visual Prompts (SAM 2 Compatibility)
 
 SAM 3 maintains full backward compatibility with SAM 2's visual prompting for single-object segmentation:

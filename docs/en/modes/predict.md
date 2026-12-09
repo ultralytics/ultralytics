@@ -101,7 +101,7 @@ Ultralytics YOLO models return either a Python list of `Results` objects or a me
 
 !!! note "Timing in batched inference"
 
-    Images processed as one batch share a single forward pass, so their times cannot be measured separately. The console logs the preprocess, inference and postprocess times once per batch (`Batch of 8: ...`), and each image's `result.speed` holds an equal per-image share of them.
+    Timing is measured for the source batch as a whole, so the times of its images cannot be measured separately. The console logs the preprocess, inference and postprocess times once per batch (`Batch of 8: ...`), and each image's `result.speed` holds an equal per-image share of them.
 
 ## Inference Sources
 

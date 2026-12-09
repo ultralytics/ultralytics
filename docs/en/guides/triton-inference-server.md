@@ -268,7 +268,7 @@ With the TensorRT accelerator, Triton builds the engine on the first request rat
 
 - **`NotImplementedError: 'YOLO' model does not support 'predict' mode for 'None' task.`**: pass `task=` when you load the Triton URL.
 - **Wrong results for semantic, depth, classify or OBB**: pass the export `imgsz` for a dynamic export; see [Running Inference](#running-inference).
-- **The server exits with `Error parsing text-format inference.ModelConfig` and `failed to load all models`**: a class name with a quote broke the metadata line in `config.pbtxt`, for example `Message type "inference.ModelParameter" has no field named "Geoffroy".` for the ImageNet class `Geoffroy's spider monkey` of a classify model. Write the metadata with `json.dumps`, as the setup does.
+- **The server exits with `Error parsing text-format inference.ModelConfig` and `failed to load all models`**: a class name with a quote broke the metadata line in `config.pbtxt`, for example `Message type "inference.ModelParameter" has no field named "carpenter".` for the class `carpenter's_kit` of the Ultralytics YOLO26 classify model. Write the metadata with `json.dumps`, as the setup does.
 - **Pose fails with `RuntimeError: split_with_sizes expects split_sizes have only non-negative entries, but got split_sizes=[4, 999, -947]`**: `config.pbtxt` has no Ultralytics metadata; add it as the setup does.
 - **`InferenceServerException: [404] Request for unknown model: 'v2' is not found`**: the URL contained Triton's REST path, as in `http://127.0.0.1:8000/v2/models/yolo`; use `http://127.0.0.1:8000/yolo`.
 - **`https://` URLs** are treated as files to download and fail with `ConnectionError: ❌  Download failure for https://127.0.0.1:8000/yolo. Retry limit reached.`; use `http://` or `grpc://`.

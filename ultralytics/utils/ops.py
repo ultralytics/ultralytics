@@ -28,7 +28,6 @@ class Profile(contextlib.ContextDecorator):
         dt (float): Elapsed time in seconds of the most recent timed block.
         device (torch.device): Device used for model inference.
         accelerator (module | None): PyTorch device module used for timing synchronization, None if not needed.
-        sync_args (tuple): Arguments of the accelerator synchronize call, empty on MPS, which takes no device.
 
     Examples:
         Use as a context manager to time code execution
@@ -53,10 +52,7 @@ class Profile(contextlib.ContextDecorator):
         self.t = t
         self.device = device
         device_type = getattr(device, "type", str(device).split(":")[0] if device else None)
-        self.accelerator = (
-            get_torch_device_backend(device_type) if device_type in {"cuda", "mps", "npu", "xpu"} else None
-        )
-        self.sync_args = () if device_type == "mps" else (device,)  # torch.mps.synchronize() takes no device
+        self.accelerator = get_torch_device_backend(device_type) if device_type in {"cuda", "npu", "xpu"} else None
 
     def __enter__(self):
         """Start timing."""
@@ -75,7 +71,7 @@ class Profile(contextlib.ContextDecorator):
     def time(self):
         """Return the current time with accelerator synchronization if applicable."""
         if self.accelerator is not None:
-            self.accelerator.synchronize(*self.sync_args)
+            self.accelerator.synchronize(self.device)
         return time.perf_counter()
 
 

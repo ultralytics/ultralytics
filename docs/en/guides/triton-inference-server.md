@@ -119,7 +119,7 @@ optimization {
 }
 """
 # json.dumps quotes and escapes the metadata, so class names may contain quotes
-data = data.replace("METADATA", json.dumps(str(metadata[0]))).replace("MODEL_NAME", model_name)
+data = data.replace("MODEL_NAME", model_name).replace("METADATA", json.dumps(str(metadata[0])))
 
 with open(triton_model_path / "config.pbtxt", "w") as f:
     f.write(data)

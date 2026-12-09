@@ -1,121 +1,265 @@
 ---
 title: YOLO26 ClearML Integration for MLOps
 comments: true
-description: Integrate Ultralytics YOLO26 with ClearML to log training runs automatically, compare experiments, run remote jobs with ClearML Agent, and version datasets.
-keywords: YOLO26, ClearML, MLOps, Ultralytics, machine learning, object detection, model training, automation, experiment management
+description: Log Ultralytics YOLO26 training to ClearML, on by default once clearml-init has run. Covers the scalars per task, plots, debug samples, the best.pt output model, task names, ClearML Agent re-runs, datasets and resume.
+keywords: YOLO26, ClearML, Ultralytics, experiment tracking, clearml-init, ClearML task, ClearML Agent, clearml-data, ClearML Server, CLEARML_OFFLINE_MODE, resume training, MLOps
 ---
 
 # Training YOLO26 with ClearML: Streamlining Your MLOps Workflow
-
-[MLOps](https://www.ultralytics.com/glossary/machine-learning-operations-mlops) bridges the gap between creating and deploying [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) models in real-world settings. It focuses on efficient deployment, scalability, and ongoing management to ensure models perform well in practical applications.
-
-[Ultralytics YOLO26](../models/yolo26.md) integrates with ClearML to track and manage the training of your [object detection](https://www.ultralytics.com/glossary/object-detection) models. This guide will walk you through the integration process, detailing how to set up ClearML, manage experiments, automate model management, and collaborate effectively.
-
-## ClearML
 
 <p align="center">
   <img width="100%" src="https://cdn.ul.run/i/d20155d7401dfbd70a5e486371ff32f1.avif" alt="ClearML MLOps platform dashboard">
 </p>
 
-[ClearML](https://clear.ml/) is an open-source MLOps platform designed to automate, monitor, and orchestrate machine learning workflows. Its key features include automated logging of training and inference data for experiment reproducibility, a web UI for [data visualization](https://www.ultralytics.com/glossary/data-visualization) and analysis, hyperparameter [optimization algorithms](https://www.ultralytics.com/glossary/optimization-algorithm), and model management for deployment across platforms.
+[ClearML](https://clear.ml/) is an [MLOps](https://www.ultralytics.com/glossary/machine-learning-operations-mlops) platform for tracking experiments, running them on remote machines and versioning data, available as a hosted service or as a server you run yourself. Once the `clearml` package is installed and `clearml-init` has connected it to a ClearML server, [Ultralytics YOLO26](../models/yolo26.md) training creates a ClearML task and logs every training argument, the losses, learning rates and validation metrics of each epoch, the training plots and the trained `best.pt` to it, with no change to the training code. The `clearml` [setting](../usage/settings.md) that turns this on is `True` by default.
 
-## YOLO26 Training with ClearML
+## At a Glance
 
-Integrating YOLO26 with ClearML automates experiment logging and makes training runs easier to reproduce and compare.
+| Property         | Details                                                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setting          | `yolo settings clearml=True`, the default                                                                                                                  |
+| Package          | [`clearml`](https://pypi.org/project/clearml/), connected to a server with `clearml-init`; Ultralytics checks no version                                   |
+| Logs             | Training arguments, per-epoch losses, learning rates and validation metrics, plots, debug samples and `best.pt`, see [What Gets Logged](#what-gets-logged) |
+| Destination      | The ClearML server in `~/clearml.conf` or the `CLEARML_*` variables: the hosted [app.clear.ml](https://app.clear.ml/) or a self-hosted ClearML Server      |
+| Project and task | `project`, else `Ultralytics`; task name from `name`, see [Project and Task Names](#project-and-task-names)                                                |
+| Scope            | Training only, all seven tasks; see [Resume and Multi-GPU](#resume-and-multi-gpu) for which task each training logs to                                     |
 
-## Installation
+!!! tip "Track on Ultralytics Platform"
 
-To install the required packages, run:
+    With an [Ultralytics Platform](https://platform.ultralytics.com) API key and a `project` set, the same training also streams its metrics to the Platform dashboard on Python 3.11 or later, with no ClearML server or account. See [Remote Training](../platform/train/cloud-training.md#remote-training).
 
-!!! tip "Installation"
+## Quickstart
 
-    === "CLI"
+Install Ultralytics and the ClearML SDK, then run `clearml-init` once and paste the credentials that **Create new credentials** shows on the [ClearML workspace settings page](https://app.clear.ml/settings/workspace-configuration):
 
-        ```bash
-        # Install the required packages for YOLO26 and ClearML
-        pip install ultralytics clearml
-        ```
+```bash
+pip install ultralytics clearml
+clearml-init
+```
 
-For detailed instructions and best practices related to the installation process, be sure to check our [YOLO26 Installation guide](../quickstart.md). While installing the required packages for YOLO26, if you encounter any difficulties, consult our [Common Issues guide](../guides/yolo-common-issues.md) for solutions and tips.
+`clearml-init` writes the server addresses and keys to `~/clearml.conf`; nothing else needs to be turned on.
 
-## Configuring ClearML
+| Requirement     | Version                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| Python          | `clearml` declares none; ran with 3.14.0, 3.12.3 and 3.8.20             |
+| `clearml`       | No version check; ran with 2.4.0, 2.0.0, 1.16.5 and 1.14.4              |
+| ClearML server  | Ran with the hosted app.clear.ml and a self-hosted ClearML Server 2.4.0 |
+| `clearml-agent` | For remote runs only; ran with 4.0.19                                   |
+| `ultralytics`   | Ran with 8.4.230                                                        |
+| OS              | Ran on Linux x86-64 and macOS on Apple silicon                          |
 
-Once you have installed the necessary packages, the next step is to initialize and configure your ClearML SDK. This involves setting up your ClearML account and obtaining the credentials that connect your development environment to the ClearML server.
-
-Begin by initializing the ClearML SDK in your environment. The `clearml-init` command starts the setup process and prompts you for the necessary credentials.
-
-!!! tip "Initial SDK Setup"
-
-    === "CLI"
-
-        ```bash
-        # Initialize your ClearML SDK setup process
-        clearml-init
-        ```
-
-After executing this command, visit the [ClearML Settings page](https://app.clear.ml/settings/workspace-configuration). Navigate to the top right corner and select "Settings." Go to the "Workspace" section and click on "Create new credentials." Use the credentials provided in the "Create Credentials" pop-up to complete the setup as instructed, depending on whether you are configuring ClearML in a Jupyter Notebook or a local Python environment.
-
-## Usage
-
-!!! example "Usage"
+!!! example "Train with ClearML logging"
 
     === "Python"
 
         ```python
         from ultralytics import YOLO
 
-        # The callback creates and connects the ClearML task automatically
         model = YOLO("yolo26n.pt")
-        results = model.train(
-            data="coco8.yaml",
-            epochs=16,
-            project="my_project",
-            name="my_yolo26_task",
-        )
+        model.train(data="coco8.yaml", epochs=3, imgsz=640, project="yolo26-clearml", name="coco8")
         ```
 
-### Understanding the Code
+    === "CLI"
 
-Once ClearML is installed and configured, its callback is enabled by default. It creates a task when training starts, uses the YOLO `project` and `name` arguments for the ClearML project and task names, and connects the training arguments automatically. Run `yolo settings clearml=False` to disable the integration. For training options and best practices, see the [YOLO26 Model Training guide](../modes/train.md).
+        ```bash
+        yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640 project=yolo26-clearml name=coco8
+        ```
 
-### Understanding the Output
+The training log shows the task that Ultralytics created; open the results page link to follow the training:
 
-Upon running the usage code snippet above, you can expect the following output:
+```text
+ClearML Task: created new task id=<task id>
+ClearML results page: https://app.clear.ml/projects/<project id>/tasks/<task id>/output/log
+```
 
-- A confirmation message indicating the creation of a new ClearML task, along with its unique ID.
-- An informational message about the script code being stored, indicating that the code execution is being tracked by ClearML.
-- A URL link to the ClearML results page where you can monitor the training progress and view detailed logs.
-- Download progress for the YOLO26 model and the specified dataset, followed by a summary of the model architecture and training configuration.
-- Initialization messages for various training components like Automatic [Mixed Precision](https://www.ultralytics.com/glossary/mixed-precision) (AMP) and dataset preparation.
-- Finally, the training process starts, with progress updates as the model trains on the specified dataset. For an in-depth understanding of the performance metrics used during training, read [our guide on performance metrics](../guides/yolo-performance-metrics.md).
+<img width="1024" src="https://cdn.ul.run/i/f5361127352a0127975872c45179c5fa.avif" alt="ClearML Scalars tab of a YOLO26n task trained on the construction PPE dataset, with the Summary single values and the Epoch Time, lr, metrics and train charts">
 
-### Viewing the ClearML Results Page
+## What Gets Logged
 
-By clicking on the URL link to the ClearML results page in the output of the usage code snippet, you can access a comprehensive view of your model's training process.
+The [Ultralytics ClearML callback](../reference/utils/callbacks/clearml.md) logs the following to the training's ClearML task. Scalars use the epoch counted from 0 as the iteration:
 
-#### Key Features of the ClearML Results Page
+| Item               | Logged as                                                                                                                                                                                              | When                                                                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Training arguments | **Hyperparameters > General**, one entry per [configuration argument](../usage/cfg.md) of the trainer, predict and export ones included, plus `save_dir` and ClearML's own `_ignore_remote_overrides_` | Once, before the first epoch                                                                                                                                                                                                  |
+| Learning rates     | Scalar `lr`, series `lr/pg0`, `lr/pg1`, ..., one per optimizer parameter group: 8 with [MuSGD](../modes/train.md#musgd-optimizer), 3 with any other optimizer                                          | After each epoch                                                                                                                                                                                                              |
+| Training losses    | Scalar `train`, series `train/<loss>`                                                                                                                                                                  | After each epoch                                                                                                                                                                                                              |
+| Validation losses  | Scalar `val`, series `val/<loss>`                                                                                                                                                                      | After each epoch; with `val=False`, `0` for every epoch before the last                                                                                                                                                       |
+| Validation metrics | Scalar `metrics`, series `metrics/<metric>`                                                                                                                                                            | After each epoch, plus once more, one iteration after the last trained epoch, for the final validation of `best.pt`; with `val=False`, `0` for every epoch before the last                                                    |
+| Epoch time         | Scalar `Epoch Time`                                                                                                                                                                                    | As validation metrics                                                                                                                                                                                                         |
+| Model information  | Single values `model/parameters`, `model/GFLOPs`, `model/speed_PyTorch(ms)`                                                                                                                            | Once, after the first epoch                                                                                                                                                                                                   |
+| Final metrics      | Single values: the validation metrics of `best.pt` and `fitness`                                                                                                                                       | Once, when training finishes                                                                                                                                                                                                  |
+| Debug samples      | `Mosaic`: the `train_batch` images; `Validation`: the `val_batch` label and prediction images                                                                                                          | `Mosaic` after the second epoch, so not with `epochs=1`; `Validation` from the last epoch's validation, any validation after which early stopping may trigger, and the final validation; none for depth or with `plots=False` |
+| Plots              | One plot per plot file, named after it, such as `results`, `labels`, `confusion_matrix` and `BoxPR_curve`                                                                                              | Once, when training finishes; none with `plots=False`                                                                                                                                                                         |
+| Weights            | Output model named after the run folder (`name`), holding `best.pt`, uploaded to the ClearML file server or to `CLEARML_DEFAULT_OUTPUT_URI`                                                            | Once, when training finishes, also with `save=False`                                                                                                                                                                          |
 
-- **Real-Time Metrics Tracking**
-    - Track critical metrics like loss, [accuracy](https://www.ultralytics.com/glossary/accuracy), and validation scores as they occur.
-    - Provides immediate feedback for timely model performance adjustments.
+ClearML itself also records the console output, the installed packages and the script. Its `:monitor:machine` and `:monitor:gpu` resource scalars appeared on a 30-epoch GPU training, but not on the 2-epoch trainings of a few seconds each run for this page.
 
-- **Experiment Comparison**
-    - Compare different training runs side-by-side.
-    - Essential for [hyperparameter tuning](https://www.ultralytics.com/glossary/hyperparameter-tuning) and identifying the most effective models.
+The series keep the column names of `results.csv`, parentheses included, such as `metrics/mAP50-95(B)`. They depend on the task and the model. For YOLO26 models:
 
-- **Detailed Logs and Outputs**
-    - Access comprehensive logs, graphical representations of metrics, and console outputs.
-    - Gain a deeper understanding of model behavior and issue resolution.
+| Task     | Validation metrics (`metrics`)                                                                                                                                                 | Losses (`train` and `val`)                                              | Plots                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Detect   | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `box_loss`, `cls_loss`, `l1_loss`                                       | `BoxF1_curve`, `BoxPR_curve`, `BoxP_curve`, `BoxR_curve`, `confusion_matrix`, `confusion_matrix_normalized`, `labels`, `results`                                                               |
+| Segment  | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(M)`, `metrics/recall(M)`, `metrics/mAP50(M)`, `metrics/mAP50-95(M)` | `box_loss`, `cls_loss`, `l1_loss`, `seg_loss`, `sem_loss`               | `BoxF1_curve`, `BoxPR_curve`, `BoxP_curve`, `BoxR_curve`, `MaskF1_curve`, `MaskPR_curve`, `MaskP_curve`, `MaskR_curve`, `confusion_matrix`, `confusion_matrix_normalized`, `labels`, `results` |
+| Semantic | `metrics/mIoU`, `metrics/pixel_acc`                                                                                                                                            | `aux_loss`, `ce_loss`, `dice_loss`                                      | `confusion_matrix`, `confusion_matrix_normalized`, `iou_bar_chart`, `labels`, `results`                                                                                                        |
+| Depth    | `metrics/abs_rel`, `metrics/delta1`, `metrics/delta2`, `metrics/delta3`, `metrics/rmse`, `metrics/silog`                                                                       | `dgrad_loss`, `dlog_loss`                                               | `labels`, `results`                                                                                                                                                                            |
+| Classify | `metrics/accuracy_top1`, `metrics/accuracy_top5`                                                                                                                               | `loss`                                                                  | `confusion_matrix`, `confusion_matrix_normalized`, `results`                                                                                                                                   |
+| Pose     | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(P)`, `metrics/recall(P)`, `metrics/mAP50(P)`, `metrics/mAP50-95(P)` | `box_loss`, `cls_loss`, `kobj_loss`, `l1_loss`, `pose_loss`, `rle_loss` | `BoxF1_curve`, `BoxPR_curve`, `BoxP_curve`, `BoxR_curve`, `PoseF1_curve`, `PosePR_curve`, `PoseP_curve`, `PoseR_curve`, `confusion_matrix`, `confusion_matrix_normalized`, `labels`, `results` |
+| OBB      | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `angle_loss`, `box_loss`, `cls_loss`, `l1_loss`                         | `BoxF1_curve`, `BoxPR_curve`, `BoxP_curve`, `BoxR_curve`, `confusion_matrix`, `confusion_matrix_normalized`, `labels`, `results`                                                               |
 
-- **Resource Utilization Monitoring**
-    - Monitor the utilization of computational resources, including CPU, GPU, and memory.
-    - Key to optimizing training efficiency and costs.
+YOLO11 and YOLOv8 models log `dfl_loss` in place of `l1_loss`, and their pose models log no `rle_loss`.
 
-- **Model Artifacts Management**
-    - View, download, and share model artifacts like trained models and checkpoints.
-    - Enhances collaboration and streamlines [model deployment](https://www.ultralytics.com/glossary/model-deployment) and sharing.
+To log your own values into the same task, add them to `trainer.metrics` in an `on_fit_epoch_end` [callback](../usage/callbacks.md) added with `model.add_callback()`, which runs before the ClearML one: a key such as `custom/score` becomes the series `custom/score` of the scalar `custom`. Or report them with `Task.current_task().get_logger()` while the task is open.
 
-For a visual walkthrough of what the ClearML Results Page looks like, watch the video below:
+## Configuration
+
+### Enable and Disable
+
+Turn Ultralytics ClearML logging on or off with the `clearml` setting:
+
+!!! example "Change the ClearML setting"
+
+    === "CLI"
+
+        ```bash
+        yolo settings clearml=False # stop logging to ClearML
+        yolo settings clearml=True  # log again
+        ```
+
+    === "Python"
+
+        ```python
+        from ultralytics import settings
+
+        settings.update({"clearml": False})  # the next training does not log to ClearML
+        ```
+
+The setting is read each time a trainer is created, so a `settings.update()` applies to the next `train()` call in the same Python process.
+
+### Project and Task Names
+
+When Ultralytics creates the task, it names it from the training arguments:
+
+| ClearML field | Taken from                                                                                                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project       | The `project` argument without leading `/`, so `/data/exp` becomes the nested project `data/exp`, else `Ultralytics`; a `/` inside it creates subprojects, so `team/yolo` is the project `yolo` inside `team` |
+| Task name     | The [run folder](../modes/train.md#where-training-results-are-saved) name: `name`, else `train`, `train-2`, ...; a second training with `name=exp` in a new process is the task `exp-2`, as its folder is     |
+| Tags          | `Ultralytics`                                                                                                                                                                                                 |
+| Output model  | The run folder name, the same as the task name                                                                                                                                                                |
+
+To name the task otherwise, [start your own task](#use-a-task-you-started).
+
+### Environment Variables
+
+These variables are read by ClearML, not by Ultralytics, and take precedence over `~/clearml.conf`:
+
+| Variable                                                     | Effect on Ultralytics training                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLEARML_API_ACCESS_KEY`, `CLEARML_API_SECRET_KEY`           | Credentials, in place of `clearml-init`, for example in CI or on a remote machine                                                           |
+| `CLEARML_API_HOST`, `CLEARML_WEB_HOST`, `CLEARML_FILES_HOST` | API, web app and file server addresses, for a [self-hosted ClearML Server](#clearml-server-and-remote-execution)                            |
+| `CLEARML_CONFIG_FILE`                                        | Path of a configuration file to use in place of `~/clearml.conf`                                                                            |
+| `CLEARML_DEFAULT_OUTPUT_URI`                                 | Where `best.pt` is uploaded in place of the file server, such as `file:///data/models`; see [Limitations](#limitations-and-troubleshooting) |
+| `CLEARML_OFFLINE_MODE`                                       | `1` writes the task to a local folder and sends nothing; see [Limitations](#limitations-and-troubleshooting)                                |
+
+### Use a Task You Started
+
+When a ClearML task is already running in the process, Ultralytics logs into it instead of creating one, and leaves it open after training:
+
+```python
+from clearml import Task
+
+from ultralytics import YOLO
+
+task = Task.init(project_name="my-project", task_name="yolo26n-coco8")
+task.connect({"dataset_version": "v2"}, name="Dataset")
+YOLO("yolo26n.pt").train(data="coco8.yaml", epochs=3, imgsz=640)
+task.get_logger().report_scalar("custom", "after_training", value=1.0, iteration=0)  # same task
+task.close()
+```
+
+- **Names**: the task keeps your project, name and tags; `project` and `name` only name the run folder and the output model.
+- **Hyperparameters**: the training arguments are added as **General**, next to your own sections.
+- **Multi-GPU**: with `device=0,1`, the training process on the first GPU joins your task, so its metrics and `best.pt` land in it.
+
+## ClearML Server and Remote Execution
+
+### Hosted or Self-Hosted Server
+
+Ultralytics logs to whichever server `clearml-init` or the [environment variables](#environment-variables) point to. Point them at a self-hosted [ClearML Server](https://docs.clear.ml/docs/latest/docs/deploying_clearml/clearml_server/), such as ClearML Server 2.4.0 run with Docker Compose, and Ultralytics YOLO logs the same scalars, single values, plots, debug samples and output model there as to the hosted [app.clear.ml](https://app.clear.ml/).
+
+### Run Remotely with ClearML Agent
+
+A [ClearML Agent](https://docs.clear.ml/docs/latest/docs/clearml_agent/) pulls tasks from a queue, recreates their environment and runs them again on its machine, such as a cloud VM, a local GPU server or a laptop:
+
+```bash
+clearml-agent daemon --queue default --foreground
+```
+
+[ClearML Autoscalers](https://docs.clear.ml/docs/latest/docs/cloud_autoscaling/autoscaling_overview/) start and stop agents on AWS, GCP and Azure within a budget you set.
+
+In the ClearML web app you can clone a task, edit it and enqueue the clone. Edits to **Hyperparameters > General** do not reach the training: the clone trains with the original arguments. Connect your own arguments under a section of their own before training, and edit that section on the clone; the agent passes the edited values to Ultralytics YOLO26 training:
+
+```python
+from clearml import Task
+
+from ultralytics import YOLO
+
+task = Task.init(project_name="my-project", task_name="yolo26n-remote")
+args = {"data": "coco8.yaml", "epochs": 3, "imgsz": 640}
+task.connect(args, name="Args")  # edit Args/epochs on a clone; the agent passes the new value here
+YOLO("yolo26n.pt").train(**args)
+```
+
+<p align="center"><br>
+  <video width="100%" src="https://cdn.ul.run/v/0bda035ae9950163a7148c89b28e5023.mp4" autoplay loop muted playsinline aria-label="Cloning, Editing, and Enqueuing with ClearML"></video>
+</p>
+
+### Version Datasets with ClearML Data
+
+Ultralytics has no ClearML dataset loader, but a dataset stored with [ClearML Data](https://docs.clear.ml/docs/latest/docs/clearml_data/) trains like any local dataset. Put the dataset YAML at the root of the dataset folder, next to `images/` and `labels/`, with no `path:` key, so that Ultralytics resolves `train:` and `val:` against the YAML's own folder, and upload the folder:
+
+```bash
+cd your_dataset_folder
+clearml-data sync --project YOLO26 --name your_dataset_name --folder .
+```
+
+Then download the dataset version and pass its YAML to Ultralytics YOLO26 training:
+
+```python
+from clearml import Dataset
+
+from ultralytics import YOLO
+
+path = Dataset.get(dataset_project="YOLO26", dataset_name="your_dataset_name").get_local_copy()
+YOLO("yolo26n.pt").train(data=f"{path}/your_dataset.yaml", epochs=3, imgsz=640)
+```
+
+With a relative `path:` such as `path: your_dataset`, Ultralytics looks for the images under its own `datasets_dir` instead and stops with `images not found`.
+
+## Resume and Multi-GPU
+
+- **Resume**: `yolo train resume model=path/to/last.pt` creates a new ClearML task with the same name, whose iterations continue from the interrupted epoch.
+- **Ctrl+C**: the task that Ultralytics created ends `stopped`, without the output model.
+- **Killed process**: when the process is stopped by SIGKILL, its task stays **Running**, without the output model, until the server stops it as non-responsive. ClearML Server 2.4.0 does this once a task has not reported for 2 hours, marking it `stopped` with the reason `Forced stop (non-responsive)`; app.clear.ml stopped it the same way within 150 minutes.
+- **Failed training**: when an error ends the script, its task ends `failed`, with the error as its status reason and without the output model.
+- **Several trainings in one process**: Ultralytics does not close the task it created, so every later `train()` in the same Python process, including one after a training that raised an error you caught, logs into the first task, under its name, with each training's `best.pt` added as another output model. Start each training in its own process, or [start and close your own task](#use-a-task-you-started) around each one. `model.tune()` is not affected: each iteration trains in its own process and creates its own task.
+- **Multi-GPU**: with `device=0,1`, only the process on the first GPU creates and logs the task, so one training is one ClearML task.
+
+## Limitations and Troubleshooting
+
+- **Nothing is logged and no ClearML line is printed**: the `clearml` package is not installed in the training environment, or the `clearml` setting is `False`. Run `pip install clearml` and check `yolo settings`.
+- **`ClearML installed but not initialized correctly, not logging this run. It seems ClearML is not configured on this machine!`**: no credentials were found, so training runs without ClearML. Run `clearml-init`, or set `CLEARML_API_ACCESS_KEY`, `CLEARML_API_SECRET_KEY` and the host variables.
+- **`Data validation error: name=String value is too short`**: when Ultralytics creates the task, the ClearML server rejects task names shorter than 3 characters, such as `name=ab`, and Ultralytics logs `ClearML installed but not initialized correctly, not logging this run.` with this error and trains without ClearML. Use a `name` of at least 3 characters.
+- **`AttributeError: 'DummyModel' object has no attribute 'locked'`**: with `CLEARML_OFFLINE_MODE=1`, training raises this error after the final validation, when Ultralytics adds `best.pt` to the offline task; `best.pt` is already saved, and ClearML still writes the offline session to a `.zip` file when the process exits. This is [a ClearML issue](https://github.com/clearml/clearml/issues/1243) of clearml 1.16.5 to 2.4.0 among the versions run, and clearml 1.14.4 finished without it. `Task.import_offline_session("<session>.zip")` uploads the session later with everything but the output model.
+- **Training does not start and prints nothing after the arguments**: when the ClearML server cannot be reached, training waits before the first epoch: training had not started 60 minutes later when the server address dropped the packets, nor 13 minutes later when its port refused the connection. Check the server addresses, or turn the integration off with `yolo settings clearml=False` to train now.
+- **`Insufficient permissions (write failed) for file:///...`**: the `CLEARML_DEFAULT_OUTPUT_URI` destination does not exist. Ultralytics logs `not logging this run`, but the task was already created, so it still receives the scalars and `best.pt`, without its **General** hyperparameters, and stays **Running**. Create the destination first.
+- **`ClearML Initialized a new task. If you want to run remotely, please add clearml-init and connect your arguments before initializing YOLO.`**: Ultralytics logs this warning each time it creates the task itself; it is a reminder for [remote execution](#run-remotely-with-clearml-agent), not an error.
+- **Runs from several trackers**: the Comet, DVC and MLflow [settings](../usage/settings.md) are also `True` by default, so each of them that is installed also tries to log the training. Turn off the ones you do not use, for example `yolo settings mlflow=False`.
+
+For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
+
+## About ClearML
+
+[ClearML](https://clear.ml/), whose SDK is Apache 2.0 licensed, is an MLOps platform for experiment tracking, remote execution with agents, data versioning and model serving, offered as a hosted service and as a self-hosted server. ClearML's [YOLOv8 integration guide](https://docs.clear.ml/docs/latest/docs/integrations/yolov8/) describes the ClearML side; for what a cloned task can change in an Ultralytics training, follow [Run Remotely with ClearML Agent](#run-remotely-with-clearml-agent). The Ultralytics blog shows how to [remotely train and monitor YOLO models with ClearML](https://www.ultralytics.com/blog/remotely-train-and-monitor-yolov5-using-clearml).
 
 <p align="center">
   <br>
@@ -128,96 +272,20 @@ For a visual walkthrough of what the ClearML Results Page looks like, watch the 
   <strong>Watch:</strong> YOLO26 MLOps Integration using ClearML
 </p>
 
-### Advanced Features in ClearML
-
-ClearML offers several advanced features to enhance your MLOps experience.
-
-#### Remote Execution
-
-ClearML's [remote execution feature](https://www.ultralytics.com/blog/remotely-train-and-monitor-yolov5-using-clearml) facilitates the reproduction and manipulation of experiments on different machines. It logs essential details like installed packages and uncommitted changes. When a task is enqueued, the [ClearML Agent](https://docs.clear.ml/docs/latest/docs/clearml_agent/) pulls it, recreates the environment, and runs the experiment, reporting back with detailed results.
-
-Deploying a ClearML Agent is straightforward and can be done on various machines using the following command:
-
-```bash
-clearml-agent daemon --queue QUEUES_TO_LISTEN_TO [--docker]
-```
-
-This setup is applicable to cloud VMs, local GPUs, or laptops. [ClearML Autoscalers](https://docs.clear.ml/docs/latest/docs/cloud_autoscaling/autoscaling_overview/) help manage cloud workloads on platforms like AWS, GCP, and Azure, automating the deployment of agents and adjusting resources based on your resource budget.
-
-### Cloning, Editing, and Enqueuing
-
-ClearML's user-friendly interface allows easy cloning, editing, and enqueuing of tasks. Users can clone an existing experiment, adjust parameters or other details through the UI, and enqueue the task for execution. This streamlined process ensures that the ClearML Agent executing the task uses updated configurations, making it ideal for iterative experimentation and model [fine-tuning](https://www.ultralytics.com/glossary/fine-tuning).
-
-<p align="center"><br>
-  <video width="100%" src="https://cdn.ul.run/v/0bda035ae9950163a7148c89b28e5023.mp4" autoplay loop muted playsinline aria-label="Cloning, Editing, and Enqueuing with ClearML"></video>
-</p>
-
-## Dataset Version Management
-
-ClearML also offers [dataset version management](https://docs.clear.ml/docs/latest/docs/clearml_data/) that works with YOLO26 training workflows. This feature allows you to:
-
-- Version your datasets separately from your code
-- Track which dataset version was used for each experiment
-- Easily access and download the latest dataset version
-
-To prepare your dataset for ClearML, follow these steps:
-
-1. Organize your dataset with the standard YOLO structure (images, labels, etc.)
-2. Copy the corresponding YAML file to the root of your dataset folder
-3. Upload your dataset using the ClearML Data tool:
-
-    ```bash
-    cd your_dataset_folder
-    clearml-data sync --project YOLO26 --name your_dataset_name --folder .
-    ```
-
-This command will create a versioned dataset in ClearML that can be referenced in your training scripts, ensuring reproducibility and easy access to your data.
-
-## Summary
-
-This guide has led you through the process of integrating ClearML with Ultralytics' YOLO26. Covering everything from initial setup to advanced model management, you've seen how to use ClearML for efficient training, [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking), and workflow optimization in your machine learning projects.
-
-For further details on usage, visit [ClearML's official YOLOv8 integration guide](https://docs.clear.ml/docs/latest/docs/integrations/yolov8/), which also applies to YOLO26 workflows.
-
 ## FAQ
 
-### What is the process for integrating Ultralytics YOLO26 with ClearML?
+### How do I log Ultralytics YOLO training to ClearML?
 
-Integrating Ultralytics YOLO26 with ClearML involves a series of steps to streamline your MLOps workflow. First, install the necessary packages:
+Ultralytics YOLO logs to ClearML once `clearml` is installed and `clearml-init` has stored your credentials, because the `clearml` setting is `True` by default; then train as usual and open the results page link from the training log, as in the [Quickstart](#quickstart).
 
-```bash
-pip install ultralytics clearml
-```
+### Why does my Ultralytics YOLO training not appear in ClearML?
 
-Next, initialize the ClearML SDK in your environment using:
+Ultralytics YOLO trains without ClearML when `clearml` is not installed, when `yolo settings clearml=False` is set, when no credentials are configured, or when Ultralytics creates the task and `name` is shorter than 3 characters; the last two print a warning, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 
-```bash
-clearml-init
-```
+### How do I change the arguments of an Ultralytics YOLO training when I re-run it with ClearML Agent?
 
-You then configure ClearML with your credentials from the [ClearML Settings page](https://app.clear.ml/settings/workspace-configuration). Detailed instructions on the entire setup process, including model selection and training configurations, can be found in our [YOLO26 Model Training guide](../modes/train.md).
+Ultralytics YOLO ignores edits to the **General** hyperparameters of a cloned ClearML task, so connect your arguments under their own section with `task.connect(args, name="Args")` and edit that section; see [Run Remotely with ClearML Agent](#run-remotely-with-clearml-agent).
 
-### Why should I use ClearML with Ultralytics YOLO26 for my machine learning projects?
+### Can Ultralytics YOLO log to a self-hosted ClearML Server?
 
-Using ClearML with Ultralytics YOLO26 enhances your machine learning projects by automating experiment tracking, streamlining workflows, and enabling robust model management. ClearML offers real-time metrics tracking, resource utilization monitoring, and a user-friendly interface for comparing experiments. These features help optimize your model's performance and make the development process more efficient. Learn more about the benefits and procedures in our [YOLO26 Model Training guide](../modes/train.md).
-
-### How do I troubleshoot common issues during YOLO26 and ClearML integration?
-
-If you encounter issues during the integration of YOLO26 with ClearML, consult our [Common Issues guide](../guides/yolo-common-issues.md) for solutions and tips. Typical problems might involve package installation errors, credential setup, or configuration issues. This guide provides step-by-step troubleshooting instructions to resolve these common issues efficiently.
-
-### How do I set up the ClearML task for YOLO26 model training?
-
-After `clearml-init`, start training normally. The callback creates the ClearML task and connects the training arguments automatically:
-
-```python
-from ultralytics import YOLO
-
-model = YOLO("yolo26n.pt")
-results = model.train(data="coco8.yaml", epochs=16, project="my_project", name="my_yolo26_task")
-```
-
-The YOLO `project` and `name` arguments become the ClearML project and task names. See the [Usage guide](#usage) for details.
-
-### Where can I view the results of my YOLO26 training in ClearML?
-
-After running your YOLO26 training script with ClearML, you can view the results on the ClearML results page. The output will include a URL link to the ClearML dashboard, where you can track metrics, compare experiments, and monitor resource usage. For more details on how to view and interpret the results, check our section on [Viewing the ClearML Results Page](#viewing-the-clearml-results-page).
+Ultralytics YOLO logs to any ClearML server that `clearml-init` or the `CLEARML_API_HOST`, `CLEARML_WEB_HOST` and `CLEARML_FILES_HOST` variables point to, with that server's own credentials; see [Hosted or Self-Hosted Server](#hosted-or-self-hosted-server).

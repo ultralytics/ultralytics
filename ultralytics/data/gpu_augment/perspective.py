@@ -1,8 +1,8 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
-"""GPU ``RandomPerspective``, bit-exact with ``cv2.warpPerspective`` / ``cv2.warpAffine``.
+"""GPU ``RandomPerspective``, bit-exact with OpenCV 4.x ``cv2.warpPerspective`` / ``cv2.warpAffine``.
 
 Image: a re-implementation of ``cv2.warpPerspective(img, M, dsize, borderValue=114)`` (INTER_LINEAR, BORDER_CONSTANT)
-as OpenCV computes it, not an approximation through ``grid_sample``:
+as OpenCV 4.x computes it, not an approximation through ``grid_sample``:
 
 1. ``M`` is inverted on the host in float64 with OpenCV's own formula (``cv::invert``, 3x3 direct case).
 2. For every output pixel the source coordinate is computed in float64 in OpenCV's operation order (including its

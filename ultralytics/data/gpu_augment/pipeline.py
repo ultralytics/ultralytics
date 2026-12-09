@@ -3,7 +3,8 @@
 
 ``GPUAugDataset`` loads images and labels in the DataLoader workers exactly as ``YOLODataset`` does and applies no
 transform. ``GPUAugment`` turns one such raw batch into the standard training batch with the augmentation of the CPU
-``v8_transforms`` path, stage by stage bit-exact for given random parameters:
+``v8_transforms`` path, stage by stage bit-exact with OpenCV 4.x for given random parameters (OpenCV 5 interpolates its
+warps in float32, which the GPU warp matches to within one level on average):
 
     mosaic phase:        ring push -> Mosaic4 + RandomPerspective (one fused warp) -> MixUp -> RandomHSV + RandomFlip
                          + Format (one fused pass)
@@ -26,6 +27,7 @@ import torch
 from ultralytics.data.augment import Compose
 from ultralytics.data.dataset import YOLODataset
 from ultralytics.utils import LOGGER, IterableSimpleNamespace
+from ultralytics.utils.torch_utils import TORCH_2_0
 
 from . import mixup, mosaic, perspective, photometric
 from .contract import Boxes, to_device
@@ -43,6 +45,8 @@ def check_gpu_aug_args(args: IterableSimpleNamespace, device: torch.device) -> N
         device (torch.device): Training device of this rank.
     """
     problems = [] if device.type == "cuda" else [f"device='{device}' (CUDA only)"]
+    if not TORCH_2_0:
+        problems.append(f"torch=={torch.__version__} (2.0 or newer)")
     if args.task != "detect":
         problems.append(f"task='{args.task}' (detect only)")
     if args.mosaic not in {0.0, 1.0}:

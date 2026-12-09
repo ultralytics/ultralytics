@@ -1,13 +1,15 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 """Parity of the GPU training augmentation (``gpu_aug=True``) with the CPU ``v8_transforms`` stages.
 
-Every stage replays the parameters the CPU transform drew and must reproduce its pixels exactly and its boxes to float32
+Every stage replays the parameters the CPU transform drew and must reproduce its pixels exactly (warps: with OpenCV 4.x;
+OpenCV 5 interpolates in float32, so there the mean difference must stay below one level) and its boxes to float32
 rounding. The tests run on CPU tensors (torch reference path) and, when CUDA is available, on the GPU (Triton path).
 """
 
 import random
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 import torch
@@ -27,9 +29,14 @@ from ultralytics.data.gpu_augment import (
 )
 from ultralytics.data.gpu_augment.contract import Boxes, MixupParams, MosaicParams, PerspectiveParams, PhotometricParams
 from ultralytics.data.utils import check_det_dataset
+from ultralytics.utils.checks import check_version
 from ultralytics.utils.instance import Instances
+from ultralytics.utils.torch_utils import TORCH_2_0
 
+pytestmark = pytest.mark.skipif(not TORCH_2_0, reason="gpu_aug requires torch>=2.0")
 DEVICES = ["cpu", "cuda"] if CUDA_IS_AVAILABLE else ["cpu"]
+# OpenCV 5 interpolates warps in float32 instead of OpenCV 4's 1/32-px fixed point
+OPENCV_5 = check_version(cv2.__version__, "5.0.0")
 S = 64  # imgsz
 
 
@@ -85,9 +92,12 @@ def _affine(hyp: SimpleNamespace) -> RandomPerspective:
 
 
 def _check(img, boxes, cpu):
-    """Compare warped images bit for bit and the surviving boxes to float32 rounding with the CPU results."""
+    """Compare warped images (bit for bit with OpenCV 4.x, mean difference below one level with OpenCV 5) and the
+    surviving boxes (to float32 rounding) with the CPU results.
+    """
     for i, labels in enumerate(cpu):
-        torch.testing.assert_close(img[i].cpu(), torch.from_numpy(labels["img"]).permute(2, 0, 1), rtol=0, atol=0)
+        diff = (img[i].cpu().int() - torch.from_numpy(labels["img"]).permute(2, 0, 1).int()).abs()
+        assert diff.float().mean() < 1 if OPENCV_5 else diff.max() == 0
         keep = boxes.valid & (boxes.owner == i)
         torch.testing.assert_close(boxes.xyxy[keep], torch.from_numpy(labels["instances"].bboxes), rtol=0, atol=1e-3)
         torch.testing.assert_close(boxes.cls[keep], torch.from_numpy(labels["cls"]).view(-1))

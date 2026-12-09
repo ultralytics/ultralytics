@@ -13,7 +13,7 @@ from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS
 from ultralytics.utils import ASSETS, IS_JETSON, WEIGHTS_DIR
 from ultralytics.utils.autodevice import GPUInfo
 from ultralytics.utils.checks import check_amp, check_tensorrt
-from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_3
+from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_0, TORCH_2_3
 
 # Try to find idle devices if CUDA is available
 DEVICES = []
@@ -172,6 +172,7 @@ def test_train():
 
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
 @pytest.mark.skipif(IS_JETSON, reason="Edge devices not intended for training")
+@pytest.mark.skipif(not TORCH_2_0, reason="gpu_aug requires torch>=2.0")
 def test_train_gpu_aug():
     """Train with GPU augmentation through MixUp and close_mosaic, on DDP when two GPUs are idle."""
     device = "-1,-1" if len(DEVICES) > 1 else DEVICES[0]

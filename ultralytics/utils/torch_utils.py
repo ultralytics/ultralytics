@@ -22,7 +22,7 @@ from torch import nn
 from torch.nn.utils.fusion import fuse_conv_bn_weights
 from torch.utils._pytree import tree_flatten
 
-from ultralytics import __version__
+from ultralytics import _OMP_NUM_THREADS_DEFAULTED, __version__
 from ultralytics.utils import (
     ARM64,
     DEFAULT_CFG_DICT,
@@ -367,8 +367,16 @@ def select_device(device="", newline=False, verbose=True):
         arg = "cpu"
 
     if arg in {"cpu", "mps"}:
-        # reset OMP_NUM_THREADS for cpu training; torch<1.9 CPU kernels return wrong batch-1 outputs at 8+ threads
-        torch.set_num_threads(cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7)))
+        # Respect explicit user OMP_NUM_THREADS; otherwise default to NUM_THREADS (torch<1.9 fails batch-1 at 8+)
+        omp = os.environ.get("OMP_NUM_THREADS", "").strip()
+        threads = NUM_THREADS
+        if omp and not (_OMP_NUM_THREADS_DEFAULTED and omp == "1"):
+            try:
+                if (n := int(omp)) > 0:
+                    threads = n
+            except ValueError:
+                pass
+        torch.set_num_threads(cpu_threads(threads if TORCH_1_9 else min(threads, 7)))
     if arg == "cpu" and MACOS and ARM64 and TORCH_2_3:
         torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower than im2col on Apple silicon
     if verbose:

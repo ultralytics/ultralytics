@@ -1809,6 +1809,67 @@ def test_utils_torchutils():
     time_sync()
 
 
+def test_select_device_omp_num_threads(monkeypatch):
+    """Ensure select_device respects explicit user OMP_NUM_THREADS while keeping default behavior and fallbacks."""
+    import subprocess
+    import sys
+
+    from ultralytics.utils import NUM_THREADS, cpu_threads, torch_utils
+
+    orig_threads = torch.get_num_threads()
+    default_threads = cpu_threads(NUM_THREADS if torch_utils.TORCH_1_9 else min(NUM_THREADS, 7))
+    try:
+        # Default Ultralytics-set OMP_NUM_THREADS='1' keeps NUM_THREADS behavior
+        monkeypatch.setattr(torch_utils, "_OMP_NUM_THREADS_DEFAULTED", True, raising=False)
+        monkeypatch.setenv("OMP_NUM_THREADS", "1")
+        torch_utils.select_device("cpu", verbose=False)
+        assert torch.get_num_threads() == default_threads
+
+        # Explicit post-import OMP_NUM_THREADS is respected
+        monkeypatch.setenv("OMP_NUM_THREADS", "2")
+        torch_utils.select_device("cpu", verbose=False)
+        assert torch.get_num_threads() == cpu_threads(2)
+
+        # Invalid or non-positive OMP_NUM_THREADS safely falls back to default
+        for bad in ("abc", "0", "-2"):
+            monkeypatch.setenv("OMP_NUM_THREADS", bad)
+            torch_utils.select_device("cpu", verbose=False)
+            assert torch.get_num_threads() == default_threads
+
+        # Pre-1.9 cap at 7 still applies to explicit OMP_NUM_THREADS
+        recorded = []
+        with monkeypatch.context() as m:
+            m.setattr(torch_utils, "TORCH_1_9", False)
+            m.setattr(torch_utils, "cpu_threads", lambda n: n)
+            m.setattr(torch_utils.torch, "set_num_threads", recorded.append)
+            m.setenv("OMP_NUM_THREADS", "12")
+            torch_utils.select_device("cpu", verbose=False)
+        assert recorded == [7]
+    finally:
+        torch.set_num_threads(orig_threads)
+
+    # Fresh subprocess checks: explicit OMP_NUM_THREADS=1 before import vs unset before import
+    base_env = os.environ.copy()
+    base_env["PYTHONPATH"] = os.pathsep.join(p for p in (str(ROOT.parent), base_env.get("PYTHONPATH", "")) if p)
+
+    env_explicit = {**base_env, "OMP_NUM_THREADS": "1"}
+    explicit_code = (
+        "import torch; from ultralytics.utils.torch_utils import select_device; "
+        "select_device('cpu', verbose=False); assert torch.get_num_threads() == 1"
+    )
+    subprocess.run([sys.executable, "-c", explicit_code], check=True, env=env_explicit)
+
+    env_unset = {k: v for k, v in base_env.items() if k != "OMP_NUM_THREADS"}
+    unset_code = (
+        "import os, torch; from ultralytics.utils import NUM_THREADS, cpu_threads; "
+        "from ultralytics.utils.torch_utils import TORCH_1_9, select_device; "
+        "assert os.environ['OMP_NUM_THREADS'] == '1'; "
+        "select_device('cpu', verbose=False); "
+        "assert torch.get_num_threads() == cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7))"
+    )
+    subprocess.run([sys.executable, "-c", unset_code], check=True, env=env_unset)
+
+
 @pytest.mark.parametrize("momentum", [0.0, 0.9])
 def test_rmsprop_checkpoint_preserves_square_avg(tmp_path, momentum):
     """RMSprop checkpoint compression must preserve small second moments and resumed update magnitudes."""

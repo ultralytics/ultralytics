@@ -448,7 +448,7 @@ def _log_plots(experiment, trainer) -> None:
         >>> from ultralytics.utils.callbacks.comet import _log_plots
         >>> _log_plots(experiment, trainer)
     """
-    plot_filenames = None
+    plot_filenames = []
     if isinstance(trainer.validator.metrics, SegmentMetrics):
         plot_filenames = [
             trainer.save_dir / f"{prefix}{plots}.png"
@@ -468,15 +468,10 @@ def _log_plots(experiment, trainer) -> None:
             for prefix in DETECTION_METRICS_PLOT_PREFIX
         ]
 
-    if plot_filenames is not None:
-        _log_images(experiment, [f for f in plot_filenames if f.exists()], None)
-
-    confusion_matrix_filenames = [trainer.save_dir / f"{plots}.png" for plots in CONFUSION_MATRIX_PLOT_NAMES]
-    _log_images(experiment, confusion_matrix_filenames, None)
-
+    plot_filenames += [trainer.save_dir / f"{plots}.png" for plots in CONFUSION_MATRIX_PLOT_NAMES]
     if not isinstance(trainer.validator.metrics, ClassifyMetrics):
-        label_plot_filenames = [trainer.save_dir / f"{labels}.jpg" for labels in LABEL_PLOT_NAMES]
-        _log_images(experiment, label_plot_filenames, None)
+        plot_filenames += [trainer.save_dir / f"{labels}.jpg" for labels in LABEL_PLOT_NAMES]
+    _log_images(experiment, [f for f in plot_filenames if f.exists()], None)
 
 
 def _log_model(experiment, trainer) -> None:

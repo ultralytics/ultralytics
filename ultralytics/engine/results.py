@@ -217,8 +217,7 @@ class Results(SimpleClass, DataExportMixin):
         obb (OBB | None): Oriented bounding boxes.
         semantic_mask (SemanticMask | None): Semantic segmentation class map.
         depth (DepthMap | None): Per-pixel depth map.
-        speed (dict): Preprocess, inference and postprocess times in ms per image. In batched inference every image
-            holds an equal share of its batch's times.
+        speed (dict): Dictionary containing inference speed information.
         names (dict): Dictionary mapping class indices to class names.
         colors (list[tuple] | None): Model class colors as RGB tuples indexed by class id, overriding the palette.
         path (str): Path to the input image file.

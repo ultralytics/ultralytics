@@ -99,10 +99,6 @@ Ultralytics YOLO models return either a Python list of `Results` objects or a me
             result.save(filename="result.jpg")  # save to disk
         ```
 
-!!! note "Timing in batched inference"
-
-    Timing is measured for the source batch as a whole, so the times of its images cannot be measured separately. The console logs the preprocess, inference and postprocess times once per batch (`Batch of 8: ...`), and each image's `result.speed` holds an equal per-image share of them.
-
 ## Inference Sources
 
 YOLO26 can process different types of input sources for inference, as shown in the table below. The sources include static images, video streams, and various data formats. The table also indicates whether each source can be used in streaming mode with the argument `stream=True` ✅. Streaming mode is beneficial for processing videos or live streams as it creates a generator of results instead of loading all frames into memory.

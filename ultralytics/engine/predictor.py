@@ -504,13 +504,13 @@ class BasePredictor:
 
                     # Visualize, save, write results
                     n = len(im0s)
-                    batch_ms = [(p.t - t) * 1e3 for p, t in zip(profilers, start_times)]  # whole-batch times
                     try:
                         for i in range(n):
                             self.seen += 1
                             px += pixels / n
-                            self.results[i].speed = {  # each image's share of its batch, i.e. a per-image mean
-                                k: t / n for k, t in zip(("preprocess", "inference", "postprocess"), batch_ms)
+                            self.results[i].speed = {
+                                k: (p.t - t) * 1e3 / n
+                                for k, p, t in zip(("preprocess", "inference", "postprocess"), profilers, start_times)
                             }
                             self.results[i].colors = getattr(self.model, "colors", None)  # model class colors
                             if (
@@ -525,11 +525,8 @@ class BasePredictor:
                     except StopIteration:
                         break
 
-                    # Print batch results, timed once per batch since its images share one forward pass
+                    # Print batch results
                     if self.args.verbose:
-                        if n > 1:
-                            ms = "Batch of {}: {:.1f}ms preprocess, {:.1f}ms inference, {:.1f}ms postprocess"
-                            s = [*s, ms.format(n, *batch_ms)]
                         LOGGER.info("\n".join(s))
 
                     self.run_callbacks("on_predict_batch_end")
@@ -545,15 +542,13 @@ class BasePredictor:
             # Final results, under the lock: seen is reset by every run, so reading it outside could divide this run's
             # profilers by a concurrent run's count. px and profilers are locals and are already private to this run.
             if seen := self.seen:
-                # loaded batch size, which for a list, tensor or streams source is its length, not args.batch
-                bs = min(getattr(dataset, "bs", self.args.batch), seen)
                 t = tuple(x.t / seen * 1e3 for x in profilers)  # speeds per image
                 self.speed = dict(zip(("preprocess", "inference", "postprocess"), t))
                 self.pixels = round(px / seen)  # mean area, pairing with speeds that are themselves per-image means
                 if self.args.verbose:
                     LOGGER.info(
                         f"Speed: %.1fms preprocess, %.1fms inference, %.1fms postprocess per image at shape "
-                        f"{(bs, getattr(self.model, 'channels', 3), *im.shape[2:])}" % t
+                        f"{(min(self.args.batch if self.args.tile else dataset.bs, seen), *im.shape[1:])}" % t
                     )
 
             if self.args.show:
@@ -633,10 +628,7 @@ class BasePredictor:
         string += "{:g}x{:g} ".format(*im.shape[2:])
         result = self.results[i]
         result.save_dir = self.save_dir.__str__()  # used in other locations
-        if len(self.results) == 1:
-            string += f"{result.verbose()}{result.speed['inference']:.1f}ms"
-        else:  # batched images share one timing, logged once for the batch in stream_inference()
-            string += result.verbose().rstrip(", ")
+        string += f"{result.verbose()}{result.speed['inference']:.1f}ms"
 
         # Add predictions to image
         if self.args.save or self.args.save_frames or self.args.show:

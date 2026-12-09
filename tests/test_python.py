@@ -501,28 +501,6 @@ def test_predict_img(model_name):
     assert len(model(batch, imgsz=32, classes=0)) == len(batch)  # multiple sources in a batch
 
 
-def test_predict_batch_timing_log(monkeypatch):
-    """Check batched predictions log their shared timing once per batch while single images keep per-image times."""
-    from ultralytics.engine import predictor
-
-    logs = []
-    monkeypatch.setattr(predictor.LOGGER, "info", lambda msg="", *args, **kwargs: logs.append(str(msg)))
-    model = YOLO(MODEL)
-    im = cv2.imread(str(SOURCE))
-    results = model([im, im, im], imgsz=32, verbose=True)
-    lines = "\n".join(logs).splitlines()
-    batch_lines = [x for x in lines if x.startswith("Batch of 3: ")]
-    assert len(batch_lines) == 1 and batch_lines[0].endswith("ms postprocess")
-    assert not any(x.startswith(("0: ", "1: ", "2: ")) and x.endswith("ms") for x in lines)  # no repeated batch time
-    assert any("per image at shape (3, 3, " in x for x in lines)  # loaded batch size, not the default batch=1
-    assert all(r.speed == results[0].speed for r in results)  # each image keeps an equal per-image share
-
-    logs.clear()
-    model(im, imgsz=32, verbose=True)
-    assert not any(x.startswith("Batch of") for x in logs)
-    assert any(x.startswith("0: ") and x.endswith("ms") for x in "\n".join(logs).splitlines())  # unchanged
-
-
 @pytest.mark.parametrize(("model_name", "bgr"), [("yolo11n.pt", [0, 127, 255]), ("yolo11n-grayscale.pt", [127])])
 def test_preprocess_values(model_name, bgr):
     """Check predictor channel order and normalization with known pixel values."""

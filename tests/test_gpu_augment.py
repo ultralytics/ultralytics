@@ -16,7 +16,15 @@ from tests import CUDA_IS_AVAILABLE
 from ultralytics.cfg import get_cfg
 from ultralytics.data.augment import Format, MixUp, Mosaic, RandomFlip, RandomHSV, RandomPerspective
 from ultralytics.data.build import build_yolo_dataset
-from ultralytics.data.gpu_augment import GPUAugDataset, GPUAugment, mixup, mosaic, perspective, photometric
+from ultralytics.data.gpu_augment import (
+    GPUAugDataset,
+    GPUAugment,
+    check_gpu_aug_args,
+    mixup,
+    mosaic,
+    perspective,
+    photometric,
+)
 from ultralytics.data.gpu_augment.contract import Boxes, MixupParams, MosaicParams, PerspectiveParams, PhotometricParams
 from ultralytics.data.utils import check_det_dataset
 from ultralytics.utils.instance import Instances
@@ -222,3 +230,13 @@ def test_gpu_aug_pipeline(device):
         n = len(out["bboxes"])
         assert n and out["cls"].shape == (n, 1) and out["batch_idx"].shape == (n,)
         assert ((0 <= out["bboxes"]) & (out["bboxes"] <= 1)).all() and (out["batch_idx"] < 4).all()
+
+
+@pytest.mark.parametrize(
+    "override", [{"cache": "ram"}, {"cache": True}, {"cutmix": 0.5}, {"rect": True}, {"task": "segment"}]
+)
+def test_check_gpu_aug_args(override):
+    """Settings the GPU pipeline does not reproduce raise instead of silently changing the augmentation."""
+    check_gpu_aug_args(get_cfg(overrides={"cache": "disk"}), torch.device("cuda"))  # disk cache keeps the buffer
+    with pytest.raises(ValueError, match="gpu_aug=True does not support"):
+        check_gpu_aug_args(get_cfg(overrides=override), torch.device("cuda"))

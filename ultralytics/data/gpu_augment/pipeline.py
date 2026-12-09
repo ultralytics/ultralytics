@@ -50,6 +50,8 @@ def check_gpu_aug_args(args: IterableSimpleNamespace, device: torch.device) -> N
     problems += [f"{k}={getattr(args, k)} (0.0 only)" for k in ("cutmix", "copy_paste") if getattr(args, k)]
     if args.rect:
         problems.append("rect=True")
+    if args.cache is True or str(args.cache).lower() == "ram":  # Mosaic then draws partners from the whole dataset
+        problems.append(f"cache={args.cache!r} (mosaic partners come from recently loaded images; use 'disk' or False)")
     if getattr(args, "augmentations", None):
         problems.append("custom Albumentations augmentations")
     if problems:
@@ -309,9 +311,10 @@ class GPUAugLoader:
         self.loader.reset()
 
     def close(self) -> None:
-        """Stop the producer and shut down the wrapped loader's workers."""
+        """Stop the producer, shut down the wrapped loader's workers and release the GPU ring buffer."""
         self._stop()
         self.loader.close()
+        self.aug = None  # an OOM retry builds a new loader right after close(): free this ring first
 
     def _stop(self) -> None:
         if self._producer is not None:

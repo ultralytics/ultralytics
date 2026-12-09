@@ -507,8 +507,8 @@ For detect, segment, semantic, pose, and OBB training, the transforms run in thi
 - **Ultralytics' implementation**: [GPUAugment](../reference/data/gpu_augment/pipeline.md#ultralytics.data.gpu_augment.pipeline.GPUAugment)
 - **Note**:
     - For the same random parameters each stage reproduces the CPU transform: the warp, MixUp blend and HSV conversion match OpenCV on x86-64 pixel for pixel, and boxes match to float32 rounding. Only the random draws differ, so training sees the same augmentation distribution.
-    - CUDA training of `task=detect` only, with `mosaic` set to `0.0` or `1.0`. `cutmix`, `copy_paste`, `rect=True` and custom `augmentations` raise an error; use `gpu_aug=False` for them. The default Albumentations transforms are not applied.
-    - Mosaic partners always come from the buffer of recently loaded images, also with `cache='ram'`. The GPU keeps that buffer: about `24 × batch × imgsz²` bytes per GPU, e.g. 630 MB at `batch=16` and `imgsz=1280`.
+    - CUDA training of `task=detect` only, with `mosaic` set to `0.0` or `1.0`. `cutmix`, `copy_paste`, `rect=True`, `cache='ram'` and custom `augmentations` raise an error; use `gpu_aug=False` for them. The default Albumentations transforms are not applied.
+    - Mosaic partners come from the buffer of recently loaded images, which the GPU keeps: about `24 × batch × imgsz²` bytes per GPU, e.g. 630 MB at `batch=16` and `imgsz=1280`. With `cache='ram'` the CPU pipeline draws them from the whole dataset instead, which is why that setting is rejected; the workers only load images with `gpu_aug`, so `cache='disk'` or no cache keeps up.
     - The kernels use [Triton](https://github.com/triton-lang/triton), which ships with the PyTorch CUDA wheels for Linux; without it a much slower PyTorch path runs.
 
 !!! example "GPU Augmentation"

@@ -235,7 +235,7 @@ class AutoBackend(nn.Module):
         if (
             isinstance(device, torch.device)
             and torch.cuda.is_available()
-            and device.type != "cpu"
+            and device.type == "cuda"
             and format not in {"pt", "torchscript", "engine", "onnx", "paddle"}
         ):
             device = torch.device("cpu")

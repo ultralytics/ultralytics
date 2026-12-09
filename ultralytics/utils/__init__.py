@@ -1006,9 +1006,10 @@ def cpu_threads(n: int) -> int:
         proc = Path("/proc/self/cgroup")
         for _, ctrl, own in (s.split(":", 2) for s in proc.read_text().splitlines()) if proc.is_file() else ():
             # v2 lines name no controllers and keep "<quota|max> <period>" in cpu.max; systemd and container runtimes
-            # mount each v1 hierarchy at /sys/fs/cgroup/<controllers>, the cpu one with quota (-1 for none) and period
+            # mount each v1 hierarchy at /sys/fs/cgroup/<controllers in name order>, which kernel 3.10 lists reversed,
+            # and the cpu one keeps quota (-1 for none) and period
             files = ("cpu.cfs_quota_us", "cpu.cfs_period_us") if ctrl else ("cpu.max",)
-            cg = Path(f"/sys/fs/cgroup/{ctrl}{own}")
+            cg = Path(f"/sys/fs/cgroup/{','.join(sorted(ctrl.split(',')))}{own}")
             for d in (d for d in (cg, *cg.parents) if (d / files[0]).is_file()):
                 if (q := " ".join((d / f).read_text() for f in files).split())[0] not in {"max", "-1"}:
                     n = min(n, int(int(q[0]) / int(q[1]) + 0.5))  # nearest: Cloud Run gives 2 vCPUs 1.6-2.1 CPUs

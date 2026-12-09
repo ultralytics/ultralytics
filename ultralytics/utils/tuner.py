@@ -8,7 +8,6 @@ from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_s
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.engine.tuner import DEFAULT_SPACE
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
-from ultralytics.utils.torch_utils import parse_device
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
@@ -365,7 +364,7 @@ def run_ray_tune(
         Start tuning hyperparameters for YOLO26n training on the COCO8 dataset
         >>> result_grid = model.tune(data="coco8.yaml", use_ray=True)
     """
-    if "," in parse_device(train_args.get("device", "")):
+    if "," in str(train_args.get("device", "")):
         raise ValueError(f"Ray Tune trains each trial on one GPU, not device={train_args['device']}")
     LOGGER.info("💡 Learn about RayTune at https://docs.ultralytics.com/integrations/ray-tune")
     try:
@@ -387,12 +386,9 @@ def run_ray_tune(
     task = model.task
     model_in_store = ray.put(model)
     base_name = train_args.get("name", "tune")
-    cwd = os.getcwd()
 
     def _tune(config):
         """Train the YOLO model with the specified hyperparameters and return results."""
-        if os.path.isdir(cwd):  # absent on a remote worker
-            os.chdir(cwd)  # relative runs_dir and data resolve as in the caller
         model_to_train = ray.get(model_in_store)  # get the model from ray store for tuning
         model_to_train.trainer = None
         model_to_train.reset_callbacks()
@@ -439,27 +435,17 @@ def run_ray_tune(
 
     # Define the scheduler for hyperparameter search
     max_t = train_args.get("epochs") or DEFAULT_CFG_DICT["epochs"] or 100
-    scheduler = ASHAScheduler(
-        time_attr="epoch",
-        metric=TASK2METRIC[task],
-        mode="max",
-        max_t=max_t,
-        grace_period=min(grace_period, max_t),
-        reduction_factor=3,
-    )
+    kwargs = {"time_attr": "epoch", "metric": TASK2METRIC[task], "mode": "max", "max_t": max_t, "reduction_factor": 3}
     if resolved_search_alg_kind == "bohb":
-        scheduler = HyperBandForBOHB(
-            time_attr="epoch",
-            metric=TASK2METRIC[task],
-            mode="max",
-            max_t=max_t,
-            reduction_factor=3,
-        )
+        scheduler = HyperBandForBOHB(**kwargs)
+    else:
+        scheduler = ASHAScheduler(grace_period=min(grace_period, max_t), **kwargs)
 
     # Create the Ray Tune hyperparameter search tuner
     cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
     tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
     tune_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("RAY_CHDIR_TO_TRIAL_DIR", "0")  # trials resolve relative runs_dir and data as in the caller
     if tune.Tuner.can_restore(tune_dir):
         LOGGER.info(f"{colorstr('Tuner: ')} Resuming tuning run {tune_dir}...")
         tuner = tune.Tuner.restore(str(tune_dir), trainable=trainable_with_resources, resume_errored=True)

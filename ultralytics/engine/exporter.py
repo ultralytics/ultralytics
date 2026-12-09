@@ -1396,8 +1396,8 @@ class Exporter:
             prefix=prefix,
         )
 
-        suffix = f"_{'int8_' if self.args.quantize == 8 else ''}openvino_model{os.sep}"
-        f = str(self.file).replace(self.file.suffix, suffix)
+        suffix = f"_{'int8_' if self.args.quantize == 8 else ''}openvino_model"
+        f = f"{self.file.with_name(self.file.stem + suffix)}{os.sep}"
         f_ov = str(Path(f) / self.file.with_suffix(".xml").name)
 
         serialize(ov_model, f_ov)
@@ -1411,7 +1411,7 @@ class Exporter:
         return torch2paddle(
             model=self.model,
             im=self.im,
-            output_dir=str(self.file).replace(self.file.suffix, f"_paddle_model{os.sep}"),
+            output_dir=f"{self.file.with_name(self.file.stem + '_paddle_model')}{os.sep}",
             metadata=self.metadata,
             prefix=prefix,
         )
@@ -1469,7 +1469,7 @@ class Exporter:
         return torch2ncnn(
             model=self.model,
             im=self.im,
-            output_dir=str(self.file).replace(self.file.suffix, "_ncnn_model/"),
+            output_dir=f"{self.file.with_name(self.file.stem + '_ncnn_model')}/",
             quantize=self.args.quantize,
             metadata=self.metadata,
             device=self.device,
@@ -1586,7 +1586,7 @@ class Exporter:
         )
         from ultralytics.utils.export.tensorflow import onnx2saved_model
 
-        f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
+        f = self.file.with_name(f"{self.file.stem}_saved_model")
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder
 
@@ -1655,7 +1655,7 @@ class Exporter:
         return torch2executorch(
             model=self.model,
             im=self.im,
-            output_dir=str(self.file).replace(self.file.suffix, "_executorch_model/"),
+            output_dir=f"{self.file.with_name(self.file.stem + '_executorch_model')}/",
             metadata=self.metadata,
             prefix=prefix,
             calibration_dataset=self.get_int8_calibration_dataloader(prefix) if self.args.quantize == 8 else None,
@@ -1699,7 +1699,7 @@ class Exporter:
         self.args.opset = min(self.args.opset or 19, 19)  # rknn-toolkit expects opset<=19
         self.im = self.im[:1]  # RKNN Toolkit expands the batch after calibrating the batch-1 ONNX model
         f_onnx = self.export_onnx()
-        output_dir = Path(str(self.file).replace(self.file.suffix, f"_rknn_model{os.sep}"))
+        output_dir = self.file.with_name(f"{self.file.stem}_rknn_model")
         rknn_dataset = None
         with tempfile.TemporaryDirectory() as tmp:
             if self.args.quantize == 8:
@@ -1755,7 +1755,7 @@ class Exporter:
 
         return torch2imx(
             model=self.model,
-            output_dir=str(self.file).replace(self.file.suffix, "_imx_model/"),
+            output_dir=f"{self.file.with_name(self.file.stem + '_imx_model')}/",
             conf=self.args.conf,
             iou=self.args.iou,
             max_det=self.args.max_det,

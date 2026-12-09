@@ -367,3 +367,91 @@ def test_setup_model_respects_pretrained_arg_for_pt_models(monkeypatch, pretrain
 
     assert captured["cfg"] == checkpoint_model.yaml, "Checkpoint config was not used"
     assert captured["weights"] is (checkpoint_model if uses_weights else None), "Unexpected weights loaded"
+
+
+def test_exporter_output_dir_preserves_earlier_suffix(monkeypatch, tmp_path):
+    """Ensure Exporter output directory names only replace the trailing suffix, not earlier path occurrences."""
+    import os
+    from types import ModuleType
+
+    import ultralytics.engine.exporter as exporter_mod
+
+    parent = tmp_path / "models.pt"
+    parent.mkdir()
+    weights = parent / "weights.pt.bak.pt"
+
+    exporter = object.__new__(Exporter)
+    exporter.file = weights
+    exporter.model = SimpleNamespace(names={0: "person"}, task="detect")
+    exporter.im = torch.zeros(1, 3, 32, 32)
+    exporter.pretty_name = "YOLO26n"
+    exporter.metadata = {"head": "Detect"}
+    exporter.device = torch.device("cpu")
+    exporter.args = SimpleNamespace(
+        quantize=None,
+        nms=False,
+        dynamic=False,
+        device="cpu",
+        iou=0.7,
+        conf=0.25,
+        max_det=300,
+        format="saved_model",
+        data=None,
+        opset=None,
+        simplify=False,
+        name=None,
+        batch=1,
+    )
+    exporter.export_onnx = lambda: str(weights.with_suffix(".onnx"))
+
+    monkeypatch.setattr(exporter_mod, "file_size", lambda *a, **kw: 1.0)
+    monkeypatch.setattr(exporter_mod, "check_requirements", lambda *a, **kw: None)
+    monkeypatch.setattr(exporter_mod, "TORCH_2_1", True)
+    monkeypatch.setattr(exporter_mod, "TORCH_2_9", True)
+    monkeypatch.setattr(exporter_mod, "MACOS", False)
+    monkeypatch.setattr(exporter_mod, "LINUX", True)
+    monkeypatch.setattr(exporter_mod, "IS_PYTHON_MINIMUM_3_10", True)
+    monkeypatch.setattr(exporter_mod, "IS_PYTHON_MINIMUM_3_13", False)
+
+    saved = {}
+
+    def stub_module(name, **attrs):
+        mod = ModuleType(name)
+        for k, v in attrs.items():
+            setattr(mod, k, v)
+        monkeypatch.setitem(sys.modules, name, mod)
+
+    def fake_ov_save(ov_model, file, **kw):
+        saved["openvino_xml"] = file
+        Path(file).parent.mkdir(parents=True, exist_ok=True)
+
+    def fake_saved_model(f_onnx, f, **kw):
+        saved["saved_model"] = f
+        f.mkdir(parents=True, exist_ok=True)
+
+    stub_module("openvino", save_model=fake_ov_save)
+    stub_module(
+        "ultralytics.utils.export.openvino",
+        torch2openvino=lambda **kw: SimpleNamespace(set_rt_info=lambda *a, **kw: None),
+    )
+    stub_module("ultralytics.utils.export.paddle", torch2paddle=lambda **kw: kw["output_dir"])
+    stub_module("ultralytics.utils.export.ncnn", torch2ncnn=lambda **kw: kw["output_dir"])
+    stub_module("ultralytics.utils.export.tensorflow", onnx2saved_model=fake_saved_model)
+    stub_module("ultralytics.utils.export.executorch", torch2executorch=lambda **kw: kw["output_dir"])
+    stub_module("ultralytics.utils.export.rknn", onnx2rknn=lambda **kw: kw["output_dir"])
+    stub_module("ultralytics.utils.export.imx", torch2imx=lambda **kw: kw["output_dir"])
+
+    ov_out = exporter.export_openvino()
+    assert ov_out == f"{parent / 'weights.pt.bak_openvino_model'}{os.sep}"
+    assert saved["openvino_xml"] == str(parent / "weights.pt.bak_openvino_model" / "weights.pt.bak.xml")
+    assert exporter.export_paddle() == f"{parent / 'weights.pt.bak_paddle_model'}{os.sep}"
+    assert exporter.export_ncnn() == f"{parent / 'weights.pt.bak_ncnn_model'}/"
+    sm_out, _ = exporter.export_saved_model()
+    assert saved["saved_model"] == parent / "weights.pt.bak_saved_model"
+    assert isinstance(saved["saved_model"], Path)
+    assert sm_out == str(parent / "weights.pt.bak_saved_model")
+    assert exporter.export_executorch() == f"{parent / 'weights.pt.bak_executorch_model'}/"
+    rknn_out = exporter.export_rknn()
+    assert rknn_out == parent / "weights.pt.bak_rknn_model"
+    assert isinstance(rknn_out, Path)
+    assert exporter.export_imx() == f"{parent / 'weights.pt.bak_imx_model'}/"

@@ -719,10 +719,13 @@ def process_mask_local(protos, masks_in, bboxes, shape):
     h, w = shape
     dev = bboxes.device
     top, left, ch, cw = letterbox_span((4 * mh, 4 * mw), shape)  # the frame inside the model input
+    pad = (4 * mh - ch) | (4 * mw - cw)
+    e = math.gcd(4, pad | pad // 2) / 2  # edge sample of process_mask_native: half its upsampled pixel inside the frame
     # Prototype coordinate of every frame column and row, as bilinear interpolation with align_corners=False samples
-    # it, clamped to the prototypes centered on the frame so that letterbox padding never bleeds into a mask edge
-    fx = ((torch.arange(w, device=dev) + 0.5) * (cw / w) + left).clamp_(left + 2, left + cw - 2) / 4 - 0.5
-    fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(top + 2, top + ch - 2) / 4 - 0.5
+    # it, clamped to the frame's edge samples and then the prototype grid as process_mask_native clamps them
+    fx = ((torch.arange(w, device=dev) + 0.5) * (cw / w) + left).clamp_(left + e, left + cw - e).clamp_(2, 4 * mw - 2)
+    fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(top + e, top + ch - e).clamp_(2, 4 * mh - 2)
+    fx, fy = fx / 4 - 0.5, fy / 4 - 0.5
     ix, iy = fx.long(), fy.long()
     fx, fy = fx - ix, fy - iy  # interpolation weights
     x1, y1, x2, y2 = clip_boxes(bboxes.ceil().long(), shape).unbind(1)  # x1 <= column < x2

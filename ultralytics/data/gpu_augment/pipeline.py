@@ -35,8 +35,8 @@ def check_gpu_aug_args(args: IterableSimpleNamespace, device: torch.device) -> N
     """Raise if the training arguments ask for augmentation the GPU pipeline does not reproduce.
 
     The GPU pipeline implements the detection ``v8_transforms`` path: Mosaic4 (``mosaic`` 0 or 1), RandomPerspective,
-    MixUp, RandomHSV, RandomFlip and Format. Anything else would silently train with different augmentation than the
-    CPU path, so it is refused instead.
+    MixUp, RandomHSV, RandomFlip and Format. Anything else would silently train with different augmentation than the CPU
+    path, so it is refused instead.
 
     Args:
         args (IterableSimpleNamespace): Training arguments.
@@ -134,9 +134,9 @@ def _select(b: Boxes, rows: torch.Tensor, offset: int, device: torch.device) -> 
 class GPUAugment:
     """Detection training augmentation on the GPU, one instance per rank.
 
-    Pixels run in three kernels per batch: the warp of all virtual samples (sampling the mosaic canvas straight from
-    the ring), the MixUp blend, and HSV + flip + Format. Box math runs on the host, where the labels are, and the boxes
-    move to the device in one copy before MixUp. Random parameters come from a per-rank host generator.
+    Pixels run in three kernels per batch: the warp of all virtual samples (sampling the mosaic canvas straight from the
+    ring), the MixUp blend, and HSV + flip + Format. Box math runs on the host, where the labels are, and the boxes move
+    to the device in one copy before MixUp. Random parameters come from a per-rank host generator.
 
     Attributes:
         hyp (IterableSimpleNamespace): Augmentation hyperparameters (training arguments).
@@ -274,9 +274,9 @@ class GPUAugLoader:
     """Training loader that yields GPU-augmented batches, produced one step ahead on a side CUDA stream.
 
     Wraps the ``InfiniteDataLoader`` of a ``GPUAugDataset`` and forwards every other attribute (``dataset``,
-    ``sampler``, ``num_workers``, ...) to it, so the trainer treats it like the CPU loader. Each epoch augments its first
-    batch on the calling thread, then starts a producer thread for the rest: batch i+1 is augmented on a side stream
-    while the trainer runs batch i. The consumer's stream waits on a CUDA event recorded after each batch, and
+    ``sampler``, ``num_workers``, ...) to it, so the trainer treats it like the CPU loader. Each epoch augments its
+    first batch on the calling thread, then starts a producer thread for the rest: batch i+1 is augmented on a side
+    stream while the trainer runs batch i. The consumer's stream waits on a CUDA event recorded after each batch, and
     ``record_stream`` keeps the caching allocator from reusing handed-over memory early.
 
     Attributes:

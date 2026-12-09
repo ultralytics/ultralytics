@@ -156,7 +156,7 @@ if HAS_TRITON:
 
 
 def _fma32(a, b, c):
-    """float32 fused multiply-add emulated in float64 (the product of two float32 values is exact in float64)."""
+    """Float32 fused multiply-add emulated in float64 (the product of two float32 values is exact in float64)."""
     return (a.to(torch.float64) * b.to(torch.float64) + c).to(torch.float32)
 
 

@@ -270,7 +270,7 @@ Ultralytics YOLO logs to ClearML once `clearml` is installed and `clearml-init` 
 
 ### Why does my Ultralytics YOLO training not appear in ClearML?
 
-Ultralytics YOLO trains without ClearML when `clearml` is not installed, when `yolo settings clearml=False` is set, when no credentials are configured, or when Ultralytics creates the task and `name` is shorter than 3 characters; the last two print a warning, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
+Ultralytics YOLO trains without ClearML when `clearml` is not installed, when `yolo settings clearml=False` is set, when training runs on GitHub Actions runners or under pytest, when no credentials are configured, or when Ultralytics creates the task and `name` is shorter than 3 characters; the last two print a warning, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 
 ### How do I change the arguments of an Ultralytics YOLO training when I re-run it with ClearML Agent?
 

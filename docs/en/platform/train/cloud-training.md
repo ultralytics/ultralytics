@@ -147,10 +147,11 @@ The dialog shows your current **balance** and a **Top Up** button. The cost card
 
 !!! tip "Live Capacity and Automatic Failover"
 
-    The GPU picker reflects live cloud stock, so options that are out of capacity are marked. If a job still cannot be
-    placed on the GPU you picked, the Platform reports the shortage and switches your selection to the closest
-    available GPU — matching VRAM first, then speed, then price — and tells you the new VRAM and hourly rate so you
-    can start immediately or choose differently.
+    The GPU picker reflects live cloud stock and refreshes it every 30 seconds while the **Cloud** tab is open, without
+    changing your selection. GPUs with no stock are marked **Unavailable** and can't be selected; others may show
+    **Low availability** or **Availability unknown**. If a job still cannot be placed on the GPU you picked, the
+    Platform reports the shortage and switches your selection to the closest available GPU — matching VRAM first, then
+    speed, then price — and tells you the new VRAM and hourly rate so you can start immediately or choose differently.
 
 !!! tip "Free GPU Upgrades"
 

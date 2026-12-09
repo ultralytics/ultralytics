@@ -1,275 +1,249 @@
 ---
 title: YOLO26 Experiment Tracking with DVCLive
 comments: true
-description: Track Ultralytics YOLO26 experiments with DVCLive. Log metrics, plots, and models automatically, then compare runs with DVC plots and Plotly.
-keywords: YOLO26, DVCLive, experiment tracking, machine learning, model training, data visualization, Git integration
+description: Log Ultralytics YOLO26 training to DVCLive, on by default, in a Git repository with no code change. Covers the dvclive folder, the keys per task, DVC experiments, dvc exp show and dvc plots diff, resume and the out-of-Git error.
+keywords: YOLO26, DVCLive, DVC, Ultralytics, experiment tracking, yolo settings dvc, dvc exp show, dvc plots diff, DVC experiments, dvclive folder, training metrics, resume training, Git repository
 ---
 
 # Advanced YOLO26 Experiment Tracking with DVCLive
-
-[Experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking) in [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) is critical to model development and evaluation. It involves recording and analyzing various parameters, metrics, and outcomes from numerous training runs. This process is essential for understanding model performance and making data-driven decisions to refine and optimize models.
-
-Integrating DVCLive with [Ultralytics YOLO26](../models/yolo26.md) automatically logs key experiment details, compares results across runs, and visualizes data for in-depth analysis. This guide shows how to set up and use the integration.
-
-## DVCLive
 
 <p align="center">
   <img width="640" src="https://cdn.ul.run/i/51f227a2cf9c3008135aa0c7cfeaec95.avif" alt="DVCLive experiment tracking integration">
 </p>
 
-[DVCLive](https://doc.dvc.org/dvclive), developed by DVC, is an open-source tool for experiment tracking in machine learning. It works with Git and DVC to [automate the logging of experiment data](https://www.ultralytics.com/blog/experiment-tracking-with-ultralytics-yolo11-and-dvc) like model parameters and training metrics, and makes it easy to compare and analyze multiple runs with [data visualization](https://www.ultralytics.com/glossary/data-visualization) and analysis tools.
+[DVCLive](https://doc.dvc.org/dvclive) is the [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking) library of [DVC](https://doc.dvc.org/), which keeps each experiment in your Git repository instead of a server. Once the `dvclive` package is installed, [Ultralytics YOLO26](../models/yolo26.md) training inside a Git repository with at least one commit writes its training arguments, the losses, learning rates and validation metrics of each epoch, its plots and its `best.pt` to a `dvclive/` folder and saves the training as a DVC experiment, with no change to the training code.
 
-## YOLO26 Training with DVCLive
+## At a Glance
 
-YOLO26 training sessions can be monitored with DVCLive. DVC also provides tools for visualizing these experiments, including a report that compares metric plots across all tracked experiments.
+| Property    | Details                                                                                                                                                                                                                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setting     | `yolo settings dvc=True`; the default is `True`, so training logs whenever `dvclive` is installed                                                                                                                                                                                                    |
+| Package     | [`dvclive`](https://pypi.org/project/dvclive/), which installs `dvc`; not part of `ultralytics[logging]`, see the [Quickstart](#quickstart) for versions                                                                                                                                             |
+| Logs        | Training arguments, per-epoch losses, learning rates and validation metrics, plots, the confusion matrix and `best.pt`, see [What Gets Logged](#what-gets-logged)                                                                                                                                    |
+| Destination | `dvclive/` and `dvc.yaml` in the directory you train from, not the run folder                                                                                                                                                                                                                        |
+| Experiment  | One DVC experiment per finished training, with a generated name or [`DVC_EXP_NAME`](#experiment-names); compare them with [`dvc exp show`](#compare-experiments)                                                                                                                                     |
+| Scope       | Training only, all seven tasks, off on GitHub Actions runners and under pytest, inside a Git repository with at least one commit; one experiment per training under [multi-GPU](#resume-and-multi-gpu); outside Git, training raises at the end, see [Limitations](#limitations-and-troubleshooting) |
 
-## Installation
+!!! tip "Track on Ultralytics Platform"
 
-To install the required packages, run:
+    With an [Ultralytics Platform](https://platform.ultralytics.com) API key and a `project` set, the same training also streams its metrics to the Platform dashboard on Python 3.11 or later, with no Git repository to set up. See [Remote Training](../platform/train/cloud-training.md#remote-training).
 
-!!! tip "Installation"
+## Quickstart
+
+Install Ultralytics and DVCLive in one environment, and train from a Git repository that has at least one commit. Commit the DVC configuration that `dvc init` writes, and keep the run folder, the downloaded datasets, the weights and the `dvc plots diff` output out of the experiments with `.gitignore`:
+
+```bash
+pip install ultralytics dvclive
+git init -q
+git config --local user.email "you@example.com"
+git config --local user.name "Your Name"
+dvc init -q
+printf "runs/\ndatasets/\n*.pt\ndvc_plots/\n" > .gitignore
+git add .gitignore .dvc .dvcignore
+git commit -q -m "Start YOLO26 project"
+```
+
+| Requirement   | Version                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Python        | What your `dvclive` version requires: 3.9 or later for dvclive 3.42.0 and later, 3.8 for earlier versions; ran with 3.12.3 and 3.8.20 |
+| `dvclive`     | Ultralytics checks for 2.11.0 or later and passes `cache_images`, which `dvclive` accepts from 2.12.0; ran with 3.49.1 and 3.41.1     |
+| `dvc`         | Installed with `dvclive`; ran with 3.67.1 and 3.42.0                                                                                  |
+| `ultralytics` | Ran with 8.4.231                                                                                                                      |
+| OS            | Linux x86-64 and, on the CPU, macOS on Apple silicon                                                                                  |
+
+!!! example "Train with DVCLive logging"
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.train(data="coco8.yaml", epochs=3, imgsz=640)
+        ```
 
     === "CLI"
 
         ```bash
-        # Install the required packages for YOLO26 and DVCLive
-        pip install ultralytics dvclive
+        yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640
         ```
 
-For detailed instructions and best practices related to the installation process, be sure to check our [YOLO26 Installation guide](../quickstart.md). While installing the required packages for YOLO26, if you encounter any difficulties, consult our [Common Issues guide](../guides/yolo-common-issues.md) for solutions and tips.
+The Ultralytics training log confirms that DVCLive started; the experiment is saved when the training finishes:
 
-## Configuring DVCLive
+```text
+DVCLive is detected and auto logging is enabled (run 'yolo settings dvc=False' to disable).
+```
 
-Once you have installed the necessary packages, set up your project environment so DVCLive can record experiments alongside your code.
+DVCLive writes the values to `dvclive/` and `dvc.yaml` in the directory you trained from, and saves the finished training as a DVC experiment with a generated name. List the experiments:
 
-Begin by initializing a Git repository, as Git plays a crucial role in version control for both your code and DVCLive configurations.
+```bash
+dvc exp show
+```
 
-!!! tip "Initial Environment Setup"
+<img width="1024" src="https://cdn.ul.run/i/b8ea32eacff51bd5486568a9e7980a66.avif" alt="dvc plots diff chart of mAP50-95(B) and mAP50(B) against step for two YOLO26n experiments trained for 30 epochs on the construction PPE dataset, leady-firm at imgsz=512 and tidal-ribs at imgsz=640">
+
+## What Gets Logged
+
+The [Ultralytics DVCLive callback](../reference/utils/callbacks/dvc.md) logs each epoch as one step, counting from 0. Metrics go to `dvclive/plots/metrics/<key>.tsv` for the plots and to `dvclive/metrics.json` for the last value, which `dvc exp show` reads:
+
+| Item                 | Logged as                                                                                                                                                                                                                            | When                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Training arguments   | `dvclive/params.yaml`, every [training argument](../usage/cfg.md) including `save_dir`                                                                                                                                               | At the start                                                                                                       |
+| Learning rates       | `lr/pg0`, `lr/pg1`, ..., one per optimizer parameter group: 8 with [MuSGD](../modes/train.md#musgd-optimizer), 3 with any other optimizer                                                                                            | After each epoch                                                                                                   |
+| Training losses      | `train/<loss>`                                                                                                                                                                                                                       | After each epoch                                                                                                   |
+| Validation losses    | `val/<loss>`                                                                                                                                                                                                                         | After each epoch                                                                                                   |
+| Validation metrics   | `metrics/<metric>`                                                                                                                                                                                                                   | After each epoch; at the end, `metrics.json` holds the final validation of `best.pt` instead, which is not plotted |
+| Model size and speed | `model/parameters`, `model/GFLOPs` and `model/speed_PyTorch(ms)` in `metrics.json`, not plotted                                                                                                                                      | After the first epoch of a new training                                                                            |
+| Plots and images     | `dvclive/plots/images/train/` and `val/`: the label and training batch images, the PR, F1, P and R curves and confusion matrices that the task draws, `results.png`, and the validation batches; cached by DVC as `plots/images.dvc` | As they are drawn, and at the end                                                                                  |
+| Confusion matrix     | `dvclive/plots/sklearn/cf.json`, for every task except depth                                                                                                                                                                         | At the end                                                                                                         |
+| Best model           | `dvclive/artifacts/best.pt`, cached by DVC and listed in `dvc.yaml` as the model artifact `best`                                                                                                                                     | At the end                                                                                                         |
+
+With `val=False`, only the last epoch is validated: the validation losses and metrics of the other epochs log `0`, and so does `model/speed_PyTorch(ms)`.
+
+The keys keep the column names of `results.csv`, parentheses included, such as `metrics/mAP50-95(B)`; `dvc exp show` prints them with a dot, as `metrics.mAP50-95(B)`. They depend on the task and the model. For YOLO26 models:
+
+{% include "macros/train-log-keys.md" %}
+
+To log your own values with the others, add them to `trainer.metrics` in an `on_fit_epoch_end` [callback](../usage/callbacks.md) added with `model.add_callback()`, which runs before the DVCLive one:
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("yolo26n.pt")
+model.add_callback(
+    "on_fit_epoch_end", lambda trainer: trainer.metrics.update({"custom/epoch_time": trainer.epoch_time})
+)
+model.train(data="coco8.yaml", epochs=3, imgsz=640)
+```
+
+The key gets its own plot, `dvclive/plots/metrics/custom/epoch_time.tsv`, and a column in `dvc exp show`. Keep the default `val=True` with this pattern: with `val=False`, a key added on an epoch without validation also lands in the following rows of `results.csv`, which shifts its columns and stops `results.png` from being drawn, and a value of `None`, such as `trainer.fitness` on an epoch without validation, makes DVCLive raise `InvalidDataTypeError` and stops the training.
+
+## Configuration
+
+### Enable and Disable
+
+Turn the `dvc` [setting](../usage/settings.md) off or on again:
+
+!!! example "Change the DVC setting"
 
     === "CLI"
 
         ```bash
-        # Initialize a Git repository
-        git init -q
-
-        # Configure Git with your details
-        git config --local user.email "your-email"
-        git config --local user.name "Your Name"
-
-        # Initialize DVC in your project
-        dvc init -q
-
-        # Commit the DVC setup to your Git repository
-        git commit -m "DVC init"
+        yolo settings dvc=False # stop logging to DVCLive
+        yolo settings dvc=True  # log again
         ```
 
-In these commands, ensure you replace `your-email` with the email address associated with your Git account, and "Your Name" with your Git account username.
+    === "Python"
 
-## Usage
+        ```python
+        from ultralytics import settings
 
-### Training YOLO26 Models with DVCLive
+        settings.update({"dvc": False})  # do not log the next training to DVCLive
+        ```
 
-Start by running your YOLO26 training sessions. You can use different model configurations and training parameters to suit your project needs. For instance:
+The setting is saved in the Ultralytics settings file, so it stays until you change it, and it is read each time a trainer is created, so a `settings.update()` applies to the next `train()` call in the same Python process.
 
-```bash
-# Example training commands for YOLO26 with varying configurations
-yolo train model=yolo26n.pt data=coco8.yaml epochs=5 imgsz=512
-yolo train model=yolo26n.pt data=coco8.yaml epochs=5 imgsz=640
-```
+### Experiment Names
 
-Adjust the model, data, [epochs](https://www.ultralytics.com/glossary/epoch), and imgsz parameters according to your specific requirements. For a detailed understanding of the model training process and best practices, refer to our [YOLO26 Model Training guide](../modes/train.md).
-
-### Monitoring Experiments with DVCLive
-
-DVCLive enhances the training process by enabling the tracking and visualization of key metrics. Once DVCLive is installed, its callback is enabled by default. It logs the training arguments, per-epoch losses, validation metrics and learning rates, the training and validation plots, a confusion matrix, and `best.pt` as a model artifact. Run `yolo settings dvc=False` to disable the integration. For a comprehensive understanding of the specific performance metrics used during training, be sure to explore [our detailed guide on performance metrics](../guides/yolo-performance-metrics.md).
-
-### Analyzing Results
-
-After your YOLO26 training sessions are complete, you can use DVCLive's visualization tools to analyze the results. Because the integration logs all training metrics, you can evaluate your model's performance across runs.
-
-To start the analysis, you can extract the experiment data using DVC's API and process it with Pandas for easier handling and visualization:
-
-```python
-import dvc.api
-import pandas as pd
-
-# Define the columns of interest
-columns = ["Experiment", "epochs", "imgsz", "model", "metrics.mAP50-95(B)"]
-
-# Retrieve experiment data
-df = pd.DataFrame(dvc.api.exp_show(), columns=columns)
-
-# Clean the data
-df.dropna(inplace=True)
-df.reset_index(drop=True, inplace=True)
-
-# Display the DataFrame
-print(df)
-```
-
-The output of the code snippet above provides a clear tabular view of the different experiments conducted with YOLO26 models. Each row represents a different training run, detailing the experiment's name, the number of epochs, image size (imgsz), the specific model used, and the [mAP<sub>50-95</sub>(B)](https://www.ultralytics.com/glossary/mean-average-precision-map) metric. This metric is crucial for evaluating the model's [accuracy](https://www.ultralytics.com/glossary/accuracy), with higher values indicating better performance.
-
-#### Visualizing Results with Plotly
-
-For a more interactive and visual analysis of your experiment results, you can use Plotly's parallel coordinates plot. This type of plot is particularly useful for understanding the relationships and trade-offs between different parameters and metrics.
-
-```python
-from plotly.express import parallel_coordinates
-
-# Create a parallel coordinates plot
-fig = parallel_coordinates(df, columns, color="metrics.mAP50-95(B)")
-
-# Display the plot
-fig.show()
-```
-
-The output of the code snippet above generates a plot that will visually represent the relationships between epochs, image size, model type, and their corresponding mAP<sub>50-95</sub>(B) scores, enabling you to spot trends and patterns in your experiment data.
-
-#### Generating Comparative Visualizations with DVC
-
-DVC provides a useful command to generate comparative plots for your experiments. This can be especially helpful to compare the performance of different models over various training runs.
+DVCLive gives each experiment a generated two-word name, such as `tidal-ribs`; the `name` and `project` arguments of the training do not name the experiment and do not move `dvclive/`. To choose the name, set `DVC_EXP_NAME` for the training:
 
 ```bash
-# Generate DVC comparative plots
+DVC_EXP_NAME=yolo26n-coco8 yolo train model=yolo26n.pt data=coco8.yaml epochs=3 imgsz=640
+```
+
+DVCLive does not reuse a name that an experiment already has: the next training with the same `DVC_EXP_NAME` logs `Experiment conflicts with existing experiment 'yolo26n-coco8'.` and gets a generated name.
+
+### Environment Variables
+
+Ultralytics passes no name or folder to DVCLive, so these DVCLive environment variables, set before training, are how you change what it does:
+
+| Variable           | Default          | Effect                                                                                                                                                                                                                          |
+| ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DVC_EXP_NAME`     | A generated name | Name of the experiment that the training saves, see [Experiment Names](#experiment-names)                                                                                                                                       |
+| `DVCLIVE_RESUME`   | `false`          | `true` keeps the values already in `dvclive/` and continues their steps; set it only for a resume, since a new training with it set continues the previous training's series. See [Resume and Multi-GPU](#resume-and-multi-gpu) |
+| `DVCLIVE_LOGLEVEL` | `WARNING`        | `INFO` also prints the experiment name at the start, such as `Logging to experiment 'yolo26n-coco8'`                                                                                                                            |
+
+### Use a Live Run You Started
+
+Ultralytics YOLO does not log into a `dvclive.Live()` run that you open around `train()`: it starts its own run in the same `dvclive/` folder, which removes what your run logged before, and when your run ends it rewrites `dvclive/metrics.json` without the training's metrics. Both runs save an experiment. Log your own values through `trainer.metrics` instead, as in [What Gets Logged](#what-gets-logged).
+
+## Compare Experiments
+
+`dvclive/` holds only the last training; every finished training stays available as a DVC experiment of the Git commit it started from. After two or more trainings with different arguments, such as `imgsz=512` and `imgsz=640`, `dvc exp show` prints one row per experiment of the current commit, with the training arguments and the final metrics as columns; after a new `git commit`, add `-A` to `dvc exp show` and `dvc exp list` to include the experiments of earlier commits. To compare the metric plots of experiments, render them to `dvc_plots/index.html`:
+
+```bash
 dvc plots diff $(dvc exp list --names-only)
 ```
 
-After executing this command, DVC generates plots comparing the metrics across different experiments, which are saved as HTML files. Below is an example image illustrating typical plots generated by this process. The image showcases various graphs, including those representing mAP, [recall](https://www.ultralytics.com/glossary/recall), [precision](https://www.ultralytics.com/glossary/precision), loss values, and more, providing a visual overview of key performance metrics:
+To work with the experiments in Python, load them with DVC's [`exp_show()`](https://doc.dvc.org/api-reference/exp_show) into pandas, which DVCLive does not install, and plot the arguments against a metric with Plotly:
 
-<p align="center">
-  <img width="640" src="https://cdn.ul.run/i/06bdca7444b703423cc9511506ea38b2.avif" alt="DVCLive training metrics comparison plots">
-</p>
-
-### Displaying DVC Plots
-
-If you are using a Jupyter Notebook and you want to display the generated DVC plots, you can use the IPython display functionality.
-
-```python
-from IPython.display import HTML
-
-# Display the DVC plots as HTML
-HTML(filename="./dvc_plots/index.html")
+```bash
+pip install pandas plotly
 ```
-
-This code will render the HTML file containing the DVC plots directly in your Jupyter Notebook, providing an easy and convenient way to analyze the visualized experiment data.
-
-### Making Data-Driven Decisions
-
-Use the insights gained from these visualizations to make informed decisions about model optimizations, [hyperparameter tuning](https://www.ultralytics.com/glossary/hyperparameter-tuning), and other modifications to enhance your model's performance.
-
-### Iterating on Experiments
-
-Based on your analysis, iterate on your experiments. Adjust model configurations, training parameters, or even the data inputs, and repeat the training and analysis process. This iterative approach is key to refining your model for the best possible performance.
-
-## Summary
-
-This guide has led you through integrating DVCLive with Ultralytics YOLO26, from setup to experiment monitoring, visualization, and analysis.
-
-For further details on usage, visit [DVCLive's official documentation](https://doc.dvc.org/dvclive/ml-frameworks/yolo).
-
-## FAQ
-
-### How do I integrate DVCLive with Ultralytics YOLO26 for experiment tracking?
-
-Integrating DVCLive with Ultralytics YOLO26 is straightforward. Start by installing the necessary packages:
-
-!!! example "Installation"
-
-    === "CLI"
-
-        ```bash
-        pip install ultralytics dvclive
-        ```
-
-Next, initialize a Git repository and configure DVCLive in your project:
-
-!!! example "Initial Environment Setup"
-
-    === "CLI"
-
-        ```bash
-        git init -q
-        git config --local user.email "your-email"
-        git config --local user.name "Your Name"
-        dvc init -q
-        git commit -m "DVC init"
-        ```
-
-Follow our [YOLO26 Installation guide](../quickstart.md) for detailed setup instructions.
-
-### Why should I use DVCLive for tracking YOLO26 experiments?
-
-Using DVCLive with YOLO26 provides several advantages, such as:
-
-- **Automated Logging**: DVCLive automatically records key experiment details like model parameters and metrics.
-- **Easy Comparison**: Facilitates comparison of results across different runs.
-- **Visualization Tools**: Uses DVCLive's data visualization capabilities for in-depth analysis.
-
-For further details, refer to our guide on [YOLO26 Model Training](../modes/train.md) and [YOLO Performance Metrics](../guides/yolo-performance-metrics.md) to maximize your experiment tracking efficiency.
-
-### How can DVCLive improve my results analysis for YOLO26 training sessions?
-
-After completing your YOLO26 training sessions, DVCLive helps in visualizing and analyzing the results effectively. Example code for loading and displaying experiment data:
 
 ```python
 import dvc.api
 import pandas as pd
-
-# Define columns of interest
-columns = ["Experiment", "epochs", "imgsz", "model", "metrics.mAP50-95(B)"]
-
-# Retrieve experiment data
-df = pd.DataFrame(dvc.api.exp_show(), columns=columns)
-
-# Clean data
-df.dropna(inplace=True)
-df.reset_index(drop=True, inplace=True)
-
-# Display DataFrame
-print(df)
-```
-
-To visualize results interactively, use Plotly's parallel coordinates plot:
-
-```python
 from plotly.express import parallel_coordinates
+
+columns = ["Experiment", "epochs", "imgsz", "model", "metrics.mAP50-95(B)"]
+df = pd.DataFrame(dvc.api.exp_show(), columns=columns).dropna().reset_index(drop=True)
+print(df)
 
 fig = parallel_coordinates(df, columns, color="metrics.mAP50-95(B)")
 fig.show()
 ```
 
-Refer to our guide on [YOLO26 Training with DVCLive](#yolo26-training-with-dvclive) for more examples and best practices.
-
-### What are the steps to configure my environment for DVCLive and YOLO26 integration?
-
-To configure your environment for a smooth integration of DVCLive and YOLO26, follow these steps:
-
-1. **Install Required Packages**: Use `pip install ultralytics dvclive`.
-2. **Initialize Git Repository**: Run `git init -q`.
-3. **Initialize DVC**: Execute `dvc init -q`.
-4. **Commit to Git**: Use `git commit -m "DVC init"`.
-
-These steps ensure proper version control and setup for experiment tracking.
-
-### How do I visualize YOLO26 experiment results using DVCLive?
-
-DVCLive offers tools to visualize the results of YOLO26 experiments. Here's how you can generate comparative plots:
-
-!!! example "Generate Comparative Plots"
-
-    === "CLI"
-
-        ```bash
-        dvc plots diff $(dvc exp list --names-only)
-        ```
-
-To display these plots in a Jupyter Notebook, use:
+`exp_show()` returns the experiments of the current Git commit, plus the workspace and the commit as rows without an experiment name, and `dropna()` leaves one row per detection experiment; for other tasks, use the task's metric key from the table in [What Gets Logged](#what-gets-logged). In a Jupyter notebook, show the plots that `dvc plots diff` wrote in the cell output:
 
 ```python
 from IPython.display import HTML
 
-# Display plots as HTML
 HTML(filename="./dvc_plots/index.html")
 ```
 
-These visualizations help identify trends and optimize model performance.
+## Resume and Multi-GPU
+
+- **Resume**: `yolo train resume model=path/to/last.pt` starts a new `dvclive/`, so the values of the epochs before the interruption are removed and the steps start again at 0. Set `DVCLIVE_RESUME=true` for the resume to keep them and continue the steps; the resumed training is saved as one experiment when it finishes:
+
+    ```bash
+    DVCLIVE_RESUME=true yolo train resume model=runs/detect/train/weights/last.pt
+    ```
+
+- **Ctrl+C**: Ultralytics writes each epoch to `dvclive/` as it ends, so the finished epochs stay, except at most the last one, but the training is not saved as an experiment and `best.pt` is not copied: stopped after 200 epochs, `dvclive/` held all 200; in another run stopped after 84, it held 83.
+- **Killed process**: a process stopped by SIGKILL, as the out-of-memory killer does, also leaves the epochs written so far and no experiment: killed during epoch 197, `dvclive/` held 196.
+- **Failed training**: when training raises an error, no experiment is saved for it, and the next `train()` in the same directory starts `dvclive/` again.
+- **Multi-GPU**: with `device=0,1`, only the process on the first GPU logs, so one training saves one experiment.
+
+## Limitations and Troubleshooting
+
+- **`AttributeError: 'NoneType' object has no attribute 'add'`**: training with `dvclive` installed outside a Git repository logs `Can't save experiment without a Git Repo.`, trains, and raises this error from DVCLive at the very end, after `best.pt` is saved, so `train()` raises instead of returning its metrics and `yolo train` exits with code 1. Train inside a Git repository with a commit, as in the [Quickstart](#quickstart), or run `yolo settings dvc=False`. Ran on Linux and macOS.
+- **`DVCLive installed but not initialized correctly, not logging this run. Empty git repo`**: the Git repository has no commit yet, and nothing is logged. Make a first commit.
+- **`DVCLive installed but not initialized correctly, not logging this run. Live.__init__() got an unexpected keyword argument 'cache_images'`**: `dvclive` 2.11 is too old for the Ultralytics callback, and nothing is logged; with `dvclive` older than 2.11.0, training logs `dvclive2.11.0 is required, but dvclive==2.10.0 is currently installed` instead. Upgrade with `pip install -U dvclive`.
+- **`The following untracked files were present in the workspace before saving but will not be included in the experiment commit:`**: files that Git does not track or ignore are not part of the experiment. Commit `.dvc/` and `.dvcignore`, and add the run folder, the datasets and the weights to `.gitignore`, as in the [Quickstart](#quickstart).
+- **Nothing is logged**: check that `yolo settings` shows `dvc: True` (see [Enable and Disable](#enable-and-disable)). When the `dvclive` package is not installed, training runs without a message about DVCLive; install it with `pip install dvclive`. Ultralytics also does not log to DVCLive on GitHub Actions runners or under pytest.
+- **Runs from several trackers**: the ClearML, Comet and MLflow [settings](../usage/settings.md) are also `True` by default, so each of them that is installed also tries to log the training. Turn off the ones you do not use, for example `yolo settings mlflow=False`.
+
+For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
+
+## About DVCLive
+
+[DVCLive](https://doc.dvc.org/dvclive) is the Python logging library of [DVC](https://doc.dvc.org/), the open-source data version control tool; it records experiments as Git commits that `dvc exp` commands list and compare, and it ships its own [Ultralytics YOLO page](https://doc.dvc.org/dvclive/ml-frameworks/yolo). See also the [Ultralytics blog post on experiment tracking with DVC](https://www.ultralytics.com/blog/experiment-tracking-with-ultralytics-yolo11-and-dvc).
+
+## FAQ
+
+### How do I track Ultralytics YOLO training with DVCLive?
+
+Ultralytics YOLO logs to DVCLive as soon as `dvclive` is installed, because the `dvc` setting is `True` by default; train from a Git repository with at least one commit and run `dvc exp show` afterwards, as in the [Quickstart](#quickstart).
+
+### Why does Ultralytics YOLO training fail at the end with `'NoneType' object has no attribute 'add'`?
+
+Ultralytics YOLO training with `dvclive` installed raises this error at the end when it runs outside a Git repository; train inside a Git repository or turn the integration off, as [Limitations and Troubleshooting](#limitations-and-troubleshooting) explains.
+
+### How do I compare Ultralytics YOLO trainings logged with DVCLive?
+
+Ultralytics YOLO saves each finished training as a DVC experiment, so `dvc exp show` lists the experiments of the current Git commit side by side and `dvc plots diff $(dvc exp list --names-only)` plots them together; see [Compare Experiments](#compare-experiments).
+
+### How do I resume an Ultralytics YOLO training without losing its DVCLive history?
+
+Ultralytics YOLO starts a new `dvclive/` folder when a training resumes, so set `DVCLIVE_RESUME=true` before the resume to keep the earlier epochs; see [Resume and Multi-GPU](#resume-and-multi-gpu).

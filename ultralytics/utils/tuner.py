@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import os
+
 from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
+from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.engine.tuner import DEFAULT_SPACE
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
-    "ax": "ax-platform",
+    "ax": "ax-platform<1.3",  # Ray Tune reads Objective.metric, removed in ax-platform 1.3
     "bayesopt": "bayesian-optimization==1.4.3",
     "bohb": ["hpbandster", "ConfigSpace"],
-    "hebo": "HEBO>=0.2.0",
     "hyperopt": "hyperopt",
     "nevergrad": "nevergrad",
     "optuna": "optuna",
@@ -28,7 +30,7 @@ def _get_ray_search_alg_kind(search_alg):
 
     Returns:
         (str | None): The stripped, lowercased name for a non-empty string, the algorithm name for a recognized Ax,
-            BOHB, or ZOOpt searcher object, or None otherwise.
+            BayesOpt, BOHB, or ZOOpt searcher object, or None otherwise.
     """
     if search_alg is None:
         return None
@@ -40,6 +42,8 @@ def _get_ray_search_alg_kind(search_alg):
     module, name = cls.__module__, cls.__name__
     if name == "AxSearch" and module.startswith("ray.tune.search.ax"):
         return "ax"
+    if name == "BayesOptSearch" and module.startswith("ray.tune.search.bayesopt"):
+        return "bayesopt"
     if name == "TuneBOHB" and module.startswith("ray.tune.search.bohb"):
         return "bohb"
     if name == "ZOOptSearch" and module.startswith("ray.tune.search.zoopt"):
@@ -360,6 +364,8 @@ def run_ray_tune(
         Start tuning hyperparameters for YOLO26n training on the COCO8 dataset
         >>> result_grid = model.tune(data="coco8.yaml", use_ray=True)
     """
+    if "," in str(train_args.get("device", "")):
+        raise ValueError(f"Ray Tune trains each trial on one GPU, not device={train_args['device']}")
     LOGGER.info("💡 Learn about RayTune at https://docs.ultralytics.com/integrations/ray-tune")
     try:
         checks.check_requirements(["ray>=2.41.0", "ray[tune]"], constrain=["pydantic>=2.0,<2.12"])
@@ -409,6 +415,8 @@ def run_ray_tune(
     # Get search space
     if not space:
         space = default_space
+        if _get_ray_search_alg_kind(search_alg) == "bayesopt":  # BayesOpt takes float ranges only
+            space = {k: v for k, v in space.items() if k not in CFG_INT_KEYS}
         if not train_args.get("resume"):
             LOGGER.warning("Search space not provided, using default search space.")
 
@@ -427,36 +435,25 @@ def run_ray_tune(
 
     # Define the scheduler for hyperparameter search
     max_t = train_args.get("epochs") or DEFAULT_CFG_DICT["epochs"] or 100
-    scheduler = ASHAScheduler(
-        time_attr="epoch",
-        metric=TASK2METRIC[task],
-        mode="max",
-        max_t=max_t,
-        grace_period=min(grace_period, max_t),
-        reduction_factor=3,
-    )
+    kwargs = {"time_attr": "epoch", "metric": TASK2METRIC[task], "mode": "max", "max_t": max_t, "reduction_factor": 3}
     if resolved_search_alg_kind == "bohb":
-        scheduler = HyperBandForBOHB(
-            time_attr="epoch",
-            metric=TASK2METRIC[task],
-            mode="max",
-            max_t=max_t,
-            reduction_factor=3,
-        )
+        scheduler = HyperBandForBOHB(**kwargs)
+    else:
+        scheduler = ASHAScheduler(grace_period=min(grace_period, max_t), **kwargs)
 
     # Create the Ray Tune hyperparameter search tuner
-    tune_dir = get_save_dir(
-        get_cfg(
-            DEFAULT_CFG,
-            {**train_args, "exist_ok": train_args.pop("resume", False)},  # resume w/ same tune_dir
-        ),
-        name=train_args.pop("name", "tune"),  # runs/{task}/{tune_dir}
-    )  # must be absolute dir
+    cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
+    tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
     tune_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("RAY_CHDIR_TO_TRIAL_DIR", "0")  # trials resolve relative runs_dir and data as in the caller
     if tune.Tuner.can_restore(tune_dir):
         LOGGER.info(f"{colorstr('Tuner: ')} Resuming tuning run {tune_dir}...")
         tuner = tune.Tuner.restore(str(tune_dir), trainable=trainable_with_resources, resume_errored=True)
     else:
+        # download once; trials keep the original data (e.g. ul:// for Platform) and find the converted copy on disk
+        for d in data if isinstance(data, (list, tuple)) else [data]:
+            d = convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split)
+            (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
         tuner = tune.Tuner(
             trainable_with_resources,
             param_space=tuner_param_space,

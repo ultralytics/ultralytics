@@ -15,15 +15,15 @@ keywords: YOLO26, Ray Tune, Ultralytics, hyperparameter tuning, model.tune, use_
 
 ## At a Glance
 
-| Property  | Details                                                                                                                                                                                                                           |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Call      | `model.tune(use_ray=True)` in Python; the `yolo` CLI has no tune mode                                                                                                                                                             |
-| Package   | `ray[tune]` 2.41.0 or later, plus `optuna` for the default searcher                                                                                                                                                               |
-| Search    | Optuna TPE over 26 training arguments by default; 9 searcher names, 6 of which ran with the default space, or your own searcher object                                                                                            |
-| Scheduler | ASHA on the epoch (HyperBand with `search_alg="bohb"`), `grace_period` 10 by default, reduction factor 3, limit `epochs`                                                                                                          |
-| GPUs      | `gpu_per_trial=1` reserves one GPU per trial; without it, the device depends on the Ray version, see [Parallel Trials](#parallel-trials-cpus-and-gpus)                                                                            |
-| Tasks     | Detect, segment, semantic, depth, classify, pose and OBB, each run                                                                                                                                                                |
-| Returns   | A Ray `ResultGrid`; Ray Tune's files go to `<runs_dir>/detect/tune`, and trial weights into Ray's temporary directory unless `project` or `runs_dir` is absolute, see [Where Trial Files Are Saved](#where-trial-files-are-saved) |
+| Property  | Details                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Call      | `model.tune(use_ray=True)` in Python; the `yolo` CLI has no tune mode                                                                                   |
+| Package   | `ray[tune]` 2.41.0 or later, plus `optuna` for the default searcher                                                                                     |
+| Search    | Optuna TPE over 26 training arguments by default; 8 searcher names, all of which ran with the default space, or your own searcher object                |
+| Scheduler | ASHA on the epoch (HyperBand with `search_alg="bohb"`), `grace_period` 10 by default, reduction factor 3, limit `epochs`                                |
+| GPUs      | `gpu_per_trial=1` reserves one GPU per trial; without it, the device depends on the Ray version, see [Parallel Trials](#parallel-trials-cpus-and-gpus)  |
+| Tasks     | Detect, segment, semantic, depth, classify, pose and OBB, each run                                                                                      |
+| Returns   | A Ray `ResultGrid`; Ray Tune's files and the trials' weights go to `<runs_dir>/<task>`, see [Where Trial Files Are Saved](#where-trial-files-are-saved) |
 
 ## Quickstart
 
@@ -55,7 +55,7 @@ model = YOLO("yolo26n.pt")
 result_grid = model.tune(data="coco8.yaml", epochs=3, iterations=4, use_ray=True)
 ```
 
-Ultralytics logs `WARNING ⚠️ Search space not provided, using default search space.`, and Ray prints `View detailed results here: <runs_dir>/detect/tune` when the search starts. Leave out `epochs` and `iterations` only for a real search, see their defaults under [Arguments](#arguments). On a machine without COCO8 on disk, download the dataset before the first search, see [Limitations](#limitations-and-troubleshooting).
+Ultralytics logs `WARNING ⚠️ Search space not provided, using default search space.`, and Ray prints `View detailed results here: <runs_dir>/detect/tune` when the search starts. Leave out `epochs` and `iterations` only for a real search, see their defaults under [Arguments](#arguments). On a machine without COCO8 on disk, Ultralytics downloads it once before the trials start.
 
 `model.tune(use_ray=True)` returns a Ray [`ResultGrid`](https://docs.ray.io/en/latest/tune/api/doc/ray.tune.ResultGrid.html). This Ultralytics YOLO26 snippet reads the best trial's configuration and detection metric; other tasks use their metric from the [table below](#reported-metrics-and-early-stopping):
 
@@ -103,21 +103,11 @@ model = YOLO("yolo26n.pt")
 result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=8, gpu_per_trial=1, use_ray=True)
 ```
 
-With two GPUs, `gpu_per_trial=1` ran two trials at a time, each with one reserved GPU. Without `gpu_per_trial`, Ray reserves no GPU, and what the trial trains on depends on the Ray version: with Ray 2.60.1 and 2.61.0, every trial trained on the first visible GPU (`CUDA:0`), so the trials of a search without `gpu_per_trial` shared one GPU; with Ray 2.41.0 and 2.51.2, the trials trained on the CPU. Without `device`, a trial uses at most one GPU: `gpu_per_trial=2` reserved two GPUs, and the trial trained on `CUDA:0` alone; several GPUs in `device` make the trial fail, see [Limitations](#limitations-and-troubleshooting).
+With two GPUs, `gpu_per_trial=1` ran two trials at a time, each with one reserved GPU. Without `gpu_per_trial`, Ray reserves no GPU, and what the trial trains on depends on the Ray version: with Ray 2.60.1 and 2.61.0, every trial trained on the first visible GPU (`CUDA:0`), so the trials of a search without `gpu_per_trial` shared one GPU; with Ray 2.41.0 and 2.51.2, the trials trained on the CPU. Without `device`, a trial uses at most one GPU: `gpu_per_trial=2` reserved two GPUs, and the trial trained on `CUDA:0` alone; several GPUs in `device` stop `model.tune()` before the search starts, see [Limitations](#limitations-and-troubleshooting).
 
 ### Where Trial Files Are Saved
 
-Ray Tune writes the experiment, with each trial's `progress.csv`, `result.json` and `params.json`, to `<runs_dir>/detect/tune` for every task, because Ultralytics builds this path without the model's task. Later searches in the same `runs_dir` write to `tune-2`, `tune-3` and so on; `name` replaces `tune`, a relative `project` adds a directory before it, and an absolute `project` replaces `<runs_dir>/detect`. Each trial's training run is named `<name>_<trial id>`, `tune_<trial id>` by default (`tune_00000`, `tune_00001` with `search_alg="random"`), and is saved relative to the trial's working directory:
-
-- When `runs_dir` is an absolute path, as when the Ultralytics package sits inside a git repository or after `yolo settings runs_dir=<absolute path>`, the training runs are in `<runs_dir>/<task>/<run name>`, or `<runs_dir>/<task>/<project>/<run name>` with a relative `project`.
-- When you pass an absolute `project`, the training runs are in `<project>/<run name>`, next to the experiment, whatever `runs_dir` is.
-- When `runs_dir` is the relative `runs`, the default when the Ultralytics package is not inside a git repository, as in a virtual environment outside one, Ray Tune changes into a working directory inside its temporary session directory (`/tmp/ray` on Linux and macOS, or `ray` under `RAY_TMPDIR` or, on Linux, `TMPDIR` when set), and the training runs are in `<session dir>/artifacts/<time>/<experiment name>/working_dirs/_tune_<trial id>/runs/<task>/<run name>`, with `<project>/` before the run name when you pass a relative `project`.
-
-To keep each Ultralytics YOLO trial's weights next to the experiment, pass an absolute `project` to `model.tune()`, or set an absolute `runs_dir` before tuning; the setting applies to every later Ultralytics run:
-
-```bash
-yolo settings runs_dir="$PWD/runs"
-```
+Ray Tune writes the experiment, with each trial's `progress.csv`, `result.json` and `params.json`, to `<runs_dir>/<task>/tune`, for example `runs/segment/tune` for a segmentation model. Later searches in the same `runs_dir` write to `tune-2`, `tune-3` and so on; `name` replaces `tune`, a relative `project` adds a directory before it, and an absolute `project` replaces `<runs_dir>/<task>`. Each trial's training run, with `weights/best.pt`, is named `<name>_<trial id>`, `tune_<trial id>` by default (`tune_00000`, `tune_00001` with `search_alg="random"`), and is saved next to the experiment: in `<runs_dir>/<task>/<run name>`, in `<runs_dir>/<task>/<project>/<run name>` with a relative `project`, or in `<project>/<run name>` with an absolute one. With a list of datasets in `data`, each trial saves its runs in its own `multitrain` directory instead (`multitrain`, `multitrain-2` and so on). A relative `runs_dir`, such as the default `runs` when the Ultralytics package is not inside a git repository, and other relative paths you pass resolve against the directory you start the search from, as with `model.train()`; a trial on a remote Ray worker resolves them against that worker's own working directory, so give such workers absolute paths they can reach.
 
 ## Arguments
 
@@ -137,7 +127,7 @@ yolo settings runs_dir="$PWD/runs"
 
 ### Default Search Space
 
-Without `space`, Ray Tune searches the same 26 training arguments and ranges as the built-in tuner, listed in the [hyperparameter tuning guide](../guides/hyperparameter-tuning.md#default-search-space). Each range is a `tune.uniform()`, except integer arguments such as `close_mosaic`, which use `tune.randint()` with an exclusive upper bound.
+Without `space`, Ray Tune searches the same 26 training arguments and ranges as the built-in tuner, listed in the [hyperparameter tuning guide](../guides/hyperparameter-tuning.md#default-search-space). Each range is a `tune.uniform()`, except the integer `close_mosaic`, which uses `tune.randint()` with an exclusive upper bound and is left out with `search_alg="bayesopt"`.
 
 ### Custom Search Space Example
 
@@ -172,9 +162,8 @@ result_grid = model.tune(
 | `bohb`             | `hpbandster`, `ConfigSpace`    | Ran; uses the `HyperBandForBOHB` scheduler instead of ASHA, so `grace_period` is unused. In a search of 8 trials and 30 epochs, the trials stopped at epoch 3, 9 or 27 and none ran all 30. HyperBand pauses trials, and a paused trial starts again from its first epoch because trials save no checkpoint: the 8 trials started 20 times (hpbandster 0.7.4, ConfigSpace 1.2.2) |
 | `nevergrad`        | `nevergrad`                    | Ran, with the `OnePlusOne` optimizer (nevergrad 1.0.12)                                                                                                                                                                                                                                                                                                                          |
 | `zoopt`            | `zoopt`                        | Ran with `iterations=3` or more, see [Limitations](#limitations-and-troubleshooting); in a 10-trial search, the first 4 trials ran together and the rest one at a time (zoopt 0.4.2)                                                                                                                                                                                             |
-| `bayesopt`         | `bayesian-optimization==1.4.3` | [Bayesian optimization](https://www.ultralytics.com/glossary/bayesian-optimization); failed with the default space, ran with `tune.uniform()` ranges only, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                                                   |
-| `hebo`             | `HEBO>=0.2.0`                  | Failed, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                                                                                                                                                                                                      |
-| `ax`               | `ax-platform`                  | Failed, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                                                                                                                                                                                                      |
+| `bayesopt`         | `bayesian-optimization==1.4.3` | [Bayesian optimization](https://www.ultralytics.com/glossary/bayesian-optimization); ran, searching the default space without `close_mosaic` because it takes `tune.uniform()` ranges only, see [Limitations](#limitations-and-troubleshooting)                                                                                                                                  |
+| `ax`               | `ax-platform<1.3`              | Ran (ax-platform 1.2.4); Ray Tune fails with ax-platform 1.3 or later, which Ultralytics replaces when it installs packages                                                                                                                                                                                                                                                      |
 
 This Ultralytics YOLO26 example selects HyperOpt by name:
 
@@ -205,7 +194,7 @@ result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=8, search_alg=
 
 ### Resuming an Interrupted Hyperparameter Tuning Session with Ray Tune
 
-One Ctrl+C ends a search: Ray Tune logs `Stop signal received (e.g. via SIGINT/Ctrl+C), ending Ray Tune run.`, saves the experiment state, and `model.tune()` returns the trials so far. `resume=True` continues the experiment in `<runs_dir>/detect/tune`, or in `<runs_dir>/detect/<name>` with `name`, so pass the `name` of the interrupted search, for example `tune-2`, and its `project` if it had one; it does not look for the most recent experiment. If that directory holds no experiment, `resume=True` starts a new search there. Ray Tune restores the search space, the scheduler and the number of trials, but not `epochs` or your other training arguments, so pass them again. This Ultralytics YOLO26 example resumes the first search:
+One Ctrl+C ends a search: Ray Tune logs `Stop signal received (e.g. via SIGINT/Ctrl+C), ending Ray Tune run.`, saves the experiment state, and `model.tune()` returns the trials so far. `resume=True` continues the experiment in `<runs_dir>/<task>/tune`, or in `<runs_dir>/<task>/<name>` with `name`, so pass the `name` of the interrupted search, for example `tune-2`, and its `project` if it had one; it does not look for the most recent experiment. If that directory holds no experiment, `resume=True` starts a new search there. Earlier Ultralytics versions saved the experiments of every task under `<runs_dir>/detect`; to resume one of a non-detect model, pass the absolute path of the directory that holds it as `project`, for example `<runs_dir>/detect` or, with `project="myproj"`, `<runs_dir>/detect/myproj`. Ray Tune restores the search space, the scheduler and the number of trials, but not `epochs` or your other training arguments, so pass them again. This Ultralytics YOLO26 example resumes the first search:
 
 ```python
 from ultralytics import YOLO
@@ -281,13 +270,10 @@ result_grid = model.tune(data="coco8.yaml", epochs=30, iterations=4, project="YO
 
 - **`ModuleNotFoundError: Ray Tune required but not found. To install run: pip install "ray[tune]"`**: Ultralytics raises it when importing Ray Tune fails after any install attempt. It appeared with `YOLO_AUTOINSTALL=false`; on Python 3.8, where pip finds no `ray>=2.41.0`; and on Python 3.9 with Ray 2.51.2 when `pydantic` was missing, which Ray reports as `` `ray.train.v2` requires the pydantic package ``. Install `"ray[tune]"` and `"pydantic>=2.0,<2.12"`, or use Python 3.10 or later.
 - **`ModuleNotFoundError: Ray Tune search_alg '<name>' requires additional dependencies. Original error: ...`**: importing the searcher's package failed, for example with `YOLO_AUTOINSTALL=false`. Install the package from the [Search Algorithms](#search-algorithms) table.
-- **`RuntimeError: Dataset 'coco8.yaml' error ❌ [Errno 2] No such file or directory: '<datasets_dir>/coco8.zip'` in one trial**: on the first search with a dataset that is not on disk yet, trials that start together download it into the same directory, and one trial can fail. Run one short training or validation on the dataset before tuning, for example `yolo val model=yolo26n.pt data=coco8.yaml`.
-- **`AttributeError: 'dict' object has no attribute 'results_dict'`**: a trial given several GPUs through `device`, for example `gpu_per_trial=2, device="0,1"`, trains with DDP and then fails. Give each trial one GPU.
-- **``ValueError: BayesOpt does not support parameters of type `Integer` ``**: `search_alg="bayesopt"` takes only continuous ranges: the default space's `close_mosaic` is an integer. Pass a `space` of `tune.uniform()` ranges.
+- **`ValueError: Ray Tune trains each trial on one GPU, not device=0,1`**: Ultralytics raises it before the search when `device` names several GPUs, for example `device="0,1"` or `device=[0, 1]`, because a trial would then train with DDP and report nothing to Ray Tune. Leave `device` out, or name one GPU, and pass `gpu_per_trial=1` to run trials on several GPUs at once.
+- **``ValueError: BayesOpt does not support parameters of type `Integer` ``**: `search_alg="bayesopt"` takes only continuous ranges, and Ray Tune raises this for a `space` with a `tune.randint()` range. Pass a `space` of `tune.uniform()` ranges.
 - **`[zoopt] parameter.py: budget too small` and `SystemExit: 1`**: ZOOpt exits the Python process when `iterations` is below 3. Use `iterations=3` or more.
-- **`AssertionError: HEBO must be installed!`**: HEBO requires `numpy<1.25`, for which pip found no Python 3.12 wheel and failed to build one. On Python 3.11 the install succeeded but replaced NumPy 2, and the search failed with `AttributeError: module 'numpy' has no attribute '_no_nep50_warning'`. Choose another `search_alg`.
-- **`AttributeError: 'Objective' object has no attribute 'objectives'`**: `search_alg="ax"` failed with ax-platform 1.3.1 and Ray 2.61.0. Choose another `search_alg`.
-- **`ValueError: Unsupported Ray Tune search_alg 'foo'. Supported values: ax, bayesopt, bohb, hebo, hyperopt, nevergrad, optuna, random, zoopt.`**: `search_alg` accepts only these names, in any case, or a searcher object.
+- **`ValueError: Unsupported Ray Tune search_alg 'foo'. Supported values: ax, bayesopt, bohb, hyperopt, nevergrad, optuna, random, zoopt.`**: `search_alg` accepts only these names, in any case, or a searcher object.
 - **`Exception ignored in: <function WeakSet.__init__.<locals>._remove ...>` followed by `SystemExit: 1`**: Ray can print this when the scheduler stops a trial. The search continues.
 - For other training errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
 
@@ -303,7 +289,7 @@ Ultralytics YOLO26 runs a Ray Tune search when you call `model.tune(data=..., ep
 
 ### Where are the weights of each Ultralytics YOLO Ray Tune trial saved?
 
-Ultralytics YOLO saves each trial's training run, with `weights/best.pt`, under an absolute `project` or `runs_dir`, and inside Ray's temporary session directory otherwise; [Where Trial Files Are Saved](#where-trial-files-are-saved) gives both paths and the setting that changes it.
+Ultralytics YOLO saves each trial's training run, with `weights/best.pt`, next to the Ray Tune experiment, in `<runs_dir>/<task>/tune_<trial id>` by default; [Where Trial Files Are Saved](#where-trial-files-are-saved) gives the paths with `name` and `project`.
 
 ### How do I run Ultralytics YOLO Ray Tune trials on GPUs?
 

@@ -548,7 +548,7 @@ class BasePredictor:
                 if self.args.verbose:
                     LOGGER.info(
                         f"Speed: %.1fms preprocess, %.1fms inference, %.1fms postprocess per image at shape "
-                        f"{(min(self.args.batch, seen), getattr(self.model, 'channels', 3), *im.shape[2:])}" % t
+                        f"{(min(self.args.batch if self.args.tile else dataset.bs, seen), *im.shape[1:])}" % t
                     )
 
             if self.args.show:

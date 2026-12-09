@@ -498,6 +498,40 @@ model.train(
 
 For detect, segment, semantic, pose, and OBB training, the transforms run in this order: `mosaic`, `copy_paste`, one warp for `degrees`, `translate`, `scale`, `shear`, and `perspective`, then `mixup`, `cutmix`, Albumentations, `hsv_h`, `hsv_s`, and `hsv_v`, `flipud`, `fliplr`, and `bgr`. With `copy_paste_mode='mixup'`, `copy_paste` runs after the warp. Depth training uses the same order without `mosaic`, `mixup`, `cutmix`, and `copy_paste`. Classification crops with `scale`, applies `fliplr` and `flipud`, then `auto_augment` or the `hsv_*` color jitter, and `erasing` last.
 
+## GPU Augmentation (`gpu_aug`)
+
+- **Type**: `bool`
+- **Default**: `{{ gpu_aug }}`
+- **Usage**: Runs the detection augmentations — `mosaic`, the `degrees`, `translate`, `scale`, `shear` and `perspective` warp, `mixup`, `hsv_h`, `hsv_s`, `hsv_v`, `flipud`, `fliplr` and `bgr` — on the training GPU instead of in the dataloader workers. The workers only load and resize images; a background thread augments the next batch on a separate CUDA stream while the current batch trains.
+- **Purpose**: Speeds up training when the CPU augmentation pipeline, not the GPU, limits throughput: large `imgsz`, few CPU cores per GPU, or small models. When the GPU is already fully busy it changes little.
+- **Ultralytics' implementation**: [GPUAugment](../reference/data/gpu_augment/pipeline.md#ultralytics.data.gpu_augment.pipeline.GPUAugment)
+- **Note**:
+    - For the same random parameters each stage reproduces the CPU transform: the warp, MixUp blend and HSV conversion match OpenCV on x86-64 pixel for pixel, and boxes match to float32 rounding. Only the random draws differ, so training sees the same augmentation distribution.
+    - CUDA training of `task=detect` only, with `mosaic` set to `0.0` or `1.0`. `cutmix`, `copy_paste`, `rect=True` and custom `augmentations` raise an error; use `gpu_aug=False` for them. The default Albumentations transforms are not applied.
+    - Mosaic partners always come from the buffer of recently loaded images, also with `cache='ram'`. The GPU keeps that buffer: about `24 × batch × imgsz²` bytes per GPU, e.g. 630 MB at `batch=16` and `imgsz=1280`.
+    - The kernels use [Triton](https://github.com/triton-lang/triton), which ships with the PyTorch CUDA wheels for Linux; without it a much slower PyTorch path runs.
+
+!!! example "GPU Augmentation"
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        # Load a model
+        model = YOLO("yolo26n.pt")
+
+        # Train with the augmentation pipeline on the GPU
+        model.train(data="coco8.yaml", epochs=100, imgsz=1280, gpu_aug=True)
+        ```
+
+    === "CLI"
+
+        ```bash
+        # Train with the augmentation pipeline on the GPU
+        yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=1280 gpu_aug=True
+        ```
+
 ## FAQ
 
 ### There are too many augmentations to choose from. How do I know which ones to use?

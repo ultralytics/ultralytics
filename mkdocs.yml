@@ -671,6 +671,13 @@ nav:
           - build: reference/data/build.md
           - converter: reference/data/converter.md
           - dataset: reference/data/dataset.md
+          - gpu_augment:
+              - contract: reference/data/gpu_augment/contract.md
+              - mixup: reference/data/gpu_augment/mixup.md
+              - mosaic: reference/data/gpu_augment/mosaic.md
+              - perspective: reference/data/gpu_augment/perspective.md
+              - photometric: reference/data/gpu_augment/photometric.md
+              - pipeline: reference/data/gpu_augment/pipeline.md
           - loaders: reference/data/loaders.md
           - split: reference/data/split.md
           - split_dota: reference/data/split_dota.md

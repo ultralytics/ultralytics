@@ -170,6 +170,17 @@ def test_train():
     assert results is not None
 
 
+@pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
+@pytest.mark.skipif(IS_JETSON, reason="Edge devices not intended for training")
+def test_train_gpu_aug():
+    """Train with GPU augmentation through MixUp and close_mosaic, on DDP when two GPUs are idle."""
+    device = "-1,-1" if len(DEVICES) > 1 else DEVICES[0]
+    results = YOLO(MODEL).train(
+        data="coco8.yaml", imgsz=64, epochs=2, close_mosaic=1, mixup=0.5, batch=4, device=device, gpu_aug=True
+    )
+    assert results is not None
+
+
 @pytest.mark.skipif(not DEVICES or max(DEVICES) == 0, reason="requires an idle CUDA device with nonzero index")
 @pytest.mark.skipif(IS_JETSON, reason="Edge devices not intended for training")
 def test_train_cold_process_nonzero_device():

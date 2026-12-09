@@ -268,8 +268,8 @@ def build_yolo_dataset(
         fraction (float | None, optional): Fraction of the dataset to use. If None, it is derived from cfg.fraction.
 
     Returns:
-        (Dataset): A DepthDataset, SemanticDataset, PolygonSemanticDataset, YOLOMultiModalDataset, or YOLODataset
-            depending on cfg.task, the dataset configuration, and multi_modal.
+        (Dataset): A DepthDataset, SemanticDataset, PolygonSemanticDataset, YOLOMultiModalDataset, GPUAugDataset, or
+            YOLODataset depending on cfg.task, the dataset configuration, multi_modal, and cfg.gpu_aug.
     """
     pad = 0.0 if mode == "train" else 0.5
     rect = cfg.rect or rect
@@ -283,6 +283,10 @@ def build_yolo_dataset(
         pad = 0.0  # no pad for semantic
     elif multi_modal:
         dataset = YOLOMultiModalDataset
+    elif cfg.gpu_aug and mode == "train":
+        from ultralytics.data.gpu_augment import GPUAugDataset
+
+        dataset = GPUAugDataset
     else:
         dataset = YOLODataset
 

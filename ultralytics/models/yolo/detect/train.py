@@ -86,13 +86,18 @@ class DetectionTrainer(BaseTrainer):
             (DataLoader): PyTorch dataloader object.
         """
         assert mode in {"train", "val"}, f"Mode must be 'train' or 'val', not {mode}."
+        gpu_aug = mode == "train" and self.args.gpu_aug
+        if gpu_aug:
+            from ultralytics.data.gpu_augment import GPUAugDataset, GPUAugLoader, GPUAugment, check_gpu_aug_args
+
+            check_gpu_aug_args(self.args, self.device)
         with torch_distributed_zero_first(rank):  # init dataset *.cache only once if DDP
             dataset = self.build_dataset(dataset_path, mode, batch_size)
         shuffle = mode == "train"
         if getattr(dataset, "rect", False) and shuffle and not np.all(dataset.batch_shapes == dataset.batch_shapes[0]):
             LOGGER.warning("'rect=True' is incompatible with DataLoader shuffle, setting shuffle=False")
             shuffle = False
-        return build_dataloader(
+        loader = build_dataloader(
             dataset,
             batch=batch_size,
             workers=self.args.workers if mode == "train" else self.args.workers * 2,
@@ -101,6 +106,20 @@ class DetectionTrainer(BaseTrainer):
             drop_last=self.args.compile and mode == "train",
             device=self.device,
         )
+        if not gpu_aug:
+            return loader
+        if not isinstance(dataset, GPUAugDataset):
+            raise TypeError(f"gpu_aug=True supports YOLO detection datasets only, not {type(dataset).__name__}.")
+        aug = GPUAugment(
+            self.args,
+            self.args.imgsz,
+            self.device,
+            dataset.ring_capacity,
+            loader.batch_size,
+            seed=self.args.seed,
+            rank=RANK,
+        )
+        return GPUAugLoader(loader, aug)
 
     def preprocess_batch(self, batch: dict) -> dict:
         """Move a batch to the device, normalize images to [0, 1], and apply optional multi-scale resizing.
@@ -111,10 +130,11 @@ class DetectionTrainer(BaseTrainer):
         Returns:
             (dict): Preprocessed batch with normalized images.
         """
-        for k, v in batch.items():
-            if isinstance(v, torch.Tensor):
-                batch[k] = v.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
-        batch["img"] = batch["img"].float().div_(255)  # in place on the new float copy of the uint8 batch
+        if not self.args.gpu_aug:  # GPU-augmented batches arrive on the device, normalized
+            for k, v in batch.items():
+                if isinstance(v, torch.Tensor):
+                    batch[k] = v.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+            batch["img"] = batch["img"].float().div_(255)  # in place on the new float copy of the uint8 batch
         if self.args.multi_scale > 0.0:
             imgs = batch["img"]
             sz = (

@@ -40,6 +40,7 @@ freeze: # (int | list, optional) freeze first N layers (int), or specific layer 
 multi_scale: 0.0 # (float) multi-scale range as a fraction of imgsz; sizes are rounded to stride multiples
 compile: False # (bool | str) enable torch.compile() backend='inductor'; True="default", False=off, or "default|reduce-overhead|max-autotune-no-cudagraphs"
 channels_last: # (bool, optional) auto-enable for non-Windows NVIDIA CUDA training on PyTorch 1.11+ and supported x86 CPU inference
+gpu_aug: False # (bool) run detection training augmentation (mosaic, perspective, mixup, HSV, flip) on the GPU, CUDA only
 
 # Segmentation
 overlap_mask: True # (bool) merge instance masks into one mask during training (segment only)

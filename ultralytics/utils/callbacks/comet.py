@@ -506,11 +506,23 @@ def _log_table(experiment, table_path) -> None:
     experiment.log_table(str(table_path))
 
 
-def on_pretrain_routine_start(trainer) -> None:
-    """Create or resume a CometML experiment at the start of a YOLO pre-training routine."""
+def on_pretrain_routine_end(trainer) -> None:
+    """Create or resume a CometML experiment once training setup has passed the dataset check.
+
+    Only an experiment created here is ended, as crashed if training raises before on_train_end. An experiment the user
+    started is logged into and left running.
+    """
     global _comet_image_prediction_count
     _comet_image_prediction_count = 0
+    running = comet_ml.get_running_experiment()
     _resume_or_create_experiment(trainer.args)
+    if (experiment := comet_ml.get_running_experiment()) is not running:
+        trainer.add_callback("on_train_end", lambda _: experiment.end())
+        # mark crashed as comet_ml's excepthook would, which runs after teardown; no effect once on_train_end ended it
+        trainer.add_callback(
+            "teardown",
+            lambda _: experiment._report_experiment_error("Training failed", has_crashed=True) or experiment.end(),
+        )
 
 
 def on_train_epoch_end(trainer) -> None:
@@ -602,11 +614,10 @@ def on_train_end(trainer) -> None:
 
 callbacks = (
     {
-        "on_pretrain_routine_start": on_pretrain_routine_start,
+        "on_pretrain_routine_end": on_pretrain_routine_end,
         "on_train_epoch_end": on_train_epoch_end,
         "on_fit_epoch_end": on_fit_epoch_end,
         "on_train_end": on_train_end,
-        "teardown": lambda trainer: (experiment := comet_ml.get_running_experiment()) and experiment.end(),
     }
     if comet_ml
     else {}

@@ -992,8 +992,8 @@ def cpu_threads(n: int) -> int:
     """Cap an inference runtime's CPU thread count, on Linux, at the CPUs the process may use.
 
     Runtimes such as ONNX Runtime and NCNN size their default pools to the host's cores, ignoring the affinity mask
-    (`taskset`, Docker `--cpuset-cpus`) and a cgroup v1 or v2 CPU quota (Docker `--cpus`, Kubernetes CPU limits,
-    systemd `CPUQuota`) on the process cgroup or any of its ancestors.
+    (`taskset`, Docker `--cpuset-cpus`) and a cgroup v1 or v2 CPU quota (Docker `--cpus`, Kubernetes CPU limits, systemd
+    `CPUQuota`) on the process cgroup or any of its ancestors.
 
     Args:
         n (int): Thread count the runtime would use.

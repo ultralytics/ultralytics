@@ -87,37 +87,39 @@ triton_model_path = triton_repo_path / model_name
 # Move ONNX model to Triton Model path
 Path(onnx_file).rename(triton_model_path / "1" / "model.onnx")
 
-data = f"""
+data = """
 # Add metadata
-parameters {{
+parameters {
   key: "metadata"
-  value {{
-    string_value: {json.dumps(str(metadata[0]))}
-  }}
-}}
+  value {
+    string_value: METADATA
+  }
+}
 
 # Enable TensorRT acceleration on the GPU (a CPU-only server ignores this block)
 # The first request builds the TensorRT engine, so it is slow
-optimization {{
-  execution_accelerators {{
-    gpu_execution_accelerator {{
+optimization {
+  execution_accelerators {
+    gpu_execution_accelerator {
       name: "tensorrt"
-      parameters {{
+      parameters {
         key: "max_workspace_size_bytes"
         value: "3221225472"
-      }}
-      parameters {{
+      }
+      parameters {
         key: "trt_engine_cache_enable"
         value: "1"
-      }}
-      parameters {{
+      }
+      parameters {
         key: "trt_engine_cache_path"
-        value: "/models/{model_name}/1"
-      }}
-    }}
-  }}
-}}
-"""  # quoted and escaped, so class names may contain quotes
+        value: "/models/MODEL_NAME/1"
+      }
+    }
+  }
+}
+"""
+# json.dumps quotes and escapes the metadata, so class names may contain quotes
+data = data.replace("METADATA", json.dumps(str(metadata[0]))).replace("MODEL_NAME", model_name)
 
 with open(triton_model_path / "config.pbtxt", "w") as f:
     f.write(data)
@@ -270,7 +272,7 @@ With the TensorRT accelerator, Triton builds the engine on the first request rat
 - **Pose fails with `RuntimeError: split_with_sizes expects split_sizes have only non-negative entries, but got split_sizes=[4, 999, -947]`**: `config.pbtxt` has no Ultralytics metadata; add it as the setup does.
 - **`InferenceServerException: [404] Request for unknown model: 'v2' is not found`**: the URL contained Triton's REST path, as in `http://127.0.0.1:8000/v2/models/yolo`; use `http://127.0.0.1:8000/yolo`.
 - **`https://` URLs** are treated as files to download and fail with `ConnectionError: ❌  Download failure for https://127.0.0.1:8000/yolo. Retry limit reached.`; use `http://` or `grpc://`.
-- **Server not running**: HTTP fails with `ConnectionRefusedError`, gRPC with `InferenceServerException: [StatusCode.UNAVAILABLE] failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8001: Failed to connect to remote host: Connection refused`. The setup stops with `CalledProcessError` when the container does not start, for example when the GPU flag names no available GPU; run the cleanup block before running the setup again, because the failed container keeps the name `triton_server`. The setup raises `RuntimeError` when the model is not ready within 120 seconds; `docker logs triton_server` shows why.
+- **Server not running**: HTTP fails with `ConnectionRefusedError`, gRPC with `InferenceServerException: [StatusCode.UNAVAILABLE] failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8001: Failed to connect to remote host: Connection refused`. The setup stops with `CalledProcessError` when the container does not start, for example when the GPU flag names no available GPU; run the cleanup block before running the setup again, because the failed container keeps the name `triton_server`. The setup raises `RuntimeError` when the model is not ready within 120 seconds; `docker logs triton_server`, or `podman logs triton_server` with `runtime = "podman"`, shows why.
 - **`batch-size must be <= 4`**, also from `model.val()` with the default `batch=16`: pass `batch=4` or raise `max_batch_size`; see [Dynamic Batching and Instances](#dynamic-batching-and-instances).
 - **Root-owned files**: the container runs as root and writes the TensorRT engine cache into `tmp/triton_repo/yolo/1` as root. Delete them through a container, or add `--user $(id -u):$(id -g)` to the `run` command.
 - **`pip install tritonclient[all]`** pulls `perf-analyzer`, whose 2.61.0 wheels need Linux with glibc 2.39 or newer and Python 3.10 or newer. On other systems, such as macOS, pip falls back to an older tritonclient (2.36.0 with Python 3.14 on macOS). Install `tritonclient[http,grpc]`, which is all Ultralytics needs.

@@ -127,22 +127,7 @@ This approach allows you to maintain the simplicity of the YOLO interface while 
 
 ### How do I customize the Ultralytics YOLO DetectionTrainer for specific tasks?
 
-Customize the `DetectionTrainer` for specific tasks by overriding its methods to adapt to your custom model and dataloader. Start by inheriting from `DetectionTrainer` and redefine methods like `get_model` to implement custom functionalities. Here's an example:
-
-```python
-from ultralytics.models.yolo.detect import DetectionTrainer
-
-
-class CustomTrainer(DetectionTrainer):
-    def get_model(self, cfg=None, weights=None, verbose=True):
-        """Loads a custom detection model given configuration and weight files."""
-        return super().get_model(cfg, weights, verbose)  # Assign the result to `model` to customize it before returning
-
-
-trainer = CustomTrainer(overrides={...})
-trainer.train()
-trained_model = trainer.best  # Get the best model
-```
+Customize the `DetectionTrainer` for specific tasks by overriding its methods to adapt to your custom model and dataloader. Start by inheriting from `DetectionTrainer` and redefine methods like `get_model` to implement custom functionalities, as shown in [Customizing the DetectionTrainer](#customizing-the-detectiontrainer).
 
 ### What are the key components of the BaseTrainer in Ultralytics YOLO?
 
@@ -192,20 +177,6 @@ Learn more about YOLO's capabilities by exploring the main [Ultralytics YOLO](ht
 
 ### Can I use the Ultralytics YOLO DetectionTrainer for non-standard models?
 
-Yes, the `DetectionTrainer` can be customized for non-standard models. Inherit from `DetectionTrainer` and overload methods to support your specific model's needs. Here's a simple example:
-
-```python
-from ultralytics.models.yolo.detect import DetectionTrainer
-
-
-class CustomDetectionTrainer(DetectionTrainer):
-    def get_model(self, cfg=None, weights=None, verbose=True):
-        """Loads a custom detection model."""
-        return super().get_model(cfg, weights, verbose)  # Assign the result to `model` to customize it before returning
-
-
-trainer = CustomDetectionTrainer(overrides={...})
-trainer.train()
-```
+Yes, the `DetectionTrainer` can be customized for non-standard models. Inherit from `DetectionTrainer` and override `get_model` to return your own model, as the `MyCustomModel` example in [Customizing the DetectionTrainer](#customizing-the-detectiontrainer) does.
 
 For comprehensive instructions and examples, review the [`DetectionTrainer` Reference](../reference/models/yolo/detect/train.md).

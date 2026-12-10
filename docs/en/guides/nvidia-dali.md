@@ -1,321 +1,192 @@
 ---
 title: NVIDIA DALI GPU Preprocessing for YOLO
 comments: true
-description: Use NVIDIA DALI to run YOLO letterbox resize, padding, and normalization on the GPU, removing CPU preprocessing bottlenecks in TensorRT and Triton deployments.
-keywords: NVIDIA DALI, GPU preprocessing, Ultralytics, YOLO, YOLO26, TensorRT, Triton Inference Server, letterbox, inference optimization, deep learning, computer vision, deployment, video processing, batch inference, DALI pipeline, CV-CUDA
+description: Decode and preprocess images for Ultralytics YOLO26 on the GPU with NVIDIA DALI. Pipelines that match Ultralytics preprocessing for all seven tasks, video frames, speed against CPU preprocessing, and a DALI and TensorRT ensemble on Triton.
+keywords: YOLO26, NVIDIA DALI, Ultralytics, GPU preprocessing, letterbox, nvJPEG, DALIGenericIterator, TensorRT, Triton Inference Server, ensemble, trtexec, video inference
 ---
 
 # GPU-Accelerated Preprocessing with NVIDIA DALI
 
-When deploying [Ultralytics YOLO](../models/index.md) models in production, [preprocessing](https://www.ultralytics.com/glossary/data-preprocessing) often becomes the bottleneck. While [TensorRT](../integrations/tensorrt.md) can run model [inference](../modes/predict.md) in just a few milliseconds, the CPU-based preprocessing (resize, pad, normalize) can take 2-10ms per image, especially at high resolutions. [NVIDIA DALI](https://docs.nvidia.com/deeplearning/dali/user-guide/docs/index.html) (Data Loading Library) solves this by moving the entire preprocessing pipeline to the GPU.
+[NVIDIA DALI](https://docs.nvidia.com/deeplearning/dali/user-guide/docs/index.html) (Data Loading Library) decodes and [preprocesses](https://www.ultralytics.com/glossary/data-preprocessing) images on NVIDIA GPUs. Ultralytics YOLO26 accepts the result as a GPU `torch.Tensor`: [`model.predict(tensor)`](../modes/predict.md) skips its own resize, padding and normalization and runs the model on the tensor as it is. This page gives a DALI pipeline that prepares images the way [Ultralytics YOLO26](../models/yolo26.md) does for each task, measures when it is faster than the CPU path, and serves it in front of a [TensorRT](../integrations/tensorrt.md) engine in [Triton Inference Server](triton-inference-server.md).
 
-This guide walks you through building DALI pipelines that exactly replicate Ultralytics YOLO preprocessing, integrating them with `model.predict()`, processing video streams, and deploying end-to-end with [Triton Inference Server](triton-inference-server.md).
+## At a Glance
 
-!!! tip "Who is this guide for?"
+| Property         | Details                                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pipeline         | `fn.readers.file` or `fn.external_source` → `fn.decoders.image` (nvJPEG) → `fn.resize` → `fn.crop` → `fn.crop_mirror_normalize`, returning a BCHW float32 RGB tensor in `[0, 1]` on the GPU |
+| Model artifact   | Any Ultralytics YOLO26 model that `YOLO()` loads, such as `yolo26n.pt` or a [TensorRT](../integrations/tensorrt.md) `.engine`; on Triton, an FP16 ONNX export built into a TensorRT plan    |
+| Ultralytics code | `model.predict(tensor)`; results are in the pixels of the preprocessed tensor, and `scale_boxes` maps boxes back to the original image                                                      |
+| Runs on          | Linux with an NVIDIA GPU (ran on x86-64 with an RTX PRO 6000 Blackwell); DALI has no Windows or macOS packages; see [Limitations](#limitations-and-troubleshooting) for Jetson              |
+| Vendor stack     | `nvidia-dali-cuda130` 2.4.0; `nvcr.io/nvidia/tritonserver:26.11-py3` for the Triton ensemble, versions in the [Quickstart](#quickstart)                                                     |
+| Tasks            | All seven with `model.predict()`, each with its own resize; see [Supported Tasks](#supported-tasks). The Triton ensemble ran detect                                                         |
 
-    This guide is for engineers deploying YOLO models in production environments where CPU preprocessing is a measured bottleneck — typically [TensorRT](../integrations/tensorrt.md) deployments on NVIDIA GPUs, high-throughput video pipelines, or [Triton Inference Server](triton-inference-server.md) setups. If you're running standard inference with `model.predict()` and don't have a preprocessing bottleneck, the default CPU pipeline works well.
+## Quickstart
 
-!!! summary "Quick Summary"
+Install Ultralytics and DALI in a virtual environment:
 
-    - **Building a DALI pipeline?** Use `fn.resize(mode="not_larger")` + `fn.crop(out_of_bounds_policy="pad")` + `fn.crop_mirror_normalize` to replicate YOLO's letterbox preprocessing on GPU.
-    - **Integrating with Ultralytics?** Pass the DALI output as a `torch.Tensor` to `model.predict()` — Ultralytics skips image preprocessing automatically.
-    - **Deploying with Triton?** Use the DALI backend with a TensorRT ensemble for zero-CPU preprocessing.
-
-## Why Use DALI for YOLO Preprocessing
-
-In a typical YOLO inference pipeline, the preprocessing steps run on the CPU:
-
-1. **Decode** the image (JPEG/PNG)
-2. **Resize** while preserving aspect ratio
-3. **Pad** to the target size (letterbox)
-4. **Normalize** pixel values from `[0, 255]` to `[0, 1]`
-5. **Convert** layout from HWC to CHW
-
-With DALI, all these operations run on the GPU, eliminating the CPU bottleneck. This is especially valuable when:
-
-| Scenario                                                                 | Why DALI Helps                                                                                                          |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| **Fast GPU inference**                                                   | [TensorRT](../integrations/tensorrt.md) engines with sub-millisecond inference make CPU preprocessing the dominant cost |
-| **High-resolution inputs**                                               | 1080p and 4K video streams require expensive resize operations                                                          |
-| **Large [batch sizes](https://www.ultralytics.com/glossary/batch-size)** | Server-side inference processing many images in parallel                                                                |
-| **Limited CPU cores**                                                    | Edge devices like [NVIDIA Jetson](nvidia-jetson.md), or dense GPU servers with few CPU cores per GPU                    |
-
-## Prerequisites
-
-!!! warning "Linux Only"
-
-    NVIDIA DALI supports **Linux only**. It is not available on Windows or macOS.
-
-Install the required packages:
-
-=== "CUDA 13.x"
-
-    ```bash
-    pip install ultralytics
-    pip install --extra-index-url https://pypi.nvidia.com nvidia-dali-cuda130
-    ```
-
-=== "CUDA 12.x"
-
-    ```bash
-    pip install ultralytics
-    pip install --extra-index-url https://pypi.nvidia.com nvidia-dali-cuda120
-    ```
-
-=== "CUDA 11.x"
-
-    ```bash
-    pip install ultralytics
-    pip install --extra-index-url https://pypi.nvidia.com nvidia-dali-cuda110
-    ```
-
-**Requirements:**
-
-- NVIDIA GPU (compute capability 5.0+ / Maxwell or newer; 7.5+ / Turing or newer for CUDA 13)
-- CUDA 11.0+, 12.0+ or 13.0+
-- Python 3.10-3.14
-- Linux operating system
-
-## Understanding YOLO Preprocessing
-
-Before building a DALI pipeline, it's worth understanding exactly what Ultralytics does during preprocessing. The key class is `LetterBox` in [`ultralytics/data/augment.py`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/data/augment.py):
-
-```python
-from ultralytics.data.augment import LetterBox
-
-letterbox = LetterBox(
-    new_shape=(640, 640),  # Target size
-    center=True,  # Center the image (pad equally on both sides)
-    stride=32,  # Stride alignment
-    padding_value=114,  # Gray padding (114, 114, 114)
-)
+```bash
+pip install ultralytics nvidia-dali-cuda130
 ```
 
-The full preprocessing pipeline in [`ultralytics/engine/predictor.py`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/engine/predictor.py) performs these steps:
+`nvidia-dali-cuda130` needs a Turing or newer GPU and an NVIDIA driver r580 or newer. For older GPUs (Maxwell to Volta on x86-64, Volta on aarch64) or drivers r525 to r575, install `nvidia-dali-cuda120` instead. Both packages are on PyPI; NVIDIA's [support matrix](https://docs.nvidia.com/deeplearning/dali/user-guide/docs/support_matrix.html) lists the GPU and driver requirements.
 
-| Step | Operation                  | CPU Function                    | DALI Equivalent                               |
-| ---- | -------------------------- | ------------------------------- | --------------------------------------------- |
-| 1    | Letterbox resize           | `cv2.resize`                    | `fn.resize(mode="not_larger")`                |
-| 2    | Centered padding           | `cv2.copyMakeBorder`            | `fn.crop(out_of_bounds_policy="pad")`         |
-| 3    | BGR → RGB                  | `im[..., ::-1]`                 | `fn.decoders.image(output_type=types.RGB)`    |
-| 4    | HWC → CHW + normalize /255 | `np.transpose` + `tensor / 255` | `fn.crop_mirror_normalize(std=[255,255,255])` |
+| Requirement                         | Version                                                                                                                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operating system                    | Linux x86-64 or aarch64 SBSA (`manylinux_2_28` wheels); ran Ubuntu 24.04 on x86-64                                                                                                                |
+| NVIDIA GPU and driver               | `cuda130`: compute capability 7.5 or newer, driver r580 or newer; `cuda120`: 5.0 or newer on x86-64 and 7.0 or newer on aarch64, r525 or newer; ran an RTX PRO 6000 Blackwell with driver 595.84  |
+| Python                              | DALI 2.4.0: `>=3.10,<3.16`; ran 3.10, 3.12 and 3.15. On Python 3.9, DALI 1.53.0 ran the detect pipeline on `bus.jpg`                                                                              |
+| `nvidia-dali-cuda130` or `-cuda120` | ran 2.4.0 of both; `cuda120` ran next to PyTorch built for CUDA 13.2                                                                                                                              |
+| `ultralytics`                       | ran 8.4.231 with PyTorch 2.15.0+cu132                                                                                                                                                             |
+| Triton (optional)                   | `nvcr.io/nvidia/tritonserver:26.11-py3` (`sha256:cdd351866b6dfbbae6abefee8bab47f2808cd0be33b6fb7825c6f591e5cb11e9`): Triton 2.75.0, TensorRT 11.5.0.61, DALI backend 2.4.0; `tritonclient` 2.75.0 |
 
-The letterbox operation preserves the aspect ratio by:
-
-1. Computing scale: `r = min(target_h / h, target_w / w)`
-2. Resizing to `(round(w * r), round(h * r))`
-3. Padding the remaining space with gray (`114`) to reach the target size
-4. Centering the image so padding is distributed equally on both sides
-
-## DALI Pipeline for YOLO
-
-The recommended DALI pipeline replicates Ultralytics' default `LetterBox(center=True)` behavior, which is what standard YOLO inference uses.
-
-### Centered Pipeline (Recommended, matches Ultralytics LetterBox)
-
-This version exactly replicates the default Ultralytics preprocessing with centered padding, matching `LetterBox(center=True)`:
-
-!!! example "DALI pipeline with centered padding (recommended)"
-
-    ```python
-    from nvidia import dali
-    from nvidia.dali import fn, types
-
-
-    @dali.pipeline_def(batch_size=8, num_threads=4, device_id=0)
-    def yolo_dali_pipeline_centered(image_dir, target_size=640):
-        """DALI pipeline replicating YOLO preprocessing with centered padding.
-
-        Matches Ultralytics LetterBox(center=True) behavior exactly.
-        """
-        # Read and decode images on GPU
-        jpegs, _ = fn.readers.file(file_root=image_dir, random_shuffle=False, name="Reader")
-        images = fn.decoders.image(jpegs, device="mixed", output_type=types.RGB)
-
-        # Aspect-ratio-preserving resize
-        resized = fn.resize(
-            images,
-            resize_x=target_size,
-            resize_y=target_size,
-            mode="not_larger",
-            interp_type=types.INTERP_LINEAR,
-            antialias=False,  # Match cv2.INTER_LINEAR (no antialiasing)
-        )
-
-        # Centered padding using fn.crop with out_of_bounds_policy
-        # When crop size > image size, fn.crop centers the image and pads symmetrically
-        padded = fn.crop(
-            resized,
-            crop=(target_size, target_size),
-            out_of_bounds_policy="pad",
-            fill_values=114,  # YOLO padding value
-        )
-
-        # Normalize and convert layout
-        output = fn.crop_mirror_normalize(
-            padded,
-            dtype=types.FLOAT,
-            output_layout="CHW",
-            mean=[0.0, 0.0, 0.0],
-            std=[255.0, 255.0, 255.0],
-        )
-        return output
-    ```
-
-!!! note "When is `fn.pad` enough?"
-
-    If you do not need exact `LetterBox(center=True)` parity, you can simplify the padding step by using `fn.pad(...)` instead of `fn.crop(..., out_of_bounds_policy="pad")`. That variant pads only the **right and bottom** edges, which can be acceptable for custom deployment pipelines, but it will not match Ultralytics' default centered letterbox behavior exactly.
-
-!!! tip "Why `fn.crop` for centered padding?"
-
-    DALI's `fn.pad` operator only adds padding to the **right and bottom** edges. To get centered padding (matching Ultralytics `LetterBox(center=True)`), use `fn.crop` with `out_of_bounds_policy="pad"`. With the default `crop_pos_x=0.5` and `crop_pos_y=0.5`, the image is automatically centered with symmetric padding.
-
-!!! warning "Antialias Mismatch"
-
-    DALI's `fn.resize` enables antialiasing by default (`antialias=True`), while OpenCV's `cv2.resize` with `INTER_LINEAR` does **not** apply antialiasing. Always set `antialias=False` in DALI to match the CPU pipeline. Omitting this causes subtle numerical differences that can affect [model accuracy](https://www.ultralytics.com/glossary/accuracy).
-
-### Running the Pipeline
-
-!!! example "Build and run a DALI pipeline"
-
-    ```python
-    # Build and run the pipeline
-    pipe = yolo_dali_pipeline_centered(image_dir="/path/to/images", target_size=640)
-    pipe.build()
-
-    # Get a batch of preprocessed images
-    (output,) = pipe.run()
-
-    # Convert to numpy or PyTorch tensors
-    batch_np = output.as_cpu().as_array()  # Shape: (batch_size, 3, 640, 640)
-    print(f"Output shape: {batch_np.shape}, dtype: {batch_np.dtype}")
-    print(f"Value range: [{batch_np.min():.4f}, {batch_np.max():.4f}]")
-    ```
-
-## Using DALI with Ultralytics Predict
-
-You can pass a preprocessed [PyTorch](https://www.ultralytics.com/glossary/pytorch) tensor directly to `model.predict()`. When a `torch.Tensor` is passed, Ultralytics **skips image preprocessing** (letterbox, BGR→RGB, HWC→CHW, and /255 normalization) and only performs device transfer and dtype casting before sending it to the model.
-
-Since Ultralytics doesn't have access to the original image dimensions in this case, detection box coordinates are returned in the 640×640 letterboxed space. To map them back to original image coordinates, use [`scale_boxes`](../reference/utils/ops.md) which handles the exact rounding logic used by `LetterBox`:
+Save the DALI pipeline for Ultralytics YOLO below as `yolo_dali.py`. `yolo_file_pipeline` reads image files, decodes them on the GPU, and returns each batch as YOLO input together with the original image shapes:
 
 ```python
+from nvidia import dali
+from nvidia.dali import fn, types
+
+
+def yolo_preprocess(images, size=640, task="detect"):
+    """Resize, pad and normalize decoded RGB images on the GPU the way Ultralytics YOLO prepares them for a task."""
+    if task == "classify":  # resize the shorter side to size, then center crop size x size
+        images = fn.resize(images, resize_shorter=size)
+        images = fn.crop(images, crop=(size, size))
+    elif task == "depth":  # stretch to size x size, no padding
+        images = fn.resize(images, resize_x=size, resize_y=size, antialias=False)
+    else:  # letterbox: keep the aspect ratio, then pad both sides with 114
+        images = fn.resize(
+            images, resize_x=size, resize_y=size, mode="not_larger", antialias=False, subpixel_scale=False
+        )
+        images = fn.crop(images, crop=(size, size), out_of_bounds_policy="pad", fill_values=114, rounding="truncate")
+    return fn.crop_mirror_normalize(images, dtype=types.FLOAT, output_layout="CHW", std=[255.0, 255.0, 255.0])
+
+
+@dali.pipeline_def(batch_size=8, num_threads=4, device_id=0)
+def yolo_file_pipeline(files, size=640, task="detect"):
+    """Read image files, decode them on the GPU, and return YOLO input tensors with each original (h, w, c) shape."""
+    encoded, _ = fn.readers.file(files=files, name="Reader")
+    images = fn.decoders.image(encoded, device="mixed", output_type=types.RGB, jpeg_fancy_upsampling=True)
+    return yolo_preprocess(images, size, task), fn.peek_image_shape(encoded)
+```
+
+Run Ultralytics YOLO26 on images that DALI decodes and preprocesses on the GPU:
+
+```python
+from nvidia.dali.plugin.base_iterator import LastBatchPolicy
+from nvidia.dali.plugin.pytorch import DALIGenericIterator
+from yolo_dali import yolo_file_pipeline
+
+from ultralytics import YOLO
+from ultralytics.utils import ASSETS
 from ultralytics.utils.ops import scale_boxes
 
-# boxes: tensor of shape (N, 4) in xyxy format, in 640x640 letterboxed coords
-# Scale boxes from letterboxed (640, 640) back to original (orig_h, orig_w)
-boxes = scale_boxes((640, 640), boxes, (orig_h, orig_w))
+model = YOLO("yolo26n.pt")
+files = [str(ASSETS / "bus.jpg"), str(ASSETS / "zidane.jpg")]  # your image paths
+
+pipe = yolo_file_pipeline(files=files, size=640)
+pipe.build()
+loader = DALIGenericIterator(
+    pipe, ["images", "shapes"], reader_name="Reader", last_batch_policy=LastBatchPolicy.PARTIAL
+)
+for batch in loader:
+    results = model.predict(batch[0]["images"], verbose=False)
+    for result, (h, w, _) in zip(results, batch[0]["shapes"].tolist()):
+        boxes = scale_boxes((640, 640), result.boxes.xyxy.clone(), (h, w))  # letterbox pixels to original pixels
+        print(result.verbose(), boxes[0].round().tolist())
 ```
 
-This applies to all external preprocessing paths — direct tensor input, video streams, and Triton deployment.
+The model reports `4 persons, 1 bus` for `bus.jpg` and `2 persons, 1 tie` for `zidane.jpg`, the same objects as `YOLO("yolo26n.pt").predict("bus.jpg", rect=False)`. `LastBatchPolicy.PARTIAL` returns the two images once; see [Limitations](#limitations-and-troubleshooting) for the default.
 
-!!! example "DALI + Ultralytics predict"
+## Supported Tasks
 
-    ```python
-    from nvidia.dali.plugin.pytorch import DALIGenericIterator
+Every Ultralytics YOLO26 task runs on DALI input when `size` is the model's training `imgsz` and `task` selects the resize that Ultralytics uses for it. The last column compares each prediction with the same image preprocessed by Ultralytics on the CPU, both sent to `model.predict()` as tensors on the same GPU:
 
-    from ultralytics import YOLO
+| Task                             | Model              | `size` | `task`       | DALI vs Ultralytics preprocessing                                  |
+| -------------------------------- | ------------------ | ------ | ------------ | ------------------------------------------------------------------ |
+| [Detect](../tasks/detect.md)     | `yolo26n.pt`       | 640    | `"detect"`   | same 4 persons and 1 bus; box IoU ≥ 0.998, confidence within 0.001 |
+| [Segment](../tasks/segment.md)   | `yolo26n-seg.pt`   | 640    | `"segment"`  | same objects; mask IoU ≥ 0.998                                     |
+| [Semantic](../tasks/semantic.md) | `yolo26n-sem.pt`   | 1024   | `"semantic"` | 99.9% of pixels in the same class                                  |
+| [Depth](../tasks/depth.md)       | `yolo26n-depth.pt` | 768    | `"depth"`    | mean relative depth difference 0.1%; with the letterbox branch 24% |
+| [Classify](../tasks/classify.md) | `yolo26n-cls.pt`   | 224    | `"classify"` | same top-1 class on all 12 test images; probabilities within 0.12  |
+| [Pose](../tasks/pose.md)         | `yolo26n-pose.pt`  | 640    | `"pose"`     | same 4 persons; keypoints within 0.4 px                            |
+| [OBB](../tasks/obb.md)           | `yolo26n-obb.pt`   | 1024   | `"obb"`      | same 164 ships and 1 harbor; box IoU ≥ 0.993                       |
 
-    # Load model
-    model = YOLO("yolo26n.pt")
+The comparison used `bus.jpg`, and `boats.jpg` for OBB. With `size=640`, the OBB model trained at 1024 found 168 objects on `boats.jpg` instead of 165. YOLO11n detection matched as YOLO26n did (box IoU ≥ 0.998). The classify branch resizes with DALI's filter instead of PIL's: its input differed from Ultralytics' by up to 158/255, the top-1 class stayed the same, and the fifth class on `bus.jpg` changed.
 
-    # Create DALI iterator
-    pipe = yolo_dali_pipeline_centered(image_dir="/path/to/images", target_size=640)
-    pipe.build()
-    dali_iter = DALIGenericIterator(pipe, ["images"], reader_name="Reader")
+## Export for DALI
 
-    # Run inference with DALI-preprocessed tensors
-    for batch in dali_iter:
-        images = batch[0]["images"]  # Already on GPU, shape (B, 3, 640, 640)
-        results = model.predict(images, verbose=False)
-        for result in results:
-            print(f"Detected {len(result.boxes)} objects")
-    ```
+DALI's output is the input tensor of the model: BCHW, RGB, float32 in `[0, 1]`, on the GPU, with height and width equal to `size`. Ultralytics YOLO26 takes it with a `.pt` model or an exported model; this page ran `.pt` models, TensorRT `.engine` files and, on Triton, an ONNX export built into a TensorRT plan. The export's `imgsz` must match the pipeline, its `batch` need not:
 
-!!! tip "Zero Preprocessing Overhead"
+- **`imgsz`**: export at the `size` the pipeline produces, which is the model's training size from [Supported Tasks](#supported-tasks). A TensorRT engine exported without `dynamic=True` stops with `AssertionError: input size torch.Size([1, 3, 1024, 1024]) not equal to max model size (1, 3, 640, 640)` on another size. A `.pt` model or a `dynamic=True` engine accepts it without an error and predicts differently: 30 objects instead of 36 on 8 COCO images at `size=1024`.
+- **`batch`**: the [batch size](https://www.ultralytics.com/glossary/batch-size) of the export does not limit DALI's; a TensorRT engine exported with the default `batch=1` ran DALI batches of 8, which Ultralytics splits into runs of one image; an engine exported with `batch=8, dynamic=True` ran each batch of 8 in one call.
 
-    When you pass a `torch.Tensor` to `model.predict()`, the image preprocessing step takes ~0.004ms (essentially zero) compared to ~1-10ms with CPU preprocessing. The tensor must be in BCHW format, float32 (or float16), and normalized to `[0, 1]`. Ultralytics still handles device transfer and dtype casting automatically.
+For Triton, export Ultralytics YOLO26 with `nms=False` so the TensorRT plan returns `(batch, max_det, 6)`, `(batch, 1000, 6)` by default; see [Step 2](#step-2-build-the-tensorrt-engine). [TensorRT](../integrations/tensorrt.md) covers the other export arguments and precisions.
 
-## DALI with Video Streams
+## Match Ultralytics Preprocessing
 
-For real-time video processing, use `fn.external_source` to feed frames from any source — [OpenCV](https://www.ultralytics.com/glossary/opencv), GStreamer, or custom capture libraries:
+The letterbox branch of `yolo_preprocess` reproduces [`LetterBox`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/data/augment.py) with its default `center=True`, as [`predictor.py`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/engine/predictor.py) uses it: scale by `r = min(640 / h, 640 / w)`, resize to `(round(w * r), round(h * r))` with OpenCV's bilinear filter, and pad both sides with gray `114`. Four DALI arguments differ from their defaults to match it:
 
-!!! example "DALI pipeline for video stream preprocessing"
+| Argument                                    | Without it, on the 12 test images                                                                                                                                                         |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jpeg_fancy_upsampling=True` in the decoder | nvJPEG upsamples JPEG color differently from OpenCV: the input differed by up to 34/255. PNG and grayscale JPEG were the same either way                                                  |
+| `antialias=False` in `fn.resize`            | DALI filters an image it shrinks, OpenCV's `INTER_LINEAR` does not: up to 176/255 on a 3000-pixel-wide, 20-pixel-high image                                                               |
+| `subpixel_scale=False` in `fn.resize`       | DALI samples with the exact scale instead of the rounded output size: up to 96/255 on the same image                                                                                      |
+| `rounding="truncate"` in `fn.crop`          | with odd padding, DALI puts the extra pixel on the left or top: a 333-pixel-wide, 1001-pixel-high image moved one pixel to the right (202/255), and one of its 3 persons was not detected |
 
-    === "Pipeline Definition"
+With all four, DALI's input differs from `LetterBox` by at most 1/255 on every test image, including odd sizes, upscaled, grayscale, and PNG with alpha. Without the first, third and fourth, it differed by up to 202/255.
 
-        ```python
-        from nvidia import dali
-        from nvidia.dali import fn, types
+With a `.pt` model or a `dynamic=True` export, `predict()` uses `rect=True` by default: when all images in a batch have the same shape, it letterboxes them to the smallest rectangle that fits, 640 pixels high and 480 wide for `bus.jpg`. DALI's 640x640 tensor matches `rect=False`, which exports without `dynamic=True` always use. Against the default `rect=True`, the boxes on `bus.jpg` differed with IoU down to 0.976 and confidence by up to 0.10.
+
+### Map Results Back to the Original Image
+
+Ultralytics treats the tensor as the original image, so `result.orig_shape` is `(640, 640)` and boxes, masks and keypoints are in the pixels of the letterboxed tensor. [`scale_boxes`](../reference/utils/ops.md) maps boxes back with the rounding that `LetterBox` uses, as in the Quickstart; use `scale_coords` for keypoints and `scale_masks` for segment masks and semantic maps, and pass `xywh=True` for OBB `xywhr` boxes. `fn.peek_image_shape` gives each original `(h, w, 3)` without decoding the image. On `bus.jpg`, the mapped boxes matched `YOLO("yolo26n.pt").predict("bus.jpg", rect=False)` with IoU ≥ 0.997. For depth, resize the depth map to the original size; the `"depth"` branch stretches the image instead of padding it.
+
+## Video Streams
+
+DALI can preprocess frames that [OpenCV](https://www.ultralytics.com/glossary/opencv), GStreamer or a camera SDK has already decoded. Run Ultralytics YOLO26 on video frames that DALI letterboxes on the GPU:
+
+```python
+import cv2
+from nvidia import dali
+from nvidia.dali import fn, types
+from nvidia.dali.plugin.pytorch import DALIGenericIterator
+from yolo_dali import yolo_preprocess
+
+from ultralytics import YOLO
 
 
-        @dali.pipeline_def(batch_size=1, num_threads=4, device_id=0)
-        def yolo_video_pipeline(target_size=640):
-            """DALI pipeline for processing video frames from external source."""
-            # External source for feeding frames from OpenCV, GStreamer, etc.
-            frames = fn.external_source(device="cpu", name="input")
-            frames = fn.reshape(frames, layout="HWC")
+def read_frames(source):
+    """Yield BGR frames from a video file, camera index, or stream URL until it ends."""
+    cap = cv2.VideoCapture(source)
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            cap.release()
+            return
+        yield frame
 
-            # Move to GPU and preprocess
-            frames_gpu = frames.gpu()
-            resized = fn.resize(
-                frames_gpu,
-                resize_x=target_size,
-                resize_y=target_size,
-                mode="not_larger",
-                interp_type=types.INTERP_LINEAR,
-                antialias=False,
-            )
-            padded = fn.crop(
-                resized,
-                crop=(target_size, target_size),
-                out_of_bounds_policy="pad",
-                fill_values=114,
-            )
-            output = fn.crop_mirror_normalize(
-                padded,
-                dtype=types.FLOAT,
-                output_layout="CHW",
-                mean=[0.0, 0.0, 0.0],
-                std=[255.0, 255.0, 255.0],
-            )
-            return output
-        ```
 
-    === "Inference Loop (Simple OpenCV fallback)"
+@dali.pipeline_def(batch_size=1, num_threads=4, device_id=0)
+def yolo_frame_pipeline(source, size=640):
+    """Copy each OpenCV frame to the GPU, convert BGR to RGB, and letterbox it."""
+    frames = fn.external_source(source=source, batch=False, layout="HWC")
+    frames = fn.color_space_conversion(frames.gpu(), image_type=types.BGR, output_type=types.RGB)
+    return yolo_preprocess(frames, size)
 
-        ```python
-        import cv2
-        import numpy as np
-        import torch
 
-        from ultralytics import YOLO
+model = YOLO("yolo26n.engine")  # yolo export model=yolo26n.pt format=engine
+pipe = yolo_frame_pipeline(source=read_frames("video.mp4"))
+pipe.build()
+for batch in DALIGenericIterator(pipe, ["images"]):
+    result = model.predict(batch[0]["images"], verbose=False)[0]
+    print(result.verbose())
+```
 
-        model = YOLO("yolo26n.engine")  # TensorRT model
-
-        pipe = yolo_video_pipeline(target_size=640)
-        pipe.build()
-
-        cap = cv2.VideoCapture("video.mp4")
-        while cap.isOpened():
-            ret, frame = cap.read()
-            if not ret:
-                break
-
-            # Feed BGR frame (convert to RGB for DALI)
-            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            pipe.feed_input("input", [np.array(frame_rgb)])
-            (output,) = pipe.run()
-
-            # Convert DALI output to torch tensor for inference.
-            # This is a simple fallback path: using feed_input() with pipe.run() keeps a GPU->CPU->GPU copy.
-            # For high-throughput deployments, prefer a reader-based pipeline plus DALIGenericIterator to keep data on GPU.
-            tensor = torch.tensor(output.as_cpu().as_array()).to("cuda")
-            results = model.predict(tensor, verbose=False)
-        ```
+`fn.external_source` pulls frames from the generator, so the loop ends when the video ends, and each frame is copied to the GPU once. On the first frame of a 1080p clip it printed `3 persons, 1 chair`; in an earlier run on another 1080p clip, every frame gave the same boxes as `YOLO("yolo26n.engine").predict(frame)`, within 0.0001 pixels. See [Performance](#performance) before you use DALI for this: on decoded frames it was not faster than Ultralytics' own preprocessing.
 
 ## Triton Inference Server with DALI
 
-For production deployment, combine DALI preprocessing with [TensorRT](../integrations/tensorrt.md) inference in [Triton Inference Server](triton-inference-server.md) using an ensemble model. This eliminates CPU preprocessing entirely — raw JPEG bytes go in, detections come out, with everything processed on the GPU.
+A Triton ensemble runs DALI and a TensorRT engine on the server: the client sends encoded JPEG or PNG bytes and receives detections, with no image processing on the client. The ensemble below serves Ultralytics YOLO26n detection; [Triton Inference Server](triton-inference-server.md) covers the container, GPU access, and serving Ultralytics models without DALI through `YOLO("http://...")`.
 
 ### Model Repository Structure
 
@@ -336,73 +207,50 @@ model_repository/
 
 ### Step 1: Create the DALI Pipeline
 
-Serialize the DALI pipeline for the Triton DALI backend:
+Serialize the Ultralytics YOLO DALI pipeline for the Triton DALI backend from the directory that holds `yolo_dali.py`:
 
-!!! example "Serialize DALI pipeline for Triton"
+```python
+from pathlib import Path
 
-    ```python
-    from nvidia import dali
-    from nvidia.dali import fn, types
-
-
-    @dali.pipeline_def(batch_size=8, num_threads=4, device_id=0)
-    def triton_dali_pipeline():
-        """DALI preprocessing pipeline for Triton deployment."""
-        # Input: raw encoded image bytes from Triton
-        images = fn.external_source(device="cpu", name="DALI_INPUT_0")
-        images = fn.decoders.image(images, device="mixed", output_type=types.RGB)
-
-        resized = fn.resize(
-            images,
-            resize_x=640,
-            resize_y=640,
-            mode="not_larger",
-            interp_type=types.INTERP_LINEAR,
-            antialias=False,
-        )
-        padded = fn.crop(
-            resized,
-            crop=(640, 640),
-            out_of_bounds_policy="pad",
-            fill_values=114,
-        )
-        output = fn.crop_mirror_normalize(
-            padded,
-            dtype=types.FLOAT,
-            output_layout="CHW",
-            mean=[0.0, 0.0, 0.0],
-            std=[255.0, 255.0, 255.0],
-        )
-        return output
+from nvidia import dali
+from nvidia.dali import fn, types
+from yolo_dali import yolo_preprocess
 
 
-    # Serialize pipeline to model repository
-    pipe = triton_dali_pipeline()
-    pipe.serialize(filename="model_repository/dali_preprocessing/1/model.dali")
-    ```
+@dali.pipeline_def(batch_size=8, num_threads=4, device_id=0)
+def triton_pipeline():
+    """Decode the encoded images that Triton receives and letterbox them to 640x640."""
+    encoded = fn.external_source(device="cpu", name="DALI_INPUT_0")
+    images = fn.decoders.image(encoded, device="mixed", output_type=types.RGB, jpeg_fancy_upsampling=True)
+    return yolo_preprocess(images, size=640)
 
-### Step 2: Export YOLO to TensorRT
 
-!!! example "Export YOLO model to TensorRT engine"
+Path("model_repository/dali_preprocessing/1").mkdir(parents=True, exist_ok=True)
+Path("model_repository/ensemble_dali_yolo/1").mkdir(parents=True, exist_ok=True)  # empty version dir
+triton_pipeline().serialize(filename="model_repository/dali_preprocessing/1/model.dali")
+```
 
-    ```python
-    from pathlib import Path
+### Step 2: Build the TensorRT Engine
 
-    from ultralytics import YOLO
+Export Ultralytics YOLO26n to FP16 ONNX with a dynamic batch of up to 8 and the NMS-free YOLO26 output (`nms=False`, `(batch, 1000, 6)`):
 
-    model = YOLO("yolo26n.pt")
-    engine_path = model.export(
-        format="engine", imgsz=640, quantize=16, batch=8, dynamic=True, nms=False
-    )  # NMS-free (N, 1000, 6); TensorRT >= 8.5
+```python
+from ultralytics import YOLO
 
-    # Ultralytics prepends a metadata header to .engine files; strip it so Triton can load the raw TensorRT plan
-    with open(engine_path, "rb") as f:
-        meta_len = int.from_bytes(f.read(4), byteorder="little")  # length of the JSON metadata header
-        f.seek(4 + meta_len)
-        plan = f.read()
-    Path("model_repository/yolo_trt/1").mkdir(parents=True, exist_ok=True)
-    Path("model_repository/yolo_trt/1/model.plan").write_bytes(plan)
-    ```
+YOLO("yolo26n.pt").export(format="onnx", imgsz=640, quantize=16, batch=8, dynamic=True, nms=False)
+```
+
+Build the TensorRT plan with `trtexec` from the Triton container itself, so that the plan and the server use the same TensorRT version:
+
+```bash
+mkdir -p model_repository/yolo_trt/1
+docker run --rm --device nvidia.com/gpu=all --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work \
+  nvcr.io/nvidia/tritonserver:26.11-py3 trtexec --onnx=yolo26n.onnx \
+  --saveEngine=model_repository/yolo_trt/1/model.plan \
+  --minShapes=images:1x3x640x640 --optShapes=images:8x3x640x640 --maxShapes=images:8x3x640x640
+```
+
+`trtexec` built the plan from the FP16 ONNX without a precision flag.
 
 ### Step 3: Configure Triton
 
@@ -504,83 +352,84 @@ ensemble_scheduling {
 
     The ensemble connects models through **virtual tensor names**. The `output_map` value `"preprocessed_image"` in the DALI step matches the `input_map` value `"preprocessed_image"` in the TensorRT step. These are arbitrary names that link one step's output to the next step's input — they don't need to match any model's internal tensor names.
 
-### Step 4: Send Inference Requests
+### Step 4: Start Triton and Send Requests
 
-!!! info "Why `tritonclient` instead of `YOLO('http://...')`?"
+Start Triton Inference Server with the Ultralytics YOLO model repository and wait until the three models are loaded:
 
-    Ultralytics has [built-in Triton support](triton-inference-server.md#running-inference) that handles pre/postprocessing automatically. However, it won't work with the DALI ensemble because `YOLO()` sends a preprocessed float32 tensor while the ensemble expects raw JPEG bytes. Use `tritonclient` directly for DALI ensembles, and the [built-in integration](triton-inference-server.md) for standard deployments without DALI.
+```bash
+docker run -d --rm --name triton-dali --device nvidia.com/gpu=all -p 8000:8000 \
+  -v "$PWD/model_repository":/models nvcr.io/nvidia/tritonserver:26.11-py3 tritonserver --model-repository=/models
+until curl -sf localhost:8000/v2/health/ready; do sleep 1; done # wait until all three models are loaded
+```
 
-!!! example "Send images to Triton ensemble"
+Send an image to the Ultralytics YOLO26 ensemble with the Triton HTTP client, installed with `pip install "tritonclient[http]"`:
 
-    ```python
-    import numpy as np
-    import tritonclient.http as httpclient
+```python
+import numpy as np
+import tritonclient.http as httpclient
 
-    client = httpclient.InferenceServerClient(url="localhost:8000")
+from ultralytics.utils import ASSETS
+from ultralytics.utils.ops import scale_boxes
 
-    # Load image as raw bytes (JPEG/PNG encoded)
-    image_data = np.fromfile("image.jpg", dtype="uint8")
-    image_data = np.expand_dims(image_data, axis=0)  # Add batch dimension
+client = httpclient.InferenceServerClient(url="localhost:8000")
 
-    # Create input
-    input_tensor = httpclient.InferInput("INPUT", image_data.shape, "UINT8")
-    input_tensor.set_data_from_numpy(image_data)
+encoded = np.fromfile(ASSETS / "bus.jpg", dtype=np.uint8)[None]  # JPEG bytes, batch of 1
+inputs = [httpclient.InferInput("INPUT", encoded.shape, "UINT8")]
+inputs[0].set_data_from_numpy(encoded)
+result = client.infer(model_name="ensemble_dali_yolo", inputs=inputs)
 
-    # Run inference through the ensemble
-    result = client.infer(model_name="ensemble_dali_yolo", inputs=[input_tensor])
-    detections = result.as_numpy("OUTPUT")  # Shape: (1, 1000, 6) -> [x1, y1, x2, y2, conf, class_id]
+detections = result.as_numpy("OUTPUT")[0]  # (1000, 6): x1, y1, x2, y2, confidence, class in 640x640 pixels
+detections = detections[detections[:, 4] > 0.25]  # the YOLO26 nms=False head needs no NMS, only a confidence threshold
+boxes = scale_boxes((640, 640), detections[:, :4].copy(), (1080, 810))  # bus.jpg is 810x1080 (w x h)
+print(f"{len(detections)} objects, classes {detections[:, 5].astype(int).tolist()}, first box {boxes[0].round()}")
+```
 
-    # Filter by confidence (no NMS needed for the nms=False export)
-    detections = detections[0]  # First image
-    detections = detections[detections[:, 4] > 0.25]  # Confidence threshold
-    print(f"Detected {len(detections)} objects")
-    ```
+The client prints 5 objects with classes `[5, 0, 0, 0, 0]` (a bus and four persons) and a first box of about `[5, 229, 807, 749]` in `bus.jpg` pixels. The ensemble's detections matched the same FP16 ONNX export run with `YOLO("yolo26n.onnx")`: the same 5 objects, confidence within 0.002. Stop the server with `docker stop triton-dali`.
 
-!!! tip "Batching JPEG Images"
+`YOLO("http://...")` cannot call this ensemble: Ultralytics sends a letterboxed `(1, 3, 640, 640)` image tensor, while the ensemble expects encoded image bytes. To send several images in one request, pad the encoded byte arrays to the longest one with zeros, because Triton needs one shape per batch; two JPEGs of different length padded this way returned 5 and 3 objects.
 
-    When sending a batch of JPEG images to Triton, pad all encoded byte arrays to the same length (the maximum byte count in the batch). Triton requires homogeneous batch shapes for the input tensor.
+## Performance
 
-## Supported Tasks
+DALI was faster when it also decoded the images, and not faster on frames that were already decoded. Ultralytics YOLO26n as an FP32 TensorRT engine (exported with `batch=8, dynamic=True` for the file rows and with the defaults for the frame row) on an RTX PRO 6000 Blackwell, with the Python process limited to 8 or 2 cores of an AMD EPYC 9655:
 
-DALI preprocessing works with all YOLO tasks that use the standard `LetterBox` pipeline:
+| Input                                                | Ultralytics path                             | DALI path              | DALI vs Ultralytics, 8 cores | 2 cores          |
+| ---------------------------------------------------- | -------------------------------------------- | ---------------------- | ---------------------------- | ---------------- |
+| 500 COCO val2017 JPEG files (about 640x480), batch 8 | `model.predict(folder, batch=8, rect=False)` | Quickstart pipeline    | 1.3 to 1.4 times             | 2.7 to 3.0 times |
+| 300 JPEG files of 1080p frames, batch 8              | `model.predict(folder, batch=8, rect=False)` | Quickstart pipeline    | 2.4 to 2.7 times             | 5.2 to 5.8 times |
+| 563 1080p frames decoded by OpenCV, one at a time    | `model.predict(frame)`                       | Video Streams pipeline | 86 to 95% of the frame rate  | 91 to 96%        |
 
-| Task                                          | Supported | Notes                                                    |
-| --------------------------------------------- | --------- | -------------------------------------------------------- |
-| [Detection](../tasks/detect.md)               | ✅        | Standard letterbox preprocessing                         |
-| [Instance Segmentation](../tasks/segment.md)  | ✅        | Same preprocessing as detection                          |
-| [Semantic Segmentation](../tasks/semantic.md) | ✅        | Same image preprocessing as detection                    |
-| [Depth Estimation](../tasks/depth.md)         | ✅        | Same image preprocessing as detection                    |
-| [Classification](../tasks/classify.md)        | ❌        | Uses torchvision transforms (center crop), not letterbox |
-| [Pose Estimation](../tasks/pose.md)           | ✅        | Same preprocessing as detection                          |
-| [Oriented Detection (OBB)](../tasks/obb.md)   | ✅        | Same preprocessing as detection                          |
+DALI moves JPEG decoding, which OpenCV does on the CPU, to the GPU; the gain grew with the image size and as the CPU cores were cut. On decoded frames, Ultralytics' own preprocessing took 0.54 to 0.59 ms per 1080p frame. The Ultralytics path used `rect=False`, so both paths ran the model at 640x640 and found nearly the same objects: 2,216 against 2,218 on the COCO images and 631 on both for the 1080p files. With the default `rect=True`, the Ultralytics path letterboxed the 1080p files to 640x384 and was 8 to 11% faster with 8 cores; with 2 cores and on the COCO images the difference was within run-to-run variation. Measured with the versions in the Quickstart table and `tensorrt-cu13` 11.5.0.63, two passes per case that differed by up to 8%; frames per second exclude the first batch or the first 30 frames.
 
-## Limitations
+## Limitations and Troubleshooting
 
-- **Linux only**: DALI does not support Windows or macOS
-- **NVIDIA GPU required**: No CPU-only fallback
-- **Static pipeline**: Pipeline structure is defined at build time and cannot change dynamically
-- **`fn.pad` is right/bottom only**: Use `fn.crop` with `out_of_bounds_policy="pad"` for centered padding
-- **No rect mode**: DALI pipelines produce fixed-size outputs (e.g., 640×640). The `auto=True` rect mode that produces variable-size outputs (e.g., 384×640) is not supported. Note that while [TensorRT](../integrations/tensorrt.md) does support dynamic input shapes, a fixed-size DALI pipeline pairs naturally with a fixed-size engine for maximum throughput
-- **Memory with multiple instances**: Using `instance_group` with `count` > 1 in Triton can cause high memory usage. Use the default instance group for the DALI model
+- **`Assert on "SizeImpl() > 0" failed: No files found.`** when the pipeline is built: `fn.readers.file(file_root=...)` expects one subfolder per label and does not read images placed directly in the folder. Pass the image paths with `files=`, as `yolo_file_pipeline` does.
+- **`Attempted to peek the data batch that doesn't exist. Add more elements to the DALI input operator.`** on the second `pipe.run()`: a pipeline fed with `pipe.feed_input()` once per `run()` needs `prefetch_queue_depth=1` in `@dali.pipeline_def`, because the default of 2 expects two batches in advance. The generator source in [Video Streams](#video-streams) avoids it.
+- **Repeated results at the end of a folder**: `DALIGenericIterator` defaults to `LastBatchPolicy.FILL`, which fills the last batch with copies of earlier images; the Quickstart without `last_batch_policy` printed 8 results for 2 images. Pass `last_batch_policy=LastBatchPolicy.PARTIAL`.
+- **`ValueError: torch.Tensor inputs should be BCHW i.e. shape(1, 3, 640, 640) divisible by stride 32. Input shape(2, 3, 650, 650) is incompatible.`**: `size` must be a multiple of 32.
+- **`The engine plan file is not compatible with this version of TensorRT, expecting library version 11.5.0.61`** in the Triton log, and `failed to load all models`: the plan was built with another TensorRT version. A `yolo26n.engine` exported with `tensorrt-cu13` 11.5.0.63 from PyPI failed this way in `tritonserver:26.11-py3`, which has TensorRT 11.5.0.61. Build the plan with `trtexec` in the same container, as in [Step 2](#step-2-build-the-tensorrt-engine).
+- **Memory with several DALI instances in Triton**: the [DALI backend](https://github.com/triton-inference-server/dali_backend) warns that an `instance_group` with `count` above 1 for the DALI model can use much more memory and recommends the default instance group. This was not run for this page.
+- **Windows, macOS and Jetson**: DALI publishes Linux wheels only. NVIDIA's support matrix lists no prebuilt wheel for [NVIDIA Jetson](nvidia-jetson.md) Xavier or Orin, where DALI can be built from source; Jetson Thor uses the `cuda130` aarch64 SBSA wheel. Jetson and aarch64 servers were not run for this page.
+
+For other errors, see the [Common Issues guide](yolo-common-issues.md).
+
+## About NVIDIA DALI
+
+[NVIDIA DALI](https://github.com/NVIDIA/DALI) is an open-source library for GPU-accelerated data loading and augmentation, used for training input pipelines as well as inference preprocessing; it runs with PyTorch, JAX and TensorFlow and as a backend of [Triton Inference Server](https://github.com/triton-inference-server/dali_backend). For per-operator GPU image processing in your own code instead of a pipeline, NVIDIA also publishes [CV-CUDA](https://github.com/CVCUDA/CV-CUDA).
 
 ## FAQ
 
-### How does DALI preprocessing compare to CPU preprocessing speed?
+### Is NVIDIA DALI faster than Ultralytics YOLO preprocessing?
 
-The benefit depends on your pipeline. When GPU inference is already fast with [TensorRT](../integrations/tensorrt.md), CPU preprocessing at 2-10ms can become the dominant cost. DALI eliminates this bottleneck by running preprocessing on the GPU. The biggest gains are seen with high-resolution inputs (1080p, 4K), large batch sizes, and systems with limited CPU cores per GPU.
+Ultralytics YOLO26 with DALI was faster on JPEG files, because DALI decodes them on the GPU, and not faster on video frames that OpenCV had already decoded. See [Performance](#performance) for the numbers and conditions.
 
-### Can I use DALI with PyTorch models (not just TensorRT)?
+### Does DALI preprocessing give the same predictions as Ultralytics YOLO?
 
-Yes. Use `DALIGenericIterator` to get preprocessed `torch.Tensor` outputs, then pass them to `model.predict()`. However, the performance benefit is greatest with [TensorRT](../integrations/tensorrt.md) models where inference is already very fast and CPU preprocessing becomes the bottleneck.
+Ultralytics YOLO26 gives nearly the same detections, masks, semantic masks, depth, top-1 class, keypoints and oriented boxes on DALI input as on its own preprocessing when the pipeline sets the four arguments in [Match Ultralytics Preprocessing](#match-ultralytics-preprocessing) and uses the task's resize from [Supported Tasks](#supported-tasks). Compare with `rect=False`.
+
+### Can I use DALI with PyTorch models, not just TensorRT?
+
+Yes: Ultralytics YOLO runs the DALI tensor with [PyTorch](https://www.ultralytics.com/glossary/pytorch) `.pt` models, as in the Quickstart, and with TensorRT engines, as in [Video Streams](#video-streams). [Export for DALI](#export-for-dali) lists the export arguments that must match the pipeline.
 
 ### What is the difference between `fn.pad` and `fn.crop` for padding?
 
-`fn.pad` adds padding only to the **right and bottom** edges. `fn.crop` with `out_of_bounds_policy="pad"` centers the image and adds padding symmetrically on all sides, matching Ultralytics `LetterBox(center=True)` behavior.
-
-### Does DALI produce pixel-identical results to CPU preprocessing?
-
-Nearly identical. Set `antialias=False` in `fn.resize` to match OpenCV's `cv2.INTER_LINEAR`. Minor floating-point differences (< 0.001) may occur due to GPU vs CPU arithmetic, but these have no measurable impact on detection accuracy.
-
-### What about CV-CUDA as an alternative to DALI?
-
-[CV-CUDA](https://github.com/CVCUDA/CV-CUDA) is another NVIDIA library for GPU-accelerated vision processing. It provides per-operator control (like OpenCV but on GPU) rather than DALI's pipeline approach. CV-CUDA's `cvcuda.copymakeborder()` supports explicit per-side padding, making centered letterbox straightforward. Choose DALI for pipeline-based workflows (especially with [Triton](triton-inference-server.md)), and CV-CUDA for fine-grained operator-level control in custom inference code.
+Ultralytics YOLO pads both sides of the image, and DALI's `fn.pad` pads only the end of each axis, the right and bottom of an image. `fn.crop` with `out_of_bounds_policy="pad"` and a crop window larger than the image pads both sides, and `rounding="truncate"` puts an odd extra pixel on the same side as `LetterBox`.

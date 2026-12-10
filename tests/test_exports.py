@@ -652,6 +652,7 @@ def test_export_coreml_embed_features(task):
 )
 def test_export_coreai_embed_features():
     """Test `embed=1` Core AI exports return the feature map last."""
+    pytest.importorskip("coreai_torch", reason="Core AI export requires coreai-torch (the export-coreai extra)")
     _check_embed_runtime("coreai")
 
 

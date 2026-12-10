@@ -108,15 +108,15 @@ class TextRecognizer:
         page.
         """
         tall = [i for i, crop in enumerate(crops) if crop.shape[0] >= 1.5 * crop.shape[1]]
-        lines = []
-        for i, crop in enumerate([*crops, *(crops[i] for i in tall)]):  # tall crops sideways, then again upright
-            crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE) if i in tall else crop
-            width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
-            lines.append(cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1)
-        reads = [("", 0.0)] * len(lines)
+        reads, group = [("", 0.0)] * len(crops), range(len(crops))
         io = self.session and self.session.io_binding()
-        for group in (range(len(crops)), range(len(crops), len(lines))):  # upright reads batch apart from the rest
-            order = sorted(group, key=lambda i: lines[i].shape[2])
+        for upright in False, True:  # tall crops sideways, then upright where that read one character or none
+            lines = {}
+            for i in group:
+                crop = cv2.rotate(crops[i], cv2.ROTATE_90_COUNTERCLOCKWISE) if i in tall and not upright else crops[i]
+                width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
+                lines[i] = cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1
+            order = sorted(lines, key=lambda i: lines[i].shape[2])
             for start in range(0, len(order), batch):
                 indices = order[start : start + batch]
                 x = np.zeros((len(indices), 3, 48, max(320, lines[indices[-1]].shape[2])), np.float32)
@@ -135,14 +135,10 @@ class TextRecognizer:
                     best = best.values.cpu().numpy(), best.indices.cpu().numpy()
                 for i, scores, ids in zip(indices, *best):
                     keep = (ids != 0) & np.r_[True, ids[1:] != ids[:-1]]  # CTC: drop blanks and repeats
-                    reads[i] = (
-                        "".join(self.characters[c] for c in ids[keep]),
-                        float(scores[keep].mean()) if keep.any() else 0.0,
-                    )
-        for i, upright in zip(tall, reads[len(crops) :]):  # a narrow word such as I reads as one character sideways
-            if len(reads[i][0]) <= 1 and upright[0]:
-                reads[i] = upright
-        return reads[: len(crops)]
+                    if keep.any():  # an empty upright read keeps the sideways one
+                        reads[i] = "".join(self.characters[c] for c in ids[keep]), float(scores[keep].mean())
+            group = [i for i in tall if len(reads[i][0]) <= 1]  # a narrow upright I reads as one character sideways
+        return reads
 
 
 class OCR(BaseSolution):

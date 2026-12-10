@@ -237,10 +237,10 @@ earlier on the same TensorRT version and GPU, such as `TextRecognizer("PP-OCRv6_
 
 !!! warning "Turn crops upright first"
 
-    `TextRecognizer` does not check orientation as `OCR` does. It reads a crop at least 1.5 times taller than wide both
-    upright and turned 90° counterclockwise, and keeps the turned read when it has more than one character or the
-    upright read is empty, so a narrow word such as `I` and a word of two or more characters that runs top to bottom
-    both read. An upside-down crop returns wrong text.
+    `TextRecognizer` does not check orientation as `OCR` does. It reads a crop at least 1.5 times taller than wide
+    turned 90° counterclockwise, and reads it again upright when that gives one character or none, keeping a non-empty
+    upright read, so a narrow word such as `I` and a word of two or more characters that runs top to bottom both read.
+    An upside-down crop returns wrong text.
 
 ## Use a Custom Recognizer
 

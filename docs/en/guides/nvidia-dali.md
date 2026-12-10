@@ -250,7 +250,7 @@ docker run --rm --device nvidia.com/gpu=all --user "$(id -u):$(id -g)" -v "$PWD"
   --minShapes=images:1x3x640x640 --optShapes=images:8x3x640x640 --maxShapes=images:8x3x640x640
 ```
 
-`trtexec` built the plan from the FP16 ONNX without a precision flag, and its detections matched the ONNX export (see Step 4). An Ultralytics `.engine` file with its [metadata header stripped](../integrations/tensorrt.md#load-the-engine-outside-ultralytics) should also load when it was built with the container's exact TensorRT version; this was not run, and a different patch version fails (see [Limitations](#limitations-and-troubleshooting)).
+`trtexec` built the plan from the FP16 ONNX without a precision flag, and its detections matched the ONNX export (see Step 4).
 
 ### Step 3: Configure Triton
 

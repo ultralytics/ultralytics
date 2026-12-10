@@ -301,7 +301,7 @@ baseline across the whole page, so a multi-column page is returned row by row ra
 
 ## Benchmarks
 
-Accuracy was measured with Ultralytics 8.4.233 and latency with 8.4.216 on one **NVIDIA RTX PRO 6000 Blackwell Server
+Accuracy was measured with Ultralytics 8.4.234 and latency with 8.4.216 on one **NVIDIA RTX PRO 6000 Blackwell Server
 Edition** GPU with ONNX Runtime 1.32 and TensorRT 11.5, on 300 photos sampled evenly from the
 [HierText](https://github.com/google-research-datasets/hiertext) validation split, whose training split is part of the
 [Scene Text OBB dataset](../datasets/obb/scene-text.md) that the YOLO26-Text detectors were trained on. The photos have

@@ -135,7 +135,7 @@ Set `embed=1` to add a `features` output to the export: the input of the Detect 
 - **Non-Detect models:** classification, semantic segmentation, depth and other non-Detect heads warn and export without `features`.
 - **Tracking:** `model.track()` on exported models does not read the `features` output yet.
 
-Added latency per image over the plain export, in ms (plain export latency in parentheses), with FP32 features. Numbers are single-machine medians on YOLO26 `n` and `x` at 640 and 1280 `imgsz` and vary by hardware. ONNX Runtime pays the most because it copies the feature map to host memory; IO binding with a preallocated output removes most of that cost.
+Added latency per image over the plain export, in ms (plain export latency in parentheses), with FP32 features. Numbers are single-machine medians on YOLO26 `n` and `x` at 640 and 1280 `imgsz` and vary by hardware. ONNX Runtime copies the feature map to host memory, which costs extra; IO binding with a preallocated output removes most of that cost.
 
 | Runtime               | n 640         | x 640         | x 1280        |
 | --------------------- | ------------- | ------------- | ------------- |

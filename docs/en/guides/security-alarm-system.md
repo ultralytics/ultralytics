@@ -1,7 +1,7 @@
 ---
 title: Security Alarm System with YOLO26
 comments: true
-description: Build a security alarm with the Ultralytics YOLO26 SecurityAlarm solution, tracking objects in video and emailing an alert with an annotated image.
+description: Build a security alarm with the Ultralytics YOLO26 SecurityAlarm solution, detecting objects in video and emailing an alert with an annotated image.
 keywords: YOLO26, Security Alarm System, real-time object detection, Ultralytics, computer vision, integration, false positives
 ---
 
@@ -28,7 +28,7 @@ This project uses Ultralytics YOLO26 [computer vision](https://www.ultralytics.c
 
 ## Send Security Alerts with YOLO26
 
-The `SecurityAlarm` solution tracks objects in your video feed and sends a single email alert with an annotated image attached as soon as the number of detections meets the `records` threshold. Authenticate a Gmail account with an app password, then run the solution over your source.
+The `SecurityAlarm` solution detects objects in your video feed and sends a single email alert with an annotated image attached as soon as the number of detections meets the `records` threshold. Authenticate a Gmail account with an app password, then run the solution over your source.
 
 !!! note "App password required"
 
@@ -105,7 +105,7 @@ Here's a table with the `SecurityAlarm` arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "records", "line_width", "verbose"]) }}
 
-The `SecurityAlarm` solution supports a variety of `track` parameters:
+The `SecurityAlarm` solution runs `predict` unless you set `tracker` (default `None`), and supports these arguments:
 
 {% include "macros/solutions-track-args.md" %}
 
@@ -116,7 +116,7 @@ Moreover, the following visualization settings are available:
 
 ## How It Works
 
-The Security Alarm System uses [object tracking](../modes/track.md) to monitor video feeds and detect potential security threats. When the number of detected objects in a frame reaches the specified threshold (set by the `records` parameter), it automatically sends an email notification with an image attachment showing the detected objects.
+The Security Alarm System uses [object detection](../tasks/detect.md) to monitor video feeds and detect potential security threats. When the number of detected objects in a frame reaches the specified threshold (set by the `records` parameter), it automatically sends an email notification with an image attachment showing the detected objects.
 
 The system leverages the [SecurityAlarm class](../reference/solutions/security_alarm.md) which provides methods to:
 

@@ -99,7 +99,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Intel DL Streamer](../guides/dlstreamer-intel.md): Run exported YOLO26 OpenVINO™ models in GStreamer video analytics pipelines on Intel CPUs, GPUs, and NPUs, including multi-stream setups.
 
-- [NVIDIA DALI](../guides/nvidia-dali.md): Eliminate CPU preprocessing bottlenecks by running YOLO letterbox resize, padding, and normalization on the GPU using NVIDIA DALI, with Triton Inference Server integration.
+- [NVIDIA DALI](../guides/nvidia-dali.md): Decode and preprocess images for YOLO on the GPU with NVIDIA DALI, matching Ultralytics preprocessing for every task, and serve DALI with a TensorRT engine in a Triton Inference Server ensemble.
 
 - [NVIDIA DeepStream](../guides/deepstream-nvidia-jetson.md): Run YOLO in DeepStream video pipelines on Jetson with DeepStream-Yolo, including INT8 calibration and multi-stream setup.
 

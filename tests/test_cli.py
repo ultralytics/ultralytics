@@ -179,6 +179,7 @@ def test_solutions(solution: str, solution_assets) -> None:
     source = solution_assets("pose_video" if solution == "workout" else "demo_video")
     run(f"yolo solutions {solution} verbose=False source={source}")
 
+
 @pytest.mark.parametrize("key", ["batch", "box", "warmup_epochs", "workspace"])
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 @pytest.mark.parametrize("hard", [True, False])

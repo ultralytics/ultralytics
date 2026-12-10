@@ -132,6 +132,8 @@ Set `embed=1` to add a `features` output to the export: the input of the Detect 
 
 - **Supported formats:** TorchScript, ONNX, OpenVINO, NCNN, and TensorRT and MNN through ONNX. Verified on detect, segment, pose and OBB models; `features` is always the last output (segment outputs are `output0`, `output1`, `features`).
 - **Ignored formats:** CoreML, PaddlePaddle, LiteRT, Axelera, ExecuTorch, Core AI and IMX warn and export without `features`.
+- **Not tested:** formats that convert from ONNX (SavedModel, RKNN, Hailo, QNN and others) may keep or drop the extra output, and NXP exports without it silently.
+- **Output names:** ONNX, MNN and TensorRT name the output `features`. TorchScript, NCNN and OpenVINO return it as the last output by position.
 - **Non-Detect models:** classification, semantic segmentation, depth and other non-Detect heads warn and export without `features`.
 - **Tracking:** `model.track()` on exported models does not read the `features` output yet.
 

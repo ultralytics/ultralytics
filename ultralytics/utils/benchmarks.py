@@ -121,7 +121,7 @@ def benchmark(
 
     pl.Config.set_tbl_cols(-1)  # Show all columns
     pl.Config.set_tbl_rows(-1)  # Show all rows
-    pl.Config.set_tbl_width_chars(1000)  # No width limit (-1 panics on polars<1.22, i.e. every Python 3.8 install)
+    pl.Config.set_tbl_width_chars(1000)  # Use a wide cap; older Polars panics on -1
     pl.Config.set_tbl_hide_column_data_types(True)  # Hide data types
     pl.Config.set_tbl_hide_dataframe_shape(True)  # Hide shape info
     pl.Config.set_tbl_formatting("ASCII_BORDERS_ONLY_CONDENSED")

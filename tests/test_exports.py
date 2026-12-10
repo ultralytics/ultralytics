@@ -81,7 +81,7 @@ def test_export_onnx_embed_features(isolated_model):
     import onnx
 
     assert get_cfg(overrides={"mode": "export", "embed": 1}).embed == 1  # CLI-style override is accepted
-    names = lambda f: [o.name for o in onnx.load(f).graph.output]  # noqa: E731
+    names = lambda f: [o.name for o in onnx.load(f).graph.output]
     assert names(YOLO(isolated_model).export(format="onnx", imgsz=32)) == ["output0"]
     file = YOLO(isolated_model).export(format="onnx", imgsz=32, embed=1)
     outputs = onnx.load(file).graph.output

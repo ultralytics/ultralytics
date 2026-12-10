@@ -934,6 +934,7 @@ def plot_images(
         - 4+ channels: Cropped to first 3 channels
     """
     images = np.zeros((0, 3, 640, 640), dtype=np.float32) if images is None else images
+    labels = labels.copy()
     for k in ("cls", "bboxes", "conf", "masks", "keypoints", "batch_idx", "images", "semantic_mask", "depth"):
         if k not in labels:
             continue

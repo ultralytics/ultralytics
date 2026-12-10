@@ -35,7 +35,7 @@ Analytics with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/)
 
 ## Generate Analytics Graphs
 
-Pass your video to the `Analytics` solution and select a chart with `analytics_type`. The solution runs detection and tracking on every frame and renders a 1280×720 chart (by default) you can write straight to an output video. Switch between `"line"`, `"bar"`, `"pie"`, and `"area"` with a single argument.
+Pass your video to the `Analytics` solution and select a chart with `analytics_type`. The solution runs detection on every frame and renders a 1280×720 chart (by default) you can write straight to an output video. Switch between `"line"`, `"bar"`, `"pie"`, and `"area"` with a single argument.
 
 !!! example "Analytics using Ultralytics YOLO"
 
@@ -90,7 +90,7 @@ Pass your video to the `Analytics` solution and select a chart with `analytics_t
             success, im0 = cap.read()
             if success:
                 frame_count += 1
-                results = analytics(im0, frame_count)  # track objects and update the analytics graph
+                results = analytics(im0, frame_count)  # detect objects and update the analytics graph
 
                 # print(results)  # access the output
 
@@ -110,7 +110,7 @@ Here's a table outlining the Analytics arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "analytics_type", "figsize", "line_width", "verbose"]) }}
 
-You can also use [`track`](../modes/track.md) arguments in the `Analytics` solution.
+The `Analytics` solution counts every detection in each frame without a tracker by default (`tracker=None`), so detections appear from the first frame and on single images. Set `tracker` to one of the options below to chart tracked objects instead. The other [`track`](../modes/track.md) arguments also apply:
 
 {% include "macros/solutions-track-args.md" %}
 
@@ -160,7 +160,7 @@ To generate a pie chart, set `analytics_type="pie"` in the [Python example above
 
 ### Can Ultralytics YOLO26 be used to track objects and dynamically update visualizations?
 
-Yes. Tracking is built into the `Analytics` solution: it tracks multiple objects in real time and refreshes the chart from the tracked objects' data every 30 frames, so line graphs, bar plots, pie charts, and area plots all reflect live counts. This is exactly what the frame loop in the [Python example above](#generate-analytics-graphs) does. To learn about the underlying tracking functionality, see the [Tracking](../modes/track.md) section.
+Yes. The `Analytics` solution counts the objects detected in each frame and refreshes the chart every 30 frames, so line graphs, bar plots, pie charts, and area plots all reflect live counts. This is exactly what the frame loop in the [Python example above](#generate-analytics-graphs) does. To chart tracked objects instead, set `tracker`, for example `tracker="botsort.yaml"`; see the [Tracking](../modes/track.md) section.
 
 ### What makes Ultralytics YOLO26 different from other object detection solutions like OpenCV and TensorFlow?
 

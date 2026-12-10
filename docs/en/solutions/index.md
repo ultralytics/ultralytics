@@ -52,7 +52,7 @@ Each solution below has a dedicated guide:
 
 !!! note "Track args"
 
-    Solutions forward the inference and tracking arguments below to `model.track()`.
+    Solutions forward the inference and tracking arguments below to `model.track()`, or to `model.predict()` when `tracker=None`.
 
 {% include "macros/solutions-track-args.md" %}
 

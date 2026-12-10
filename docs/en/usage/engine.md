@@ -55,7 +55,7 @@ from ultralytics.models.yolo.detect import DetectionTrainer
 class CustomTrainer(DetectionTrainer):
     def get_model(self, cfg=None, weights=None, verbose=True):
         """Loads a custom detection model given configuration and weight files."""
-        return super().get_model(cfg, weights, verbose)  # build the model, then customize it here
+        return super().get_model(cfg, weights, verbose)  # Assign the result to `model` to customize it before returning
 
 
 trainer = CustomTrainer(overrides={...})
@@ -111,7 +111,7 @@ from ultralytics.models.yolo.detect import DetectionTrainer
 class MyCustomTrainer(DetectionTrainer):
     def get_model(self, cfg=None, weights=None, verbose=True):
         """Custom code implementation."""
-        return super().get_model(cfg, weights, verbose)  # build the model, then customize it here
+        return super().get_model(cfg, weights, verbose)  # Assign the result to `model` to customize it before returning
 
 
 # Initialize YOLO model
@@ -136,7 +136,7 @@ from ultralytics.models.yolo.detect import DetectionTrainer
 class CustomTrainer(DetectionTrainer):
     def get_model(self, cfg=None, weights=None, verbose=True):
         """Loads a custom detection model given configuration and weight files."""
-        return super().get_model(cfg, weights, verbose)  # build the model, then customize it here
+        return super().get_model(cfg, weights, verbose)  # Assign the result to `model` to customize it before returning
 
 
 trainer = CustomTrainer(overrides={...})
@@ -201,7 +201,7 @@ from ultralytics.models.yolo.detect import DetectionTrainer
 class CustomDetectionTrainer(DetectionTrainer):
     def get_model(self, cfg=None, weights=None, verbose=True):
         """Loads a custom detection model."""
-        return super().get_model(cfg, weights, verbose)  # build the model, then customize it here
+        return super().get_model(cfg, weights, verbose)  # Assign the result to `model` to customize it before returning
 
 
 trainer = CustomDetectionTrainer(overrides={...})

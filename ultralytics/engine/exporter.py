@@ -744,7 +744,7 @@ class Exporter:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
         if self.args.embed and (
-            fmt in {"paddle", "axelera", "imx"}
+            fmt in {"paddle", "axelera", "imx", "edgetpu"}
             or (fmt == "coreml" and self.args.nms)
             or not isinstance(model, DetectionModel)
             or not isinstance(model.model[-1], Detect)

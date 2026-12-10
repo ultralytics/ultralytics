@@ -442,6 +442,13 @@ def test_export_pb(isolated_model):
     YOLO(file)(SOURCE, imgsz=32)
 
 
+@pytest.mark.skipif(not LINUX, reason="TF suffers from install conflicts on Windows and macOS")
+@pytest.mark.parametrize("task", ["detect", "segment"])
+def test_export_saved_model_embed_features(task):
+    """Test `embed=1` SavedModel exports return the feature map last and transposed from NHWC to NCHW."""
+    _check_embed_runtime("saved_model", task)
+
+
 def test_export_paddle(isolated_model):
     """Test YOLO export to Paddle format and inference with the exported model."""
     file = YOLO(isolated_model).export(format="paddle", imgsz=32)

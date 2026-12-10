@@ -1174,7 +1174,7 @@ async def _convert_ndjson_to_yolo(
             except aiohttp.ClientResponseError as e:
                 error = e
                 retry_after = (e.headers or {}).get("Retry-After", "")
-                if e.status == 429 and retry_after.isascii() and retry_after.isdecimal():
+                if e.status == 429 and retry_after.isdecimal():
                     delay = max(delay, min(60, float(retry_after))) + random.SystemRandom().random()
                 if e.status not in {408, 429} and e.status < 500:
                     LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")

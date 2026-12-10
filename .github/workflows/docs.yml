@@ -38,7 +38,7 @@ jobs:
           python-version: "3.14"
       - name: Install Dependencies
         run: |
-          uv pip install -e ".[dev]" ruff --extra-index-url https://download.pytorch.org/whl/cpu
+          uv pip install -e ".[dev]" ruff --torch-backend cpu
       - name: Ruff fixes
         if: github.event.pull_request.head.repo.full_name == github.repository # only fixes this run can push are checked
         continue-on-error: true

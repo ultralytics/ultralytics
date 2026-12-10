@@ -27,11 +27,11 @@ You need a ROS installation: [ROS 2 Humble, Jazzy or Lyrical](https://docs.ros.o
 === "ROS 2"
 
     ```bash
-    source /opt/ros/jazzy/setup.bash  # or humble, lyrical
+    source /opt/ros/jazzy/setup.bash # or humble, lyrical
     sudo apt install python3-venv ros-$ROS_DISTRO-cv-bridge ros-$ROS_DISTRO-image-publisher
-    python3 -m venv --system-site-packages ~/yolo-ros  # sees the Python packages ROS installed with apt
+    python3 -m venv --system-site-packages ~/yolo-ros # sees the Python packages ROS installed with apt
     source ~/yolo-ros/bin/activate
-    pip install ultralytics "numpy<2" "opencv-python<5"  # Humble and Jazzy; on Lyrical drop "numpy<2"
+    pip install ultralytics "numpy<2" "opencv-python<5" # Humble and Jazzy; on Lyrical drop "numpy<2"
     ```
 
 === "ROS 1 Noetic"
@@ -200,8 +200,8 @@ Install the runtime packages that Ultralytics needs for ONNX and OpenVINO yourse
 
     ```bash
     source ~/yolo-ros/bin/activate
-    pip install onnx onnxslim onnxruntime openvino "numpy<2" "opencv-python<5"  # Humble and Jazzy; on Lyrical drop "numpy<2"
-    yolo export model=yolo26n.pt format=onnx  # or format=openvino
+    pip install onnx onnxslim onnxruntime openvino "numpy<2" "opencv-python<5" # Humble and Jazzy; on Lyrical drop "numpy<2"
+    yolo export model=yolo26n.pt format=onnx                                   # or format=openvino
     ```
 
 === "ROS 1 Noetic"
@@ -209,7 +209,7 @@ Install the runtime packages that Ultralytics needs for ONNX and OpenVINO yourse
     ```bash
     source ~/yolo-ros/bin/activate
     pip install onnx onnxslim onnxruntime openvino "numpy==1.23.5" "opencv-python<5"
-    yolo export model=yolo26n.pt format=onnx  # or format=openvino
+    yolo export model=yolo26n.pt format=onnx # or format=openvino
     ```
 
 Without them, Ultralytics installs the missing packages itself on the first export or when it loads an ONNX model. On Jazzy, pip then upgraded NumPy to 2.x in the environment, and the next `cv_bridge` call crashed with `Segmentation fault (core dumped)`. With the pins, ONNX and OpenVINO exports ran and predicted in all four environments. For [TensorRT](../integrations/tensorrt.md) on an NVIDIA GPU, add `tensorrt-cu13` and `"nvidia-modelopt[onnx]>=0.48"` to the same `pip install`; an FP16 engine (`quantize=16`) exported and ran this way in the Jazzy environment. The format pages own the export arguments and precision options; inside the ROS environment, only the package installation differs.

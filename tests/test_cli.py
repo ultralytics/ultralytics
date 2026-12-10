@@ -178,3 +178,32 @@ def test_solutions(solution: str, solution_assets) -> None:
     """Test yolo solutions command-line modes."""
     source = solution_assets("pose_video" if solution == "workout" else "demo_video")
     run(f"yolo solutions {solution} verbose=False source={source}")
+
+@pytest.mark.parametrize("key", ["batch", "box", "warmup_epochs", "workspace"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("hard", [True, False])
+def test_cfg_rejects_nonfinite_float(key, value, hard):
+    """Reject non-finite float configuration values before downstream use."""
+    from ultralytics.cfg import check_cfg
+
+    with pytest.raises(ValueError, match="must be finite"):
+        check_cfg({key: value}, hard=hard)
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_cfg_rejects_nonfinite_after_conversion(value):
+    """Reject non-finite values after soft type conversion."""
+    from ultralytics.cfg import check_cfg
+
+    with pytest.raises(ValueError, match="must be finite"):
+        check_cfg({"box": value}, hard=False)
+
+
+@pytest.mark.parametrize("key,value", [("batch", -1), ("batch", 0.5), ("box", 7.5), ("workspace", None)])
+def test_cfg_accepts_finite_float(key, value):
+    """Preserve finite values and optional None arguments."""
+    from ultralytics.cfg import check_cfg
+
+    cfg = {key: value}
+    check_cfg(cfg)
+    assert cfg[key] == value

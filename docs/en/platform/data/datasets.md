@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 title: Dataset Management
 comments: true
-description: Upload, browse, split, version, and export computer vision datasets in Ultralytics Platform, with YOLO, COCO, NDJSON, and video import and automatic statistics.
-keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, train val test split, split redistribution, merge datasets, YOLO, data upload, training data, computer vision, machine learning
+description: Upload, browse, split, version, and export computer vision datasets in Ultralytics Platform, with YOLO, COCO, NDJSON, and video import, automatic statistics, and downloads of filtered images.
+keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, train val test split, split redistribution, merge datasets, download dataset images, YOLO, data upload, training data, computer vision, machine learning
 ---
 
 # Datasets
@@ -740,6 +740,44 @@ yaml_path = asyncio.run(convert_ndjson_to_yolo("my-dataset.ndjson", output_path=
 
 See the [Ultralytics NDJSON format documentation](../../datasets/detect/index.md#ultralytics-ndjson-format) for full specification.
 
+### Download Filtered Images
+
+The NDJSON export always covers the whole dataset, and the dataset page downloads one image at a time (**Download image** in the fullscreen viewer). To download only the images that match a filter, such as one split, images containing certain classes, or only labeled or unlabeled images, list them with the [List Dataset Images API](../api/index.md#list-dataset-images) and `includeImageUrls=true`, then fetch each signed URL:
+
+```python
+from pathlib import Path
+from urllib.request import urlretrieve
+
+from ultralytics_platform import Platform
+
+client = Platform()  # reads ULTRALYTICS_API_KEY
+out = Path("warehouse-val-forklift")
+out.mkdir(exist_ok=True)
+
+cursor = {}
+while True:
+    page = client.datasets.images(
+        "acme-vision",
+        "warehouse",
+        split="val",  # train, val or test
+        class_ids="1",  # comma-separated class IDs; images containing any of them
+        has_label="true",  # "false" for unlabeled images
+        has_error="false",  # images that failed processing have no imageUrl
+        include_image_urls="true",
+        include_thumbnails="false",
+        include_total="false",
+        limit=1000,
+        **cursor,
+    )
+    for image in page["images"]:
+        urlretrieve(image["imageUrl"], out / f"{image['name']}.{image['ext']}")
+    if not page["hasMore"]:
+        break
+    cursor = {"cursor": page["nextCursor"]}
+```
+
+Leave out any filter you don't need; `search` filters by filename, class name or [custom metadata](#custom-metadata) the same way. Class IDs are positions in the dataset's class list, which each response returns as `classes`. Images that share a filename overwrite each other, so add `image['id']` to the file name if your dataset has any. The URLs are signed and expire, so download them as you list them. This works only for Platform-hosted datasets: for a [connected dataset](#what-is-not-available-for-connected-datasets), `imageUrl` is a Platform path, not a signed URL. `includeLabels` returns only capped preview annotations, so take training labels from the NDJSON export.
+
 ## Image Operations
 
 ### Quick Actions
@@ -1075,7 +1113,7 @@ Yes. Copy or cut images in one dataset and paste them into another dataset you c
 
 ### Can I download my dataset in YOLO format?
 
-Platform exports datasets as NDJSON, not as YOLO folders. [Export Dataset](#export-dataset) shows how to download the images and build the YOLO folders from that file, with or without training. [On Premise](../integrations/on-premise.md) datasets cannot be exported.
+Platform exports datasets as NDJSON, not as YOLO folders. [Export Dataset](#export-dataset) shows how to download the images and build the YOLO folders from that file, with or without training. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
 
 ### How does Platform split my images into train, val and test?
 

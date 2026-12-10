@@ -58,7 +58,7 @@ Rust 1.92 or newer is required. The [video](#cargo-features) feature additionall
     ```toml
     # Or add it manually to Cargo.toml
     [dependencies]
-    ultralytics-inference = "0.0.65"
+    ultralytics-inference = "0.0.67"
     ```
 
 ## CLI quickstart
@@ -505,7 +505,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ### OpenVINO IR models
 
-With the `openvino-native` feature, `--model` also takes a native [OpenVINO](../integrations/openvino.md) export, the `.xml` file or the folder from `yolo export format=openvino`, and runs it through the OpenVINO runtime instead of ONNX Runtime. Every task runs on `cpu`, `xpu`, and `npu`, and the library loads it with `YOLOModel::load("yolo26n_openvino_model")`. Building needs no OpenVINO install; the runtime is loaded when the first model opens. See the [OpenVINO guide](https://docs.rs/ultralytics-inference/latest/ultralytics_inference/openvino_guide/index.html) for setup.
+With the `openvino-native` feature, `--model` also takes a native [OpenVINO](../integrations/openvino.md) export, the `.xml` file or the folder from `yolo export format=openvino`, and runs it through the OpenVINO runtime instead of ONNX Runtime. Every task runs on `cpu`, `xpu`, and `npu`, and the library loads it with `YOLOModel::load("yolo26n_openvino_model")`. Building needs no OpenVINO install; the runtime is loaded when the first model opens. On `cpu` and `npu`, the compiled model is cached in a `.ov_cache` folder beside the `.xml` file (inside the export folder), when that folder is writable, so later loads skip compilation; `xpu` uses the GPU driver's own kernel cache. See the [OpenVINO guide](https://docs.rs/ultralytics-inference/latest/ultralytics_inference/openvino_guide/index.html) for setup.
 
 ```bash
 yolo export model=yolo26n.pt format=openvino # add quantize=16, quantize=8, dynamic=True, or batch=4
@@ -569,7 +569,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ```toml
 [dependencies]
-ultralytics-inference = { version = "0.0.65", features = ["video"] }
+ultralytics-inference = { version = "0.0.67", features = ["video"] }
 ```
 
 ## Output and saving

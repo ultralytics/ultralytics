@@ -110,7 +110,7 @@ Here's a table outlining the Analytics arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "analytics_type", "figsize", "line_width", "verbose"]) }}
 
-You can also use [`track`](../modes/track.md) arguments in the `Analytics` solution.
+The `Analytics` solution runs `predict` unless you set [`tracker`](../modes/track.md) (default `None`), and supports these arguments:
 
 {% include "macros/solutions-track-args.md" %}
 

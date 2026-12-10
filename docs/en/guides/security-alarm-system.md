@@ -105,7 +105,7 @@ Here's a table with the `SecurityAlarm` arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "records", "line_width", "verbose"]) }}
 
-The `SecurityAlarm` solution supports a variety of `track` parameters:
+The `SecurityAlarm` solution runs `predict` unless you set `tracker` (default `None`), and supports these arguments:
 
 {% include "macros/solutions-track-args.md" %}
 

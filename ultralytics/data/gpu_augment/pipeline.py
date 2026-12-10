@@ -283,7 +283,7 @@ class GPUAugLoader:
     ``sampler``, ``num_workers``, ...) to it, so the trainer treats it like the CPU loader. Each epoch augments its
     first batch on the calling thread, then starts a producer thread for the rest: batch i+1 is augmented on a side
     stream while the trainer runs batch i. The consumer's stream waits on a CUDA event recorded after each batch, and
-    ``record_stream`` keeps the caching allocator from reusing handed-over memory early.
+    ``record_stream`` keeps the caching allocator from reusing handed-over memory or the ring buffer early.
 
     Attributes:
         loader (InfiniteDataLoader): The raw-batch loader.
@@ -297,6 +297,8 @@ class GPUAugLoader:
         self.aug = aug
         self.depth = depth
         self.side = torch.cuda.Stream(aug.device)
+        self.side.wait_stream(torch.cuda.current_stream(aug.device))  # the ring was allocated on the current stream
+        aug.ring.images.record_stream(self.side)  # freeing it in close() waits for queued side-stream work
         self._producer: _Producer | None = None
 
     def __len__(self) -> int:

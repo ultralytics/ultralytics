@@ -143,25 +143,7 @@ For more details on customization and source code, see the [`BaseTrainer` Refere
 
 ### How can I add a callback to the Ultralytics YOLO DetectionTrainer?
 
-Add callbacks to monitor and modify the training process in `DetectionTrainer`. Here's how to add a callback to log model weights after every training epoch:
-
-```python
-from ultralytics.models.yolo.detect import DetectionTrainer
-
-
-# Callback to log model weights
-def log_model(trainer):
-    """Logs the path of the last model weight used by the trainer."""
-    last_weight_path = trainer.last
-    print(last_weight_path)
-
-
-trainer = DetectionTrainer(overrides={...})
-trainer.add_callback("on_train_epoch_end", log_model)  # Adds to existing callbacks
-trainer.train()
-```
-
-For more details on callback events and entry points, refer to the [Callbacks Guide](../usage/callbacks.md).
+Add callbacks to monitor and modify the training process in `DetectionTrainer` with `trainer.add_callback()`, as the `log_model` example in [Customizing the DetectionTrainer](#customizing-the-detectiontrainer) shows. For callback events and entry points, see the [Callbacks Guide](../usage/callbacks.md).
 
 ### Why should I use Ultralytics YOLO for model training?
 

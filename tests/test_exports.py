@@ -76,6 +76,19 @@ def test_export_onnx(nms, isolated_model):
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 
+def test_export_onnx_embed_features(isolated_model):
+    """Test `embed=1` adds a last `features` output to ONNX export, and that the default export has none."""
+    import onnx
+
+    assert get_cfg(overrides={"mode": "export", "embed": 1}).embed == 1  # CLI-style override is accepted
+    names = lambda f: [o.name for o in onnx.load(f).graph.output]  # noqa: E731
+    assert names(YOLO(isolated_model).export(format="onnx", imgsz=32)) == ["output0"]
+    file = YOLO(isolated_model).export(format="onnx", imgsz=32, embed=1)
+    outputs = onnx.load(file).graph.output
+    assert [o.name for o in outputs] == ["output0", "features"]
+    assert [d.dim_value for d in outputs[1].type.tensor_type.shape.dim][2:] == [4, 4]  # stride-8 map of a 32 px input
+
+
 @pytest.mark.skipif(not TORCH_1_13, reason="ONNX export with NMS requires torch>=1.13")
 def test_export_onnx_nms_conf(isolated_model):
     """Bake explicit zero confidence into the NMS graph instead of the 0.25 default."""

@@ -743,6 +743,13 @@ class Exporter:
         if self.args.nms and "nms" not in fmt_keys:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
+        if self.args.embed and (
+            fmt in {"coreml", "paddle", "litert", "axelera", "executorch", "coreai", "imx"}
+            or not isinstance(model, DetectionModel)
+            or not isinstance(model.model[-1], Detect)
+        ):
+            LOGGER.warning(f"embed is ignored for format={fmt} and non-Detect models; no features output added.")
+            self.args.embed = None
         if self.args.quantize is None and fmt in {
             "deepx",
             "axelera",
@@ -1213,13 +1220,9 @@ class Exporter:
         return links
 
     def wrap_model(self):
-        """Return the model with embedded NMS, plus a `features` output if `model.model.features = True` is set."""
+        """Return the model with embedded NMS if `nms` is set, plus a `features` output if `embed` is set."""
         model = NMSModel(self.model, self.args) if self.args.nms else self.model
-        if getattr(self.model, "features", False):
-            head = self.model.model[-1] if isinstance(self.model, DetectionModel) else None
-            assert isinstance(head, Detect), "model.features requires a Detect, Segment, Pose or OBB model"
-            model = FeatureModel(model, head)
-        return model
+        return FeatureModel(model, self.model.model[-1]) if self.args.embed else model
 
     @try_export
     def export_torchscript(self, prefix=colorstr("TorchScript:")):  # noqa: B008
@@ -1282,7 +1285,7 @@ class Exporter:
             self.args.opset = opset  # for NMSModel
 
         model = self.wrap_model()
-        if getattr(self.model, "features", False):
+        if self.args.embed:
             output_names = [*output_names, "features"]
             if dynamic:
                 dynamic["features"] = {0: "batch", 2: "feature_height", 3: "feature_width"}  # shape(1,C,80,80)
@@ -2092,7 +2095,7 @@ class ClassMapModel(ExportWrapper):
 class FeatureModel(torch.nn.Module):
     """Add the finest Detect level input as an extra last output (Segment: after output0, output1).
 
-    Enabled by setting `model.model.features = True` before export.
+    Enabled by the `embed` export argument.
     """
 
     def __init__(self, model, head):

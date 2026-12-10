@@ -109,6 +109,48 @@ Export has no argument for an output folder. To save elsewhere, move the exporte
         yolo export model=deploy/best.pt format=onnx # saves deploy/best.onnx
         ```
 
+## Detector Features Output
+
+Set `embed=1` to add a `features` output to the export: the input of the Detect head at the finest scale (stride 8), shaped `(batch, channels, height/8, width/8)`. It is the same tensor a PyTorch forward pass feeds the head, so downstream code such as tracking or re-identification can reuse it without a second backbone pass. It is off by default and exports are unchanged without it.
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.export(format="onnx", embed=1)  # outputs: output0, features
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo export model=yolo26n.pt format=onnx embed=1
+        ```
+
+- **Supported formats:** TorchScript, ONNX, OpenVINO, NCNN, and TensorRT and MNN through ONNX. Verified on detect, segment, pose and OBB models; `features` is always the last output (segment outputs are `output0`, `output1`, `features`).
+- **Ignored formats:** CoreML, PaddlePaddle, LiteRT, Axelera, ExecuTorch, Core AI and IMX warn and export without `features`.
+- **Non-Detect models:** classification, semantic segmentation, depth and other non-Detect heads warn and export without `features`.
+- **Tracking:** `model.track()` on exported models does not read the `features` output yet.
+
+Added latency per image over the plain export, in ms (plain export latency in parentheses), with FP32 features. Numbers are single-machine medians on YOLO26 `n` and `x` at 640 and 1280 `imgsz` and vary by hardware. ONNX Runtime pays the most because it copies the feature map to host memory; IO binding with a preallocated output removes most of that cost.
+
+| Runtime               | n 640         | x 640         | x 1280        |
+| --------------------- | ------------- | ------------- | ------------- |
+| ONNX Runtime CUDA     | +0.55 (4.50)  | +0.73 (14.71) | +2.51 (55.16) |
+| ONNX Runtime TensorRT | +0.16 (1.68)  | +0.60 (10.49) | +2.79 (42.77) |
+| TensorRT              | +0.01 (1.07)  | +0.13 (10.04) | +0.95 (39.32) |
+| TorchScript CUDA      | +0.17 (1.73)  | +0.51 (13.59) | +9.40 (52.83) |
+| TorchScript CPU       | +0.07 (22.5)  | about 0 (338) | -             |
+| OpenVINO CPU          | +0.44 (10.68) | +2.9 (287.4)  | -             |
+| NCNN CPU              | +0.38 (29.45) | +3.3 (393.8)  | -             |
+| MNN CPU               | +0.11 (19.44) | +2.1 (352.1)  | -             |
+| NCNN Vulkan           | +1.5          | +4.6          | -             |
+
+OpenVINO CPU at n 1280 adds +2.0 ms (48.68). NCNN Vulkan numbers are noisy.
+
 ## Quantization Options
 
 Use the `quantize` argument to request the export precision. String values are case-insensitive, and Ultralytics canonicalizes accepted aliases before export:
@@ -314,6 +356,7 @@ These export arguments have the most impact on model performance:
 - **`quantize:`** Quantization precision, such as `8`/`"int8"`, `16`/`"fp16"`, `32`/`"fp32"`, or the mixed weight/activation schemes `"w8a16"` and `"w8a32"` (LiteRT dynamic INT8) on supported formats. See [Quantization Options](#quantization-options).
 - **`dynamic:`** Accepts variable input sizes on formats that support dynamic shapes, such as ONNX, OpenVINO, and TensorRT.
 - **`nms:`** Selects raw outputs for external NMS (`None`; YOLO26 keeps its NMS-free head on Axelera), embedded NMS (`True`), or the NMS-free head (`False`).
+- **`embed:`** `1` adds a `features` output, the finest Detect feature map, to supported formats.
 - **`device:`** Device used to trace the model during export, such as `cpu` or `0` for the first CUDA GPU; FP16 TorchScript requires a GPU.
 
 For deployment on specific hardware platforms, consider using specialized export formats like [TensorRT](../integrations/tensorrt.md) for NVIDIA GPUs, [CoreML](../integrations/coreml.md) for Apple devices, or [Edge TPU](../integrations/edge-tpu.md) for Google Coral devices.

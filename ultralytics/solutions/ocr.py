@@ -109,12 +109,13 @@ class TextRecognizer:
         """
         tall = [i for i, crop in enumerate(crops) if crop.shape[0] >= 1.5 * crop.shape[1]]
         lines = []
-        for crop in [*crops, *(cv2.rotate(crops[i], cv2.ROTATE_90_COUNTERCLOCKWISE) for i in tall)]:
+        for i, crop in enumerate([*crops, *(crops[i] for i in tall)]):  # tall crops sideways, then again upright
+            crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE) if i in tall else crop
             width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
             lines.append(cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1)
         reads = [("", 0.0)] * len(lines)
         io = self.session and self.session.io_binding()
-        for group in ([i for i in range(len(lines)) if i not in tall], tall):  # upright tall reads apart, as on main
+        for group in (range(len(crops)), range(len(crops), len(lines))):  # upright reads batch apart from the rest
             order = sorted(group, key=lambda i: lines[i].shape[2])
             for start in range(0, len(order), batch):
                 indices = order[start : start + batch]
@@ -138,9 +139,9 @@ class TextRecognizer:
                         "".join(self.characters[c] for c in ids[keep]),
                         float(scores[keep].mean()) if keep.any() else 0.0,
                     )
-        for i, sideways in zip(tall, reads[len(crops) :]):  # tall: an upright narrow word such as I, or steep text
-            if len(sideways[0]) > 1 or not reads[i][0]:
-                reads[i] = sideways
+        for i, upright in zip(tall, reads[len(crops) :]):  # a narrow word such as I reads as one character sideways
+            if len(reads[i][0]) <= 1 and upright[0]:
+                reads[i] = upright
         return reads[: len(crops)]
 
 

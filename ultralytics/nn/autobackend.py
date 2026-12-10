@@ -332,10 +332,12 @@ class AutoBackend(nn.Module):
         fixed = not dynamic and (nms or self.format not in {"torchscript", "ncnn", "deepx", "axelera"})
         if self.format not in {"coreml", "imx"} and im.shape[0] > self.batch and (nms or (fixed and dynamic is False)):
             # Static and NMS graphs use the export batch; clone reused outputs and pad short tails below.
-            ys = []
+            ys, feats = [], []
             for x in im.split(self.batch):
                 y = self.forward(x)
                 ys.append([t.clone() for t in y] if isinstance(y, list) else y.clone())
+                feats.append(None if self.feats is None else self.feats.clone())
+            self.feats = None if feats[0] is None else torch.cat(feats)
             return [torch.cat(t) for t in zip(*ys)] if isinstance(ys[0], list) else torch.cat(ys)
         if self.nhwc:
             im = im.permute(0, 2, 3, 1)  # torch BCHW to numpy BHWC shape(1,320,192,3)
@@ -353,6 +355,10 @@ class AutoBackend(nn.Module):
         if pad > 0:  # drop the zero-padded rows
             y = [x[:-pad] for x in y] if isinstance(y, (list, tuple)) else y[:-pad]
 
+        self.feats = None
+        if self.metadata.get("features"):  # exported with embed=1: the last output is the finest Detect level input
+            *y, feats = y
+            self.feats = self.from_numpy(feats)
         if isinstance(y, (list, tuple)):
             if len(self.names) == 999 and (self.task == "segment" or len(y) == 2):  # segments and names not defined
                 nc = y[0].shape[1] - y[1].shape[1] - 4  # y = (1, 116, 8400), (1, 32, 160, 160)

@@ -35,16 +35,15 @@ The repository contains one router, six lifecycle skills, and one Platform CLI s
 
 === "Claude"
 
-    Coming soon to the Claude plugin directory on web, desktop, and mobile. Until the listing is live, use the Claude Code tab.
+    On web, desktop, or mobile, open [Ultralytics YOLO](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) in the plugin directory and select **Add**.
 
 === "Claude Code"
 
     ```bash
-    claude plugin marketplace add ultralytics/skills
-    claude plugin install yolo@ultralytics
+    claude plugin install ultralytics-yolo@anthropic-plugin-directory
     ```
 
-    To update, run `claude plugin update yolo@ultralytics` and restart Claude Code.
+    To update, run `claude plugin update ultralytics-yolo@anthropic-plugin-directory` and restart Claude Code.
 
 === "Codex"
 
@@ -99,7 +98,7 @@ They are reusable [agent skills](https://www.ultralytics.com/glossary/agent-skil
 
 ### Which agents can use these skills?
 
-The plugin is listed in the ChatGPT plugin directory, and the repository provides plugins for Claude Code and Codex. Cursor, Gemini CLI, and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
+The plugin is listed in the ChatGPT and Claude plugin directories, and the repository provides plugins for Claude Code and Codex. Cursor, Gemini CLI, and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
 
 ### Which skill should I install?
 

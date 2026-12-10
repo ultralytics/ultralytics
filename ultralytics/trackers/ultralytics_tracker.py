@@ -499,8 +499,7 @@ class UltralyticsTracker:
         confidence, pending = d["confidence"][k], d["pending"][k]
         d["confidence"][k] = confidence + -np.expm1(-dt / 0.25) * (conf[obs] - confidence) * reliable
         d["peak"][k] = np.maximum(d["peak"][k], conf[obs])
-        interrupted = (pending > 0) & (missed > 1)
-        d["pending"][k] = np.where((gap >= 1.0) | interrupted, 2, np.maximum(0, pending - reliable))
+        d["pending"][k] = np.where((missed > 1) & ((gap >= 1.0) | (pending > 0)), 2, np.maximum(0, pending - reliable))
         d["anchor"][k] = state[obs]
         d["hits"][k] += reliable
         d["missed"][k] = 0

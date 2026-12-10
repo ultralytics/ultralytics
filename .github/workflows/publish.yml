@@ -175,6 +175,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Pin the release on Ultralytics Platform # Platform raises its minimum version once this wheel is on the PyPI simple index
+        env:
+          GH_TOKEN: ${{ secrets._GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.current_tag }}
+        run: gh api repos/ultralytics/portal/dispatches -f event_type=ultralytics-release -f "client_payload[version]=${TAG#v}"
       - name: Get release title
         id: release
         env:

@@ -107,10 +107,9 @@ class TextRecognizer:
         Width-sorted batches of 8 keep padding close to each line's own width: batches of 32 merged words on a dense
         page.
         """
+        tall = [i for i, crop in enumerate(crops) if crop.shape[0] >= 1.5 * crop.shape[1]]
         lines = []
-        for crop in crops:
-            if crop.shape[0] >= 1.5 * crop.shape[1]:  # read tall crops sideways, as PaddleOCR does for steep text
-                crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        for crop in [*crops, *(cv2.rotate(crops[i], cv2.ROTATE_90_COUNTERCLOCKWISE) for i in tall)]:
             width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
             lines.append(cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1)
         order = sorted(range(len(lines)), key=lambda i: lines[i].shape[2])
@@ -138,7 +137,10 @@ class TextRecognizer:
                     "".join(self.characters[c] for c in ids[keep]),
                     float(scores[keep].mean()) if keep.any() else 0.0,
                 )
-        return reads
+        for i, sideways in zip(tall, reads[len(crops) :]):  # tall: an upright narrow word such as I, or steep text
+            if len(sideways[0]) > 1 or not reads[i][0]:
+                reads[i] = sideways
+        return reads[: len(crops)]
 
 
 class OCR(BaseSolution):

@@ -455,6 +455,13 @@ def test_export_paddle(isolated_model):
     YOLO(file)(SOURCE, imgsz=32)
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize("task", ["detect", "segment"])
+def test_export_paddle_embed_features(task):
+    """Test `embed=1` Paddle exports return the feature map last in NCHW."""
+    _check_embed_runtime("paddle", task)
+
+
 @pytest.mark.skipif(not TORCH_1_10, reason="MNN export requires torch>=1.10")
 @pytest.mark.skipif(
     LINUX and checks.IS_PYTHON_MINIMUM_3_13,

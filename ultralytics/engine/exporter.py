@@ -744,7 +744,7 @@ class Exporter:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
         if self.args.embed and (
-            fmt in {"paddle", "axelera", "imx", "edgetpu"}
+            fmt in {"axelera", "imx", "edgetpu"}
             or (fmt == "coreml" and self.args.nms)
             or not isinstance(model, DetectionModel)
             or not isinstance(model.model[-1], Detect)
@@ -1124,6 +1124,7 @@ class Exporter:
                 "mnn",
                 "saved_model",
                 "pb",
+                "paddle",
             }
         ):
             self.metadata["features"] = True  # the last output is the finest Detect level input, see `FeatureModel`
@@ -1445,7 +1446,7 @@ class Exporter:
         from ultralytics.utils.export.paddle import torch2paddle
 
         return torch2paddle(
-            model=self.model,
+            model=self.wrap_model(),
             im=self.im,
             output_dir=str(self.file).replace(self.file.suffix, f"_paddle_model{os.sep}"),
             metadata=self.metadata,

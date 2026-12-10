@@ -139,19 +139,21 @@ Set `embed=1` to add a `features` output to the export: the input of the Detect 
 
 Added latency per image over the plain export, in ms (plain export latency in parentheses), with FP32 features. Numbers are single-machine medians on YOLO26 `n` and `x` at 640 and 1280 `imgsz` and vary by hardware. ONNX Runtime copies the feature map to host memory, which costs extra; IO binding with a preallocated output removes most of that cost.
 
-| Runtime               | n 640         | x 640         | x 1280        |
-| --------------------- | ------------- | ------------- | ------------- |
-| ONNX Runtime CUDA     | +0.55 (4.50)  | +0.73 (14.71) | +2.51 (55.16) |
-| ONNX Runtime TensorRT | +0.16 (1.68)  | +0.60 (10.49) | +2.79 (42.77) |
-| TensorRT              | +0.01 (1.07)  | +0.13 (10.04) | +0.95 (39.32) |
-| TorchScript CUDA      | +0.17 (1.73)  | +0.51 (13.59) | +9.40 (52.83) |
-| TorchScript CPU       | +0.07 (22.5)  | about 0 (338) | -             |
-| OpenVINO CPU          | +0.44 (10.68) | +2.9 (287.4)  | -             |
-| NCNN CPU              | +0.38 (29.45) | +3.3 (393.8)  | -             |
-| MNN CPU               | +0.11 (19.44) | +2.1 (352.1)  | -             |
-| NCNN Vulkan           | +1.5          | +4.6          | -             |
+| Runtime               | n 640          | x 640             | x 1280                  |
+| --------------------- | -------------- | ----------------- | ----------------------- |
+| ONNX Runtime CUDA     | +0.55 (4.50)   | +0.73 (14.71)     | +2.51 (55.16)           |
+| ONNX Runtime TensorRT | +0.16 (1.68)   | +0.60 (10.49)     | +2.79 (42.77)           |
+| TensorRT              | +0.07 (1.25)   | +0.63 (10.11)     | +2.17 (39.56)           |
+| TorchScript CUDA      | +0.18 (2.00)   | +0.36 (13.74)     | +9.3 (55.15)            |
+| TorchScript CPU       | about 0 (29.7) | about 0 (417)     | noisy, up to +27 (1989) |
+| OpenVINO CPU          | +0.49 (11.76)  | +2.6 (382.9)      | about +19, noisy (1524) |
+| NCNN CPU              | +0.51 (37.9)   | +6.4, noisy (457) | about +65, noisy (2497) |
+| MNN CPU               | +0.21 (32.7)   | +5.1, noisy (402) | within noise (1985)     |
+| LiteRT CPU            | +0.3 (11.5)    | +1.2 (286)        | about +23, noisy (1335) |
+| ExecuTorch CPU        | +4.4 (33.5)    | +2.9 (505)        | about +4, noisy (2043)  |
+| NCNN Vulkan           | +1.35 (8.7)    | +5.5 (17.6)       | +55 (116)               |
 
-OpenVINO CPU at n 1280 adds +2.0 ms (48.68). NCNN Vulkan numbers are noisy.
+Large CPU models are within measurement noise, and ONNX Runtime CPU is too noisy to report above yolo26n at 640. NCNN Vulkan at x 1280 reads back a 39 MB feature map.
 
 ## Quantization Options
 

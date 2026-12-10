@@ -444,13 +444,16 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
         ):
             raise TypeError(f"'{k}=None' is invalid. '{k}' must not be None.")
         if v is not None:  # None values may be from optional args
-            if k in CFG_FLOAT_KEYS and not isinstance(v, FLOAT_OR_INT):
-                if hard:
-                    raise TypeError(
-                        f"'{k}={v}' is of invalid type {type(v).__name__}. "
-                        f"Valid '{k}' types are int (i.e. '{k}=0') or float (i.e. '{k}=0.5')"
-                    )
-                cfg[k] = float(v)
+            if k in CFG_FLOAT_KEYS:
+                if not isinstance(v, FLOAT_OR_INT):
+                    if hard:
+                        raise TypeError(
+                            f"'{k}={v}' is of invalid type {type(v).__name__}. "
+                            f"Valid '{k}' types are int (i.e. '{k}=0') or float (i.e. '{k}=0.5')"
+                        )
+                    cfg[k] = v = float(v)
+                if isinstance(v, float) and not np.isfinite(v):
+                    raise ValueError(f"'{k}={v}' is invalid. '{k}' must be finite.")
             elif k == "scale":
                 if isinstance(v, (list, tuple)):
                     if len(v) != 2 or not all(isinstance(x, (int, float)) for x in v):

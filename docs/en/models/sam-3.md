@@ -334,6 +334,8 @@ SAM 3 supports both Promptable Concept Segmentation (PCS) and Promptable Visual 
 
         # Track concepts across frames already in memory, one result per frame
         frames = [...]  # list of BGR NumPy arrays, e.g. decoded video frames
+        # or from an (N, 3, H, W) RGB float tensor `video` with values in [0, 1]:
+        # frames = list(video.mul(255).round().byte().flip(1).permute(0, 2, 3, 1).contiguous().cpu().numpy())
         results = predictor(source=frames, text=["person"], stream=True)
         ```
 

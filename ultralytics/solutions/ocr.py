@@ -109,37 +109,40 @@ class TextRecognizer:
         """
         tall = [i for i, crop in enumerate(crops) if crop.shape[0] >= 1.5 * crop.shape[1]]
         lines = []
-        for crop in [*crops, *(cv2.rotate(crops[i], cv2.ROTATE_90_COUNTERCLOCKWISE) for i in tall)]:
+        for i, crop in enumerate([*crops, *(crops[i] for i in tall)]):
+            if i in tall:  # read tall crops sideways, as PaddleOCR does for steep text, then upright after the rest
+                crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE)
             width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
             lines.append(cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1)
-        order = sorted(range(len(lines)), key=lambda i: lines[i].shape[2])
         reads = [("", 0.0)] * len(lines)
         io = self.session and self.session.io_binding()
-        for start in range(0, len(order), batch):
-            indices = order[start : start + batch]
-            x = np.zeros((len(indices), 3, 48, max(320, lines[indices[-1]].shape[2])), np.float32)
-            for j, i in enumerate(indices):
-                x[j, :, :, : lines[i].shape[2]] = lines[i]
-            with self.lock:  # TensorRT: read this batch before the next one overwrites its output buffer
-                if io is None:
-                    with torch.cuda.device(self.backend.device):  # from any thread, on the engine's GPU
-                        probs = self.backend.forward(torch.from_numpy(x).to(self.backend.device))[0]
-                else:
-                    io.bind_cpu_input("x", x)
-                    io.bind_output(*self.output)
-                    self.session.run_with_iobinding(io)
-                    probs = torch.from_dlpack(io.get_outputs()[0])
-                best = probs.max(-1)
-                best = best.values.cpu().numpy(), best.indices.cpu().numpy()
-            for i, scores, ids in zip(indices, *best):
-                keep = (ids != 0) & np.r_[True, ids[1:] != ids[:-1]]  # CTC: drop blanks and repeats
-                reads[i] = (
-                    "".join(self.characters[c] for c in ids[keep]),
-                    float(scores[keep].mean()) if keep.any() else 0.0,
-                )
-        for i, sideways in zip(tall, reads[len(crops) :]):  # tall: an upright narrow word such as I, or steep text
-            if len(sideways[0]) > 1 or not reads[i][0]:
-                reads[i] = sideways
+        for group in (range(len(crops)), range(len(crops), len(lines))):  # upright reads apart: others batch as before
+            order = sorted(group, key=lambda i: lines[i].shape[2])
+            for start in range(0, len(order), batch):
+                indices = order[start : start + batch]
+                x = np.zeros((len(indices), 3, 48, max(320, lines[indices[-1]].shape[2])), np.float32)
+                for j, i in enumerate(indices):
+                    x[j, :, :, : lines[i].shape[2]] = lines[i]
+                with self.lock:  # TensorRT: read this batch before the next one overwrites its output buffer
+                    if io is None:
+                        with torch.cuda.device(self.backend.device):  # from any thread, on the engine's GPU
+                            probs = self.backend.forward(torch.from_numpy(x).to(self.backend.device))[0]
+                    else:
+                        io.bind_cpu_input("x", x)
+                        io.bind_output(*self.output)
+                        self.session.run_with_iobinding(io)
+                        probs = torch.from_dlpack(io.get_outputs()[0])
+                    best = probs.max(-1)
+                    best = best.values.cpu().numpy(), best.indices.cpu().numpy()
+                for i, scores, ids in zip(indices, *best):
+                    keep = (ids != 0) & np.r_[True, ids[1:] != ids[:-1]]  # CTC: drop blanks and repeats
+                    reads[i] = (
+                        "".join(self.characters[c] for c in ids[keep]),
+                        float(scores[keep].mean()) if keep.any() else 0.0,
+                    )
+        for i, upright in zip(tall, reads[len(crops) :]):  # a narrow upright word such as I reads as one sideways glyph
+            if len(reads[i][0]) < 2 and upright[0]:
+                reads[i] = upright
         return reads[: len(crops)]
 
 

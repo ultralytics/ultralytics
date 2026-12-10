@@ -10,7 +10,6 @@ import cv2
 import numpy as np
 
 from ultralytics.utils import LOGGER, RANK, TESTS_RUNNING, env_bool, ops
-from ultralytics.utils.metrics import ClassifyMetrics, DetMetrics, OBBMetrics, PoseMetrics, SegmentMetrics
 
 try:
     assert not TESTS_RUNNING  # do not log pytest
@@ -25,12 +24,9 @@ try:
     COMET_SUPPORTED_TASKS = ["detect", "segment"]
 
     # Names of plots created by Ultralytics that are logged to Comet
-    CONFUSION_MATRIX_PLOT_NAMES = "confusion_matrix", "confusion_matrix_normalized"
     EVALUATION_PLOT_NAMES = "F1_curve", "P_curve", "R_curve", "PR_curve"
-    LABEL_PLOT_NAMES = ["labels"]
-    SEGMENT_METRICS_PLOT_PREFIX = "Box", "Mask"
-    POSE_METRICS_PLOT_PREFIX = "Box", "Pose"
-    DETECTION_METRICS_PLOT_PREFIX = ["Box"]
+    METRICS_PLOT_PREFIX = "Box", "Mask", "Pose"
+    PLOT_FILENAMES = "confusion_matrix.png", "confusion_matrix_normalized.png", "labels.jpg"
     RESULTS_TABLE_NAME = "results.csv"
     ARGS_YAML_NAME = "args.yaml"
 
@@ -433,50 +429,18 @@ def _log_image_predictions(experiment, validator, curr_step) -> None:
 
 
 def _log_plots(experiment, trainer) -> None:
-    """Log evaluation plots and label plots for the experiment.
-
-    This function logs various evaluation plots and confusion matrices to the experiment tracking system. It handles
-    different types of metrics (SegmentMetrics, PoseMetrics, DetMetrics, OBBMetrics) and logs the appropriate plots for
-    each type.
+    """Log the evaluation curves, confusion matrices and label plots that training wrote to the experiment.
 
     Args:
         experiment (comet_ml.CometExperiment): The Comet ML experiment to log plots to.
-        trainer (ultralytics.engine.trainer.BaseTrainer): The trainer object containing validation metrics and save
-            directory information.
+        trainer (ultralytics.engine.trainer.BaseTrainer): The trainer object whose save directory holds the plots.
 
     Examples:
         >>> from ultralytics.utils.callbacks.comet import _log_plots
         >>> _log_plots(experiment, trainer)
     """
-    plot_filenames = None
-    if isinstance(trainer.validator.metrics, SegmentMetrics):
-        plot_filenames = [
-            trainer.save_dir / f"{prefix}{plots}.png"
-            for plots in EVALUATION_PLOT_NAMES
-            for prefix in SEGMENT_METRICS_PLOT_PREFIX
-        ]
-    elif isinstance(trainer.validator.metrics, PoseMetrics):
-        plot_filenames = [
-            trainer.save_dir / f"{prefix}{plots}.png"
-            for plots in EVALUATION_PLOT_NAMES
-            for prefix in POSE_METRICS_PLOT_PREFIX
-        ]
-    elif isinstance(trainer.validator.metrics, (DetMetrics, OBBMetrics)):
-        plot_filenames = [
-            trainer.save_dir / f"{prefix}{plots}.png"
-            for plots in EVALUATION_PLOT_NAMES
-            for prefix in DETECTION_METRICS_PLOT_PREFIX
-        ]
-
-    if plot_filenames is not None:
-        _log_images(experiment, [f for f in plot_filenames if f.exists()], None)
-
-    confusion_matrix_filenames = [trainer.save_dir / f"{plots}.png" for plots in CONFUSION_MATRIX_PLOT_NAMES]
-    _log_images(experiment, confusion_matrix_filenames, None)
-
-    if not isinstance(trainer.validator.metrics, ClassifyMetrics):
-        label_plot_filenames = [trainer.save_dir / f"{labels}.jpg" for labels in LABEL_PLOT_NAMES]
-        _log_images(experiment, label_plot_filenames, None)
+    names = [f"{prefix}{plots}.png" for plots in EVALUATION_PLOT_NAMES for prefix in METRICS_PLOT_PREFIX]
+    _log_images(experiment, [f for f in (trainer.save_dir / n for n in (*names, *PLOT_FILENAMES)) if f.exists()], None)
 
 
 def _log_model(experiment, trainer) -> None:
@@ -511,11 +475,23 @@ def _log_table(experiment, table_path) -> None:
     experiment.log_table(str(table_path))
 
 
-def on_pretrain_routine_start(trainer) -> None:
-    """Create or resume a CometML experiment at the start of a YOLO pre-training routine."""
+def on_pretrain_routine_end(trainer) -> None:
+    """Create or resume a CometML experiment at the end of training setup, after the dataset check.
+
+    Only an experiment created here is ended, as crashed if training raises before on_train_end. An experiment the user
+    started is logged into and left running.
+    """
     global _comet_image_prediction_count
     _comet_image_prediction_count = 0
+    running = comet_ml.get_running_experiment()
     _resume_or_create_experiment(trainer.args)
+    if (experiment := comet_ml.get_running_experiment()) is not running:
+        trainer.add_callback("on_train_end", lambda _: experiment.end())
+        # mark crashed as comet_ml's excepthook would, which runs after teardown; no effect once on_train_end ended it
+        trainer.add_callback(
+            "teardown",
+            lambda _: experiment._report_experiment_error("Training failed", has_crashed=True) or experiment.end(),
+        )
 
 
 def on_train_epoch_end(trainer) -> None:
@@ -607,11 +583,10 @@ def on_train_end(trainer) -> None:
 
 callbacks = (
     {
-        "on_pretrain_routine_start": on_pretrain_routine_start,
+        "on_pretrain_routine_end": on_pretrain_routine_end,
         "on_train_epoch_end": on_train_epoch_end,
         "on_fit_epoch_end": on_fit_epoch_end,
         "on_train_end": on_train_end,
-        "teardown": lambda trainer: (experiment := comet_ml.get_running_experiment()) and experiment.end(),
     }
     if comet_ml
     else {}

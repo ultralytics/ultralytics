@@ -89,6 +89,21 @@ def test_export_onnx_embed_features(isolated_model):
     assert [d.dim_value for d in outputs[1].type.tensor_type.shape.dim][2:] == [4, 4]  # stride-8 map of a 32 px input
 
 
+def test_export_onnx_embed_track(isolated_model, monkeypatch):
+    """Test `model.track()` feeds the exported `features` output to the Ultralytics Tracker, and runs without it."""
+    from ultralytics.trackers.ultralytics_tracker import UltralyticsTracker
+
+    seen, update = [], UltralyticsTracker.update
+    monkeypatch.setattr(UltralyticsTracker, "update", lambda s, *a, **k: seen.append(k["feats"]) or update(s, *a, **k))
+    for embed, expected in ((1, True), (None, False)):
+        seen.clear()
+        model = YOLO(YOLO(isolated_model).export(format="onnx", imgsz=32, embed=embed))
+        for _ in range(2):
+            r = model.track(SOURCE, tracker="ultralytics-tracker.yaml", persist=True, imgsz=32, conf=0.0)
+        assert len(seen) == 2 and all((f is not None) == expected for f in seen)
+        assert getattr(r[0], "feats", None) is None and len(r[0].boxes) <= 300  # features never leak into results
+
+
 @pytest.mark.skipif(not TORCH_1_13, reason="ONNX export with NMS requires torch>=1.13")
 def test_export_onnx_nms_conf(isolated_model):
     """Bake explicit zero confidence into the NMS graph instead of the 0.25 default."""

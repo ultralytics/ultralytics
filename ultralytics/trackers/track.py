@@ -87,6 +87,11 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
             if not spatial:
                 cfg.model = "yolo26n-cls.pt"
+            elif predictor.model.metadata.get("features"):
+                # Exported with embed=1: `AutoBackend` peels the finest Detect level off the outputs.
+                predictor._hook = predictor.model.register_forward_hook(
+                    lambda module, input, output: setattr(predictor, "_feats", module.feats)
+                )
         else:
             level = int(head.stride.argmin()) if spatial else None
 

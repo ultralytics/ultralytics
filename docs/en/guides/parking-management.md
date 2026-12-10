@@ -127,7 +127,7 @@ Here's a table with the `ParkingManagement` arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "json_file", "line_width", "verbose"]) }}
 
-The `ParkingManagement` solution checks every detection in each frame against the parking regions without a tracker by default (`tracker=None`), so detections appear from the first frame and on single images. Set `tracker` to one of the options below to check tracked objects instead. The other [`track`](../modes/track.md) arguments also apply:
+The `ParkingManagement` solution allows the use of several [`track`](../modes/track.md) parameters:
 
 {% include "macros/solutions-track-args.md" %}
 

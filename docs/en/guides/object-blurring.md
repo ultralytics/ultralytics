@@ -98,7 +98,7 @@ Here's a table with the `ObjectBlurrer` arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "blur_ratio", "line_width", "verbose"]) }}
 
-The `ObjectBlurrer` solution blurs every detection in each frame without a tracker by default (`tracker=None`), so detections appear from the first frame and on single images. Set `tracker` to one of the options below to blur tracked objects instead. The other `track` arguments also apply:
+The `ObjectBlurrer` solution also supports a range of `track` arguments:
 
 {% include "macros/solutions-track-args.md" %}
 

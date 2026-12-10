@@ -105,7 +105,7 @@ Here's a table with the `SecurityAlarm` arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "records", "line_width", "verbose"]) }}
 
-The `SecurityAlarm` solution counts every detection in each frame without a tracker by default (`tracker=None`), so detections appear from the first frame and on single images. Set `tracker` to one of the options below to count tracked objects instead. The other `track` arguments also apply:
+The `SecurityAlarm` solution supports a variety of `track` parameters:
 
 {% include "macros/solutions-track-args.md" %}
 

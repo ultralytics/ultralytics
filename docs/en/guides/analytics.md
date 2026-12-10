@@ -110,7 +110,7 @@ Here's a table outlining the Analytics arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "analytics_type", "figsize", "line_width", "verbose"]) }}
 
-The `Analytics` solution counts every detection in each frame without a tracker by default (`tracker=None`), so detections appear from the first frame and on single images. Set `tracker` to one of the options below to chart tracked objects instead. The other [`track`](../modes/track.md) arguments also apply:
+You can also use [`track`](../modes/track.md) arguments in the `Analytics` solution.
 
 {% include "macros/solutions-track-args.md" %}
 

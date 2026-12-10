@@ -139,7 +139,7 @@ With a `.pt` model or a `dynamic=True` export, `predict()` uses `rect=True` by d
 
 ### Map Results Back to the Original Image
 
-Ultralytics treats the tensor as the original image, so `result.orig_shape` is `(640, 640)` and boxes, masks and keypoints are in the pixels of the letterboxed tensor. [`scale_boxes`](../reference/utils/ops.md) maps boxes back with the rounding that `LetterBox` uses, as in the Quickstart; use `scale_coords` for keypoints, and pass `xywh=True` for OBB `xywhr` boxes. `fn.peek_image_shape` gives each original `(h, w, 3)` without decoding the image. On `bus.jpg`, the mapped boxes matched `YOLO("yolo26n.pt").predict("bus.jpg", rect=False)` with IoU ≥ 0.997. For depth, resize the depth map to the original size; the `"depth"` branch stretches the image instead of padding it.
+Ultralytics treats the tensor as the original image, so `result.orig_shape` is `(640, 640)` and boxes, masks and keypoints are in the pixels of the letterboxed tensor. [`scale_boxes`](../reference/utils/ops.md) maps boxes back with the rounding that `LetterBox` uses, as in the Quickstart; use `scale_coords` for keypoints and `scale_masks` for segment masks and semantic maps, and pass `xywh=True` for OBB `xywhr` boxes. `fn.peek_image_shape` gives each original `(h, w, 3)` without decoding the image. On `bus.jpg`, the mapped boxes matched `YOLO("yolo26n.pt").predict("bus.jpg", rect=False)` with IoU ≥ 0.997. For depth, resize the depth map to the original size; the `"depth"` branch stretches the image instead of padding it.
 
 ## Video Streams
 
@@ -250,7 +250,7 @@ docker run --rm --device nvidia.com/gpu=all --user "$(id -u):$(id -g)" -v "$PWD"
   --minShapes=images:1x3x640x640 --optShapes=images:8x3x640x640 --maxShapes=images:8x3x640x640
 ```
 
-`trtexec` built the plan from the FP16 ONNX without a precision flag, and its detections matched the ONNX export (see Step 4).
+`trtexec` built the plan from the FP16 ONNX without a precision flag.
 
 ### Step 3: Configure Triton
 
@@ -398,7 +398,7 @@ DALI was faster when it also decoded the images, and not faster on frames that w
 | 300 JPEG files of 1080p frames, batch 8              | `model.predict(folder, batch=8, rect=False)` | Quickstart pipeline    | 2.4 to 2.7 times             | 5.2 to 5.8 times |
 | 563 1080p frames decoded by OpenCV, one at a time    | `model.predict(frame)`                       | Video Streams pipeline | 86 to 95% of the frame rate  | 91 to 96%        |
 
-DALI moves JPEG decoding, which OpenCV does on the CPU, to the GPU; the gain grew with the image size and as the CPU cores were cut. On decoded frames, Ultralytics' own preprocessing took 0.54 to 0.59 ms per 1080p frame. The Ultralytics path used `rect=False`, so both paths ran the model at 640x640 and found nearly the same objects: 2,216 against 2,218 on the COCO images and 631 on both for the 1080p files. With the default `rect=True`, the Ultralytics path letterboxed the 1080p files to 640x384 and was 8 to 11% faster with 8 cores; with 2 cores and on the COCO images the difference was within run-to-run variation. Measured with `ultralytics` 8.4.231, DALI 2.4.0, PyTorch 2.15.0+cu132 and `tensorrt-cu13` 11.5.0.63, two passes per case that differed by up to 8%; frames per second exclude the first batch or the first 30 frames.
+DALI moves JPEG decoding, which OpenCV does on the CPU, to the GPU; the gain grew with the image size and as the CPU cores were cut. On decoded frames, Ultralytics' own preprocessing took 0.54 to 0.59 ms per 1080p frame. The Ultralytics path used `rect=False`, so both paths ran the model at 640x640 and found nearly the same objects: 2,216 against 2,218 on the COCO images and 631 on both for the 1080p files. With the default `rect=True`, the Ultralytics path letterboxed the 1080p files to 640x384 and was 8 to 11% faster with 8 cores; with 2 cores and on the COCO images the difference was within run-to-run variation. Measured with the versions in the Quickstart table and `tensorrt-cu13` 11.5.0.63, two passes per case that differed by up to 8%; frames per second exclude the first batch or the first 30 frames.
 
 ## Limitations and Troubleshooting
 
@@ -424,7 +424,7 @@ Ultralytics YOLO26 with DALI was faster on JPEG files, because DALI decodes them
 
 ### Does DALI preprocessing give the same predictions as Ultralytics YOLO?
 
-Ultralytics YOLO26 gives nearly the same detections, masks, semantic masks, depth, top-1 class, keypoints and oriented boxes on DALI input as on its own preprocessing when the pipeline sets the four arguments in [Match Ultralytics Preprocessing](#match-ultralytics-preprocessing) and uses the task's resize from [Supported Tasks](#supported-tasks). Compare with `rect=False`; see [Match Ultralytics Preprocessing](#match-ultralytics-preprocessing).
+Ultralytics YOLO26 gives nearly the same detections, masks, semantic masks, depth, top-1 class, keypoints and oriented boxes on DALI input as on its own preprocessing when the pipeline sets the four arguments in [Match Ultralytics Preprocessing](#match-ultralytics-preprocessing) and uses the task's resize from [Supported Tasks](#supported-tasks). Compare with `rect=False`.
 
 ### Can I use DALI with PyTorch models, not just TensorRT?
 

@@ -113,13 +113,13 @@ the built-in recognizers run on the same GPU as the detector; on other devices t
 The [benchmarks](#benchmarks) cover photos with about 100 words each on one GPU and on a 50-photo CPU subset, and their
 best settings are candidates to validate on your own images:
 
-| Tested scenario            | Setting                                                                  | Measured                                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Default settings           | Defaults: `yolo26x-text.pt` and `recognizer="paddleocr"` at `imgsz=1280` | 77.4 word F1 in 118.6 ms per image                                                                             |
-| TensorRT recognizer        | `recognizer="tensorrt"` on an NVIDIA GPU                                 | 118.6 ms to 63.6 ms per image at the same word F1 within 0.01 points, after a 30-second engine build           |
-| Smallest detector          | `model="yolo26n-text.pt"`                                                | Word F1 from 77.4 to 73.6 and latency from 118.6 ms to 101.3 ms, with a checkpoint of 5.7 MB instead of 126 MB |
-| English recognizer on CPU  | `recognizer="en_PP-OCRv5_mobile_rec"`                                    | 1620 ms to 848 ms per image on CPU with YOLO26x-Text; on the GPU run, word F1 from 77.4 to 73.1                |
-| Higher detector resolution | `imgsz=1920`                                                             | Word F1 from 77.4 to 78.0 over all 300 photos, 223 of which exceed 1280 pixels                                 |
+| Tested scenario            | Setting                                                                  | Measured                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Default settings           | Defaults: `yolo26x-text.pt` and `recognizer="paddleocr"` at `imgsz=1280` | 77.4 word F1 in 106.3 ms per image                                                                            |
+| TensorRT recognizer        | `recognizer="tensorrt"` on an NVIDIA GPU                                 | 106.3 ms to 57.7 ms per image at the same word F1 within 0.01 points, after a 31-second engine build          |
+| Smallest detector          | `model="yolo26n-text.pt"`                                                | Word F1 from 77.4 to 73.6 and latency from 106.3 ms to 93.6 ms, with a checkpoint of 5.7 MB instead of 126 MB |
+| English recognizer on CPU  | `recognizer="en_PP-OCRv5_mobile_rec"`                                    | 1540 ms to 835 ms per image on CPU with YOLO26x-Text; on the GPU run, word F1 from 77.4 to 73.1               |
+| Higher detector resolution | `imgsz=1920`                                                             | Word F1 from 77.4 to 78.0 over all 300 photos, 223 of which exceed 1280 pixels                                |
 
 ## How Scene Text OCR Works
 
@@ -301,8 +301,8 @@ baseline across the whole page, so a multi-column page is returned row by row ra
 
 ## Benchmarks
 
-The benchmarks ran Ultralytics 8.4.231 on one **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU with ONNX Runtime
-1.32 and TensorRT 11.5, on 300 photos sampled evenly from the
+Accuracy was measured with Ultralytics 8.4.233 and latency with 8.4.216 on one **NVIDIA RTX PRO 6000 Blackwell Server
+Edition** GPU with ONNX Runtime 1.32 and TensorRT 11.5, on 300 photos sampled evenly from the
 [HierText](https://github.com/google-research-datasets/hiertext) validation split, whose training split is part of the
 [Scene Text OBB dataset](../datasets/obb/scene-text.md) that the YOLO26-Text detectors were trained on. The photos have
 a long side of 480 to 1600 pixels and return 107 words each on average with the default settings. Accuracy is word F1 in
@@ -338,17 +338,16 @@ milliseconds of the full `ocr(im0)` call for one already decoded image, includin
 
 === "Latency by recognizer"
 
-    Milliseconds per image at `imgsz=1280`, lower is better: the median of three passes through the photos for each
-    photo, averaged over the 300 photos. The detector column is the YOLO26-Text prediction step alone, with
-    `recognizer="paddleocr"`.
+    Milliseconds per image at `imgsz=1280`, lower is better: the median of three passes for each photo, averaged over
+    the 300 photos. The detector column is the YOLO26-Text prediction step alone, with `recognizer="paddleocr"`.
 
     | Model        | Detector only | `paddleocr` | `tensorrt` | `en_PP-OCRv5_mobile_rec` | `latin_PP-OCRv5_mobile_rec` |
     | ------------ | ------------- | ----------- | ---------- | ------------------------ | --------------------------- |
-    | YOLO26n-Text | 7.8           | 101.3       | 49.5       | 77.4                     | 83.4                        |
-    | YOLO26s-Text | 8.0           | 105.4       | 51.1       | 81.3                     | 82.7                        |
-    | YOLO26m-Text | 9.6           | 107.6       | 55.6       | 86.4                     | 88.2                        |
-    | YOLO26l-Text | 11.4          | 111.5       | 55.8       | 93.5                     | 93.4                        |
-    | YOLO26x-Text | 17.3          | 118.6       | 63.6       | 99.3                     | 101.4                       |
+    | YOLO26n-Text | 6.9           | 93.6        | 47.7       | 72.1                     | 73.3                        |
+    | YOLO26s-Text | 7.1           | 95.8        | 47.8       | 73.4                     | 74.9                        |
+    | YOLO26m-Text | 8.8           | 95.9        | 49.5       | 74.3                     | 76.5                        |
+    | YOLO26l-Text | 10.6          | 99.6        | 52.4       | 77.6                     | 79.2                        |
+    | YOLO26x-Text | 16.4          | 106.3       | 57.7       | 84.0                     | 85.3                        |
 
 === "Latency by word count"
 
@@ -358,11 +357,11 @@ milliseconds of the full `ocr(im0)` call for one already decoded image, includin
 
     | Model        | 50 or fewer words | 51 to 150 words | more than 150 words |
     | ------------ | ----------------- | --------------- | ------------------- |
-    | YOLO26n-Text | 59.0              | 93.8            | 169.4               |
-    | YOLO26s-Text | 61.0              | 99.3            | 172.9               |
-    | YOLO26m-Text | 62.4              | 100.4           | 178.6               |
-    | YOLO26l-Text | 66.7              | 104.2           | 182.4               |
-    | YOLO26x-Text | 71.7              | 112.8           | 188.5               |
+    | YOLO26n-Text | 53.7              | 86.3            | 158.4               |
+    | YOLO26s-Text | 53.9              | 88.6            | 162.6               |
+    | YOLO26m-Text | 54.6              | 88.7            | 162.2               |
+    | YOLO26l-Text | 58.7              | 92.5            | 164.9               |
+    | YOLO26x-Text | 64.7              | 99.7            | 171.6               |
 
 === "CPU latency"
 
@@ -372,14 +371,14 @@ milliseconds of the full `ocr(im0)` call for one already decoded image, includin
 
     | Model        | CPU, `paddleocr` | CPU, `en_PP-OCRv5_mobile_rec` | GPU, `paddleocr` | GPU, `tensorrt` |
     | ------------ | ---------------- | ----------------------------- | ---------------- | --------------- |
-    | YOLO26n-Text | 1089             | 435                           | 96.4             | 46.9            |
-    | YOLO26s-Text | 1181             | -                             | 102.6            | 48.3            |
-    | YOLO26m-Text | 1235             | -                             | 102.1            | 54.2            |
-    | YOLO26l-Text | 1352             | -                             | 105.1            | 53.8            |
-    | YOLO26x-Text | 1620             | 848                           | 114.3            | 63.6            |
+    | YOLO26n-Text | 1048             | 437                           | 89.3             | 44.9            |
+    | YOLO26s-Text | 1092             | -                             | 89.6             | 45.2            |
+    | YOLO26m-Text | 1244             | -                             | 90.4             | 48.2            |
+    | YOLO26l-Text | 1302             | -                             | 93.7             | 49.9            |
+    | YOLO26x-Text | 1540             | 835                           | 103.4            | 57.2            |
 
-- **Word count** set the latency more than the model did: YOLO26x-Text took 71.7 ms on photos with 50 or fewer words and
-  188.5 ms on photos with more than 150, while the detector alone took 7.8 to 17.3 ms.
+- **Word count** set the latency more than the model did: YOLO26x-Text took 64.7 ms on photos with 50 or fewer words and
+  171.6 ms on photos with more than 150, while the detector alone took 6.9 to 16.4 ms.
 - **`recognizer="tensorrt"`** matched ONNX Runtime's word F1 within 0.02 points for all five models. With YOLO26x-Text
   it read 330 of 32,045 words differently from ONNX Runtime, and 168 of 32,046 differently between two runs with
   separately built engines; ONNX Runtime repeated all 32,045.
@@ -427,7 +426,7 @@ separate input when frame-by-frame OCR is required.
 
 ### Can I run PP-OCRv6 recognition with TensorRT?
 
-Yes, on NVIDIA GPUs: `solutions.OCR(recognizer="tensorrt")` lowered the full call from 118.6 ms to 63.6 ms per image
+Yes, on NVIDIA GPUs: `solutions.OCR(recognizer="tensorrt")` lowered the full call from 106.3 ms to 57.7 ms per image
 with YOLO26x-Text in the [benchmarks](#benchmarks), at the same word F1 within 0.01 points and with 330 of 32,045
 words read differently from ONNX Runtime. The first run builds an FP16 TensorRT engine (about 30 seconds) and caches it
 next to the PP-OCRv6 model for each TensorRT version and GPU architecture. The default `recognizer="paddleocr"` builds

@@ -53,6 +53,7 @@ class Analytics(BaseSolution):
     @plt_settings()
     def __init__(self, **kwargs: Any) -> None:
         """Initialize Analytics class with various chart types for visual data representation."""
+        kwargs.setdefault("tracker", None)  # use every per-frame detection unless a tracker is requested
         super().__init__(**kwargs)
 
         import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
@@ -96,7 +97,7 @@ class Analytics(BaseSolution):
                 self.ax.axis("equal")
 
     def process(self, im0: np.ndarray, frame_number: int) -> SolutionResults:
-        """Process image data and run object tracking to update analytics charts.
+        """Process image data and run object detection to update analytics charts.
 
         The chart is re-rendered every `update_every` frames (and on the first call); otherwise the cached chart image
         is returned.
@@ -106,8 +107,8 @@ class Analytics(BaseSolution):
             frame_number (int): Video frame number for plotting the data.
 
         Returns:
-            (SolutionResults): Contains the chart image `plot_im`, 'total_tracks' (int, total number of tracked objects)
-                and 'classwise_count' (dict, per-class object count; empty for line charts).
+            (SolutionResults): Contains the chart image `plot_im`, 'total_tracks' (int, number of detected objects) and
+                'classwise_count' (dict, per-class object count; empty for line charts).
 
         Raises:
             ValueError: If an unsupported chart type is specified.
@@ -138,7 +139,7 @@ class Analytics(BaseSolution):
             raise ValueError(f"Unsupported analytics_type='{self.type}'. Supported types: line, bar, pie, area.")
 
         # Return results for downstream use.
-        return SolutionResults(plot_im=plot_im, total_tracks=len(self.track_ids), classwise_count=self.clswise_count)
+        return SolutionResults(plot_im=plot_im, total_tracks=len(self.boxes), classwise_count=self.clswise_count)
 
     def update_graph(
         self, frame_number: int, count_dict: dict[str, int] | None = None, plot: str = "line"

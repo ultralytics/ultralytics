@@ -135,7 +135,7 @@ Set `embed=1` to add a `features` output to the export: the input of the Detect 
 - **Not tested:** Core AI exports `features` through the same `torch.export` path as ExecuTorch; formats that convert from ONNX (SavedModel, RKNN, Hailo, QNN and others) may keep, drop or re-lay out the extra output, and NXP and Hailo can drop it silently.
 - **Output names:** ONNX, MNN and TensorRT name the output `features`. TorchScript, NCNN, OpenVINO, LiteRT and ExecuTorch return it as the last output by position.
 - **Non-Detect models:** classification, semantic segmentation, depth and other non-Detect heads warn and export without `features`.
-- **Tracking:** `model.track()` on exported models does not read the `features` output yet.
+- **Tracking:** `model.track()` with the Ultralytics Tracker uses the `features` output of exported models for appearance matching. Exports without it track with motion only.
 
 ## Quantization Options
 

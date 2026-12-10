@@ -744,7 +744,7 @@ class Exporter:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
         if self.args.embed and (
-            fmt in {"coreml", "paddle", "litert", "axelera", "executorch", "coreai", "imx"}
+            fmt in {"coreml", "paddle", "axelera", "imx"}
             or not isinstance(model, DetectionModel)
             or not isinstance(model.model[-1], Detect)
         ):
@@ -1445,7 +1445,7 @@ class Exporter:
         from ultralytics.utils.export.litert import torch2litert
 
         return torch2litert(
-            self.model,
+            self.wrap_model(),
             self.im,
             self.file,
             quantize=self.args.quantize,
@@ -1669,7 +1669,7 @@ class Exporter:
         from ultralytics.utils.export.executorch import torch2executorch
 
         return torch2executorch(
-            model=self.model,
+            model=self.wrap_model(),
             im=self.im,
             output_dir=str(self.file).replace(self.file.suffix, "_executorch_model/"),
             metadata=self.metadata,
@@ -1688,7 +1688,7 @@ class Exporter:
         from ultralytics.utils.export.coreai import torch2coreai
 
         return torch2coreai(
-            model=self.model,
+            model=self.wrap_model(),
             im=self.im,
             output_file=self.file.with_suffix(".aimodel"),
             quantize=self.args.quantize,

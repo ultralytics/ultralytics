@@ -609,6 +609,20 @@ def test_export_litert_matrix(task, quantize):
 
 @pytest.mark.slow
 @pytest.mark.skipif(not checks.IS_PYTHON_MINIMUM_3_10 or not TORCH_2_9, reason="Requires Python>=3.10 and Torch>=2.9.0")
+@pytest.mark.skipif(WINDOWS or not (MACOS or (LINUX and not ARM64)), reason="LiteRT export is Linux x86 and macOS only")
+@pytest.mark.parametrize("fmt", ["litert", "executorch"])
+def test_export_embed_features_runtime(fmt):
+    """Test `embed=1` exports return the stride-8 feature map as the last runtime output."""
+    from ultralytics.nn.autobackend import AutoBackend
+
+    file = YOLO(TASK2MODEL["detect"]).export(format=fmt, imgsz=32, embed=1)
+    y = AutoBackend(file, device=torch.device("cpu"), verbose=False)(torch.zeros(1, 3, 32, 32))
+    assert len(y) == 2 and y[-1].shape[2:] == (4, 4)
+    shutil.rmtree(file, ignore_errors=True) if fmt == "executorch" else Path(file).unlink()  # cleanup
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not checks.IS_PYTHON_MINIMUM_3_10 or not TORCH_2_9, reason="Requires Python>=3.10 and Torch>=2.9.0")
 @pytest.mark.skipif(WINDOWS, reason="Skipping test on Windows")
 @pytest.mark.parametrize("task", sorted(TASKS))
 def test_export_executorch_matrix(task):

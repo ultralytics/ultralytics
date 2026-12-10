@@ -1984,7 +1984,7 @@ class CopyPaste(BaseMixTransform):
 
     def __call__(self, labels: dict[str, Any]) -> dict[str, Any]:
         """Apply Copy-Paste augmentation to an image and its labels."""
-        if len(labels["instances"].segments) == 0 or self.p == 0:
+        if self.p == 0 or (self.mode == "flip" and len(labels["instances"].segments) == 0):
             return labels
         if self.mode == "flip":
             params = self.get_params(labels)
@@ -2021,9 +2021,9 @@ class CopyPaste(BaseMixTransform):
             instances2 = deepcopy(instances)
             instances2.fliplr(w)
 
-        ioa = bbox_ioa(instances2.bboxes, instances.bboxes)
+        ioa = bbox_ioa(instances2.bboxes[: len(instances2.segments)], instances.bboxes)
         indexes = np.nonzero((ioa < 0.30).all(1))[0]
-        indexes = indexes[np.argsort(ioa.max(1)[indexes])]
+        indexes = indexes[np.argsort(ioa.max(1, initial=0)[indexes])]
         selected = indexes[: round(self.p * len(indexes))]
 
         im_new = np.zeros((h, w), np.uint8)

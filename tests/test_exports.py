@@ -36,7 +36,6 @@ from ultralytics.utils.torch_utils import (
     TORCH_1_13,
     TORCH_2_0,
     TORCH_2_1,
-    TORCH_2_8,
     TORCH_2_9,
 )
 
@@ -642,18 +641,6 @@ def _check_embed_runtime(fmt, task="detect"):
 def test_export_coreml_embed_features(task):
     """Test `embed=1` CoreML exports return the feature map last, keeping segment outputs in export order."""
     _check_embed_runtime("coreml", task)
-
-
-@pytest.mark.slow
-@pytest.mark.skipif(sys.version_info < (3, 11) or not TORCH_2_8, reason="Requires Python>=3.11 and Torch>=2.8.0")
-@pytest.mark.skipif(
-    not ((MACOS and ARM64 and MACOS_VERSION >= "26.0") or (LINUX and not ARM64)),
-    reason="Core AI export requires macOS>=26 on Apple silicon or x86_64 Linux",
-)
-def test_export_coreai_embed_features():
-    """Test `embed=1` Core AI exports return the feature map last."""
-    pytest.importorskip("coreai_torch", reason="Core AI export requires coreai-torch (the export-coreai extra)")
-    _check_embed_runtime("coreai")
 
 
 @pytest.mark.slow

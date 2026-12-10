@@ -744,11 +744,12 @@ class Exporter:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
         if self.args.embed and (
-            fmt in {"coreml", "paddle", "axelera", "imx"}
+            fmt in {"paddle", "axelera", "imx"}
+            or (fmt == "coreml" and self.args.nms)
             or not isinstance(model, DetectionModel)
             or not isinstance(model.model[-1], Detect)
         ):
-            LOGGER.warning(f"embed is ignored for format={fmt} and non-Detect models; no features output added.")
+            LOGGER.warning(f"embed is ignored for format={fmt}, CoreML NMS and non-Detect models; no features added.")
             self.args.embed = None
         if self.args.quantize is None and fmt in {
             "deepx",
@@ -1513,7 +1514,7 @@ class Exporter:
         elif self.args.nms:  # segment, pose: NMS baked into the trace instead of Apple's NMS pipeline,
             model = NMSModel(self.model, self.args)  # which can't carry masks/keypoints through suppression
         else:
-            model = self.model
+            model = self.wrap_model()
 
         if self.args.dynamic:
             h, w = self.imgsz

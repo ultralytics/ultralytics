@@ -36,6 +36,7 @@ from ultralytics.utils.torch_utils import (
     TORCH_1_13,
     TORCH_2_0,
     TORCH_2_1,
+    TORCH_2_8,
     TORCH_2_9,
 )
 
@@ -622,15 +623,36 @@ def test_export_litert_matrix(task, quantize):
     file.unlink()  # cleanup
 
 
-def _check_embed_runtime(fmt):
+def _check_embed_runtime(fmt, task="detect"):
     """Check an `embed=1` export exposes the stride-8 feature map through `AutoBackend.feats`."""
     from ultralytics.nn.autobackend import AutoBackend
 
-    file = YOLO(TASK2MODEL["detect"]).export(format=fmt, imgsz=32, embed=1)
+    file = str(YOLO(TASK2MODEL[task]).export(format=fmt, imgsz=32, embed=1))
     model = AutoBackend(file, device=torch.device("cpu"), verbose=False)
-    model(torch.zeros(1, 3, 32, 32))
+    y = model(torch.zeros(1, 3, 32, 32))
+    assert (y[0] if isinstance(y, list) else y).ndim == 3  # predictions stay first, ahead of segment protos
     assert model.feats.shape[2:] == (4, 4)  # AutoBackend peels the last output into `feats`
-    shutil.rmtree(file, ignore_errors=True) if fmt == "executorch" else Path(file).unlink()  # cleanup
+    shutil.rmtree(file, ignore_errors=True) if Path(file).is_dir() else Path(file).unlink()  # cleanup
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not MACOS, reason="CoreML inference only supported on macOS")
+@pytest.mark.skipif(not TORCH_1_11, reason="CoreML export requires torch>=1.11")
+@pytest.mark.parametrize("task", ["detect", "segment"])
+def test_export_coreml_embed_features(task):
+    """Test `embed=1` CoreML exports return the feature map last, keeping segment outputs in export order."""
+    _check_embed_runtime("coreml", task)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(sys.version_info < (3, 11) or not TORCH_2_8, reason="Requires Python>=3.11 and Torch>=2.8.0")
+@pytest.mark.skipif(
+    not ((MACOS and ARM64 and MACOS_VERSION >= "26.0") or (LINUX and not ARM64)),
+    reason="Core AI export requires macOS>=26 on Apple silicon or x86_64 Linux",
+)
+def test_export_coreai_embed_features():
+    """Test `embed=1` Core AI exports return the feature map last."""
+    _check_embed_runtime("coreai")
 
 
 @pytest.mark.slow

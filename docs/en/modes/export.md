@@ -130,10 +130,10 @@ Set `embed=1` to add a `features` output to the export: the input of the Detect 
         yolo export model=yolo26n.pt format=onnx embed=1
         ```
 
-- **Supported formats:** TorchScript, ONNX, OpenVINO, NCNN, LiteRT, ExecuTorch, and TensorRT and MNN through ONNX. Verified on detect, segment, pose and OBB models; `features` is always the last output (segment outputs are `output0`, `output1`, `features`).
-- **Ignored formats:** CoreML, PaddlePaddle, Axelera and IMX warn and export without `features`.
-- **Not tested:** Core AI exports `features` through the same `torch.export` path as ExecuTorch; formats that convert from ONNX (SavedModel, RKNN, Hailo, QNN and others) may keep, drop or re-lay out the extra output, and NXP and Hailo can drop it silently.
-- **Output names:** ONNX, MNN and TensorRT name the output `features`. TorchScript, NCNN, OpenVINO, LiteRT and ExecuTorch return it as the last output by position.
+- **Supported formats:** TorchScript, ONNX, OpenVINO, NCNN, CoreML, Core AI, LiteRT, ExecuTorch, and TensorRT and MNN through ONNX. Verified on detect, segment, pose and OBB models; `features` is always the last output (segment outputs are `output0`, `output1`, `features`).
+- **Ignored formats:** PaddlePaddle, Axelera, IMX and CoreML with `nms=True` warn and export without `features`.
+- **Other formats:** formats that convert from ONNX (SavedModel, RKNN, Hailo, QNN and others) may keep, drop or re-lay out the extra output, and NXP and Hailo can drop it silently.
+- **Output names:** ONNX, MNN and TensorRT name the output `features`. TorchScript, NCNN, OpenVINO, CoreML, Core AI, LiteRT and ExecuTorch return it as the last output by position.
 - **Non-Detect models:** classification, semantic segmentation, depth and other non-Detect heads warn and export without `features`.
 - **Tracking:** `model.track()` with the Ultralytics Tracker uses the `features` output of exported models for appearance matching. Exports without it track with motion only.
 

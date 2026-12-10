@@ -45,6 +45,8 @@ keywords: Ultralytics, YOLO26, distance calculation, computer vision, object tra
 
     Distance is an estimate and may not be fully accurate because it is calculated using 2D data, which lacks depth information. For per-pixel depth, use a [depth estimation](../tasks/depth.md) model.
 
+    When a selected object disappears, the calculation can still use its last recorded box center. Once the tracker retires that ID, the solution clears the corresponding selection. `pixels_distance` is `0` whenever fewer than two tracks are selected.
+
 ## Calculate Distances with YOLO26
 
 The `DistanceCalculation` solution tracks objects across frames and measures the Euclidean distance, in pixels, between the centroids of any two bounding boxes you select with the mouse. Run the example below, then left-click two objects to draw the connecting line and read the distance; right-click to clear your selection.

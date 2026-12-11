@@ -9,6 +9,7 @@ import math
 import os
 import random
 import shutil
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -1136,7 +1137,12 @@ async def _convert_ndjson_to_yolo(
     def retry_delay(error, attempt):
         """Respect the service's retry window for transient HTTP errors."""
         after = (getattr(error, "headers", None) or {}).get("Retry-After", "")
-        return max(2**attempt, min(60, int(after))) if after.isdecimal() else 2**attempt
+        if after.isdecimal():
+            seconds = float(after)
+        else:
+            date = aiohttp.helpers.parse_http_date(after)
+            seconds = date.timestamp() - time.time() if date else 0
+        return max(2**attempt, min(60, seconds))
 
     async def ensure_file(session, path, url, direct=None):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""

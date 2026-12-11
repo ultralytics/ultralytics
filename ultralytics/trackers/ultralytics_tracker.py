@@ -525,7 +525,7 @@ class UltralyticsTracker:
             dt (float): Elapsed time in seconds.
             camera_warp (np.ndarray | None): Camera transform already estimated for this image.
             motion_prior (tuple | None): Prepared motion state and predicted extents for this image.
-            classes (list[int] | None): Classes to track. Other classes inside their boxes still count as crowd evidence.
+            classes (list[int] | None): Classes to track. Every class still counts as crowd evidence.
         """
         self.time += dt
         self.removed_stracks_frame = []
@@ -543,12 +543,10 @@ class UltralyticsTracker:
         )
         # Increase the weight of the lower score quantile as evidence from weak detections accumulates.
         seed = max(self.args.track_low_thresh, self.args.new_track_thresh)
-        weak = conf
-        if classes is not None:  # objects carried inside requested boxes stay crowd evidence; nothing else is used
+        weak_mass = np.maximum(0, 1 - conf / max(seed, 1e-8)).sum(dtype=np.float64)
+        if classes is not None:  # every class stays crowd evidence; only the requested classes are tracked
             keep = np.isin(label, classes)
-            weak = conf[(bbox_ioa(boxes[keep], boxes) >= 0.5).any(0)]
             idx, boxes, conf, label = idx[keep], boxes[keep], conf[keep], label[keep]
-        weak_mass = np.maximum(0, 1 - weak / max(seed, 1e-8)).sum(dtype=np.float64)
         odds = (weak_mass / 42) ** 8
         adaptation = odds / (1 + odds)
         scale = 1.0

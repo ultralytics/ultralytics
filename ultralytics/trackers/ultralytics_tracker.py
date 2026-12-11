@@ -500,6 +500,7 @@ class UltralyticsTracker:
         d["confidence"][k] = confidence + -np.expm1(-dt / 0.25) * (conf[obs] - confidence) * reliable
         d["peak"][k] = np.maximum(d["peak"][k], conf[obs])
         d["pending"][k] = np.where((missed > 1) & ((gap >= 1.0) | (pending > 0)), 2, np.maximum(0, pending - reliable))
+        d["confirmed"][k[missed > 1]] = False  # an identity returning from a gap must confirm again
         d["anchor"][k] = state[obs]
         d["hits"][k] += reliable
         d["missed"][k] = 0

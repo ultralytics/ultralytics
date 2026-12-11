@@ -111,7 +111,7 @@ Export has no argument for an output folder. To save elsewhere, move the exporte
 
 ## Feature Map Outputs
 
-Set `embed=n` to add the first `n` Detect feature maps, finest first, as the last `n` outputs of the exported model. `embed=1` adds the input of the Detect head at its finest scale (stride 8), shaped `(batch, channels, height/8, width/8)`. These are the tensors a PyTorch forward pass feeds the head, so tracking or re-identification code can reuse them without a second backbone pass. Exports without `embed` are unchanged.
+Set `embed=n` to add the first `n` Detect feature maps, finest first, as the last `n` outputs of the exported model. `embed=1` adds the input of the Detect head at its finest scale, which is stride 8 on standard models and shaped `(batch, channels, height/8, width/8)`. These are the tensors a PyTorch forward pass feeds the head, so tracking or re-identification code can reuse them without a second backbone pass. Exports without `embed` are unchanged.
 
 !!! example
 

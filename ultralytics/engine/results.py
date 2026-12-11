@@ -617,12 +617,10 @@ class Results(SimpleClass, DataExportMixin):
         # Plot Detect results
         if pred_boxes is not None and show_boxes:
             coords = (pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy).tolist()[::-1]
-            classes = pred_boxes.cls.tolist()[::-1]
-            confs = pred_boxes.conf.tolist()[::-1] if conf else None
+            classes, confs = pred_boxes.cls.tolist()[::-1], pred_boxes.conf.tolist()[::-1]
             ids = pred_boxes.id.tolist()[::-1] if pred_boxes.is_track else None
             for i, box in enumerate(coords):
-                c = int(classes[i])
-                d_conf, id = confs[i] if conf else None, int(ids[i]) if ids is not None else None
+                c, d_conf, id = int(classes[i]), confs[i], int(ids[i]) if ids is not None else None
                 name = ("" if id is None else f"id:{id} ") + names[c]
                 label = (f"{name} {d_conf:.2f}" if conf else name) if labels else (f"{d_conf:.2f}" if conf else None)
                 color = colors(c, True, self.colors) if color_mode == "class" else colors(i if id is None else id, True)

@@ -1,9 +1,9 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.13)
 
 project(yolo_triton VERSION 0.1)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Require external Triton client directory as a parameter
@@ -12,14 +12,11 @@ if(NOT DEFINED TRITON_CLIENT_DIR)
 endif()
 
 # Triton-related paths
-set(Protobuf_DIR "${TRITON_CLIENT_DIR}/protobuf/lib/cmake/protobuf")
-set(gRPC_DIR "${TRITON_CLIENT_DIR}/grpc")
-set(c-ares_DIR "${TRITON_CLIENT_DIR}/c-ares/lib/cmake/c-ares")
 set(TritonClient_DIR "${TRITON_CLIENT_DIR}/lib/cmake/TritonClient")
 set(TritonCommon_DIR "${TRITON_CLIENT_DIR}/lib/cmake/TritonCommon")
 
-# Compiler optimizations
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mf16c -mavx2 -O3 -ffast-math -march=native")
+# Compiler optimizations; NDEBUG drops protobuf/abseil debug checks whose symbols libgrpcclient.so does not export
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mf16c -mavx2 -O3 -DNDEBUG -ffast-math -march=native")
 
 # OpenCV setup
 find_package(OpenCV REQUIRED)

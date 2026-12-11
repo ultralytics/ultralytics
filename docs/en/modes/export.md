@@ -109,6 +109,31 @@ Export has no argument for an output folder. To save elsewhere, move the exporte
         yolo export model=deploy/best.pt format=onnx # saves deploy/best.onnx
         ```
 
+## Feature Map Outputs
+
+Set `embed=n` to add the first `n` Detect feature maps, finest first, as the last `n` outputs of the exported model. `embed=1` adds the input of the Detect head at its finest scale (stride 8), shaped `(batch, channels, height/8, width/8)`. These are the tensors a PyTorch forward pass feeds the head, so tracking or re-identification code can reuse them without a second backbone pass. Exports without `embed` are unchanged.
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.export(format="onnx", embed=1)  # outputs: output0, then the feature map as output1
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo export model=yolo26n.pt format=onnx embed=1
+        ```
+
+- **Output order:** the maps follow the head outputs by position, after `output0` on detect, pose and OBB models and after `output0` and `output1` on segment models. The `embed` value is stored in the export metadata under `args`.
+- **Formats:** see the `embed` entries of the [export formats table](#export-formats). `embed` needs a Detect head, so classification, semantic segmentation, depth and RT-DETR models do not take it, and CoreML does not combine it with `nms=True`.
+- **Tracking:** `model.track()` with the [Ultralytics Tracker](track.md#ultralytics-tracker) samples the first map of an exported model for appearance matching, as it does on a PyTorch model. Exports without `embed` track with motion only.
+
 ## Quantization Options
 
 Use the `quantize` argument to request the export precision. String values are case-insensitive, and Ultralytics canonicalizes accepted aliases before export:

@@ -9,7 +9,7 @@ Examples:
     Tune hyperparameters for YOLO26n on COCO8 at imgsz=640 and epochs=10 for 300 tuning iterations.
     >>> from ultralytics import YOLO
     >>> model = YOLO("yolo26n.pt")
-    >>> model.tune(data="coco8.yaml", epochs=10, iterations=300, optimizer="AdamW", plots=False, save=False, val=False)
+    >>> model.tune(data="coco8.yaml", epochs=10, iterations=300, plots=False, save=False, val=False)
 """
 
 from __future__ import annotations

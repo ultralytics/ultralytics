@@ -6,8 +6,6 @@ from pathlib import Path
 
 import torch
 
-from ultralytics.utils.checks import check_requirements
-
 from .base import BaseBackend
 
 
@@ -24,7 +22,6 @@ class TritonBackend(BaseBackend):
         Args:
             weight (str | Path): Triton model URL (e.g., `http://localhost:8000/model_name`).
         """
-        check_requirements("tritonclient[http,grpc]")
         from ultralytics.utils.triton import TritonRemoteModel
 
         self.model = TritonRemoteModel(weight)

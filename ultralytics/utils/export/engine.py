@@ -176,7 +176,7 @@ def modelopt_quantize_onnx(
         raise ValueError("INT8 ModelOpt quantization requires a calibration dataset.")
 
     # convert_to_f16 takes nodes_to_exclude from modelopt 0.48; pin torch so modelopt's torch>=2.8 can't replace it
-    check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION}",))
+    check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",))
     import onnx
 
     graph = onnx.load(onnx_file, load_external_data=False).graph

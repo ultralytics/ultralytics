@@ -81,7 +81,7 @@ def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server):
     base_url, _ = depth_server
     monkeypatch.setattr(converter, "PLATFORM_URL", base_url)
     paths = [f"{i:024x}/content?expires=2000000000&signature=fixture" for i in range(2)]
-    batches, headers = [], []
+    batches, headers, denied = [], [], iter((503, 503, 403))
     original = _QuietHandler.do_GET
 
     def exchange(handler):
@@ -90,11 +90,20 @@ def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server):
         handler.send_header("Content-Type", "application/json")
         handler.end_headers()
         handler.wfile.write(
-            json.dumps([{"url": f"{base_url}/train.jpg", "headers": {"If-Match": '"abc"'}}] * 2).encode()
+            json.dumps(
+                [
+                    {"url": f"{base_url}/{key}", "headers": {"If-Match": '"abc"'}}
+                    for key in ("train.jpg", "restricted.jpg")
+                ]
+            ).encode()
         )
 
     def download(handler):
         headers.append(handler.headers.get("If-Match"))
+        if handler.path == "/restricted.jpg":
+            return handler.send_error(next(denied))
+        if handler.path.startswith("/api/images/"):
+            handler.path = "/train.jpg"
         return original(handler)
 
     monkeypatch.setattr(_QuietHandler, "do_POST", exchange, raising=False)
@@ -108,7 +117,7 @@ def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server):
     manifest.write_text("\n".join(map(json.dumps, records)))
     result = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "converted"))
     assert batches == [("/api/images/downloads", paths)]
-    assert headers == ['"abc"', '"abc"']
+    assert headers == ['"abc"'] * 4 + [None]
     assert len(list(result.parent.glob("images/*/*.jpg"))) == 2
 
 

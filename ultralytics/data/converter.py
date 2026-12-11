@@ -1168,8 +1168,7 @@ async def _convert_ndjson_to_yolo(
                 ) as response:
                     if direct and (response.status == 403 or 300 <= response.status < 400):
                         # Provider firewalls can allow Platform but deny the trainer. The original URL rechecks access.
-                        direct = None
-                        continue
+                        break
                     response.raise_for_status()
                     data = await response.read()
                 # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
@@ -1193,7 +1192,8 @@ async def _convert_ndjson_to_yolo(
                     return False
             except (aiohttp.ClientError, asyncio.TimeoutError) as e:
                 error = e
-                direct = None
+                if direct:
+                    break
             except Exception as e:  # OSError, disk full, permissions — not transient, don't retry
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
@@ -1203,7 +1203,8 @@ async def _convert_ndjson_to_yolo(
                 LOGGER.warning(
                     f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"
                 )
-        return False
+        # A denied or unreachable provider gets a fresh attempt budget through the original capability.
+        return await ensure_file(session, path, url) if direct else False
 
     async def process_record(session, semaphore, record, direct):
         """Process single image record with async session."""

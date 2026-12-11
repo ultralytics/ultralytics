@@ -315,7 +315,7 @@ class AutoBackend(nn.Module):
         self,
         im: torch.Tensor,
         augment: bool = False,
-        embed: list | None = None,
+        embed: list | int | None = None,
         **kwargs: Any,
     ) -> Any:
         """Run inference on an AutoBackend model.

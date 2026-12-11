@@ -1012,7 +1012,9 @@ class Exporter:
         model.float()
         model = model.fuse(imgsz=self.imgsz)
         if embed := self.args.embed:  # every export traces forward, so the Detect maps become its last outputs
-            assert isinstance(embed, int) and isinstance(head, Detect), "'embed' export needs an int and a Detect head."
+            assert isinstance(head, Detect) and embed in range(1, head.nl + 1), (
+                "'embed' export needs 1..nl of a Detect head."
+            )
             assert not (fmt == "coreml" and self.args.nms), "CoreML 'nms=True' export does not support 'embed'."
             model.forward = lambda x: model.predict(x, embed=embed)
 
@@ -2115,7 +2117,7 @@ class NMSModel(torch.nn.Module):
 
         Returns:
             (torch.Tensor | tuple): Tensor of shape (B, max_det, 4 + 2 + extra_shape) where B is the batch size, or a
-                tuple of (detections, proto) for segmentation models.
+                tuple of (detections, proto) for segmentation models, followed by any `embed` feature maps.
         """
         from torchvision.ops import nms
 

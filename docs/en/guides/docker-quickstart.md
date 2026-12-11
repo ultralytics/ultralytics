@@ -231,7 +231,7 @@ async def predict(file: UploadFile):  # async, so requests run one at a time on 
 Start a container that mounts the directory, installs those packages, and serves the app on port 8000. On Apple silicon and other ARM64 hosts, use the `latest-arm64` image; add `--device nvidia.com/gpu=all` and use the `latest` image to [run on NVIDIA GPUs](#using-gpus):
 
 ```bash
-sudo docker run -d --name yolo-api --ipc=host -p 8000:8000 -v "$(pwd)":/w -w /w ultralytics/ultralytics:latest-cpu \
+sudo docker run -d --name yolo-api --ipc=host -p 127.0.0.1:8000:8000 -v "$(pwd)":/w -w /w ultralytics/ultralytics:latest-cpu \
   bash -c "pip install fastapi uvicorn python-multipart && uvicorn app:app --host 0.0.0.0 --port 8000"
 ```
 
@@ -241,9 +241,11 @@ The first start installs the packages and downloads `yolo26n.pt` into the mounte
 curl -F "file=@image.jpg" http://localhost:8000/predict
 ```
 
-For a detection model, the response lists one object per detection with its `name`, `class`, `confidence`, and `box` coordinates in pixels; other tasks add or replace fields, as described in [Working with Results](../modes/predict.md#working-with-results). FastAPI also serves interactive API docs at `http://localhost:8000/docs`.
+For a detection model, the response lists one object per detection with its `name`, `class`, `confidence`, and `box` coordinates in pixels. Other tasks add or replace fields, while `summary()` returns an empty list for depth models, so return their depth maps yourself, as described in [Working with Results](../modes/predict.md#working-with-results). FastAPI also serves interactive API docs at `http://localhost:8000/docs`.
 
-This server suits local testing and internal tools. For production, choose the option that fits your traffic:
+`-p 127.0.0.1:8000:8000` publishes the port on the host's loopback interface only, because the server has no authentication or upload size limit. Publish it on other interfaces only behind a reverse proxy or gateway that adds them.
+
+This server suits local testing. For production, choose the option that fits your traffic:
 
 - **Your own container image**: the [Vertex AI deployment guide](vertex-ai-deployment-with-docker.md) extends the Ultralytics image with a FastAPI server that adds a health check and base64 image input, and the image runs on any container host.
 - **Dedicated model serving**: [NVIDIA Triton Inference Server](triton-inference-server.md) serves an ONNX export on GPU or CPU, optionally accelerated with TensorRT on the GPU, with dynamic batching.

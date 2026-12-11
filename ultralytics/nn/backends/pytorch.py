@@ -86,8 +86,8 @@ class PyTorchBackend(BaseBackend):
         Args:
             im (torch.Tensor): Input image tensor in BCHW format, normalized to [0, 1].
             augment (bool): Whether to apply test-time augmentation.
-            embed (list | int | None): Layer indices to extract embeddings from, or an int n to also keep the first n Detect
-                feature maps.
+            embed (list | int | None): Layer indices to extract embeddings from, or an int n to also keep the first n
+                Detect feature maps.
             **kwargs (Any): Additional keyword arguments passed to the model forward method.
 
         Returns:

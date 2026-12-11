@@ -157,11 +157,11 @@ DVCLive does not reuse a name that an experiment already has: the next training 
 
 Ultralytics passes no name or folder to DVCLive, so these DVCLive environment variables, set before training, are how you change what it does:
 
-| Variable           | Default          | Effect                                                                                                                                                                                                    |
-| ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DVC_EXP_NAME`     | A generated name | Name of the experiment that the training saves, see [Experiment Names](#experiment-names)                                                                                                                 |
-| `DVCLIVE_RESUME`   | `false`          | `true` also makes a new training keep the values already in `dvclive/`, so it continues the previous training's series; a resume keeps them without it. See [Resume and Multi-GPU](#resume-and-multi-gpu) |
-| `DVCLIVE_LOGLEVEL` | `WARNING`        | `INFO` also prints the experiment name at the start, such as `Logging to experiment 'yolo26n-coco8'`                                                                                                      |
+| Variable           | Default          | Effect                                                                                                                                                                                                                      |
+| ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DVC_EXP_NAME`     | A generated name | Name of the experiment that the training saves, see [Experiment Names](#experiment-names)                                                                                                                                   |
+| `DVCLIVE_RESUME`   | `false`          | Leave it unset: a resume keeps the values already in `dvclive/` without it, and with `true` a new training adds its epochs from step 0 to the previous training's series. See [Resume and Multi-GPU](#resume-and-multi-gpu) |
+| `DVCLIVE_LOGLEVEL` | `WARNING`        | `INFO` also prints the experiment name at the start, such as `Logging to experiment 'yolo26n-coco8'`                                                                                                                        |
 
 ### Use a Live Run You Started
 

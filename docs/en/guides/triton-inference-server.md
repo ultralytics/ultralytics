@@ -211,7 +211,7 @@ The Ultralytics metadata in `config.pbtxt` carries the task, class names, image 
 `YOLO()` accepts a Triton URL of the form `<scheme>://<host>:<port>/<model_name>`:
 
 - `http://` uses the HTTP client on port `8000`; `grpc://` uses the gRPC client on port `8001`. Both returned the same results.
-- `YOLO()` reads the task and export `imgsz` from the server metadata when it loads the URL, so start the server first; `task=` in `YOLO()` and `imgsz=` in `predict()` or `val()` still override them.
+- `YOLO()` reads the task and export `imgsz` from the server metadata when it loads the URL, so start the server first; `task=` in `YOLO()` and, for a dynamic export, `imgsz=` in `predict()` or `val()` still override them.
 - `model.val(data=..., batch=4)` validates through the server like a local model. The default `batch=16` exceeds the `max_batch_size: 4` that Triton sets for the setup's model and fails with `batch-size must be <= 4`; see [Dynamic Batching and Instances](#dynamic-batching-and-instances).
 
 This example calls an Ultralytics YOLO26 classify model over gRPC. To serve it next to `yolo`, run the cleanup block, then the setup with `YOLO("yolo26n-cls.pt")` and `model_name = "cls"`: Triton then serves both models from `tmp/triton_repo`.

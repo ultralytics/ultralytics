@@ -427,11 +427,11 @@ Combine [instance segmentation](segment.md) with depth to estimate how far away 
 
         if seg.masks is not None:
             for mask, cls in zip(seg.masks.data.bool(), seg.boxes.cls):
-                ys, xs = torch.where(mask & (depth > 0))  # valid depth pixels inside this mask
+                ys, xs = torch.where(mask & torch.isfinite(depth) & (depth > 0))  # valid depth pixels inside this mask
                 if ys.numel() == 0:
                     continue
                 z = depth[ys, xs]
-                z_lo, z_hi = z.quantile(z.new_tensor([0.05, 0.95]))
+                z_lo, z_hi = z.quantile(z.new_tensor([0.05, 0.95]), interpolation="nearest")
                 keep = (z >= z_lo) & (z <= z_hi)  # drop the outer 5% depth tails
                 pts = torch.stack([(xs - cx) * z / fx, (ys - cy) * z / fy, z], dim=-1)[keep]  # (N, 3) X, Y, Z meters
                 pos, lo, hi = pts.median(0).values, pts.min(0).values, pts.max(0).values

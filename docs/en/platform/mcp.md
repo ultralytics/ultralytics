@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Connect AI Assistants to Ultralytics with MCP
-description: Connect Claude, ChatGPT, Codex, Cursor, VS Code, Gemini CLI, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
-keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Cursor, VS Code, Gemini CLI, OAuth, projects, models, datasets, training, deployment
+description: Connect Claude, ChatGPT, Codex, Cursor, VS Code, Antigravity CLI, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
+keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Cursor, VS Code, Antigravity CLI, OAuth, projects, models, datasets, training, deployment
 ---
 
 # MCP Server
@@ -83,10 +83,10 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
     }
     ```
 
-=== "Gemini CLI"
+=== "Antigravity CLI"
 
     ```bash
-    gemini mcp add --transport http ultralytics https://platform.ultralytics.com/mcp
+    agy mcp add ultralytics https://platform.ultralytics.com/mcp
     ```
 
 ## What the Assistant Can Do

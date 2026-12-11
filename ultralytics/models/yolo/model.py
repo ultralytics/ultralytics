@@ -530,8 +530,7 @@ class YOLOE(Model):
                 and all(np.isscalar(x) and not isinstance(x, (str, bytes)) for x in c)
                 for b, c in pairs
             ), "Expected non-string scalar class indices for each bounding box"
-            per_image = [len(set(c.tolist() if isinstance(c, np.ndarray) else c)) for _, c in pairs]
-            assert all(per_image), "Expected at least one class per image"
+            assert all(len(c) for _, c in pairs), "Expected at least one class per image"
             overrides = {"verbose": refer_image is None, **self.overrides, **_handle_deprecation(kwargs)}
             overrides.update(task=self.model.task, mode="predict", save=False, batch=1)
             predictor = predictor or (

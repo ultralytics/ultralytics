@@ -530,7 +530,7 @@ class Model(torch.nn.Module):
             - The method sets up a new predictor if not already present and updates its arguments with each call,
               rebuilding it when an argument applied at model or tracker setup changes or a different `predictor` class
               is passed.
-            - For SAM-type models, 'prompts' can be passed as a keyword argument.
+            - For SAM-type models and YOLOE visual prompts, 'prompts' can be passed as a keyword argument.
         """
         if source is None:
             source = "https://ultralytics.com/images/boats.jpg" if self.task == "obb" else ASSETS
@@ -542,7 +542,7 @@ class Model(torch.nn.Module):
 
         custom = {"conf": 0.25, "batch": 1, "save": is_cli, "mode": "predict", "rect": True, "embed": None}
         kwargs = _handle_deprecation(kwargs)
-        prompts = kwargs.pop("prompts", None)  # for SAM-type models
+        prompts = kwargs.pop("prompts", None)  # for SAM-type models and YOLOE visual prompts
         args = {**self.overrides, **custom, **kwargs}  # highest priority args on the right
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
@@ -564,7 +564,7 @@ class Model(torch.nn.Module):
             cfg = get_cfg(base_args, {**custom, **kwargs})
             cfg.show = cfg.show and checks.check_imshow(warn=True)
         cfg.prompts = prompts or {}  # FastSAM reads these per-call args, which its predictor applies under its lock
-        if prompts and hasattr(current, "set_prompts"):  # for SAM-type models
+        if prompts and hasattr(current, "set_prompts"):  # SAM-type and YOLOE visual-prompt predictors
             current.set_prompts(prompts)
         return current.predict_cli(source, cfg=cfg) if is_cli else current(source=source, stream=stream, cfg=cfg)
 

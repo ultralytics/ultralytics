@@ -103,7 +103,7 @@ class DetectionPredictor(BasePredictor):
             rotated=self.args.task == "obb",
             return_idxs=save_feats,
         )
-        if classes is not self.args.classes:  # keep exactly the requested rows that filtered NMS returns
+        if classes is not self.args.classes and max(map(len, preds)) > self.args.max_det:  # cap as filtered NMS does
             for i, p in enumerate(preds):
                 m = (p[:, 5:6] == p.new_tensor(self.args.classes)).any(1)
                 preds[i] = p[~m | (m.cumsum(0) <= self.args.max_det)]

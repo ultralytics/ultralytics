@@ -244,7 +244,7 @@ Solutions:
 1. Verify the key is copied correctly (including the `ul_` prefix)
 2. Check that the key hasn't been revoked
 3. Confirm the environment variable is set
-4. Ensure you're using Python>=3.11 and `ultralytics>=8.4.120`
+4. Ensure you're using Python>=3.11 and `ultralytics>=8.4.233`
 
 ### Permission Denied
 

@@ -2919,9 +2919,11 @@ GET /v1/explore/search
 | `minImages` | int     | Return only datasets with at least this many images; with `type=images`, only images from such datasets                                                                             |
 | `maxImages` | int     | Return only datasets with at most this many images; with `type=images`, only images from such datasets                                                                              |
 
-**Response:** `projects`, `datasets`, and `hasMore`. `type=images` returns its matches in `images` instead, best match
-first, each with its source `dataset` and a 0–1 similarity `score`. With `q`, it searches public datasets only.
-Without `q`, it lists one image from each of the newest public datasets, unranked with `score` `1`, honoring the filters.
+**Response:** `projects`, `datasets`, and `hasMore`. A dataset found by what its images show, rather than by its text
+fields, has `matchedByImages: true`, and the matching images lead its `sampleImages`. `type=images` returns its matches
+in `images` instead, best match first, each with its source `dataset` and a 0–1 similarity `score`. With `q`, it
+searches public datasets only. Without `q`, it lists one image from each of the newest public datasets, unranked with
+`score` `1`, honoring the filters.
 
 `type=models` returns public models in `models`, one per training dataset (or per project without one) except official
 `@ultralytics` models, which each keep their own entry; clones and models that haven't finished training are left out.
@@ -2978,6 +2980,15 @@ with Platform() as client:  # reads ULTRALYTICS_API_KEY or the key saved by yolo
 `status_code`, `body`, and parsed `json`, and connection failures raise `APIConnectionError`. See the
 [SDK repository](https://github.com/ultralytics/sdk) for the full README.
 
+!!! note "httpx2 from 0.2.0"
+
+    From `ultralytics-platform` 0.2.0, the SDK's only dependency is `httpx2` instead of `httpx`. A custom `http_client`
+    must be an `httpx2.Client` (`httpx2.AsyncClient` for `AsyncPlatform`) and a `timeout` object an `httpx2.Timeout`;
+    passing `httpx` objects raises `TypeError`. `ultralytics` 8.4.143 to 8.4.232 pass `httpx` objects, and pip pairs
+    them with SDK 0.2.0 or later in a new environment, so `ul://` loading (and from 8.4.154, Platform training sync)
+    fails with `No module named 'httpx'`, or with `TypeError` when `httpx` is installed. Upgrade to
+    `ultralytics>=8.4.233`.
+
 ## Python Integration
 
 For training and inference workflows, use the Ultralytics Python package, which handles authentication, uploads, and
@@ -2989,10 +3000,11 @@ operations in the OpenAPI document, so there is nothing to call yourself.
 
 ### Installation & Setup
 
-Platform integration requires **Python>=3.11** and **ultralytics>=8.4.120**:
+Platform integration requires **Python>=3.11** and **ultralytics>=8.4.233**, which requires
+`ultralytics-platform>=0.2.0`:
 
 ```bash
-pip install "ultralytics>=8.4.120"
+pip install "ultralytics>=8.4.233"
 ```
 
 Verify installation:

@@ -74,56 +74,6 @@ def depth_server(tmp_path):
         thread.join()
 
 
-@pytest.mark.parametrize("exchange_status", [200, 404, 503])
-def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server, exchange_status):
-    """Exchange one batch and deliver images with the required revision header."""
-    from ultralytics.data import converter
-
-    base_url, _ = depth_server
-    monkeypatch.setattr(converter, "PLATFORM_URL", base_url)
-    paths = [f"{i:024x}/content?expires=2000000000&signature=fixture" for i in range(2)]
-    batches, headers, denied = [], [], iter((503, 503, 403))
-    original = _QuietHandler.do_GET
-
-    def exchange(handler):
-        batches.append((handler.path, json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))["images"]))
-        if exchange_status != 200:
-            return handler.send_error(exchange_status)
-        handler.send_response(200)
-        handler.send_header("Content-Type", "application/json")
-        handler.end_headers()
-        handler.wfile.write(
-            json.dumps(
-                [
-                    {"url": f"{base_url}/{key}", "headers": {"If-Match": '"abc"'}}
-                    for key in ("train.jpg", "restricted.jpg")
-                ]
-            ).encode()
-        )
-
-    def download(handler):
-        headers.append(handler.headers.get("If-Match"))
-        if handler.path == "/restricted.jpg":
-            return handler.send_error(next(denied))
-        if handler.path.startswith("/api/images/"):
-            handler.path = "/train.jpg"
-        return original(handler)
-
-    monkeypatch.setattr(_QuietHandler, "do_POST", exchange, raising=False)
-    monkeypatch.setattr(_QuietHandler, "do_GET", download)
-    records = [{"type": "dataset", "task": "detect", "direct_downloads": True}]
-    records.extend(
-        {"file": "a.jpg", "url": f"{base_url}/api/images/{path}", "split": split}
-        for path, split in zip(paths, ("train", "val"))
-    )
-    manifest = tmp_path / "connected.ndjson"
-    manifest.write_text("\n".join(map(json.dumps, records)))
-    result = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "converted"))
-    assert batches == [("/api/images/downloads", paths)] * (3 if exchange_status == 503 else 1)
-    assert headers == (['"abc"'] * 4 + [None] if exchange_status == 200 else [None, None])
-    assert len(list(result.parent.glob("images/*/*.jpg"))) == 2
-
-
 def test_convert_depth_ndjson_downloads_image_target_pairs(tmp_path, depth_server):
     """Download depth targets beside images using matching indexed stems and the default scale."""
     base_url, depth = depth_server

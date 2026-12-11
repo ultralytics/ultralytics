@@ -9,7 +9,6 @@ import math
 import os
 import random
 import shutil
-import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -959,7 +958,6 @@ async def _convert_ndjson_to_yolo(
     """Convert a resolved NDJSON source while its conversion lock is held."""
     check_requirements("aiohttp")
     import aiohttp
-    from yarl import URL
 
     def read_records():
         with ndjson_path.open(encoding="utf-8") as file:
@@ -967,7 +965,6 @@ async def _convert_ndjson_to_yolo(
 
     lines = await asyncio.get_running_loop().run_in_executor(None, read_records)
     dataset_record, image_records = lines[0], lines[1:]
-    direct_downloads = dataset_record.pop("direct_downloads", False)
     task = dataset_record.get("task", "detect")
     is_classification = task == "classify"
     is_depth = task == "depth"
@@ -1134,17 +1131,7 @@ async def _convert_ndjson_to_yolo(
             return None
         return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
-    def retry_delay(error, attempt):
-        """Respect the service's retry window for transient HTTP errors."""
-        after = (getattr(error, "headers", None) or {}).get("Retry-After", "")
-        if after.isdecimal():
-            seconds = float(after)
-        else:
-            date = aiohttp.helpers.parse_http_date(after)
-            seconds = date.timestamp() - time.time() if date else 0
-        return max(2**attempt, min(60, seconds))
-
-    async def ensure_file(session, path, url, direct=None):
+    async def ensure_file(session, path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
         if path.exists():
             return True
@@ -1165,16 +1152,9 @@ async def _convert_ndjson_to_yolo(
                 pass  # not pooled yet, or links unsupported here: download it
         for attempt in range(3):
             error = None
+            delay = 2**attempt
             try:
-                async with session.get(
-                    URL(direct["url"], encoded=True) if direct else url,
-                    headers=direct.get("headers") if direct else None,
-                    allow_redirects=not direct,
-                    timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30),
-                ) as response:
-                    if direct and (response.status == 403 or 300 <= response.status < 400):
-                        # Provider firewalls can allow Platform but deny the trainer. The original URL rechecks access.
-                        break
+                async with session.get(url, timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30)) as response:
                     response.raise_for_status()
                     data = await response.read()
                 # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
@@ -1193,26 +1173,26 @@ async def _convert_ndjson_to_yolo(
                 return True
             except aiohttp.ClientResponseError as e:
                 error = e
+                retry_after = (e.headers or {}).get("Retry-After", "")
+                if retry_after.isdecimal():
+                    delay = max(delay, min(60, int(retry_after)))
                 if e.status not in {408, 429} and e.status < 500:
                     LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")
                     return False
             except (aiohttp.ClientError, asyncio.TimeoutError) as e:
                 error = e
-                if direct:
-                    break
             except Exception as e:  # OSError, disk full, permissions — not transient, don't retry
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
             if attempt < 2:
-                await asyncio.sleep(retry_delay(error, attempt))
+                await asyncio.sleep(delay)
             else:
                 LOGGER.warning(
                     f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"
                 )
-        # A denied or unreachable provider gets a fresh attempt budget through the original capability.
-        return await ensure_file(session, path, url) if direct else False
+        return False
 
-    async def process_record(session, semaphore, record, direct):
+    async def process_record(session, semaphore, record):
         """Process single image record with async session."""
         async with semaphore:
             split, original_name = record["split"], record["file"]
@@ -1233,7 +1213,7 @@ async def _convert_ndjson_to_yolo(
                         break
                     label_path.write_text("\n".join(lines_to_write) + "\n" if lines_to_write else "")
 
-            image_ok = await ensure_file(session, image_path, record.get("url"), direct)
+            image_ok = await ensure_file(session, image_path, record.get("url"))
             if not is_depth:
                 return image_ok
 
@@ -1255,43 +1235,14 @@ async def _convert_ndjson_to_yolo(
             f"using {split_counts['train']} train, {split_counts['val']} val, {split_counts['test']} test images",
         )
 
-        async def tracked_process(record, direct):
-            result = await process_record(session, semaphore, record, direct)
+        async def tracked_process(record):
+            result = await process_record(session, semaphore, record)
             pbar.update(1)
             return result
 
-        async def batch_downloads(batch):
-            """Exchange this batch's signed Platform URLs for short-lived provider requests."""
-            prefix = f"{PLATFORM_URL}/api/images/"
-            urls = [r["url"] for r in batch if isinstance(r.get("url"), str) and r["url"].startswith(prefix)]
-            if not urls:
-                return {}
-            for attempt in range(3):
-                try:
-                    async with session.post(
-                        f"{PLATFORM_URL}/api/images/downloads",
-                        json={"images": [url[len(prefix) :] for url in urls]},
-                        allow_redirects=False,
-                        timeout=aiohttp.ClientTimeout(total=30),
-                    ) as response:
-                        response.raise_for_status()
-                        return dict(zip(urls, await response.json()))
-                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as error:
-                    if attempt == 2 or (
-                        isinstance(error, aiohttp.ClientResponseError)
-                        and error.status < 500
-                        and error.status not in {408, 429}
-                    ):
-                        LOGGER.warning("Bucket download exchange failed; downloading this batch through Platform.")
-                        return {}
-                    await asyncio.sleep(retry_delay(error, attempt))
-
         success_count = 0
-        batch_size = 128 if direct_downloads else 1024
-        for start in range(0, len(image_records), batch_size):
-            batch = image_records[start : start + batch_size]
-            grants = await batch_downloads(batch) if direct_downloads else {}
-            results = await asyncio.gather(*(tracked_process(r, grants.get(r.get("url"))) for r in batch))
+        for start in range(0, len(image_records), 1024):
+            results = await asyncio.gather(*[tracked_process(record) for record in image_records[start : start + 1024]])
             success_count += sum(results)
         pbar.close()
 

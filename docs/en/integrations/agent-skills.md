@@ -27,6 +27,17 @@ The repository contains one router, six lifecycle skills, and one Platform CLI s
 | `yolo-export`    | [Export](../modes/export.md), quantization, deployment formats, and [benchmarking](../modes/benchmark.md)                             |
 | `platform-cli`   | Automating [Ultralytics Platform](../platform/index.md) with `ul cloud`: resources, uploads, cloud training, exports, and deployments |
 
+## Skills and the MCP Server
+
+Claude and ChatGPT list Ultralytics twice. The two entries do different jobs and work on their own or together:
+
+| Listing              | What it does                                                                                                            | Account                                          | Claude                                                                                                                           | ChatGPT                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Ultralytics YOLO** | The skills on this page: guidance for YOLO code, the `yolo` CLI, and Platform workflows                                 | None to install; `platform-cli` needs an API key | [Plugin](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) | [Plugin](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62)         |
+| **Ultralytics**      | The [MCP server](../platform/mcp.md): tools that manage datasets, train, export, and deploy in your Ultralytics account | Sign in with Ultralytics                         | [Connector](https://claude.ai/directory/ultralytics)                                                                             | [Plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) |
+
+Claude Code, Codex, and other apps install the skills with the commands below and add the MCP server by its [URL](../platform/mcp.md#connect).
+
 ## Installation
 
 === "ChatGPT"
@@ -35,16 +46,15 @@ The repository contains one router, six lifecycle skills, and one Platform CLI s
 
 === "Claude"
 
-    Coming soon to the Claude plugin directory on web, desktop, and mobile. Until the listing is live, use the Claude Code tab.
+    On web, desktop, or mobile, open [Ultralytics YOLO](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) in the plugin directory and select **Add**.
 
 === "Claude Code"
 
     ```bash
-    claude plugin marketplace add ultralytics/skills
-    claude plugin install yolo@ultralytics
+    claude plugin install ultralytics-yolo@anthropic-plugin-directory
     ```
 
-    To update, run `claude plugin update yolo@ultralytics` and restart Claude Code.
+    To update, run `claude plugin update ultralytics-yolo@anthropic-plugin-directory` and restart Claude Code.
 
 === "Codex"
 
@@ -99,7 +109,7 @@ They are reusable [agent skills](https://www.ultralytics.com/glossary/agent-skil
 
 ### Which agents can use these skills?
 
-The plugin is listed in the ChatGPT plugin directory, and the repository provides plugins for Claude Code and Codex. Cursor, Gemini CLI, and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
+The plugin is listed in the ChatGPT and Claude plugin directories, and the repository provides plugins for Claude Code and Codex. Cursor, Gemini CLI, and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
 
 ### Which skill should I install?
 

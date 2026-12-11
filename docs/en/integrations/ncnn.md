@@ -208,7 +208,7 @@ On the target device, install the package with `pip install ultralytics` and cop
 
 - **Fixed input shape**: the model always runs at its export `imgsz`, which Ultralytics reads from `metadata.yaml`. An `imgsz` passed to `predict` or `val` is ignored. Export again to change the image size.
 - **Batches**: the model takes one image, and Ultralytics runs the images of a batch one after another, so any number of images works. `val` sets `batch=1` whatever value you pass.
-- **CPU threads**: NCNN chooses the thread count itself: 4 on an Apple M4, the number of its performance cores. On Linux, Ultralytics limits that count to 8 and to the CPUs the process may use: its CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup v2 CPU quota (Docker `--cpus`). See [Limitations and Troubleshooting](#limitations-and-troubleshooting) to use a different count.
+- **CPU threads**: NCNN chooses the thread count itself: 4 on an Apple M4, the number of its performance cores. On Linux, Ultralytics limits that count to 8 and to the CPUs the process may use: its CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup CPU quota (Docker `--cpus`). See [Limitations and Troubleshooting](#limitations-and-troubleshooting) to use a different count.
 
 ### Vulkan GPU Inference
 

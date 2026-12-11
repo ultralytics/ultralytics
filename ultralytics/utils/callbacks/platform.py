@@ -91,7 +91,7 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
     global _api_key
     if not _api_key:
         return None
-    import httpx
+    import httpx2
 
     from ultralytics import APIError, Platform
 
@@ -102,7 +102,7 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
             base_url=PLATFORM_URL,
             max_retries=retry - 1,
             retry_methods=("POST",),
-            http_client=httpx.Client(follow_redirects=True),
+            http_client=httpx2.Client(follow_redirects=True),
         ) as client:
             response = client.training.metrics(
                 event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
@@ -145,7 +145,7 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
         LOGGER.warning(f"{PREFIX}File not found: {file_path}")
         return None
     file_size = file_path.stat().st_size
-    import httpx
+    import httpx2
 
     from ultralytics import APIError, Platform
 
@@ -159,7 +159,7 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
             base_url=PLATFORM_URL,
             max_retries=2,
             retry_methods=("POST",),
-            http_client=httpx.Client(follow_redirects=True),
+            http_client=httpx2.Client(follow_redirects=True),
         ) as client:
             data = client.models.upload_checkpoint(
                 filename=file_path.name, size=file_size if visual else None, timeout=30, **identity

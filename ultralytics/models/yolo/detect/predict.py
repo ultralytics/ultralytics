@@ -85,7 +85,8 @@ class DetectionPredictor(BasePredictor):
         confidence, classes = self.args.conf, self.args.classes
         if spatial and self.args.task == "detect" and (trackers := getattr(self, "trackers", ())):
             tracker = trackers[0]
-            classes = None  # the tracker reads its scene from every class and applies `classes` itself
+            # The tracker reads its scene from every class and applies `classes` itself, unless NMS is class-agnostic.
+            classes = classes if self.args.agnostic_nms else None
             # Retain low-score recovery candidates while respecting stricter detector confidence cutoffs.
             if confidence <= tracker.args.track_low_thresh:
                 confidence = min(confidence, tracker.recovery_floor)
@@ -96,12 +97,16 @@ class DetectionPredictor(BasePredictor):
             iou,
             classes,
             self.args.agnostic_nms,
-            max_det=self.args.max_det,
+            max_det=self.args.max_det if classes is self.args.classes else 1 << 30,
             nc=0 if self.args.task == "detect" else len(self.model.names),
             end2end=getattr(self.model, "end2end", False),
             rotated=self.args.task == "obb",
             return_idxs=save_feats,
         )
+        if classes is not self.args.classes:  # keep exactly the requested rows that filtered NMS returns
+            for i, p in enumerate(preds):
+                m = (p[:, 5:6] == p.new_tensor(self.args.classes)).any(1)
+                preds[i] = p[~m | (m.cumsum(0) <= self.args.max_det)]
 
         if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
             orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]

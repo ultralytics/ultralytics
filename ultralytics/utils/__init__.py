@@ -1012,7 +1012,8 @@ def cpu_threads(n: int) -> int:
             cg = Path(f"/sys/fs/cgroup/{','.join(sorted(ctrl.split(',')))}{own}")
             for d in (d for d in (cg, *cg.parents) if (d / files[0]).is_file()):
                 if (q := " ".join((d / f).read_text() for f in files).split())[0] not in {"max", "-1"}:
-                    n = min(n, int(int(q[0]) / int(q[1]) + 0.5))  # nearest: Cloud Run gives 2 vCPUs 1.6-2.1 CPUs
+                    # round up from .6: Cloud Run gives 2 vCPUs 1.6-2.1 CPUs, ONNX Runtime throttles at --cpus 1.5
+                    n = min(n, int(int(q[0]) / int(q[1]) + 0.4))
     return max(1, n)
 
 

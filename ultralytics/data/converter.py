@@ -1276,15 +1276,15 @@ async def _convert_ndjson_to_yolo(
                     ) as response:
                         response.raise_for_status()
                         return dict(zip(urls, await response.json()))
-                except aiohttp.ClientResponseError as error:
-                    if attempt == 2 or (error.status < 500 and error.status not in {408, 429}):
-                        raise
-                    delay = retry_delay(error, attempt)
-                except (aiohttp.ClientError, asyncio.TimeoutError):
-                    if attempt == 2:
-                        raise
-                    delay = 2**attempt
-                await asyncio.sleep(delay)
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as error:
+                    if attempt == 2 or (
+                        isinstance(error, aiohttp.ClientResponseError)
+                        and error.status < 500
+                        and error.status not in {408, 429}
+                    ):
+                        LOGGER.warning("Bucket download exchange failed; downloading this batch through Platform.")
+                        return {}
+                    await asyncio.sleep(retry_delay(error, attempt))
 
         success_count = 0
         batch_size = 128 if direct_downloads else 1024

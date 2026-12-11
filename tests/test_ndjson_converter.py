@@ -74,7 +74,8 @@ def depth_server(tmp_path):
         thread.join()
 
 
-def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server):
+@pytest.mark.parametrize("exchange_status", [200, 404, 503])
+def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server, exchange_status):
     """Exchange one batch and deliver images with the required revision header."""
     from ultralytics.data import converter
 
@@ -86,6 +87,8 @@ def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server):
 
     def exchange(handler):
         batches.append((handler.path, json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))["images"]))
+        if exchange_status != 200:
+            return handler.send_error(exchange_status)
         handler.send_response(200)
         handler.send_header("Content-Type", "application/json")
         handler.end_headers()
@@ -116,8 +119,8 @@ def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server):
     manifest = tmp_path / "connected.ndjson"
     manifest.write_text("\n".join(map(json.dumps, records)))
     result = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "converted"))
-    assert batches == [("/api/images/downloads", paths)]
-    assert headers == ['"abc"'] * 4 + [None]
+    assert batches == [("/api/images/downloads", paths)] * (3 if exchange_status == 503 else 1)
+    assert headers == (['"abc"'] * 4 + [None] if exchange_status == 200 else [None, None])
     assert len(list(result.parent.glob("images/*/*.jpg"))) == 2
 
 

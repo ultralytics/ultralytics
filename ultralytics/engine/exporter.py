@@ -1012,9 +1012,7 @@ class Exporter:
         model.float()
         model = model.fuse(imgsz=self.imgsz)
         if embed := self.args.embed:  # every export traces forward, so the Detect maps become its last outputs
-            assert isinstance(head, Detect) and embed in range(1, head.nl + 1), (
-                "'embed' export needs 1..nl of a Detect head."
-            )
+            assert isinstance(head, Detect) and embed in range(1, head.nl + 1), "'embed' needs 1..nl Detect levels."
             assert not (fmt == "coreml" and self.args.nms), "CoreML 'nms=True' export does not support 'embed'."
             model.forward = lambda x: model.predict(x, embed=embed)
 

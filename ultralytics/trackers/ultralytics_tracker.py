@@ -662,6 +662,7 @@ class UltralyticsTracker:
                 "peak": conf[birth].copy(),
                 "confidence": conf[birth].copy(),
                 "confidence_integral": evidence[birth],
+                "confirmed": np.zeros(n, bool),
             }
             if features is not None:
                 new["appearance"] = features[birth].copy()
@@ -701,8 +702,11 @@ class UltralyticsTracker:
             # Persistent tracks can confirm with weaker detections as the scene gets denser.
             crowd_support = -np.expm1(-((weak_mass / 34) ** 4))
             credible |= weights * crowd_support * confidence >= 0.17
+            # Confirmed identities stay published through low-score observations, and new_track_thresh confirms new ones.
+            credible |= d["confirmed"][k] | (confidence >= self.args.new_track_thresh)
             seen = seen[ready & credible & (d["pending"][k] == 0) & trusted[seen] & (conf[seen] >= 0.12)]
             k = match[seen]
+            d["confirmed"][k] = True
         if not len(seen):
             return np.empty((0, source.shape[1] + 4), np.float32)
         weight = (1 - conf[seen, None]).clip(0.15, 0.85)

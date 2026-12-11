@@ -74,6 +74,44 @@ def depth_server(tmp_path):
         thread.join()
 
 
+def test_connected_bucket_downloads(monkeypatch, tmp_path, depth_server):
+    """Exchange one batch and deliver images with the required revision header."""
+    from ultralytics.data import converter
+
+    base_url, _ = depth_server
+    monkeypatch.setattr(converter, "PLATFORM_URL", base_url)
+    paths = [f"{i:024x}/content?expires=2000000000&signature=fixture" for i in range(2)]
+    batches, headers = [], []
+    original = _QuietHandler.do_GET
+
+    def exchange(handler):
+        batches.append((handler.path, json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))["images"]))
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/json")
+        handler.end_headers()
+        handler.wfile.write(
+            json.dumps([{"url": f"{base_url}/train.jpg", "headers": {"If-Match": '"abc"'}}] * 2).encode()
+        )
+
+    def download(handler):
+        headers.append(handler.headers.get("If-Match"))
+        return original(handler)
+
+    monkeypatch.setattr(_QuietHandler, "do_POST", exchange, raising=False)
+    monkeypatch.setattr(_QuietHandler, "do_GET", download)
+    records = [{"type": "dataset", "task": "detect", "direct_downloads": True}]
+    records.extend(
+        {"file": "a.jpg", "url": f"{base_url}/api/images/{path}", "split": split}
+        for path, split in zip(paths, ("train", "val"))
+    )
+    manifest = tmp_path / "connected.ndjson"
+    manifest.write_text("\n".join(map(json.dumps, records)))
+    result = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "converted"))
+    assert batches == [("/api/images/downloads", paths)]
+    assert headers == ['"abc"', '"abc"']
+    assert len(list(result.parent.glob("images/*/*.jpg"))) == 2
+
+
 def test_convert_depth_ndjson_downloads_image_target_pairs(tmp_path, depth_server):
     """Download depth targets beside images using matching indexed stems and the default scale."""
     base_url, depth = depth_server

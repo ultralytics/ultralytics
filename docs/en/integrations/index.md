@@ -151,7 +151,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 ## Developer Tools
 
-- [Agent Skills](agent-skills.md): Teach AI coding agents like Claude Code, Codex, Cursor, and Gemini CLI the complete Ultralytics YOLO workflow with official skills covering datasets, training, inference, and export.
+- [Agent Skills](agent-skills.md): Teach AI agents like ChatGPT, Claude, Codex, Cursor, and Gemini CLI the complete Ultralytics YOLO workflow with official skills covering datasets, training, inference, and export.
 
 - [Gradio](gradio.md): Deploy Ultralytics models with Gradio for real-time, interactive object detection demos.
 

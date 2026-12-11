@@ -27,6 +27,17 @@ The repository contains one router, six lifecycle skills, and one Platform CLI s
 | `yolo-export`    | [Export](../modes/export.md), quantization, deployment formats, and [benchmarking](../modes/benchmark.md)                             |
 | `platform-cli`   | Automating [Ultralytics Platform](../platform/index.md) with `ul cloud`: resources, uploads, cloud training, exports, and deployments |
 
+## Skills and the MCP Server
+
+Claude and ChatGPT list Ultralytics twice. The two entries do different jobs and work on their own or together:
+
+| Listing              | What it does                                                                                                            | Account                               | Claude                                                                                                                           | ChatGPT                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Ultralytics YOLO** | The skills on this page: guidance for YOLO code, the `yolo` CLI, and Platform workflows                                 | None (`platform-cli` uses an API key) | [Plugin](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) | [Plugin](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62)         |
+| **Ultralytics**      | The [MCP server](../platform/mcp.md): tools that manage datasets, train, export, and deploy in your Ultralytics account | Sign in with Ultralytics              | [Connector](https://claude.ai/directory/ultralytics)                                                                             | [Plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) |
+
+Add Ultralytics YOLO when you want help writing and running YOLO code, and Ultralytics when you want the assistant to work in your account. Claude Code, Codex, and other apps install the skills with the commands below and add the MCP server by its [URL](../platform/mcp.md#connect).
+
 ## Installation
 
 === "ChatGPT"

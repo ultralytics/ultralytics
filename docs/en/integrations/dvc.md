@@ -157,11 +157,11 @@ DVCLive does not reuse a name that an experiment already has: the next training 
 
 Ultralytics passes no name or folder to DVCLive, so these DVCLive environment variables, set before training, are how you change what it does:
 
-| Variable           | Default          | Effect                                                                                                                                                                                                                          |
-| ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DVC_EXP_NAME`     | A generated name | Name of the experiment that the training saves, see [Experiment Names](#experiment-names)                                                                                                                                       |
-| `DVCLIVE_RESUME`   | `false`          | `true` keeps the values already in `dvclive/` and continues their steps; set it only for a resume, since a new training with it set continues the previous training's series. See [Resume and Multi-GPU](#resume-and-multi-gpu) |
-| `DVCLIVE_LOGLEVEL` | `WARNING`        | `INFO` also prints the experiment name at the start, such as `Logging to experiment 'yolo26n-coco8'`                                                                                                                            |
+| Variable           | Default          | Effect                                                                                                                                                                                                    |
+| ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DVC_EXP_NAME`     | A generated name | Name of the experiment that the training saves, see [Experiment Names](#experiment-names)                                                                                                                 |
+| `DVCLIVE_RESUME`   | `false`          | `true` also makes a new training keep the values already in `dvclive/`, so it continues the previous training's series; a resume keeps them without it. See [Resume and Multi-GPU](#resume-and-multi-gpu) |
+| `DVCLIVE_LOGLEVEL` | `WARNING`        | `INFO` also prints the experiment name at the start, such as `Logging to experiment 'yolo26n-coco8'`                                                                                                      |
 
 ### Use a Live Run You Started
 
@@ -204,12 +204,7 @@ HTML(filename="./dvc_plots/index.html")
 
 ## Resume and Multi-GPU
 
-- **Resume**: `yolo train resume model=path/to/last.pt` starts a new `dvclive/`, so the values of the epochs before the interruption are removed and the steps start again at 0. Set `DVCLIVE_RESUME=true` for the resume to keep them and continue the steps; the resumed training is saved as one experiment when it finishes:
-
-    ```bash
-    DVCLIVE_RESUME=true yolo train resume model=runs/detect/train/weights/last.pt
-    ```
-
+- **Resume**: `yolo train resume model=path/to/last.pt` keeps the values already in `dvclive/` and logs each resumed epoch at the step of its epoch number, so run it from the directory the training started in; the resumed training is saved as one experiment when it finishes. Resumed in a directory whose `dvclive/` holds another training, the resumed epochs are added to that training's series.
 - **Ctrl+C**: Ultralytics writes each epoch to `dvclive/` as it ends, so the finished epochs stay, except at most the last one, but the training is not saved as an experiment and `best.pt` is not copied: stopped after 200 epochs, `dvclive/` held all 200; in another run stopped after 84, it held 83.
 - **Killed process**: a process stopped by SIGKILL, as the out-of-memory killer does, also leaves the epochs written so far and no experiment: killed during epoch 197, `dvclive/` held 196.
 - **Failed training**: when training raises an error, no experiment is saved for it, and the next `train()` in the same directory starts `dvclive/` again.
@@ -246,4 +241,4 @@ Ultralytics YOLO saves each finished training as a DVC experiment, so `dvc exp s
 
 ### How do I resume an Ultralytics YOLO training without losing its DVCLive history?
 
-Ultralytics YOLO starts a new `dvclive/` folder when a training resumes, so set `DVCLIVE_RESUME=true` before the resume to keep the earlier epochs; see [Resume and Multi-GPU](#resume-and-multi-gpu).
+Run the resume from the directory the training started in: Ultralytics YOLO keeps the values already in `dvclive/` and logs the resumed epochs at their epoch numbers; see [Resume and Multi-GPU](#resume-and-multi-gpu).

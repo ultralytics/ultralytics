@@ -58,7 +58,7 @@ Rust 1.92 or newer is required. The [video](#cargo-features) feature additionall
     ```toml
     # Or add it manually to Cargo.toml
     [dependencies]
-    ultralytics-inference = "0.0.67"
+    ultralytics-inference = "0.0.68"
     ```
 
 ## CLI quickstart
@@ -569,7 +569,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ```toml
 [dependencies]
-ultralytics-inference = { version = "0.0.67", features = ["video"] }
+ultralytics-inference = { version = "0.0.68", features = ["video"] }
 ```
 
 ## Output and saving

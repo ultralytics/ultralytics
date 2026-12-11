@@ -122,7 +122,7 @@ You can train models either through the web UI (cloud training) or from your own
 
     ```bash
     # Install ultralytics
-    pip install "ultralytics>=8.4.120"
+    pip install "ultralytics>=8.4.233"
 
     # Save your API key once (works on Linux, macOS, and Windows)
     yolo login YOUR_API_KEY
@@ -372,10 +372,10 @@ You can train models on your own hardware and stream real-time metrics to Ultral
 
 !!! warning "Package Version Requirement"
 
-    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.120**. Lower versions will NOT work with Platform.
+    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.233**. Lower versions will NOT work with Platform.
 
     ```bash
-    pip install "ultralytics>=8.4.120"
+    pip install "ultralytics>=8.4.233"
     ```
 
 === "CLI"

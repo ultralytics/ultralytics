@@ -103,7 +103,7 @@ The following table lists the default search space parameters for hyperparameter
 
 ## Custom Search Space Example
 
-The example below defines a search space and calls `model.tune()`, which runs the `Tuner` class, to tune [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) on [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) for 30 epochs with the AdamW optimizer. Plotting, checkpointing, and validation other than on the final epoch are skipped for faster tuning.
+The example below defines a search space and calls `model.tune()`, which runs the `Tuner` class, to tune [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) on [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) for 30 epochs with SGD, the optimizer `model.tune()` uses unless you pass `optimizer`. Plotting, checkpointing, and validation other than on the final epoch are skipped for faster tuning.
 
 !!! warning
 
@@ -130,7 +130,6 @@ The example below defines a search space and calls `model.tune()`, which runs th
             data="coco8.yaml",
             epochs=30,
             iterations=300,
-            optimizer="AdamW",
             space=search_space,
             plots=False,
             save=False,
@@ -192,7 +191,7 @@ runs/
 
 #### best_hyperparameters.yaml
 
-This YAML file contains the best-performing hyperparameters found during the tuning process. You can use this file to initialize future trainings with these optimized settings.
+This YAML file contains the best-performing hyperparameters found during the tuning process. You can use this file to initialize future trainings with these optimized settings; pass `optimizer="SGD"` (or the optimizer you tuned with) as well, because the default `optimizer="auto"` ignores the tuned `lr0` and `momentum`.
 
 - **Format**: YAML
 - **Usage**: Hyperparameter results
@@ -340,7 +339,7 @@ Set an initial value with the `lr0` parameter — common values range from `0.00
         model = YOLO("yolo26n.pt")
 
         # Tune hyperparameters on COCO8 for 30 epochs
-        model.tune(data="coco8.yaml", epochs=30, iterations=300, optimizer="AdamW", plots=False, save=False, val=False)
+        model.tune(data="coco8.yaml", epochs=30, iterations=300, plots=False, save=False, val=False)
         ```
 
 For more details, check the [Ultralytics YOLO configuration page](../usage/cfg.md#augmentation-settings).

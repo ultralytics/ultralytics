@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+from ultralytics.utils.checks import check_requirements
+
 
 class TritonRemoteModel:
     """Client for interacting with a remote Triton Inference Server model.
@@ -48,6 +50,7 @@ class TritonRemoteModel:
             endpoint (str, optional): The name of the model on the Triton server.
             scheme (str, optional): The communication scheme ('http' or 'grpc'); any value other than 'http' uses gRPC.
         """
+        check_requirements("tritonclient[http,grpc]")
         if not endpoint and not scheme:  # Parse all args from URL string
             splits = urlsplit(url)
             endpoint = splits.path.strip("/").split("/", 1)[0]

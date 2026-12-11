@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from ultralytics.cfg import QUANTIZE_ALIASES, _handle_deprecation, get_cfg
+from ultralytics.cfg import _handle_deprecation, get_cfg
 from ultralytics.data.build import load_inference_source
 from ultralytics.engine.model import PREDICTOR_SETUP_KEYS, Model
 from ultralytics.models import yolo
@@ -538,14 +538,14 @@ class YOLOE(Model):
             predictor = predictor or (
                 yolo.yoloe.YOLOEVPSegPredictor if self.model.task == "segment" else yolo.yoloe.YOLOEVPDetectPredictor
             )
-            setup = {"quantize": None, **{k: overrides[k] for k in PREDICTOR_SETUP_KEYS if k in overrides}}
-            setup["quantize"] = QUANTIZE_ALIASES.get(str(q := setup["quantize"]).lower(), q)
             if type(self.predictor) is not predictor:
                 self.predictor = predictor(overrides=overrides, _callbacks=self.callbacks)
-            # build the model copy when new or a setup arg changed, unset quantize being FP32 like Model.predict
-            if self.predictor.model is None or any(getattr(self.predictor.args, k) != v for k, v in setup.items()):
-                self.predictor.model, self.predictor.args = None, get_cfg(self.predictor.args, setup)
-                self.predictor.setup_model(model=self.model, verbose=self.predictor.args.verbose)
+            # build the model copy when new or a canonical setup arg changed, unset quantize as FP32 like Model.predict
+            setup = {"quantize": None, **{k: overrides[k] for k in PREDICTOR_SETUP_KEYS if k in overrides}}
+            args = get_cfg(self.predictor.args, setup)
+            if self.predictor.model is None or any(getattr(args, k) != getattr(self.predictor.args, k) for k in setup):
+                self.predictor.model, self.predictor.args = None, args
+                self.predictor.setup_model(model=self.model, verbose=args.verbose)
             self.predictor.set_prompts(visual_prompts.copy())
             self.predictor.model.names = {i: f"object{i}" for i in range(num_cls)}  # predictor-scoped prompt classes
 

@@ -250,7 +250,7 @@ For YOLO26n on one RTX PRO 6000 Blackwell, `max_batch_size: 16` with a 100 µs q
 - **TensorRT**: to serve an Ultralytics `.engine` file as a `tensorrt_plan` model, strip its [metadata header](../integrations/tensorrt.md#load-the-engine-outside-ultralytics) and build the engine with the exact TensorRT version of the Triton container, patch level included, for example TensorRT 11.5.0.61 in `26.11-py3`. The [NVIDIA DALI guide](nvidia-dali.md#step-3-configure-triton) shows a `tensorrt_plan` model configuration. This path was not run for this page.
 - **TorchScript**: serve a TorchScript export with Triton's PyTorch backend, as shown in the [TorchScript integration](../integrations/torchscript.md#nvidia-triton-inference-server).
 - **GPU preprocessing**: run letterbox resize and normalization on the server in a [DALI ensemble](nvidia-dali.md#triton-inference-server-with-dali).
-- **C++ client**: the [Triton C++ example](https://github.com/ultralytics/ultralytics/tree/main/examples/cpp/Triton) runs Ultralytics YOLO models on Triton over gRPC; the setup publishes its gRPC port `8001`. Its README lists the Triton client version it was written for; it did not build against the client libraries of the `26.11-py3-sdk` container (Triton 2.75.0).
+- **C++ client**: the [Triton C++ example](https://github.com/ultralytics/ultralytics/tree/main/examples/cpp/Triton) runs Ultralytics YOLO models on Triton over gRPC; the setup publishes its gRPC port `8001`. Its README pins the Triton 2.75.0 client libraries it builds against.
 
 ## Performance
 

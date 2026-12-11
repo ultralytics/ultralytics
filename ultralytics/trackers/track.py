@@ -74,6 +74,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         predictor.postprocess = predictor._orig_postprocess
         del predictor._orig_postprocess
     spatial = cfg.tracker_type == "ultralytics-tracker"
+    predictor._embed = None  # Detect feature maps for `BasePredictor.inference` to request from the model
     if (
         (spatial or cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"})
         and cfg.with_reid
@@ -82,32 +83,32 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
         from ultralytics.nn.modules.head import Detect
 
         head = getattr(predictor.model.model, "model", [None])[-1] if predictor.model.format == "pt" else None
+        if isinstance(head, Detect) and (spatial or not (head.end2end or hasattr(head, "lrpc"))):
+            predictor._embed = 1 if spatial else head.nl  # the finest Detect map, or every level
+        elif spatial:  # exports bake `embed` in
+            predictor._embed = predictor.model.metadata.get("args", {}).get("embed")
         if spatial and predictor.device.type == "mps" and not (TORCH_2_1 and check_version(MACOS_VERSION, "13.2")):
-            head = None  # Older MPS runtimes lack device bilinear grid sampling.
-        if not isinstance(head, Detect) or (not spatial and (head.end2end or hasattr(head, "lrpc"))):
+            predictor._embed = None  # Older MPS runtimes lack device bilinear grid sampling.
+        if not predictor._embed:
             if not spatial:
                 cfg.model = "yolo26n-cls.pt"
         else:
-            level = int(head.stride.argmin()) if spatial else None
 
-            def pre_hook(module, input):
-                if predictor.args.mode == "track":
-                    if level is None:
-                        predictor._feats = input[0][: module.nl]  # forward mutates the head inputs
-                    elif predictor._feats is None:  # augmented inference starts with the unmodified input
-                        predictor._feats = input[0][level]
-                        if job := getattr(predictor, "_camera_job", None):
-                            # Backbone kernels can continue while the CPU prepares the motion prior.
-                            predictor._camera_job = None
-                            image, camera, future = job
-                            # Overlap the next estimate with preprocessing only while the GPU waits for the CPU.
-                            predictor._cpu_bound = torch.cuda.current_stream(predictor.device).query()
-                            warp = future.result() if future else camera._apply_retained_sparseoptflow(image)
-                            dt = _frame_dt(predictor.dataset, 0)
-                            motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
-                            predictor._prepared_tracker_motion = (image, warp, camera, dt, motion_prior)
+            def hook(module, input, output):
+                if predictor.args.mode == "track" and module.feats:
+                    predictor._feats = module.feats[0] if spatial else module.feats
+                    if job := getattr(predictor, "_camera_job", None):
+                        # Model kernels can continue while the CPU prepares the motion prior.
+                        predictor._camera_job = None
+                        image, camera, future = job
+                        # Overlap the next estimate with preprocessing only while the GPU waits for the CPU.
+                        predictor._cpu_bound = torch.cuda.current_stream(predictor.device).query()
+                        warp = future.result() if future else camera._apply_retained_sparseoptflow(image)
+                        dt = _frame_dt(predictor.dataset, 0)
+                        motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
+                        predictor._prepared_tracker_motion = (image, warp, camera, dt, motion_prior)
 
-            predictor._hook = head.register_forward_pre_hook(pre_hook)
+            predictor._hook = predictor.model.register_forward_hook(hook)
             if spatial and predictor.device.type == "cuda":
                 predictor._tracker_pool = ThreadPoolExecutor(max_workers=1)
                 predictor._cpu_bound = True

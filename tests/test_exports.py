@@ -76,6 +76,13 @@ def test_export_onnx(nms, isolated_model):
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 
+def test_export_onnx_embed(isolated_model):
+    """Test `embed=1` appends the finest Detect feature map to the ONNX outputs for the tracker to sample."""
+    model = YOLO(YOLO(isolated_model).export(format="onnx", imgsz=32, embed=1))
+    model.track(SOURCE, imgsz=32)
+    assert model.predictor.model.feats[0].shape[2:] == (4, 4)  # stride-8 map of a 32 px input
+
+
 @pytest.mark.skipif(not TORCH_1_13, reason="ONNX export with NMS requires torch>=1.13")
 def test_export_onnx_nms_conf(isolated_model):
     """Bake explicit zero confidence into the NMS graph instead of the 0.25 default."""

@@ -7,7 +7,7 @@ keywords: Triton Inference Server, YOLO26, Ultralytics, NVIDIA, ONNX, config.pbt
 
 # Triton Inference Server with Ultralytics YOLO26
 
-[NVIDIA Triton Inference Server](https://developer.nvidia.com/dynamo-triton) is open-source [model serving](https://www.ultralytics.com/glossary/model-serving) software that loads models from a model repository and serves them over HTTP and gRPC on NVIDIA GPUs or the CPU. Ultralytics YOLO26 runs on it as an ONNX export whose Ultralytics metadata you copy into the model's `config.pbtxt`; `YOLO("http://localhost:8000/yolo", task="detect")` then sends images to the server and returns the same [`Results`](../modes/predict.md#working-with-results) as a local [Ultralytics YOLO26](../models/yolo26.md) model, for predict and val.
+[NVIDIA Triton Inference Server](https://developer.nvidia.com/dynamo-triton) is open-source [model serving](https://www.ultralytics.com/glossary/model-serving) software that loads models from a model repository and serves them over HTTP and gRPC on NVIDIA GPUs or the CPU. Ultralytics YOLO26 runs on it as an ONNX export whose Ultralytics metadata you copy into the model's `config.pbtxt`; `YOLO("http://localhost:8000/yolo")` then sends images to the server and returns the same [`Results`](../modes/predict.md#working-with-results) as a local [Ultralytics YOLO26](../models/yolo26.md) model, for predict and val.
 
 ## At a Glance
 
@@ -15,10 +15,10 @@ keywords: Triton Inference Server, YOLO26, Ultralytics, NVIDIA, ONNX, config.pbt
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pipeline         | Model repository `<repo>/<model>/1/model.onnx` + `config.pbtxt`, served by the `tritonserver` container on port `8000` (HTTP) and `8001` (gRPC)      |
 | Model artifact   | [ONNX export](../integrations/onnx.md) with `dynamic=True`; Triton runs it with ONNX Runtime, on the GPU optionally through the TensorRT accelerator |
-| Ultralytics code | `YOLO("http://<host>:8000/<model>", task=...)` or `grpc://<host>:8001/<model>`, for predict and val; the client needs `tritonclient[http,grpc]`      |
+| Ultralytics code | `YOLO("http://<host>:8000/<model>")` or `grpc://<host>:8001/<model>`, for predict and val; the client needs `tritonclient[http,grpc]`                |
 | Runs on          | Linux x86-64 with an NVIDIA GPU (run on an RTX PRO 6000 Blackwell) or on the CPU without a GPU; Jetson was not run                                   |
 | Vendor stack     | `nvcr.io/nvidia/tritonserver:26.11-py3`: Triton 2.75.0, ONNX Runtime 1.31.1, TensorRT 11.5.0.61                                                      |
-| Tasks            | All seven, with `task=` set and, for a dynamic export, the training `imgsz` passed; see [Supported Tasks](#supported-tasks)                          |
+| Tasks            | All seven, with the task and export `imgsz` read from the metadata in `config.pbtxt`; see [Supported Tasks](#supported-tasks)                        |
 
 !!! tip "Deploy on Ultralytics Platform"
 
@@ -161,7 +161,7 @@ Run inference with the Ultralytics YOLO26 model on the server:
 from ultralytics import YOLO
 
 # Load the Triton Server model
-model = YOLO("http://127.0.0.1:8000/yolo", task="detect")
+model = YOLO("http://127.0.0.1:8000/yolo")
 
 # Run inference on the server
 results = model("https://ultralytics.com/images/bus.jpg")
@@ -182,7 +182,7 @@ subprocess.call(f"{runtime} rm -f {container_name}", shell=True)
 
 ## Supported Tasks
 
-Every Ultralytics YOLO26 task runs on Triton with the setup above: FP16 dynamic ONNX through the TensorRT accelerator, validated through `YOLO("http://...")` against the local `.pt` model on the same GPU. Pass `task=` for every model and `imgsz=` with the size in this table:
+Every Ultralytics YOLO26 task runs on Triton with the setup above: FP16 dynamic ONNX through the TensorRT accelerator, validated through `YOLO("http://...")` against the local `.pt` model on the same GPU. `YOLO()` reads each model's task and its export `imgsz` in this table from the metadata in `config.pbtxt`:
 
 | Task                             | Model              | `imgsz` | Validated on                  | Metric      | Triton | Local `.pt` |
 | -------------------------------- | ------------------ | ------- | ----------------------------- | ----------- | ------ | ----------- |
@@ -204,15 +204,14 @@ The setup exports with three arguments that the Triton pipeline depends on; the 
 - **`quantize=16`**: exports FP16 ONNX. TensorRT 11 builds the engine in the precision of the ONNX file and ignores the accelerator's `precision_mode` parameter; ONNX Runtime logs `TensorRT EP was compiled for TensorRT version >= 11.0 - precision flags (BF16 / FP16 / INT8) have been removed and no longer have an effect`. For FP32 serving, export without `quantize`.
 - **`nms`**: leave it unset, so the Ultralytics client runs NMS. `nms=True` embeds NMS with the export's confidence threshold, 0.25 by default, so validation no longer sees low-confidence boxes: coco8 mAP50-95 was 0.474 against 0.643 for the default FP16 export, while the predictions on `bus.jpg` matched. `nms=False` uses the YOLO26 NMS-free head (coco8 mAP50-95 0.663), whose boxes differ from the default export's. See the [ONNX integration](../integrations/onnx.md) for both options.
 
-The Ultralytics metadata in `config.pbtxt` carries the task, class names, image size and stride. The setup writes it with `json.dumps(str(metadata[0]))` so that class names with quotes or backslashes stay valid text format. Without the metadata, detect and segment models still run, with class names `class0`, `class1`, and so on and every image sent at 640x640, so their predictions differ from the local model; pose models fail (see [Limitations](#limitations-and-troubleshooting)).
+The Ultralytics metadata in `config.pbtxt` carries the task, class names, image size and stride. The setup writes it with `json.dumps(str(metadata[0]))` so that class names with quotes or backslashes stay valid text format. Without the metadata, `YOLO()` loads the model as detect unless you pass `task=`; detect and segment models still run, with class names `class0`, `class1`, and so on and every image sent at 640x640, so their predictions differ from the local model; pose models fail (see [Limitations](#limitations-and-troubleshooting)).
 
 ## Running Inference
 
 `YOLO()` accepts a Triton URL of the form `<scheme>://<host>:<port>/<model_name>`:
 
 - `http://` uses the HTTP client on port `8000`; `grpc://` uses the gRPC client on port `8001`. Both returned the same results.
-- `task=` is required: `YOLO("http://127.0.0.1:8000/yolo")` without it fails at the first call with `NotImplementedError: 'YOLO' model does not support 'predict' mode for 'None' task.`
-- For a dynamic export made at a size other than 640, pass the export `imgsz` (the training size by default): `imgsz=1024` for semantic, `768` for depth, `224` for classify and `1024` for OBB. Without it the client letterboxes to 640: semantic mIoU on cityscapes8 fell from 0.610 to 0.533 and classify top-1 on imagenet10 from 0.250 to 0.083. A fixed export takes its size from the metadata.
+- `YOLO()` reads the task and export `imgsz` from the server metadata when it loads the URL, so start the server first; `task=` in `YOLO()` and, for a dynamic export, `imgsz=` in `predict()` or `val()` still override them.
 - `model.val(data=..., batch=4)` validates through the server like a local model. The default `batch=16` exceeds the `max_batch_size: 4` that Triton sets for the setup's model and fails with `batch-size must be <= 4`; see [Dynamic Batching and Instances](#dynamic-batching-and-instances).
 
 This example calls an Ultralytics YOLO26 classify model over gRPC. To serve it next to `yolo`, run the cleanup block, then the setup with `YOLO("yolo26n-cls.pt")` and `model_name = "cls"`: Triton then serves both models from `tmp/triton_repo`.
@@ -221,9 +220,9 @@ This example calls an Ultralytics YOLO26 classify model over gRPC. To serve it n
 from ultralytics import YOLO
 
 # Classify model trained at 224, served as dynamic ONNX under the name "cls"
-model = YOLO("grpc://127.0.0.1:8001/cls", task="classify")
-results = model("https://ultralytics.com/images/bus.jpg", imgsz=224)
-metrics = model.val(data="imagenet10", imgsz=224, batch=4)  # batch <= max_batch_size
+model = YOLO("grpc://127.0.0.1:8001/cls")
+results = model("https://ultralytics.com/images/bus.jpg")
+metrics = model.val(data="imagenet10", batch=4)  # batch <= max_batch_size
 ```
 
 To call one server from several threads, give each thread its own `YOLO` object, as described in [thread-safe inference](yolo-thread-safe-inference.md).
@@ -251,7 +250,7 @@ For YOLO26n on one RTX PRO 6000 Blackwell, `max_batch_size: 16` with a 100 µs q
 - **TensorRT**: to serve an Ultralytics `.engine` file as a `tensorrt_plan` model, strip its [metadata header](../integrations/tensorrt.md#load-the-engine-outside-ultralytics) and build the engine with the exact TensorRT version of the Triton container, patch level included, for example TensorRT 11.5.0.61 in `26.11-py3`. The [NVIDIA DALI guide](nvidia-dali.md#step-3-configure-triton) shows a `tensorrt_plan` model configuration. This path was not run for this page.
 - **TorchScript**: serve a TorchScript export with Triton's PyTorch backend, as shown in the [TorchScript integration](../integrations/torchscript.md#nvidia-triton-inference-server).
 - **GPU preprocessing**: run letterbox resize and normalization on the server in a [DALI ensemble](nvidia-dali.md#triton-inference-server-with-dali).
-- **C++ client**: the [Triton C++ example](https://github.com/ultralytics/ultralytics/tree/main/examples/cpp/Triton) runs Ultralytics YOLO models on Triton over gRPC; the setup publishes its gRPC port `8001`. Its README lists the Triton client version it was written for; it did not build against the client libraries of the `26.11-py3-sdk` container (Triton 2.75.0).
+- **C++ client**: the [Triton C++ example](https://github.com/ultralytics/ultralytics/tree/main/examples/cpp/Triton) runs Ultralytics YOLO models on Triton over gRPC; the setup publishes its gRPC port `8001`. Its README pins the Triton 2.75.0 client libraries it builds against.
 
 ## Performance
 
@@ -267,8 +266,6 @@ With the TensorRT accelerator, Triton builds the engine on the first request rat
 
 ## Limitations and Troubleshooting
 
-- **`NotImplementedError: 'YOLO' model does not support 'predict' mode for 'None' task.`**: pass `task=` when you load the Triton URL.
-- **Wrong results for semantic, depth, classify or OBB**: pass the export `imgsz` for a dynamic export; see [Running Inference](#running-inference).
 - **The server exits with `Error parsing text-format inference.ModelConfig` and `failed to load all models`**: a class name with a quote broke the metadata line in `config.pbtxt`, for example `Message type "inference.ModelParameter" has no field named "carpenter".` for the class `carpenter's_kit` of the Ultralytics YOLO26 classify model. Write the metadata with `json.dumps`, as the setup does.
 - **Pose fails with `RuntimeError: split_with_sizes expects split_sizes have only non-negative entries, but got split_sizes=[4, 999, -947]`**: `config.pbtxt` has no Ultralytics metadata; add it as the setup does.
 - **`InferenceServerException: [404] Request for unknown model: 'v2' is not found`**: the URL contained Triton's REST path, as in `http://127.0.0.1:8000/v2/models/yolo`; use `http://127.0.0.1:8000/yolo`.
@@ -300,7 +297,7 @@ For other errors, see the [Common Issues guide](yolo-common-issues.md).
 
 ### How do I set up Ultralytics YOLO26 with NVIDIA Triton Inference Server?
 
-Export the Ultralytics YOLO26 model to ONNX, place it in a Triton model repository with a `config.pbtxt` that carries the Ultralytics metadata, start the Triton container, and load `YOLO("http://127.0.0.1:8000/yolo", task="detect")`. The [Quickstart](#quickstart) does all four steps.
+Export the Ultralytics YOLO26 model to ONNX, place it in a Triton model repository with a `config.pbtxt` that carries the Ultralytics metadata, start the Triton container, and load `YOLO("http://127.0.0.1:8000/yolo")`. The [Quickstart](#quickstart) does all four steps.
 
 ### What benefits does using Ultralytics YOLO26 with NVIDIA Triton Inference Server offer?
 

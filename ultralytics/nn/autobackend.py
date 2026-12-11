@@ -144,6 +144,8 @@ class AutoBackend(nn.Module):
         stride (int): The model stride, typically 32 for YOLO models.
         fp16 (bool): Whether the model uses half-precision (FP16) inference.
         nhwc (bool): Whether the model expects NHWC input format instead of NCHW.
+        feats (list[torch.Tensor]): The Detect feature maps of the last forward pass when `embed=n` was passed to it or
+            to the export, otherwise empty.
 
     Methods:
         forward: Run inference on an input image.
@@ -313,7 +315,7 @@ class AutoBackend(nn.Module):
         self,
         im: torch.Tensor,
         augment: bool = False,
-        embed: list | None = None,
+        embed: list | int | None = None,
         **kwargs: Any,
     ) -> Any:
         """Run inference on an AutoBackend model.
@@ -321,7 +323,8 @@ class AutoBackend(nn.Module):
         Args:
             im (torch.Tensor): The image tensor to perform inference on.
             augment (bool): Whether to apply test-time augmentation (native PyTorch models only).
-            embed (list, optional): A list of layer indices to return embeddings from (native PyTorch models only).
+            embed (list | int, optional): A list of layer indices to return embeddings from, or an int n to keep the
+                first n Detect feature maps in `self.feats` (native PyTorch models only; exports bake it in).
             **kwargs (Any): Additional keyword arguments passed to native PyTorch models; ignored by other formats.
 
         Returns:
@@ -332,10 +335,12 @@ class AutoBackend(nn.Module):
         fixed = not dynamic and (nms or self.format not in {"torchscript", "ncnn", "deepx", "axelera"})
         if self.format not in {"coreml", "imx"} and im.shape[0] > self.batch and (nms or (fixed and dynamic is False)):
             # Static and NMS graphs use the export batch; clone reused outputs and pad short tails below.
-            ys = []
+            ys, feats = [], []
             for x in im.split(self.batch):
                 y = self.forward(x)
                 ys.append([t.clone() for t in y] if isinstance(y, list) else y.clone())
+                feats.append([t.clone() for t in self.feats])
+            self.feats = [torch.cat(t) for t in zip(*feats)]
             return [torch.cat(t) for t in zip(*ys)] if isinstance(ys[0], list) else torch.cat(ys)
         if self.nhwc:
             im = im.permute(0, 2, 3, 1)  # torch BCHW to numpy BHWC shape(1,320,192,3)
@@ -353,6 +358,10 @@ class AutoBackend(nn.Module):
         if pad > 0:  # drop the zero-padded rows
             y = [x[:-pad] for x in y] if isinstance(y, (list, tuple)) else y[:-pad]
 
+        n = embed if self.format == "pt" else self.metadata.get("args", {}).get("embed")
+        self.feats = []
+        if isinstance(n, int) and n:  # the last n outputs are the Detect feature maps `embed=n` asks for
+            y, self.feats = y[:-n], [self.from_numpy(x) for x in y[-n:]]
         if isinstance(y, (list, tuple)):
             if len(self.names) == 999 and (self.task == "segment" or len(y) == 2):  # segments and names not defined
                 nc = y[0].shape[1] - y[1].shape[1] - 4  # y = (1, 116, 8400), (1, 32, 160, 160)

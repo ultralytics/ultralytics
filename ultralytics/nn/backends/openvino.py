@@ -95,7 +95,7 @@ class OpenVINOBackend(BaseBackend):
 
         self.compile_model = partial(core.compile_model, device_name=device_name, config=config)
         self.ov_compiled_model = self.compile_model(ov_model)
-        if LINUX and device_name == "CPU":  # CPU plugin ignores cgroup v2 quotas, openvinotoolkit/openvino#37838
+        if LINUX and device_name == "CPU":  # CPU plugin ignores cgroup quotas, openvinotoolkit/openvino#37838
             native = self.ov_compiled_model.get_property("INFERENCE_NUM_THREADS")
             if (threads := cpu_threads(native)) < native:  # recompile only when the quota is tighter than the pool
                 config["INFERENCE_NUM_THREADS"] = threads  # partial holds this dict, so reshape recompiles keep it

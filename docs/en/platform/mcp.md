@@ -21,7 +21,7 @@ You sign in with your existing Ultralytics account: there is no API key to creat
 
 ## Connect
 
-Ultralytics is listed in the Claude and ChatGPT directories. In other apps you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
+Ultralytics is listed in the Claude and ChatGPT directories, next to **Ultralytics YOLO**, which adds [Agent Skills](../integrations/agent-skills.md) that guide an assistant through YOLO code and workflows ([how the two differ](../integrations/agent-skills.md#skills-and-the-mcp-server)). In other apps you add Ultralytics by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
 
 ### Claude
 

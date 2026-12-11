@@ -29,7 +29,7 @@ class OBBValidator(DetectionValidator):
     Methods:
         init_metrics: Initialize evaluation metrics for YOLO.
         postprocess: Postprocess OBB predictions by concatenating angles to bounding boxes.
-        _prepare_batch: Prepare batch data for OBB validation.
+        _prepare_batches: Prepare per-image annotation views for OBB validation.
         plot_predictions: Plot predicted bounding boxes on input images.
         pred_to_json: Serialize YOLO predictions to COCO json format.
         save_one_txt: Save YOLO detections to a txt file in normalized coordinates.
@@ -84,39 +84,42 @@ class OBBValidator(DetectionValidator):
             pred["bboxes"] = torch.cat([pred["bboxes"], pred.pop("extra")], dim=-1)  # concatenate angle
         return preds
 
-    def _prepare_batch(self, si: int, batch: dict[str, Any]) -> dict[str, Any]:
-        """Prepare batch data for OBB validation with proper scaling and formatting.
+    def _prepare_batches(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+        """Prepare per-image annotation views for OBB validation with proper scaling and formatting.
+
+        Target rows arrive grouped by image, so the slicing and pixel scaling run once per batch instead of once per
+        image.
 
         Args:
-            si (int): Sample index within the batch.
             batch (dict[str, Any]): Dictionary containing batch data with keys:
                 - batch_idx: Tensor of batch indices
                 - cls: Tensor of class labels
-                - bboxes: Tensor of bounding boxes
+                - bboxes: Tensor of rotated bounding boxes in xywhr format
                 - ori_shape: Original image shapes
                 - img: Batch of images
                 - ratio_pad: Ratio and padding information
                 - im_file: Image file paths
 
         Returns:
-            (dict[str, Any]): Prepared batch data with scaled bounding boxes and metadata.
+            (list[dict[str, Any]]): One prepared annotation dict per image, with scaled rotated bounding boxes and
+                metadata.
         """
-        idx = batch["batch_idx"] == si
-        cls = batch["cls"][idx].squeeze(-1)
-        bbox = batch["bboxes"][idx]
-        ori_shape = batch["ori_shape"][si]
+        counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()
         imgsz = batch["img"].shape[2:]
-        ratio_pad = batch["ratio_pad"][si]
-        if cls.shape[0]:
-            bbox[..., :4].mul_(torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]])  # target boxes
-        return {
-            "cls": cls,
-            "bboxes": bbox,
-            "ori_shape": ori_shape,
-            "imgsz": imgsz,
-            "ratio_pad": ratio_pad,
-            "im_file": batch["im_file"][si],
-        }
+        bboxes = batch["bboxes"].clone()
+        bboxes[..., :4].mul_(torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]])  # target boxes
+        cls = batch["cls"].squeeze(-1)
+        return [
+            {
+                "cls": c,
+                "bboxes": b,
+                "ori_shape": batch["ori_shape"][si],
+                "imgsz": imgsz,
+                "ratio_pad": batch["ratio_pad"][si],
+                "im_file": batch["im_file"][si],
+            }
+            for si, (c, b) in enumerate(zip(cls.split(counts), bboxes.split(counts)))
+        ]
 
     def plot_predictions(
         self, batch: dict[str, Any], preds: list[dict[str, torch.Tensor]], ni: int, max_det: int | None = None

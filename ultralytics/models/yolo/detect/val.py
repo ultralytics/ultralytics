@@ -220,32 +220,35 @@ class DetectionValidator(BaseValidator):
         )
         return [{"bboxes": x[:, :4], "conf": x[:, 4], "cls": x[:, 5], "extra": x[:, 6:]} for x in outputs]
 
-    def _prepare_batch(self, si: int, batch: dict[str, Any]) -> dict[str, Any]:
-        """Prepare a batch of images and annotations for validation.
+    def _prepare_batches(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+        """Prepare per-image annotation views for the whole batch at once.
+
+        Target rows arrive grouped by image, so the slicing, format conversion and pixel scaling run once per batch
+        instead of once per image.
 
         Args:
-            si (int): Sample index within the batch.
             batch (dict[str, Any]): Batch data containing images and annotations.
 
         Returns:
-            (dict[str, Any]): Prepared batch with processed annotations.
+            (list[dict[str, Any]]): One prepared annotation dict per image, with target boxes scaled to the model
+                input size.
         """
-        idx = batch["batch_idx"] == si
-        cls = batch["cls"][idx].squeeze(-1)
-        bbox = batch["bboxes"][idx]
-        ori_shape = batch["ori_shape"][si]
+        counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()
         imgsz = batch["img"].shape[2:]
-        ratio_pad = batch["ratio_pad"][si]
-        if cls.shape[0]:
-            bbox = ops.xywh2xyxy(bbox) * torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]]  # target boxes
-        return {
-            "cls": cls,
-            "bboxes": bbox,
-            "ori_shape": ori_shape,
-            "imgsz": imgsz,
-            "ratio_pad": ratio_pad,
-            "im_file": batch["im_file"][si],
-        }
+        scale = torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]]  # target boxes
+        bboxes = ops.xywh2xyxy(batch["bboxes"]) * scale
+        cls = batch["cls"].squeeze(-1)
+        return [
+            {
+                "cls": c,
+                "bboxes": b,
+                "ori_shape": batch["ori_shape"][si],
+                "imgsz": imgsz,
+                "ratio_pad": batch["ratio_pad"][si],
+                "im_file": batch["im_file"][si],
+            }
+            for si, (c, b) in enumerate(zip(cls.split(counts), bboxes.split(counts)))
+        ]
 
     def _prepare_pred(self, pred: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """Prepare predictions for evaluation against ground truth.
@@ -267,9 +270,10 @@ class DetectionValidator(BaseValidator):
             preds (list[dict[str, torch.Tensor]]): List of predictions from the model.
             batch (dict[str, Any]): Batch data containing ground truth.
         """
+        prepared = self._prepare_batches(batch)
         for si, pred in enumerate(preds):
             self.seen += 1
-            pbatch = self._prepare_batch(si, batch)
+            pbatch = prepared[si]
             cls = pbatch["cls"].cpu().numpy()
             im_idx = self.eval_ids[self.seen - 1] if self.is_custom_json else None
             if self.build_gdict:

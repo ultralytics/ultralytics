@@ -101,28 +101,27 @@ class SegmentationValidator(DetectionValidator):
             pred["masks"] = self.process(proto[i], coefficient, pred["bboxes"], shape=imgsz)
         return preds
 
-    def _prepare_batch(self, si: int, batch: dict[str, Any]) -> dict[str, Any]:
-        """Prepare a batch for validation by processing images and targets.
+    def _prepare_batches(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+        """Prepare per-image annotation views, adding target masks resized and binarized at the mask resolution.
 
         Args:
-            si (int): Sample index within the batch.
             batch (dict[str, Any]): Batch data containing images and annotations.
 
         Returns:
-            (dict[str, Any]): Prepared batch with processed annotations.
+            (list[dict[str, Any]]): One prepared annotation dict per image, with processed annotations.
         """
-        prepared_batch = super()._prepare_batch(si, batch)
+        prepared = super()._prepare_batches(batch)
         if self.coco_labels is not None and not (self.args.plots and self.args.visualize):
-            return prepared_batch  # the scorer reads the original COCO masks
-        masks = batch.get("instance_masks", batch["masks"])[batch["batch_idx"] == si]
-        if len(masks):
-            native = self.process is ops.process_mask_native and not self.args.tile  # tiled targets stay at mask_ratio
-            mask_size = [s if native else s // 4 for s in prepared_batch["imgsz"]]
-            if masks.shape[1:] != mask_size:
-                masks = F.interpolate(masks[None], mask_size, mode="bilinear", align_corners=False)[0]
-                masks = masks.gt_(0.5)
-        prepared_batch["masks"] = masks
-        return prepared_batch
+            return prepared  # the scorer reads the original COCO masks
+        masks = batch.get("instance_masks", batch["masks"])
+        native = self.process is ops.process_mask_native and not self.args.tile  # tiled targets stay at mask_ratio
+        mask_size = [s if native else s // 4 for s in batch["img"].shape[2:]]
+        for pbatch, sample in zip(prepared, masks.split([len(p["cls"]) for p in prepared])):
+            if len(sample) and sample.shape[1:] != mask_size:
+                sample = F.interpolate(sample[None], mask_size, mode="bilinear", align_corners=False)[0]
+                sample = sample.gt_(0.5)
+            pbatch["masks"] = sample
+        return prepared
 
     def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> dict[str, np.ndarray]:
         """Compute correct prediction matrix for a batch based on bounding boxes and optional masks.

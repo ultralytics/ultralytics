@@ -93,7 +93,7 @@ class DetectionPredictor(BasePredictor):
             preds,
             confidence,
             iou,
-            self.args.classes,
+            None if self.args.mode == "track" else self.args.classes,  # trackers see every class
             self.args.agnostic_nms,
             max_det=self.args.max_det,
             nc=0 if self.args.task == "detect" else len(self.model.names),

@@ -225,6 +225,10 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             update_args = {"obb" if is_obb else "boxes": torch.as_tensor(tracks[:, :-1], device=src.data.device)}
             tracked.update(**update_args)
         predictor.results[i] = tracked
+    if (classes := predictor.args.classes) is not None:  # track every class so `classes` cannot change identities
+        for i, r in enumerate(predictor.results):
+            cls = (r.obb if is_obb else r.boxes).cls
+            predictor.results[i] = r[torch.isin(cls, cls.new_tensor(classes))]
 
 
 def register_tracker(model: object, persist: bool) -> None:

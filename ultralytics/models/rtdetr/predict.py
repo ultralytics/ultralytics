@@ -59,7 +59,7 @@ class RTDETRPredictor(BasePredictor):
         for bbox, score, label, orig_img, img_path in zip(bboxes, scores, labels, orig_imgs, self.batch[0]):
             bbox = ops.xywh2xyxy(bbox).clamp_(0, 1)  # clip normalized boxes to the image
             idx = score.squeeze(-1) > self.args.conf
-            if self.args.classes is not None:
+            if self.args.classes is not None and self.args.mode != "track":  # trackers see every class
                 idx = (label == torch.tensor(self.args.classes, device=label.device)).any(1) & idx
             pred = torch.cat([bbox, score, label], dim=-1)[idx][: self.args.max_det]
             oh, ow = orig_img.shape[:2]

@@ -128,7 +128,6 @@ class Model(torch.nn.Module):
 
         # Check if Triton Server model
         if self.is_triton_model(model):
-            checks.check_requirements("tritonclient[http,grpc]")
             from ultralytics.utils.triton import TritonRemoteModel
 
             self.model_name = self.model = model

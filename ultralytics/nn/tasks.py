@@ -169,14 +169,15 @@ class BaseModel(torch.nn.Module):
             x (torch.Tensor): The input tensor to the model.
             profile (bool): Print the computation time of each layer if True.
             augment (bool): Augment image during prediction.
-            embed (list, optional): A list of layer indices to return embeddings from.
+            embed (list | int, optional): A list of layer indices to return embeddings from, or an int n to return the
+                first n Detect head input feature maps (finest first) after the predictions.
 
         Returns:
-            (torch.Tensor | tuple[torch.Tensor, ...]): The last output of the model, or per-image embedding vectors if
-                `embed` is given.
+            (torch.Tensor | tuple[torch.Tensor, ...]): The last output of the model, per-image embedding vectors if
+                `embed` is a list, or the outputs followed by n feature maps if `embed` is an int.
         """
         if augment:
-            return self._predict_augment(x)
+            return self._predict_augment(x, embed if isinstance(embed, int) else None)
         return self._predict_once(x, profile, embed)
 
     def _predict_once(self, x, profile=False, embed=None):
@@ -185,14 +186,16 @@ class BaseModel(torch.nn.Module):
         Args:
             x (torch.Tensor): The input tensor to the model.
             profile (bool): Print the computation time of each layer if True.
-            embed (list, optional): A list of layer indices to return embeddings from.
+            embed (list | int, optional): A list of layer indices to return embeddings from, or an int n to return the
+                first n Detect head input feature maps (finest first) after the predictions.
 
         Returns:
-            (torch.Tensor | tuple[torch.Tensor, ...]): The last output of the model, or per-image embedding vectors if
-                `embed` is given.
+            (torch.Tensor | tuple[torch.Tensor, ...]): The last output of the model, per-image embedding vectors if
+                `embed` is a list, or the outputs followed by n feature maps if `embed` is an int.
         """
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
+        n = embed if isinstance(embed, int) else 0
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed and not n else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -205,15 +208,15 @@ class BaseModel(torch.nn.Module):
                 embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
                 if m.i == max_idx:
                     return torch.unbind(torch.cat(embeddings, 1), dim=0)
-        return x
+        return (*(x if isinstance(x, tuple) else (x,)), *(y[j] for j in m.f[:n])) if n else x
 
-    def _predict_augment(self, x):
+    def _predict_augment(self, x, embed=None):
         """Perform augmentations on input image x and return augmented inference."""
         LOGGER.warning(
             f"{self.__class__.__name__} does not support 'augment=True' prediction. "
             f"Reverting to single-scale prediction."
         )
-        return self._predict_once(x)
+        return self._predict_once(x, embed=embed)
 
     def _profile_one_layer(self, m, x, dt):
         """Profile the computation time and FLOPs of a single layer of the model on a given input.
@@ -584,29 +587,31 @@ class DetectionModel(BaseModel):
                 continue
             setattr(head, k, v)
 
-    def _predict_augment(self, x):
+    def _predict_augment(self, x, embed=None):
         """Perform augmentations on input image x and return augmented inference and train outputs.
 
         Args:
             x (torch.Tensor): Input image tensor.
+            embed (int, optional): Number of Detect head input feature maps of the unaugmented image to append.
 
         Returns:
-            (tuple[torch.Tensor, None]): Augmented inference output and None for train output.
+            (tuple): Augmented inference output and None for train output, followed by any `embed` feature maps.
         """
         if getattr(self, "end2end", False) or type(self.model[-1]) is not Detect:
             LOGGER.warning("Model does not support 'augment=True', reverting to single-scale prediction.")
-            return self._predict_once(x)
+            return self._predict_once(x, embed=embed)
         img_size = x.shape[-2:]  # height, width
         s = [1, 0.83, 0.67]  # scales
         f = [None, 3, None]  # flips (2-ud, 3-lr)
-        y = []  # outputs
+        y, maps = [], []  # outputs
         for si, fi in zip(s, f):
             xi = scale_img(x.flip(fi) if fi else x, si, gs=int(self.stride.max()))
-            yi = super().predict(xi)[0]  # forward
+            yi, _, *m = super().predict(xi, embed=None if y else embed)  # forward, the first is the unaugmented image
+            maps += m
             yi = self._descale_pred(yi, fi, si, img_size)
             y.append(yi)
         y = self._clip_augmented(y)  # clip augmented tails
-        return torch.cat(y, -1), None  # augmented inference, train
+        return (torch.cat(y, -1), None, *maps)  # augmented inference, train
 
     @staticmethod
     def _descale_pred(p, flips, scale, img_size, dim=1):
@@ -1201,17 +1206,20 @@ class WorldModel(DetectionModel):
             profile (bool): If True, profile the computation time for each layer.
             txt_feats (torch.Tensor, optional): Text features to use instead of the cached `self.txt_feats`.
             augment (bool): Unused, accepted for API compatibility.
-            embed (list, optional): A list of layer indices to return embeddings from.
+            embed (list | int, optional): A list of layer indices to return embeddings from, or an int n to return the
+                first n Detect head input feature maps (finest first) after the predictions.
 
         Returns:
-            (torch.Tensor | tuple): Model output, or per-image embedding vectors if `embed` is given.
+            (torch.Tensor | tuple): Model output, per-image embedding vectors if `embed` is a list, or the outputs
+                followed by n feature maps if `embed` is an int.
         """
         txt_feats = (self.txt_feats if txt_feats is None else txt_feats).type_as(x)
         if txt_feats.shape[0] != x.shape[0] or self.model[-1].export:
             txt_feats = txt_feats.expand(x.shape[0], -1, -1)
         ori_txt_feats = txt_feats.clone()
         y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
+        n = embed if isinstance(embed, int) else 0
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed and not n else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -1232,7 +1240,7 @@ class WorldModel(DetectionModel):
                 embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
                 if m.i == max_idx:
                     return torch.unbind(torch.cat(embeddings, 1), dim=0)
-        return x
+        return (*(x if isinstance(x, tuple) else (x,)), *(y[j] for j in m.f[:n])) if n else x
 
     def loss(self, batch, preds=None):
         """Compute loss.
@@ -1460,17 +1468,19 @@ class YOLOEModel(DetectionModel):
             profile (bool): If True, profile the computation time for each layer.
             tpe (torch.Tensor, optional): Text prompt embeddings.
             augment (bool): Unused, accepted for API compatibility.
-            embed (list, optional): A list of layer indices to return embeddings from.
+            embed (list | int, optional): A list of layer indices to return embeddings from, or an int n to return the
+                first n Detect head input feature maps (finest first) after the predictions.
             vpe (torch.Tensor, optional): Visual prompt embeddings.
             return_vpe (bool): If True, return visual prompt embeddings.
 
         Returns:
-            (torch.Tensor | tuple): Model output, visual prompt embeddings if `return_vpe`, or per-image embedding
-                vectors if `embed` is given.
+            (torch.Tensor | tuple): Model output, visual prompt embeddings if `return_vpe`, per-image embedding vectors
+                if `embed` is a list, or the outputs followed by n feature maps if `embed` is an int.
         """
         y, dt, embeddings = [], [], []  # outputs
         b = x.shape[0]
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
+        n = embed if isinstance(embed, int) else 0
+        embed = frozenset(range(len(self.model))[i] for i in embed) if embed and not n else {-1}
         max_idx = max(embed)
         for m in self.model:
             if m.f != -1:  # if not from previous layer
@@ -1494,7 +1504,7 @@ class YOLOEModel(DetectionModel):
                 embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
                 if m.i == max_idx:
                     return torch.unbind(torch.cat(embeddings, 1), dim=0)
-        return x
+        return (*(x if isinstance(x, tuple) else (x,)), *(y[j] for j in m.f[:n])) if n else x
 
     def loss(self, batch, preds=None):
         """Compute loss.

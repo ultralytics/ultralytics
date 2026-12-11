@@ -230,8 +230,8 @@ class DetectionValidator(BaseValidator):
             batch (dict[str, Any]): Batch data containing images and annotations.
 
         Returns:
-            (list[dict[str, Any]]): One prepared annotation dict per image, with target boxes scaled to the model
-                input size.
+            (list[dict[str, Any]]): One prepared annotation dict per image, with target boxes scaled to the model input
+                size.
         """
         counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()
         imgsz = batch["img"].shape[2:]

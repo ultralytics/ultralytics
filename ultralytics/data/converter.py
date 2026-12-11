@@ -1273,7 +1273,7 @@ async def _convert_ndjson_to_yolo(
                     if attempt == 2 or (error.status < 500 and error.status not in {408, 429}):
                         raise
                     delay = retry_delay(error, attempt)
-                except (aiohttp.ClientConnectionError, asyncio.TimeoutError):
+                except (aiohttp.ClientError, asyncio.TimeoutError):
                     if attempt == 2:
                         raise
                     delay = 2**attempt

@@ -939,9 +939,14 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         if v is None:
             LOGGER.info(prefix)
         else:
-            files = [path for path in v.rglob("*.*") if path.suffix[1:].lower() in IMG_FORMATS]
-            nf = len(files)  # number of files
-            nd = len({file.relative_to(v).parts[0] for file in files})  # number of classes
+            ext = tuple(f".{x}" for x in IMG_FORMATS)
+            n = [  # images per class directory, counted as torchvision ImageFolder finds them
+                sum(f.lower().endswith(ext) for _, _, fs in os.walk(d, followlinks=True) for f in fs)
+                for d in v.iterdir()
+                if d.is_dir()
+            ]
+            nf = sum(n)  # number of files
+            nd = sum(x > 0 for x in n)  # number of classes
             if nf == 0:
                 if k == "train":
                     raise FileNotFoundError(f"{dataset} '{k}:' no training images found")

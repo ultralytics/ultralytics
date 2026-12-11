@@ -199,6 +199,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             kwargs["dets_del"] = dets_del_list[i]
         if is_ultralytics:
             kwargs["dt"] = _frame_dt(predictor.dataset, i)
+            kwargs["classes"] = predictor.args.classes
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
                 kwargs["camera_warp"] = prepared_camera[1]
                 if kwargs["dt"] == prepared_camera[3]:
@@ -210,7 +211,10 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             if is_ultralytics:
                 # Preserve detections when independent images cannot accumulate confirmation history.
                 still = not persist and predictor.dataset.mode == "image"
-                predictor.results[i] = result[src.conf > predictor.args.conf] if still else result[:0]
+                keep = src.conf > predictor.args.conf
+                if predictor.args.classes is not None:
+                    keep &= (src.cls[:, None] == src.cls.new_tensor(predictor.args.classes)).any(1)
+                predictor.results[i] = result[keep] if still else result[:0]
             elif any(not t.is_activated for t in tracker.tracked_stracks):
                 predictor.results[i] = result[:0]
             continue
@@ -225,10 +229,6 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             update_args = {"obb" if is_obb else "boxes": torch.as_tensor(tracks[:, :-1], device=src.data.device)}
             tracked.update(**update_args)
         predictor.results[i] = tracked
-    if (classes := predictor.args.classes) is not None:  # track every class so `classes` cannot change identities
-        for i, r in enumerate(predictor.results):
-            cls = (r.obb if is_obb else r.boxes).cls
-            predictor.results[i] = r[(cls[:, None] == cls.new_tensor(classes)).any(1)]
 
 
 def register_tracker(model: object, persist: bool) -> None:

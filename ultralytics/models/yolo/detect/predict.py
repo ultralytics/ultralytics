@@ -82,9 +82,10 @@ class DetectionPredictor(BasePredictor):
         feats = getattr(self, "_feats", None)
         spatial = isinstance(feats, torch.Tensor)
         save_feats = feats is not None and not spatial
-        confidence = self.args.conf
+        confidence, classes = self.args.conf, self.args.classes
         if spatial and self.args.task == "detect" and (trackers := getattr(self, "trackers", ())):
             tracker = trackers[0]
+            classes = None  # the tracker reads its scene from every class and applies `classes` itself
             # Retain low-score recovery candidates while respecting stricter detector confidence cutoffs.
             if confidence <= tracker.args.track_low_thresh:
                 confidence = min(confidence, tracker.recovery_floor)
@@ -93,7 +94,7 @@ class DetectionPredictor(BasePredictor):
             preds,
             confidence,
             iou,
-            None if self.args.mode == "track" else self.args.classes,  # trackers see every class
+            classes,
             self.args.agnostic_nms,
             max_det=self.args.max_det,
             nc=0 if self.args.task == "detect" else len(self.model.names),

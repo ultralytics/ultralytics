@@ -934,7 +934,8 @@ class Model(torch.nn.Module):
             *args (Any): Positional arguments forwarded to Ray Tune's `run_ray_tune` (space, grace_period,
                 gpu_per_trial) when `use_ray=True`; the internal Tuner raises a TypeError if any are given.
             **kwargs (Any): Additional keyword arguments for tuning configuration. These are combined with model
-                overrides and defaults to configure the tuning process.
+                overrides and defaults to configure the tuning process. Training uses `optimizer="SGD"` unless
+                `optimizer` is passed here or included in `space`.
 
         Returns:
             (ray.tune.ResultGrid | None): When use_ray=True, returns a ResultGrid with hyperparameter search results.
@@ -953,7 +954,7 @@ class Model(torch.nn.Module):
         """
         self._check_is_pytorch_model()
         if "optimizer" not in (kwargs.get("space") or {}):
-            kwargs.setdefault("optimizer", "AdamW")
+            kwargs.setdefault("optimizer", "SGD")
         if use_ray:
             from ultralytics.utils.tuner import run_ray_tune
 

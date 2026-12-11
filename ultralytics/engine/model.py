@@ -128,8 +128,13 @@ class Model(torch.nn.Module):
 
         # Check if Triton Server model
         if self.is_triton_model(model):
+            from ultralytics.utils.triton import TritonRemoteModel
+
             self.model_name = self.model = model
-            self.overrides["task"] = task or "detect"  # set `task=detect` if not explicitly set
+            meta = TritonRemoteModel(model).metadata or {}
+            self.task = self.overrides["task"] = task or meta.get("task", "detect")
+            if imgsz := meta.get("imgsz"):  # default to export imgsz like file exports in _load
+                self.overrides["imgsz"] = max(ast.literal_eval(str(imgsz)))
             return
 
         # Load or create new YOLO model

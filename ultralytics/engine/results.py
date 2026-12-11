@@ -614,11 +614,12 @@ class Results(SimpleClass, DataExportMixin):
             custom = self.colors if pred_boxes and color_mode == "class" else None
             annotator.masks(pred_mask_data, colors=[colors(x, True, custom) for x in idx])
 
+        ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None  # drawn newest first
+
         # Plot Detect results
         if pred_boxes is not None and show_boxes:
             coords = (pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy).tolist()[::-1]
             classes, confs = pred_boxes.cls.tolist()[::-1], pred_boxes.conf.tolist()[::-1]
-            ids = pred_boxes.id.tolist()[::-1] if pred_boxes.is_track else None
             for i, box in enumerate(coords):
                 c, d_conf, id = int(classes[i]), confs[i], int(ids[i]) if ids is not None else None
                 name = ("" if id is None else f"id:{id} ") + names[c]
@@ -648,7 +649,6 @@ class Results(SimpleClass, DataExportMixin):
 
         # Plot Pose results
         if self.keypoints is not None:
-            ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None
             for i, k in enumerate(reversed(self.keypoints.cpu().numpy().data)):  # one host transfer, no per-kpt syncs
                 annotator.kpts(
                     k,

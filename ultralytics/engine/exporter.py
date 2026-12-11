@@ -172,7 +172,7 @@ def export_formats():
             ".torchscript",
             True,
             True,
-            ["batch", "quantize", "nms", "dynamic"],
+            ["batch", "quantize", "nms", "dynamic", "embed"],
             "base",
         ],
         [
@@ -181,7 +181,7 @@ def export_formats():
             ".onnx",
             True,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction", "embed"],
             "base",
         ],
         [
@@ -190,7 +190,7 @@ def export_formats():
             "_openvino_model",
             True,
             False,
-            ["batch", "data", "dynamic", "quantize", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "nms", "fraction", "embed"],
             "base",
         ],
         [
@@ -199,17 +199,17 @@ def export_formats():
             ".engine",
             False,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "workspace", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "workspace", "nms", "fraction", "embed"],
             "base",
         ],
-        ["CoreML", "coreml", ".mlpackage", True, False, ["batch", "dynamic", "quantize", "nms"], "coreml"],
+        ["CoreML", "coreml", ".mlpackage", True, False, ["batch", "dynamic", "quantize", "nms", "embed"], "coreml"],
         [
             "Core AI",
             "coreai",
             ".aimodel",
             True,
             False,
-            ["batch", "quantize"],
+            ["batch", "quantize", "embed"],
             "base",
         ],
         [
@@ -218,10 +218,10 @@ def export_formats():
             "_saved_model",
             True,
             True,
-            ["batch", "opset", "nms"],
+            ["batch", "opset", "nms", "embed"],
             "tensorflow",
         ],
-        ["TensorFlow GraphDef", "pb", ".pb", True, True, ["batch", "opset"], "tensorflow"],
+        ["TensorFlow GraphDef", "pb", ".pb", True, True, ["batch", "opset", "embed"], "tensorflow"],
         [
             "TensorFlow Edge TPU",
             "edgetpu",
@@ -231,11 +231,19 @@ def export_formats():
             ["data", "fraction", "quantize", "opset"],
             "tensorflow",
         ],
-        ["LiteRT", "litert", ".tflite", True, False, ["batch", "quantize", "data", "fraction"], "litert"],
+        ["LiteRT", "litert", ".tflite", True, False, ["batch", "quantize", "data", "fraction", "embed"], "litert"],
         ["NXP", "nxp", "_nxp.tflite", False, False, ["quantize", "data", "fraction"], "isolated-nxp"],
-        ["PaddlePaddle", "paddle", "_paddle_model", True, True, ["batch"], "paddle"],
-        ["MNN", "mnn", ".mnn", True, True, ["batch", "dynamic", "quantize", "opset", "simplify", "nms"], "mnn"],
-        ["NCNN", "ncnn", "_ncnn_model", True, True, ["quantize"], "ncnn"],
+        ["PaddlePaddle", "paddle", "_paddle_model", True, True, ["batch", "embed"], "paddle"],
+        [
+            "MNN",
+            "mnn",
+            ".mnn",
+            True,
+            True,
+            ["batch", "dynamic", "quantize", "opset", "simplify", "nms", "embed"],
+            "mnn",
+        ],
+        ["NCNN", "ncnn", "_ncnn_model", True, True, ["quantize", "embed"], "ncnn"],
         ["IMX", "imx", "_imx_model", True, True, ["data", "quantize", "fraction", "nms"], "isolated-imx"],
         [
             "RKNN",
@@ -252,7 +260,7 @@ def export_formats():
             "_executorch_model",
             True,
             False,
-            ["batch", "quantize", "data", "fraction"],
+            ["batch", "quantize", "data", "fraction", "embed"],
             "executorch",
         ],
         [
@@ -1003,6 +1011,10 @@ class Exporter:
         model.eval()
         model.float()
         model = model.fuse(imgsz=self.imgsz)
+        if embed := self.args.embed:  # every export traces forward, so the Detect maps become its last outputs
+            assert isinstance(embed, int) and isinstance(head, Detect), "'embed' export needs an int and a Detect head."
+            assert not (fmt == "coreml" and self.args.nms), "CoreML 'nms=True' export does not support 'embed'."
+            model.forward = lambda x: model.predict(x, embed=embed)
 
         if fmt == "imx":
             from ultralytics.utils.export.imx import FXModel
@@ -1256,7 +1268,8 @@ class Exporter:
             assert TORCH_1_13, f"'nms=True' ONNX export requires torch>=1.13 (found torch=={TORCH_VERSION})"
 
         f = str(self.file.with_suffix(".onnx"))
-        output_names = ["output0", "output1"] if self.model.task == "segment" else ["output0"]
+        n = self.args.embed or 0  # Detect feature maps follow the head outputs
+        output_names = [f"output{i}" for i in range((self.model.task == "segment") + 1 + n)]
         dynamic = self.args.dynamic
         if dynamic:
             dynamic = {"images": {0: "batch", 2: "height", 3: "width"}}  # shape(1,3,640,640)
@@ -1269,6 +1282,8 @@ class Exporter:
                 dynamic["output0"] = {0: "batch", 2: "anchors"}  # shape(1, 84, 8400)
             if self.args.nms:
                 dynamic["output0"].pop(2)
+            for name in output_names[len(output_names) - n :]:
+                dynamic[name] = {0: "batch", 2: f"{name}_height", 3: f"{name}_width"}  # shape(1,64,80,80)
         if self.args.nms and self.model.task == "obb":
             self.args.opset = opset  # for NMSModel
 
@@ -2162,4 +2177,4 @@ class NMSModel(torch.nn.Module):
             c = dets.shape[-1]
             pad = (0, (self.args.max_det - dets.shape[0]) * c)
             out[i] = torch.nn.functional.pad(dets.reshape(-1), pad).reshape(self.args.max_det, c)
-        return (out[:bs], preds[1]) if self.model.task == "segment" else out[:bs]
+        return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

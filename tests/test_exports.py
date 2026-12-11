@@ -76,34 +76,6 @@ def test_export_onnx(nms, isolated_model):
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 
-def test_export_onnx_embed_features(isolated_model):
-    """Test `embed=1` adds a last `features` output to ONNX export, and that the default export has none."""
-    import onnx
-
-    assert get_cfg(overrides={"mode": "export", "embed": 1}).embed == 1  # CLI-style override is accepted
-    names = lambda f: [o.name for o in onnx.load(f).graph.output]
-    assert names(YOLO(isolated_model).export(format="onnx", imgsz=32)) == ["output0"]
-    file = YOLO(isolated_model).export(format="onnx", imgsz=32, embed=1)
-    outputs = onnx.load(file).graph.output
-    assert [o.name for o in outputs] == ["output0", "features"]
-    assert [d.dim_value for d in outputs[1].type.tensor_type.shape.dim][2:] == [4, 4]  # stride-8 map of a 32 px input
-
-
-def test_export_onnx_embed_track(isolated_model, monkeypatch):
-    """Test `model.track()` feeds the exported `features` output to the Ultralytics Tracker, and runs without it."""
-    from ultralytics.trackers.ultralytics_tracker import UltralyticsTracker
-
-    seen, update = [], UltralyticsTracker.update
-    monkeypatch.setattr(UltralyticsTracker, "update", lambda s, *a, **k: seen.append(k["feats"]) or update(s, *a, **k))
-    for embed, expected in ((1, True), (None, False)):
-        seen.clear()
-        model = YOLO(YOLO(isolated_model).export(format="onnx", imgsz=32, embed=embed))
-        for _ in range(2):
-            r = model.track(SOURCE, tracker="ultralytics-tracker.yaml", persist=True, imgsz=32, conf=0.0)
-        assert len(seen) == 2 and all((f is not None) == expected for f in seen)
-        assert getattr(r[0], "feats", None) is None and len(r[0].boxes) <= 300  # features never leak into results
-
-
 @pytest.mark.skipif(not TORCH_1_13, reason="ONNX export with NMS requires torch>=1.13")
 def test_export_onnx_nms_conf(isolated_model):
     """Bake explicit zero confidence into the NMS graph instead of the 0.25 default."""
@@ -442,24 +414,10 @@ def test_export_pb(isolated_model):
     YOLO(file)(SOURCE, imgsz=32)
 
 
-@pytest.mark.skipif(not LINUX, reason="TF suffers from install conflicts on Windows and macOS")
-@pytest.mark.parametrize("task", ["detect", "segment"])
-def test_export_saved_model_embed_features(task):
-    """Test `embed=1` SavedModel exports return the feature map last and transposed from NHWC to NCHW."""
-    _check_embed_runtime("saved_model", task)
-
-
 def test_export_paddle(isolated_model):
     """Test YOLO export to Paddle format and inference with the exported model."""
     file = YOLO(isolated_model).export(format="paddle", imgsz=32)
     YOLO(file)(SOURCE, imgsz=32)
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("task", ["detect", "segment"])
-def test_export_paddle_embed_features(task):
-    """Test `embed=1` Paddle exports return the feature map last in NCHW."""
-    _check_embed_runtime("paddle", task)
 
 
 @pytest.mark.skipif(not TORCH_1_10, reason="MNN export requires torch>=1.10")
@@ -634,45 +592,6 @@ def test_export_litert_matrix(task, quantize):
     )
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference (also exercises the embedded metadata)
     file.unlink()  # cleanup
-
-
-def _check_embed_runtime(fmt, task="detect"):
-    """Check an `embed=1` export exposes the stride-8 feature map through `AutoBackend.feats`."""
-    from ultralytics.nn.autobackend import AutoBackend
-
-    file = str(YOLO(TASK2MODEL[task]).export(format=fmt, imgsz=32, embed=1))
-    model = AutoBackend(file, device=torch.device("cpu"), verbose=False)
-    y = model(torch.zeros(1, 3, 32, 32))
-    assert (y[0] if isinstance(y, list) else y).ndim == 3  # predictions stay first, ahead of segment protos
-    assert model.feats.shape[2:] == (4, 4)  # AutoBackend peels the last output into `feats`
-    shutil.rmtree(file, ignore_errors=True) if Path(file).is_dir() else Path(file).unlink()  # cleanup
-
-
-@pytest.mark.slow
-@pytest.mark.skipif(not MACOS, reason="CoreML inference only supported on macOS")
-@pytest.mark.skipif(not TORCH_1_11, reason="CoreML export requires torch>=1.11")
-@pytest.mark.parametrize("task", ["detect", "segment"])
-def test_export_coreml_embed_features(task):
-    """Test `embed=1` CoreML exports return the feature map last, keeping segment outputs in export order."""
-    _check_embed_runtime("coreml", task)
-
-
-@pytest.mark.slow
-@pytest.mark.skipif(not checks.IS_PYTHON_MINIMUM_3_10 or not TORCH_2_9, reason="Requires Python>=3.10 and Torch>=2.9.0")
-@pytest.mark.skipif(WINDOWS or not (MACOS or (LINUX and not ARM64)), reason="LiteRT export is Linux x86 and macOS only")
-def test_export_litert_embed_features():
-    """Test `embed=1` LiteRT exports return the feature map last."""
-    _check_embed_runtime("litert")
-
-
-@pytest.mark.slow
-@pytest.mark.skipif(not checks.IS_PYTHON_MINIMUM_3_10 or not TORCH_2_9, reason="Requires Python>=3.10 and Torch>=2.9.0")
-@pytest.mark.skipif(
-    WINDOWS or not (MACOS or (LINUX and not ARM64)), reason="ExecuTorch export is Linux x86 and macOS only"
-)
-def test_export_executorch_embed_features():
-    """Test `embed=1` ExecuTorch exports return the feature map last."""
-    _check_embed_runtime("executorch")
 
 
 @pytest.mark.slow

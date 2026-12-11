@@ -743,14 +743,6 @@ class Exporter:
         if self.args.nms and "nms" not in fmt_keys:
             LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
             self.args.nms = None
-        if self.args.embed and (
-            fmt in {"axelera", "imx", "edgetpu"}
-            or (fmt == "coreml" and self.args.nms)
-            or not isinstance(model, DetectionModel)
-            or not isinstance(model.model[-1], Detect)
-        ):
-            LOGGER.warning(f"embed is ignored for format={fmt}, CoreML NMS and non-Detect models; no features added.")
-            self.args.embed = None
         if self.args.quantize is None and fmt in {
             "deepx",
             "axelera",
@@ -1108,26 +1100,6 @@ class Exporter:
         }  # model metadata
         if getattr(model, "colors", None):
             self.metadata["colors"] = model.colors  # class colors, see `ultralytics.utils.plotting.Colors`
-        if (
-            self.args.embed
-            and self.args.format
-            in {  # formats verified to keep the extra output last, others may drop it
-                "torchscript",
-                "onnx",
-                "openvino",
-                "ncnn",
-                "coreml",
-                "coreai",
-                "litert",
-                "executorch",
-                "engine",
-                "mnn",
-                "saved_model",
-                "pb",
-                "paddle",
-            }
-        ):
-            self.metadata["features"] = True  # the last output is the finest Detect level input, see `FeatureModel`
         if self.dla is not None:
             self.metadata["dla"] = self.dla  # make sure `AutoBackend` uses correct dla device if it has one
         if model.task == "pose":
@@ -1240,18 +1212,13 @@ class Exporter:
             link.symlink_to(Path(x).resolve())
         return links
 
-    def wrap_model(self):
-        """Return the model with embedded NMS if `nms` is set, plus a `features` output if `embed` is set."""
-        model = NMSModel(self.model, self.args) if self.args.nms else self.model
-        return FeatureModel(model, self.model.model[-1]) if self.args.embed else model
-
     @try_export
     def export_torchscript(self, prefix=colorstr("TorchScript:")):  # noqa: B008
         """Export YOLO model to TorchScript format."""
         from ultralytics.utils.export.torchscript import torch2torchscript
 
         return torch2torchscript(
-            model=self.wrap_model(),
+            model=NMSModel(self.model, self.args) if self.args.nms else self.model,
             im=self.im,
             output_file=self.file.with_suffix(".torchscript"),
             metadata=self.metadata,
@@ -1305,11 +1272,7 @@ class Exporter:
         if self.args.nms and self.model.task == "obb":
             self.args.opset = opset  # for NMSModel
 
-        model = self.wrap_model()
-        if self.args.embed:
-            output_names = [*output_names, "features"]
-            if dynamic:
-                dynamic["features"] = {0: "batch", 2: "feature_height", 3: "feature_width"}  # shape(1,C,80,80)
+        model = NMSModel(self.model, self.args) if self.args.nms else self.model
         with arange_patch(dynamic=bool(dynamic), quantize=self.args.quantize, fmt=self.args.format):
             torch2onnx(
                 model.cpu() if self.qat else model,
@@ -1424,7 +1387,7 @@ class Exporter:
             calibration_dataset = nncf.Dataset(self.get_int8_calibration_dataloader(prefix), self._transform_fn)
 
         ov_model = torch2openvino(
-            model=self.wrap_model(),
+            model=NMSModel(self.model, self.args) if self.args.nms else self.model,
             im=self.im,
             dynamic=self.args.dynamic,
             quantize=self.args.quantize,
@@ -1446,7 +1409,7 @@ class Exporter:
         from ultralytics.utils.export.paddle import torch2paddle
 
         return torch2paddle(
-            model=self.wrap_model(),
+            model=self.model,
             im=self.im,
             output_dir=str(self.file).replace(self.file.suffix, f"_paddle_model{os.sep}"),
             metadata=self.metadata,
@@ -1466,7 +1429,7 @@ class Exporter:
         from ultralytics.utils.export.litert import torch2litert
 
         return torch2litert(
-            self.wrap_model(),
+            self.model,
             self.im,
             self.file,
             quantize=self.args.quantize,
@@ -1504,7 +1467,7 @@ class Exporter:
         from ultralytics.utils.export.ncnn import torch2ncnn
 
         return torch2ncnn(
-            model=self.wrap_model(),
+            model=self.model,
             im=self.im,
             output_dir=str(self.file).replace(self.file.suffix, "_ncnn_model/"),
             quantize=self.args.quantize,
@@ -1532,7 +1495,7 @@ class Exporter:
         elif self.args.nms:  # segment, pose: NMS baked into the trace instead of Apple's NMS pipeline,
             model = NMSModel(self.model, self.args)  # which can't carry masks/keypoints through suppression
         else:
-            model = self.wrap_model()
+            model = self.model
 
         if self.args.dynamic:
             h, w = self.imgsz
@@ -1690,7 +1653,7 @@ class Exporter:
         from ultralytics.utils.export.executorch import torch2executorch
 
         return torch2executorch(
-            model=self.wrap_model(),
+            model=self.model,
             im=self.im,
             output_dir=str(self.file).replace(self.file.suffix, "_executorch_model/"),
             metadata=self.metadata,
@@ -1709,7 +1672,7 @@ class Exporter:
         from ultralytics.utils.export.coreai import torch2coreai
 
         return torch2coreai(
-            model=self.wrap_model(),
+            model=self.model,
             im=self.im,
             output_file=self.file.with_suffix(".aimodel"),
             quantize=self.args.quantize,
@@ -2111,28 +2074,6 @@ class ClassMapModel(ExportWrapper):
         y = y[0] if isinstance(y, (list, tuple)) else y
         # Single-channel (binary) models threshold the logit, matching predict/val semantics for nc == 1
         return (y.argmax(1) if y.shape[1] > 1 else y[:, 0].gt(0)).to(self.dtype)
-
-
-class FeatureModel(torch.nn.Module):
-    """Add the finest Detect level input as an extra last output (Segment: after output0, output1).
-
-    Enabled by the `embed` export argument.
-    """
-
-    def __init__(self, model, head):
-        """Initialize the wrapper and hook the head input."""
-        super().__init__()
-        self.model, self.level, self.feats = model, int(head.stride.argmin()), None
-        head.register_forward_pre_hook(self._hook)
-
-    def _hook(self, module, args):
-        """Keep the finest level, since the head mutates its input list."""
-        self.feats = args[0][self.level]
-
-    def forward(self, x):
-        """Return the wrapped outputs followed by the feature map."""
-        y = self.model(x)
-        return (*y, self.feats) if isinstance(y, (list, tuple)) else (y, self.feats)
 
 
 class NMSModel(torch.nn.Module):

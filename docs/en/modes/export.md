@@ -109,32 +109,6 @@ Export has no argument for an output folder. To save elsewhere, move the exporte
         yolo export model=deploy/best.pt format=onnx # saves deploy/best.onnx
         ```
 
-## Detector Features Output
-
-Set `embed=1` to add a `features` output to the export: the input of the Detect head at the finest scale (stride 8), shaped `(batch, channels, height/8, width/8)`. It is the same tensor a PyTorch forward pass feeds the head, so downstream code such as tracking or re-identification can reuse it without a second backbone pass. It is off by default and exports are unchanged without it.
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-        model.export(format="onnx", embed=1)  # outputs: output0, features
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=onnx embed=1
-        ```
-
-- **Supported formats:** TorchScript, ONNX, OpenVINO, PaddlePaddle, NCNN, CoreML, Core AI, SavedModel, GraphDef, LiteRT, ExecuTorch, and TensorRT and MNN through ONNX. Verified on detect, segment, pose and OBB models; `features` is always the last output (segment outputs are `output0`, `output1`, `features`).
-- **Output names:** ONNX, MNN and TensorRT name the output `features`. TorchScript, NCNN, OpenVINO, PaddlePaddle, CoreML, Core AI, GraphDef, LiteRT and ExecuTorch return it as the last output by position. SavedModel names it `output_1` (`output_2` for segment) and converts it to NHWC like the other TensorFlow outputs, which `AutoBackend` transposes back to NCHW.
-- **Non-Detect models:** classification, semantic segmentation, depth and other non-Detect heads warn and export without `features`.
-- **Tracking:** `model.track()` with the Ultralytics Tracker uses the `features` output of exported models for appearance matching. Exports without it track with motion only.
-
 ## Quantization Options
 
 Use the `quantize` argument to request the export precision. String values are case-insensitive, and Ultralytics canonicalizes accepted aliases before export:
@@ -340,7 +314,6 @@ These export arguments have the most impact on model performance:
 - **`quantize:`** Quantization precision, such as `8`/`"int8"`, `16`/`"fp16"`, `32`/`"fp32"`, or the mixed weight/activation schemes `"w8a16"` and `"w8a32"` (LiteRT dynamic INT8) on supported formats. See [Quantization Options](#quantization-options).
 - **`dynamic:`** Accepts variable input sizes on formats that support dynamic shapes, such as ONNX, OpenVINO, and TensorRT.
 - **`nms:`** Selects raw outputs for external NMS (`None`; YOLO26 keeps its NMS-free head on Axelera), embedded NMS (`True`), or the NMS-free head (`False`).
-- **`embed:`** `1` adds a `features` output, the finest Detect feature map, to supported formats.
 - **`device:`** Device used to trace the model during export, such as `cpu` or `0` for the first CUDA GPU; FP16 TorchScript requires a GPU.
 
 For deployment on specific hardware platforms, consider using specialized export formats like [TensorRT](../integrations/tensorrt.md) for NVIDIA GPUs, [CoreML](../integrations/coreml.md) for Apple devices, or [Edge TPU](../integrations/edge-tpu.md) for Google Coral devices.

@@ -162,5 +162,4 @@ class TensorRTBackend(BaseBackend):
         else:
             self.bindings[self.input].data.copy_(im)  # the capture reads this address, so the input must land in it
             self.graph.replay()
-        names = sorted(self.output_names, key=lambda n: (n == "features", n))  # the features output goes last
-        return [self.bindings[x].data for x in names]
+        return [self.bindings[x].data for x in sorted(self.output_names)]

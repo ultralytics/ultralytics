@@ -8,9 +8,9 @@ from typing import Any
 import numpy as np
 import torch
 
-from ultralytics.cfg import _handle_deprecation, get_cfg
+from ultralytics.cfg import _handle_deprecation
 from ultralytics.data.build import load_inference_source
-from ultralytics.engine.model import PREDICTOR_SETUP_KEYS, Model
+from ultralytics.engine.model import Model
 from ultralytics.models import yolo
 from ultralytics.nn.autobackend import check_class_names
 from ultralytics.nn.backends.base import BaseBackend
@@ -532,23 +532,11 @@ class YOLOE(Model):
             ), "Expected non-string scalar class indices for each bounding box"
             per_image = [len(set(c.tolist() if isinstance(c, np.ndarray) else c)) for _, c in pairs]
             assert all(per_image), "Expected at least one class per image"
-            num_cls = max(per_image)
             overrides = {"verbose": refer_image is None, **self.overrides, **_handle_deprecation(kwargs)}
             overrides.update(task=self.model.task, mode="predict", save=False, batch=1)
             predictor = predictor or (
                 yolo.yoloe.YOLOEVPSegPredictor if self.model.task == "segment" else yolo.yoloe.YOLOEVPDetectPredictor
             )
-            if type(self.predictor) is not predictor:
-                self.predictor = predictor(overrides=overrides, _callbacks=self.callbacks)
-            # build the model copy when new or a canonical setup arg changed, unset quantize as FP32 like Model.predict
-            setup = {"quantize": None, **{k: overrides[k] for k in PREDICTOR_SETUP_KEYS if k in overrides}}
-            args = get_cfg(self.predictor.args, setup)
-            if self.predictor.model is None or any(getattr(args, k) != getattr(self.predictor.args, k) for k in setup):
-                self.predictor.model, self.predictor.args = None, args
-                self.predictor.setup_model(model=self.model, verbose=args.verbose)
-            self.predictor.set_prompts(visual_prompts.copy())
-            self.predictor.model.names = {i: f"object{i}" for i in range(num_cls)}  # predictor-scoped prompt classes
-
             if refer_image is None and source is not None:
                 dataset = load_inference_source(source)
                 if dataset.mode in {"video", "stream"}:
@@ -557,10 +545,14 @@ class YOLOE(Model):
                     if dataset is not source and hasattr(dataset, "close"):  # prediction reuses a caller's loader
                         dataset.close()
             if refer_image is not None:
-                vpe = self.predictor.get_vpe(refer_image)
-                self.model.set_classes(self.predictor.model.names, vpe)
-                self.task = "segment" if isinstance(self.predictor, yolo.segment.SegmentationPredictor) else "detect"
+                vp = predictor(overrides=overrides, _callbacks=self.callbacks)
+                vp.setup_model(model=self.model, verbose=vp.args.verbose)
+                vp.set_prompts(visual_prompts.copy())
+                self.model.set_classes(vp.model.names, vp.get_vpe(refer_image))
+                self.task = "segment" if isinstance(vp, yolo.segment.SegmentationPredictor) else "detect"
                 self.predictor = None  # reset predictor
+            else:  # Model.predict owns the predictor, rebuilding it only when a setup arg changes
+                kwargs.update(predictor=predictor, prompts=visual_prompts.copy())
         elif isinstance(self.predictor, yolo.yoloe.YOLOEVPDetectPredictor):
             self.predictor = None  # reset predictor if no visual prompts
         kwargs.setdefault("agnostic_nms", True)  # use agnostic nms for YOLOE predict default

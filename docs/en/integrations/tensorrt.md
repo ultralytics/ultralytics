@@ -350,7 +350,7 @@ Run the export on the target Jetson. For setup, benchmarks, and DLA exports, see
 
 ### How do I deploy YOLO26 TensorRT models on an NVIDIA Triton Inference Server?
 
-The [Triton Inference Server guide](../guides/triton-inference-server.md) exports the model to ONNX and enables Triton's TensorRT accelerator in `config.pbtxt`. Triton then builds the TensorRT engine on the server GPU at first load and caches it, so the engine always matches the server's GPU and TensorRT version. The guide covers the model repository layout, the server container, and client inference with Ultralytics.
+The [Triton Inference Server guide](../guides/triton-inference-server.md) exports the model to ONNX and enables Triton's TensorRT accelerator in `config.pbtxt`. Triton then builds the TensorRT engine on the server GPU on the first request and caches it, so the engine always matches the server's GPU and TensorRT version. The guide covers the model repository layout, the server container, and client inference with Ultralytics.
 
 ### What license do I need to deploy YOLO26 with TensorRT in production?
 

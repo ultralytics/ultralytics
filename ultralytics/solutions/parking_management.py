@@ -204,6 +204,7 @@ class ParkingManagement(BaseSolution):
         Raises:
             ValueError: If `json_file` is not provided.
         """
+        kwargs.setdefault("tracker", None)  # use every per-frame detection unless a tracker is requested
         super().__init__(**kwargs)
 
         self.json_file = self.CFG["json_file"]  # Load parking regions JSON data
@@ -232,7 +233,7 @@ class ParkingManagement(BaseSolution):
         Returns:
             (SolutionResults): Contains processed image `plot_im`, 'filled_slots' (number of occupied parking slots),
                 'available_slots' (number of available parking slots), and 'total_tracks' (total number of
-                tracked objects).
+                detected objects).
 
         Examples:
             >>> parking_manager = ParkingManagement(json_file="parking_regions.json")
@@ -276,5 +277,5 @@ class ParkingManagement(BaseSolution):
             plot_im=plot_im,
             filled_slots=self.pr_info["Occupancy"],
             available_slots=self.pr_info["Available"],
-            total_tracks=len(self.track_ids),
+            total_tracks=len(self.boxes),
         )

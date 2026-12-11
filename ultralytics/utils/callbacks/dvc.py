@@ -93,7 +93,7 @@ def on_pretrain_routine_start(trainer) -> None:
     """Initialize DVCLive logger for training metadata during pre-training routine."""
     try:
         global live
-        live = dvclive.Live(save_dvc_exp=True, cache_images=True)
+        live = dvclive.Live(save_dvc_exp=True, cache_images=True, resume=trainer.resume)
         LOGGER.info("DVCLive is detected and auto logging is enabled (run 'yolo settings dvc=False' to disable).")
     except Exception as e:
         LOGGER.warning(f"DVCLive installed but not initialized correctly, not logging this run. {e}")
@@ -132,6 +132,7 @@ def on_fit_epoch_end(trainer) -> None:
     """
     global _training_epoch
     if live and _training_epoch:
+        live.step = trainer.epoch  # a resumed run continues at its epoch
         all_metrics = {**trainer.label_loss_items(trainer.tloss, prefix="train"), **trainer.metrics, **trainer.lr}
         for metric, value in all_metrics.items():
             live.log_metric(metric, value)

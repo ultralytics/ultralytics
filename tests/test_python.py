@@ -853,6 +853,15 @@ def test_val(task: str, weight: str, data: str) -> None:
             assert len(cm.tp_fp()[0]) == cm.nc  # per-class TP/FP never include background
 
 
+def test_val_single_cls(tmp_path):
+    """Report the five dogs, horses and elephants as one class, not the model's first class (person)."""
+    metrics = YOLO(MODEL).val(
+        data="coco8.yaml", classes=[16, 17, 20], single_cls=True, imgsz=160, plots=False, project=tmp_path
+    )
+    assert [(r["Class"], r["Images"], r["Instances"]) for r in metrics.summary()] == [("item", 3, 5)]
+    assert [r["Predicted"] for r in metrics.confusion_matrix.summary()] == ["item", "background"]
+
+
 def test_val_save_txt_pose(tmp_path):
     """Test that pose keypoints saved by val(save_txt=True) and val(save_json=True) are in the original image space."""
     model = YOLO(WEIGHTS_DIR / "yolo26n-pose.pt")

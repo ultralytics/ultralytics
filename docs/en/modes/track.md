@@ -31,7 +31,9 @@ Run the default Ultralytics Tracker on a short clip or [track instance masks in 
     yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4
     ```
 
-Use a detection, instance segmentation, pose, or OBB checkpoint from the [YOLO26 collection](https://platform.ultralytics.com/ultralytics/yolo26), or substitute your own `best.pt`. For oriented boxes read `result.obb.id`. To compare association algorithms, keep the same video and weights and [switch trackers](#switching-trackers) with `tracker=bytetrack.yaml`.
+Use a detection, instance segmentation, pose, or OBB checkpoint from the [YOLO26 collection](https://platform.ultralytics.com/ultralytics/yolo26), or use `best.pt` from a [cloud training run](../platform/train/cloud-training.md) or local run. The [YOLO27 task matrix](../models/yolo27.md#supported-tasks-and-modes) lists planned checkpoints.
+
+For oriented boxes, read `result.obb.id`. To compare [association algorithms](#supported-trackers), keep the same video and weights and [switch trackers](#switching-trackers) with `tracker=bytetrack.yaml`.
 
 <img width="1024" src="https://cdn.ul.run/i/f30f62b4f5592a70ec688ae46cce61b1.avif" alt="YOLO multi-object tracking with trajectory paths">
 
@@ -630,7 +632,7 @@ This example can easily be extended to handle more video files and models by cre
 
 ## Contribute New Trackers
 
-If you have implemented or adapted a multi-object tracking algorithm for Ultralytics YOLO, consider [contributing](../help/contributing.md) it to [ultralytics/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/trackers) with a matching config in [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers). Contributions expand the tracking options available to the whole community.
+If you have implemented or adapted a [multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) algorithm for Ultralytics YOLO, consider [contributing](../help/contributing.md) it to [ultralytics/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/trackers) with a matching config in [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers). Contributions expand the tracking options available to the whole community.
 
 ## FAQ
 
@@ -721,7 +723,7 @@ Multi-object tracking with Ultralytics YOLO has numerous applications, including
 - **Sports Analytics:** Tracking players and equipment for performance analysis.
 - **Security Systems:** [Monitoring suspicious activities](https://www.ultralytics.com/blog/security-alarm-system-projects-with-ultralytics-yolov8) and creating [security alarms](../guides/security-alarm-system.md).
 
-These applications benefit from Ultralytics YOLO's ability to process high-frame-rate videos in real time with high accuracy.
+These applications benefit from Ultralytics YOLO's ability to process high-frame-rate videos in real time with high [accuracy](https://www.ultralytics.com/glossary/accuracy).
 
 ### How can I visualize object tracks over multiple video frames with Ultralytics YOLO?
 

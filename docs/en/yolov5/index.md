@@ -5,9 +5,27 @@ description: Ultralytics YOLOv5 documentation with tutorials on custom training,
 keywords: YOLOv5, Ultralytics, object detection, computer vision, deep learning, AI, tutorials, PyTorch, model optimization, machine learning, neural networks, YOLOv5 tutorial
 ---
 
+<div align="center">
+  <p>
+    <a href="https://www.ultralytics.com/yolo" target="_blank">
+      <img width="100%" src="https://cdn.ul.run/i/76b943ef63f00f48350f0afddcbd15f9.avif" alt="Ultralytics YOLOv5 v7.0 banner">
+    </a>
+  </p>
+    <a href="https://github.com/ultralytics/yolov5/actions/workflows/ci-testing.yml"><img src="https://github.com/ultralytics/yolov5/actions/workflows/ci-testing.yml/badge.svg" alt="YOLOv5 CI"></a>
+    <a href="https://clickpy.clickhouse.com/dashboard/ultralytics"><img src="https://img.shields.io/pypi/dm/ultralytics?logo=pypi&logoColor=white" alt="Ultralytics monthly downloads"></a>
+    <a href="https://discord.com/invite/ultralytics"><img alt="Ultralytics Discord" src="https://img.shields.io/discord/1089800235347353640?logo=discord&logoColor=white&label=Discord&color=blue"></a>
+    <a href="https://community.ultralytics.com"><img alt="Ultralytics Forums" src="https://img.shields.io/discourse/users?server=https%3A%2F%2Fcommunity.ultralytics.com&logo=discourse&label=Forums&color=blue"></a>
+    <a href="https://www.reddit.com/r/ultralytics/"><img alt="Ultralytics Reddit" src="https://img.shields.io/reddit/subreddit-subscribers/ultralytics?style=flat&logo=reddit&logoColor=white&label=Reddit&color=blue"></a>
+    <br>
+    <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run Ultralytics on Gradient"></a>
+    <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a>
+    <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
+    <a href="https://mybinder.org/v2/gh/ultralytics/yolov5/HEAD?labpath=tutorial.ipynb"><img src="https://mybinder.org/badge_logo.svg" alt="Open YOLOv5 in Binder"></a>
+</div>
+
 # Comprehensive Guide to Ultralytics YOLOv5
 
-These tutorials use the original [YOLOv5 repository](https://github.com/ultralytics/yolov5). Start with [custom training](tutorials/train-custom-data.md), [PyTorch Hub inference](tutorials/pytorch-hub-model-loading.md), or [model export](tutorials/model-export.md). For YOLOv5u in the current Python package, see the [YOLOv5 model guide](../models/yolov5.md).
+These tutorials use the original [YOLOv5 repository](https://github.com/ultralytics/yolov5). Start with [custom training](tutorials/train-custom-data.md), [PyTorch Hub inference](tutorials/pytorch-hub-model-loading.md), or [model export](tutorials/model-export.md). For YOLOv5u in the current Python package, see the [YOLOv5 model guide](../models/yolov5.md). For a new project using the same Python API, compare [YOLO26](../models/yolo26.md), [YOLO11](../models/yolo11.md), and [YOLOv8](../models/yolov8.md).
 
 ## Explore and Learn
 
@@ -53,7 +71,7 @@ Interested in contributing? We welcome contributions of all forms, from code imp
 
 ### What are the key features of Ultralytics YOLOv5?
 
-Ultralytics YOLOv5 is known for fast, high-[accuracy](https://www.ultralytics.com/glossary/accuracy) object detection. Built on [PyTorch](https://www.ultralytics.com/glossary/pytorch), it is versatile and user-friendly, making it suitable for various computer vision projects. Key features include real-time inference, support for inference techniques like Test-Time Augmentation (TTA) and Model Ensembling, and compatibility with [export formats](tutorials/model-export.md) such as TFLite, ONNX, CoreML, and TensorRT.
+Ultralytics YOLOv5 is known for fast, high-[accuracy](https://www.ultralytics.com/glossary/accuracy) [object detection](https://www.ultralytics.com/glossary/object-detection). Built on [PyTorch](https://www.ultralytics.com/glossary/pytorch), it is versatile and user-friendly, making it suitable for various computer vision projects. Key features include real-time inference, support for inference techniques like Test-Time Augmentation (TTA) and Model Ensembling, and compatibility with [export formats](tutorials/model-export.md) such as TFLite, ONNX, CoreML, and TensorRT.
 
 ### How can I train a custom YOLOv5 model on my dataset?
 

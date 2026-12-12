@@ -43,7 +43,7 @@ Ask AI uses the [Platform CLI](https://github.com/ultralytics/sdk), `ul cloud`, 
 
 ### Install and Connect
 
-[Connect the Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) in the terminal your agent uses.
+[Connect the Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) with a [Platform API key](../account/api-keys.md) in the terminal your agent uses.
 
 ### Add the Skill
 

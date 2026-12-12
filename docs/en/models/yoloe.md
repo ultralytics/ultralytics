@@ -81,7 +81,7 @@ Text prompting needs a text encoder on top of that, and it is fetched on first u
 - Both steps need network access, so run one prompted prediction before deploying to an offline or air-gapped machine.
 - Visual prompts and prompt-free checkpoints need no text encoder at all.
 
-The YOLOE-26 checkpoints require `ultralytics` **8.4.0** or newer; the YOLOE-11 and YOLOE-v8 families are available in earlier releases. One text-prompted prediction exercises the whole path — checkpoint download, CLIP install, text encoder, inference:
+The YOLOE-26 checkpoints require `ultralytics` **8.4.0** or newer; the YOLOE-11 and YOLOE-v8 families are available in earlier releases. For a fixed class list, compare YOLOE-11 with a standard [YOLO11 detector](yolo11.md). One text-prompted prediction exercises the whole path — checkpoint download, CLIP install, text encoder, inference:
 
 ```bash
 yolo predict model=yoloe-26s-seg.pt source="https://ultralytics.com/images/bus.jpg" classes="person"
@@ -123,7 +123,7 @@ Every checkpoint below is an instance segmentation model and supports [val](../m
 
 ## YOLOE Performance on LVIS
 
-Zero-shot results on [LVIS](../datasets/detect/lvis.md) minival at 640 pixels, from the [Ultralytics YOLO26 paper](https://arxiv.org/abs/2606.03748).
+[Zero-shot](https://www.ultralytics.com/glossary/zero-shot-learning) results on [LVIS](../datasets/detect/lvis.md) minival at 640 pixels, from the [Ultralytics YOLO26 paper](https://arxiv.org/abs/2606.03748).
 
 ### Text and visual prompts
 

@@ -8,7 +8,7 @@ model_name: yolo26n-depth
 
 # Monocular Depth Estimation with Ultralytics YOLO
 
-Monocular depth estimation predicts a distance in meters for every pixel of one RGB image. Use `result.depth.data[y, x]` to read a point or aggregate values inside an [instance mask](segment.md) to estimate the distance to an object.
+Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimation) predicts a distance in meters for every pixel of one RGB image. Use `result.depth.data[y, x]` to read a point or aggregate values inside an [instance mask](segment.md) to estimate the distance to an object.
 
 ```bash
 yolo predict model=yolo26n-depth.pt source=https://ultralytics.com/images/bus.jpg
@@ -43,10 +43,10 @@ yolo predict model=yolo26n-depth.pt source=https://ultralytics.com/images/bus.jp
 
 - **δ<sup>NYU</sup><sub>1</sub>** is the fraction of pixels where the predicted depth is within a factor of 1.25 of the ground truth, on the NYU Depth V2 Eigen test split (654 images) with multi-scale + horizontal-flip TTA and log-least-squares alignment.
 - Single-scale accuracy without TTA is reproducible with `yolo depth val model=yolo26n-depth.pt data=nyu-depth.yaml imgsz=768 device=0` (substitute `model=` for each size), which uses median (scale-only) alignment and scores lower: δ<sub>1</sub> 0.783 (n), 0.793 (s), 0.840 (m), 0.853 (l), 0.860 (x).
-- **abs_rel** is the mean absolute relative error between predicted and ground-truth depth values.
-- **rmse** is the root mean squared error in meters.
-- **Speed** is inference-only latency (pre/post-processing excluded) at `imgsz=768`, `batch=1`, reported as mean ± std over timed runs after warmup. **CPU ONNX** is ONNX Runtime fp32 on a 32-core Intel Xeon (Skylake); **T4 TensorRT10** is TensorRT fp16 on a Tesla T4.
-- **params** and **FLOPs** are measured at 768×768, the training resolution of the released weights.
+- **AbsRel** (`abs_rel`) is the mean absolute relative error between predicted and ground-truth depth values.
+- **RMSE** (`rmse`) is the root mean squared error in meters.
+- **Latency** measures inference alone at `imgsz=768`, `batch=1`, reported as mean ± std over timed runs after warmup. **CPU ONNX** is ONNX Runtime fp32 on a 32-core Intel Xeon (Skylake); **T4 TensorRT10** is TensorRT fp16 on a Tesla T4.
+- **Params** and **FLOPs** are measured at 768×768, the training resolution of the released weights.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary NYU Depth V2 results.
 
@@ -327,7 +327,7 @@ In tests with `yolo26s-depth.pt` and 150 images per camera, the released calibra
 
 ## Val
 
-Validate the accuracy of a trained YOLO26n-depth model on a depth estimation dataset. Pass `data` explicitly so validation uses the intended dataset YAML. The released weights are trained at `imgsz=768` on images stretched to a square rather than letterboxed with padding, so validate and predict at that size for best accuracy. Prediction, validation and `model.calibrate()` all stretch the input the same way.
+Check the validation pipeline on the four validation images in [Depth8](../datasets/depth/depth8.md). Use [NYU Depth V2](../datasets/depth/nyu-depth-v2.md) to compare against the published metrics. The released weights use square images at `imgsz=768`. Validation, prediction, and `model.calibrate()` all resize the image to a square without padding.
 
 !!! example
 
@@ -339,7 +339,7 @@ Validate the accuracy of a trained YOLO26n-depth model on a depth estimation dat
         model = YOLO("yolo26n-depth.pt")
 
         # Validate the model
-        metrics = model.val(data="nyu-depth.yaml")
+        metrics = model.val(data="depth8.yaml", imgsz=768)
         metrics.delta1  # fraction of pixels within threshold δ=1.25
         metrics.abs_rel  # mean absolute relative error
         metrics.rmse  # root mean squared error (meters)
@@ -349,7 +349,7 @@ Validate the accuracy of a trained YOLO26n-depth model on a depth estimation dat
     === "CLI"
 
         ```bash
-        yolo depth val model=yolo26n-depth.pt data=nyu-depth.yaml
+        yolo depth val model=yolo26n-depth.pt data=depth8.yaml imgsz=768
         ```
 
 ## Predict

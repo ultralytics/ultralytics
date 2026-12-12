@@ -104,7 +104,7 @@ To get started, please read our [Contributing Guide](../help/contributing.md) fo
 
 ### How do I train a custom object detection model using Ultralytics YOLO?
 
-Training a custom object detection model with Ultralytics YOLO is straightforward. Start by preparing your dataset in the [correct format](../datasets/detect/index.md) and installing the Ultralytics package. Use the following code to initiate training:
+Training a custom [object detection](https://www.ultralytics.com/glossary/object-detection) model with Ultralytics YOLO is straightforward. Start by preparing your dataset in the [correct format](../datasets/detect/index.md) and installing the Ultralytics package. Use the following code to initiate training:
 
 !!! example
 

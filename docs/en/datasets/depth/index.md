@@ -48,7 +48,7 @@ For example, an image at `images/train/scene_001.jpg` is paired with a depth map
 
 ### Dataset YAML format
 
-Depth estimation datasets are configured with YAML files. The main fields are:
+[Depth estimation](https://www.ultralytics.com/glossary/depth-estimation) datasets are configured with YAML files. The main fields are:
 
 | Key           | Description                                                    |
 | ------------- | -------------------------------------------------------------- |

@@ -20,7 +20,7 @@ Export a trained checkpoint to the format your application can load. Start with 
 | Intel CPU or GPU | [OpenVINO](../integrations/openvino.md) | Compare latency at the batch size used by your application.      |
 | Apple devices    | [Core ML](../integrations/coreml.md)    | Test on the target device with its available compute units.      |
 
-For additional runtimes, see [export formats](#export-formats). [Benchmark](benchmark.md) the exported model with the same inputs as the PyTorch checkpoint.
+For additional runtimes, see [export formats](#export-formats). [Benchmark](benchmark.md) the exported model with the same inputs as the PyTorch checkpoint. The [YOLO27 export matrix](../models/yolo27.md#supported-tasks-and-modes) lists planned support for unreleased checkpoints.
 
 ## Usage Examples
 
@@ -77,6 +77,10 @@ Available YOLO26 export formats are in the table below. You can export to any fo
     ```bash
     export YOLO_AUTOINSTALL=False
     ```
+
+In [Ultralytics Platform](../platform/train/models.md#export-model), open a model’s **Export** tab to see which formats it supports and download completed exports.
+
+[![Ultralytics Platform Export tab showing available formats and completed exports](https://cdn.ul.run/i/d5716199766bea7ab5ee097b0cc343e6.avif)](https://platform.ultralytics.com)
 
 ## Where Exported Models Are Saved
 

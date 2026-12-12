@@ -8,7 +8,7 @@ model_name: yolo26n
 
 # Object Detection with Ultralytics YOLO {#object-detection}
 
-An [object detector](https://academy.ultralytics.com/courses/computer-vision-foundations/object-detection) returns a bounding box, class, and confidence score for each detection. For precise outlines, use [instance segmentation](segment.md).
+An [object detector](https://academy.ultralytics.com/courses/computer-vision-foundations/object-detection) returns a [bounding box](https://www.ultralytics.com/glossary/bounding-box), class, and confidence score for each detection. For precise outlines, use [instance segmentation](segment.md).
 
 ```bash
 yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
@@ -35,14 +35,14 @@ yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
 
 ## Models
 
-YOLO26 Detect models pretrained on the [COCO](../datasets/detect/coco.md) dataset are shown below.
+The [YOLO26 detectors](https://www.ultralytics.com/blog/meet-ultralytics-yolo26-a-better-faster-smaller-yolo-model) below recognize 80 [COCO](../datasets/detect/coco.md) classes.
 
 [Models](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/models) download automatically from the latest Ultralytics [release](https://github.com/ultralytics/assets/releases) on first use.
 
 {% include "macros/yolo-det-perf.md" %}
 
 - **mAP<sup>val</sup>** values are for single-model single-scale on [COCO val2017](https://cocodataset.org/) dataset. <br>Reproduce with `yolo detect val data=coco.yaml device=0`. Add `nms=False` to reproduce the e2e column.
-- **Speed** averaged over COCO val images with ONNX on CPU and TensorRT10 on an NVIDIA T4 GPU.
+- **Latency** is averaged over COCO val images with ONNX Runtime on CPU and TensorRT 10 on an NVIDIA T4 GPU.
 - **Params** and **FLOPs** values are for fused models after Conv/BatchNorm folding and removal of the unused detection branch. Pretrained checkpoints retain the full training architecture and may show higher counts.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary COCO detection results.
@@ -141,7 +141,7 @@ See full `predict` mode details in the [Predict](../modes/predict.md) page.
 
 ### Results Output
 
-Object detection returns one `Results` object per image. The primary prediction field is `result.boxes`, which contains
+[Object detection](https://www.ultralytics.com/glossary/object-detection) returns one `Results` object per image. The primary prediction field is `result.boxes`, which contains
 box coordinates, class IDs, and confidence scores for each detected object.
 
 | Attribute           | Type            | Shape     | Description                                           |
@@ -225,7 +225,7 @@ For detailed configuration options, visit the [Configuration](../usage/cfg.md) p
 
 ### What pretrained models are available in YOLO26?
 
-Ultralytics YOLO26 offers various pretrained models for object detection, [instance segmentation](segment.md), [semantic segmentation](semantic.md), [depth estimation](depth.md), [classification](classify.md), [pose estimation](pose.md), and [oriented bounding boxes](obb.md). These models are pretrained on the COCO dataset, Cityscapes for semantic segmentation, a multi-dataset mix for depth estimation, ImageNet for classification, or DOTAv1 for OBB. Here are some of the available models:
+Ultralytics YOLO26 offers various pretrained models for object detection, [instance segmentation](segment.md), [semantic segmentation](semantic.md), [depth estimation](depth.md), [classification](classify.md), [pose estimation](pose.md), and [oriented bounding boxes](obb.md). These models are pretrained on the COCO dataset, Cityscapes for semantic segmentation, a multi-dataset mix for depth estimation, [ImageNet](../datasets/classify/imagenet.md) for classification, or DOTAv1 for OBB. Choose a detection checkpoint by size.
 
 - [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n)
 - [YOLO26s](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s)
@@ -235,7 +235,7 @@ Ultralytics YOLO26 offers various pretrained models for object detection, [insta
 
 ### How can I validate the accuracy of my trained YOLO model?
 
-To validate the accuracy of your trained YOLO26 model, you can use the `.val()` method in Python or the `yolo detect val` command in CLI. This will provide metrics like mAP<sub>50-95</sub>, mAP<sub>50</sub>, and more.
+To validate the accuracy of your trained YOLO26 model, you can use the `.val()` method in Python or the `yolo detect val` command in CLI. This will provide metrics like [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map)<sub>50-95</sub>, mAP<sub>50</sub>, and more.
 
 !!! example
 

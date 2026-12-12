@@ -87,7 +87,7 @@ Each version of the plugin is published as a [GitHub release](https://github.com
 
 ### Connect the Platform CLI
 
-To run Platform commands, use Python 3.11+ and install either `ultralytics` or the standalone [Python SDK](../platform/api/index.md#python-sdk). If you already have `ul`, skip the installation. Set your [Platform API key](../platform/account/api-keys.md) in the terminal that launches the agent and verify the account. Keep the key out of chat.
+To run Platform commands, use Python 3.11+ and install either `ultralytics` or the standalone [Python SDK](../platform/api/index.md#python-sdk). Set your [Platform API key](../platform/account/api-keys.md) in the terminal that launches the agent and verify the account. Keep the key out of chat.
 
 ```bash
 pip install ultralytics-platform

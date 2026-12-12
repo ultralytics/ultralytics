@@ -35,14 +35,14 @@ yolo predict model=yolo26n-cls.pt source=https://ultralytics.com/images/bus.jpg
 
 ## Models
 
-YOLO26 Classify models pretrained on the [ImageNet](../datasets/classify/imagenet.md) dataset are shown below.
+The classifiers below use [ImageNet](../datasets/classify/imagenet.md) weights. When [comparing classifiers](https://www.ultralytics.com/blog/best-image-classification-models), measure [accuracy](https://www.ultralytics.com/glossary/accuracy) and latency at the resolution you plan to use.
 
 [Models](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/models) download automatically from the latest Ultralytics [release](https://github.com/ultralytics/assets/releases) on first use.
 
 {% include "macros/yolo-cls-perf.md" %}
 
-- **acc** values are model accuracies on the [ImageNet](https://www.image-net.org/) dataset validation set. <br>Reproduce with `yolo classify val data=path/to/ImageNet device=0`
-- **Speed** averaged over ImageNet val images with ONNX on CPU and TensorRT10 on an NVIDIA T4 GPU.
+- **Top-1** and **top-5** accuracy measure how often the correct class ranks first or among the first five predictions on the [ImageNet](https://www.image-net.org/) validation set. <br>Reproduce with `yolo classify val data=path/to/ImageNet device=0`
+- **Latency** is averaged over ImageNet val images with ONNX Runtime on CPU and TensorRT 10 on an NVIDIA T4 GPU.
 - **Params** and **FLOPs** values are for the fused model after `model.fuse()`, which merges Conv and BatchNorm layers. Pretrained checkpoints retain the full training architecture and may show higher counts.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary classification speed and model sizes.
@@ -214,7 +214,7 @@ See full `predict` mode details in the [Predict](../modes/predict.md) page.
 
 ### Results Output
 
-Image classification returns one `Results` object per image. The primary prediction field is `result.probs`, which
+[Image classification](https://www.ultralytics.com/glossary/image-classification) returns one `Results` object per image. The primary prediction field is `result.probs`, which
 contains the class probability vector and helpers for top predictions.
 
 | Attribute               | Type            | Shape   | Description            |

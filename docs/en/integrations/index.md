@@ -29,6 +29,8 @@ Choose an integration for your runtime, hardware, or development workflow.
 
 </div>
 
+[![Ultralytics Platform workflow from image annotation to training metrics and model deployment, with supported integrations](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
+
 <p align="center">
   <br>
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/ZzUSXQkLbNw"

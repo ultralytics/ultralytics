@@ -9,7 +9,7 @@ keywords: Ultralytics Explorer, CV datasets, semantic search, SQL queries, vecto
 
 !!! warning "Explorer was removed in 8.3.12"
 
-    For current projects, [manage datasets on Ultralytics Platform](../../platform/data/datasets.md). To reproduce an older workflow, use the [pinned installation](#installation-of-optional-dependencies) in a separate environment.
+    For current projects, [manage datasets](../../platform/data/datasets.md) on [Ultralytics Platform](https://platform.ultralytics.com). To reproduce an older workflow, use the [pinned installation](#installation-of-optional-dependencies) in a separate environment.
 
 <p>
     <img width="1709" alt="Ultralytics Explorer dataset visualization GUI" src="https://cdn.ul.run/i/21d5ef59dc96909047855598246a1e42.avif">

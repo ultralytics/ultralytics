@@ -103,7 +103,7 @@ on your own hardware rather than ours, see [Benchmark mode](../modes/benchmark.m
 
 ## Supported Tasks and Modes
 
-The following table previews planned task and mode support across the four YOLO27 model scales. Checkmarks indicate intended support at release, not current public availability; all listed model files are unreleased.
+The following table previews planned task and mode support across the four YOLO27 model scales. All listed files are unreleased. For a model you can [validate](../modes/val.md) and [export](../modes/export.md) today, use [YOLO26](yolo26.md).
 
 | Model        | Filenames                                                                   | Task                                          | Training | Validation | Inference | Export |
 | ------------ | --------------------------------------------------------------------------- | --------------------------------------------- | -------- | ---------- | --------- | ------ |

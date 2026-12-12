@@ -9,7 +9,7 @@ keywords: Ultralytics, YOLO26, model prediction, inference, predict mode, real-t
 
 ## Introduction
 
-Run a pretrained YOLO detector from the [CLI](../quickstart.md#use-ultralytics-with-cli). The command downloads the model and image, then prints where it saved the annotated image.
+Run a pretrained YOLO detector from the [CLI](../quickstart.md#use-ultralytics-with-cli). The command downloads the model and image, then prints where it saved the annotated image. Use the released YOLO26 weights for this example. The [YOLO27 prediction example](../models/yolo27.md#usage-examples) is a preview.
 
 ```bash
 yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
@@ -43,7 +43,7 @@ Use a list for a small batch. For video or a large directory, set `stream=True` 
         print(frame, len(result.boxes))
     ```
 
-For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo-for-batch-inference), pass a list of images and iterate over the results in input order. For a hosted API, see [Platform endpoints](../platform/deploy/endpoints.md).
+For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo11-to-run-batch-inferences), pass a list of images and iterate over the results in input order. For a hosted API, see [Platform endpoints](../platform/deploy/endpoints.md).
 
 <p align="center">
   <br>
@@ -62,6 +62,10 @@ For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo-fo
 | :--------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------: |
 | <video src="https://cdn.ul.run/v/8d51dbecda9c18cb76881aecc63869de.mp4" autoplay loop muted playsinline aria-label="Vehicle Spare Parts Detection"></video> | <video src="https://cdn.ul.run/v/592d7c8102fbf2ea8fa76560a757d476.mp4" autoplay loop muted playsinline aria-label="Football Player Detection"></video> | <video src="https://cdn.ul.run/v/3257bdeaf9a10c56220491608c1582f0.mp4" autoplay loop muted playsinline aria-label="People Fall Detection"></video> |
 |                                                               Vehicle Spare Parts Detection                                                                |                                                               Football Player Detection                                                                |                                                               People Fall Detection                                                                |
+
+To test images without writing code, open the [Predict tab in Ultralytics Platform](../platform/deploy/inference.md). Adjust the confidence threshold and compare the boxes with the per-class scores.
+
+[![Ultralytics Platform showing construction equipment detections, per-class confidence and inference time](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)](https://platform.ultralytics.com)
 
 ## Inference Sources
 
@@ -510,13 +514,13 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 | --------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
 | `orig_img`      | `np.ndarray`             | The original image as a NumPy array.                                                     |
 | `orig_shape`    | `tuple`                  | The original image shape in (height, width) format.                                      |
-| `boxes`         | `Boxes, optional`        | A Boxes object containing the detection bounding boxes.                                  |
-| `masks`         | `Masks, optional`        | A Masks object containing the detection masks.                                           |
-| `probs`         | `Probs, optional`        | A Probs object containing probabilities of each class for classification task.           |
-| `keypoints`     | `Keypoints, optional`    | A Keypoints object containing detected keypoints for each object.                        |
-| `obb`           | `OBB, optional`          | An OBB object containing oriented bounding boxes.                                        |
-| `semantic_mask` | `SemanticMask, optional` | A SemanticMask object containing a dense per-pixel class map.                            |
-| `depth`         | `DepthMap, optional`     | A DepthMap object containing a dense per-pixel depth map.                                |
+| `boxes`         | `Boxes, optional`        | [Detection](../tasks/detect.md) boxes, class IDs, and confidence scores.                 |
+| `masks`         | `Masks, optional`        | One binary mask per object from [instance segmentation](../tasks/segment.md).            |
+| `semantic_mask` | `SemanticMask, optional` | One class ID per pixel from [semantic segmentation](../tasks/semantic.md).               |
+| `depth`         | `DepthMap, optional`     | Estimated distances in meters from [depth estimation](../tasks/depth.md).                |
+| `probs`         | `Probs, optional`        | Whole-image [classification](../tasks/classify.md) probabilities.                        |
+| `keypoints`     | `Keypoints, optional`    | Landmarks for each object from [pose estimation](../tasks/pose.md).                      |
+| `obb`           | `OBB, optional`          | [Oriented bounding boxes](../tasks/obb.md), class IDs, and confidence scores.            |
 | `speed`         | `dict`                   | A dictionary of preprocess, inference, and postprocess speeds in milliseconds per image. |
 | `names`         | `dict`                   | A dictionary mapping class indices to class names.                                       |
 | `path`          | `str`                    | The path to the image file.                                                              |
@@ -1009,7 +1013,7 @@ Ultralytics YOLO can process a wide range of data sources, including individual 
 
 ### How do I control memory use during prediction?
 
-Use [streaming](#read-predictions-in-python) for long videos. Save or extract the values you need inside the loop. If a single batch exceeds GPU memory, reduce `batch` or `imgsz` and check accuracy again.
+Use [streaming](#read-predictions-in-python) for long videos. Save or extract the values you need inside the loop. If a batch exceeds GPU memory, pass fewer images at a time for list inputs or reduce `batch` for a directory or video. Reducing `imgsz` also saves memory, but can affect [accuracy](https://www.ultralytics.com/glossary/accuracy).
 
 ### What inference arguments does Ultralytics YOLO support?
 

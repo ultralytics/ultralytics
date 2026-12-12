@@ -111,4 +111,4 @@ Yes. After training your model on Gradient, [export it with Ultralytics](../mode
 
 ### How does experiment tracking in Paperspace Gradient help improve YOLO26 training?
 
-Use Gradient's experiment history to compare hyperparameters, metrics, and code changes across runs. To track the same metrics across notebook sessions, [set up training logs](../modes/train.md#logging) with [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) or [Weights & Biases](weights-biases.md) before calling `model.train()`.
+Use Gradient's experiment history to compare hyperparameters, metrics, and code changes across runs. To track the same metrics across notebook sessions, [set up training logs](../modes/train.md#logging) with [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) or [Weights & Biases](weights-biases.md) before calling `model.train()`. For an existing ClearML project, follow the [ClearML setup guide](clearml.md) in the notebook environment.

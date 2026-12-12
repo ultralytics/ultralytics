@@ -9,7 +9,7 @@ keywords: model benchmarking, YOLO26, Ultralytics, performance evaluation, expor
 
 ## Introduction
 
-Benchmark mode exports a model and evaluates each selected format. Use it to compare inference time, task accuracy, and file size on the device that will run your application.
+Benchmark mode exports a model and evaluates each selected format. Use it to compare inference time, the [task metric](#key-metrics-in-benchmark-mode), and file size on the device that will run your application.
 
 ## Benchmark Visualization
 
@@ -17,9 +17,13 @@ Benchmark mode exports a model and evaluates each selected format. Use it to com
 
 ## Set up a fair comparison
 
-Use the same weights, dataset split, image size, batch size, precision, and hardware for every run. Compare only successful rows. If a format fails, check its [runtime requirements](#export-formats) before interpreting the table.
+Start with a small checkpoint such as [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n). Use the same weights, dataset split, image size, batch size, precision, and hardware for every run. Compare only successful rows. If a format fails, check its [runtime requirements](#export-formats) before interpreting the table.
+
+See the [published YOLO26 device benchmarks](../guides/model-deployment-options.md#published-yolo26-device-benchmarks) for hardware-specific measurements. The [YOLO27 results](../models/yolo27.md#performance-metrics) are preliminary and use different hardware.
 
 ### Key Metrics in Benchmark Mode
+
+Read the [benchmark walkthrough](https://www.ultralytics.com/blog/how-to-benchmark-ultralytics-yolo-models-like-yolo11) for a worked comparison.
 
 - **[mAP<sub>50-95</sub>](https://www.ultralytics.com/glossary/mean-average-precision-map):** For [object detection](https://www.ultralytics.com/glossary/object-detection), instance segmentation, pose estimation, and OBB.
 - **mIoU:** For [semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation).
@@ -89,11 +93,13 @@ Arguments such as `model`, `data`, `imgsz`, `quantize`, `device`, `verbose`, and
 
 ## Export Formats
 
-Benchmarks will attempt to run automatically on all possible export formats listed below. Alternatively, you can run benchmarks for a specific format by using the `format` argument, which accepts any of the formats mentioned below.
+Set `format` to benchmark one runtime, such as [ONNX Runtime](../integrations/onnx.md), [OpenVINO](../integrations/openvino.md), or [TensorRT](../integrations/tensorrt.md). Omit it to try the supported formats for your model and environment.
 
 {% include "macros/export-table.md" %}
 
-See full `export` details in the [Export](../modes/export.md) page.
+After you choose a runtime, [export the model](export.md) and test it on the target device. For a hosted model, [monitor request latency](../platform/deploy/monitoring.md) separately from the inference time reported by Benchmark.
+
+[![Ultralytics Platform workflow from image annotation to training metrics and model deployment, with supported integrations](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
 
 ## FAQ
 
@@ -118,7 +124,7 @@ Measure your own model, input size, camera pipeline and device power mode before
 
 ### How do I benchmark my YOLO26 model's performance using Ultralytics?
 
-Ultralytics YOLO26 offers a Benchmark mode to assess your model's performance across different export formats. This mode reports key metrics such as mean Average Precision (mAP<sub>50-95</sub>), accuracy, and inference time in milliseconds. To run benchmarks, you can use either Python or CLI commands. For example, to benchmark on a GPU:
+Ultralytics YOLO26 offers a Benchmark mode to assess your model's performance across different export formats. This mode reports key metrics such as mean Average Precision (mAP<sub>50-95</sub>), [accuracy](https://www.ultralytics.com/glossary/accuracy), and inference time in milliseconds. To run benchmarks, you can use either Python or CLI commands. For example, to benchmark on a GPU:
 
 !!! example
 

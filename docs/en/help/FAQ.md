@@ -13,7 +13,7 @@ Start with [installation](#how-do-i-install-the-ultralytics-package), [custom tr
 
 ### What is Ultralytics and what does it offer?
 
-Ultralytics develops [YOLO models](../models/index.md) and a [Python package](../usage/python.md) for training and inference. [Ultralytics Platform](../platform/index.md) lets you annotate data, train on cloud GPUs, and deploy a model from your browser.
+[Ultralytics](https://www.ultralytics.com) develops [YOLO models](../models/index.md) and a [Python package](../usage/python.md) for [training and inference](../modes/index.md). [Ultralytics Platform](../platform/index.md) lets you annotate data, train on cloud GPUs, and deploy a model from your browser.
 
 ### Is YOLO27 available yet?
 
@@ -25,7 +25,7 @@ Run `python -m pip install -U ultralytics`, then `yolo checks`. For conda, Docke
 
 ### What are the system requirements for running Ultralytics models?
 
-You can run predictions on a CPU. Install Python 3.8 or later and a compatible PyTorch build (1.8 or later). Memory and storage depend on model size, image resolution, batch size, and dataset size. See [GPU setup](../quickstart.md) or [cloud training](../platform/train/cloud-training.md).
+You can run [predictions](../modes/predict.md) on a CPU. Install Python 3.8 or later and a compatible [PyTorch](https://www.ultralytics.com/glossary/pytorch) build (1.8 or later). Memory and storage depend on model size, image resolution, batch size, and dataset size. See [GPU setup](../quickstart.md) or [cloud training](../platform/train/cloud-training.md).
 
 ### How can I train a custom YOLO model on my own dataset?
 
@@ -77,7 +77,7 @@ Ultralytics provides export functions to convert models to various formats for d
 
 ### What's the difference between YOLO11 and YOLO26?
 
-Key distinctions include:
+Compare [YOLO11](../models/yolo11.md) and [YOLO26](../models/yolo26.md) on your own data before changing a deployed model.
 
 - [End-to-End NMS-Free Inference](../guides/end2end-detection.md): YOLO26 offers NMS-free inference with `nms=False`. Its default one-to-many path uses NMS for accuracy.
 - DFL Removal: YOLO26 removes the Distribution Focal Loss module, simplifying export and improving compatibility with edge and low-power devices.
@@ -102,7 +102,7 @@ You can also contribute by reporting bugs, suggesting features, or improving doc
 
 ### What are the main features of Ultralytics YOLO?
 
-Ultralytics YOLO offers a rich set of features for advanced computer vision tasks:
+Ultralytics YOLO offers a rich set of features for advanced [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks:
 
 - Real-Time Detection: Efficiently detect and classify objects in real-time scenarios.
 - Multi-Task Capabilities: Perform object detection, instance segmentation, [semantic segmentation](../tasks/semantic.md), [monocular depth estimation](../tasks/depth.md), classification, pose estimation, and oriented object detection (OBB) with a unified framework.

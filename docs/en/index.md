@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO, YOLO26, YOLO11, object detection, image segmentatio
 
 # Ultralytics YOLO Docs
 
-Use [Ultralytics YOLO](https://www.ultralytics.com) to detect, segment, classify, and track objects, estimate depth and pose, or predict oriented bounding boxes. Start with [YOLO26](models/yolo26.md) for a new project or explore [YOLO11](models/yolo11.md) and [other models](models/index.md).
+Use [Ultralytics YOLO](https://www.ultralytics.com) for object detection, instance and [semantic segmentation](tasks/semantic.md), depth estimation, [classification](tasks/classify.md), [pose estimation](tasks/pose.md), and [oriented bounding boxes](tasks/obb.md). Use [Track mode](modes/track.md) to follow objects across video frames. Start with [YOLO26](models/yolo26.md) for a new project or explore [YOLO11](models/yolo11.md) and [other models](models/index.md).
 
 See [licensing options](#yolo-licenses-how-is-ultralytics-yolo-licensed) for open-source and commercial projects.
 
@@ -23,7 +23,7 @@ yolo predict model=yolo26n.pt source='https://ultralytics.com/images/bus.jpg'
 
 The model weights and the example image download automatically, and the annotated result is saved to the directory the command prints, `runs/detect/predict` on a first run.
 
-[Run the example in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) or see [Quickstart](quickstart.md) for other installation methods.
+[Run the example in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb), see [Quickstart](quickstart.md) for installation options, or [train your first model in Academy](https://academy.ultralytics.com/courses/train-your-first-yolo).
 
 ## What Do You Want to Do?
 
@@ -109,7 +109,7 @@ Use the [license checker](https://www.ultralytics.com/license#license-qualificat
 
 ### Which YOLO model should I start with?
 
-Start with `yolo26n.pt` for a fast detection baseline. Compare [YOLO26 sizes](models/yolo26.md#performance-metrics) on your own images and hardware before choosing a larger model. [YOLO27](models/yolo27.md) is a preview.
+Start with `yolo26n.pt` from the [YOLO26 collection](https://platform.ultralytics.com/ultralytics/yolo26) for a detection baseline. Compare [model sizes](models/yolo26.md#performance-metrics), then [benchmark](modes/benchmark.md) on your own images and hardware. [YOLO27](models/yolo27.md) is a preview.
 
 ### What is Ultralytics YOLO and how does it improve object detection?
 

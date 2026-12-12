@@ -7,7 +7,7 @@ keywords: Install Ultralytics, Ultralytics, YOLO26, YOLO11, pip install ultralyt
 
 # Install Ultralytics
 
-Install [Ultralytics](https://pypi.org/project/ultralytics/) in a Python environment, then run your first prediction in the [terminal](#use-ultralytics-with-cli) or [Python](#use-ultralytics-with-python). Choose **Headless** for a server without a display or **Git clone** to edit the source.
+Install [Ultralytics](https://pypi.org/project/ultralytics/) in a Python environment, then run your first prediction in the [terminal](#use-ultralytics-with-cli) or [Python](#use-ultralytics-with-python). See [pyproject.toml](https://github.com/ultralytics/ultralytics/blob/main/pyproject.toml) for dependencies. Choose **Headless** for a server without a display or **Git clone** to edit the source.
 
 To try YOLO in a browser, [open the YOLO26 notebook in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) and run **Setup** and **Predict**. See the [Colab guide](integrations/google-colab.md) to select a GPU and save checkpoints.
 
@@ -129,7 +129,7 @@ Persistent settings such as the datasets, weights, and runs directories, the [Ul
 
 ## What's Next
 
-Browse the [modes](modes/index.md) YOLO runs in, the tasks it supports, and the [YOLO26](models/yolo26.md) model sizes, then [train on your own data](modes/train.md) after formatting it with the [Datasets guide](datasets/index.md).
+Choose a [task](tasks/index.md), compare [YOLO26 sizes](models/yolo26.md), and try the [pretrained models on Platform](https://platform.ultralytics.com/ultralytics/yolo26). For custom training, [format your dataset](datasets/index.md) and follow [Train mode](modes/train.md). The [Modes guide](modes/index.md) covers validation, prediction, tracking, export, and benchmarking. On [NVIDIA Jetson](guides/nvidia-jetson.md), match the PyTorch build to your JetPack version.
 
 Using a coding assistant? [Install Agent Skills](integrations/agent-skills.md#installation) and ask it to adapt the prediction example above to your own images. To work with datasets and models in your Platform account, [connect the MCP server](platform/mcp.md#connect).
 

@@ -8,7 +8,7 @@ model_name: yolo26n-seg
 
 # Instance Segmentation with Ultralytics YOLO {#instance-segmentation}
 
-[Instance segmentation](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) returns a separate mask for each object, even when two objects have the same class. Use [semantic segmentation](semantic.md) for a single class map.
+[Instance segmentation](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) returns a separate mask for each object, even when two objects have the same class. Use [semantic segmentation](semantic.md) for a single class [map](https://www.ultralytics.com/glossary/mean-average-precision-map).
 
 ```bash
 yolo predict model=yolo26n-seg.pt source=https://ultralytics.com/images/bus.jpg
@@ -42,7 +42,7 @@ YOLO26 Segment models pretrained on the [COCO](../datasets/segment/coco.md) data
 {% include "macros/yolo-seg-perf.md" %}
 
 - **mAP<sup>val</sup>** values are for single-model single-scale on [COCO val2017](https://cocodataset.org/) dataset. <br>Reproduce with `yolo segment val data=coco.yaml device=0 nms=False`
-- **Speed** averaged over COCO val images with ONNX on CPU and TensorRT10 on an NVIDIA T4 GPU.
+- **Latency** is averaged over COCO val images with ONNX Runtime on CPU and TensorRT 10 on an NVIDIA T4 GPU.
 - **Params** and **FLOPs** values are for fused models after Conv/BatchNorm folding and removal of the unused detection branch. Pretrained checkpoints retain the full training architecture and may show higher counts.
 
 These checkpoints segment the 80 COCO classes. To segment categories outside that list without retraining, see [YOLOE](../models/yoloe.md), which takes the classes as a text prompt, a visual example, or a built-in vocabulary.
@@ -148,7 +148,7 @@ See full `predict` mode details in the [Predict](../modes/predict.md) page.
 
 ### Results Output
 
-YOLO instance segmentation returns one `Results` object per image. Each result stores object-level predictions, where
+YOLO [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) returns one `Results` object per image. Each result stores object-level predictions, where
 each detected instance has its own binary mask, class, confidence, and box.
 
 | Attribute           | Type            | Shape         | Description                         |

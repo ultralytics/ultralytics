@@ -20,7 +20,7 @@ pip install -r requirements.txt # Install dependencies
 
 ## Train On Custom Data
 
-[![Ultralytics active learning loop diagram](https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif)](https://platform.ultralytics.com)
+[![Annotation, training and deployment in Ultralytics Platform](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
 
 Developing a custom [object detection](../../tasks/detect.md) model is an iterative process:
 
@@ -173,12 +173,25 @@ All training outputs, including weights and logs, are saved in the `runs/train/`
 
 ### Compare Training Runs
 
+[![Open the YOLOv5 training tutorial in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb)
+
 For the original YOLOv5 repository, check `python train.py --help` for the logging options in your checkout. The `--project` argument sets the local output directory.
 
-- **[Ultralytics Platform](../../platform/train/cloud-training.md#remote-training)**. If `--platform-project` is available, use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
-- **[Weights & Biases (W&B)](../../integrations/weights-biases.md)**. Run `pip install wandb` and `wandb login` before starting `train.py`. Compare validation mAP and losses across runs on the same dataset split.
+#### Ultralytics Platform
+
+For [remote training](../../platform/train/cloud-training.md#remote-training), check that `--platform-project` is available, use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
+
+[![Precision, recall and validation mAP by epoch in Ultralytics Platform](https://cdn.ul.run/i/3d712c5c0b2a99a86a906bf3aebefced.avif)](https://platform.ultralytics.com)
+
+#### Weights & Biases (W&B)
+
+To log to [W&B](../../integrations/weights-biases.md), run `pip install wandb` and `wandb login` before starting `train.py`. Compare validation mAP and losses across runs on the same dataset split.
+
+[![Weights & Biases run showing precision, recall and mAP during training](https://cdn.ul.run/i/e6b1a4c0682420f626a153dcedcd3af9.avif)](https://wandb.ai)
 
 If you train [YOLOv5u](../../models/yolov5.md) with the `ultralytics` package, follow the [Train logging guide](../../modes/train.md#logging) for the corresponding Python and CLI settings.
+
+For existing `train.py` projects, see the [Comet](comet-logging-integration.md) and [ClearML](clearml-logging-integration.md) guides, including [ClearML remote execution](clearml-logging-integration.md#remote-execution-advanced). YOLOv5u uses the package integrations for [Comet](../../integrations/comet.md) and [ClearML](../../integrations/clearml.md).
 
 ### Local Logging
 

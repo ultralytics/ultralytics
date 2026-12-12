@@ -5,7 +5,7 @@ description: Choose between train, val, predict, export, track, and benchmark. R
 keywords: Ultralytics, YOLO26, machine learning, model training, validation, prediction, export, tracking, benchmarking, object detection
 ---
 
-# YOLO Modes
+# Ultralytics YOLO26 Modes
 
 A **mode** is an operation you run on a model. Start with [Predict](predict.md) if you have an image and want to see results. The model determines the [task](../tasks/index.md), such as detection or segmentation.
 
@@ -39,9 +39,11 @@ A **mode** is an operation you run on a model. Start with [Predict](predict.md) 
 
 </div>
 
+[![Ultralytics Platform workflow from image annotation to training metrics and model deployment, with supported integrations](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
+
 ## Run your first prediction
 
-[Install Ultralytics](../quickstart.md), then run the pretrained YOLO26 nano detector. The weights and image download automatically.
+[Install Ultralytics](../quickstart.md), then run the pretrained YOLO26 nano detector. The weights and image download automatically. The [YOLO27 examples](../models/yolo27.md#usage-examples) are for use after release.
 
 === "CLI"
 
@@ -82,11 +84,13 @@ Open the annotated image in the directory printed by the command. In Python, `re
             print(result.boxes.id.int().tolist())
     ```
 
-The same ID can appear in many frames. Count unique IDs to count tracks within a clip. An object that leaves and reappears may receive a new ID. For counting crossings, see [Object Counting](../guides/object-counting.md).
+The same ID can appear in many frames. Count unique IDs to count tracks within a clip. An object that leaves and reappears may receive a new ID. For a fixed [security camera](https://www.ultralytics.com/blog/shattering-the-surveillance-status-quo-with-vision-ai) or a moving [vehicle camera](https://www.ultralytics.com/solutions/computer-vision-in-automotive), check how often IDs change after an occlusion. For counting crossings, see [Object Counting](../guides/object-counting.md).
 
 ## Train and validate a detector
 
-Use [COCO8](../datasets/detect/coco8.md) to check the workflow with four training images and four validation images. One epoch is enough to test the setup. Use a larger dataset to judge accuracy.
+The [Academy training course](https://academy.ultralytics.com/courses/train-your-first-yolo) walks through dataset preparation, training, and validation. For a shorter example, follow the [workflow from training to export](https://www.ultralytics.com/blog/how-to-train-validate-predict-export-benchmark-with-ultralytics-yolo-models).
+
+Use [COCO8](../datasets/detect/coco8.md) to check the workflow with four training images and four validation images. One epoch is enough to test the setup. For your own images, prepare [YOLO detection labels](../datasets/detect/index.md#ultralytics-yolo-format). Use a larger dataset to judge [accuracy](https://www.ultralytics.com/glossary/accuracy).
 
 === "CLI"
 
@@ -111,11 +115,11 @@ Use [COCO8](../datasets/detect/coco8.md) to check the workflow with four trainin
     print(metrics.box.map)
     ```
 
-Training validates the model by default. For detection, `metrics.box.map` reports mean average precision across IoU thresholds from 0.50 to 0.95. [Check precision and recall](../guides/yolo-performance-metrics.md) to distinguish false alarms from missed objects. Run [Val](val.md) separately to evaluate a saved checkpoint on another split or compare two models under the same settings.
+Training validates the model by default. For detection, `metrics.box.map` reports [mean average precision](https://www.ultralytics.com/glossary/mean-average-precision-map) across [IoU](https://www.ultralytics.com/glossary/intersection-over-union-iou) thresholds from 0.50 to 0.95. [Check precision and recall](../guides/yolo-performance-metrics.md) to distinguish false alarms from missed objects. Run [Val](val.md) separately to evaluate a saved checkpoint on another split or compare two models under the same settings.
 
 ## Prepare for deployment
 
-If you know the target runtime, [export](export.md) the format it accepts. If you are still choosing, [benchmark](benchmark.md) on the device that will run inference. These examples use pretrained weights so you can try them independently. Substitute your own `best.pt` and dataset for a deployment decision.
+If you know the target runtime, [export](export.md) to the format it accepts, such as [OpenVINO](../integrations/openvino.md) for an Intel CPU. If you are still choosing, [benchmark](benchmark.md) on the device that will run inference. These examples use pretrained weights so you can try them independently. Substitute your own `best.pt` and dataset for a deployment decision.
 
 === "CLI"
 
@@ -153,7 +157,7 @@ No. A pretrained detector already recognizes the [COCO classes](../datasets/dete
 
 ### When should I use Val instead of Benchmark?
 
-Use [Val](val.md) to study prediction quality, including per-class precision and recall for detection. Use [Benchmark](benchmark.md) to compare deployment formats on the same data and hardware.
+Use [Val](val.md) to study prediction quality, including per-class [precision](https://www.ultralytics.com/glossary/precision) and [recall](https://www.ultralytics.com/glossary/recall) for detection. Use [Benchmark](benchmark.md) to compare deployment formats on the same data and hardware.
 
 ### Should I use best.pt or last.pt?
 

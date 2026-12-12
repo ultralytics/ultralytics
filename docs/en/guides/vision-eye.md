@@ -175,4 +175,6 @@ For more information on applications and benefits, check out the [Ultralytics YO
 
 ### How can I monitor training for the detector I use with VisionEye?
 
-Configure [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) or [Weights & Biases](../integrations/weights-biases.md) [before training](../modes/train.md#logging) to compare validation metrics across checkpoints. VisionEye runs inference with the checkpoint you select. For each frame, `results.total_tracks` gives the number of tracked objects and `results.plot_im` contains the annotated image.
+Configure [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) or [Weights & Biases](../integrations/weights-biases.md) [before training](../modes/train.md#logging) to compare validation metrics across checkpoints. For an existing [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking) service, see the [integration guides](../integrations/index.md) for [ClearML](../integrations/clearml.md) and [Comet](../integrations/comet.md).
+
+VisionEye runs inference with the checkpoint you select. For each frame, `results.total_tracks` gives the number of tracked objects and `results.plot_im` contains the annotated image.

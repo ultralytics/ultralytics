@@ -37,6 +37,8 @@ keywords: COCO dataset, COCO dataset download, COCO classes, object detection, t
 
 ## COCO Pretrained Models
 
+Use this table to compare [YOLO26](../../models/yolo26.md) detection checkpoints on the same validation split. For comparisons with [Faster R-CNN](https://arxiv.org/abs/1506.01497) or [SSD](https://arxiv.org/abs/1512.02325), use box AP. [Mask R-CNN](https://arxiv.org/abs/1703.06870) also reports mask AP for [instance segmentation](../../tasks/segment.md), while [OpenPose](https://arxiv.org/abs/1812.08008) evaluates [keypoints](../pose/coco.md). These scores measure different outputs.
+
 {% include "macros/yolo-det-perf.md" %}
 
 ## Dataset Structure
@@ -103,7 +105,7 @@ To train on only some of the 80 COCO classes, pass their IDs with the `classes` 
 
 - The full 20.3 GB still downloads, and every training image is still used. Only 4,803 of the 118,287 `train2017` images contain a cell phone; the rest lose their labels and train as background images.
 - The model keeps all 80 class outputs, so `67` stays the class ID in predictions, the same as in COCO-pretrained models.
-- Validation filters labels and predictions the same way, so mAP is reported for the selected classes only.
+- Validation filters labels and predictions the same way, so [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) is reported for the selected classes only.
 
 ### Download Only the Images for Selected Classes
 
@@ -178,7 +180,7 @@ If you use the COCO dataset in your research or development work, please cite th
         }
         ```
 
-We would like to acknowledge the COCO Consortium for creating and maintaining this valuable resource for the computer vision community. For more information about the COCO dataset and its creators, visit the [COCO dataset website](https://cocodataset.org/#home).
+We would like to acknowledge the COCO Consortium for creating and maintaining this valuable resource for the [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) community. For more information about the COCO dataset and its creators, visit the [COCO dataset website](https://cocodataset.org/#home).
 
 ## FAQ
 

@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO26, heatmap, object tracking heatmap, video heatmap, 
 
 # Object Tracking Heatmaps with Ultralytics YOLO26
 
-[Generate heatmaps in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-generate-heatmaps-using-ultralytics-yolo.ipynb)
+[![Generate heatmaps in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-generate-heatmaps-using-ultralytics-yolo.ipynb)
 
 The [Heatmap solution](../reference/solutions/heatmap.md) in [Ultralytics YOLO26](../models/yolo26.md) tracks objects across video frames and overlays their accumulated movement intensity onto each frame, so busy areas glow in warm colors while quiet areas stay cool. Built on YOLO26 [object tracking](../modes/track.md), it turns any video into a spatial activity map that reveals traffic flow, crowd movement, and dwell zones with a single Python call or CLI command.
 

@@ -1,5 +1,5 @@
-| Region | Label                        | Location             | Best For                                |
-| ------ | ---------------------------- | -------------------- | --------------------------------------- |
-| **US** | Americas                     | Iowa, USA            | Americas users, fastest for Americas    |
-| **EU** | Europe, Middle East & Africa | Belgium, Europe      | European users, GDPR compliance         |
-| **AP** | Asia Pacific                 | Taiwan, Asia-Pacific | Asia-Pacific users, lowest APAC latency |
+| Code | Platform region              | Data center | Cloud region   |
+| ---- | ---------------------------- | ----------- | -------------- |
+| `us` | Americas                     | Iowa, USA   | `us-central1`  |
+| `eu` | Europe, Middle East & Africa | Belgium     | `europe-west1` |
+| `ap` | Asia Pacific                 | Taiwan      | `asia-east1`   |

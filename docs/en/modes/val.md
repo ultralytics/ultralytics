@@ -9,15 +9,19 @@ keywords: Ultralytics, YOLO26, model validation, machine learning, object detect
 
 ## Introduction
 
-Use `val` to evaluate a checkpoint against labeled images. For detection, [inspect precision and recall](https://academy.ultralytics.com/courses/train-your-first-yolo/validate-and-diagnose) alongside mAP to see which classes produce false positives or missed objects.
+Use `val` to evaluate a checkpoint against labeled images. For detection, [inspect precision and recall](https://academy.ultralytics.com/courses/train-your-first-yolo/validate-and-diagnose) alongside [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) to see which classes produce false positives or missed objects.
 
 ## Compare checkpoints
 
-Keep the dataset, split, class IDs, image size, and device fixed. Change only the weights. A model trained on your own classes needs a validation set with the same class mapping.
+Keep the dataset, split, class IDs, image size, and device fixed. Change only the weights. For example, compare [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) with a larger checkpoint trained on the same classes. A model trained on your own classes needs a validation set with the same class mapping. The [preliminary YOLO27 metrics](../models/yolo27.md#performance-metrics) come from unreleased models.
 
 - **Low precision** means many predictions are false positives. Check for duplicate detections, missing annotations, or confusion between similar classes.
 - **Low recall** means the model misses labeled objects. Inspect small, distant, or partly hidden objects in the validation previews.
 - **High mAP50 with lower mAP75** suggests a localization problem. Check whether the predicted boxes fit the objects tightly. See [detection metrics](../guides/yolo-performance-metrics.md) for formulas and plots.
+
+See [validation plots in Platform](../platform/train/models.md#validation-plots) for a normalized confusion matrix. In this example, the diagonal shows correct predictions. Off-diagonal cells show which classes the model confuses.
+
+[![Confusion matrix for a construction safety equipment detector in Ultralytics Platform](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)](https://platform.ultralytics.com)
 
 ## Usage Examples
 
@@ -69,7 +73,7 @@ When validating YOLO models, several arguments can be adjusted to tailor the eva
 
 {% include "macros/validation-args.md" %}
 
-Adjusting these settings to your specific needs and resources helps you strike the right balance between evaluation accuracy and speed.
+Adjusting these settings to your specific needs and resources helps you strike the right balance between evaluation [accuracy](https://www.ultralytics.com/glossary/accuracy) and speed.
 
 ### Rectangular validation geometry (`rect`)
 
@@ -165,7 +169,9 @@ The examples below run YOLO model validation with custom arguments in Python and
 
 ### Export validation results
 
-[Run the export notebook in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-export-the-validation-results-into-dataframe-csv-sql-and-other-formats.ipynb) to save class metrics and a confusion matrix as CSV and JSON, or use pandas to write SQLite, HTML, and XML.
+[![Open the validation export notebook in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-export-the-validation-results-into-dataframe-csv-sql-and-other-formats.ipynb)
+
+Download the [notebook from GitHub](https://github.com/ultralytics/notebooks/blob/main/notebooks/how-to-export-the-validation-results-into-dataframe-csv-sql-and-other-formats.ipynb) or open it in Colab to save class metrics and a confusion matrix as CSV and JSON, or use pandas to write SQLite, HTML, and XML.
 
 The returned metrics object also exposes export helpers from [`DataExportMixin`](../reference/utils/__init__.md#ultralytics.utils.__init__.DataExportMixin) for downstream analysis:
 

@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO26, YOLO solutions, yolo solutions CLI, object counti
 
 # Ultralytics Solutions: Harness YOLO26 to Solve Real-World Problems
 
-Use [Ultralytics Solutions](../reference/solutions/solutions.md) to turn detections and tracks into measurements. [Browse all solutions](#solutions) or choose a starting point.
+Use [Ultralytics Solutions](../reference/solutions/solutions.md) to turn detections and [tracks](../modes/track.md) into measurements. [Browse all solutions](#solutions) or follow the [Academy lesson on counting, heatmaps and speed](https://academy.ultralytics.com/courses/yolo-in-production/counting-heatmaps-and-speed).
 
 <div class="grid cards" markdown>
 

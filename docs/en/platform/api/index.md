@@ -9,7 +9,7 @@ integrations_path: ../../integrations
 
 # REST API Reference
 
-Start with [authentication](#authentication) and the [base URL](#base-url), then use [resource paths](#resource-paths) to address datasets, models, and deployments. Check [rate limits](#rate-limits) and [pagination](#pagination) before looping over a workspace.
+For programmatic access to [Ultralytics Platform](https://platform.ultralytics.com), start with [authentication](#authentication) and the [base URL](#base-url), then use [resource paths](#resource-paths) to address datasets, models, and deployments. Check [rate limits](#rate-limits) and [pagination](#pagination) before looping over a workspace.
 
 For terminal commands, use the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli). For an AI assistant, [connect the MCP server](../mcp.md#connect) with OAuth.
 

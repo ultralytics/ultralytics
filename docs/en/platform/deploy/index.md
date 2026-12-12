@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, deployment, inference, endpoints, monitoring, YO
 
 # Deployment
 
-Start with [shared inference](inference.md) to test predictions. For a service with its own compute, [create a dedicated endpoint](endpoints.md) and [monitor its usage](monitoring.md). Compare [other deployment options](../../guides/model-deployment-options.md) for local and edge devices.
+Test predictions with [shared inference](inference.md) in [Ultralytics Platform](https://platform.ultralytics.com). For a service with its own compute, [create a dedicated endpoint](endpoints.md) and [monitor its usage](monitoring.md). Compare [other deployment options](../../guides/model-deployment-options.md) for local and edge devices.
 
 <p align="center">
   <br>
@@ -34,7 +34,7 @@ The Deployment section helps you:
 
 ## Deployment Options
 
-Ultralytics Platform offers multiple deployment paths:
+The [Platform deployment walkthrough](https://www.ultralytics.com/blog/how-ultralytics-platform-simplifies-computer-vision-model-deployment) covers the steps from a trained model to an endpoint. Choose a deployment path based on where you need to run inference.
 
 | Option                                        | Description                                              | Best For                |
 | --------------------------------------------- | -------------------------------------------------------- | ----------------------- |

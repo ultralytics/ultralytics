@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, account, settings, API keys, billing, security, 
 
 # Account Management
 
-Manage your [profile](settings.md), [team members](teams.md), and [billing](billing.md) in Ultralytics Platform. For scripts and remote training, [create an API key](api-keys.md) in the workspace you want to use.
+Manage your [profile](settings.md), [team members](teams.md), and [billing](billing.md) in [Ultralytics Platform](https://platform.ultralytics.com). For scripts and remote training, [create an API key](api-keys.md) in the workspace you want to use.
 
 <p align="center">
   <br>

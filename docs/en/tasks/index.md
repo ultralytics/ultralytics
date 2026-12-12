@@ -5,15 +5,15 @@ description: Compare seven YOLO26 tasks, choose the right pretrained weights, an
 keywords: Ultralytics YOLO26, detection, segmentation, semantic segmentation, depth estimation, classification, pose estimation, oriented object detection, computer vision, AI framework
 ---
 
-# YOLO26 Tasks
+# Ultralytics YOLO26 Tasks
 
 A **task** defines what a model predicts. YOLO26 supports seven tasks. Choose the output your application needs before you start labeling images.
 
-![Seven YOLO26 outputs showing a leaf class, boxes around vehicles, individual car masks, a street class map, body keypoints, rotated ship boxes, and a depth map](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)
+[![Seven YOLO26 outputs showing a leaf class, boxes around vehicles, individual car masks, a street class map, body keypoints, rotated ship boxes, and a depth map](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)
 
 ## Choose a model
 
-Compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks). Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
+Open the illustration to zoom in or compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks). Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
 
 | Task                                 | Weights            | Python result          |
 | ------------------------------------ | ------------------ | ---------------------- |
@@ -25,7 +25,7 @@ Compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/c
 | [Pose estimation](pose.md)           | `yolo26n-pose.pt`  | `result.keypoints`     |
 | [Oriented boxes (OBB)](obb.md)       | `yolo26n-obb.pt`   | `result.obb`           |
 
-Pose and instance segmentation also return `result.boxes`. Use the same index to pair a person's box with their keypoints or an object's box with its mask.
+Pose and [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) also return `result.boxes`. Use the same index to pair a person's box with their [keypoints](https://www.ultralytics.com/glossary/keypoints) or an object's box with its mask.
 
 ## Run all seven tasks
 
@@ -57,19 +57,29 @@ Python saves one image per task in the current directory. The CLI prints the out
 
 On the sample photo, the nano models illustrate how a change of task changes the answer. Predictions can vary by checkpoint and settings.
 
-- **Detection** finds four people and one bus. Each row of `result.boxes.xyxy` gives the top-left and bottom-right corners in pixels.
+- **Detection** finds four people and one bus. Each row of `result.boxes.xyxy` gives the top-left and bottom-right corners of a [bounding box](https://www.ultralytics.com/glossary/bounding-box) in pixels.
 - **Instance segmentation** returns five masks, one per detection. Use these to measure each vehicle's outline.
 - **Semantic segmentation** returns a single 1080 × 810 class map. Use it to measure how much of the scene is road.
 - **Depth estimation** returns a 1080 × 810 map of estimated distances in meters. Read `result.depth.data[y, x]` for a pixel. The saved image uses color to visualize the distances.
 - **Classification** ranks `minibus` first for the whole photo. To classify each vehicle separately, crop its detection box before running the classifier.
-- **Pose estimation** finds four people with 17 keypoints each. Use the wrist and elbow positions to measure arm movement across frames.
+- **Pose estimation** finds four people with 17 [keypoints](pose.md#keypoint-index-map) each. Use the wrist and elbow positions to measure arm movement across frames.
 - **Oriented detection** finds no objects in this street photo with the aerial checkpoint. Try the [boats example](obb.md#predict) to see how rotated boxes fit ships moored at different angles.
 
 ## Choose a label format
 
-For a project that counts vehicles, start with [box labels](../datasets/detect/index.md) and add [tracking](../modes/track.md) to avoid counting the same vehicle in every frame. For parking occupancy, a box may cover parts of adjacent spaces. Use [instance polygons](../datasets/segment/index.md) when the overlap with each space matters.
+Match your [dataset](../datasets/index.md) to the output you need. For example, [tracking](../modes/track.md) can help you count each passing vehicle once. To check whether a parked car crosses a bay marking, use its outline. A rectangular box may include part of the next space.
 
-For other tasks, use [pixel masks](../datasets/semantic/index.md), [paired depth maps](../datasets/depth/index.md), [class folders](../datasets/classify/index.md), [ordered keypoints](../datasets/pose/index.md), or [rotated corners](../datasets/obb/index.md).
+| Training labels                                   | Example decision                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Detection boxes](../datasets/detect/index.md)    | Locate a person in a [camera feed](https://www.ultralytics.com/blog/shattering-the-surveillance-status-quo-with-vision-ai) or a vehicle in a [road scene](https://www.ultralytics.com/solutions/computer-vision-in-automotive).                                                                                                                                |
+| [Instance polygons](../datasets/segment/index.md) | Separate touching [fruit](https://www.ultralytics.com/blog/from-farm-to-table-how-ai-drives-innovation-in-agriculture) or [manufactured parts](https://www.ultralytics.com/blog/improving-manufacturing-with-computer-vision) to measure each item.                                                                                                            |
+| [Semantic masks](../datasets/semantic/index.md)   | Label all pixels of the same tissue type in a [medical image](https://www.ultralytics.com/blog/ai-and-radiology-a-new-era-of-precision-and-efficiency).                                                                                                                                                                                                        |
+| [Paired depth maps](../datasets/depth/index.md)   | Estimate the distance to the nearest visible surface at a pixel.                                                                                                                                                                                                                                                                                               |
+| [Class folders](../datasets/classify/index.md)    | Identify the species in a cropped [animal image](https://www.ultralytics.com/blog/monitoring-animal-behavior-using-ultralytics-yolov8).                                                                                                                                                                                                                        |
+| [Ordered keypoints](../datasets/pose/index.md)    | Measure [exercise form](https://www.ultralytics.com/blog/ai-in-our-day-to-day-health-and-fitness) or [sports technique](https://www.ultralytics.com/blog/exploring-the-applications-of-computer-vision-in-sports). Use hand landmarks for [gestures](https://www.ultralytics.com/blog/vision-ai-enables-touch-free-gesture-recognition-technology).            |
+| [Rotated box corners](../datasets/obb/index.md)   | Fit angled ships in [satellite images](https://www.ultralytics.com/blog/using-computer-vision-to-analyze-satellite-imagery), text in [scanned documents](https://www.ultralytics.com/blog/using-ultralytics-yolo11-for-smart-document-analysis) or packages on a [conveyor](https://www.ultralytics.com/blog/yolo11-enhancing-efficiency-conveyor-automation). |
+
+[Train](../modes/train.md) with a checkpoint that matches your labels. The [YOLO27 task matrix](../models/yolo27.md#supported-tasks-and-modes) describes planned support for unreleased models.
 
 <p align="center">
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/3Z0_Fxhm030"

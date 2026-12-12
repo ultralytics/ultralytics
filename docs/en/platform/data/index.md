@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, data management, datasets, annotation, YOLO, com
 
 # Data Preparation
 
-[Create a dataset](datasets.md) on Ultralytics Platform, upload images, and [review annotations](annotation.md) before training. Use the [dataset readiness course](https://academy.ultralytics.com/courses/dataset-readiness-for-yolo) to check label quality and split coverage.
+[Create a dataset](datasets.md) on [Ultralytics Platform](https://platform.ultralytics.com), upload images, and [review annotations](annotation.md) before training. Use the [dataset readiness course](https://academy.ultralytics.com/courses/dataset-readiness-for-yolo) to check label quality and split coverage.
 
 <p align="center">
   <br>

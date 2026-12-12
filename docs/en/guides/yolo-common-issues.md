@@ -121,9 +121,11 @@ Early stopping with the `patience` training argument (default `100` epochs witho
 
 Check `results.csv` in the run directory for per-epoch metrics. For a dashboard, [configure logging](../modes/train.md#logging) before you start training.
 
-- Use [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) to track metrics and checkpoints alongside your datasets. Sign in and pass `project` to enable remote logging.
+- Use [Ultralytics Platform](https://platform.ultralytics.com) to [track metrics and checkpoints](../platform/train/cloud-training.md#remote-training) alongside your datasets. Sign in and pass `project` to enable remote logging.
 - Use [Weights & Biases (W&B)](../integrations/weights-biases.md) to compare losses and validation metrics across runs. Install `wandb`, sign in, and run `yolo settings wandb=True`.
-- For local charts, install [TensorBoard](../integrations/tensorboard.md) and run `yolo settings tensorboard=True`.
+- For [local charts](https://www.tensorflow.org/tensorboard), install [TensorBoard](../integrations/tensorboard.md) and run `yolo settings tensorboard=True`.
+
+If an existing [Comet](../integrations/comet.md) project is missing runs, check `yolo settings` and your Comet credentials.
 
 #### How to Check if Training is Happening on the GPU
 

@@ -11,7 +11,7 @@ keywords: Ultralytics, YOLO26, model training, deep learning, object detection, 
 
 ## Usage Examples
 
-[Try training in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) or run one epoch on [COCO8](../datasets/detect/coco8.md) with [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n). The four training images are enough to check your setup. Switch to your own data before judging accuracy. Without a device argument, training uses the first available CUDA GPU or falls back to CPU.
+[Try training in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) or run one epoch on [COCO8](../datasets/detect/coco8.md) with [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n). The four training images are enough to check your setup. Switch to your own data before judging [accuracy](https://www.ultralytics.com/glossary/accuracy). Without a device argument, training uses the first available CUDA GPU or falls back to CPU.
 
 === "Python"
 
@@ -36,10 +36,10 @@ For [your own detector](https://academy.ultralytics.com/courses/train-your-first
 
 ## Prepare a training run
 
-- **Check the data.** [COCO8](../datasets/detect/coco8.md) downloads on first use because its YAML includes a download source. For local data, check that the training and validation paths resolve and that class IDs match the names in your YAML.
-- **Choose a starting point.** Use `yolo26n.pt` to fine-tune pretrained weights. Use `yolo26n.yaml` to train from scratch. To initialize a modified architecture with matching pretrained layers, use `YOLO("custom.yaml").load("yolo26n.pt")` in Python or `model=custom.yaml pretrained=yolo26n.pt` on the CLI.
-- **Choose a device.** Use `device=cpu`, `device=0` for one CUDA GPU, or [multiple GPU IDs](#multi-gpu-training). If you need a remote GPU, see [cloud training](../platform/train/cloud-training.md).
-- **Record the configuration.** Pass [training settings](#train-settings) as arguments or load a YAML file with `cfg=experiment.yaml`. To change how batches are processed or losses are computed, [customize the trainer](../guides/custom-trainer.md).
+- **Check the data.** [COCO8](../datasets/detect/coco8.md) downloads on first use because its YAML includes a download source. For larger runs, review the class lists in [COCO](https://platform.ultralytics.com/ultralytics/datasets/coco2017) or [VOC](https://platform.ultralytics.com/ultralytics/datasets/voc). For local data, check that the training and validation paths resolve and that class IDs match the names in your YAML.
+- **Choose a starting point.** Use `yolo26n.pt` to fine-tune pretrained weights. Use `yolo26n.yaml` to train from scratch. To initialize a modified architecture with matching pretrained layers, use `YOLO("custom.yaml").load("yolo26n.pt")` in Python or `model=custom.yaml pretrained=yolo26n.pt` on the CLI. The [YOLO27 training example](../models/yolo27.md#usage-examples) requires unreleased weights.
+- **Choose a device.** Use `device=cpu`, [`device=mps` on Apple silicon](#apple-silicon-mps-training), `device=0` for one CUDA GPU, or [multiple GPU IDs](#multi-gpu-training). If you need a remote GPU, see [cloud training](../platform/train/cloud-training.md).
+- **Record the configuration.** Pass [training settings](#train-settings) as arguments or load a YAML file with `cfg=experiment.yaml`. For a parameter search, see [hyperparameter tuning](../guides/hyperparameter-tuning.md). To change how batches are processed or losses are computed, [customize the trainer](../guides/custom-trainer.md).
 
 <p align="center">
   <br>
@@ -113,7 +113,7 @@ For one NPU, add `device="npu:0"` to [`model.train()`](#usage-examples) or run t
 yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=npu:0
 ```
 
-For two Ascend NPUs with HCCL, use `device="npu:0,1"` in Python or `device=npu:0,1` on the CLI. The standard training features, including AMP, validation, checkpointing, and resume, use the active NPU. AutoBatch is available for single-NPU training, while multiple NPU IDs launch distributed training through HCCL. See the [Huawei Ascend integration guide](../integrations/ascend.md) for model export and deployment after training.
+For two Ascend NPUs with HCCL, use `device="npu:0,1"` in Python or `device=npu:0,1` on the CLI. The standard training features, including AMP, validation, checkpointing, and resume, use the active NPU. AutoBatch is available for single-NPU training, while multiple NPU IDs launch [distributed training](https://www.ultralytics.com/glossary/distributed-training) through HCCL. See the [Huawei Ascend integration guide](../integrations/ascend.md) for model export and deployment after training.
 
 ### Idle GPU Training
 
@@ -133,7 +133,7 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=mps
 
 ### Resuming Interrupted Trainings
 
-If a session ends unexpectedly, resume from the run's `weights/last.pt`. With the default `save=True`, training writes this checkpoint after each completed epoch. If the first epoch never finished, restart the original command.
+If a session ends unexpectedly, resume from the run's `weights/last.pt`. With the default `save=True`, training writes this checkpoint after each completed [epoch](https://www.ultralytics.com/glossary/epoch). If the first epoch never finished, restart the original command.
 
 Replace the path below with your interrupted run's [checkpoint path](#where-training-results-are-saved).
 
@@ -259,7 +259,7 @@ Inspect `train_batch*.jpg` to check whether [data augmentation](https://www.ultr
 
 ## Logging
 
-Every run records per-epoch metrics in [`results.csv`](#where-training-results-are-saved). To compare runs in a dashboard, configure a logger before training. Other supported loggers include [MLflow](../integrations/mlflow.md) and [DVCLive](../integrations/dvc.md).
+Every run records per-epoch metrics in [`results.csv`](#where-training-results-are-saved). To compare runs in a dashboard, configure a logger before training. For existing projects, see the setup guides for [ClearML](../integrations/clearml.md), [Comet](../integrations/comet.md), [DVCLive](../integrations/dvc.md), and [MLflow](../integrations/mlflow.md).
 
 ### Ultralytics Platform
 
@@ -270,6 +270,8 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1 project=yolo26-demo name=co
 ```
 
 Open the model link printed in the terminal to follow metrics and logs. Platform uploads `best.pt` when training finishes.
+
+[![Precision, recall and validation mAP by epoch in Ultralytics Platform](https://cdn.ul.run/i/3d712c5c0b2a99a86a906bf3aebefced.avif)](https://platform.ultralytics.com)
 
 ### Weights & Biases (W&B)
 
@@ -283,9 +285,11 @@ yolo settings wandb=True
 
 Start [training](#usage-examples) and open the W&B run link to compare losses, learning rates, and validation metrics. W&B saves `best.pt` as a model artifact. To log locally and upload later, use [offline mode](../integrations/weights-biases.md#offline-mode-and-sync).
 
+[![Weights & Biases run showing precision, recall and mAP during training](https://cdn.ul.run/i/e6b1a4c0682420f626a153dcedcd3af9.avif)](https://wandb.ai)
+
 ### TensorBoard
 
-[TensorBoard](../integrations/tensorboard.md) logging is off by default. Enable it **before training** so the run writes event files.
+[TensorBoard](../integrations/tensorboard.md) logging is off by default. Enable it **before training** so the run writes event files for the [TensorBoard dashboard](https://www.tensorflow.org/tensorboard).
 
 ```bash
 pip install tensorboard
@@ -299,6 +303,20 @@ Start training, then run `tensorboard --logdir runs` in a second terminal and op
 [Validate](val.md) your trained model against held-out data to check its real-world accuracy, then [export](export.md) it to ONNX, TensorRT, or another deployment format. Training on your own data instead of COCO8? Format it first with the [Datasets guide](../datasets/index.md).
 
 ## FAQ
+
+### What are the common training settings, and how do I configure them?
+
+Pass these settings to `model.train()` or use `key=value` after `yolo train`. For example, use `batch=8` in either interface to train on eight images per batch. See [Train Settings](#train-settings) for the full argument list.
+
+| Argument | Example      | What to check                                                                                              |
+| -------- | ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `model`  | `yolo26n.pt` | Load a checkpoint with the same task as your labels.                                                       |
+| `data`   | `coco8.yaml` | Check paths and class names in the [dataset](https://platform.ultralytics.com/ultralytics/datasets/coco8). |
+| `epochs` | `1`          | Run one epoch to verify training, validation and checkpoint creation.                                      |
+| `batch`  | `8`          | Reduce this first if you run out of GPU memory.                                                            |
+| `imgsz`  | `640`        | Use one integer for training. Larger images can help with small objects and require more memory.           |
+| `device` | `0`          | Select the first CUDA GPU. Use `cpu` for a CPU-only check.                                                 |
+| `save`   | `True`       | Look for `weights/last.pt` and `weights/best.pt` in the run directory.                                     |
 
 ### Should I load best.pt or last.pt?
 
@@ -316,9 +334,13 @@ Check the number of images and classes in the startup log. Open the `train_batch
 
 Check that you passed `resume=True` and loaded the interrupted run's `last.pt`. [Completed runs](#continue-training-after-early-stopping) have their optimizer state removed. Loading their weights starts a new schedule.
 
+### What license applies to a model I train on my own dataset?
+
+[Ultralytics licensing](https://www.ultralytics.com/license) covers both the training code and the resulting weights, including [`best.pt`](#where-training-results-are-saved). The default is AGPL-3.0, including when you train on your own images. Use the [license checker for trained models](https://www.ultralytics.com/license#license-qualification-survey) to review the options for your project, including an Enterprise License.
+
 ### How do I train a model on an imbalanced dataset?
 
-Class imbalance occurs when some classes have significantly fewer examples than others in your training data. This can cause the model to perform poorly on rare classes. Ultralytics YOLO supports class weighting through the `cls_pw` argument to address this issue. Loss weighting works best as the last step, after collecting and oversampling the rare classes, as described in [Handling Class Imbalance](../guides/preprocessing-annotated-data.md#handling-class-imbalance).
+Class imbalance occurs when some classes have significantly fewer examples than others in your [training data](https://www.ultralytics.com/glossary/training-data). This can cause the model to perform poorly on rare classes. Ultralytics YOLO supports class weighting through the `cls_pw` argument to address this issue. Loss weighting works best as the last step, after collecting and oversampling the rare classes, as described in [Handling Class Imbalance](../guides/preprocessing-annotated-data.md#handling-class-imbalance).
 
 The `cls_pw` argument controls class weighting power based on inverse class frequency:
 

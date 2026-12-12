@@ -7,7 +7,7 @@ keywords: Oriented Bounding Box, OBB Datasets, YOLO, Ultralytics, Object Detecti
 
 # Oriented Bounding Box (OBB) Datasets Overview
 
-For [oriented detection](../../tasks/obb.md), label each object with a class ID and the four corners of its rotated box. See the [normalized coordinates](#yolo-obb-format) or [convert DOTA annotations](#convert-label-formats).
+For [oriented detection](../../tasks/obb.md), label each object with a class ID and the four corners of its rotated box. See the [normalized coordinates](#yolo-obb-format) or [convert DOTA annotations](#convert-label-formats). The [Academy lesson on oriented boxes](https://academy.ultralytics.com/courses/beyond-detection/oriented-bounding-boxes) shows when rotation matters.
 
 ## Supported OBB Dataset Formats
 
@@ -121,7 +121,7 @@ Transitioning labels from the DOTA dataset format to the YOLO OBB format can be 
 
 This conversion makes DOTA-format datasets compatible with the [Ultralytics YOLO](../../models/yolo26.md) OBB format.
 
-Validate that the converted dataset follows the YOLO OBB format conventions before training; a correctly structured dataset is essential for training accurate object detection models with oriented bounding boxes.
+Validate that the converted dataset follows the YOLO OBB format conventions before training; a correctly structured dataset is essential for training accurate [object detection](https://www.ultralytics.com/glossary/object-detection) models with oriented bounding boxes.
 
 ## FAQ
 

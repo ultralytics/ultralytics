@@ -15,7 +15,7 @@ Two label formats are supported. The dataset loader picks PNG masks when the dat
 
 ### PNG mask format
 
-Semantic segmentation datasets use one image file and one mask file per sample. The mask is a single-channel image, usually PNG, where each pixel value is the class index for the corresponding image pixel.
+[Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) datasets use one image file and one mask file per sample. The mask is a single-channel image, usually PNG, where each pixel value is the class index for the corresponding image pixel.
 
 - Pixel values `0`, `1`, `2`, ... represent class IDs from the dataset `names` mapping.
 - Pixel value `255` is treated as the ignore label and is excluded from loss and metric computation.

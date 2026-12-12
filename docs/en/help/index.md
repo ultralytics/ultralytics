@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO, help center, documentation, guides, FAQ, contributi
 
 # Help
 
-Check the [common issues guide](../guides/yolo-common-issues.md) before opening a bug report.
+Check the [common issues guide](../guides/yolo-common-issues.md) before opening a bug report. For a missing checkpoint, check the [released YOLO26 weights](../models/yolo26.md) and the [YOLO27 availability notice](../models/yolo27.md).
 
 <div class="grid cards" markdown>
 
@@ -49,7 +49,7 @@ Contributing to Ultralytics YOLO repositories is straightforward. Start by revie
 
 ### Why should I use Ultralytics Platform for my machine learning projects?
 
-Ultralytics Platform is a no-code solution for managing your machine learning projects. It lets you annotate data, train, and deploy models like YOLO26 in one place, with cloud training, live training metrics, and dataset management. It covers the full workflow, from data preparation to [model deployment](https://www.ultralytics.com/glossary/model-deployment), for both beginners and advanced users.
+Ultralytics Platform is a no-code solution for managing your [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) projects. It lets you annotate data, train, and deploy models like YOLO26 in one place, with cloud training, live training metrics, and dataset management. It covers the full workflow, from data preparation to [model deployment](https://www.ultralytics.com/glossary/model-deployment), for both beginners and advanced users.
 
 To get started, visit [Ultralytics Platform Quickstart](../platform/quickstart.md).
 

@@ -7,7 +7,7 @@ keywords: Ultralytics, datasets, computer vision, object detection, instance seg
 
 # Datasets Overview
 
-Choose the format that matches your labels. Start with a small built-in dataset to check your training pipeline before adding your own data.
+Choose the format that matches your labels. Start with a small built-in dataset to check your training pipeline before adding your own data. To evaluate [tracking](../modes/track.md), you also need video sequences with consistent object IDs across frames.
 
 <div class="grid cards" markdown>
 
@@ -58,7 +58,7 @@ Choose the format that matches your labels. Start with a small built-in dataset 
 
 ## [Object Detection](detect/index.md)
 
-[Bounding box](https://www.ultralytics.com/glossary/bounding-box) object detection is a computer vision technique that involves detecting and localizing objects in an image by drawing a bounding box around each object.
+[Bounding box](https://www.ultralytics.com/glossary/bounding-box) object detection is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) technique that involves detecting and localizing objects in an image by drawing a bounding box around each object.
 
 - [African-wildlife](detect/african-wildlife.md): A dataset featuring images of African wildlife, including buffalo, elephants, rhinos, and zebras.
 - [Argoverse](detect/argoverse.md): A dataset containing 3D tracking and motion forecasting data from urban environments with rich annotations.

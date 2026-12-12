@@ -7,7 +7,7 @@ title: "Multi-Object Tracking with YOLO Video Datasets"
 
 # Multi-object Tracking Datasets Overview
 
-To track objects in video, start with a pretrained model and a [video source](#usage). If your application passes frames one at a time, [persist tracks](#persisting-tracks-between-frames) to keep IDs between calls.
+To [track objects in video](https://www.ultralytics.com/blog/a-guide-on-tracking-moving-objects-in-videos-with-ultralytics-yolo-models), start with a pretrained model and a [video source](#usage). If your application passes frames one at a time, [persist tracks](#persisting-tracks-between-frames) to keep IDs between calls.
 
 ## Dataset Format
 
@@ -78,7 +78,7 @@ For continuous tracking across video frames, you can use the `persist=True` para
 
 ### How do I use Multi-Object Tracking with Ultralytics YOLO?
 
-To use multi-object tracking with Ultralytics YOLO, start with the Python or CLI examples below:
+To use [multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) with Ultralytics YOLO, start with the Python or CLI examples below:
 
 !!! example
 

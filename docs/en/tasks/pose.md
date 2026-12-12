@@ -8,7 +8,7 @@ model_name: yolo26n-pose
 
 # Pose Estimation with Ultralytics YOLO {#pose-estimation}
 
-Pose estimation locates landmarks on each detected object. The pretrained COCO model returns 17 keypoints per person. Use [detection](detect.md) if a box around each person is enough.
+[Pose estimation](https://www.ultralytics.com/glossary/pose-estimation) locates landmarks on each detected object. The pretrained COCO model returns [17 keypoints](#keypoint-index-map) per person. Use [detection](detect.md) if a box around each person is enough.
 
 ```bash
 yolo predict model=yolo26n-pose.pt source=https://ultralytics.com/images/bus.jpg
@@ -42,7 +42,7 @@ YOLO26 Pose models pretrained on the [COCO keypoints](https://platform.ultralyti
 {% include "macros/yolo-pose-perf.md" %}
 
 - **mAP<sup>val</sup>** values are for single-model single-scale on [COCO Keypoints val2017](https://cocodataset.org/) dataset. <br>Reproduce with `yolo pose val data=coco-pose.yaml device=0 nms=False`
-- **Speed** averaged over COCO val images with ONNX on CPU and TensorRT10 on an NVIDIA T4 GPU.
+- **Latency** is averaged over COCO val images with ONNX Runtime on CPU and TensorRT 10 on an NVIDIA T4 GPU.
 - **Params** and **FLOPs** values are for fused models after Conv/BatchNorm folding and removal of the unused detection branch. Pretrained checkpoints retain the full training architecture and may show higher counts.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary COCO keypoint results.
@@ -80,7 +80,7 @@ For custom pose estimation tasks, you can also explore specialized datasets like
 
 ## Val
 
-Compare pose mAP and box mAP separately. A high box score with a low pose score can indicate inconsistent landmark order or visibility labels. This example uses `coco8-pose.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
+Compare pose [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) and box mAP separately. A high box score with a low pose score can indicate inconsistent landmark order or visibility labels. This example uses `coco8-pose.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
 
 !!! example
 
@@ -147,7 +147,7 @@ See full `predict` mode details in the [Predict](../modes/predict.md) page.
 ### Results Output
 
 Pose estimation returns one `Results` object per image. The primary prediction fields are `result.keypoints` for pose
-coordinates and `result.boxes` for the detected instances that those keypoints belong to.
+coordinates and `result.boxes` for the detected instances that those [keypoints](https://www.ultralytics.com/glossary/keypoints) belong to.
 
 | Attribute               | Type            | Shape       | Description                                |
 | ----------------------- | --------------- | ----------- | ------------------------------------------ |

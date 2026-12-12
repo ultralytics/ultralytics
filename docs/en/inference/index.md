@@ -7,7 +7,15 @@ keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, seg
 
 # Ultralytics Inference for Rust
 
-Run [Ultralytics Inference](https://github.com/ultralytics/inference) with ONNX Runtime without installing Python. After [installation](#installation), use the [CLI](#cli-quickstart) to test a model or the [Rust library](#library-quickstart) to integrate it into an application. See the [crate](https://crates.io/crates/ultralytics-inference) and [API reference](https://docs.rs/ultralytics-inference) for version-specific details.
+<div align="center">
+    <a href="https://github.com/ultralytics/inference"><img src="https://img.shields.io/badge/GitHub-ultralytics%2Finference-181717?logo=github&logoColor=white" alt="Ultralytics Inference GitHub"></a>
+    <a href="https://crates.io/crates/ultralytics-inference"><img src="https://img.shields.io/crates/v/ultralytics-inference?logo=rust&logoColor=white&label=crates.io&color=CE422B" alt="Ultralytics Inference Crates.io"></a>
+    <a href="https://docs.rs/ultralytics-inference"><img src="https://img.shields.io/docsrs/ultralytics-inference?logo=docs.rs&logoColor=white&label=docs.rs" alt="Ultralytics Inference docs.rs"></a>
+    <a href="https://crates.io/crates/ultralytics-inference"><img src="https://img.shields.io/crates/d/ultralytics-inference?logo=rust&logoColor=white&label=downloads&color=CE422B" alt="Ultralytics Inference Downloads"></a>
+    <a href="https://crates.io/crates/ultralytics-inference"><img src="https://img.shields.io/crates/msrv/ultralytics-inference?logo=rust&logoColor=white&color=CE422B" alt="Ultralytics Inference MSRV"></a>
+</div>
+
+Run [YOLO models](https://www.ultralytics.com/yolo) in [Ultralytics Inference](https://github.com/ultralytics/inference) with [ONNX Runtime](https://onnxruntime.ai/) without installing Python. After [installation](#installation), use the [CLI](#cli-quickstart) to test a model or the [Rust library](#library-quickstart) to integrate it into an application. For browser inference, see the [WebAssembly package](https://github.com/ultralytics/inference/tree/main/web). See the [crate](https://crates.io/crates/ultralytics-inference) and [API reference](https://docs.rs/ultralytics-inference) for version-specific details.
 
 ## Why Rust inference?
 
@@ -25,7 +33,7 @@ Run [Ultralytics Inference](https://github.com/ultralytics/inference) with ONNX 
 
 ## Installation
 
-Rust 1.92 or newer is required. The [video](#cargo-features) feature additionally needs FFmpeg 6 to 9 installed on the system.
+Install [Rust](https://rust-lang.org/) 1.92 or newer to build from source. The [video](#cargo-features) feature additionally needs FFmpeg 6 to 9 installed on the system.
 
 === "CLI"
 

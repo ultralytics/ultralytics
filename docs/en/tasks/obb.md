@@ -8,11 +8,15 @@ model_name: yolo26n-obb
 
 # Oriented Bounding Box Detection with Ultralytics YOLO {#oriented-bounding-boxes-object-detection}
 
+An [oriented bounding box](https://www.ultralytics.com/blog/what-is-oriented-bounding-box-obb-detection-a-quick-guide) rotates to fit an object. For ships moored side by side, a rotated box can exclude much of the water and neighboring vessels inside an [axis-aligned box](detect.md).
+
+```bash
+yolo predict model=yolo26n-obb.pt source=https://ultralytics.com/images/boats.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
+
 <img width="1024" src="https://cdn.ul.run/i/5358256c7e6abec4c69ca11be99143ba.avif" alt="Ultralytics YOLO oriented bounding box detection of boats in aerial imagery">
-
-[Oriented object detection](https://www.ultralytics.com/blog/what-is-oriented-bounding-box-obb-detection-a-quick-guide) goes a step further than standard [object detection](https://www.ultralytics.com/glossary/object-detection) by introducing an extra angle to locate objects more accurately in an image.
-
-The output of an oriented object detector is a set of rotated [bounding boxes](https://www.ultralytics.com/glossary/bounding-box) that precisely enclose the objects in the image, along with class labels and confidence scores for each box. Oriented bounding boxes are particularly useful when objects appear at various angles, such as in aerial imagery, where traditional axis-aligned bounding boxes may include unnecessary background. Typical uses are ship and vehicle detection from satellites and drones, building and infrastructure analysis for urban planning, crop monitoring, and solar panel or wind turbine inspection.
 
 <p align="center">
   <br>
@@ -53,7 +57,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
 
 ## Train
 
-[Train](../usage/cfg.md#train-settings) a [YOLO26n-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-obb) model on the [DOTA8](https://platform.ultralytics.com/ultralytics/datasets/dota8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640.
+[Train](../usage/cfg.md#train-settings) a [YOLO26n-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-obb) model on the [DOTA8](https://platform.ultralytics.com/ultralytics/datasets/dota8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640. Label each object with four corners in perimeter order. Check that the edges do not cross when you draw the polygon.
 
 !!! note
 
@@ -66,10 +70,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-obb.yaml")  # build a new model from YAML
-        model = YOLO("yolo26n-obb.pt")  # load a pretrained model (recommended for training)
-        model = YOLO("yolo26n-obb.yaml").load("yolo26n-obb.pt")  # build from YAML and transfer weights
+        model = YOLO("yolo26n-obb.pt")
 
         # Train the model
         results = model.train(data="dota8.yaml", epochs=100, imgsz=640)
@@ -78,14 +79,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
     === "CLI"
 
         ```bash
-        # Build a new model from YAML and start training from scratch
-        yolo obb train data=dota8.yaml model=yolo26n-obb.yaml epochs=100 imgsz=640
-
-        # Start training from a pretrained *.pt model
         yolo obb train data=dota8.yaml model=yolo26n-obb.pt epochs=100 imgsz=640
-
-        # Build a new model from YAML, transfer pretrained weights to it and start training
-        yolo obb train data=dota8.yaml model=yolo26n-obb.yaml pretrained=yolo26n-obb.pt epochs=100 imgsz=640
         ```
 
 <p align="center">
@@ -113,7 +107,7 @@ Internally, YOLO processes losses and outputs in the `xywhr` format, which repre
 
 ## Val
 
-Validate trained YOLO26n-obb model accuracy, measured as [mean average precision (mAP)](https://www.ultralytics.com/glossary/mean-average-precision-map), on the DOTA8 dataset. Pass `data` explicitly so validation uses the intended dataset YAML.
+Validate on rotated labels. Use the same Ultralytics version for both runs because the OBB matching metric changed in 8.4.227. This example uses `dota8.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
 
 !!! example
 
@@ -122,9 +116,7 @@ Validate trained YOLO26n-obb model accuracy, measured as [mean average precision
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-obb.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-obb.pt")
 
         # Validate the model
         metrics = model.val(data="dota8.yaml")  # validate on the DOTA8 dataset
@@ -139,15 +131,14 @@ Validate trained YOLO26n-obb model accuracy, measured as [mean average precision
     === "CLI"
 
         ```bash
-        yolo obb val model=yolo26n-obb.pt data=dota8.yaml         # val official model
-        yolo obb val model=path/to/best.pt data=path/to/data.yaml # val custom model
+        yolo obb val model=yolo26n-obb.pt data=dota8.yaml
         ```
 
 OBB validation matches predictions to labels by the exact IoU of the two rotated rectangles (polygon IoU), as the DOTA evaluation does. Before Ultralytics 8.4.227 it used ProbIoU, which is lenient on size and offset errors and cannot see the rotation of a square object, so the same weights now score lower: on DOTAv1 val, about 0.04 lower mAP50 and 0.12 to 0.13 lower mAP50-95 for every YOLO26 OBB model. Compare OBB val numbers only between runs on the same side of 8.4.227, and finish or [resume](../modes/train.md#resuming-interrupted-trainings) an OBB training run on the version it started on, because `best.pt` and early stopping follow val mAP50-95. Training itself is unchanged, and the mAP<sup>test</sup> values in the [Models](#models) table come from the DOTA evaluation server, not from `val`.
 
 ## Predict
 
-Use a trained YOLO26n-obb model to run predictions on images.
+The sample uses an aerial photo of boats. Read the four corners from `result.obb.xyxyxyxy` or the center, dimensions, and angle in radians from `result.obb.xywhr`.
 
 !!! example
 
@@ -156,9 +147,7 @@ Use a trained YOLO26n-obb model to run predictions on images.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-obb.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-obb.pt")
 
         # Predict with the model
         results = model("https://ultralytics.com/images/boats.jpg")  # predict on an image
@@ -174,8 +163,7 @@ Use a trained YOLO26n-obb model to run predictions on images.
     === "CLI"
 
         ```bash
-        yolo obb predict model=yolo26n-obb.pt source='https://ultralytics.com/images/boats.jpg'  # predict with official model
-        yolo obb predict model=path/to/best.pt source='https://ultralytics.com/images/boats.jpg' # predict with custom model
+        yolo obb predict model=yolo26n-obb.pt source='https://ultralytics.com/images/boats.jpg'
         ```
 
 See full `predict` mode details in the [Predict](../modes/predict.md) page.
@@ -207,7 +195,7 @@ For task-specific `Results` fields across every task, see the [Predict Results b
 
 ## Export
 
-Export a YOLO26n-obb model to a different format like ONNX, CoreML, etc.
+Export `yolo26n-obb.pt` to ONNX, then run a comparison against the original checkpoint. Compare the four corners after rescaling to the original image. Check angle units if the boxes appear rotated incorrectly.
 
 !!! example
 
@@ -216,9 +204,7 @@ Export a YOLO26n-obb model to a different format like ONNX, CoreML, etc.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-obb.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-obb.pt")
 
         # Export the model
         model.export(format="onnx")
@@ -227,8 +213,7 @@ Export a YOLO26n-obb model to a different format like ONNX, CoreML, etc.
     === "CLI"
 
         ```bash
-        yolo export model=yolo26n-obb.pt format=onnx  # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom model
+        yolo export model=yolo26n-obb.pt format=onnx
         ```
 
 Available YOLO26-obb export formats are in the table below. You can export to any format using the `format` argument, e.g., `format='onnx'` or `format='engine'`. You can predict or validate directly on exported models, e.g., `yolo predict model=yolo26n-obb.onnx`. Usage examples are shown for your model after export completes.

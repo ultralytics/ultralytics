@@ -1,4 +1,5 @@
 ---
+title: Validate YOLO Models and Interpret Detection Metrics
 comments: true
 description: "Validate Ultralytics YOLO26 models with Val mode: mAP metrics, per-image precision and recall, validation arguments, and result export via Python or CLI."
 keywords: Ultralytics, YOLO26, model validation, machine learning, object detection, mAP metrics, Python API, CLI
@@ -6,50 +7,21 @@ keywords: Ultralytics, YOLO26, model validation, machine learning, object detect
 
 # Model Validation with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
-
 ## Introduction
 
-Validation is a critical step in the [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) pipeline, allowing you to [assess the quality of your trained models](https://academy.ultralytics.com/courses/train-your-first-yolo/validate-and-diagnose). Val mode in Ultralytics YOLO26 provides tools and metrics for evaluating [object detection](https://www.ultralytics.com/glossary/object-detection) models and every other supported task. This guide explains how to use Val mode to confirm that your models are accurate and reliable.
+Use `val` to evaluate a checkpoint against labeled images. For detection, [inspect precision and recall](https://academy.ultralytics.com/courses/train-your-first-yolo/validate-and-diagnose) alongside mAP to see which classes produce false positives or missed objects.
 
-See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary validation results.
+## Compare checkpoints
 
-<p align="center">
-  <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/j8uQc0qB91s?start=47"
-    title="YouTube video player" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <br>
-  <strong>Watch:</strong> Ultralytics Modes Tutorial: Validation
-</p>
+Keep the dataset, split, class IDs, image size, and device fixed. Change only the weights. A model trained on your own classes needs a validation set with the same class mapping.
 
-## Why Validate with Ultralytics YOLO?
-
-Reasons to use YOLO26's Val mode:
-
-- **Precision:** Get accurate metrics like mAP<sub>50</sub>, mAP<sub>75</sub>, and [mAP<sub>50-95</sub>](https://www.ultralytics.com/glossary/mean-average-precision-map) to evaluate your model comprehensively.
-- **Convenience:** Use built-in features that remember training settings, simplifying the validation process.
-- **Flexibility:** Validate your model with the same or different datasets and image sizes.
-- **[Hyperparameter Tuning](https://www.ultralytics.com/glossary/hyperparameter-tuning):** Use validation metrics to fine-tune your model for better performance.
-
-### Key Features of Val Mode
-
-Notable features of YOLO26's Val mode:
-
-- **Automated Settings:** Models remember their training configurations for straightforward validation.
-- **Multi-Metric Support:** Evaluate your model with a range of [accuracy metrics](../guides/yolo-performance-metrics.md).
-- **CLI and Python API:** Validate from the command-line interface or the Python API, whichever you prefer.
-- **Data Compatibility:** Works with the datasets used during training as well as custom datasets.
-
-!!! tip
-
-    * YOLO26 models automatically remember their training settings, so `yolo val model=path/to/best.pt` or `YOLO("path/to/best.pt").val()` validates at the training image size on the original dataset. Official weights fall back to the task default dataset; pass `data` to override.
+- **Low precision** means many predictions are false positives. Check for duplicate detections, missing annotations, or confusion between similar classes.
+- **Low recall** means the model misses labeled objects. Inspect small, distant, or partly hidden objects in the validation previews.
+- **High mAP50 with lower mAP75** suggests a localization problem. Check whether the predicted boxes fit the objects tightly. See [detection metrics](../guides/yolo-performance-metrics.md) for formulas and plots.
 
 ## Usage Examples
 
-Validate the [accuracy](https://www.ultralytics.com/glossary/accuracy) of a trained [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model. No arguments are needed, as the `model` retains its training `data` and arguments as model attributes: `path/to/best.pt` validates on the dataset it was trained on. Official weights record a training dataset path that doesn't exist on your machine, so they fall back to the task default `coco8.yaml` with a warning. Pass `data` to validate on another dataset.
+A custom checkpoint can reuse its training dataset and image size with `model.val()` if the original data is available. Pass `data` explicitly when comparing checkpoints or moving to another machine. The example uses COCO8 to verify the setup.
 
 !!! warning "Windows Multi-Processing Error"
 
@@ -62,12 +34,10 @@ Validate the [accuracy](https://www.ultralytics.com/glossary/accuracy) of a trai
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n.pt")
 
         # Validate the model
-        metrics = model.val()  # no arguments needed, dataset and settings remembered
+        metrics = model.val(data="coco8.yaml")
         metrics.box.map  # map50-95
         metrics.box.map50  # map50
         metrics.box.map75  # map75
@@ -79,9 +49,19 @@ Validate the [accuracy](https://www.ultralytics.com/glossary/accuracy) of a trai
     === "CLI"
 
         ```bash
-        yolo detect val model=yolo26n.pt data=coco8.yaml             # val official model
-        yolo detect val model=path/to/best.pt data=path/to/data.yaml # val custom model
+        yolo detect val model=yolo26n.pt data=coco8.yaml
         ```
+
+<p align="center">
+  <br>
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/j8uQc0qB91s?start=47"
+    title="YouTube video player" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> Ultralytics Modes Tutorial: Validation
+</p>
 
 ## Arguments for YOLO Model Validation
 
@@ -267,16 +247,9 @@ print(metrics.box.image_metrics)  # per-image metrics dictionary with precision,
 
 Review all of these metrics for a complete performance evaluation.
 
-### What are the advantages of using Ultralytics YOLO for validation?
+### Why are some classes missing from the validation report?
 
-Using Ultralytics YOLO for validation provides several advantages:
-
-- **Precision:** YOLO26 offers accurate performance metrics including mAP<sub>50</sub>, mAP<sub>75</sub>, and mAP<sub>50-95</sub>.
-- **Convenience:** The models remember their training settings, making validation straightforward.
-- **Flexibility:** You can validate against the same or different datasets and image sizes.
-- **Hyperparameter Tuning:** Validation metrics help in fine-tuning models for better performance.
-
-These [benefits](#why-validate-with-ultralytics-yolo) help you evaluate models thoroughly and optimize them.
+Check whether the split contains labels for those classes. For detection, use `metrics.box.ap_class_index` to identify the evaluated classes. Entries for absent classes in `metrics.box.maps` contain the overall mAP.
 
 ### Can I validate my YOLO26 model using a custom dataset?
 

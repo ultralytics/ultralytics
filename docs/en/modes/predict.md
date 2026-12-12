@@ -17,7 +17,33 @@ yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
 
 Replace the URL with a [video, webcam, or stream](#inference-sources). In Python, [read the results](#working-with-results) directly or set [inference arguments](#inference-arguments) such as `conf` and `imgsz`.
 
-See the [unreleased YOLO27 preview](../models/yolo27.md#usage-examples) for planned inference examples.
+## Read predictions in Python
+
+Use a list for a small batch. For video or a large directory, set `stream=True` and process each [Results object](#working-with-results) as it arrives. Collecting the generator into a list keeps all frames in memory again.
+
+=== "Image"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    result = model("https://ultralytics.com/images/bus.jpg")[0]
+    for cls, score in zip(result.boxes.cls, result.boxes.conf):
+        print(result.names[int(cls)], float(score))
+    ```
+
+=== "Video"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+    for frame, result in enumerate(model(video, stream=True)):
+        print(frame, len(result.boxes))
+    ```
+
+For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo-for-batch-inference), pass a list of images and iterate over the results in input order. For a hosted API, see [Platform endpoints](../platform/deploy/endpoints.md).
 
 <p align="center">
   <br>
@@ -37,80 +63,9 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#usage-examples) for plan
 | <video src="https://cdn.ul.run/v/8d51dbecda9c18cb76881aecc63869de.mp4" autoplay loop muted playsinline aria-label="Vehicle Spare Parts Detection"></video> | <video src="https://cdn.ul.run/v/592d7c8102fbf2ea8fa76560a757d476.mp4" autoplay loop muted playsinline aria-label="Football Player Detection"></video> | <video src="https://cdn.ul.run/v/3257bdeaf9a10c56220491608c1582f0.mp4" autoplay loop muted playsinline aria-label="People Fall Detection"></video> |
 |                                                               Vehicle Spare Parts Detection                                                                |                                                               Football Player Detection                                                                |                                                               People Fall Detection                                                                |
 
-## Why Use Ultralytics YOLO for Inference?
-
-Key reasons to use YOLO26's predict mode:
-
-- **Versatility:** Run inference on images, videos, and live streams.
-- **Performance:** Engineered for real-time, high-speed processing without sacrificing [accuracy](https://www.ultralytics.com/glossary/accuracy).
-- **Ease of Use:** Intuitive Python and CLI interfaces for rapid deployment and testing.
-- **Highly Customizable:** Various settings and parameters to tune the model's inference behavior according to your specific requirements.
-- **Production Ready:** Deploy models as [Ultralytics Platform inference endpoints](../platform/deploy/endpoints.md) with auto-scaling and monitoring, or run inference locally.
-
-### Key Features of Predict Mode
-
-YOLO26's predict mode includes:
-
-- **Multiple Data Source Compatibility:** Predict mode accepts individual images, collections of images, video files, and real-time video streams.
-- **Streaming Mode:** Use the streaming feature to generate a memory-efficient generator of `Results` objects. Enable this by setting `stream=True` in the predictor's call method. Unlike the default behavior (`stream=False`), which returns a list containing all results, `stream=True` yields results one at a time, making it especially useful for long videos and live streams.
-- **Batch Processing:** Process multiple images or video frames in a [single batch](https://www.ultralytics.com/blog/using-ultralytics-yolo11-to-run-batch-inferences), further reducing total inference time.
-- **Integration Friendly:** Integrate with existing data pipelines and other software components through a flexible API.
-
-Ultralytics YOLO models return either a Python list of `Results` objects or a memory-efficient generator of `Results` objects when `stream=True` is passed to the model during inference:
-
-!!! example "Predict"
-
-    === "Return a list with `stream=False`"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # pretrained YOLO26n model
-
-        # Run batched inference on a list of images
-        results = model(["image1.jpg", "image2.jpg"])  # return a list of Results objects
-
-        # Process results list
-        for result in results:
-            boxes = result.boxes  # Boxes object for bounding box outputs
-            masks = result.masks  # Masks object for segmentation masks outputs
-            keypoints = result.keypoints  # Keypoints object for pose outputs
-            probs = result.probs  # Probs object for classification outputs
-            obb = result.obb  # Oriented boxes object for OBB outputs
-            result.show()  # display to screen
-            result.save(filename="result.jpg")  # save to disk
-        ```
-
-    === "Return a generator with `stream=True`"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # pretrained YOLO26n model
-
-        # Run batched inference on a list of images
-        results = model(["image1.jpg", "image2.jpg"], stream=True)  # return a generator of Results objects
-
-        # Process results generator
-        for result in results:
-            boxes = result.boxes  # Boxes object for bounding box outputs
-            masks = result.masks  # Masks object for segmentation masks outputs
-            keypoints = result.keypoints  # Keypoints object for pose outputs
-            probs = result.probs  # Probs object for classification outputs
-            obb = result.obb  # Oriented boxes object for OBB outputs
-            result.show()  # display to screen
-            result.save(filename="result.jpg")  # save to disk
-        ```
-
 ## Inference Sources
 
-YOLO26 can process different types of input sources for inference, as shown in the table below. The sources include static images, video streams, and various data formats. The table also indicates whether each source can be used in streaming mode with the argument `stream=True` ✅. Streaming mode is beneficial for processing videos or live streams as it creates a generator of results instead of loading all frames into memory.
-
-!!! tip
-
-    Use `stream=True` for processing long videos or large datasets to efficiently manage memory. When `stream=False`, the results for all frames or data points are stored in memory, which can quickly add up and cause out-of-memory errors for large inputs. In contrast, `stream=True` utilizes a generator, which only keeps the results of the current frame or data point in memory, significantly reducing memory consumption and preventing out-of-memory issues.
+The table marks continuous or multi-image sources with ✅. Use `stream=True` to iterate over them without retaining every result.
 
 | Source                                                | Example                                    | Type            | Notes                                                                                        |
 | ----------------------------------------------------- | ------------------------------------------ | --------------- | -------------------------------------------------------------------------------------------- |
@@ -1052,9 +1007,9 @@ Predict mode applies a trained model to new inputs. For video, use `stream=True`
 
 Ultralytics YOLO can process a wide range of data sources, including individual images, videos, directories, URLs, and streams. You can specify the data source in the `model.predict()` call. For example, use `'image.jpg'` for a local image or `'https://ultralytics.com/images/bus.jpg'` for a URL. Check out the detailed examples for various [inference sources](#inference-sources) in the documentation.
 
-### How do I optimize YOLO inference speed and memory usage?
+### How do I control memory use during prediction?
 
-To optimize inference speed and manage memory efficiently, you can use the streaming mode by setting `stream=True` in the predictor's call method. The streaming mode generates a memory-efficient generator of `Results` objects instead of loading all frames into memory. For processing long videos or large datasets, streaming mode is particularly useful. Learn more about [streaming mode](#key-features-of-predict-mode).
+Use [streaming](#read-predictions-in-python) for long videos. Save or extract the values you need inside the loop. If a single batch exceeds GPU memory, reduce `batch` or `imgsz` and check accuracy again.
 
 ### What inference arguments does Ultralytics YOLO support?
 

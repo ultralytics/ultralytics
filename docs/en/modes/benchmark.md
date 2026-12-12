@@ -1,4 +1,5 @@
 ---
+title: Benchmark YOLO Inference Speed, Accuracy and Model Size
 comments: true
 description: Benchmark Ultralytics YOLO26 speed and accuracy across ONNX, TensorRT, OpenVINO, CoreML, and other export formats with one Python call or CLI command.
 keywords: model benchmarking, YOLO26, Ultralytics, performance evaluation, export formats, ONNX, TensorRT, OpenVINO, CoreML, TensorFlow, optimization, mAP50-95, inference time
@@ -6,35 +7,17 @@ keywords: model benchmarking, YOLO26, Ultralytics, performance evaluation, expor
 
 # Model Benchmarking with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
+## Introduction
+
+Benchmark mode exports a model and evaluates each selected format. Use it to compare inference time, task accuracy, and file size on the device that will run your application.
 
 ## Benchmark Visualization
 
 <canvas id="modelComparisonChart" width="1024" height="400"></canvas>
 
-## Introduction
+## Set up a fair comparison
 
-Once your model is trained and validated, the next step is to [evaluate how it performs in deployment](https://www.ultralytics.com/blog/how-to-benchmark-ultralytics-yolo-models-like-yolo11). Benchmark mode in Ultralytics YOLO26 measures the speed and [accuracy](https://www.ultralytics.com/glossary/accuracy) of your model across a range of export formats. For results the Ultralytics team has already measured on NVIDIA Jetson, Raspberry Pi, NPUs, and phones, see the [published YOLO26 device benchmarks](../guides/model-deployment-options.md#published-yolo26-device-benchmarks).
-
-See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary speed benchmarks.
-
-<p align="center">
-  <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/UF7pYdLSMng"
-    title="YouTube video player" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <br>
-  <strong>Watch:</strong> Benchmark Ultralytics YOLO26 Models | How to Compare Model Performance on Different Hardware?
-</p>
-
-## Why Is Benchmarking Crucial?
-
-- **Informed Decisions:** Gain insights into the trade-offs between speed and accuracy.
-- **Resource Allocation:** Understand how different export formats perform on different hardware.
-- **Optimization:** Learn which export format offers the best performance for your specific use case.
-- **Cost Efficiency:** Make more efficient use of hardware resources based on benchmark results.
+Use the same weights, dataset split, image size, batch size, precision, and hardware for every run. Compare only successful rows. If a format fails, check its [runtime requirements](#export-formats) before interpreting the table.
 
 ### Key Metrics in Benchmark Mode
 
@@ -44,17 +27,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
 - **accuracy_top1:** For [image classification](https://www.ultralytics.com/glossary/image-classification).
 - **Inference Time:** Time taken for each image in milliseconds.
 
-### Supported Export Formats
-
-- **ONNX:** For optimal CPU performance
-- **TensorRT:** For maximal GPU efficiency
-- **OpenVINO:** For Intel hardware optimization
-- **CoreML, TensorFlow SavedModel, and More:** For diverse deployment needs.
-
-!!! tip
-
-    * Export to ONNX or OpenVINO for up to 3x CPU speedup.
-    * Export to TensorRT for up to 5x GPU speedup.
+A lower inference time means the model processes each image faster. Measure decoding, preprocessing, postprocessing, and network transfers separately if your application has an end-to-end latency target.
 
 ## Usage Examples
 
@@ -66,7 +39,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
     pip install "ultralytics[export]"
     ```
 
-Run [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) benchmarks across all supported export formats (ONNX, TensorRT, etc.).
+Start with ONNX and COCO8 to check your setup. Omit `format` to test all supported formats or add `device=0` to run on the first CUDA GPU. Use a representative validation set for deployment decisions.
 
 !!! example
 
@@ -75,21 +48,25 @@ Run [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) bench
         ```python
         from ultralytics.utils.benchmarks import benchmark
 
-        # Benchmark on GPU
-        benchmark(model="yolo26n.pt", data="coco8.yaml", imgsz=640, device=0)
-
-        # Benchmark specific export format
         benchmark(model="yolo26n.pt", data="coco8.yaml", imgsz=640, format="onnx")
         ```
 
     === "CLI"
 
         ```bash
-        yolo benchmark model=yolo26n.pt data='coco8.yaml' imgsz=640 device=0
-
-        # Benchmark specific export format
         yolo benchmark model=yolo26n.pt data='coco8.yaml' imgsz=640 format=onnx
         ```
+
+<p align="center">
+  <br>
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/UF7pYdLSMng"
+    title="YouTube video player" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> Benchmark Ultralytics YOLO26 Models | How to Compare Model Performance on Different Hardware?
+</p>
 
 ## Arguments
 
@@ -162,37 +139,13 @@ Ultralytics YOLO26 offers a Benchmark mode to assess your model's performance ac
 
 For more details on benchmark arguments, visit the [Arguments](#arguments) section.
 
-### What are the benefits of exporting YOLO26 models to different formats?
+### How do I choose between two successful exports?
 
-Exporting YOLO26 models to different formats such as [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), and [OpenVINO](../integrations/openvino.md) allows you to optimize performance based on your deployment environment. For instance:
+Set a minimum acceptable validation score and a maximum latency for your application. Compare the rows that meet both limits. If memory is tight, measure peak runtime memory on the device as well as file size.
 
-- **ONNX:** Provides up to 3x CPU speedup.
-- **TensorRT:** Offers up to 5x GPU speedup.
-- **OpenVINO:** Specifically optimized for Intel hardware.
+### Why does measured FPS differ from the benchmark?
 
-These formats improve inference speed on their target hardware, making your models more efficient for various real-world applications. Visit the [Export](../modes/export.md) page for complete details.
-
-### Why is benchmarking crucial in evaluating YOLO26 models?
-
-Benchmarking your YOLO26 models is essential for several reasons:
-
-- **Informed Decisions:** Understand the trade-offs between speed and accuracy.
-- **Resource Allocation:** Gauge the performance across different hardware options.
-- **Optimization:** Determine which export format offers the best performance for specific use cases.
-- **Cost Efficiency:** Optimize hardware usage based on benchmark results.
-
-Key metrics such as mAP<sub>50-95</sub>, Top-1 accuracy, and inference time help in making these evaluations. Refer to the [Key Metrics](#key-metrics-in-benchmark-mode) section for more information.
-
-### Which export formats are supported by YOLO26, and what are their advantages?
-
-YOLO26 supports a variety of export formats, each tailored for specific hardware and use cases:
-
-- **ONNX:** Best for CPU performance.
-- **TensorRT:** Ideal for GPU efficiency.
-- **OpenVINO:** Optimized for Intel hardware.
-- **CoreML and [TensorFlow](https://www.ultralytics.com/glossary/tensorflow):** CoreML for Apple devices; TensorFlow formats for mobile, web, and general ML deployment.
-
-For a complete list of supported formats and their respective advantages, check out the [Supported Export Formats](#supported-export-formats) section.
+The inference time measures the model step. A live pipeline may also wait for camera frames, decode video, draw annotations, or write results. Time the entire pipeline under the same load before estimating throughput.
 
 ### What arguments can I use to fine-tune my YOLO26 benchmarks?
 

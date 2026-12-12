@@ -7,30 +7,29 @@ keywords: Ultralytics YOLO26, detection, segmentation, semantic segmentation, de
 
 # YOLO26 Tasks
 
-Choose a **task** by what you need from an image. For example, a traffic counter needs the location of each vehicle. A parking app that measures how much space each vehicle occupies needs its outline.
+A **task** defines what a model predicts. YOLO26 supports seven tasks. Choose the output your application needs before you start labeling images.
 
-| [Object detection](detect.md)                                                                                                                                  | [Instance segmentation](segment.md)                                                                                                                                               |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <img src="https://cdn.ul.run/t/e0d2cbeb1a1421b134a38986df7ee7c9_256.webp" width="256" height="144" alt="Boxes around cars and pedestrians at an intersection"> | <img src="https://cdn.ul.run/t/cf52e30c0986666e4e850b17e0514a54_256.webp" width="256" height="144" alt="Separate colored masks tracing cars and pedestrians at the intersection"> |
-| One box per object                                                                                                                                             | One mask per object                                                                                                                                                               |
+![Seven YOLO26 outputs showing a leaf class, boxes around vehicles, individual car masks, a street class map, body keypoints, rotated ship boxes, and a depth map](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)
 
 ## Choose a model
 
-Each YOLO26 checkpoint is trained for one task. The nano models below are a starting point. [Compare model sizes](../models/yolo26.md#performance-metrics) once you know which output you need.
+The table follows the [Academy illustration](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks) from left to right. Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
 
 | Task                                 | Weights            | Python result          |
 | ------------------------------------ | ------------------ | ---------------------- |
+| [Classification](classify.md)        | `yolo26n-cls.pt`   | `result.probs`         |
 | [Detection](detect.md)               | `yolo26n.pt`       | `result.boxes`         |
 | [Instance segmentation](segment.md)  | `yolo26n-seg.pt`   | `result.masks`         |
 | [Semantic segmentation](semantic.md) | `yolo26n-sem.pt`   | `result.semantic_mask` |
-| [Classification](classify.md)        | `yolo26n-cls.pt`   | `result.probs`         |
 | [Pose estimation](pose.md)           | `yolo26n-pose.pt`  | `result.keypoints`     |
 | [Oriented boxes (OBB)](obb.md)       | `yolo26n-obb.pt`   | `result.obb`           |
 | [Depth estimation](depth.md)         | `yolo26n-depth.pt` | `result.depth`         |
 
-## Try two tasks on the same image
+Pose and instance segmentation also return `result.boxes`. Use the same index to pair a person's box with their keypoints or an object's box with its mask.
 
-After [installing Ultralytics](../quickstart.md), run both models on the bus photo. Open the saved images to compare the boxes with the outlines. Both examples use [Predict mode](../modes/predict.md).
+## Run all seven tasks
+
+After [installing Ultralytics](../quickstart.md), try the same street scene with each model. The first run downloads seven checkpoints. To try a subset, keep only the corresponding suffixes or filenames.
 
 === "Python"
 
@@ -38,30 +37,37 @@ After [installing Ultralytics](../quickstart.md), run both models on the bus pho
     from ultralytics import YOLO
 
     image = "https://ultralytics.com/images/bus.jpg"
-    detection = YOLO("yolo26n.pt")(image)[0]
-    segmentation = YOLO("yolo26n-seg.pt")(image)[0]
-
-    detection.save(filename="boxes.jpg")
-    segmentation.save(filename="masks.jpg")
+    for suffix in ("-cls", "", "-seg", "-sem", "-pose", "-obb", "-depth"):
+        model = YOLO(f"yolo26n{suffix}.pt")
+        result = model(image, verbose=False)[0]
+        result.save(filename=f"{model.task}.jpg")
     ```
 
-=== "CLI"
+=== "CLI (Bash)"
 
     ```bash
-    yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
-    yolo predict model=yolo26n-seg.pt source=https://ultralytics.com/images/bus.jpg
+    for model in yolo26n-cls.pt yolo26n.pt yolo26n-seg.pt yolo26n-sem.pt yolo26n-pose.pt yolo26n-obb.pt yolo26n-depth.pt; do
+        yolo predict model="$model" source=https://ultralytics.com/images/bus.jpg
+    done
     ```
 
-The CLI prints a separate output directory for each run. In Python, read pixel coordinates from `detection.boxes.xyxy` and polygons from `segmentation.masks.xy` when masks are present. See [Results](../modes/predict.md#results-by-task) for the full API.
+Python saves one image per task in the current directory. The CLI prints the output directory for each run. To process the predictions directly, see the [Results API](../modes/predict.md#results-by-task).
 
-## Which output do you need?
+## Read the results
 
-- **One answer for the whole image.** Use [classification](classify.md) to label a leaf as healthy or diseased. Use [detection](detect.md) to locate several leaves in a photo.
-- **A label for every pixel.** Use [semantic segmentation](semantic.md) to measure the area covered by cars. Use [instance segmentation](segment.md) to measure each car separately.
-- **Position or orientation.** Use [pose estimation](pose.md) for landmarks such as wrists and elbows. Use [oriented boxes](obb.md) for rotated objects such as ships in aerial photos.
-- **Distance from the camera.** Use [depth estimation](depth.md) for a map of estimated distances in meters.
+On the sample photo, the nano models illustrate how a change of task changes the answer. Predictions can vary by checkpoint and settings.
 
-[Explore vision tasks in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks) or [choose a dataset format](../datasets/index.md) to train on your own images.
+- **Classification** ranks `minibus` first for the whole photo. **Detection** finds four people and one bus. To label each vehicle by type, crop each detected box before classifying it.
+- **Instance segmentation** returns five masks, one per detection. **Semantic segmentation** returns a single 1080 × 810 class map. Use individual masks to measure each vehicle's outline or a class map to measure how much of a scene is road.
+- **Pose estimation** finds four people with 17 keypoints each. Use the wrist and elbow positions to measure arm movement across frames.
+- **Oriented detection** finds no objects in this street photo with the aerial checkpoint. Try the [boats example](obb.md#predict) to see how rotated boxes fit ships moored at different angles.
+- **Depth estimation** returns a 1080 × 810 map of estimated distances in meters. Use the values in `result.depth.data` for calculations. The saved image uses color to visualize the distances.
+
+## Choose a label format
+
+For a project that counts vehicles, start with [box labels](../datasets/detect/index.md) and add [tracking](../modes/track.md) to avoid counting the same vehicle in every frame. For parking occupancy, a box may cover parts of adjacent spaces. Use [instance polygons](../datasets/segment/index.md) when the overlap with each space matters.
+
+For other tasks, use [class folders](../datasets/classify/index.md), [pixel masks](../datasets/semantic/index.md), [ordered keypoints](../datasets/pose/index.md), [rotated corners](../datasets/obb/index.md), or [paired depth maps](../datasets/depth/index.md).
 
 <p align="center">
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/3Z0_Fxhm030"

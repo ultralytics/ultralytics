@@ -7,24 +7,37 @@ keywords: multi-object tracking, Ultralytics Tracker, Ultralytics YOLO, video an
 
 # Multi-Object Tracking with Ultralytics YOLO
 
+[Tracking](https://academy.ultralytics.com/courses/yolo-in-production/tracking-with-bytetrack-and-botsort) associates objects across video frames. Use `result.boxes.id` to follow a track, `result.boxes.cls` for its class, and `result.boxes.xyxy` for its position. If you only need independent detections, use [Predict](predict.md).
+
+## Quick Start
+
+Run the default Ultralytics Tracker on a short clip. The CLI saves an annotated video. Python yields one result per frame and prints the IDs assigned in that frame.
+
+=== "Python"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+    for frame, result in enumerate(model.track(video, stream=True)):
+        ids = result.boxes.id
+        print(frame, ids.int().tolist() if ids is not None else [])
+    ```
+
+=== "CLI"
+
+    ```bash
+    yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4
+    ```
+
+Use a detection, instance segmentation, pose, or OBB checkpoint from the [YOLO26 collection](https://platform.ultralytics.com/ultralytics/yolo26), or substitute your own `best.pt`. For oriented boxes read `result.obb.id`. To compare association algorithms, keep the same video and weights and [switch trackers](#switching-trackers) with `tracker=bytetrack.yaml`.
+
 <img width="1024" src="https://cdn.ul.run/i/f30f62b4f5592a70ec688ae46cce61b1.avif" alt="YOLO multi-object tracking with trajectory paths">
-
-[Multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) in video analytics identifies the location and class of objects within each frame and also maintains a unique ID for each detected object as the video progresses. Applications range from surveillance and security to real-time sports analytics.
-
-See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-modes) for planned tracking support.
 
 !!! tip "Trackers: OC-SORT, Deep OC-SORT, FastTracker, TrackTrack"
 
     Starting with `ultralytics` 8.4.63, [OC-SORT](#oc-sort), [Deep OC-SORT](#deep-oc-sort), [FastTracker](#fasttracker), and [TrackTrack](#tracktrack) are available alongside BoT-SORT and ByteTrack.
-
-## Why Choose Ultralytics YOLO for Object Tracking?
-
-The output from Ultralytics trackers is consistent with standard [object detection](https://www.ultralytics.com/glossary/object-detection) but has the added value of object IDs. This makes it easy to [track objects in video streams](https://academy.ultralytics.com/courses/yolo-in-production/tracking-with-bytetrack-and-botsort) and perform subsequent analytics. Key reasons to use Ultralytics YOLO for object tracking:
-
-- **Efficiency:** Process video streams in real-time without compromising [accuracy](https://www.ultralytics.com/glossary/accuracy).
-- **Flexibility:** Supports [multiple tracking algorithms](#supported-trackers) and configurations.
-- **Ease of Use:** Simple Python API and CLI options for quick integration and deployment.
-- **Customizability:** Easy to use with custom-trained YOLO models, allowing integration into domain-specific applications.
 
 <p align="center">
   <br>
@@ -43,69 +56,6 @@ The output from Ultralytics trackers is consistent with standard [object detecti
 | :-------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------: |
 | <video src="https://cdn.ul.run/v/23923522c5d2fe7beae4e98fac7c776e.mp4" autoplay loop muted playsinline aria-label="Vehicle Tracking"></video> | <video src="https://cdn.ul.run/v/e2cf6c60f0339f5d0811ebbdd54f7e7d.mp4" autoplay loop muted playsinline aria-label="People Tracking"></video> | <video src="https://cdn.ul.run/v/521b31f0fc1442078a66ff9068cacea3.mp4" autoplay loop muted playsinline aria-label="Fish Tracking"></video> |
 |                                                               Vehicle Tracking                                                                |                                                               People Tracking                                                                |                                                               Fish Tracking                                                                |
-
-## Quick Start
-
-Run tracking on a video with Ultralytics Tracker. Select another tracker with the `tracker` argument.
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-
-        # Ultralytics Tracker
-        results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True)
-
-        # Switch to ByteTrack
-        results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True, tracker="bytetrack.yaml")
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Ultralytics Tracker
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" show
-
-        # Switch to ByteTrack
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" tracker="bytetrack.yaml"
-        ```
-
-To run the tracker on video streams, use a trained Detect, Segment, Pose, or OBB model such as YOLO26n, YOLO26n-seg, YOLO26n-pose, or YOLO26n-obb, all available in the [YOLO26 collection](https://platform.ultralytics.com/ultralytics/yolo26) on Ultralytics Platform. You can train custom models locally or with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load an official or custom model
-        model = YOLO("yolo26n.pt")  # Load an official Detect model
-        model = YOLO("yolo26n-seg.pt")  # Load an official Segment model
-        model = YOLO("yolo26n-pose.pt")  # Load an official Pose model
-        model = YOLO("path/to/best.pt")  # Load a custom-trained model
-
-        # Perform tracking with the model
-        results = model.track("https://youtu.be/LNwODJXcvt4", show=True)  # Tracking with default tracker
-        results = model.track("https://youtu.be/LNwODJXcvt4", show=True, tracker="bytetrack.yaml")  # with ByteTrack
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Perform tracking with various models using the command line interface
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4"      # Official Detect model
-        yolo track model=yolo26n-seg.pt source="https://youtu.be/LNwODJXcvt4"  # Official Segment model
-        yolo track model=yolo26n-pose.pt source="https://youtu.be/LNwODJXcvt4" # Official Pose model
-        yolo track model=path/to/best.pt source="https://youtu.be/LNwODJXcvt4" # Custom trained model
-
-        # Track using ByteTrack tracker
-        yolo track model=path/to/best.pt source="https://youtu.be/LNwODJXcvt4" tracker="bytetrack.yaml"
-        ```
 
 ## Supported Trackers
 
@@ -144,15 +94,15 @@ Pass the tracker config filename to `tracker=`. All other code stays the same.
 
         model = YOLO("yolo26n.pt")
 
-        results = model.track(source="path/to/video.mp4", tracker="bytetrack.yaml")
-        results = model.track(source="path/to/video.mp4", tracker="ocsort.yaml")
-        results = model.track(source="path/to/video.mp4", tracker="tracktrack.yaml")
+        video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+        for result in model.track(video, tracker="bytetrack.yaml", stream=True):
+            print(result.boxes.id)
         ```
 
     === "CLI"
 
         ```bash
-        yolo track model=yolo26n.pt source="path/to/video.mp4" tracker="bytetrack.yaml"
+        yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4 tracker=bytetrack.yaml
         ```
 
 ## Configuration

@@ -1,4 +1,5 @@
 ---
+title: Pose estimation with YOLO26 in Python and the CLI
 comments: true
 description: Pose estimation with Ultralytics YOLO26. Explore COCO keypoint-pretrained models, then train, validate, predict, and export keypoint models in Python or CLI.
 keywords: pose estimation, YOLO26, Ultralytics, keypoints, model training, image recognition, deep learning, human pose detection, computer vision, real-time tracking
@@ -7,11 +8,15 @@ model_name: yolo26n-pose
 
 # Pose Estimation with Ultralytics YOLO {#pose-estimation}
 
+Pose estimation locates landmarks on each detected object. The pretrained COCO model returns 17 keypoints per person. Use [detection](detect.md) if a box around each person is enough.
+
+```bash
+yolo predict model=yolo26n-pose.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
+
 <img width="1024" src="https://cdn.ul.run/i/477e6f71d8227d8edf9f240147bc03fe.avif" alt="Ultralytics YOLO pose estimation with human body keypoint detection">
-
-[Pose estimation](https://www.ultralytics.com/glossary/pose-estimation) is a task that involves identifying the location of specific points in an image, usually referred to as [keypoints](https://www.ultralytics.com/glossary/keypoints). The keypoints can represent various parts of the object such as joints, landmarks, or other distinctive features. The locations of the keypoints are usually represented as a set of 2D `[x, y]` coordinates, optionally with a visibility flag `[x, y, visible]`.
-
-The output of a pose estimation model is a set of points that represent the keypoints on an object in the image, usually along with the confidence scores for each point. Pose estimation is a good choice when you need to identify specific parts of an object in a scene, and their location in relation to each other.
 
 <p align="center">
   <br>
@@ -44,7 +49,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
 
 ## Train
 
-[Train](../usage/cfg.md#train-settings) a [YOLO26n-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-pose) model on the [COCO8-pose](https://platform.ultralytics.com/ultralytics/datasets/coco8-pose) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640.
+[Train](../usage/cfg.md#train-settings) a [YOLO26n-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-pose) model on the [COCO8-pose](https://platform.ultralytics.com/ultralytics/datasets/coco8-pose) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640. Use the same landmark order in every label. Set `kpt_shape` to match the number of landmarks and coordinates, and check left and right pairs in `flip_idx` before using horizontal flips.
 
 !!! example
 
@@ -53,10 +58,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-pose.yaml")  # build a new model from YAML
-        model = YOLO("yolo26n-pose.pt")  # load a pretrained model (recommended for training)
-        model = YOLO("yolo26n-pose.yaml").load("yolo26n-pose.pt")  # build from YAML and transfer weights
+        model = YOLO("yolo26n-pose.pt")
 
         # Train the model
         results = model.train(data="coco8-pose.yaml", epochs=100, imgsz=640)
@@ -65,14 +67,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
     === "CLI"
 
         ```bash
-        # Build a new model from YAML and start training from scratch
-        yolo pose train data=coco8-pose.yaml model=yolo26n-pose.yaml epochs=100 imgsz=640
-
-        # Start training from a pretrained *.pt model
         yolo pose train data=coco8-pose.yaml model=yolo26n-pose.pt epochs=100 imgsz=640
-
-        # Build a new model from YAML, transfer pretrained weights to it and start training
-        yolo pose train data=coco8-pose.yaml model=yolo26n-pose.yaml pretrained=yolo26n-pose.pt epochs=100 imgsz=640
         ```
 
 See full `train` mode details in the [Train](../modes/train.md) page. Pose models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
@@ -85,7 +80,7 @@ For custom pose estimation tasks, you can also explore specialized datasets like
 
 ## Val
 
-Validate trained YOLO26n-pose model accuracy, measured as [mean average precision (mAP)](https://www.ultralytics.com/glossary/mean-average-precision-map). No arguments are needed, as the `model` retains its training `data` and arguments as model attributes: `path/to/best.pt` from the [Train](#train) example validates on COCO8-pose. Official weights record a training dataset path that doesn't exist on your machine, so they fall back to the task default `coco8-pose.yaml` with a warning. Pass `data` to validate on another dataset.
+Compare pose mAP and box mAP separately. A high box score with a low pose score can indicate inconsistent landmark order or visibility labels. This example uses `coco8-pose.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
 
 !!! example
 
@@ -94,12 +89,10 @@ Validate trained YOLO26n-pose model accuracy, measured as [mean average precisio
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-pose.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-pose.pt")
 
         # Validate the model
-        metrics = model.val()  # no arguments needed, dataset and settings remembered
+        metrics = model.val(data="coco8-pose.yaml")
         metrics.box.map  # map50-95
         metrics.box.map50  # map50
         metrics.box.map75  # map75
@@ -117,13 +110,12 @@ Validate trained YOLO26n-pose model accuracy, measured as [mean average precisio
     === "CLI"
 
         ```bash
-        yolo pose val model=yolo26n-pose.pt data=coco8-pose.yaml   # val official model
-        yolo pose val model=path/to/best.pt data=path/to/data.yaml # val custom model
+        yolo pose val model=yolo26n-pose.pt data=coco8-pose.yaml
         ```
 
 ## Predict
 
-Use a trained YOLO26n-pose model to run predictions on images.
+Use `result.keypoints.xy` for pixel coordinates. Index the same person in `result.boxes` and `result.keypoints` to associate a pose with its box.
 
 !!! example
 
@@ -132,9 +124,7 @@ Use a trained YOLO26n-pose model to run predictions on images.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-pose.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-pose.pt")
 
         # Predict with the model
         results = model("https://ultralytics.com/images/bus.jpg")  # predict on an image
@@ -149,8 +139,7 @@ Use a trained YOLO26n-pose model to run predictions on images.
     === "CLI"
 
         ```bash
-        yolo pose predict model=yolo26n-pose.pt source='https://ultralytics.com/images/bus.jpg' # predict with official model
-        yolo pose predict model=path/to/best.pt source='https://ultralytics.com/images/bus.jpg' # predict with custom model
+        yolo pose predict model=yolo26n-pose.pt source='https://ultralytics.com/images/bus.jpg'
         ```
 
 See full `predict` mode details in the [Predict](../modes/predict.md) page.
@@ -194,7 +183,7 @@ The default YOLO26 Pose models predict the 17 COCO keypoints, so index `k` in `r
 
 ## Export
 
-Export a YOLO26n-pose model to a different format like ONNX, CoreML, etc.
+Export `yolo26n-pose.pt` to ONNX, then run a comparison against the original checkpoint. Verify landmark order, confidence values, and the conversion from model coordinates back to the original image.
 
 !!! example
 
@@ -203,9 +192,7 @@ Export a YOLO26n-pose model to a different format like ONNX, CoreML, etc.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-pose.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-pose.pt")
 
         # Export the model
         model.export(format="onnx")
@@ -214,8 +201,7 @@ Export a YOLO26n-pose model to a different format like ONNX, CoreML, etc.
     === "CLI"
 
         ```bash
-        yolo export model=yolo26n-pose.pt format=onnx # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom model
+        yolo export model=yolo26n-pose.pt format=onnx
         ```
 
 Available YOLO26-pose export formats are in the table below. You can export to any format using the `format` argument, e.g., `format='onnx'` or `format='engine'`. You can predict or validate directly on exported models, e.g., `yolo predict model=yolo26n-pose.onnx`. Usage examples are shown for your model after export completes.
@@ -226,13 +212,13 @@ See full `export` details in the [Export](../modes/export.md) page.
 
 ## FAQ
 
-### What is Pose Estimation with Ultralytics YOLO26 and how does it work?
+### Can I train a pose model for landmarks other than human joints?
 
-Pose estimation with Ultralytics YOLO26 involves identifying specific points, known as keypoints, in an image. These keypoints typically represent joints or other important features of the object. The output includes the `[x, y]` coordinates and confidence scores for each point. YOLO26-pose models are specifically designed for this task and use the `-pose` suffix, such as `yolo26n-pose.pt`. These models are pretrained on datasets like COCO keypoints and can be used for various pose estimation tasks. The default models predict the [17 COCO keypoints](#keypoint-index-map).
+Yes. Define the keypoint count and dimensions in your [dataset YAML](../datasets/pose/index.md) and annotate every instance with the same landmark order. See [COCO-Pose](../datasets/pose/coco.md) for a complete example.
 
 ### How can I train a YOLO26-pose model on a custom dataset?
 
-Training a YOLO26-pose model on a custom dataset involves loading a model, either a new model defined by a YAML file or a pretrained model. You can then start the training process using your specified dataset and parameters.
+Replace the example YAML with your own [pose dataset](../datasets/pose/index.md). To fine-tune, load pretrained weights. To start from scratch, follow the [training setup](../modes/train.md#prepare-a-training-run).
 
 !!! example
 
@@ -242,7 +228,6 @@ Training a YOLO26-pose model on a custom dataset involves loading a model, eithe
         from ultralytics import YOLO
 
         # Load a model
-        model = YOLO("yolo26n-pose.yaml")  # build a new model from YAML
         model = YOLO("yolo26n-pose.pt")  # load a pretrained model (recommended for training)
 
         # Train the model
@@ -268,9 +253,7 @@ Validation of a YOLO26-pose model involves assessing its accuracy using the same
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-pose.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-pose.pt")
 
         # Validate the model
         metrics = model.val()  # no arguments needed, dataset and settings remembered
@@ -295,9 +278,7 @@ Yes, you can export a YOLO26-pose model to various formats like ONNX, CoreML, Te
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-pose.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-pose.pt")
 
         # Export the model
         model.export(format="onnx")

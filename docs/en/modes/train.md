@@ -17,41 +17,16 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1
 
 For [your own detector](https://academy.ultralytics.com/courses/train-your-first-yolo/train-your-first-model), replace `coco8.yaml` with your [dataset YAML](../datasets/detect/index.md) and increase `epochs`. See [Python examples](#usage-examples), [training settings](#train-settings), and [saved checkpoints](#where-training-results-are-saved).
 
-See the [unreleased YOLO27 preview](../models/yolo27.md#usage-examples) for planned training examples.
+## Prepare a training run
 
-<p align="center">
-  <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/LNwODJXcvt4?si=7n1UvGRLSd9p5wKs"
-    title="YouTube video player" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <br>
-  <strong>Watch:</strong> How to Train a YOLO model on Your Custom Dataset in Google Colab.
-</p>
-
-## Why Choose Ultralytics YOLO for Training?
-
-Reasons to use YOLO26's Train mode:
-
-- **Efficiency:** Make the most of your hardware, whether you're on a single-GPU setup or scaling across multiple GPUs.
-- **Versatility:** Train on custom datasets in addition to readily available ones like [COCO](https://platform.ultralytics.com/ultralytics/datasets/coco2017), [VOC](https://platform.ultralytics.com/ultralytics/datasets/voc), and ImageNet.
-- **User-Friendly:** Simple yet powerful CLI and Python interfaces for a straightforward training experience.
-- **Hyperparameter Flexibility:** A broad range of customizable [hyperparameters](../guides/hyperparameter-tuning.md) to fine-tune model performance. For deeper control, you can [customize the trainer](../guides/custom-trainer.md) itself.
-- **Cloud Training:** Train on cloud GPUs through [Ultralytics Platform](../platform/train/cloud-training.md) with real-time metrics and automatic checkpointing.
-
-### Key Features of Train Mode
-
-The following are some notable features of YOLO26's Train mode:
-
-- **Automatic Dataset Download:** Dataset configurations with a download source are downloaded automatically on first use, e.g., `yolo train data=coco8.yaml`. See the [Datasets overview](../datasets/index.md) for supported formats and datasets.
-- **Multi-GPU Support:** Scale training across multiple GPUs to shorten training time.
-- **Hyperparameter Configuration:** The option to modify hyperparameters through YAML configuration files or CLI arguments.
-- **Visualization and Monitoring:** Real-time tracking of training metrics and visualization of the learning process for better insights.
+- **Check the data.** [COCO8](../datasets/detect/coco8.md) downloads on first use because its YAML includes a download source. For local data, check that the training and validation paths resolve and that class IDs match the names in your YAML.
+- **Choose a starting point.** Use `yolo26n.pt` to fine-tune pretrained weights. Use `yolo26n.yaml` to train from scratch. To initialize a modified architecture with matching pretrained layers, use `YOLO("custom.yaml").load("yolo26n.pt")` in Python or `model=custom.yaml pretrained=yolo26n.pt` on the CLI.
+- **Choose a device.** Use `device=cpu`, `device=0` for one CUDA GPU, or [multiple GPU IDs](#multi-gpu-training). If you need a remote GPU, see [cloud training](../platform/train/cloud-training.md).
+- **Record the configuration.** Pass [training settings](#train-settings) as arguments or load a YAML file with `cfg=experiment.yaml`. To change how batches are processed or losses are computed, [customize the trainer](../guides/custom-trainer.md).
 
 ## Usage Examples
 
-Train [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) on the [COCO8](https://platform.ultralytics.com/ultralytics/datasets/coco8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640. The training device can be specified using the `device` argument. If no argument is passed, GPU `device=0` will be used when available; otherwise `device='cpu'` will be used.
+The example below fine-tunes [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) for 100 epochs. COCO8 has only four training images. Use it to test the pipeline, then switch to your full dataset for [hyperparameter tuning](../guides/hyperparameter-tuning.md).
 
 !!! warning "Windows Multi-Processing Error"
 
@@ -66,10 +41,7 @@ Train [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) on 
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n.yaml")  # build a new model from YAML
-        model = YOLO("yolo26n.pt")  # load a pretrained model (recommended for training)
-        model = YOLO("yolo26n.yaml").load("yolo26n.pt")  # build from YAML and transfer weights
+        model = YOLO("yolo26n.pt")
 
         # Train the model
         results = model.train(data="coco8.yaml", epochs=100, imgsz=640)
@@ -78,23 +50,27 @@ Train [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) on 
     === "CLI"
 
         ```bash
-        # Build a new model from YAML and start training from scratch
-        yolo detect train data=coco8.yaml model=yolo26n.yaml epochs=100 imgsz=640
-
-        # Start training from a pretrained *.pt model
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640
-
-        # Build a new model from YAML, transfer pretrained weights to it and start training
-        yolo detect train data=coco8.yaml model=yolo26n.yaml pretrained=yolo26n.pt epochs=100 imgsz=640
         ```
+
+<p align="center">
+  <br>
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/LNwODJXcvt4?si=7n1UvGRLSd9p5wKs"
+    title="YouTube video player" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> How to Train a YOLO model on Your Custom Dataset in Google Colab.
+</p>
 
 ### Multi-GPU Training
 
-Multi-GPU training makes better use of available hardware by [distributing the training load](https://www.ultralytics.com/glossary/distributed-training) across multiple GPUs. This feature is available through both the Python API and the command-line interface. To enable multi-GPU training, specify the GPU device IDs you wish to use.
+Set `device` to the GPU IDs that should share a training run. Choose a batch size divisible by the number of GPUs. For example, `batch=32` on two GPUs assigns 16 images to each GPU per step.
 
 !!! example "Multi-GPU Training Example"
 
-    To train with 2 GPUs (CUDA devices 0 and 1), use the following commands. Expand to additional GPUs as required.
+    Use CUDA devices 0 and 1, or let [idle GPU selection](#idle-gpu-training) choose the devices.
 
     === "Python"
 
@@ -106,9 +82,6 @@ Multi-GPU training makes better use of available hardware by [distributing the t
 
         # Train the model with 2 GPUs
         results = model.train(data="coco8.yaml", epochs=100, imgsz=640, device=[0, 1])
-
-        # Train the model with the two most idle GPUs
-        results = model.train(data="coco8.yaml", epochs=100, imgsz=640, device=[-1, -1])
         ```
 
     === "CLI"
@@ -117,8 +90,6 @@ Multi-GPU training makes better use of available hardware by [distributing the t
         # Start training from a pretrained *.pt model using GPUs 0 and 1
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=0,1
 
-        # Use the two most idle GPUs
-        yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=-1,-1
         ```
 
 !!! warning "Windows Multi-GPU Support"
@@ -166,9 +137,6 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
         # Train on one Ascend NPU
         results = model.train(data="coco8.yaml", epochs=100, imgsz=640, device="npu:0")
-
-        # Train across two Ascend NPUs with HCCL
-        results = model.train(data="coco8.yaml", epochs=100, imgsz=640, device="npu:0,1")
         ```
 
     === "CLI"
@@ -177,11 +145,9 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
         # Train on one Ascend NPU
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=npu:0
 
-        # Train across two Ascend NPUs with HCCL
-        yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=npu:0,1
         ```
 
-The standard training features, including AMP, validation, checkpointing, and resume, use the active NPU. AutoBatch is available for single-NPU training, while multiple NPU IDs launch distributed training through HCCL. See the [Huawei Ascend integration guide](../integrations/ascend.md) for model export and deployment after training.
+For two Ascend NPUs with HCCL, use `device="npu:0,1"` in Python or `device=npu:0,1` on the CLI. The standard training features, including AMP, validation, checkpointing, and resume, use the active NPU. AutoBatch is available for single-NPU training, while multiple NPU IDs launch distributed training through HCCL. See the [Huawei Ascend integration guide](../integrations/ascend.md) for model export and deployment after training.
 
 ### Idle GPU Training
 
@@ -189,7 +155,7 @@ Idle GPU Training automatically selects the least utilized GPUs in multi-GPU sys
 
 !!! example "Idle GPU Training Example"
 
-    To automatically select and use the most idle GPU(s) for training, use the `-1` device parameter. This is particularly useful in shared computing environments or servers with multiple users.
+    Use `device=-1` to select one GPU. For two GPUs, use `device=[-1, -1]` in Python or `device=-1,-1` on the CLI.
 
     === "Python"
 
@@ -201,9 +167,6 @@ Idle GPU Training automatically selects the least utilized GPUs in multi-GPU sys
 
         # Train using the single most idle GPU
         results = model.train(data="coco8.yaml", epochs=100, imgsz=640, device=-1)
-
-        # Train using the two most idle GPUs
-        results = model.train(data="coco8.yaml", epochs=100, imgsz=640, device=[-1, -1])
         ```
 
     === "CLI"
@@ -212,8 +175,6 @@ Idle GPU Training automatically selects the least utilized GPUs in multi-GPU sys
         # Start training using the single most idle GPU
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=-1
 
-        # Start training using the two most idle GPUs
-        yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=-1,-1
         ```
 
 The auto-selection algorithm prioritizes GPUs with:
@@ -489,42 +450,9 @@ Use `best.pt` for inference or to start a new fine-tuning run. To [continue an i
 
 Yes. [Ultralytics Platform cloud training](../platform/train/cloud-training.md) includes free credits to get started. Upload your dataset, select a model and GPU, and train directly from the browser.
 
-### How do I train an object detection model using Ultralytics YOLO26?
+### How can I tell whether my training data loaded correctly?
 
-To train an object detection model using Ultralytics YOLO26, you can either use the Python API or the CLI. Below is an example for both:
-
-!!! example "Single-GPU and CPU Training Example"
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load a pretrained model (recommended for training)
-
-        # Train the model
-        results = model.train(data="coco8.yaml", epochs=100, imgsz=640)
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640
-        ```
-
-For more details, refer to the [Train Settings](#train-settings) section.
-
-### What are the key features of Ultralytics YOLO26's Train mode?
-
-The key features of Ultralytics YOLO26's Train mode include:
-
-- **Automatic Dataset Download:** Automatically downloads standard datasets like COCO, VOC, and ImageNet.
-- **Multi-GPU Support:** Scale training across multiple GPUs for faster processing.
-- **Hyperparameter Configuration:** Customize hyperparameters through YAML files or CLI arguments.
-- **Visualization and Monitoring:** Real-time tracking of training metrics for better insights.
-
-These features make training efficient and customizable to your needs. For more details, see the [Key Features of Train Mode](#key-features-of-train-mode) section.
+Check the number of images and classes in the startup log. Open the `train_batch*.jpg` previews in the [run directory](#where-training-results-are-saved) and check that labels follow their objects after augmentation. If the names or positions are wrong, fix the [dataset](../datasets/index.md) before starting a longer run.
 
 ### How do I resume training from an interrupted session in Ultralytics YOLO26?
 
@@ -574,19 +502,12 @@ The class weights are computed as `(1.0 / class_counts) ^ cls_pw` and normalized
         # Load a pretrained model
         model = YOLO("yolo26n.pt")
 
-        # Train with full class weighting for severely imbalanced data
-        results = model.train(data="custom.yaml", epochs=100, imgsz=640, cls_pw=1.0)
-
-        # Or use partial weighting (0.25) for moderate imbalance
         results = model.train(data="custom.yaml", epochs=100, imgsz=640, cls_pw=0.25)
         ```
 
     === "CLI"
 
         ```bash
-        # Train with full inverse frequency weighting
-        yolo detect train data=custom.yaml model=yolo26n.pt epochs=100 imgsz=640 cls_pw=1.0
-
         # Train with partial weighting for moderate imbalance
         yolo detect train data=custom.yaml model=yolo26n.pt epochs=100 imgsz=640 cls_pw=0.25
         ```

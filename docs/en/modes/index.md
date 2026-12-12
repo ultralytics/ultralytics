@@ -58,7 +58,31 @@ A **mode** is an operation you run on a model. Start with [Predict](predict.md) 
     results = model.predict("https://ultralytics.com/images/bus.jpg", save=True)
     ```
 
-Open the annotated image in the directory printed by the command. To follow the same objects through a video, switch to [Track](track.md) and pass a video file or webcam as the source.
+Open the annotated image in the directory printed by the command. In Python, `results[0].boxes.xyxy` gives the corners in pixels. Match each row with its class ID in `boxes.cls` and score in `boxes.conf`.
+
+## Follow objects across frames
+
+[Track](track.md) adds an ID to detections that belong to the same track. Try this short video. In Python, `stream=True` yields one frame at a time.
+
+=== "CLI"
+
+    ```bash
+    yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4
+    ```
+
+=== "Python"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+    for result in model.track(video, stream=True):
+        if result.boxes.id is not None:
+            print(result.boxes.id.int().tolist())
+    ```
+
+The same ID can appear in many frames. Count unique IDs to count tracks within a clip. An object that leaves and reappears may receive a new ID. For counting crossings, see [Object Counting](../guides/object-counting.md).
 
 ## Train and validate a detector
 
@@ -87,7 +111,7 @@ Use [COCO8](../datasets/detect/coco8.md) to check the workflow with four trainin
     print(metrics.box.map)
     ```
 
-Training already validates the model by default. Run [Val](val.md) separately to evaluate a saved checkpoint on another split or compare two models under the same settings.
+Training validates the model by default. For detection, `metrics.box.map` reports mean average precision across IoU thresholds from 0.50 to 0.95. [Check precision and recall](../guides/yolo-performance-metrics.md) to distinguish false alarms from missed objects. Run [Val](val.md) separately to evaluate a saved checkpoint on another split or compare two models under the same settings.
 
 ## Prepare for deployment
 
@@ -109,6 +133,8 @@ If you know the target runtime, [export](export.md) the format it accepts. If yo
     model.export(format="onnx")
     model.benchmark(data="coco8.yaml", format="onnx")
     ```
+
+An export produces a model file. Benchmarking checks how an exported model runs. Compare the ONNX row with a PyTorch run at the same image size, batch size, and precision. If accuracy drops, compare [input shapes and preprocessing](export.md#why-do-exported-model-predictions-differ-from-pytorch-on-non-square-images) before changing the model.
 
 <p align="center">
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/j8uQc0qB91s?si=dhnGKgqvs7nPgeaM"

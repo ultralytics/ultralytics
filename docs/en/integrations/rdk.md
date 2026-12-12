@@ -16,7 +16,7 @@ The [D-Robotics RDK X5](https://developer.d-robotics.cc/en/rdkx5) is a robotics 
 | Output            | `yolo26n_rdk_model/`, a directory with `yolo26n.bin` and `metadata.yaml`; detect, segment, pose, and OBB models add [`tail.onnx`](#output-format)     |
 | Runs on           | The BPU of the D-Robotics RDK X5                                                                                                                      |
 | Runtime           | The D-Robotics runtime on the board, or the `rdkx5-sim` simulator on an x86-64 Linux PC. Ultralytics exports RDK models and does not load them        |
-| Precision         | INT8 only, calibrated on `data`. YOLO26n is 3.4 MB                                                                                                    |
+| Precision         | INT8 only, calibrated on `data`. YOLO26n at 640 × 640 exported to a 3.8 MB directory                                                                  |
 | Export host       | Linux x86-64 with the `rdkx5-yolo-mapper` package in a separate Python 3.10 environment. Export on a PC and copy the exported directory to the RDK X5 |
 
 ## Quickstart
@@ -53,7 +53,7 @@ Install the Ultralytics package in your usual environment with `pip install ultr
         yolo export model=yolo26n.pt format=rdk data=coco8.yaml # creates 'yolo26n_rdk_model/'
         ```
 
-The export of YOLO26n at `imgsz=640` took about 2 minutes on a server CPU, with the 4 validation images of `coco8.yaml` and with 40 calibration images alike. Most of that time is compilation inside `hb_mapper`.
+Exporting YOLO26n at `imgsz=640` with the four validation images in `coco8.yaml` took about 2.5 minutes on a Linux server. Most of that time is compilation inside `hb_mapper`.
 
 ## Supported Tasks
 
@@ -139,15 +139,9 @@ The simulator is for checking accuracy, not speed: it took several seconds per i
 
 ## Accuracy
 
-INT8 quantization changes the outputs, so validate an exported model on your own data. These results are from the x86 simulator, with the decoding in `tail.onnx` and the standard Ultralytics NMS and metrics:
+Validate the exported model on images from your deployment environment. In a [500-image COCO val2017 comparison](https://github.com/ultralytics/ultralytics/pull/24019), YOLO26n detection reached **0.415 mAP50-95** in the x86 simulator and **0.442** in PyTorch FP32. Calibration used 40 separate images. These are subset results.
 
-| Model        | Validation images               | Calibration images | Metric                             | PyTorch FP32  | RDK INT8      |
-| ------------ | ------------------------------- | ------------------ | ---------------------------------- | ------------- | ------------- |
-| YOLO26n      | 500 from COCO val2017           | 40                 | mAP<sup>val</sup> 50-95            | 0.442         | 0.418         |
-| YOLO26n-cls  | 1000 from ImageNet val, 1/class | 200                | top-1 / top-5 accuracy             | 0.702 / 0.885 | 0.680 / 0.878 |
-| YOLO26n-pose | 300 from COCO-Pose val2017      | 40                 | box / pose mAP<sup>val</sup> 50-95 | 0.656 / 0.568 | 0.608 / 0.520 |
-
-The calibration images are other images of the same validation sets. These simulator results used FP32 attention Softmax on the CPU. The exporter now requests INT8 Softmax on the BPU. On the same 500 images, YOLO26n detection scored 0.415 mAP50-95 with that setting.
+The exporter requests INT8 attention Softmax on the BPU. Leaving Softmax in FP32 on the CPU scored 0.418 on the same images but more than tripled latency on the board.
 
 ## RDK X5 Latency
 

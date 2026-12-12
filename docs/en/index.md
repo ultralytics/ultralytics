@@ -18,7 +18,7 @@ See [licensing options](#yolo-licenses-how-is-ultralytics-yolo-licensed) for ope
 pip install ultralytics
 
 # Detect objects in an image with a pretrained YOLO26 model
-yolo predict model=yolo26n.pt source='https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg'
+yolo predict model=yolo26n.pt source='https://ultralytics.com/images/bus.jpg'
 ```
 
 The model weights and the example image download automatically, and the annotated result is saved to the directory the command prints, `runs/detect/predict` on a first run.

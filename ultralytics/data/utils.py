@@ -52,7 +52,6 @@ IMG_FORMATS = {
     "tiff",
     "webp",
 }
-IMG_EXTS = tuple(f".{x}" for x in IMG_FORMATS)  # dotted, for str.endswith()
 VID_FORMATS = {"asf", "avi", "gif", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ts", "wmv", "webm"}  # videos
 FORMATS_HELP_MSG = f"Supported formats are:\nimages: {IMG_FORMATS}\nvideos: {VID_FORMATS}"
 DATASET_KEY_TYPES = {  # dataset YAML keys and their permitted types
@@ -900,7 +899,7 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
     if not (data_dir / "train").is_dir():
         dirs = {d.name.lower() for d in data_dir.iterdir() if d.is_dir()}
         if dirs <= {"train", "training", "val", "valid", "validation", "test", "testing"} or not any(
-            f.lower().endswith(IMG_EXTS) for _, _, fs in os.walk(data_dir, followlinks=True) for f in fs
+            f.suffix[1:].lower() in IMG_FORMATS for f in data_dir.glob("*/**/*.*")
         ):
             raise FileNotFoundError(f"Expected a 'train' directory or class directories with images in {data_dir}")
         from ultralytics.data.split import split_classify_dataset
@@ -940,8 +939,9 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
         if v is None:
             LOGGER.info(prefix)
         else:
+            ext = tuple(f".{x}" for x in IMG_FORMATS)
             n = [  # images per class directory, counted as torchvision ImageFolder finds them
-                sum(f.lower().endswith(IMG_EXTS) for _, _, fs in os.walk(d, followlinks=True) for f in fs)
+                sum(f.lower().endswith(ext) for _, _, fs in os.walk(d, followlinks=True) for f in fs)
                 for d in v.iterdir()
                 if d.is_dir()
             ]

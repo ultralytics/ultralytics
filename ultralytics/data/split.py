@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import random
 import shutil
 from pathlib import Path
 
-from ultralytics.data.utils import IMG_EXTS, img2label_paths
+from ultralytics.data.utils import IMG_FORMATS, img2label_paths
 from ultralytics.utils import DATASETS_DIR, LOGGER, TQDM
 
 
@@ -85,9 +84,7 @@ def split_classify_dataset(source_dir: str | Path, train_ratio: float = 0.8) -> 
         (val_path / class_dir.name).mkdir(exist_ok=True)
 
         # Split and copy files
-        image_files = sorted(
-            Path(r, f) for r, _, fs in os.walk(class_dir, followlinks=True) for f in fs if f.lower().endswith(IMG_EXTS)
-        )
+        image_files = sorted(f for f in class_dir.rglob("*.*") if f.suffix[1:].lower() in IMG_FORMATS)
         total_images += len(image_files)
         random.Random(0).shuffle(image_files)  # deterministic, so re-splitting never mixes train and val images
         split_idx = int(len(image_files) * train_ratio)
@@ -124,9 +121,7 @@ def autosplit(
         >>> autosplit(path="path/to/images", weights=(0.8, 0.15, 0.05), annotated_only=True)
     """
     path = Path(path).absolute()  # images dir, absolute so label lookups match the loader
-    files = sorted(
-        Path(r, f) for r, _, fs in os.walk(path, followlinks=True) for f in fs if f.lower().endswith(IMG_EXTS)
-    )  # image files only
+    files = sorted(x for x in path.rglob("*.*") if x.suffix[1:].lower() in IMG_FORMATS)  # image files only
     n = len(files)  # number of files
     indices = random.Random(0).choices([0, 1, 2], weights=weights, k=n)  # assign each image reproducibly
 

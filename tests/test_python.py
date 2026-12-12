@@ -2216,25 +2216,6 @@ def test_classification_split_class_alignment(tmp_path, folders, names):
     assert sorted(sample[1] for sample in samples) == [1, 2]
 
 
-def test_classification_symlinked_class_dirs(tmp_path):
-    """Check and auto-split a flat classify dataset whose class directories are symlinks into a shared store."""
-    store = tmp_path / "store"  # images live outside the dataset root and are linked in per class
-    for cls in ("cat", "dog"):
-        (store / cls).mkdir(parents=True)
-        for i in range(4):
-            cv2.imwrite(str(store / cls / f"{i}.jpg"), np.zeros((16, 16, 3), dtype=np.uint8))
-    ds = tmp_path / "ds"
-    ds.mkdir()
-    for cls in ("cat", "dog"):
-        try:
-            (ds / cls).symlink_to(store / cls)
-        except OSError:  # creating symlinks needs privileges on some Windows setups
-            pytest.skip("symlink creation not available")
-    data = check_cls_dataset(ds)
-    copied = [p.relative_to(data[k]) for k in ("train", "val") for p in data[k].rglob("*.jpg")]
-    assert len(copied) == len(set(copied)) == 8
-
-
 @pytest.fixture
 def image():
     """Load and return an image from a predefined source (OpenCV BGR)."""

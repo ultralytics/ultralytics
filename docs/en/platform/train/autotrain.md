@@ -2,7 +2,7 @@
 plans: [free, pro, enterprise]
 comments: true
 description: AutoTrain on Ultralytics Platform uses Ask AI or your own coding agent to train YOLO models, compare experiments, and export or deploy the best one.
-keywords: Ultralytics Platform, AutoTrain, Ask AI, Platform CLI, ul cloud, agent skills, Claude Code, Codex
+keywords: Ultralytics Platform, AutoTrain, Ask AI, Platform CLI, ul cloud, agent skills, Claude Code, Codex, Antigravity CLI
 ---
 
 # AutoTrain with Ask AI
@@ -37,7 +37,7 @@ Open the relevant dataset or project and ask:
 
 ## Use Your Own Coding Agent
 
-Ask AI uses the [Platform CLI](https://github.com/ultralytics/sdk), `ul cloud`, and its companion [platform-cli skill](https://github.com/ultralytics/skills). You can use the same commands from Claude Code, Codex, or another compatible [coding agent](https://www.ultralytics.com/glossary/agentic-coding).
+Ask AI uses the [Platform CLI](https://github.com/ultralytics/sdk), `ul cloud`, and its companion [platform-cli skill](https://github.com/ultralytics/skills). You can use the same commands from Claude Code, Codex, Antigravity CLI, or another compatible [coding agent](https://www.ultralytics.com/glossary/agentic-coding).
 
 ### Install and Connect
 
@@ -58,7 +58,7 @@ ul cloud account summary
 
 ### Add the Skill
 
-Follow the [Agent Skills installation guide](../../integrations/agent-skills.md#installation) for Claude Code and Codex plugins. For agents supported by the skills CLI, install the Platform skill with:
+Follow the [Agent Skills installation guide](../../integrations/agent-skills.md#installation) to install the plugin in Claude Code, Codex, or Antigravity CLI. For agents supported by the skills CLI, install the Platform skill with:
 
 ```bash
 npx skills add ultralytics/skills --skill platform-cli

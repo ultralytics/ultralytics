@@ -184,6 +184,8 @@ Tracking configuration shares [inference arguments](predict.md#inference-argumen
 
 To use a modified tracker configuration, copy a tracker config file (for example, as `custom_tracker.yaml`) from [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers) and modify any settings except `tracker_type`.
 
+For Ultralytics Tracker, lower `new_track_thresh` from `0.55` to `0.30` if objects are consistently detected at low confidence but never get an ID. This lowers the score needed to start and confirm a track. Keep `conf` and `track_low_thresh` below the scores you want to track. Lower thresholds can increase false positives and ID switches.
+
 !!! example
 
     === "Python"

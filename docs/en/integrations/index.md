@@ -153,6 +153,8 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Agent Skills](agent-skills.md): Teach AI agents like ChatGPT, Claude, Codex, Cursor, and Antigravity CLI the complete Ultralytics YOLO workflow with official skills covering datasets, training, inference, and export.
 
+- [MCP Server](../platform/mcp.md): Connect an assistant to your Platform account to inspect datasets, compare runs, and launch training with your permission.
+
 - [Gradio](gradio.md): Deploy Ultralytics models with Gradio for real-time, interactive object detection demos.
 
 - [VS Code](vscode.md): An extension for VS Code that provides code snippets to accelerate Ultralytics development workflows and offers examples to help anyone learn or get started.

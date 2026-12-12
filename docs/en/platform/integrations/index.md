@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 title: Platform Integrations
 comments: true
-description: Connect Ultralytics Platform to Slack, import W&B models and Roboflow, Label Studio, and other datasets, and use cloud storage or Enterprise On Premise compute.
-keywords: Ultralytics Platform, integrations, Weights & Biases, W&B, model import, Slack, alerts, data import, Roboflow, Labelbox, LabelMe, CVAT, Label Studio, cloud storage, GCS, Amazon S3, Azure Blob Storage, On Premise, dataset migration, YOLO, computer vision
+description: Connect AI assistants and Slack to Ultralytics Platform, import W&B models and Roboflow, Label Studio, and other datasets, and use cloud storage or Enterprise On Premise compute.
+keywords: Ultralytics Platform, integrations, MCP, AI assistants, Weights & Biases, W&B, model import, Slack, alerts, data import, Roboflow, Labelbox, LabelMe, CVAT, Label Studio, cloud storage, GCS, Amazon S3, Azure Blob Storage, On Premise, dataset migration, YOLO, computer vision
 ---
 
 # Integrations
@@ -14,10 +14,12 @@ keywords: Ultralytics Platform, integrations, Weights & Biases, W&B, model impor
 
 ## Accessing Integrations
 
-All integrations are managed from your account settings:
+For [AI assistants](../mcp.md#connect), start the connection in the app you want to use. Review or revoke its access in **Settings > Integrations > AI assistants**.
+
+For other services, start in Platform.
 
 1. Go to **Settings > Integrations**
-2. Pick a service from the list on the left — grouped into **Infrastructure**, **Notifications**, and **Imports** — or type its name in the search box
+2. Pick a service from the list on the left or type its name in the search box
 3. Follow the connection prompts
 
 W&B, Roboflow, Label Studio, and CVAT imports start with a preview so you can select what will be transferred and check your
@@ -33,6 +35,7 @@ selected bucket, and check whether each one can also be written to, before anyth
 | [**Amazon S3**](amazon-s3.md)                       | Infrastructure | Indexes datasets in place from your S3 buckets                                                |
 | [**Google Cloud Storage**](google-cloud-storage.md) | Infrastructure | Indexes datasets in place from your GCS buckets                                               |
 | [**Azure Blob Storage**](azure-blob-storage.md)     | Infrastructure | Indexes datasets in place from your blob containers                                           |
+| [**AI assistants**](../mcp.md)                      | Access         | Review permissions or disconnect an app that uses your account through MCP                    |
 | [**Slack**](slack.md)                               | Notifications  | Posts selected training, auto-annotation, export, and deployment results to one Slack channel |
 | [**Weights & Biases**](weights-biases.md)           | Imports        | Imports YOLO checkpoints and available training results from selected W&B projects            |
 | [**Roboflow**](roboflow.md)                         | Imports        | Imports the datasets you select from a Roboflow workspace using an API key                    |
@@ -43,7 +46,7 @@ selected bucket, and check whether each one can also be written to, before anyth
 
 ## Plans and Permissions
 
-Import integrations and Slack alerts are available on all plans. Google Cloud Storage, Amazon S3, and Azure Blob Storage
+AI assistants, imports, and Slack alerts are available on all plans. Google Cloud Storage, Amazon S3, and Azure Blob Storage
 connections require a [Pro or Enterprise plan](../account/billing.md#plans), and On Premise requires an active
 Enterprise plan.
 
@@ -67,7 +70,7 @@ No. Cloud storage and On Premise datasets are indexed in place, so the images ar
 
 ### Which plan do I need?
 
-Import integrations and Slack alerts are available on all plans. Cloud storage connections require a [Pro or Enterprise plan](../account/billing.md#plans), and On Premise requires an active Enterprise plan.
+You can connect an AI assistant on any plan. [Paid actions](../mcp.md#permissions) such as training still use workspace credits. See [Plans and Permissions](#plans-and-permissions) for storage and compute requirements.
 
 ### Can I disconnect an integration without losing my datasets?
 

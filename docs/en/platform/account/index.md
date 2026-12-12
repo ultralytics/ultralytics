@@ -60,7 +60,7 @@ Account management is organized into nine tabs within `Settings` (in order):
 | `Usage`        | Spend, requests, tokens, and errors by day, and storage for the active workspace           |
 | `Referrals`    | Personal referral link and the $10 credit earned once a referred friend tops up $10        |
 | `Teams`        | Member list, roles, invites, seat allocation, and the permission matrix                    |
-| `Integrations` | Connect cloud or On Premise storage and compute, Slack notifications, and dataset imports  |
+| `Integrations` | Manage storage, compute, Slack, imports, and [AI assistant access](../mcp.md#permissions)  |
 | `Trash`        | Soft-deleted projects, datasets, and models (30-day recovery)                              |
 
 ## Security

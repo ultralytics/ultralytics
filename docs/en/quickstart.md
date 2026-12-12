@@ -128,6 +128,8 @@ Persistent settings such as the datasets, weights, and runs directories, the [Ul
 
 Browse the [modes](modes/index.md) YOLO runs in, the tasks it supports, and the [YOLO26](models/yolo26.md) model sizes, then [train on your own data](modes/train.md) after formatting it with the [Datasets guide](datasets/index.md).
 
+Using a coding assistant? [Install Agent Skills](integrations/agent-skills.md#installation) and ask it to adapt the prediction example above to your own images. To work with datasets and models in your Platform account, [connect the MCP server](platform/mcp.md#connect).
+
 For a look ahead, explore [YOLO27 (Coming Soon)](models/yolo27.md). Its models are not yet available; the examples above use the released YOLO26 family.
 
 ## FAQ

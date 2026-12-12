@@ -51,6 +51,7 @@ flowchart TD
 - **Train** models on cloud GPUs (24 on all plans, 26 with Pro or Enterprise for B200 and B300) with real-time metrics
 - **Export** to [24 deployment formats](../modes/export.md) (ONNX, TensorRT, CoreML, LiteRT, Hailo, Ascend, etc.)
 - **Deploy** to 42 global regions with one-click dedicated endpoints
+- **Compare runs** with [Ask AI](train/autotrain.md) in Platform or [connect your own assistant](mcp.md)
 - **Build [Agents workflows](agents.md)** that connect models, conditions, dataset collection, Slack alerts, and webhooks
 - **Monitor** training progress, deployment health, and usage metrics
 - **Connect** cloud storage, annotation tools, and Slack through [integrations](integrations/index.md)
@@ -258,8 +259,9 @@ Get started with these resources:
 - [**Billing**](account/billing.md): Credits and payment
 - [**Activity**](account/activity.md): Track account events
 - [**Trash**](account/trash.md): Recover deleted items
-- [**Integrations**](integrations/index.md): Cloud storage, annotation tools, and Slack
+- [**Integrations**](integrations/index.md): Cloud storage, annotation tools, AI assistants, and Slack
 - [**REST API**](api/index.md): API reference
+- [**Agent Skills**](../integrations/agent-skills.md): Guide a coding agent through YOLO and Platform CLI workflows
 - [**MCP Server**](mcp.md): Connect Claude, ChatGPT, Cursor, and other AI assistants to your account
 
 ## Troubleshooting

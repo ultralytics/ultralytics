@@ -6,70 +6,14 @@ keywords: Ultralytics, YOLO, YOLO26, YOLO11, object detection, image segmentatio
 ---
 
 <div align="center">
-<br><br>
 <a href="https://www.ultralytics.com/vlm" target="_blank"><img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/main/yolov8/banner-yolov8.png" alt="Ultralytics VLM banner"></a>
-<br><br>
-</div>
-
-<p align="center" translate="no">
-<a href="https://docs.ultralytics.com/zh">中文</a> ·
-<a href="https://docs.ultralytics.com/ko">한국어</a> ·
-<a href="https://docs.ultralytics.com/ja">日本語</a> ·
-<a href="https://docs.ultralytics.com/ru">Русский</a> ·
-<a href="https://docs.ultralytics.com/de">Deutsch</a> ·
-<a href="https://docs.ultralytics.com/fr">Français</a> ·
-<a href="https://docs.ultralytics.com/es">Español</a> ·
-<a href="https://docs.ultralytics.com/pt">Português</a> ·
-<a href="https://docs.ultralytics.com/it">Italiano</a> ·
-<a href="https://docs.ultralytics.com/tr">Türkçe</a> ·
-<a href="https://docs.ultralytics.com/vi">Tiếng Việt</a> ·
-<a href="https://docs.ultralytics.com/ar">العربية</a>
-</p>
-
-<div align="center">
-<br>
-    <a href="https://github.com/ultralytics/ultralytics/actions/workflows/ci.yml"><img src="https://github.com/ultralytics/ultralytics/actions/workflows/ci.yml/badge.svg" alt="Ultralytics CI"></a>
-    <a href="https://clickpy.clickhouse.com/dashboard/ultralytics"><img src="https://static.pepy.tech/badge/ultralytics" alt="Ultralytics Downloads"></a>
-    <a href="https://discord.com/invite/ultralytics"><img alt="Ultralytics Discord" src="https://img.shields.io/discord/1089800235347353640?logo=discord&logoColor=white&label=Discord&color=blue"></a>
-    <a href="https://community.ultralytics.com"><img alt="Ultralytics Forums" src="https://img.shields.io/discourse/users?server=https%3A%2F%2Fcommunity.ultralytics.com&logo=discourse&label=Forums&color=blue"></a>
-    <a href="https://www.reddit.com/r/ultralytics/"><img alt="Ultralytics Reddit" src="https://img.shields.io/reddit/subreddit-subscribers/ultralytics?style=flat&logo=reddit&logoColor=white&label=Reddit&color=blue"></a>
-    <br>
-    <a href="https://console.paperspace.com/github/ultralytics/ultralytics"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run Ultralytics on Gradient"></a>
-    <a href="https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Ultralytics In Colab"></a>
-    <a href="https://www.kaggle.com/models/ultralytics/yolo26"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open Ultralytics In Kaggle"></a>
-    <a href="https://mybinder.org/v2/gh/ultralytics/ultralytics/HEAD?labpath=examples%2Ftutorial.ipynb"><img src="https://mybinder.org/badge_logo.svg" alt="Open Ultralytics In Binder"></a>
-<br><br>
 </div>
 
 # Ultralytics YOLO Docs
 
-[Ultralytics](https://www.ultralytics.com) YOLO is a family of real-time [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models for object detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, oriented bounding boxes, and tracking, available through one Python package and CLI. YOLO26 builds on recent [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) research, with optional [NMS](https://www.ultralytics.com/glossary/non-maximum-suppression-nms)-free end-to-end inference and optimized edge deployment. Its streamlined design adapts to a wide range of applications and hardware, from edge devices to cloud APIs. For stable production workloads, both [YOLO26](models/yolo26.md) and [YOLO11](models/yolo11.md) are recommended.
+Use [Ultralytics YOLO](https://www.ultralytics.com) to detect, segment, classify, and track objects, estimate depth and pose, or predict oriented bounding boxes. Start with [YOLO26](models/yolo26.md) for a new project or explore [YOLO11](models/yolo11.md) and [other models](models/index.md).
 
-Explore the Ultralytics Docs, a comprehensive resource covering the YOLO package and CLI as well as the [Ultralytics Platform](platform/index.md), which adds data annotation, cloud training, and deployment on top of the same models. Whether you are an experienced [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) practitioner or [new to the field](https://academy.ultralytics.com/courses/train-your-first-yolo), these resources help you get the most out of YOLO in your projects.
-
-Request an Enterprise License for commercial use at [Ultralytics Licensing](https://www.ultralytics.com/license?utm_source=docs.ultralytics.com&utm_medium=referral&utm_content=license_inline_link).
-
-!!! info "YOLO27 is coming soon"
-
-    Explore the [YOLO27 preview](models/yolo27.md), including architecture details, preliminary benchmarks, and examples for use after release. Models are undergoing final R&D for an anticipated launch in early 2027; they are not yet available, and no launch date is set.
-
-!!! tip "🚀 New: Scene Text OCR"
-
-    Detect and recognize scene text with YOLO26-Text using PaddleOCR or your own recognition model.
-
-    [:octicons-arrow-right-24: Learn more](guides/ocr.md)
-
-!!! tip "🚀 New: Monocular Depth Estimation"
-
-    Turn a single photo into a depth map, a distance in meters for every pixel.
-
-    [:octicons-arrow-right-24: Learn more](tasks/depth.md)
-
-!!! tip "🚀 New: High Resolution Tiling"
-
-    Train, validate, and predict on large images with fixed tiles across every vision task.
-
-    [:octicons-arrow-right-24: Learn more](guides/high-resolution-tiling.md)
+See [licensing options](#yolo-licenses-how-is-ultralytics-yolo-licensed) for open-source and commercial projects.
 
 ## Get Started in Two Commands
 
@@ -89,112 +33,81 @@ See the [Quickstart](quickstart.md) guide for every installation method and your
 
 <div class="grid cards" markdown>
 
-- :fontawesome-solid-brain:{ .lg .middle } &nbsp; **Train a model on your own dataset**
+- [Choose a model](models/index.md)
 
-    ***
+    Compare model families by task, accuracy, and inference speed.
 
-    Fine-tune a [pretrained YOLO26 model](https://platform.ultralytics.com/ultralytics/yolo26) on your own dataset, tuning augmentation and hyperparameters for multi-GPU training
+- [Predict on images or video](modes/predict.md)
 
-    ***
+    Run a pretrained model and read its boxes, masks, or keypoints.
 
-    [:octicons-arrow-right-24: Train a custom model](modes/train.md)
+- [Prepare a dataset](datasets/index.md)
 
-- :material-image:{ .lg .middle } &nbsp; **Run a model on your images or video**
+    Check annotation formats and organize training and validation splits.
 
-    ***
+- [Train a custom model](modes/train.md)
 
-    Load a pretrained model and get bounding boxes, masks, or keypoints in a few lines of Python or a single CLI command
+    Fine-tune pretrained weights on your own labeled dataset.
 
-    ***
+- [Validate a model](modes/val.md)
 
-    [:octicons-arrow-right-24: Predict on new data](modes/predict.md)
+    Measure accuracy on held-out images and inspect per-class results.
 
-- :material-play-circle:{ .lg .middle } &nbsp; **Track objects across video frames**
+- [Track objects](modes/track.md)
 
-    ***
+    Follow individual objects across video frames with persistent IDs.
 
-    Track objects with persistent IDs using Ultralytics Tracker, TrackTrack, BoT-SORT, ByteTrack, OC-SORT, Deep OC-SORT, or FastTracker
+- [Build a vision application](solutions/index.md)
 
-    ***
+    Count objects, measure queues, or generate heatmaps from video.
 
-    [:octicons-arrow-right-24: Multi-object tracking](modes/track.md)
+- [Export and deploy](modes/export.md)
 
-- :material-apps:{ .lg .middle } &nbsp; **Run a ready-made vision application**
+    Convert a trained model to ONNX, TensorRT, OpenVINO, or another runtime.
 
-    ***
+- [Use Ultralytics Platform](platform/index.md)
 
-    Ready-made vision apps for object counting, heatmaps, queue management, security alarms, and workouts, no training required
+    Annotate images, train on cloud GPUs, and deploy a model from your browser.
 
-    ***
+- [Explore the Python API](reference/index.md)
 
-    [:octicons-arrow-right-24: Explore Solutions](solutions/index.md)
+    Look up classes, method signatures, and examples in the package reference.
 
-- :material-rocket-launch:{ .lg .middle } &nbsp; **Deploy your model**
+- [Install Agent Skills](integrations/agent-skills.md)
 
-    ***
+    Give your coding assistant YOLO examples, training guidance, and troubleshooting steps.
 
-    Export trained models to ONNX, TensorRT, or OpenVINO for fast inference on edge devices, mobile hardware, and cloud servers
+- [Connect an assistant with MCP](platform/mcp.md)
 
-    ***
-
-    [:octicons-arrow-right-24: Export and deploy](modes/export.md)
-
-- :material-magnify-expand:{ .lg .middle } &nbsp; **Pick the right model**
-
-    ***
-
-    Compare YOLO26, YOLO11, SAM 3, RT-DETR, and every other supported architecture by speed, accuracy, and use case
-
-    ***
-
-    [:octicons-arrow-right-24: Browse all models](models/index.md)
-
-- :material-book-open-variant:{ .lg .middle } &nbsp; **Look up the Python API**
-
-    ***
-
-    Look up classes, functions, and method signatures for the Python API, auto-generated from source on every new release
-
-    ***
-
-    [:octicons-arrow-right-24: API Reference](reference/index.md)
-
-- :rocket:{ .lg .middle } &nbsp; **What's new: YOLO26**
-
-    ***
-
-    Ultralytics' latest released model family delivers optional NMS-free end-to-end inference and an improved accuracy-latency tradeoff over YOLO11
-
-    ***
-
-    [:octicons-arrow-right-24: Meet YOLO26](models/yolo26.md)
+    Let an assistant inspect your datasets and compare runs with the permissions you grant.
 
 </div>
 
+## New in YOLO
+
+Explore [scene text recognition](guides/ocr.md), [monocular depth estimation](tasks/depth.md), and [high-resolution tiling](guides/high-resolution-tiling.md). The [YOLO27 preview](models/yolo27.md) covers preliminary benchmarks for the upcoming release.
+
 ## How These Docs Are Organized
 
-Most model workflow `yolo` commands follow one grammar, `yolo [TASK] MODE ARGS`, where Task is optional, and these docs are organized around the same three parts, plus one shortcut:
+A YOLO command follows `yolo [TASK] MODE ARGS`. In `yolo detect train model=yolo26n.pt data=coco8.yaml epochs=10`, the [task](tasks/index.md) is object detection, the [mode](modes/index.md) is training, and the [arguments](usage/cfg.md) select the weights, dataset, and number of epochs.
 
-- **[Task](tasks/index.md)** answers **what** you want from an image: [detection](tasks/detect.md), [instance segmentation](tasks/segment.md), [semantic segmentation](tasks/semantic.md), [depth estimation](tasks/depth.md), [classification](tasks/classify.md), [pose estimation](tasks/pose.md), or [oriented boxes](tasks/obb.md).
-- **[Mode](modes/index.md)** answers **how** you use a model: [train](modes/train.md), [validate](modes/val.md), [predict](modes/predict.md), [export](modes/export.md), [track](modes/track.md), or [benchmark](modes/benchmark.md).
-- **[Args](usage/cfg.md)** configures the command, from which [model](models/index.md) to run with `model=` to hyperparameters like `epochs` and `imgsz`.
-- **[Solutions](solutions/index.md)** is the shortcut: a finished application, like object counting or a security alarm, that skips Task and Mode entirely.
-
-Everything else supports that grammar: [Models](models/index.md) lists every architecture you can pass to `model=` — YOLO26, YOLO11, SAM 3, RT-DETR, and more — [Datasets](datasets/index.md) supplies what each Task trains on, [Guides](guides/index.md) is a broad collection of in-depth how-tos spanning deployment, hyperparameter tuning, dataset conversion, and full project walkthroughs, [Integrations](integrations/index.md) connects the pipeline to the hardware, training, and deployment tools you already use, and the [Reference](reference/index.md) section documents every class and function in the Python API.
-
-Beyond the Python package, two more surfaces run on the same models: the [Ultralytics Platform](platform/index.md) for cloud annotation, training, and deployment, and [Ultralytics Inference](inference/index.md), a standalone Rust library and CLI for running exported models without a Python runtime.
+For complete examples, see the [Guides](guides/index.md). Browse [Integrations](integrations/index.md) for hardware and software support, or use [Ultralytics Inference](inference/index.md) to run exported models without Python.
 
 ## YOLO Licenses: How is Ultralytics YOLO licensed?
 
-<a href="https://www.ultralytics.com/license?utm_source=docs.ultralytics.com&utm_medium=referral&utm_content=license_banner" target="_blank" rel="noopener noreferrer">
-<img width="100%" style="border-radius:.4rem" src="https://cdn.ul.run/i/f349bcf492eb2982b9a5e7711c984585.avif" alt="Ultralytics Enterprise License banner"></a>
+<div class="grid cards" markdown>
 
-Ultralytics offers two licensing options to accommodate diverse use cases:
+- [AGPL-3.0 License](https://github.com/ultralytics/ultralytics/blob/main/LICENSE)
 
-- **AGPL-3.0 License**: This [OSI-approved](https://opensource.org/license/agpl-3.0) open-source license is ideal for students and enthusiasts, promoting open collaboration and knowledge sharing. See the [LICENSE](https://github.com/ultralytics/ultralytics/blob/main/LICENSE) file for more details.
-- **Enterprise License**: For development and production use, this license allows Ultralytics software and AI models to be integrated into business products and services, including internal tools, automated workflows, and production deployments, bypassing the open-source requirements of AGPL-3.0. To get started, please contact us via [Ultralytics Licensing](https://www.ultralytics.com/license).
+    Use Ultralytics YOLO under the AGPL-3.0 terms, including releasing your complete project source code under the same license.
 
-Our licensing strategy is designed to ensure that any improvements to our open-source projects are returned to the community. We believe in open source, and our mission is to ensure that our contributions can be used and expanded in ways that benefit everyone.
+- [Enterprise License](https://www.ultralytics.com/license?utm_source=docs.ultralytics.com&utm_medium=referral&utm_content=license_banner)
+
+    Keep your project closed source when integrating YOLO into products, internal tools, or hosted services.
+
+</div>
+
+Use the [license checker](https://www.ultralytics.com/license#license-qualification-survey) to review which terms apply to your project.
 
 ## FAQ
 
@@ -215,15 +128,6 @@ Training a custom YOLO model on your dataset involves three steps:
 3. Start training with `model.train(data="path/to/dataset.yaml", epochs=100, imgsz=640)`, or from the command line with `yolo detect train data=path/to/dataset.yaml epochs=100 imgsz=640`.
 
 For a detailed walkthrough, check out our [Train a Model](modes/train.md) guide, which includes examples and tips for optimizing your training process.
-
-### What are the licensing options available for Ultralytics YOLO?
-
-Ultralytics offers two licensing options for YOLO:
-
-- **AGPL-3.0 License**: This open-source license is ideal for educational and non-commercial use, promoting open collaboration.
-- **Enterprise License**: For development and production use, including internal tools, automated workflows, and production deployments, bypassing the open-source requirements of AGPL-3.0.
-
-For more details, visit our [Licensing](https://www.ultralytics.com/license) page.
 
 ### How can Ultralytics YOLO be used for real-time object tracking?
 

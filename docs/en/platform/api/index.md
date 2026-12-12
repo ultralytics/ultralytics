@@ -8,7 +8,7 @@ integrations_path: ../../integrations
 
 # REST API Reference
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides a REST API for programmatic access to datasets, images, projects, models, training, exports, and deployments. To let an AI assistant use the API for you, connect the [MCP server](../mcp.md), which has one tool per API operation and needs no API key.
+[Ultralytics Platform](https://platform.ultralytics.com) provides a REST API for programmatic access to datasets, images, projects, models, training, exports, and deployments. To give an assistant access to selected operations, [connect the MCP server](../mcp.md#connect) with OAuth. For a terminal workflow, use the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) with an API key.
 
 ![Ultralytics Platform Interactive API Documentation](https://cdn.ul.run/i/f5f9cca7b03f36c62e176eb8795d7551.avif)<!-- screenshot -->
 

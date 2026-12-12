@@ -57,7 +57,7 @@ Exporting YOLO26n at `imgsz=640` with the four validation images in `coco8.yaml`
 
 ## Supported Tasks
 
-RDK export works for all seven Ultralytics tasks with [YOLO26](../models/yolo26.md) models: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). A [YOLO11](../models/yolo11.md) detection model was also exported. Accuracy was measured for detection, classification, and pose estimation, see [Accuracy](#accuracy); the other tasks were compiled and their outputs checked for shape only.
+RDK export works for all seven Ultralytics tasks with [YOLO26](../models/yolo26.md) models: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). A [YOLO11](../models/yolo11.md) detection model was also exported. The [output shapes](#output-format) cover all seven tasks. The [accuracy comparison](#accuracy) covers YOLO26n detection.
 
 ## Export Arguments
 
@@ -101,8 +101,8 @@ The shapes below are for the official YOLO26n checkpoints at their default expor
 | OBB      | `1024`          | 9 head tensors                                          | `(1, 20, 21504)`                         |
 
 - **Head tensors**: a detection model returns two tensors for each of the three detection scales, one with box values and one with class scores, named `out0` to `out5`. Segmentation, pose, and OBB models return one more tensor per scale with their extra values. Feed them to the inputs of `tail.onnx` that have the same names; a segmentation model also passes its mask prototypes through `tail.onnx` unchanged.
-- **Raw predictions**: `tail.onnx` returns the same raw predictions as a default ONNX export: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task. Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
-- **Why `tail.onnx`**: the box decoding works with pixel-range values that a single INT8 scale cannot hold. A YOLO26n model compiled in one piece scored 0.262 mAP<sup>val</sup> 50-95 on the images of the [Accuracy](#accuracy) section, against 0.418 with the decoding in `tail.onnx`.
+- **Raw predictions**: `tail.onnx` returns the same prediction layout as a default ONNX export: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task. Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
+- **Why `tail.onnx`**: the box decoding works with pixel-range values that a single INT8 scale cannot hold. A YOLO26n model compiled in one piece scored 0.262 mAP<sup>val</sup> 50-95 on the images of the [Accuracy](#accuracy) section, against 0.418 with `tail.onnx` and FP32 attention Softmax on the CPU.
 - **NMS-free output**: with `nms=False`, `tail.onnx` of a YOLO26 detection model returns `(1, 300, 6)`: `max_det` rows of `x1, y1, x2, y2, score, class`.
 
 ### Run with the x86 Simulator
@@ -122,7 +122,9 @@ from ultralytics.utils import ASSETS
 
 image = LetterBox((640, 640))(image=cv2.imread(str(ASSETS / "bus.jpg")))  # BGR, 640x640
 i420 = cv2.cvtColor(image, cv2.COLOR_BGR2YUV_I420).reshape(-1)  # Y plane, then U, then V
-nv12 = np.concatenate((i420[:409600], i420[409600:].reshape(2, -1).T.reshape(-1))).reshape(960, 640)
+height, width = image.shape[:2]
+y, uv = np.split(i420, [height * width])
+nv12 = np.concatenate((y, uv.reshape(2, -1).T.ravel())).reshape(-1, width)
 
 np.savez("input.npz", images=nv12)
 cmd = ["rdkx5-sim", "yolo26n_rdk_model/yolo26n.bin", "--inputs", "input.npz", "--outputs", "output.npz"]

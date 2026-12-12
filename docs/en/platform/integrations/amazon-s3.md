@@ -139,7 +139,7 @@ The dataset then behaves like any other: browse and [annotate](../data/annotatio
 
 !!! warning "Keep indexed objects immutable"
 
-    Every indexed image is pinned to its S3 object ETag, and Platform fails closed if an object changes underneath it. Add new objects instead of overwriting existing ones.
+    Every indexed image is pinned to its S3 object ETag, and Platform fails closed when it reads an object that changed underneath it. Cloud training downloads the current object, so an overwritten object trains with its new pixels. Add new objects instead of overwriting existing ones.
 
 ## Failed Imports
 
@@ -153,7 +153,7 @@ Managed training works through the normal training flow while [AI features](#ai-
 
 ## Disconnect a Connection
 
-Disconnecting deletes the stored credentials without touching anything in AWS. Datasets built from those buckets stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same IAM user is connected again. You can still rename them, edit their labels, or delete them while disconnected.
+Disconnecting deletes the stored credentials without touching anything in AWS. Datasets built from those buckets stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same IAM user is connected again. You can still rename them, edit their labels, or delete them while disconnected. Image links Platform already issued, to a training run in progress or in a dataset export, keep working until they expire after 7 days; to stop them sooner, deactivate the access key in AWS.
 
 To disconnect, go to **Settings > Integrations**, select **Amazon S3**, click **Disconnect** next to the credential, and confirm. Opening one of its datasets then shows **Amazon S3 Disconnected** with a link back to these settings, and the dataset returns automatically once you reconnect.
 
@@ -191,7 +191,7 @@ No. Platform lists the bucket once and indexes the image dimensions and labels i
 
 ### What happens if I add or change files in the bucket?
 
-A dataset is indexed once when it is created. New objects are not picked up until you create a new dataset or retry a failed import, and every indexed image is pinned to its version, so overwriting an object makes Platform fail closed on that image. Add new objects instead of replacing existing ones.
+A dataset is indexed once when it is created. New objects are not picked up until you create a new dataset or retry a failed import, and every indexed image is pinned to its version, so overwriting an object makes Platform fail closed when it reads that image, while cloud training downloads the new object. Add new objects instead of replacing existing ones.
 
 ### Why is smart annotation or clustering unavailable on my S3 dataset?
 

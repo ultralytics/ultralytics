@@ -102,7 +102,7 @@ The dataset then behaves like any other: browse and [annotate](../data/annotatio
 
 !!! warning "Keep indexed blobs immutable"
 
-    Every indexed image is pinned to its blob ETag, and Platform fails closed if a blob changes underneath it. Add new blobs instead of overwriting existing ones.
+    Every indexed image is pinned to its blob ETag, and Platform fails closed when it reads a blob that changed underneath it. Cloud training downloads the current blob, so an overwritten blob trains with its new pixels. Add new blobs instead of overwriting existing ones.
 
 ## Failed Imports
 
@@ -116,7 +116,7 @@ Managed training works through the normal training flow while [AI features](#ai-
 
 ## Disconnect a Connection
 
-Disconnecting deletes the stored connection string without touching anything in Azure. Datasets built from those containers stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same storage account is connected again. You can still rename them, edit their labels, or delete them while disconnected.
+Disconnecting deletes the stored connection string without touching anything in Azure. Datasets built from those containers stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same storage account is connected again. You can still rename them, edit their labels, or delete them while disconnected. Image links Platform already issued, to a training run in progress or in a dataset export, keep working until they expire after 7 days; to stop them sooner, rotate the storage account key in Azure.
 
 To disconnect, go to **Settings > Integrations**, select **Azure Blob Storage**, click **Disconnect** next to the credential, and confirm. Opening one of its datasets then shows **Azure Blob Storage Disconnected** with a link back to these settings, and the dataset returns automatically once you reconnect.
 
@@ -154,7 +154,7 @@ No. Platform lists the container once and indexes the image dimensions and label
 
 ### What happens if I add or change files in the container?
 
-A dataset is indexed once when it is created. New blobs are not picked up until you create a new dataset or retry a failed import, and every indexed image is pinned to its version, so overwriting a blob makes Platform fail closed on that image. Add new blobs instead of replacing existing ones.
+A dataset is indexed once when it is created. New blobs are not picked up until you create a new dataset or retry a failed import, and every indexed image is pinned to its version, so overwriting a blob makes Platform fail closed when it reads that image, while cloud training downloads the new blob. Add new blobs instead of replacing existing ones.
 
 ### Why is smart annotation or clustering unavailable on my Azure dataset?
 

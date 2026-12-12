@@ -171,39 +171,18 @@ All training outputs, including weights and logs, are saved in the `runs/train/`
 
 ## 4. Visualize
 
-YOLOv5 integrates with various tools for visualizing training progress, evaluating results, and monitoring performance in real time.
+### Compare Training Runs
 
-### Comet Logging and Visualization
+For the original YOLOv5 repository, check `python train.py --help` for the logging options in your checkout. The `--project` argument sets the local output directory.
 
-[Comet](../../integrations/comet.md) is integrated for full [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking). Visualize metrics live, save hyperparameters, manage datasets and model checkpoints, and analyze model predictions using interactive [Comet Custom Panels](https://bit.ly/yolov5-colab-comet-panels).
+- **[Ultralytics Platform](../../platform/train/cloud-training.md#remote-training)**. If `--platform-project` is available, use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
+- **[Weights & Biases (W&B)](../../integrations/weights-biases.md)**. Run `pip install wandb` and `wandb login` before starting `train.py`. Compare validation mAP and losses across runs on the same dataset split.
 
-Getting started is straightforward:
-
-```bash
-pip install comet_ml                                                          # 1. Install Comet library
-export COMET_API_KEY=YOUR_API_KEY_HERE                                        # 2. Set your Comet API key (create a free account at Comet.ml)
-python train.py --img 640 --epochs 3 --data coco128.yaml --weights yolov5s.pt # 3. Train your model - Comet automatically logs everything!
-```
-
-Try the Comet Colab Notebook for a live demo: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1RG0WOQyxlDlo5Km8GogJpIEJlg_5lyYO?usp=sharing)
-
-<img width="1920" alt="Comet UI showing YOLOv5 training metrics and visualizations" src="https://cdn.ul.run/i/1e8e86c44786988ad132d37dc01c7c01.avif">
-
-### ClearML Logging and Automation
-
-[ClearML](../../integrations/clearml.md) integration enables detailed experiment tracking, dataset version management, and even remote execution of training runs. Activate ClearML with these steps:
-
-- Install the package: `pip install clearml`
-- Initialize ClearML: Run `clearml-init` once to connect to your ClearML server (either self-hosted or the [free tier](https://clear.ml/)).
-
-ClearML automatically captures experiment details, model uploads, comparisons, uncommitted code changes, and installed packages, ensuring full reproducibility. You can [schedule training tasks on remote agents](clearml-logging-integration.md#remote-execution-advanced) and manage dataset versions using ClearML Data.
-
-<a href="https://clear.ml/">
-<img alt="ClearML experiment management UI for YOLOv5" src="https://cdn.ul.run/i/7ab2511e18fbad3150d5ae8e9df4d4c4.avif" width="1280"></a>
+If you train [YOLOv5u](../../models/yolov5.md) with the `ultralytics` package, follow the [Train logging guide](../../modes/train.md#logging) for the corresponding Python and CLI settings.
 
 ### Local Logging
 
-Training results are automatically logged using [TensorBoard](../../integrations/tensorboard.md) and saved as [CSV](https://en.wikipedia.org/wiki/Comma-separated_values) files within the specific experiment directory (e.g., `runs/train/exp`). Logged data includes:
+Each run writes metrics to `results.csv` in its output directory (for example, `runs/train/exp`). Install [TensorBoard](../../integrations/tensorboard.md) before training to record event files, then run `tensorboard --logdir runs/train` to compare runs locally. The run directory can also contain the following outputs.
 
 - Training and validation loss and performance metrics.
 - Sample images showing applied augmentations (like mosaics).

@@ -111,4 +111,4 @@ Yes. After training your model on Gradient, [export it with Ultralytics](../mode
 
 ### How does experiment tracking in Paperspace Gradient help improve YOLO26 training?
 
-Experiment tracking in Paperspace Gradient automatically logs hyperparameters, metrics, and code changes. This allows you to compare different training runs, identify optimal configurations, and reproduce successful experiments. Similar functionality can be found in other [experiment tracking tools](../integrations/clearml.md) that integrate with Ultralytics YOLO26.
+Use Gradient's experiment history to compare hyperparameters, metrics, and code changes across runs. To track the same metrics across notebook sessions, [set up training logs](../modes/train.md#logging) with [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) or [Weights & Biases](weights-biases.md) before calling `model.train()`.

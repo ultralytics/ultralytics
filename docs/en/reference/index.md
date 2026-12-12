@@ -40,7 +40,7 @@ Look up a class or method in the [package source](https://github.com/ultralytics
 - [`optim`](optim/muon.md): Custom optimizers, including the Muon optimizer used for advanced training experiments.
 - [`solutions`](solutions/solutions.md): Ready-made [Ultralytics Solutions](../solutions/index.md) — object counting, heatmaps, AI Gym, parking management, region counting, similarity search, and more.
 - [`trackers`](trackers/track.md): [Ultralytics Tracker](trackers/ultralytics_tracker.md), the default multi-object tracker, and the unified [tracking API](../modes/track.md) for all built-in trackers.
-- [`utils`](utils/__init__.md): Cross-cutting utilities — logging, metrics, plotting, ops, downloads, checks, callbacks, and integrations with [Weights & Biases](../integrations/weights-biases.md), [MLflow](../integrations/mlflow.md), [Comet](../integrations/comet.md), and other tools.
+- [`utils`](utils/__init__.md): Cross-cutting utilities — logging, metrics, plotting, ops, downloads, checks, callbacks, and integrations with [Ultralytics Platform](utils/callbacks/platform.md), [Weights & Biases](utils/callbacks/wb.md), [MLflow](../integrations/mlflow.md), and other tools.
 
 ## How this reference is generated
 

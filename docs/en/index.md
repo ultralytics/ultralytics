@@ -47,7 +47,7 @@ keywords: Ultralytics, YOLO, YOLO26, YOLO11, object detection, image segmentatio
 
 Explore the Ultralytics Docs, a comprehensive resource covering the YOLO package and CLI as well as the [Ultralytics Platform](platform/index.md), which adds data annotation, cloud training, and deployment on top of the same models. Whether you are an experienced [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) practitioner or [new to the field](https://academy.ultralytics.com/courses/train-your-first-yolo), these resources help you get the most out of YOLO in your projects.
 
-Request an Enterprise License for commercial use at [Ultralytics Licensing](https://www.ultralytics.com/license?utm_source=docs.ultralytics.com&utm_medium=referral&utm_content=license_inline_link).
+See [Ultralytics Licensing](https://www.ultralytics.com/license?utm_source=docs.ultralytics.com&utm_medium=referral&utm_content=license_inline_link) to choose a license for your project.
 
 !!! info "YOLO27 is coming soon"
 
@@ -220,7 +220,7 @@ For a detailed walkthrough, check out our [Train a Model](modes/train.md) guide,
 
 Ultralytics offers two licensing options for YOLO:
 
-- **AGPL-3.0 License**: This open-source license is ideal for educational and non-commercial use, promoting open collaboration.
+- **AGPL-3.0 License**: This open-source license suits academic research and open-source projects, including commercial ones, when you open-source your entire project under AGPL-3.0.
 - **Enterprise License**: For development and production use, including internal tools, automated workflows, and production deployments, bypassing the open-source requirements of AGPL-3.0.
 
 For more details, visit our [Licensing](https://www.ultralytics.com/license) page.

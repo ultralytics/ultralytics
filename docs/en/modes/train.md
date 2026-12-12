@@ -259,15 +259,29 @@ Inspect `train_batch*.jpg` to check whether [data augmentation](https://www.ultr
 
 ## Logging
 
-Check `results.csv` in the [run directory](#where-training-results-are-saved) for per-epoch metrics. For live comparisons, configure an [experiment tracker](https://www.ultralytics.com/glossary/experiment-tracking) before starting training. Run `yolo settings` to see which integrations are enabled. Other options include [MLflow](../integrations/mlflow.md), [Weights & Biases](../integrations/weights-biases.md), and [DVCLive](../integrations/dvc.md).
+Every run records per-epoch metrics in [`results.csv`](#where-training-results-are-saved). To compare runs in a dashboard, configure a logger before training. Other supported loggers include [MLflow](../integrations/mlflow.md) and [DVCLive](../integrations/dvc.md).
 
-### Comet
+### Ultralytics Platform
 
-Install `comet_ml` and run `comet login` to save your API key. For unattended runs, set `COMET_API_KEY` in the environment. See the [Comet setup guide](../integrations/comet.md).
+To [track local training on Ultralytics Platform](../platform/train/cloud-training.md#remote-training), use Python 3.11 or later and [save your API key](../platform/account/api-keys.md#yolo-cli) with `yolo login YOUR_API_KEY` or set [`ULTRALYTICS_API_KEY`](../platform/account/api-keys.md#environment-variable). Pass `project` to enable streaming and `name` to identify the model. New projects use your workspace's [default visibility](../platform/account/settings.md#default-visibility).
 
-### ClearML
+```bash
+yolo train model=yolo26n.pt data=coco8.yaml epochs=1 project=yolo26-demo name=coco8
+```
 
-Install `clearml` and run `clearml-init` once to save your server and credentials. See [ClearML setup](../integrations/clearml.md) for self-hosted servers.
+Open the model link printed in the terminal to follow metrics and logs. Platform uploads `best.pt` when training finishes.
+
+### Weights & Biases (W&B)
+
+[W&B](../integrations/weights-biases.md) logging is off by default. Install the client, sign in, and enable the integration.
+
+```bash
+pip install wandb
+wandb login
+yolo settings wandb=True
+```
+
+Start [training](#usage-examples) and open the W&B run link to compare losses, learning rates, and validation metrics. W&B saves `best.pt` as a model artifact. To log locally and upload later, use [offline mode](../integrations/weights-biases.md#offline-mode-and-sync).
 
 ### TensorBoard
 

@@ -449,9 +449,9 @@ To use TensorBoard in [Google Colab](https://colab.research.google.com/github/ul
 
 !!! example
 
-    === "Python"
+    === "Jupyter"
 
-        ```python
+        ```text
         %load_ext tensorboard
         %tensorboard --logdir runs
         ```

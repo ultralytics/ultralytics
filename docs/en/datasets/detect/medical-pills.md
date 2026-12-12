@@ -13,7 +13,7 @@ keywords: Medical Pills dataset, pill detection, pharmaceutical imaging, AI in h
 
 # Medical Pills Dataset
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-medical-pills-dataset.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Medical Pills Dataset In Colab"></a>
+[Detect medical pills in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-medical-pills-dataset.ipynb)
 
 The Ultralytics **Medical Pills** dataset is a compact [object detection](../../tasks/detect.md) dataset of 507 images with 5,594 [bounding boxes](https://www.ultralytics.com/glossary/bounding-box) in a single class, `pill`: 395 for training and 112 for validation. It covers tablets, capsules, softgels and blister packs on many backgrounds and is built to demonstrate [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models for [pharmaceutical applications](https://www.ultralytics.com/blog/using-computer-vision-in-the-pharmaceutical-industry) such as quality control, packaging automation, and sorting.
 

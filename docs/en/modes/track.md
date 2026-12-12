@@ -11,7 +11,7 @@ keywords: multi-object tracking, Ultralytics Tracker, Ultralytics YOLO, video an
 
 ## Quick Start
 
-Run the default Ultralytics Tracker on a short clip. The CLI saves an annotated video. Python yields one result per frame and prints the IDs assigned in that frame.
+Run the default Ultralytics Tracker on a short clip or [track instance masks in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/object_tracking.ipynb). The CLI saves an annotated video. Python yields one result per frame and prints the IDs assigned in that frame.
 
 === "Python"
 

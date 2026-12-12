@@ -9,7 +9,7 @@ keywords: queue management, YOLO26, Ultralytics, reduce wait times, efficiency, 
 
 ## What is Queue Management?
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-monitor-objects-in-queue-using-queue-management-solution.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Queue Management In Colab"></a>
+[Monitor a queue in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-monitor-objects-in-queue-using-queue-management-solution.ipynb)
 
 [Queue management](https://www.ultralytics.com/solutions/computer-vision-in-retail/queue-management) using [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) involves monitoring lines of people or vehicles to reduce wait times and improve efficiency. YOLO26 detects and tracks everyone in a waiting area and reports the live queue length, helping improve customer satisfaction and operations in settings like retail, banks, airports, and healthcare facilities.
 

@@ -23,7 +23,7 @@ yolo predict model=yolo26n.pt source='https://ultralytics.com/images/bus.jpg'
 
 The model weights and the example image download automatically, and the annotated result is saved to the directory the command prints, `runs/detect/predict` on a first run.
 
-See the [Quickstart](quickstart.md) guide for every installation method and your first prediction.
+[Run the example in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) or see [Quickstart](quickstart.md) for other installation methods.
 
 ## What Do You Want to Do?
 

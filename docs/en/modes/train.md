@@ -11,7 +11,7 @@ keywords: Ultralytics, YOLO26, model training, deep learning, object detection, 
 
 ## Usage Examples
 
-Run one epoch on [COCO8](../datasets/detect/coco8.md) with [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n). The four training images are enough to check your setup. Switch to your own data before judging accuracy. Without a device argument, training uses the first available CUDA GPU or falls back to CPU.
+[Try training in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) or run one epoch on [COCO8](../datasets/detect/coco8.md) with [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n). The four training images are enough to check your setup. Switch to your own data before judging accuracy. Without a device argument, training uses the first available CUDA GPU or falls back to CPU.
 
 === "Python"
 

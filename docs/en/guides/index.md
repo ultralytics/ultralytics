@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO, tutorials, guides, object detection, deep learning,
 
 # Comprehensive Tutorials for Ultralytics YOLO
 
-Start with the step you are working on. The [full guide list](#guides) groups tutorials by project stage.
+Start with the step you are working on. The [full guide list](#guides) groups tutorials by project stage. For runnable examples, [browse the notebook catalog](https://github.com/ultralytics/notebooks) or [follow a guided course](https://academy.ultralytics.com/courses).
 
 <div class="grid cards" markdown>
 

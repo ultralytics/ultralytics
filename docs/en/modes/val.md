@@ -93,8 +93,6 @@ This difference can affect validation metrics. For square, stride-aligned inputs
   <strong>Watch:</strong> How to Export Model Validation Results in CSV, JSON, SQL, Polars DataFrame & More
 </p>
 
-<a href="https://github.com/ultralytics/notebooks/blob/main/notebooks/how-to-export-the-validation-results-into-dataframe-csv-sql-and-other-formats.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Explore model validation and different export methods in Google Colab"></a>
-
 The examples below run YOLO model validation with custom arguments in Python and the CLI.
 
 !!! example
@@ -165,6 +163,10 @@ The examples below run YOLO model validation with custom arguments in Python and
 
     This feature is available for detection, segmentation, pose, and OBB tasks.
 
+### Export validation results
+
+[Run the export notebook in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-export-the-validation-results-into-dataframe-csv-sql-and-other-formats.ipynb) to save class metrics and a confusion matrix as CSV and JSON, or use pandas to write SQLite, HTML, and XML.
+
 The returned metrics object also exposes export helpers from [`DataExportMixin`](../reference/utils/__init__.md#ultralytics.utils.__init__.DataExportMixin) for downstream analysis:
 
 | Method      | Return Type            | Description                                                                |
@@ -193,7 +195,7 @@ from ultralytics import YOLO
 
 model = YOLO("yolo26n-seg.pt")
 metrics = model.val(data="coco8-seg.yaml")
-metrics.to_csv()  # one row per class, with box and mask metrics
+print(metrics.to_csv())  # one row per class, with box and mask metrics
 ```
 
 ## What's Next

@@ -11,7 +11,7 @@ keywords: YOLO26, SAHI, Sliced Inference, Object Detection, Ultralytics, High-re
 
     This SAHI integration guide is deprecated in favor of Ultralytics' `tile` argument for training, validation, and prediction. See [High Resolution Tiling](high-resolution-tiling.md).
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-with-sahi.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open SAHI for Sliced Inference In Colab"></a>
+[Tile high-resolution images in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-high-resolution-tiling.ipynb)
 
 This guide shows how to use YOLO26 with [SAHI](https://github.com/obss/sahi) (Slicing Aided Hyper Inference). It covers what SAHI is, why sliced inference helps [detect small objects](https://www.ultralytics.com/blog/exploring-small-object-detection-with-ultralytics-yolo11) in large, high-resolution images, and how to run it with YOLO26 for better [object detection](https://www.ultralytics.com/glossary/object-detection) results.
 

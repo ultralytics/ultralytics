@@ -10,7 +10,7 @@ keywords: Segment Anything, SAM, SAM-1, image segmentation, promptable segmentat
 
     This is the original SAM model from Meta. For improved capabilities, see [SAM 2](sam-2.md) for video segmentation or [SAM 3](sam-3.md) for Promptable Concept Segmentation with text and image exemplar prompts.
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/inference-with-meta-sam-and-sam2-using-ultralytics-python-package.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="How to use Segment Anything In Colab"></a>
+[Segment with SAM, SAM 2 and SAM 3 in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/inference-with-meta-sam-and-sam2-using-ultralytics-python-package.ipynb)
 
 The Segment Anything Model (SAM) from Meta introduced promptable [image segmentation](https://www.ultralytics.com/glossary/image-segmentation): given a point, box, or mask prompt, it returns a mask for the indicated object, with a lightweight decoder fast enough for interactive use.
 

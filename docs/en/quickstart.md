@@ -9,6 +9,8 @@ keywords: Install Ultralytics, Ultralytics, YOLO26, YOLO11, pip install ultralyt
 
 Install [Ultralytics](https://pypi.org/project/ultralytics/) in a Python environment, then run your first prediction in the [terminal](#use-ultralytics-with-cli) or [Python](#use-ultralytics-with-python). Choose **Headless** for a server without a display or **Git clone** to edit the source.
 
+To try YOLO in a browser, [open the YOLO26 notebook in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) and run **Setup** and **Predict**. See the [Colab guide](integrations/google-colab.md) to select a GPU and save checkpoints.
+
 !!! example "Install"
 
     === "Pip (recommended)"

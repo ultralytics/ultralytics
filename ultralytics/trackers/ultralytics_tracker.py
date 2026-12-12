@@ -632,7 +632,9 @@ class UltralyticsTracker:
                 self.between = (1 - gain) * self.between + gain * (spread + (1 - gain) * delta**2)
                 self.background += gain * delta
         # Integrate confidence in seconds so a burst of adjacent frames carries comparable weight at different rates.
-        evidence = -0.5 * np.expm1(-dt / 0.5) * (calibrated_conf - 0.4).clip(-0.5, 0.5)
+        # A steady score contributes up to half its margin above the pivot. Keep new tracks able to reach 0.065.
+        pivot = min(0.4, self.args.new_track_thresh - 0.15)
+        evidence = -0.5 * np.expm1(-dt / 0.5) * (calibrated_conf - pivot).clip(-0.5, 0.5)
         obs = (match >= 0).nonzero()[0]
         if len(obs):
             k = match[obs]
@@ -688,7 +690,7 @@ class UltralyticsTracker:
             confidence, hits, integral = d["confidence"][k], d["hits"][k], d["confidence_integral"][k]
             ready = (hits >= 3) | ((hits >= 2) & (confidence > 0.55))
             credible = ((d["peak"][k] >= 0.75) & (confidence + conf[seen] > 1.15)) | (
-                (confidence >= 0.4) & (integral >= 0.065)
+                (confidence >= pivot) & (integral >= 0.065)
             )
             if scale > 1.0:
                 # Require repeated evidence before publishing an identity from lower-confidence detections.

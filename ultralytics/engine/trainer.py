@@ -55,6 +55,7 @@ from ultralytics.utils.torch_utils import (
     TORCH_1_11,
     TORCH_2_0,
     TORCH_2_4,
+    TORCH_2_5,
     TORCH_2_8,
     TORCH_2_13,
     EarlyStopping,
@@ -141,7 +142,9 @@ class BaseTrainer:
             _callbacks (dict, optional): Dictionary of callback functions.
         """
         self.args = get_cfg(cfg, overrides)
+        source_data = vars(self.args).pop("_ddp_source_data", None)
         self.check_resume(overrides or {})
+        self.source_data = source_data or self.args.data  # keep the run source when get_dataset resolves args.data
         if getattr(self.args, "augmentations", None) and not isinstance(self.args.augmentations[0], dict):
             import albumentations as A
 
@@ -349,9 +352,10 @@ class BaseTrainer:
             init_seeds(self.args.seed + 2 + RANK + ckpt.get("epoch", -1), deterministic=self.args.deterministic)
         self.model = self.model.to(self.device)
         # channels_last (NHWC) is CUDA-only: lossless and Tensor-Core friendly there, but numerically wrong
-        # on MPS and no benefit on CPU. Not auto-enabled on Windows, where it measured 3x slower (#26105).
+        # on MPS and no benefit on CPU. Not auto-enabled on Windows, where it measured 3x slower (#26105), or on
+        # ROCm, where it measured ~90x slower on W7900D (MIOpen naive NHWC kernels) and 1.09x on MI300X (#27257).
         channels_last = self.args.channels_last is True or (
-            self.args.channels_last is None and TORCH_1_11 and not WINDOWS
+            self.args.channels_last is None and TORCH_1_11 and not WINDOWS and not torch.version.hip
         )
         if channels_last and self.device.type == "cuda":
             self.model = self.model.to(memory_format=torch.channels_last)
@@ -438,7 +442,9 @@ class BaseTrainer:
             )
         # resume training would directly load DistillationModel so check here
         if self.args.distill_model is not None and not isinstance(unwrap_model(self.model), DistillationModel):
-            self.model = DistillationModel(student_model=self.model, teacher_model=self.args.distill_model)
+            self.model = DistillationModel(
+                student_model=self.model, teacher_model=load_checkpoint(self.args.distill_model)[0]
+            )
         if self.world_size > 1:
             # static_graph=True permits params used >1 time per forward (e.g. flow_model in
             # o2m+o2o pose loss branches) under torch.compile.
@@ -866,20 +872,11 @@ class BaseTrainer:
         try:
             self.args.data = convert_ndjson_to_yolo_if_needed(self.args.data, self.args.fraction, split=self.args.split)
 
-            # Task-specific dataset checking
-            if self.args.task == "classify":
-                data = check_cls_dataset(self.args.data, split=self.args.split)
-            elif str(self.args.data).rsplit(".", 1)[-1] in {"yaml", "yml"} or self.args.task in {
-                "detect",
-                "segment",
-                "pose",
-                "obb",
-                "semantic",
-                "depth",
-            }:
-                data = check_det_dataset(self.args.data, split=self.args.split)
-                if "yaml_file" in data:
-                    self.args.data = data["yaml_file"]  # for validating 'yolo train data=url.zip' usage
+            data = (check_cls_dataset if self.args.task == "classify" else check_det_dataset)(
+                self.args.data, split=self.args.split
+            )
+            if "yaml_file" in data:
+                self.args.data = data["yaml_file"]  # for validating 'yolo train data=url.zip' usage
         except Exception as e:
             raise RuntimeError(emojis(f"Dataset '{clean_url(self.args.data)}' error ❌ {e}")) from e
         if self.args.single_cls:
@@ -916,7 +913,11 @@ class BaseTrainer:
             student_model = self.get_model(cfg=cfg, weights=weights.student_model, verbose=RANK in {-1, 0})
             student_model.args = self.args
             # teacher is stripped from the checkpoint to save memory/disk; rebuild it from the distill_model path
-            teacher_model = weights.teacher_model if weights.teacher_model is not None else self.args.distill_model
+            teacher_model = (
+                weights.teacher_model
+                if weights.teacher_model is not None
+                else load_checkpoint(self.args.distill_model)[0]
+            )
             model = DistillationModel(student_model=student_model, teacher_model=teacher_model)
             if getattr(weights, "projector", None) is not None:
                 model.projector.load_state_dict(weights.projector.state_dict())  # restore the trained projector
@@ -1283,8 +1284,9 @@ class BaseTrainer:
                 g_.extend([{"params": p1, **x, "lr": lr * 3}, {"params": p2, **x}])
             g = g_
         # fused=True must go to the constructor: that is where Adam registers _step_supports_amp_scaling, which lets
-        # GradScaler pass found_inf to the kernel instead of reading it back on the host
-        fused = {"fused": True} if name in {"Adam", "AdamW"} and TORCH_2_0 and next(model.parameters()).is_cuda else {}
+        # GradScaler pass found_inf to the kernel instead of reading it back on the host. torch<2.5 fused kernels reject
+        # grads whose strides differ from the param on size-1 dims, e.g. channels_last (C, 1, k, k) conv weights
+        fused = {"fused": True} if name in {"Adam", "AdamW"} and TORCH_2_5 and next(model.parameters()).is_cuda else {}
         optimizer = (partial(MuSGD, muon=muon, sgd=sgd) if use_muon else getattr(optim, name))(params=g, **fused)
 
         LOGGER.info(

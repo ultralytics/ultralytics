@@ -106,15 +106,16 @@ RKNN_CHIPS = frozenset(
     }
 )  # Rockchip processors available for export
 QNN_HTP_TARGETS = {
-    "68": ("htp_arch", "68"),  # Snapdragon 888
-    "69": ("htp_arch", "69"),  # Snapdragon 8 Gen 1
-    "73": ("htp_arch", "73"),  # Snapdragon 8 Gen 2 / X Elite
-    "75": ("htp_arch", "75"),  # Snapdragon 8 Gen 3
+    "68": ("htp_arch", None),  # Snapdragon 888 (W8A16 only)
+    "69": ("htp_arch", "36"),  # Snapdragon 8 Gen 1
+    "73": ("htp_arch", "43"),  # Snapdragon 8 Gen 2
+    "75": ("htp_arch", "57"),  # Snapdragon 8 Gen 3
     "79": ("soc_model", "69"),  # Snapdragon 8 Elite (SM8750)
-    "81": ("htp_arch", "81"),  # Snapdragon 8 Elite Gen 5
+    "81": ("htp_arch", "87"),  # Snapdragon 8 Elite Gen 5
+    "sc8380xp": ("soc_model", "60"),  # Snapdragon X Elite (also HTP v73)
     "iq-8275": ("soc_model", "82"),  # Dragonwing IQ-8275
     "qcs8275": ("soc_model", "82"),
-}  # Qualcomm Hexagon HTP targets and their ONNX Runtime QNN provider option
+}  # W8A16 provider option and reference SoC model ID for offline FP16 compilation
 XILINX_TARGETS = (
     "ve2-xc2ve3858",
     "ve2-xc2ve3504",
@@ -975,6 +976,7 @@ DEFAULT_CFG_DICT = YAML.load(DEFAULT_CFG_PATH)
 DEFAULT_CFG_KEYS = DEFAULT_CFG_DICT.keys()
 DEFAULT_CFG = IterableSimpleNamespace(**DEFAULT_CFG_DICT)
 PREDICT_IOU = 0.5  # NMS IoU when `iou` is unset in predict/export: highest COCO F1 at the predict conf
+PREDICT_MAX_DET = 1000  # detections per image when `max_det` is unset in predict/export; train/val use 300
 
 
 def read_device_model() -> str:
@@ -984,6 +986,35 @@ def read_device_model() -> str:
         (str): Platform release string in lowercase, used to identify device models like Jetson or Raspberry Pi.
     """
     return platform.release().lower()
+
+
+def cpu_threads(n: int) -> int:
+    """Cap an inference runtime's CPU thread count, on Linux, at the CPUs the process may use.
+
+    Runtimes such as ONNX Runtime and NCNN size their default pools to the host's cores, ignoring the affinity mask
+    (`taskset`, Docker `--cpuset-cpus`) and a cgroup v1 or v2 CPU quota (Docker `--cpus`, Kubernetes CPU limits, systemd
+    `CPUQuota`) on the process cgroup or any of its ancestors.
+
+    Args:
+        n (int): Thread count the runtime would use.
+
+    Returns:
+        (int): Thread count, at least 1.
+    """
+    if LINUX:
+        n = min(n, len(os.sched_getaffinity(0)))
+        proc = Path("/proc/self/cgroup")
+        for _, ctrl, own in (s.split(":", 2) for s in proc.read_text().splitlines()) if proc.is_file() else ():
+            # v2 lines name no controllers and keep "<quota|max> <period>" in cpu.max; systemd and container runtimes
+            # mount each v1 hierarchy at /sys/fs/cgroup/<controllers in name order>, which kernel 3.10 lists reversed,
+            # and the cpu one keeps quota (-1 for none) and period
+            files = ("cpu.cfs_quota_us", "cpu.cfs_period_us") if ctrl else ("cpu.max",)
+            cg = Path(f"/sys/fs/cgroup/{','.join(sorted(ctrl.split(',')))}{own}")
+            for d in (d for d in (cg, *cg.parents) if (d / files[0]).is_file()):
+                if (q := " ".join((d / f).read_text() for f in files).split())[0] not in {"max", "-1"}:
+                    # round up from .6: Cloud Run gives 2 vCPUs 1.6-2.1 CPUs, ONNX Runtime throttles at --cpus 1.5
+                    n = min(n, int(int(q[0]) / int(q[1]) + 0.4))
+    return max(1, n)
 
 
 def is_ubuntu() -> bool:
@@ -1525,7 +1556,12 @@ def set_sentry():
         dsn="https://888e5a0778212e1d0314c37d4b9aae5d@o4504521589325824.ingest.us.sentry.io/4504521592406016",
         debug=False,
         auto_enabling_integrations=False,
-        include_local_variables=False,
+        # sentry-sdk 3 replaced include_local_variables with data_collection
+        **(
+            {"data_collection": {"stack_frame_variables": False}}
+            if int(sentry_sdk.VERSION.split(".")[0]) >= 3
+            else {"include_local_variables": False}
+        ),
         traces_sample_rate=1.0,
         release=__version__,
         environment="runpod" if is_runpod() else "production",

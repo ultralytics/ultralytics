@@ -115,17 +115,19 @@ Common training problems and their fixes are covered below.
 - [Recall](https://www.ultralytics.com/glossary/recall)
 - [Mean Average Precision](https://www.ultralytics.com/glossary/mean-average-precision-map) (mAP)
 
-You can access these metrics from the training logs or by using tools like [TensorBoard](../integrations/tensorboard.md) or [Weights & Biases](../integrations/weights-biases.md) for visualization. Early stopping with the `patience` training argument (default `100` epochs without validation improvement) helps avoid wasted epochs and [overfitting](https://www.ultralytics.com/glossary/overfitting).
+Early stopping with the `patience` training argument (default `100` epochs without validation improvement) helps avoid wasted epochs and [overfitting](https://www.ultralytics.com/glossary/overfitting).
 
 #### Tools for Tracking Training Progress
 
-**Issue**: You are looking for recommendations on tools to track training progress.
+**Issue**: Training is running, but no metrics appear in your dashboard.
 
-**Solution**: To track and visualize training progress, you can consider using the following tools:
+**Solution**: Check `results.csv` in the run directory for per-epoch metrics. To see the same metrics in a dashboard, [configure logging](../modes/train.md#logging) before you start training.
 
-- [TensorBoard](https://www.tensorflow.org/tensorboard): TensorBoard is a popular choice for visualizing training metrics, including loss, [accuracy](https://www.ultralytics.com/glossary/accuracy), and more. You can integrate it with your YOLO26 training process.
-- [Comet](../integrations/comet.md): Comet provides an extensive toolkit for experiment tracking and comparison. It allows you to track metrics, hyperparameters, and even model weights. Integration with YOLO models is also straightforward, providing you with a complete overview of your experiment cycle.
-- [Ultralytics Platform](https://platform.ultralytics.com): Ultralytics Platform tracks YOLO training runs alongside your datasets and models, so you can compare metrics and collaborate with your team in one place.
+- Use [Ultralytics Platform](https://platform.ultralytics.com) to [track metrics and checkpoints](../platform/train/cloud-training.md#remote-training) alongside your datasets. Sign in and pass `project` to enable remote logging.
+- Use [Weights & Biases (W&B)](../integrations/weights-biases.md) to compare losses and validation metrics across runs. Install `wandb`, sign in, and run `yolo settings wandb=True`.
+- For local charts, install [TensorBoard](../integrations/tensorboard.md), run `yolo settings tensorboard=True`, and [start the dashboard](https://www.tensorflow.org/tensorboard) with `tensorboard --logdir runs`.
+
+If an existing [Comet](../integrations/comet.md) project is missing runs, check `yolo settings` and your Comet credentials.
 
 #### How to Check if Training is Happening on the GPU
 
@@ -175,7 +177,7 @@ Keep the following in mind if you are facing issues related to model training.
 **Class Distribution**
 
 - Importance: The distribution of classes in your dataset can influence the model's prediction tendencies.
-- Recommendation: Regularly assess the distribution of classes within your dataset. If there's a [class imbalance](../modes/train.md#how-do-i-train-a-model-on-an-imbalanced-dataset), there's a risk that the model will develop a bias toward the more prevalent class. This bias can be evident in the [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix), where the model might predominantly predict the majority class.
+- Recommendation: Regularly assess the distribution of classes within your dataset, for example with a [dataset audit script](preprocessing-annotated-data.md#audit-labels-with-a-script). If there's a [class imbalance](preprocessing-annotated-data.md#handling-class-imbalance), there's a risk that the model will develop a bias toward the more prevalent class. This bias can be evident in the [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix), where the model might predominantly predict the majority class.
 
 **Cross-Check with Pretrained Weights**
 
@@ -220,7 +222,7 @@ yolo segment predict model=yolo26n-seg.pt source='path/to/car.mp4' show=True cla
 
 **Issue**: Confusion regarding the difference between box precision, mask precision, and confusion matrix precision in YOLO26.
 
-**Solution**: Box precision measures the accuracy of predicted bounding boxes compared to the actual ground truth boxes using [IoU (Intersection over Union)](https://www.ultralytics.com/glossary/intersection-over-union-iou) as the metric. Mask precision assesses the agreement between predicted segmentation masks and ground truth masks in pixel-wise object classification. Confusion matrix precision, on the other hand, focuses on overall classification accuracy across all classes and does not consider the geometric accuracy of predictions. It's important to note that a [bounding box](https://www.ultralytics.com/glossary/bounding-box) can be geometrically accurate (true positive) even if the class prediction is wrong, leading to differences between box precision and confusion matrix precision. These metrics evaluate distinct aspects of a model's performance, reflecting the need for different evaluation metrics in various tasks.
+**Solution**: Box precision measures the accuracy of predicted bounding boxes compared to the actual ground truth boxes using [IoU (Intersection over Union)](https://www.ultralytics.com/glossary/intersection-over-union-iou) as the metric. Mask precision assesses the agreement between predicted segmentation masks and ground truth masks in pixel-wise object classification. Confusion matrix precision is counted differently, as explained in [why the confusion matrix differs from the validation results](yolo-performance-metrics.md#why-do-precision-and-recall-from-the-confusion-matrix-differ-from-the-validation-results). These metrics evaluate distinct aspects of a model's performance, reflecting the need for different evaluation metrics in various tasks.
 
 #### Extracting Object Dimensions in YOLO26
 
@@ -306,7 +308,7 @@ If the `device` value shows `null` in the training logs, it generally means the 
 
 ### How can I monitor and track my YOLO26 model training progress?
 
-Tracking and visualizing training progress can be efficiently managed through tools like [TensorBoard](https://www.tensorflow.org/tensorboard), [Comet](../integrations/comet.md), and [Ultralytics Platform](https://platform.ultralytics.com). These tools allow you to log and visualize metrics such as loss, precision, recall, and mAP. Implementing [early stopping](#continuous-monitoring-parameters) based on these metrics can also help achieve better training outcomes.
+Compare training loss with validation precision, recall, and mAP in `results.csv` or a [training dashboard](#tools-for-tracking-training-progress). If validation stops improving, check the [early stopping settings](#continuous-monitoring-parameters).
 
 ### What should I do if YOLO26 is not recognizing my dataset format?
 

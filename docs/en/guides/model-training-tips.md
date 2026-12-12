@@ -108,7 +108,7 @@ There are a couple of other techniques to consider when handling a large dataset
 
 - **[Learning Rate](https://www.ultralytics.com/glossary/learning-rate) Schedulers**: Implementing learning rate schedulers dynamically adjusts the learning rate during training. A well-tuned learning rate can prevent the model from overshooting minima and improve stability. When training YOLO26, the `lrf` parameter helps manage learning rate scheduling by setting the final learning rate as a fraction of the initial rate. For behavior no argument exposes, such as per-layer learning rates or gradient clipping, [subclass the trainer](./custom-trainer.md).
 - **[Distributed Training](https://www.ultralytics.com/glossary/distributed-training)**: For handling large datasets, distributed training reduces training time by spreading the workload across [multiple GPUs](../modes/train.md#multi-gpu-training) or machines. This approach is particularly valuable for enterprise-scale projects with substantial computational resources.
-- **Channels-last memory format**: CUDA training automatically uses the faster NHWC memory layout on PyTorch 1.11 and newer, except on Windows, where it measured slower. Set `channels_last=True` to force it or `channels_last=False` to keep NCHW; PyTorch 1.10 and older, CPU, and MPS remain NCHW by default.
+- **Channels-last memory format**: NVIDIA CUDA training automatically uses the faster NHWC memory layout on PyTorch 1.11 and newer, except on Windows, where it measured slower. AMD ROCm training keeps NCHW, which measured faster there. Set `channels_last=True` to force it or `channels_last=False` to keep NCHW; PyTorch 1.10 and older, CPU, and MPS remain NCHW by default.
 
 ## The Number of Epochs To Train For
 
@@ -209,3 +209,7 @@ Using pretrained weights can greatly accelerate training and enhance model accur
 ### What is the recommended number of epochs for training a model, and how do I set this in YOLO26?
 
 The number of epochs refers to the complete passes through the training dataset during model training. A typical starting point is 300 epochs. If your model overfits early, you can reduce the number. Alternatively, if overfitting isn't observed, you might extend training to 600, 1200, or more epochs. To set this in YOLO26, use the `epochs` parameter in your training script. For additional advice on determining the ideal number of epochs, refer to this section on [number of epochs](#the-number-of-epochs-to-train-for).
+
+### What license applies if I train YOLO26 without pretrained weights?
+
+YOLO26 models you train with Ultralytics YOLO are AGPL-3.0 by default, including when you set [`pretrained=False`](#pretrained-weights) and train from scratch on your own data. To use the resulting model without open-sourcing your entire project under AGPL-3.0, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for models trained from scratch](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

@@ -14,13 +14,13 @@ Ultralytics Enterprise License for commercial use. Every plan uses credits for m
 [batch annotation](../data/annotation.md#batch-annotation), and custom-resource endpoint uptime. Add credits, track
 usage, and manage your subscription from `Settings > Billing`.
 
-![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/9e97863665b58a2b009f700b0df120e9.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/13a13fe33434819e8a484f49030883a7.avif)<!-- screenshot -->
 
 ## Plans
 
 Choose the plan that fits your needs. Compare plans in `Settings > Plans` or on the [Ultralytics pricing page](https://www.ultralytics.com/pricing):
 
-![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/cad040a8c00329e621ab2d0c0cf53b5f.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/35c3ef00fbda8e1c50216c655530a649.avif)<!-- screenshot -->
 
 {% include "macros/platform-plan-comparison.md" %}
 
@@ -34,16 +34,16 @@ Get started at no cost:
 - 3 concurrent cloud training jobs
 - 3 cloud deployments
 - 100 GB storage · 10 GB dataset upload limit
-- Model export to all 23 formats
+- Model export to all 24 formats
 - Manual, SAM 3.1, and YOLO Smart annotation
 - 24 cloud GPU types including 5090, H100 & H200
 - Community support
 
 !!! tip "Company Email Bonus"
 
-    Sign up with a company email address (not gmail.com, outlook.com, and similar consumer domains), or later change your
-    account email to one and confirm it, to top your signup credit up from $5 to $25. The bonus is granted once per
-    account — change the address in [`Settings > Profile`](settings.md#email).
+    Verify a company email at signup or change your email in [`Settings > Profile`](settings.md#email) and confirm it.
+    The one-time $20 bonus increases your signup credit from $5 to $25. Signup credit does not expire.
+    Consumer email domains such as gmail.com and outlook.com do not qualify for the bonus.
 
 ### Pro Plan
 
@@ -89,7 +89,7 @@ Credits are the currency for Platform compute services.
 
 View your balance in `Settings > Billing`:
 
-![Ultralytics Platform Settings Billing Tab Credit Balance With Topup Button](https://cdn.ul.run/i/f45c7ce61c718d4a2517cbffcaece256.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance With Topup Button](https://cdn.ul.run/i/8974d3885fc14ad3f9cac4e95e816145.avif)<!-- screenshot -->
 
 | Balance Type  | Description                           |
 | ------------- | ------------------------------------- |
@@ -105,15 +105,14 @@ Credits are consumed by:
 | Service              | Rate                                                                                                                    |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | **Cloud Training**   | GPU rate x hours                                                                                                        |
-| **Batch Annotation** | $1.00 per 1,000 images, minimum $0.01 per run                                                                           |
+| **Batch Annotation** | $1.00 per 1,000 images, minimum $0.01 per run; free with Ultralytics VLM1 2B or Ultralytics VLM1 4B for a limited time  |
 | **Face Blurring**    | $1.00 per 1,000 images for a whole dataset, minimum $0.01 per run; single images, previews, and blurring on upload free |
 | **Endpoint Uptime**  | Resource rate x hours, custom-resource endpoints only                                                                   |
 
 !!! note "Monthly Credits Don't Roll Over"
 
-    Pro monthly grants are use-it-or-lose-it. At each billing cycle boundary — and when a Pro plan ends — any unused
-    portion of the grants issued that cycle is removed with a **Credits Expired** transaction. Credits you purchased
-    yourself are never expired.
+    At the end of each billing cycle or when your Pro plan ends, unused monthly grants appear as a
+    **Credits Expired** transaction. Purchased credits do not expire.
 
 ## Add Credits
 
@@ -224,9 +223,7 @@ Cloud training costs depend on [GPU selection](https://www.ultralytics.com/blog/
 
 {% include "macros/platform-gpu-table.md" %}
 
-B200 and B300 GPUs require a [Pro or Enterprise plan](#plans). All other GPUs are available on all plans.
-
-See [Cloud Training](../train/cloud-training.md) for complete GPU options.
+Compare [plans](#plans) or see [Cloud Training](../train/cloud-training.md) for GPU selection and availability.
 
 ### Cost Calculation
 
@@ -314,17 +311,17 @@ When your Pro subscription ends (cancelled or expired), your account reverts to 
 View all transactions in `Settings > Billing`. The table covers the selected date range (last 30 days by default),
 supports free-text search across every field, and exports to CSV or JSON from the menu in the card header.
 
-![Ultralytics Platform Settings Billing Tab Transaction History Table](https://cdn.ul.run/i/706d984e623d641af877e83e1d08997c.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Transaction History Table](https://cdn.ul.run/i/77071bca936ef6049a3209af275c26d2.avif)<!-- screenshot -->
 
-| Column          | Description                                                                           |
-| --------------- | ------------------------------------------------------------------------------------- |
-| **Transaction** | Transaction type (see below)                                                          |
-| **Details**     | Additional context — a link to the charged model, a receipt link, or a billing period |
-| **Time**        | When the transaction was recorded                                                     |
-| **User**        | Which member incurred the charge (team workspaces with more than one actor)           |
-| **GPU Type**    | GPU used, on rows where one was recorded                                              |
-| **Amount**      | Transaction value (green for credits, red for charges)                                |
-| **Balance**     | Resulting balance after transaction                                                   |
+| Column          | Description                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| **Transaction** | Transaction type (see below)                                                                          |
+| **Details**     | Additional context — a link to the charged model, a receipt link, a billing period, or an image count |
+| **Time**        | When the transaction was recorded                                                                     |
+| **User**        | Which member incurred the charge (team workspaces with more than one actor)                           |
+| **GPU Type**    | GPU used, on rows where one was recorded                                                              |
+| **Amount**      | Transaction value (green for credits, red for charges)                                                |
+| **Balance**     | Resulting balance after transaction                                                                   |
 
 ### Transaction Types
 
@@ -340,6 +337,7 @@ supports free-text search across every field, and exports to CSV or JSON from th
 | **Training**           | Settled cost of one cloud training run                                  |
 | **Auto-Annotation**    | Settled cost of one Batch Annotation or whole-dataset face-blurring run |
 | **Endpoint Uptime**    | Settled uptime of a custom-resource endpoint                            |
+| **Inference**          | Settled per-image cost of API predictions billed to your credits        |
 | **Refund**             | Refunded charge                                                         |
 | **Promo Bonus**        | Credit from a promotional code or a referral reward                     |
 | **Adjustment**         | Manual correction applied by Ultralytics                                |
@@ -348,9 +346,9 @@ supports free-text search across every field, and exports to CSV or JSON from th
 
 ### How much does an Ultralytics Enterprise License cost?
 
-Enterprise License pricing is custom, so no list price is published. Request a quote through the form on
-[Ultralytics Licensing](https://www.ultralytics.com/license). On Platform, the license is included in the
-[Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
+Enterprise License pricing is custom, so no list price is published.
+[Request a quote](https://www.ultralytics.com/license#license-form) for your deployment. On Platform, the license is
+included in the [Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
 [YOLO Licenses](../../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) for what each license allows.
 
 ### What happens when I run out of credits?
@@ -377,9 +375,8 @@ Validation or launch failures before cloud compute starts have no GPU usage char
 
 ### Do my monthly Pro credits roll over?
 
-No. Each billing cycle boundary expires whatever is left of that cycle's $30/seat grants before issuing the next one,
-recorded as a **Credits Expired** transaction. Credits you bought with a top-up are never expired, so a balance made up
-of purchased credits carries over indefinitely.
+No. Unused Pro grants expire at the end of each billing cycle or when your Pro plan ends. You keep your
+[signup credit](#free-plan) and purchased credits.
 
 ### What happens when I add a team member mid-cycle?
 

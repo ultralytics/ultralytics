@@ -48,7 +48,7 @@ def onnx2rdk(
     from ultralytics.utils.export.onnx import head_outputs
 
     onnx_file = Path(onnx_file)
-    output_dir = Path(output_dir).resolve()
+    output_dir = Path(output_dir)
     model = onnx.load(onnx_file)
     graph = model.graph
     outputs = head_outputs(graph, head) if head else []
@@ -87,6 +87,7 @@ def onnx2rdk(
                     # The default method search is 3x slower and picks KL on some runs, 3 mAP lower on YOLO26n
                     "calibration_type": "max",
                     "max_percentile": 0.99995,
+                    "optimization": "set_Softmax_input_int8,set_Softmax_output_int8",  # keep attention on the BPU
                 },
                 "compiler_parameters": {"optimize_level": "O3"},
             },

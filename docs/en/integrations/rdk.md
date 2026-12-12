@@ -70,7 +70,7 @@ RDK export works for all seven Ultralytics tasks with [YOLO26](../models/yolo26.
 | `fraction` | `float`, `int`, or `list` | `1.0`   | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                        |
 | `nms`      | `bool`, optional          | `None`  | `None` (default) returns raw predictions for external NMS. `False` exports the NMS-free head of models that have one, such as YOLO26, and `tail.onnx` then returns up to `max_det` detections. Embedded NMS (`True`) is not available, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). |
 
-RDK models are always INT8 with a batch size of 1 and a fixed input shape, so `batch`, `dynamic`, `opset`, and `simplify` are not accepted. For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
+RDK models are always INT8 with a batch size of 1 and a fixed input shape, so leave `batch`, `dynamic`, `opset`, and `simplify` at their defaults. For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
 
 ### Calibration
 
@@ -118,8 +118,9 @@ import numpy as np
 import onnxruntime as ort
 
 from ultralytics.data.augment import LetterBox
+from ultralytics.utils import ASSETS
 
-image = LetterBox((640, 640))(image=cv2.imread("bus.jpg"))  # BGR, 640x640
+image = LetterBox((640, 640))(image=cv2.imread(str(ASSETS / "bus.jpg")))  # BGR, 640x640
 i420 = cv2.cvtColor(image, cv2.COLOR_BGR2YUV_I420).reshape(-1)  # Y plane, then U, then V
 nv12 = np.concatenate((i420[:409600], i420[409600:].reshape(2, -1).T.reshape(-1))).reshape(960, 640)
 
@@ -146,25 +147,30 @@ INT8 quantization changes the outputs, so validate an exported model on your own
 | YOLO26n-cls  | 1000 from ImageNet val, 1/class | 200                | top-1 / top-5 accuracy             | 0.702 / 0.885 | 0.680 / 0.878 |
 | YOLO26n-pose | 300 from COCO-Pose val2017      | 40                 | box / pose mAP<sup>val</sup> 50-95 | 0.656 / 0.568 | 0.608 / 0.520 |
 
-The calibration images are other images of the same validation sets. The models have not been run on RDK X5 hardware.
+The calibration images are other images of the same validation sets. These simulator results used FP32 attention Softmax on the CPU. The exporter now requests INT8 Softmax on the BPU. On the same 500 images, YOLO26n detection scored 0.415 mAP50-95 with that setting.
+
+## RDK X5 Latency
+
+[D-Robotics measured YOLO26n detection](https://github.com/ultralytics/ultralytics/pull/24019) at 640 × 640 on an RDK X5 8 GB with the BPU at 996 MHz. Moving attention Softmax to the BPU reduced single-request latency from 48.92 ms to 15.37 ms. With two concurrent requests, throughput rose from 41.28 to 105.83 FPS.
+
+These are compiled model timings from `hrt_model_exec perf` after 20 warmup frames, averaged over three runs of 200 frames. Budget additional time for image preparation, output transfer, `tail.onnx`, and NMS.
 
 ## Deploy
 
-Copy the `yolo26n_rdk_model/` directory to the RDK X5 and run `yolo26n.bin` with the D-Robotics runtime of the board; see the [RDK documentation](https://developer.d-robotics.cc/rdk_doc/en/RDK) and the [RDK Model Zoo](https://github.com/D-Robotics/rdk_model_zoo) for the runtime APIs and examples. For a detect, segment, pose, or OBB model, pass the outputs to `tail.onnx` with [ONNX Runtime](https://onnxruntime.ai/) as in the simulator example above, then apply NMS.
+Copy the `yolo26n_rdk_model/` directory to the RDK X5 and run `yolo26n.bin` with the D-Robotics runtime of the board; see the [RDK documentation](https://developer.d-robotics.cc/rdk_doc/en/RDK) and the [RDK Model Zoo](https://github.com/D-Robotics/rdk_model_zoo) for the runtime APIs and examples. For a detect, segment, pose, or OBB model, pass the outputs to `tail.onnx` with [ONNX Runtime](https://onnxruntime.ai/) as in the simulator example above, then apply NMS unless you exported an NMS-free head with `nms=False`.
 
 - **Ultralytics does not load RDK models**: `YOLO("yolo26n_rdk_model")` fails, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). Run the model in your own code, and read the class names and image size from `metadata.yaml`.
 - **Fixed input shape**: the model always runs at its export `imgsz` with a batch size of 1. Export again to change the image size.
-- **CPU operations**: `hb_mapper` leaves a few operations on the CPU of the board, such as the Softmax of the attention blocks in YOLO26 and YOLO11 models. Its log lists them.
 
 ## Limitations and Troubleshooting
 
 - **Export host**: export on an x86-64 Linux machine. `rdkx5-yolo-mapper` has builds only for x86-64 Linux with Python 3.10, and they need glibc 2.35 or newer.
 - **`hb_mapper` not found**: without the compiler on `PATH`, the export fails with `RDK export requires the D-Robotics 'hb_mapper' compiler, which was not found on PATH.` Add the `bin` directory of the toolchain environment to the end of `PATH`, as in the [Quickstart](#quickstart).
-- **Executable stack error**: on a system with glibc 2.41, such as Debian 13, `hb_mapper` fails with `cannot enable executable stack as shared object requires: Invalid argument`. The export was tested on Debian 12, which has glibc 2.36; versions between that and 2.41 were not tried.
+- **Executable stack error**: on a system with glibc 2.41, such as Debian 13, `hb_mapper` fails with `cannot enable executable stack as shared object requires: Invalid argument`. The export was tested on Debian 12, which has glibc 2.36; Ubuntu 24.04 also works.
 - **RDK models do not load in Ultralytics**: predicting or validating with `YOLO("yolo26n_rdk_model")` fails with `model='yolo26n_rdk_model' is not a supported model format.` Use the [simulator](#run-with-the-x86-simulator) on a PC or the D-Robotics runtime on the board.
-- **Precision**: an export without `quantize` logs `rdk export requires INT8 quantization, enabling it.` `quantize=16` and `quantize=32` fail with `format='rdk' supports quantize=8 (INT8).`
+- **Precision**: an export without `quantize` logs `rdk export defaults to quantize=8.` `quantize=16` and `quantize=32` fail with `format='rdk' supports quantize=8 (INT8).`
 - **Unsupported arguments**: `batch`, `dynamic`, `opset`, and `simplify` fail with, for example, `argument 'batch' is not supported for format='rdk'`. The intermediate ONNX graph always uses opset 11, the newest that `hb_mapper` accepts.
-- **Embedded NMS**: `nms=True` logs `format=rdk does not support embedded NMS; exporting native outputs for external NMS.` and writes the raw output.
+- **Embedded NMS**: `nms=True` logs `format=rdk does not support embedded NMS; using nms=None.` and writes the raw output.
 - **Calibration without `data`**: the export of a detection model logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` and calibrates on that small dataset; the other tasks name their own default dataset. Pass `data` with images that represent your deployment data.
 - **Output directory**: every export of one checkpoint writes the same `yolo26n_rdk_model/` directory and deletes the previous contents first. Rename the directory to keep an earlier export.
 - **Other D-Robotics boards**: the export compiles for the BPU of the RDK X5 only.

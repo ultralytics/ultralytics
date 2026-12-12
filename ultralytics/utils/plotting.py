@@ -551,7 +551,7 @@ class Annotator:
                 for ((x1, y1, x2, y2), m), color in zip(masks, colors):
                     m = torch.as_tensor(m, device=device)[..., None]
                     mcs[y1:y2, x1:x2] = torch.maximum(mcs[y1:y2, x1:x2], m * color)
-                    inv_alpha_masks[y1:y2, x1:x2] *= 1 - m * alpha
+                    inv_alpha_masks[y1:y2, x1:x2].mul_(1 - m * alpha)
             else:
                 # Use scale_masks to properly remove padding and upsample, convert bool to float first
                 masks = ops.scale_masks(masks[None].to(device).float(), self.im.shape[:2])[0] > 0.5
@@ -561,9 +561,8 @@ class Annotator:
                 for m, mcs_band, inv_band in zip(masks.chunk(bands, 1), mcs.chunk(bands), inv_alpha_masks.chunk(bands)):
                     torch.amax(m * colors, 0, out=mcs_band)
                     torch.prod(1 - m * alpha, 0, out=inv_band)
-            im = (self.im if tensor_image else torch.from_numpy(self.im)).to(device).float() / 255.0
-            im = ((im * inv_alpha_masks + mcs) * 255).byte()
-            self.im[:] = im if tensor_image else im.cpu().numpy()
+            im = self.im if tensor_image else torch.from_numpy(self.im)  # blend in one float buffer, cast on device
+            im.copy_(im.to(device).float().div_(255.0).mul_(inv_alpha_masks).add_(mcs).mul_(255).byte().to(im.device))
 
     def semantic_mask(self, mask, alpha: float = 0.5, ignore_index: int = 255, custom: list[tuple] | None = None):
         """Plot a semantic segmentation mask on the image.
@@ -1005,8 +1004,8 @@ def plot_images(
                 boxes = bboxes[idx]
                 if len(boxes):
                     if boxes[:, :4].max() <= 1.1:  # if normalized with tolerance 0.1
-                        boxes[..., [0, 2]] *= w  # scale to pixels
-                        boxes[..., [1, 3]] *= h
+                        boxes[..., 0:4:2] *= w  # scale to pixels
+                        boxes[..., 1:4:2] *= h
                     elif scale < 1:  # absolute coords need scale if image scales
                         boxes[..., :4] *= scale
                 boxes[..., 0] += x

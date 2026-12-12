@@ -278,7 +278,7 @@ An earlier version of this workflow was tested on a [Radxa Rock 5B](https://radx
 - **INT8-only chips**: for `rv1103`, `rv1106`, `rv1103b`, and `rv1106b`, an export without `quantize` logs `Rockchip target 'rv1106' requires INT8 quantization, enabling it.` and builds an INT8 model, and `quantize=16` fails with `Rockchip target 'rv1106' only supports INT8, but got quantize=16.`
 - **Missing or wrong `name`**: without `name`, the export logs `Rockchip RKNN export requires a missing 'name' arg for processor type. Using default name='rk3588'.` An unknown value fails with `Invalid processor name 'rk9999' for Rockchip RKNN export.` followed by the valid names.
 - **NMS-free head**: RKNN models always return raw predictions that need NMS. With `nms=False`, the export of a YOLO26 or YOLOv10 model logs `This export format does not support end2end models, disabling the end2end branch.` and uses the one-to-many head; for other detection, segmentation, pose, and OBB models, for example YOLO11, it logs `This model has no one-to-one head; using one-to-many outputs.` Classification, semantic segmentation, and depth models ignore `nms=False`.
-- **Embedded NMS**: `nms=True` logs `format=rknn does not support embedded NMS; exporting native outputs for external NMS.` and writes the raw output.
+- **Embedded NMS**: `nms=True` logs `format=rknn does not support embedded NMS; using nms=None.` and writes the raw output.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='rknn' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export the checkpoint you started the fine-tuning from with `quantize=8` instead.
 - **RT-DETR**: with `rknn-toolkit2` 2.3.2, the export of an [RT-DETR](../models/rtdetr.md) model fails inside the toolkit in FP16 and in INT8, for `rtdetr-l.pt` at `imgsz=640` with `ValueError: operands could not be broadcast together with shapes (256,256) (8400,1)`.
 - **Fixed input shape**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='rknn'`. Export again to change the image size or the batch size.
@@ -344,4 +344,8 @@ Not with `YOLO()`, which loads RKNN models only on Rockchip devices. To check th
 
 ### Can I run a YOLO26 model on other edge accelerators?
 
-Yes, with the export format of each accelerator: an RKNN model runs only on Rockchip NPUs. See [TensorRT](tensorrt.md) for NVIDIA Jetson, [Hailo](hailo.md), [Axelera](axelera.md), [DeepX](deepx.md), and [Coral Edge TPU](edge-tpu.md), or the [model deployment options guide](../guides/model-deployment-options.md) for an overview.
+Yes, with the export format of each accelerator: an RKNN model runs only on Rockchip NPUs. See [TensorRT](tensorrt.md) for NVIDIA Jetson, [Hailo](hailo.md), [Axelera](axelera.md), [DEEPX](deepx.md), and [Coral Edge TPU](edge-tpu.md), or the [model deployment options guide](../guides/model-deployment-options.md) for an overview.
+
+### What license do I need to ship Ultralytics YOLO on a Rockchip board?
+
+If you ship an embedded product that runs a YOLO26 RKNN export on a Rockchip chip, such as the RK3588 in the Radxa Rock 5B, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for Rockchip devices](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

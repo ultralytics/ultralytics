@@ -1,6 +1,6 @@
 ---
 plans: [free, pro, enterprise]
-title: Model Deployment Options
+title: "YOLO Inference and Deployment on Ultralytics Platform"
 comments: true
 description: "Compare model deployment options in Ultralytics Platform: browser testing, shared inference, dedicated endpoints in 42 regions, monitoring, and model export."
 keywords: Ultralytics Platform, deployment, inference, endpoints, monitoring, YOLO, production, cloud deployment
@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, deployment, inference, endpoints, monitoring, YO
 
 # Deployment
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides several [model deployment options](../../guides/model-deployment-options.md) for [putting your YOLO models into production](https://www.ultralytics.com/blog/how-ultralytics-platform-simplifies-computer-vision-model-deployment). Test models with browser-based inference, deploy to dedicated endpoints across 42 global regions, and monitor endpoint performance in real time.
+Test predictions with [shared inference](inference.md) in [Ultralytics Platform](https://platform.ultralytics.com). For a service with its own compute, [create a dedicated endpoint](endpoints.md) and [monitor its usage](monitoring.md). Compare [other deployment options](../../guides/model-deployment-options.md) for local and edge devices.
 
 <p align="center">
   <br>
@@ -34,14 +34,14 @@ The Deployment section helps you:
 
 ## Deployment Options
 
-Ultralytics Platform offers multiple deployment paths:
+The [Platform deployment walkthrough](https://www.ultralytics.com/blog/how-ultralytics-platform-simplifies-computer-vision-model-deployment) covers the steps from a trained model to an endpoint. Choose a deployment path based on where you need to run inference.
 
 | Option                                        | Description                                              | Best For                |
 | --------------------------------------------- | -------------------------------------------------------- | ----------------------- |
 | **[Predict Tab](inference.md)**               | Image, webcam, examples; IP camera on own endpoints      | Development, validation |
 | **Shared Inference**                          | Multi-tenant service across 3 data regions               | Light usage, testing    |
 | **[Dedicated Endpoints](endpoints.md)**       | Single-tenant services across 42 regions                 | Production, low latency |
-| **[Export](../train/models.md#export-model)** | Download weights in 23 formats for local or edge runtime | Offline, on-device      |
+| **[Export](../train/models.md#export-model)** | Download weights in 24 formats for local or edge runtime | Offline, on-device      |
 
 ## Workflow
 
@@ -185,7 +185,7 @@ Create a deployment:
 | **Regions**     | 3 data regions               | Choose from 42 deployment regions           |
 | **URL**         | Platform model API           | Generated deployment endpoint URL           |
 | **Testing**     | Model `Predict` tab          | Deployment page `Predict` tab or API        |
-| **Rate limits** | 20 requests/minute           | No Platform rate limit on direct calls      |
+| **Rate limits** | 300 requests/minute          | No Platform rate limit on direct calls      |
 | **Auth**        | Any workspace API key        | Only the API key bound to the deployment    |
 
 ### How do I let someone else test my model?
@@ -219,3 +219,7 @@ First requests after an idle period trigger a cold start. Opening the deployment
 the endpoint, so a test prediction right after it responds quickly.
 
 Custom-resource endpoints stay warm and are charged for uptime, including idle time. Stop an endpoint to stop its uptime charge.
+
+### Do I need an Enterprise License to serve YOLO from a dedicated Ultralytics Platform endpoint?
+
+If your dedicated endpoint serves an Ultralytics YOLO model for a closed-source product or a private internal tool, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [Ultralytics Platform Enterprise plan](../account/billing.md#enterprise) includes that license, while the Free and Pro plans use AGPL-3.0. You can also [request an Enterprise License](https://www.ultralytics.com/license#license-form) directly.

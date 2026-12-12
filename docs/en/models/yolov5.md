@@ -20,6 +20,8 @@ YOLOv5u is an updated version of Ultralytics YOLOv5 for [object detection](https
 
     Explore and run YOLOv5 models directly on [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/yolov5).
 
+<platform-predict src="https://platform.ultralytics.com/ultralytics/yolov5/yolov5nu"></platform-predict>
+
 ## Key Features
 
 - **Anchor-free Split Ultralytics Head:** Traditional object detection models rely on predefined [anchor boxes](https://www.ultralytics.com/glossary/anchor-boxes) to predict object locations. YOLOv5u instead uses an anchor-free split Ultralytics head, which provides a more flexible detection mechanism and improves performance across diverse scenarios.
@@ -174,3 +176,7 @@ You can train a YOLOv5u model by loading a pretrained model and running the trai
         ```
 
 For more detailed instructions, visit the [Usage Examples](#usage-examples) section.
+
+### What license does YOLOv5 use?
+
+Ultralytics makes YOLOv5u available under AGPL-3.0. If you use the [YOLOv5u variant shown here](#usage-examples) in a product you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The original [YOLOv5 repository](https://github.com/ultralytics/yolov5) is also AGPL-3.0 (GPL-3.0 before April 2023), with the same Enterprise License option. Use the [license checker for YOLOv5 projects](https://www.ultralytics.com/license#license-qualification-survey) for a recommendation on your use case.

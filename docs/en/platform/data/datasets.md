@@ -2,15 +2,15 @@
 plans: [free, pro, enterprise]
 title: Dataset Management
 comments: true
-description: Upload, browse, version, and export computer vision datasets in Ultralytics Platform, with YOLO, COCO, NDJSON, and video import and automatic statistics.
-keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, YOLO, data upload, training data, computer vision, machine learning
+description: Upload, browse, split, version, and export computer vision datasets in Ultralytics Platform, with YOLO, COCO, NDJSON, and video import, automatic statistics, and downloads of filtered images.
+keywords: Ultralytics Platform, datasets, dataset management, dataset versioning, train val test split, split redistribution, merge datasets, download dataset images, YOLO, data upload, training data, computer vision, machine learning
 ---
 
 # Datasets
 
 [Ultralytics Platform](https://platform.ultralytics.com) datasets hold the images, labels, and splits that make up your [training data](https://www.ultralytics.com/glossary/training-data). After upload, the platform processes images, labels, and statistics automatically.
 
-A dataset is ready to train once processing has completed and it has at least one image in the `train` split, at least one image in either the `val` or `test` split, and at least one labeled image. The dataset header shows a `Ready` badge when all three conditions are met, and a `Not Ready` badge otherwise — click the badge to see exactly which condition is missing.
+A dataset is ready to train once processing has completed and it has at least one image in the `train` split, at least one image in either the `val` or `test` split, and at least one labeled image. The dataset header shows a `Ready` badge when all three conditions are met, and a `Not Ready` badge otherwise — click the badge to see exactly which condition is missing. The badge counts images per split, so when you open the training dialog Platform also runs the checks **Start Training** does: a dataset other than depth needs class names (and a pose dataset a keypoint shape), the `train` and `val` or `test` splits each need an image that processed without errors, a classification dataset needs labeled images in both, and a depth dataset needs depth-paired images (1 in `train`, 2 in `val`). If a check fails, the dialog shows the reason and keeps **Start Training** disabled, even when the badge reads `Ready`.
 
 ## Collect Images with Agents
 
@@ -22,7 +22,7 @@ Ultralytics Platform accepts images, videos, archives, and NDJSON files.
 
 !!! tip "Already have data elsewhere?"
 
-    If you already have datasets in [Roboflow](../integrations/roboflow.md) or hosted [Label Studio](../integrations/label-studio.md), use [Integrations](../integrations/index.md) to import them directly — no manual export or re-upload needed. Data in [Google Cloud Storage](../integrations/google-cloud-storage.md), [Amazon S3](../integrations/amazon-s3.md), or [Azure Blob Storage](../integrations/azure-blob-storage.md) can be used in place through **Cloud storage**. Enterprise workspaces can use [On Premise](../integrations/on-premise.md) to index and train on local data without sending pixels to Platform.
+    If you already have datasets in [Roboflow](../integrations/roboflow.md), hosted [Label Studio](../integrations/label-studio.md), or [CVAT](../integrations/cvat.md) Online, use [Integrations](../integrations/index.md) to import them directly — no manual export or re-upload needed. Data in [Google Cloud Storage](../integrations/google-cloud-storage.md), [Amazon S3](../integrations/amazon-s3.md), or [Azure Blob Storage](../integrations/azure-blob-storage.md) can be used in place through **Cloud storage**. Enterprise workspaces can use [On Premise](../integrations/on-premise.md) to index and train on local data without sending pixels to Platform.
 
 ### Supported Formats
 
@@ -265,7 +265,7 @@ To create a dataset:
 5. Select the task type (see [supported tasks](index.md#supported-tasks)), an optional license (see [available licenses](#available-licenses)), and visibility (public or private). A new public dataset starts with **CC BY 4.0** selected; pick another license or **None** to change it
 6. Click `Create & Upload` for local files, `Create & Import` for a URL or connected source, or `Create Dataset` to start empty
 
-![Ultralytics Platform Datasets Upload Dialog Task Selector](https://cdn.ul.run/i/2d90456710a8b99b2fb2b85b54642fb7.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Upload Dialog Task Selector](https://cdn.ul.run/i/829a866ee0425dca19d878a8e0cb9156.avif)<!-- screenshot -->
 
 To add files to an existing dataset, open its dataset page and either drag the files onto the gallery or click the upload icon in the page header. The upload icon opens your browser's native file picker directly because the dataset task is already defined.
 
@@ -288,23 +288,9 @@ Depth datasets can only be created from **Upload** or **URL**; the **Cloud** and
 
 #### Before the Upload Starts
 
-Platform validates your files in the browser before uploading anything, so common problems surface immediately rather than after a long transfer. Archives are checked for corruption, emptiness, password protection, and YAML syntax errors, and oversized files are listed by name.
+Platform validates your files in the browser before uploading anything, so common problems surface immediately rather than after a long transfer. Archives are checked for corruption, emptiness, password protection, and YAML syntax errors, and oversized files are listed by name. A ZIP cut short by an interrupted download or copy has no end-of-archive record, so it stops with **Unable to read ZIP file** before any bytes upload; download or copy it again. URL imports can't be checked in the browser, so an incomplete ZIP at a link fails during processing with **Unable to read this archive**. An archive with no supported images or NDJSON records, such as an export that holds only annotation files, fails during processing with **No images found after extraction**: a new dataset is marked failed, and an existing dataset keeps its images.
 
-Two dialogs may then appear:
-
-=== "Map Classes"
-
-    When a ZIP archive declares class names and your dataset already has classes, the `Map classes` dialog lists one row per incoming class. Map each one to an existing class or create a new class, or clear its **Include** checkbox to skip it. Matching names (ignoring case, except for one- and two-character names) are preselected, and the annotations of skipped classes are not imported.
-
-=== "Handle Conflicts"
-
-    When you upload an archive, multiple files, or anything into a dataset that already has images, Platform asks how to handle filename or content conflicts:
-
-    | Choice        | Behavior                                    |
-    | ------------- | ------------------------------------------- |
-    | **Skip**      | Keep the existing images, drop the incoming |
-    | **Keep Both** | Import the incoming alongside the existing  |
-    | **Replace**   | Overwrite the existing images               |
+When a ZIP archive declares class names and your dataset already has classes, the `Map classes` dialog lists one row per incoming class. Map each one to an existing class or create a new class, or clear its **Include** checkbox to skip it. Matching names (ignoring case, except for one- and two-character names) are preselected, and the annotations of skipped classes are not imported.
 
 After upload, the platform processes your data automatically:
 
@@ -322,6 +308,8 @@ flowchart TD
 3. **Thumbnails**: 256px WebP previews generated
 4. **Label Parsing**: [YOLO](../../datasets/detect/index.md#ultralytics-yolo-format), COCO, [LabelMe](../integrations/labelme.md), and [Ultralytics](../../datasets/detect/index.md#ultralytics-ndjson-format) or [Labelbox](../integrations/labelbox.md) NDJSON labels extracted
 5. **Statistics**: Class distributions and image dimensions computed
+
+File uploads and URL imports skip conflicts without prompting: an image is not added when its content was already in the dataset before the import, under any filename or split, or when an image in the same split has the same content or filename. If any were skipped, the completion message gives the count without listing filenames. To keep both versions of a filename or replace a conflicting image, set `conflictPolicy` through the [ingest API](../api/index.md#ingest-dataset-data), as in [Merge Datasets](#merge-datasets).
 
 !!! info "Stored Image Encoding"
 
@@ -355,7 +343,7 @@ Open the [Clustering](#clustering) panel from the gallery toolbar to explore you
 | **Compact** | Smaller thumbnails for quick scanning                                             |
 | **Table**   | List with thumbnail, filename, dimensions, size, split, classes, and label counts |
 
-![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/8d1bce8510945878ac52bdfc577a7301.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/410a6c54fe1ad2161edce7061dabbc02.avif)<!-- screenshot -->
 
 ### Sorting and Filtering
 
@@ -400,15 +388,16 @@ Images can be sorted and filtered for efficient browsing:
 
     Results are ordered by relevance: images whose filename, class, or metadata match come first, then up to 1,000 more
     images that look like the search, such as `forklift near a doorway`. Sorting is unavailable while a search is
-    active. A search that ends in a file extension skips the look-alike matches, and one that ends in an image file
-    extension, such as `img_0042.jpg`, matches filenames only.
+    active. The search is kept in the URL as `?q=`, so a link to a searched gallery opens on the same results. A search
+    that ends in a file extension skips the look-alike matches, and one that ends in an image file extension, such as
+    `img_0042.jpg`, matches filenames only.
 
 ### Fullscreen Viewer
 
 Click any image to open the fullscreen viewer with:
 
 - **Navigation**: Arrow keys or thumbnail previews to browse
-- **Image information**: Review Platform-generated properties, custom metadata, and embedded file metadata such as EXIF
+- **Image information**: Review Platform-generated properties, custom metadata, and embedded file metadata such as EXIF. An image added from another dataset (with [Find Similar](#find-similar-images), [Copy or Move](#copy-and-move-images), or [Clone](#clone-dataset)) or from [Generate Similar](#generate-similar-images) also shows where it came from: **Source method**, **Source dataset** (**Unavailable** when that dataset is deleted or not visible to you), **Source model** for generated images, **Source license** at import, and **Imported by** for members of the dataset's workspace. Platform records only the latest import, and plain uploads and images added before it began recording sources in November 2026 show none
 - **Custom metadata**: Owners and editors can add or replace a JSON object, including nested values up to 500,000 serialized characters and top-level keys up to 128 characters
 - **Annotations**: Toggle annotation overlay visibility
 - **Class Breakdown**: Per-class label counts with color indicators
@@ -423,7 +412,7 @@ Click any image to open the fullscreen viewer with:
 - **Pixel view**: Toggle pixelated rendering for close inspection
 - **Depth curtain**: On depth datasets, a draggable divider wipes between the RGB image and its colorized depth map
 
-![Ultralytics Platform Datasets Fullscreen Viewer With Metadata Panel](https://cdn.ul.run/i/fdda4f9080025d94e4fe07f1e45590bf.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Fullscreen Viewer With Metadata Panel](https://cdn.ul.run/i/6968dd5bef1881e578411ff5e16180e6.avif)<!-- screenshot -->
 
 ### Filter by Split
 
@@ -437,7 +426,7 @@ Filter images by their dataset split:
 
 ## Clustering
 
-The `Clustering` panel projects your dataset into an interactive 2D scatter plot where visually similar images sit close together. Use it to surface clusters, spot duplicates and outliers, and inspect how splits or classes are distributed across your data — without leaving the gallery. Open it from the scatter-chart icon in the gallery toolbar on any dataset page. The panel is desktop-only, and viewers without edit access see the icon once the dataset has been analyzed.
+The `Clustering` panel projects your dataset into an interactive 2D scatter plot where visually similar images sit close together. Use it to surface clusters, spot duplicates and outliers, and inspect how splits or classes are distributed across your data — without leaving the gallery. Open it from the scatter-chart icon in the gallery toolbar on any dataset page. The panel is desktop-only, and viewers without edit access see the icon once the dataset has been analyzed. To make a similar map of a local dataset in Python, see [t-SNE Visualization of Image Embeddings](../../guides/tsne-embedding-visualization.md).
 
 ![Ultralytics Platform Datasets Clustering Empty State](https://cdn.ul.run/i/9fa778552a0c0c3e6b4b7047841f658e.avif)<!-- screenshot -->
 
@@ -459,7 +448,7 @@ Analysis runs in the background in two stages, `Computing embeddings` and `Clust
 
 Once analysis completes, the panel shows a 2D scatter of all analyzed images with a legend and a point counter. Gallery filters (split, class, labeled/unlabeled) dim out-of-filter points so you can focus on the subset you care about — the counter then reads `visible / total points`.
 
-![Ultralytics Platform Datasets Clustering Scatter Plot](https://cdn.ul.run/i/8126ac6ef5087cfa9fd43114c037db7e.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Clustering Scatter Plot](https://cdn.ul.run/i/753f9d5bb96bd4eb0e5a4a05895aed61.avif)<!-- screenshot -->
 
 #### Color By
 
@@ -542,7 +531,7 @@ Manage annotation classes for your dataset:
 - **Merge classes**: Select two or more rows and click `Merge into one`
 - **Delete classes**: Select one or more rows and click `Delete`
 
-![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/963fc97f20389834cb0890b50476b906.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Classes Tab Histogram And Table](https://cdn.ul.run/i/446eadf4e1a469301338b72fae5c70fc.avif)<!-- screenshot -->
 
 !!! note "Log Scale for Imbalanced Datasets"
 
@@ -565,7 +554,7 @@ Every annotation belonging to the source classes is reassigned to the target cla
 2. Click `Delete` in the table header, or right-click the selection
 3. Confirm
 
-Deleting a class removes the class **and all of its annotations**. For classification datasets the labels are removed but the images remain, becoming unannotated.
+Deleting a class removes the class **and all of its annotations**. For classification datasets the labels are removed but the images remain, becoming unannotated. To clear every label and annotate the whole dataset again, follow [Delete all annotations and re-annotate a dataset](annotation.md#how-do-i-delete-all-annotations-and-re-annotate-a-dataset).
 
 !!! warning "Class Indices Shift"
 
@@ -620,7 +609,7 @@ View all models trained on this dataset in a searchable table:
 | Metrics | Two headline metrics for each task in the table, such as mAP<sub>50</sub> and mAP<sub>50-95</sub> for detection or Top-1 and Top-5 Accuracy |
 | Created | Creation date                                                                                                                               |
 
-![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/c68f167c5eff1f7fff6a2c8b1772ad7a.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Models Tab Trained Models Table](https://cdn.ul.run/i/a21f8c53f40c454a89877a9a861a4c40.avif)<!-- screenshot -->
 
 ### Comments Tab
 
@@ -634,20 +623,18 @@ Images that failed processing are listed here with:
 
 - **Error banner**: Total count of failed images and guidance
 - **Error table**: Filename, user-friendly error description, fix hints, and preview thumbnail
-- Common errors include corrupted files, unsupported formats, images too small (min 28px), and unsupported color modes
+- Common errors include corrupted files and unsupported formats
 
 ![Ultralytics Platform Datasets Errors Tab Processing Failures](https://cdn.ul.run/i/7d3959d9f884e2d14d53ee75e884a74e.avif)<!-- screenshot -->
 
 ??? info "Common Processing Errors"
 
-    | Error                     | Cause                              | Fix                                 |
-    | ------------------------- | ---------------------------------- | ----------------------------------- |
-    | Unable to read image file | Corrupted or unsupported format    | Re-export from image editor         |
-    | Incomplete or corrupted   | File was truncated during transfer | Re-download the original file       |
-    | Unsupported image format  | Format Platform cannot decode      | Convert to JPG, PNG, or WebP        |
-    | File permission error     | File is locked or read-protected   | Unlock the file and re-upload       |
-    | Image too small           | Minimum dimension below 28px       | Use higher resolution source images |
-    | Unsupported color mode    | CMYK or indexed color mode         | Convert to RGB mode                 |
+    | Error                     | Cause                              | Fix                           |
+    | ------------------------- | ---------------------------------- | ----------------------------- |
+    | Unable to read image file | Corrupted or unsupported format    | Re-export from image editor   |
+    | Incomplete or corrupted   | File was truncated during transfer | Re-download the original file |
+    | Unsupported image format  | Format Platform cannot decode      | Convert to JPG, PNG, or WebP  |
+    | File permission error     | File is locked or read-protected   | Unlock the file and re-upload |
 
 ### Versions Tab
 
@@ -754,6 +741,44 @@ yaml_path = asyncio.run(convert_ndjson_to_yolo("my-dataset.ndjson", output_path=
 
 See the [Ultralytics NDJSON format documentation](../../datasets/detect/index.md#ultralytics-ndjson-format) for full specification.
 
+### Download Filtered Images
+
+The NDJSON export always covers the whole dataset, and the dataset page downloads one image at a time (**Download image** in the fullscreen viewer). To download only the images that match a filter, such as one split, images containing certain classes, or only labeled or unlabeled images, list them with the [List Dataset Images API](../api/index.md#list-dataset-images) and `includeImageUrls=true`, then fetch each signed URL:
+
+```python
+from pathlib import Path
+from urllib.request import urlretrieve
+
+from ultralytics_platform import Platform
+
+client = Platform()  # reads ULTRALYTICS_API_KEY
+out = Path("warehouse-val-forklift")
+out.mkdir(exist_ok=True)
+
+cursor = {}
+while True:
+    page = client.datasets.images(
+        "acme-vision",
+        "warehouse",
+        split="val",  # train, val or test
+        class_ids="1",  # comma-separated class IDs; images containing any of them
+        has_label="true",  # "false" for unlabeled images
+        has_error="false",  # images that failed processing have no imageUrl
+        include_image_urls="true",
+        include_thumbnails="false",
+        include_total="false",
+        limit=1000,
+        **cursor,
+    )
+    for image in page["images"]:
+        urlretrieve(image["imageUrl"], out / f"{image['name']}.{image['ext']}")
+    if not page["hasMore"]:
+        break
+    cursor = {"cursor": page["nextCursor"]}
+```
+
+Leave out any filter you don't need; `search` filters by filename, class name or [custom metadata](#custom-metadata) the same way. Class IDs are positions in the dataset's class list, which each response returns as `classes`. Images that share a filename overwrite each other, so add `image['id']` to the file name if your dataset has any. The URLs are signed and expire, so download them as you list them. This works only for Platform-hosted datasets: for a [connected dataset](#what-is-not-available-for-connected-datasets), `imageUrl` is a Platform path, not a signed URL. `includeLabels` returns only capped preview annotations, so take training labels from the NDJSON export.
+
 ## Image Operations
 
 ### Quick Actions
@@ -786,7 +811,7 @@ Reassign selected images to a different split within the same dataset:
 3. Right-click to open the context menu
 4. Choose `Move to split` > **Train**, **Validation**, or **Test**
 
-You can also drag and drop images onto the split filter tabs in grid view. If moving an image would collide with an identical image already in the target split, Platform asks whether to skip, keep both, or replace.
+You can also drag and drop images onto the split filter tabs in grid view. If an image would collide with an image of the same filename or identical content already in the target split, Platform asks **How should conflicts be handled?**: **Skip** leaves the conflicting images where they are, **Keep Both** moves them and renames a filename clash to `<name> copy` (identical images are still skipped), and **Replace** deletes the existing images they collide with (in a depth dataset, a moved image without a depth map is skipped instead when the identical existing image holds one).
 
 !!! tip "Organizing Train/Val Splits"
 
@@ -811,7 +836,11 @@ The dialog provides three ways to set your target split ratios:
 | **Type** | Edit the percentage input for any split (the other two splits auto-rebalance proportionally) |
 | **Auto** | One-click to instantly set an 80/20 train/validation split with the test split set to 0%     |
 
-A live preview shows exactly how many images will land in each split before you apply.
+A live preview shows how many images will land in each split before you apply.
+
+!!! note "Class balance and duplicate images"
+
+    Redistribution shuffles all images together, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). Redistribution also deletes all but one copy of an image that appears in more than one split, along with those copies' annotations, so the final counts can be lower than the preview.
 
 !!! tip "Quick 80/20 Split"
 
@@ -832,9 +861,29 @@ Copy or move images from one dataset you can edit into another, including a data
 1. In the source dataset, right-click an image in **Grid** or **Compact** view and choose **Copy** or **Cut**, or select images in **Table** view and press `Cmd/Ctrl+C` or `Cmd/Ctrl+X`. `Esc` clears the clipboard.
 2. Open the destination dataset, right-click an image and choose **Paste**, or press `Cmd/Ctrl+V`.
 
-Pasted images keep their labels and splits, and images the destination already holds in the same split are skipped. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
+Pasted images keep their labels, splits, and filenames, and an image identical to one the destination already holds in the same split is skipped. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
 
 Classes are matched by name, ignoring case except for one- and two-character names, and a destination without classes takes the source's class list. When a pasted image uses a class the destination does not have, the **Map classes** dialog asks you to map each such class to a dataset class or a new class, or to clear its **Include** checkbox to drop that class's labels; the images are pasted either way.
+
+### Merge Datasets
+
+To merge two Platform datasets, [copy and paste](#copy-and-move-images) the images of one into the other. Copy and paste never renames: a pasted image that shares a filename with a different image in the destination is added under the same name.
+
+To add images from outside Platform whose filenames clash with images already in the dataset and keep both, import them through the [ingest API](../api/index.md#ingest-dataset-data) with `"conflictPolicy": "keep_both"`. In each split, an incoming image whose filename is taken is added as `<name> copy` (then `<name> copy 2`, and so on), and an image identical to one already in that split is skipped.
+
+```python
+from ultralytics_platform import Platform
+
+client = Platform()  # reads ULTRALYTICS_API_KEY
+job = client.datasets.ingest(
+    "acme-vision",
+    "warehouse",
+    body={"sourceUrl": "https://example.com/warehouse-night.zip", "conflictPolicy": "keep_both"},
+)
+print(job)  # {'jobId': '...', 'status': 'queued'}
+```
+
+For an archive on your computer, upload it as in the [ingest API example](../api/index.md#ingest-dataset-data) and send its `sessionId` in place of `sourceUrl`. Don't merge two Platform datasets by importing one's [NDJSON export](#export-dataset) into the other: images stored as JPEG are re-encoded on import and no longer match the copies the destination already holds, so `keep_both` adds them again. Neither copy and paste nor an upload or URL import can add images to a [connected dataset](#what-is-not-available-for-connected-datasets), and images in a connected dataset cannot be copied.
 
 ### Generate Similar Images
 
@@ -855,7 +904,7 @@ Click **Generate**, or press ⌘/Ctrl+Enter in **Instructions**. Images appear a
 
 #### Paid Image Generation Models
 
-![Ultralytics Platform Datasets Generate Similar Images Model Picker](https://cdn.ul.run/i/75c5b3225c5f6ddba70ede28b6d3b2fd.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Generate Similar Images Model Picker](https://cdn.ul.run/i/6862b3bdf706aeb9ed1a03099e1f5bbe.avif)<!-- screenshot -->
 
 The model picker also lists paid models from each provider. OpenAI models generate at low quality.
 
@@ -891,7 +940,7 @@ Use this URI to train models from anywhere:
 === "CLI"
 
     ```bash
-    export ULTRALYTICS_API_KEY="YOUR_API_KEY"
+    yolo login YOUR_API_KEY # once, on any OS
     yolo train model=yolo26n.pt data=ul://username/datasets/my-dataset epochs=100
     ```
 
@@ -1017,7 +1066,7 @@ To delete several datasets at once, select their rows in the table view of the *
 
 ## Train on Dataset
 
-Start training directly from your dataset:
+Start from a dataset you can edit. If you are viewing another workspace's public dataset, [clone it](#clone-dataset) and open the copy first.
 
 1. Click `New Model` on the dataset page
 2. Select a project or create new
@@ -1065,7 +1114,7 @@ Yes. Copy or cut images in one dataset and paste them into another dataset you c
 
 ### Can I download my dataset in YOLO format?
 
-Platform exports datasets as NDJSON, not as YOLO folders. [Export Dataset](#export-dataset) shows how to download the images and build the YOLO folders from that file, with or without training. [On Premise](../integrations/on-premise.md) datasets cannot be exported.
+Platform exports datasets as NDJSON, not as YOLO folders. [Export Dataset](#export-dataset) shows how to download the images and build the YOLO folders from that file, with or without training. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
 
 ### How does Platform split my images into train, val and test?
 
@@ -1082,7 +1131,7 @@ Check the visibility toggle before you create a dataset: new datasets start with
 
 ### What label formats are supported?
 
-Ultralytics Platform supports YOLO labels, COCO JSON, [LabelMe](../integrations/labelme.md) JSON, Ultralytics and [Labelbox](../integrations/labelbox.md) NDJSON, [semantic PNG masks and depth maps](#preparing-your-dataset), and raw image uploads. Pascal VOC XML labels are detected but not imported:
+Ultralytics Platform supports YOLO labels, COCO JSON, [LabelMe](../integrations/labelme.md) JSON, [CVAT for images 1.1](../integrations/cvat.md#import-from-self-hosted-cvat) XML, Ultralytics and [Labelbox](../integrations/labelbox.md) NDJSON, [semantic PNG masks and depth maps](#preparing-your-dataset), and raw image uploads. Pascal VOC XML labels are detected but not imported:
 
 === "YOLO Format"
 

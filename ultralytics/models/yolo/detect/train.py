@@ -114,7 +114,7 @@ class DetectionTrainer(BaseTrainer):
         for k, v in batch.items():
             if isinstance(v, torch.Tensor):
                 batch[k] = v.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
-        batch["img"] = batch["img"].float() / 255
+        batch["img"] = batch["img"].float().div_(255)  # in place on the new float copy of the uint8 batch
         if self.args.multi_scale > 0.0:
             imgs = batch["img"]
             sz = (
@@ -210,7 +210,7 @@ class DetectionTrainer(BaseTrainer):
             names=self.data["names"] if "semantic_mask" in batch else None,  # World/YOLOE remap cls to prompt slots
             class_colors=self.data.get("colors"),
             on_plot=self.on_plot,
-        )
+        ).join()  # complete before epoch-end callbacks read trainer.plots
 
     def plot_training_labels(self):
         """Plot the class and bounding box label distributions of the training dataset."""

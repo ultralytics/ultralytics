@@ -76,6 +76,13 @@ def test_export_onnx(nms, isolated_model):
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 
+def test_export_onnx_embed(isolated_model):
+    """Test `embed=1` appends the finest Detect feature map to the ONNX outputs for the tracker to sample."""
+    model = YOLO(YOLO(isolated_model).export(format="onnx", imgsz=32, embed=1))
+    model.track(SOURCE, imgsz=32)
+    assert model.predictor.model.feats[0].shape[2:] == (4, 4)  # stride-8 map of a 32 px input
+
+
 @pytest.mark.skipif(not TORCH_1_13, reason="ONNX export with NMS requires torch>=1.13")
 def test_export_onnx_nms_conf(isolated_model):
     """Bake explicit zero confidence into the NMS graph instead of the 0.25 default."""
@@ -142,9 +149,10 @@ def test_quantize_deprecation():
     assert _handle_deprecation({"half": True, "quantize": 8})["quantize"] == 8  # explicit quantize still wins
 
 
-def test_qnn_quantize_requires_w8a16():
-    """QNN exports are W8A16; explicit INT8 activation quantization is not supported."""
+def test_qnn_quantize_precisions():
+    """QNN exports support W8A16 (default) and FP16; explicit INT8 activation quantization is not supported."""
     valid_args = ["batch", "data", "dynamic", "fraction", "nms"]
+    validate_args("qnn", SimpleNamespace(quantize=16), valid_args)
     validate_args("qnn", SimpleNamespace(quantize="w8a16"), valid_args)
     with pytest.raises(AssertionError, match=r"quantize=8 \(INT8\) is not supported"):
         validate_args("qnn", SimpleNamespace(quantize=8), valid_args)
@@ -405,7 +413,6 @@ def test_export_coreml_rtdetr():
     assert "You will not be able to run predict()" not in output, "RTDETR CoreML export has predict() error"
 
 
-@pytest.mark.skipif(True, reason="Test disabled")
 @pytest.mark.skipif(not LINUX, reason="TF suffers from install conflicts on Windows and macOS")
 def test_export_pb(isolated_model):
     """Test YOLO export to TensorFlow's Protobuf (*.pb) format."""
@@ -613,11 +620,12 @@ def test_export_executorch_matrix(task):
     shutil.rmtree(file, ignore_errors=True)  # cleanup
 
 
+@pytest.mark.parametrize("quantize", [None, 16])
 @pytest.mark.skipif(
     not (WINDOWS or LINUX) or sys.version_info < (3, 11),
     reason="onnxruntime-qnn ships prebuilt wheels only for Windows and Linux on Python>=3.11",
 )
-def test_export_qnn(isolated_model):
+def test_export_qnn(isolated_model, quantize):
     """Test YOLO export to Qualcomm QNN format via the ONNX Runtime QNN Execution Provider."""
     import importlib.util
 
@@ -632,7 +640,7 @@ def test_export_qnn(isolated_model):
         ).exists()
     if not has_qnn:
         pytest.skip("onnxruntime-qnn / QNN Execution Provider not available")
-    file = YOLO(isolated_model).export(format="qnn", imgsz=32)
+    file = YOLO(isolated_model).export(format="qnn", imgsz=32, quantize=quantize)
     assert Path(file).is_file() and file.endswith("_qnn.onnx"), f"QNN export failed, no context binary found: {file}"
     # ONNX Runtime's built-in QNN EP (onnxruntime-android-qnn) cannot load EPContext nodes with I/O name overrides
     import onnx
@@ -641,6 +649,12 @@ def test_export_qnn(isolated_model):
     assert ep_nodes and not any(a.name == "io_name_overrides" for n in ep_nodes for a in n.attribute)
     # Note: on-device inference is not exercised here as it requires Qualcomm Snapdragon hardware
     Path(file).unlink(missing_ok=True)  # cleanup
+
+
+def test_export_stedgeai(isolated_model):
+    """Test YOLO export to whole-graph INT8 ONNX for ST Edge AI Core."""
+    file = YOLO(isolated_model).export(format="stedgeai", imgsz=32, quantize=8, data="coco8.yaml", fraction=0.25)
+    YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 
 @pytest.mark.parametrize("env", [k for k, v in EXPORT_ENVS.items() if k != "base" or v["smoke"]])

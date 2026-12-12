@@ -196,7 +196,7 @@ class BaseBackend(ABC):
                 return json.loads((p / "metadata.json").read_text()).get("creatorDefinedMetadata", {})
             sidecar = (p if p.is_dir() else p.parent) / "metadata.yaml"  # openvino, ncnn, paddle, saved_model, ...
             if suffix == ".pb":  # a frozen graph keeps its metadata in the sibling saved_model directory
-                sidecar = next(p.resolve().parent.rglob(f"{p.stem}_saved_model*/metadata.yaml"), sidecar)
+                sidecar = min(p.resolve().parent.glob(f"{p.stem}_saved_model*/metadata.yaml"), default=sidecar)
             return YAML.load(sidecar) if sidecar.exists() else {}
         except Exception:  # a third-party, truncated or metadata-less artifact
             return {}
@@ -230,3 +230,21 @@ class BaseBackend(ABC):
         # Apply all metadata fields as backend attributes
         for k, v in metadata.items():
             setattr(self, k, v)
+
+    def denormalize(self, x, w: int, h: int, end2end: bool = False) -> None:
+        """Scale box and pose keypoint coordinates normalized to [0, 1] by the input size to pixels, in place.
+
+        Args:
+            x (np.ndarray): Raw (B, 4 + nc + extra, N) prediction, or (B, N, 6 + extra) end2end prediction.
+            w (int): Input image width.
+            h (int): Input image height.
+            end2end (bool): Whether `x` is an end2end prediction with channels last.
+        """
+        if end2end:
+            x = x.transpose(0, 2, 1)  # channels-first view, so the scaling below writes through to the output
+        x[:, 0:4:2] *= w
+        x[:, 1:4:2] *= h
+        if self.task == "pose":  # keypoints follow the box and class scores, or the box, score and class if end2end
+            nd, i = self.kpt_shape[1], 6 if end2end else 4 + len(self.names)
+            x[:, i::nd] *= w
+            x[:, i + 1 :: nd] *= h

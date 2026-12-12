@@ -3,6 +3,7 @@
 import os
 import platform
 import re
+import shutil
 import socket
 import sys
 import tempfile
@@ -90,7 +91,7 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
     global _api_key
     if not _api_key:
         return None
-    import httpx
+    import httpx2
 
     from ultralytics import APIError, Platform
 
@@ -101,7 +102,7 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
             base_url=PLATFORM_URL,
             max_retries=retry - 1,
             retry_methods=("POST",),
-            http_client=httpx.Client(follow_redirects=True),
+            http_client=httpx2.Client(follow_redirects=True),
         ) as client:
             response = client.training.metrics(
                 event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
@@ -144,7 +145,7 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
         LOGGER.warning(f"{PREFIX}File not found: {file_path}")
         return None
     file_size = file_path.stat().st_size
-    import httpx
+    import httpx2
 
     from ultralytics import APIError, Platform
 
@@ -158,7 +159,7 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
             base_url=PLATFORM_URL,
             max_retries=2,
             retry_methods=("POST",),
-            http_client=httpx.Client(follow_redirects=True),
+            http_client=httpx2.Client(follow_redirects=True),
         ) as client:
             data = client.models.upload_checkpoint(
                 filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
@@ -191,15 +192,14 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
                 model_id,
                 timeout=90,
             )
-            return {"modelPath": gcs_path, "modelSize": file_size} if saved else None
+            if not saved or saved.get("cancelled"):  # a trashed model answers `cancelled` without storing it
+                return None
         return {"modelPath": gcs_path, "modelSize": file_size}
     return None
 
 
 def _get_environment_info():
     """Collect comprehensive environment info using existing ultralytics utilities."""
-    import shutil
-
     import psutil
     import torch
 
@@ -264,16 +264,19 @@ def _get_project_name(trainer):
 
 
 def _get_training_gpus(trainer):
-    """Return the NVML indices of the GPUs a run trains on, so a shared host reports no other runs' GPUs.
+    """Return the NVML indices (torch indices on ROCm) of the GPUs a run trains on, so a shared host reports only them.
 
-    Trainer CUDA indices are torch indices, which map to NVML ids through CUDA_VISIBLE_DEVICES. Non-CUDA training
-    reports no GPUs, and a CUDA_VISIBLE_DEVICES of GPU UUIDs, which has no index mapping, reports every GPU.
+    Trainer CUDA indices are torch indices, which map to NVML ids through CUDA_VISIBLE_DEVICES on NVIDIA. Non-CUDA
+    training reports no GPUs, and an NVIDIA CUDA_VISIBLE_DEVICES of GPU UUIDs, which has no index mapping, reports every
+    GPU.
     """
     if trainer.device.type != "cuda":
         return []
+    import torch
+
     indices = [int(x) for x in trainer.args.device.split(",") if x.isdigit()] or [trainer.device.index]
     visible = [x for x in os.environ.get("CUDA_VISIBLE_DEVICES", "").replace(" ", "").split(",") if x]
-    if not visible:
+    if not visible or torch.version.hip:
         return indices
     ids = [visible[i] for i in indices]
     return [int(x) for x in ids] if all(x.isdigit() for x in ids) else None
@@ -309,6 +312,7 @@ def on_pretrain_routine_start(trainer):
     project, name = _get_project_name(trainer)
     LOGGER.info(f"{PREFIX}Streaming training metrics to Platform")
 
+    from ultralytics.utils.checks import normalize_platform_uri
     from ultralytics.utils.logger import ConsoleLogger
 
     # Single dict for all platform callback state
@@ -350,10 +354,13 @@ def on_pretrain_routine_start(trainer):
     # Collect environment info (W&B-style metadata)
     environment = _get_environment_info()
 
-    # Build trainArgs - callback runs before get_dataset() so args.data is still original (e.g., ul:// URIs)
-    # Note: model_info is sent later in on_fit_epoch_end (epoch 0) when the model is actually loaded
+    # Auto-spawned DDP workers train from the local cache but report the dataset URI from the launcher.
+    train_args = vars(trainer.args)
+    source = normalize_platform_uri(trainer.source_data)
+    if isinstance(source, str) and source.startswith("ul://"):
+        train_args = {**train_args, "data": source}
     data = {
-        "trainArgs": vars(trainer.args),  # _send makes values JSON-encodable
+        "trainArgs": train_args,
         "epochs": trainer.epochs,
         "device": str(trainer.device),
         "environment": environment,
@@ -399,7 +406,7 @@ def on_fit_epoch_end(trainer):
     project, name = _get_project_name(trainer)
     metrics = {**trainer.label_loss_items(trainer.tloss, prefix="train"), **trainer.metrics}
     first_epoch = trainer.epoch == 0
-    # Initial training batch plots, listed here because plotting threads may still be adding to trainer.plots
+    # Initial training batch plots this run saved (fewer than 3 if plots=False, epoch 0 is short, or a plot failed)
     visual_files = (
         [p for i in range(3) if (p := trainer.save_dir / f"train_batch{i}.jpg") in trainer.plots]
         if first_epoch and ctx["run_id"]
@@ -463,25 +470,44 @@ def on_fit_epoch_end(trainer):
 
 
 def on_model_save(trainer):
-    """Upload model checkpoint (rate limited to every 15 min)."""
+    """Upload the checkpoint when it has changed (rate limited to every 15 min)."""
     ctx = getattr(trainer, "platform", None)
-    if not ctx:
+    if not ctx or not _api_key:
         return
-    # Rate limit to every 15 minutes (900 seconds)
-    if time() - ctx["last_upload"] < 900:
-        return
-    if ctx["checkpoint_upload"] and not ctx["checkpoint_upload"].done():
+    if time() - ctx["last_upload"] < 900 or (ctx["checkpoint_upload"] and not ctx["checkpoint_upload"].done()):
         return
 
     model_path = trainer.best if trainer.best and Path(trainer.best).exists() else trainer.last
     if not model_path:
         return
+    model_path = Path(model_path)
 
+    # Upload a private copy: the trainer rewrites the checkpoint in place (the next save, then final_eval's
+    # strip_optimizer) while the background upload reads it, which sent truncated or empty files
     project, name = _get_project_name(trainer)
-    ctx["checkpoint_upload"] = _executor.submit(
-        _upload_file, model_path, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]
-    )
-    ctx["last_upload"] = time()
+    ctx["last_upload"] = time()  # a skipped or failed upload waits out the interval too
+    tmp = None
+
+    def upload_snapshot():
+        """Upload the private copy and record the checkpoint Platform now holds."""
+        if _upload_file(snapshot, project, name, model_id=ctx["model_id"], run_id=ctx["run_id"]):
+            ctx["checkpoint"] = checkpoint
+
+    try:
+        stat = model_path.stat()
+        checkpoint = (model_path, stat.st_mtime_ns, stat.st_size)
+        if checkpoint == ctx.get("checkpoint"):
+            return  # Platform already holds this file
+        tmp = tempfile.mkdtemp()
+        snapshot = shutil.copyfile(model_path, Path(tmp) / model_path.name)
+        upload = _executor.submit(upload_snapshot)
+    except (OSError, RuntimeError) as e:  # a full temp volume or a closed executor skips the upload, not training
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+        LOGGER.warning(f"{PREFIX}Checkpoint not uploaded: {e}")
+        return
+    upload.add_done_callback(lambda _: shutil.rmtree(tmp, ignore_errors=True))
+    ctx["checkpoint_upload"] = upload
 
 
 def on_train_end(trainer):

@@ -1,5 +1,5 @@
 ---
-title: OBB Dataset Formats for YOLO
+title: "YOLO Oriented Bounding Box Dataset Format"
 comments: true
 description: Learn the YOLO OBB label format, dataset YAML setup, DOTA-to-YOLO conversion, and supported oriented bounding box datasets such as DOTA for Ultralytics YOLO.
 keywords: Oriented Bounding Box, OBB Datasets, YOLO, Ultralytics, Object Detection, Dataset Formats
@@ -7,7 +7,7 @@ keywords: Oriented Bounding Box, OBB Datasets, YOLO, Ultralytics, Object Detecti
 
 # Oriented Bounding Box (OBB) Datasets Overview
 
-Training a precise [object detection](https://www.ultralytics.com/glossary/object-detection) model with [oriented bounding boxes (OBB)](https://academy.ultralytics.com/courses/beyond-detection/oriented-bounding-boxes) requires a thorough dataset. This guide explains the various OBB dataset formats compatible with Ultralytics YOLO models, offering insights into their structure, application, and methods for format conversions.
+For [oriented detection](../../tasks/obb.md), label each object with a class ID and the four corners of its rotated box. See the [normalized coordinates](#yolo-obb-format) or [convert DOTA annotations](#convert-label-formats). The [Academy lesson on oriented boxes](https://academy.ultralytics.com/courses/beyond-detection/oriented-bounding-boxes) shows when rotation matters.
 
 ## Supported OBB Dataset Formats
 
@@ -97,6 +97,7 @@ Currently, the following datasets with oriented bounding boxes are supported. Mo
 - [DOTA8 Multispectral](https://platform.ultralytics.com/ultralytics/datasets/dota8-multispectral): An 8-image, 10-channel TIFF subset for testing multispectral OBB training on Ultralytics Platform.
 - [DOTA128](dota128.md): A 128-image subset of the DOTA dataset with all images in the train folder (used for both train and val), providing a good balance between size and diversity for testing OBB models.
 - [Scene Text](scene-text.md): A 65,325-image dataset combining COCO-Text and HierText with 1.29 million legible word polygons for scene-text OBB training.
+- [Songdo Vision OBB](songdo-vision-obb.md): The Songdo Vision drone images with 274,190 oriented vehicle boxes, for rotated vehicle detection in high-altitude traffic scenes.
 
 ### Incorporating your own OBB dataset
 
@@ -120,7 +121,7 @@ Transitioning labels from the DOTA dataset format to the YOLO OBB format can be 
 
 This conversion makes DOTA-format datasets compatible with the [Ultralytics YOLO](../../models/yolo26.md) OBB format.
 
-Validate that the converted dataset follows the YOLO OBB format conventions before training; a correctly structured dataset is essential for training accurate object detection models with oriented bounding boxes.
+Validate that the converted dataset follows the YOLO OBB format conventions before training; a correctly structured dataset is essential for training accurate [object detection](https://www.ultralytics.com/glossary/object-detection) models with oriented bounding boxes.
 
 ## FAQ
 
@@ -177,6 +178,7 @@ Currently, Ultralytics supports the following datasets for OBB training:
 - [DOTA8](dota8.md): A smaller, 8-image subset of the DOTA dataset used for testing and [continuous integration](../../help/CI.md) (CI) checks.
 - [DOTA128](dota128.md): A 128-image subset with all images in the train folder (used for both train and val), offering more diversity than DOTA8 while remaining manageable for initial OBB model development and experimentation.
 - [Scene Text](scene-text.md): COCO-Text and HierText combined into a single-class scene-text dataset with rotated and multi-point word annotations.
+- [Songdo Vision OBB](songdo-vision-obb.md): 5,419 4K bird's-eye-view drone images of urban traffic with oriented boxes for cars, buses, trucks, and motorcycles.
 
 These datasets are tailored for scenarios where OBBs offer a significant advantage, such as aerial and [satellite image analysis](https://www.ultralytics.com/glossary/satellite-image-analysis).
 

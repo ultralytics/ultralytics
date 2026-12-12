@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO26, heatmap, object tracking heatmap, video heatmap, 
 
 # Object Tracking Heatmaps with Ultralytics YOLO26
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-generate-heatmaps-using-ultralytics-yolo.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Heatmaps In Colab"></a>
+[![Generate heatmaps in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-generate-heatmaps-using-ultralytics-yolo.ipynb)
 
 The [Heatmap solution](../reference/solutions/heatmap.md) in [Ultralytics YOLO26](../models/yolo26.md) tracks objects across video frames and overlays their accumulated movement intensity onto each frame, so busy areas glow in warm colors while quiet areas stay cool. Built on YOLO26 [object tracking](../modes/track.md), it turns any video into a spatial activity map that reveals traffic flow, crowd movement, and dwell zones with a single Python call or CLI command.
 
@@ -151,7 +151,7 @@ The `colormap` argument accepts any [OpenCV colormap](https://docs.opencv.org/4.
 
 ## How Heatmaps Work
 
-The [Heatmap solution](../reference/solutions/heatmap.md) extends the [ObjectCounter](../reference/solutions/object_counter.md) class. On the first processed frame it creates a blank intensity layer matching the frame size. Each frame is then processed in two steps:
+The [Heatmap solution](../reference/solutions/heatmap.md) extends the [ObjectCounter](../reference/solutions/object_counter.md) class. On the first processed frame it creates a blank intensity layer matching the frame size, and it starts a fresh layer whenever the frame size changes rather than rescaling the activity accumulated so far. Each frame is then processed in two steps:
 
 1. YOLO26 tracking detects and follows every object in the frame
 2. For each tracked object, the heatmap intensity increases within a circular region centered in its bounding box

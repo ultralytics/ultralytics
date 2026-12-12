@@ -34,6 +34,7 @@ Hailo                   | `hailo`                   | yolo26n_hailo_model/
 Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
 NXP                     | `nxp`                     | yolo26n_nxp.tflite
+ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 """
 
 from __future__ import annotations
@@ -121,7 +122,7 @@ def benchmark(
 
     pl.Config.set_tbl_cols(-1)  # Show all columns
     pl.Config.set_tbl_rows(-1)  # Show all rows
-    pl.Config.set_tbl_width_chars(-1)  # No width limit
+    pl.Config.set_tbl_width_chars(1000)  # Use a wide cap; older Polars panics on -1
     pl.Config.set_tbl_hide_column_data_types(True)  # Hide data types
     pl.Config.set_tbl_hide_dataframe_shape(True)  # Hide shape info
     pl.Config.set_tbl_formatting("ASCII_BORDERS_ONLY_CONDENSED")
@@ -428,7 +429,7 @@ class ProfileModels:
         for path in self.paths:
             path = Path(path)
             if path.is_dir():
-                extensions = ["*.onnx", "*.yaml", "*.pt"]  # one file per stem, so a model's own ONNX export is skipped
+                extensions = ["*.onnx", "*.yml", "*.yaml", "*.pt"]  # one file per stem, so its ONNX export is skipped
                 files.extend({Path(f).stem: f for ext in extensions for f in glob.glob(str(path / ext))}.values())
             elif path.suffix in {".pt", ".yaml", ".yml"}:  # add non-existing
                 files.append(str(path))

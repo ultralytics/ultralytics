@@ -208,7 +208,7 @@ On the target device, install the package with `pip install ultralytics` and cop
 
 - **Fixed input shape**: the model always runs at its export `imgsz`, which Ultralytics reads from `metadata.yaml`. An `imgsz` passed to `predict` or `val` is ignored. Export again to change the image size.
 - **Batches**: the model takes one image, and Ultralytics runs the images of a batch one after another, so any number of images works. `val` sets `batch=1` whatever value you pass.
-- **CPU threads**: NCNN chooses the thread count itself and Ultralytics does not change it: 4 on an Apple M4, the number of its performance cores. See [Limitations and Troubleshooting](#limitations-and-troubleshooting) for machines with many cores.
+- **CPU threads**: NCNN chooses the thread count itself: 4 on an Apple M4, the number of its performance cores. On Linux, Ultralytics limits that count to 8 and to the CPUs the process may use: its CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup CPU quota (Docker `--cpus`). See [Limitations and Troubleshooting](#limitations-and-troubleshooting) to use a different count.
 
 ### Vulkan GPU Inference
 
@@ -252,7 +252,7 @@ Vulkan is not always faster than the CPU. On an Apple M4, YOLO26n took about 31 
 - **[NVIDIA Jetson](../guides/nvidia-jetson.md)**: NCNN on the ARM CPU of Jetson devices, next to TensorRT on their GPU.
 - **[NCNN build instructions](https://github.com/Tencent/ncnn/wiki/how-to-build)**: build the NCNN C++ library for Android, iOS, Linux, macOS, Windows, and other targets.
 - **[NCNN on GitHub](https://github.com/Tencent/ncnn)**: the source code, the Python package, and C++ examples.
-- **[Interactive tracking UI example](https://github.com/ultralytics/ultralytics/tree/main/examples/YOLO-Interactive-Tracking-UI)**: an Ultralytics example that runs NCNN models on CPU-only devices.
+- **[Interactive tracking UI example](https://github.com/ultralytics/ultralytics/tree/main/examples/python/Interactive-Tracking)**: an Ultralytics example that runs NCNN models on CPU-only devices.
 - **[Model deployment options](../guides/model-deployment-options.md)**: compare NCNN with the other export formats.
 
 ## Limitations and Troubleshooting
@@ -260,12 +260,12 @@ Vulkan is not always faster than the CPU. On an Apple M4, YOLO26n took about 31 
 - **INT8**: `quantize=8` fails with `quantize=8 (INT8) is not supported; format='ncnn' supports quantize=16 (FP16), 32 or None (FP32).` Use FP16 to reduce the file size, or a format with INT8 export such as [LiteRT](litert.md) or [MNN](mnn.md).
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='ncnn' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export the checkpoint you started the fine-tuning from instead, or export the fine-tuned checkpoint to [ONNX](onnx.md) or [TensorRT](tensorrt.md).
 - **NMS-free head**: NCNN models always return raw predictions that need NMS. With `nms=False`, the export of a YOLO26 or YOLOv10 model logs `This export format does not support end2end models, disabling the end2end branch.` and uses the one-to-many head; for other detection, segmentation, pose, and OBB models, for example YOLO11, it logs `This model has no one-to-one head; using one-to-many outputs.`
-- **Embedded NMS**: `nms=True` logs `format=ncnn does not support embedded NMS; exporting native outputs for external NMS.` and writes the raw output.
+- **Embedded NMS**: `nms=True` logs `format=ncnn does not support embedded NMS; using nms=None.` and writes the raw output.
 - **Fixed input shape and batch size**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='ncnn'`, and a `batch` other than 1 fails with `argument 'batch' is not supported for format='ncnn'`. Export again to change the image size.
 - **Models that do not convert**: the export of [RT-DETR](../models/rtdetr.md) (`rtdetr-l.pt`), [YOLO-Worldv2](../models/yolo-world.md) (`yolov8s-worldv2.pt`), and text-prompt [YOLOE](../models/yoloe.md) (`yoloe-26s-seg.pt`) models fails with `NCNN failed to load the exported model, it may contain layers NCNN does not support.` A text-prompt YOLOE model exports after you fix its classes with `set_classes()`, and the prompt-free `yoloe-26s-seg-pf.pt` model exports as it is.
 - **PNNX version**: the export requires `pnnx` 20260526 and replaces a newer version, because models converted with PNNX 20260704 [crash at inference](https://github.com/pnnx/pnnx/issues/293).
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false`, the export fails with `No module named 'ncnn'` in an environment without the packages. Install them with `pip install --no-deps ncnn` and `pip install pnnx==20260526`.
-- **Machines with many CPU cores**: NCNN chooses the thread count from the CPU cores it detects, and Ultralytics does not change it. On a shared server with two 96-core AMD EPYC 9655 processors (384 logical CPUs) it chose 352 threads, and YOLO26n took between about 210 and 630 ms per image through `YOLO()`. With the thread count set to 8 before the model loaded, it took about 34 ms. The `OMP_NUM_THREADS` variable and CPU affinity (`taskset`) did not change the thread count: limited to 8 CPUs with `taskset`, the model still ran with 352 threads and took about 230 ms per image. Changing `num_threads` after the model had loaded made inference slower. To choose the thread count, run the model with the [ncnn package](#run-with-the-ncnn-package) and set `net.opt.num_threads` before it loads.
+- **Thread count**: `predict` and `val` have no argument for the NCNN thread count, and the `OMP_NUM_THREADS` variable does not change it. On Linux, Ultralytics uses at most 8 threads, and larger models can run faster with more on machines with more cores: run with the ncnn package on 16 cores of an AMD EPYC 9655, YOLO26x took about 177 ms per image with 8 threads and about 154 ms with 16, and YOLO26n took about 23 ms with either. To choose the thread count, run the model with the [ncnn package](#run-with-the-ncnn-package) and set `net.opt.num_threads` before it loads. Changing `num_threads` after the model had loaded made inference slower.
 - **Incomplete model directory**: when `model.ncnn.bin` is missing or cut short, for example after an interrupted copy to the device, Python stops with a segmentation fault and no traceback. The last lines of the output name the cause, `fopen yolo26n_ncnn_model/model.ncnn.bin failed` or `ModelBin read weight_data failed`. A directory without `model.ncnn.param` fails with `StopIteration`. Copy the directory again.
 - **`device="vulkan"` without an index**: fails with `IndexError: list index out of range`. Write the index, as in `device="vulkan:0"`.
 - **Vulkan device is not a GPU**: on the Linux server used for this page, the only Vulkan device that NCNN listed was `llvmpipe`, a software renderer that runs on the CPU. `device="vulkan:0"` then runs without an error and without a GPU. An index that does not exist, such as `vulkan:9` on a machine with one device, also runs without an error.
@@ -287,7 +287,7 @@ The sizes of the exported YOLO26 detection models, as the sum of `model.ncnn.par
 | YOLO26l | 53.2    | 99.4      | 49.8      |
 | YOLO26x | 118.7   | 223.0     | 111.7     |
 
-Exported with `ultralytics` 8.4.215, NCNN 1.0.20261020, and PNNX 20260526 on November 16, 2026.
+Exported with `ultralytics` 8.4.215, NCNN 1.0.20261020, and PNNX 20260526.
 
 ## About NCNN
 
@@ -313,4 +313,8 @@ Build or download the NCNN library for your platform as described in the [NCNN b
 
 ### Why is my NCNN model slower than PyTorch on a desktop or server CPU?
 
-Check the thread count first: NCNN chooses it from the CPU cores it detects, which slowed inference down on a server with hundreds of cores, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). With 8 threads, YOLO26n took about 34 ms per image on that server, against about 13 ms for both PyTorch and ONNX Runtime, and on an Apple M4, where NCNN chooses 4 threads, about 12 ms. For x86-64 servers, [OpenVINO](openvino.md) and [ONNX](onnx.md) are the formats Ultralytics benchmarks.
+NCNN is built for ARM CPUs in phones and embedded boards. On a server with two 96-core AMD EPYC 9655 processors, YOLO26n took about 30 ms per image with NCNN on 8 threads, against about 13 ms for both PyTorch and ONNX Runtime, and on an Apple M4, where NCNN chooses 4 threads, about 12 ms. For x86-64 servers, [OpenVINO](openvino.md) and [ONNX](onnx.md) are the formats Ultralytics benchmarks.
+
+### What license do I need to ship a YOLO26 NCNN model in an app or device?
+
+If you use a YOLO26 NCNN export in a phone app or a [Raspberry Pi product](../guides/raspberry-pi.md) and keep the project closed-source, you need an Ultralytics Enterprise License, whether you charge for it or give it away. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for mobile and embedded products](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

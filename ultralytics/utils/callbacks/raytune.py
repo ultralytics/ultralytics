@@ -11,8 +11,8 @@ except (ImportError, AssertionError):
 def on_fit_epoch_end(trainer):
     """Report training metrics to Ray Tune at epoch end when a Ray session is active.
 
-    Captures metrics from the trainer object and sends them to Ray Tune with the current epoch number, enabling
-    hyperparameter tuning optimization. Only executes when within an active Ray Tune session.
+    Sends the trainer's metrics and epoch number to Ray Tune in an active Ray Tune session, except on the last epoch,
+    whose final-validation metrics the trainable returns so the scheduler cannot stop the trial before them.
 
     Args:
         trainer (ultralytics.engine.trainer.BaseTrainer): The Ultralytics trainer object containing metrics and epochs.
@@ -24,7 +24,7 @@ def on_fit_epoch_end(trainer):
     References:
         Ray Tune docs: https://docs.ray.io/en/latest/tune/index.html
     """
-    if tune.get_context().get_trial_id():  # check if Ray Tune session is active
+    if not trainer.stop and tune.get_context().get_trial_id():  # check if Ray Tune session is active
         tune.report({**trainer.metrics, "epoch": trainer.epoch + 1})
 
 

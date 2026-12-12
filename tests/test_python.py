@@ -2294,6 +2294,8 @@ def test_model_embeddings():
     for batch in [SOURCE], [SOURCE, SOURCE]:  # test batch size 1 and 2
         assert len(model_detect.embed(source=batch, imgsz=32)) == len(batch)
         assert len(model_segment.embed(source=batch, imgsz=32)) == len(batch)
+    with pytest.raises(TypeError, match="'embed' must be a list"):
+        model_detect.embed(source=[SOURCE], imgsz=32, embed=3)  # an int is the predict(embed=n) mode
 
     model_classify = YOLO(WEIGHTS_DIR / "yolo26n-cls.pt")
     assert model_classify.predict(SOURCE, imgsz=32)[0].probs is not None

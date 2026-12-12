@@ -1,6 +1,6 @@
 ---
 comments: true
-description: Install the official Ultralytics Agent Skills in ChatGPT, Claude Code, Codex, and other coding agents to guide YOLO training, tuning, inference, export, and Platform CLI tasks.
+description: Install the official Ultralytics Agent Skills in ChatGPT, Claude Code, Codex, Antigravity CLI, and other coding agents to guide YOLO training, tuning, inference, export, and Platform CLI tasks.
 keywords: Ultralytics, YOLO, agent skills, ChatGPT, Claude Code, Codex, Cursor, Antigravity CLI, SKILL.md, training, inference, export, Platform CLI, ul cloud, Ask AI, AutoTrain
 ---
 
@@ -36,7 +36,7 @@ Claude and ChatGPT list Ultralytics twice. The two entries do different jobs and
 | **Ultralytics YOLO** | The skills on this page: guidance for YOLO code, the `yolo` CLI, and Platform workflows                                 | None to install; `platform-cli` needs an API key | [Plugin](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) | [Plugin](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62)         |
 | **Ultralytics**      | The [MCP server](../platform/mcp.md): tools that manage datasets, train, export, and deploy in your Ultralytics account | Sign in with Ultralytics                         | [Connector](https://claude.ai/directory/ultralytics)                                                                             | [Plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) |
 
-Claude Code, Codex, and other apps install the skills with the commands below and add the MCP server by its [URL](../platform/mcp.md#connect).
+Claude Code, Codex, Antigravity CLI, and other apps install the skills with the commands below and add the MCP server by its [URL](../platform/mcp.md#connect).
 
 ## Installation
 
@@ -64,6 +64,14 @@ Claude Code, Codex, and other apps install the skills with the commands below an
     ```
 
     Restart Codex after installation. To update, run `codex plugin marketplace upgrade ultralytics`, reinstall the plugin, and restart.
+
+=== "Antigravity CLI"
+
+    ```bash
+    agy plugin install https://github.com/ultralytics/skills/tree/main/plugins/yolo
+    ```
+
+    To update, run the same command again; it replaces the installed copy.
 
 === "Other agents"
 
@@ -109,7 +117,7 @@ They are reusable [agent skills](https://www.ultralytics.com/glossary/agent-skil
 
 ### Which agents can use these skills?
 
-The plugin is listed in the ChatGPT and Claude plugin directories, and the repository provides plugins for Claude Code and Codex. Cursor, Antigravity CLI, and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
+The plugin is listed in the ChatGPT and Claude plugin directories, and the repository provides plugins for Claude Code, Codex, and Antigravity CLI. Cursor and other agents that read the open [Agent Skills](https://agentskills.io/) format can install the skill folders directly or through the skills CLI.
 
 ### Which skill should I install?
 

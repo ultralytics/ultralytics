@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Connect AI Assistants to Ultralytics with MCP
-description: Connect Claude, ChatGPT, Codex, Cursor, VS Code, Antigravity CLI, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
-keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Cursor, VS Code, Antigravity CLI, OAuth, projects, models, datasets, training, deployment
+description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
+keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, OAuth, projects, models, datasets, training, deployment
 ---
 
 # MCP Server
@@ -55,6 +55,14 @@ codex mcp login ultralytics
 
 The ChatGPT desktop app, Codex CLI, and IDE extension share this configuration.
 
+### Antigravity
+
+```bash
+agy mcp add ultralytics https://platform.ultralytics.com/mcp
+```
+
+Then run `/mcp` in an `agy` session, select `ultralytics`, and choose **Authenticate** to sign in. The Antigravity IDE reads the same global configuration file, `~/.gemini/config/mcp_config.json`.
+
 ### Other Apps
 
 Any app that supports remote MCP servers with OAuth can connect: add the server URL and sign in when the app opens your browser. The consent screen names the app, its publisher, and where access is sent. An app that registered itself shows **Unverified** as its publisher: nothing confirms its name, so allow it only if you started the connection yourself.
@@ -82,14 +90,6 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
         }
     }
     ```
-
-=== "Antigravity CLI"
-
-    ```bash
-    agy mcp add ultralytics https://platform.ultralytics.com/mcp
-    ```
-
-    Then run `/mcp` in an `agy` session, select `ultralytics`, and choose **Authenticate** to sign in.
 
 ## What the Assistant Can Do
 

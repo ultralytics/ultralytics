@@ -223,9 +223,7 @@ Cloud training costs depend on [GPU selection](https://www.ultralytics.com/blog/
 
 {% include "macros/platform-gpu-table.md" %}
 
-B200 and B300 GPUs require a [Pro or Enterprise plan](#plans). All other GPUs are available on all plans.
-
-See [Cloud Training](../train/cloud-training.md) for complete GPU options.
+Compare [plans](#plans) or see [Cloud Training](../train/cloud-training.md) for GPU selection and availability.
 
 ### Cost Calculation
 

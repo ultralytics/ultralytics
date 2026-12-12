@@ -1,12 +1,12 @@
-| Argument     | Type        | Default        | Description                                                                          |
-| ------------ | ----------- | -------------- | ------------------------------------------------------------------------------------ |
-| `data`       | `str`       | required       | Path to directory containing target images for annotation or segmentation.           |
-| `det_model`  | `str`       | `'yolo26x.pt'` | YOLO detection model path for initial object detection.                              |
-| `sam_model`  | `str`       | `'sam_b.pt'`   | SAM model path for segmentation (supports SAM, SAM 2, MobileSAM, and SAM 3 weights). |
-| `device`     | `str`       | `''`           | Computation device (e.g., 'cuda:0', 'cpu', or '' for automatic device detection).    |
-| `conf`       | `float`     | `0.25`         | YOLO detection confidence threshold for filtering weak detections.                   |
-| `iou`        | `float`     | `0.5`          | IoU threshold for Non-Maximum Suppression to filter overlapping boxes.               |
-| `imgsz`      | `int`       | `640`          | Input size for resizing images (rounded up to a multiple of 32 if needed).           |
-| `max_det`    | `int`       | `1000`         | Maximum number of detections per image for memory efficiency.                        |
-| `classes`    | `list[int]` | `None`         | List of class indices to detect (e.g., `[0, 1]` for person & bicycle).               |
-| `output_dir` | `str`       | `None`         | Save directory for annotations (default: `<data>_auto_annotate_labels` sibling).     |
+| Argument     | Type            | Default        | Description                                                                                                                                                      |
+| ------------ | --------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`       | `str` or `Path` | Required       | Directory of images to annotate. The detector supplies box prompts to SAM.                                                                                       |
+| `det_model`  | `str`           | `'yolo26x.pt'` | YOLO checkpoint whose detections provide the class IDs and boxes.                                                                                                |
+| `sam_model`  | `str`           | `'sam_b.pt'`   | Segmentation checkpoint for SAM, SAM 2, MobileSAM, or SAM 3.                                                                                                     |
+| `device`     | `str`           | `''`           | Select a device such as `'cuda:0'` or `'cpu'`. Leave the string empty for automatic selection.                                                                   |
+| `conf`       | `float`         | `0.25`         | Minimum confidence for detections passed to SAM.                                                                                                                 |
+| `iou`        | `float`         | `None`         | IoU threshold for suppressing overlapping detections before segmentation. Leave unset to use the prediction default (`0.5`).                                     |
+| `imgsz`      | `int`           | `640`          | Target detector image size in pixels, rounded up to a multiple of the model stride.                                                                              |
+| `max_det`    | `int`           | `None`         | Maximum box prompts per image. Leave unset to use the prediction default (`1000`).                                                                               |
+| `classes`    | `list[int]`     | `None`         | Limit annotations to detector class IDs, for example `[0, 1]` for people and bicycles with COCO weights.                                                         |
+| `output_dir` | `str` or `Path` | `None`         | Directory for YOLO polygon labels. Defaults to `<data>_auto_annotate_labels` beside the image directory. Images with no valid polygons receive empty text files. |

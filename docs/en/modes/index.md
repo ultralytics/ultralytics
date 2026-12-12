@@ -1,7 +1,7 @@
 ---
 title: YOLO Modes in Python and the CLI
 comments: true
-description: Choose between predict, track, train, val, export, and benchmark. Run YOLO26 on a sample image, fine-tune on COCO8, and validate your saved checkpoint.
+description: Choose between train, val, predict, export, track, and benchmark. Run YOLO26 on a sample image, fine-tune on COCO8, and validate your saved checkpoint.
 keywords: Ultralytics, YOLO26, machine learning, model training, validation, prediction, export, tracking, benchmarking, object detection
 ---
 
@@ -13,14 +13,6 @@ A **mode** is an operation you run on a model. Start with [Predict](predict.md) 
 
 <div class="grid cards" markdown>
 
-- [Predict](predict.md)
-
-    Run inference on an image, video, or stream. Get predictions for each frame.
-
-- [Track](track.md)
-
-    Follow objects through video. Get an ID for each track across frames.
-
 - [Train](train.md)
 
     Teach a model new classes using labeled data. Save the learned weights.
@@ -29,9 +21,17 @@ A **mode** is an operation you run on a model. Start with [Predict](predict.md) 
 
     Measure accuracy on labeled examples held out of training. Find classes the model misses.
 
+- [Predict](predict.md)
+
+    Run inference on an image, video, or stream. Get predictions for each frame.
+
 - [Export](export.md)
 
     Convert a checkpoint to a format your target runtime can load, such as ONNX.
+
+- [Track](track.md)
+
+    Follow objects through video. Get an ID for each track across frames.
 
 - [Benchmark](benchmark.md)
 

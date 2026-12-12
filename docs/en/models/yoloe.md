@@ -7,7 +7,7 @@ keywords: YOLOE, YOLOE-26, open-vocabulary detection, open-vocabulary segmentati
 
 # YOLOE: Real-Time Open-Vocabulary Detection and Segmentation
 
-**Ultralytics YOLOE** (Real-Time Seeing Anything) is an **open-vocabulary** detection and [instance segmentation](../tasks/segment.md) model: instead of a class list fixed at training time, it takes the categories you want at inference time, as a text prompt, a visual example, or a built-in 4,585-name vocabulary. Built on the Ultralytics YOLO architectures — YOLOv8, [YOLO11](yolo11.md) and [YOLO26](yolo26.md) — and inspired by [YOLO-World](yolo-world.md), YOLOE reaches high [zero-shot](https://www.ultralytics.com/glossary/zero-shot-learning) accuracy at close to closed-set YOLO speed.
+**Ultralytics YOLOE** (Real-Time Seeing Anything) detects objects and returns [instance masks](../tasks/segment.md) using class names or example boxes you supply at inference time. Use [text prompts](#quick-start) to change the categories without retraining, [visual prompts](#predict-usage) to match an example, or a [prompt-free checkpoint](#choosing-a-prompting-mode) to search a built-in vocabulary of 4,585 names.
 
 <p align="center">
   <br>
@@ -22,9 +22,9 @@ keywords: YOLOE, YOLOE-26, open-vocabulary detection, open-vocabulary segmentati
 
 ## Quick Start
 
-Name the classes you want and run. YOLOE-26 returns boxes and instance segmentation masks for categories it was never trained on.
+Ask [YOLOE-26](#available-models) for buses and people in a street scene. The order of the names sets the class IDs in the results.
 
-!!! example "Detect anything you can name"
+!!! example "Detect and segment two classes"
 
     === "Python"
 
@@ -32,19 +32,21 @@ Name the classes you want and run. YOLOE-26 returns boxes and instance segmentat
         from ultralytics import YOLOE
 
         model = YOLOE("yoloe-26s-seg.pt")
+        model.set_classes(["bus", "person"])
 
-        # "double-decker bus" is not a COCO class; YOLOE resolves it from the words alone
-        model.set_classes(["double-decker bus", "person"])
-
-        results = model.predict("https://ultralytics.com/images/bus.jpg")
-        results[0].show()
+        result = model.predict("https://ultralytics.com/images/bus.jpg")[0]
+        print(result.names)
+        print(result.boxes.cls.int().tolist())
+        result.save(filename="prompted.jpg")
         ```
 
     === "CLI"
 
         ```bash
-        yolo predict model=yoloe-26s-seg.pt source="https://ultralytics.com/images/bus.jpg" classes="double-decker bus,person"
+        yolo predict model=yoloe-26s-seg.pt source="https://ultralytics.com/images/bus.jpg" classes="bus,person"
         ```
+
+The Python example saves `prompted.jpg`. With these prompts, `0` means bus and `1` means person. On the sample image, the small checkpoint found one bus and four people. Use the same row index for a detection in `result.boxes` and its mask in `result.masks`.
 
 The first `set_classes()` call downloads a text encoder; see [Installation and Requirements](#installation-and-requirements) before deploying to a machine without network access.
 
@@ -265,7 +267,7 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         }
 
         results = model.predict(
-            "ultralytics/assets/bus.jpg",
+            "https://ultralytics.com/images/bus.jpg",
             visual_prompts=visual_prompts,
         )
         results[0].show()
@@ -283,16 +285,14 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         visual_prompts = {"bboxes": np.array([[221.52, 405.8, 344.98, 857.54]]), "cls": np.array([0])}  # person
 
         results = model.predict(
-            "ultralytics/assets/zidane.jpg",  # Target image
-            refer_image="ultralytics/assets/bus.jpg",  # Where the example boxes live
+            "https://ultralytics.com/images/zidane.jpg",  # Target image
+            refer_image="https://ultralytics.com/images/bus.jpg",  # Where the example boxes live
             visual_prompts=visual_prompts,
         )
         results[0].show()
-
-        # refer_image also sets the classes permanently, so later calls need no prompts at all
-        results = model("ultralytics/assets/bus.jpg")
-        model.export(format="onnx")  # And the export keeps them
         ```
+
+        The model retains the classes for later calls in this session. To keep them for deployment, [export the prompted model](#export-usage).
 
         !!! note
 
@@ -337,7 +337,7 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         }
 
         results = model.predict(
-            ["ultralytics/assets/bus.jpg", "ultralytics/assets/zidane.jpg"],
+            ["https://ultralytics.com/images/bus.jpg", "https://ultralytics.com/images/zidane.jpg"],
             visual_prompts=visual_prompts,
         )
         results[0].show()
@@ -352,7 +352,7 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
 
         model = YOLOE("yoloe-26l-seg-pf.pt")
 
-        results = model.predict("path/to/image.jpg")
+        results = model.predict("https://ultralytics.com/images/bus.jpg")
         results[0].show()
         ```
 
@@ -413,9 +413,9 @@ Prompt embeddings can be saved once and reused when producing static exports suc
 
         model = YOLOE("yoloe-26n-seg.pt")
         model.predict(
-            "path/to/image.jpg",
-            refer_image="path/to/reference.jpg",
-            visual_prompts={"bboxes": np.array([[50, 80, 180, 260]]), "cls": np.array([0])},
+            "https://ultralytics.com/images/zidane.jpg",
+            refer_image="https://ultralytics.com/images/bus.jpg",
+            visual_prompts={"bboxes": np.array([[221.52, 405.8, 344.98, 857.54]]), "cls": np.array([0])},
         )
         model.save_prompt_embeddings("visual-object.npz")
 
@@ -436,20 +436,18 @@ model.export(format="rknn", name="rk3588", quantize=16)
 
 ### Track Usage
 
-Prompted classes carry straight into [tracking](../modes/track.md), so you can follow objects the tracker was never trained on:
+Set the classes once before [tracking](../modes/track.md). This sample video follows people. The tracker assigns IDs across frames, and `boxes.id` can be `None` before a track is established.
 
-!!! example
+```python
+from ultralytics import YOLOE
 
-    ```python
-    from ultralytics import YOLOE
-
-    model = YOLOE("yoloe-26s-seg.pt")
-    model.set_classes(["forklift", "pallet"])
-
-    # persist=True keeps track IDs stable across frames
-    for result in model.track("path/to/video.mp4", stream=True, persist=True):
-        print(result.boxes.id)
-    ```
+model = YOLOE("yoloe-26s-seg.pt")
+model.set_classes(["person"])
+video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+for result in model.track(video, stream=True):
+    if result.boxes.id is not None:
+        print(result.boxes.id.int().tolist())
+```
 
 ## How YOLOE Compares
 
@@ -495,7 +493,7 @@ YOLOE trades accuracy for the ability to change classes at inference time. The c
 
 ## Deployment Notes
 
-- **Hardware.** Inference needs an NVIDIA GPU with 4-8 GB of VRAM; the `n` and `s` scales run on edge GPUs such as [Jetson](../guides/nvidia-jetson.md) or on CPU at reduced resolution. Fine-tuning needs a single GPU.
+- **Hardware.** The [quick start](#quick-start) runs on CPU. For a latency target, measure the nano and small checkpoints on your deployment device, such as an [NVIDIA Jetson](../guides/nvidia-jetson.md). Time the first text-encoder setup separately from repeated predictions.
 - **NMS is class-agnostic by default.** YOLOE predicts with `agnostic_nms=True`. By default this suppresses lower-scoring overlapping boxes across different classes rather than only within the same class, which prevents duplicates when one object matches several categories. With `nms=False`, YOLOE-26 applies no IoU suppression; agnostic mode only keeps the single best class per anchor instead of letting one anchor emit several class labels. Pass `agnostic_nms=False` to override.
 - **Visual prompts default to `conf=0.05`.** Visual-prompt boxes are correct more often than their scores suggest: on LVIS minival, with one instance of a class as the prompt, `conf=0.25` misses 44 to 55% of the other instances that YOLOE-26 finds at `conf=0.05`. Dense scenes of near-identical objects, such as retail shelves or cells, can need lower values, and with `nms=False` the YOLOE-26 one-to-one head scores lower still, with its best threshold near `0.01`. Every other call keeps `conf=0.25`, including later calls, saved embeddings and exports that reuse classes set by `refer_image`. Pass `conf` to override.
 - **Batching.** [Batch inference](../modes/predict.md) works directly, and visual prompts can differ per image in the same call.

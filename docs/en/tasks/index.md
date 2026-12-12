@@ -13,17 +13,17 @@ A **task** defines what a model predicts. YOLO26 supports seven tasks. Choose th
 
 ## Choose a model
 
-The table follows the [Academy illustration](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks) from left to right. Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
+Compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks). Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
 
 | Task                                 | Weights            | Python result          |
 | ------------------------------------ | ------------------ | ---------------------- |
-| [Classification](classify.md)        | `yolo26n-cls.pt`   | `result.probs`         |
 | [Detection](detect.md)               | `yolo26n.pt`       | `result.boxes`         |
 | [Instance segmentation](segment.md)  | `yolo26n-seg.pt`   | `result.masks`         |
 | [Semantic segmentation](semantic.md) | `yolo26n-sem.pt`   | `result.semantic_mask` |
+| [Depth estimation](depth.md)         | `yolo26n-depth.pt` | `result.depth`         |
+| [Classification](classify.md)        | `yolo26n-cls.pt`   | `result.probs`         |
 | [Pose estimation](pose.md)           | `yolo26n-pose.pt`  | `result.keypoints`     |
 | [Oriented boxes (OBB)](obb.md)       | `yolo26n-obb.pt`   | `result.obb`           |
-| [Depth estimation](depth.md)         | `yolo26n-depth.pt` | `result.depth`         |
 
 Pose and instance segmentation also return `result.boxes`. Use the same index to pair a person's box with their keypoints or an object's box with its mask.
 
@@ -37,7 +37,7 @@ After [installing Ultralytics](../quickstart.md), try the same street scene with
     from ultralytics import YOLO
 
     image = "https://ultralytics.com/images/bus.jpg"
-    for suffix in ("-cls", "", "-seg", "-sem", "-pose", "-obb", "-depth"):
+    for suffix in ("", "-seg", "-sem", "-depth", "-cls", "-pose", "-obb"):
         model = YOLO(f"yolo26n{suffix}.pt")
         result = model(image, verbose=False)[0]
         result.save(filename=f"{model.task}.jpg")
@@ -46,7 +46,7 @@ After [installing Ultralytics](../quickstart.md), try the same street scene with
 === "CLI (Bash)"
 
     ```bash
-    for model in yolo26n-cls.pt yolo26n.pt yolo26n-seg.pt yolo26n-sem.pt yolo26n-pose.pt yolo26n-obb.pt yolo26n-depth.pt; do
+    for model in yolo26n.pt yolo26n-seg.pt yolo26n-sem.pt yolo26n-depth.pt yolo26n-cls.pt yolo26n-pose.pt yolo26n-obb.pt; do
       yolo predict model="$model" source=https://ultralytics.com/images/bus.jpg
     done
     ```
@@ -57,17 +57,19 @@ Python saves one image per task in the current directory. The CLI prints the out
 
 On the sample photo, the nano models illustrate how a change of task changes the answer. Predictions can vary by checkpoint and settings.
 
-- **Classification** ranks `minibus` first for the whole photo. **Detection** finds four people and one bus. To label each vehicle by type, crop each detected box before classifying it.
-- **Instance segmentation** returns five masks, one per detection. **Semantic segmentation** returns a single 1080 × 810 class map. Use individual masks to measure each vehicle's outline or a class map to measure how much of a scene is road.
+- **Detection** finds four people and one bus. Each row of `result.boxes.xyxy` gives the top-left and bottom-right corners in pixels.
+- **Instance segmentation** returns five masks, one per detection. Use these to measure each vehicle's outline.
+- **Semantic segmentation** returns a single 1080 × 810 class map. Use it to measure how much of the scene is road.
+- **Depth estimation** returns a 1080 × 810 map of estimated distances in meters. Read `result.depth.data[y, x]` for a pixel. The saved image uses color to visualize the distances.
+- **Classification** ranks `minibus` first for the whole photo. To classify each vehicle separately, crop its detection box before running the classifier.
 - **Pose estimation** finds four people with 17 keypoints each. Use the wrist and elbow positions to measure arm movement across frames.
 - **Oriented detection** finds no objects in this street photo with the aerial checkpoint. Try the [boats example](obb.md#predict) to see how rotated boxes fit ships moored at different angles.
-- **Depth estimation** returns a 1080 × 810 map of estimated distances in meters. Use the values in `result.depth.data` for calculations. The saved image uses color to visualize the distances.
 
 ## Choose a label format
 
 For a project that counts vehicles, start with [box labels](../datasets/detect/index.md) and add [tracking](../modes/track.md) to avoid counting the same vehicle in every frame. For parking occupancy, a box may cover parts of adjacent spaces. Use [instance polygons](../datasets/segment/index.md) when the overlap with each space matters.
 
-For other tasks, use [class folders](../datasets/classify/index.md), [pixel masks](../datasets/semantic/index.md), [ordered keypoints](../datasets/pose/index.md), [rotated corners](../datasets/obb/index.md), or [paired depth maps](../datasets/depth/index.md).
+For other tasks, use [pixel masks](../datasets/semantic/index.md), [paired depth maps](../datasets/depth/index.md), [class folders](../datasets/classify/index.md), [ordered keypoints](../datasets/pose/index.md), or [rotated corners](../datasets/obb/index.md).
 
 <p align="center">
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/3Z0_Fxhm030"

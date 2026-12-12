@@ -13,12 +13,21 @@ keywords: COCO dataset, COCO dataset download, COCO classes, object detection, t
 
 # COCO Dataset
 
-The [COCO](https://cocodataset.org/#home) (Common Objects in Context) dataset is a large-scale [object detection](https://www.ultralytics.com/glossary/object-detection), segmentation, and captioning dataset. It is designed to encourage research on a wide variety of object categories and is commonly used for benchmarking [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models. It is an essential dataset for researchers and developers working on object detection, [segmentation](../segment/coco.md), and [pose estimation](../pose/coco.md) tasks.
+[COCO](https://cocodataset.org/#home) (Common Objects in Context) is the benchmark for the [pretrained YOLO26 detectors](#coco-pretrained-models) below. They recognize 80 classes, from people and vehicles to cell phones. For instance masks or human keypoints, see [COCO segmentation](../segment/coco.md) or [COCO pose](../pose/coco.md).
+
+- **Try a pretrained model** on a photo without downloading COCO.
+
+    ```bash
+    yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
+    ```
+
+- **Check training** with [COCO8](coco8.md) first. It uses four training and four validation images.
+- **Measure detection accuracy** on the full validation split with `yolo val model=yolo26n.pt data=coco.yaml`. The first run can download **20.3 GB** because the [dataset YAML](#dataset-yaml) fetches both training and validation images.
 
 <p align="center">
   <br>
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/uDrn9QZJ2lk"
-    title="YouTube video player" frameborder="0"
+    title="Ultralytics COCO dataset overview" frameborder="0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
     allowfullscreen>
   </iframe>
@@ -30,30 +39,19 @@ The [COCO](https://cocodataset.org/#home) (Common Objects in Context) dataset is
 
 {% include "macros/yolo-det-perf.md" %}
 
-## Key Features
-
-- COCO contains 330K images, with 200K images having annotations for object detection, segmentation, and captioning tasks.
-- The dataset comprises 80 object categories, including common objects like cars, bicycles, and animals, as well as more specific categories such as umbrellas, handbags, and sports equipment.
-- Annotations include object bounding boxes, segmentation masks, and captions for each image.
-- COCO provides standardized evaluation metrics like [mean Average Precision](https://www.ultralytics.com/glossary/mean-average-precision-map) (mAP) and Average [Recall](https://www.ultralytics.com/glossary/recall) (AR) for object detection and segmentation, making it suitable for comparing model performance.
-
 ## Dataset Structure
 
-The COCO dataset is split into three subsets:
+| COCO 2017 split    |  Images | Use                                                                                 |
+| ------------------ | ------: | ----------------------------------------------------------------------------------- |
+| `train2017.txt`    | 118,287 | Fit model weights                                                                   |
+| `val2017.txt`      |   5,000 | Compare checkpoints using [mAP50-95](../../guides/yolo-performance-metrics.md)      |
+| `test-dev2017.txt` |  20,288 | Submit predictions to the [COCO evaluation server](https://cocodataset.org/#upload) |
 
-1. **Train2017**: 118,287 images for training object detection, segmentation, and captioning models.
-2. **Val2017**: 5,000 images used for validation during model training.
-3. **Test2017**: 20,288 test-dev images used for benchmarking trained models. Ground truth annotations for this subset are not publicly available, and results are submitted to the [COCO evaluation server](https://cocodataset.org/#upload) for performance evaluation.
-
-## Applications
-
-The COCO dataset is widely used for training and evaluating [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) models in object detection (such as [Ultralytics YOLO](../../models/yolo26.md), [Faster R-CNN](https://arxiv.org/abs/1506.01497), and [SSD](https://arxiv.org/abs/1512.02325)), [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) (such as [Mask R-CNN](https://arxiv.org/abs/1703.06870)), and keypoint detection (such as [OpenPose](https://arxiv.org/abs/1812.08008)). The dataset's diverse set of object categories, large number of annotated images, and standardized evaluation metrics make it an essential resource for computer vision researchers and practitioners.
-
-Annotations exported from labeling tools in COCO JSON follow this same structure. To train on your own COCO-format data, see [Convert COCO Annotations to YOLO](../../guides/coco-to-yolo.md).
+The automatic download excludes test images. Test labels are private, so use the validation split to compute metrics locally.
 
 ## Dataset YAML
 
-A YAML file is used to define the dataset configuration. It contains information about the dataset's paths, classes, and other relevant information. In the case of the COCO dataset, the `coco.yaml` file is maintained at [https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml).
+[`coco.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml) maps each split to a list of image paths and each zero-based class ID to a name. If your own labels are in COCO JSON, [convert the annotations to YOLO format](../../guides/coco-to-yolo.md) and point a separate YAML file at your data.
 
 !!! example "ultralytics/cfg/datasets/coco.yaml"
 
@@ -63,28 +61,22 @@ A YAML file is used to define the dataset configuration. It contains information
 
 ## Usage
 
-The COCO2017 training and validation data (20.3 GB) downloads automatically into the `coco` folder of your [`datasets_dir`](../../usage/settings.md) the first time you train or validate with `data=coco.yaml`. To [train](../../modes/train.md) a YOLO26n model on COCO for 100 [epochs](https://www.ultralytics.com/glossary/epoch) with an image size of 640, you can use the following code snippets. You can also run COCO training in the cloud with [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/coco2017).
+[Train](../../modes/train.md) on all 80 classes locally or use [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/coco2017). Local training downloads missing data to the `coco` folder under [`datasets_dir`](../../usage/settings.md).
 
-!!! example "Train Example"
+=== "Python"
 
-    === "Python"
+    ```python
+    from ultralytics import YOLO
 
-        ```python
-        from ultralytics import YOLO
+    model = YOLO("yolo26n.pt")
+    model.train(data="coco.yaml", epochs=100, imgsz=640)
+    ```
 
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load a pretrained model (recommended for training)
+=== "CLI"
 
-        # Train the model
-        results = model.train(data="coco.yaml", epochs=100, imgsz=640)
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Start training from a pretrained *.pt model
-        yolo detect train data=coco.yaml model=yolo26n.pt epochs=100 imgsz=640
-        ```
+    ```bash
+    yolo train model=yolo26n.pt data=coco.yaml epochs=100 imgsz=640
+    ```
 
 ## Train on Selected COCO Classes
 
@@ -104,7 +96,7 @@ To train on only some of the 80 COCO classes, pass their IDs with the `classes` 
     === "CLI"
 
         ```bash
-        yolo detect train data=coco.yaml model=yolo26n.pt classes=[67] epochs=100 imgsz=640
+        yolo detect train data=coco.yaml model=yolo26n.pt "classes=[67]" epochs=100 imgsz=640
         ```
 
 `classes` filters labels, not images:
@@ -163,13 +155,9 @@ For `cell phone`, the subset is 4,803 training and 214 validation images, about 
 
 ## Sample Images and Annotations
 
-The COCO dataset contains a diverse set of images with various object categories and complex scenes. Here are some examples of images from the dataset, along with their corresponding annotations:
+The preview below shows a training batch after [mosaic augmentation](../../guides/yolo-data-augmentation.md). Mosaic combines multiple source images into one training example. Check the boxes in `train_batch*.jpg` for alignment after cropping and resizing. To inspect batches without mosaic, set `mosaic=0.0`.
 
 ![COCO dataset mosaic training batch with object detection](https://cdn.ul.run/i/f9843f887d8186a8b43fdec6f570dcba.avif)
-
-- **Mosaiced Image**: This image demonstrates a training batch composed of mosaiced dataset images. Mosaicing is a technique used during training that combines multiple images into a single image to increase the variety of objects and scenes within each training batch. This helps improve the model's ability to generalize to different object sizes, aspect ratios, and contexts.
-
-The example shows the variety and complexity of the images in the COCO dataset and the benefits of using mosaicing during the training process.
 
 ## Citations and Acknowledgments
 
@@ -194,67 +182,17 @@ We would like to acknowledge the COCO Consortium for creating and maintaining th
 
 ## FAQ
 
-### What is the COCO dataset and why is it important for computer vision?
+### Why does the cell phone class have two different IDs?
 
-The [COCO dataset](https://cocodataset.org/#home) (Common Objects in Context) is a large-scale dataset used for [object detection](https://www.ultralytics.com/glossary/object-detection), segmentation, and captioning. It contains 330K images with detailed annotations for 80 object categories, making it essential for benchmarking and training computer vision models. Researchers use COCO due to its diverse categories and standardized evaluation metrics like mean Average Precision (mAP).
+The original COCO JSON uses category ID `77` for cell phones. YOLO uses contiguous indices from 0 to 79, so the [dataset YAML](#dataset-yaml) lists `cell phone` at index `67`. Use `classes=[67]` for training or prediction. The [COCO validator](../../reference/models/yolo/detect/val.md) maps predictions back to the original category IDs for COCO evaluation.
 
-### How can I train a YOLO model using the COCO dataset?
+### Can I train on one class without downloading all of COCO?
 
-To train a YOLO26 model using the COCO dataset, you can use the following code snippets:
+Yes. [Build a subset](#download-only-the-images-for-selected-classes) before training. Passing `classes=[67]` with the full `coco.yaml` still downloads every training image. Include some scenes without phones if the model needs to reject false alarms.
 
-!!! example "Train Example"
+### Do I need the COCO dataset to use a pretrained detector?
 
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load a pretrained model (recommended for training)
-
-        # Train the model
-        results = model.train(data="coco.yaml", epochs=100, imgsz=640)
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Start training from a pretrained *.pt model
-        yolo detect train data=coco.yaml model=yolo26n.pt epochs=100 imgsz=640
-        ```
-
-Refer to the [Training page](../../modes/train.md) for more details on available arguments.
-
-### What are the key features of the COCO dataset?
-
-The COCO dataset includes:
-
-- 330K images, with 200K annotated for object detection, segmentation, and captioning.
-- 80 object categories ranging from common items like cars and animals to specific ones like handbags and sports equipment.
-- Standardized evaluation metrics (mAP and Average Recall) for object detection and segmentation.
-- **Mosaicing** technique in training batches to enhance model generalization across various object sizes and contexts.
-
-### Where can I find pretrained YOLO26 models trained on the COCO dataset?
-
-Pretrained YOLO26 models trained on COCO are available on Ultralytics Platform and download automatically on first use:
-
-- [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n)
-- [YOLO26s](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s)
-- [YOLO26m](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m)
-- [YOLO26l](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l)
-- [YOLO26x](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x)
-
-These models vary in size, mAP, and inference speed, providing options for different performance and resource requirements.
-
-### How is the COCO dataset structured and how do I use it?
-
-The COCO dataset is split into three subsets:
-
-1. **Train2017**: 118,287 images for training.
-2. **Val2017**: 5,000 images for validation during training.
-3. **Test2017**: 20,288 test-dev images for benchmarking trained models. Results need to be submitted to the [COCO evaluation server](https://cocodataset.org/#upload) for performance evaluation.
-
-The dataset's YAML configuration file is available at [coco.yaml](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml), which defines paths, classes, and dataset details.
+No. [Prediction](../../modes/predict.md) only needs the model weights and your input. Use labeled images for [validation](../../modes/val.md) or to fine-tune on your own classes.
 
 ### Can I use the COCO dataset commercially?
 

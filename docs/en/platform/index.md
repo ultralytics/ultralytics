@@ -20,7 +20,7 @@ Follow the [Platform quickstart](quickstart.md) for your first project, or open 
 
     Choose a GPU and compare experiments.
 
-- [Deploy weights](deploy/index.md)
+- [Deploy a model](deploy/index.md)
 
     Test predictions or create a dedicated endpoint.
 

@@ -43,7 +43,7 @@ A lower inference time means the model processes each image faster. Measure deco
     pip install "ultralytics[export]"
     ```
 
-Start with ONNX and COCO8 to check your setup. Omit `format` to test all supported formats or add `device=0` to run on the first CUDA GPU. Use a representative validation set for deployment decisions.
+Start with ONNX and COCO8 on CPU to check your setup. Set `device=0` to use the first CUDA GPU. Omit `format` to test all supported formats. Use a representative validation set for deployment decisions.
 
 !!! example
 
@@ -52,13 +52,13 @@ Start with ONNX and COCO8 to check your setup. Omit `format` to test all support
         ```python
         from ultralytics.utils.benchmarks import benchmark
 
-        benchmark(model="yolo26n.pt", data="coco8.yaml", imgsz=640, format="onnx")
+        benchmark(model="yolo26n.pt", data="coco8.yaml", imgsz=640, format="onnx", device="cpu")
         ```
 
     === "CLI"
 
         ```bash
-        yolo benchmark model=yolo26n.pt data='coco8.yaml' imgsz=640 format=onnx
+        yolo benchmark model=yolo26n.pt data=coco8.yaml imgsz=640 format=onnx device=cpu
         ```
 
 <p align="center">

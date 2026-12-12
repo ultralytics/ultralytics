@@ -7,7 +7,7 @@ keywords: Ultralytics, datasets, computer vision, object detection, instance seg
 
 # Datasets Overview
 
-Choose the format that matches your labels. Start with a small built-in dataset to check your training pipeline before adding your own data. To evaluate [tracking](../modes/track.md), you also need video sequences with consistent object IDs across frames.
+Choose the format that matches your labels. Start with a small built-in dataset to check your training pipeline before adding your own data. [Tracking](../modes/track.md) uses detection, instance segmentation, pose, or OBB weights directly. It needs no tracker-specific training or dataset.
 
 <div class="grid cards" markdown>
 
@@ -41,7 +41,7 @@ Choose the format that matches your labels. Start with a small built-in dataset 
 
 - [Tracking](track/index.md)
 
-    Video sequences for testing how well tracks persist across frames.
+    Follow objects across video frames using a pretrained model.
 
 </div>
 
@@ -226,7 +226,7 @@ By following these steps, you can contribute a new dataset that integrates well 
 
 ### Do all YOLO datasets need a YAML file?
 
-For [classification](classify/index.md), pass the dataset directory directly. For [object detection](detect/index.md), specify the image splits and class names in a dataset YAML file. [Tracking](track/index.md) can run on a video with pretrained weights.
+For [classification](classify/index.md), pass the dataset directory directly. For [object detection](detect/index.md), instance segmentation, semantic segmentation, depth estimation, pose estimation, and OBB, use the task’s dataset YAML to specify the splits and label format. [Tracking](track/index.md) can run on a video with pretrained weights.
 
 ### What datasets does Ultralytics support for object detection?
 

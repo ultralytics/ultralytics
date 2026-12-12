@@ -5,7 +5,7 @@
 | **Models**                                               | 100         | 500                  | Unlimited   |
 | **Concurrent cloud training jobs**                       | 3           | 10                   | Unlimited   |
 | **Storage**                                              | 100 GB      | 500 GB               | Unlimited   |
-| **Dataset upload limit**                                 | 10 GB       | 20 GB                | 50 GB       |
+| **Dataset upload limit**¹                                | 10 GB       | 20 GB                | 50 GB       |
 | **Deployments**                                          | 3           | 10                   | Unlimited   |
 | **Cloud storage datasets** (GCS, S3, Azure Blob Storage) | No          | Yes                  | Yes         |
 | **Cloud GPU types**                                      | 24          | 26                   | 26          |
@@ -18,4 +18,4 @@
 
 \*The Free plan includes $5 at signup or $25 with a verified work email address.
 
-The upload limit applies to ZIP, TAR, `.tar.gz`, `.tgz`, and NDJSON files.
+¹ The upload limit applies to ZIP, TAR, `.tar.gz`, `.tgz`, and NDJSON files.

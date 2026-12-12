@@ -13,7 +13,7 @@ keywords: COCO dataset, COCO dataset download, COCO classes, object detection, t
 
 # COCO Dataset
 
-[COCO](https://cocodataset.org/#home) (Common Objects in Context) is the benchmark for the [pretrained YOLO26 detectors](#coco-pretrained-models) below. They recognize 80 classes, from people and vehicles to cell phones. For instance masks or human keypoints, see [COCO segmentation](../segment/coco.md) or [COCO pose](../pose/coco.md).
+[COCO](https://cocodataset.org/#home) (Common Objects in Context) is the benchmark for the [pretrained YOLO26 detectors](#coco-pretrained-models) below. They recognize 80 classes, from people and vehicles to cell phones. COCO contains about 330,000 images, over 200,000 of them labeled. Annotations include bounding boxes, [instance masks](../segment/coco.md), [human keypoints](../pose/coco.md), and captions.
 
 - **Try a pretrained model** on a photo without downloading COCO.
 
@@ -41,6 +41,8 @@ Use this table to compare [YOLO26](../../models/yolo26.md) detection checkpoints
 
 {% include "macros/yolo-det-perf.md" %}
 
+The [COCO evaluation protocol](https://cocodataset.org/#detection-eval) reports average precision (AP) and average recall (AR). The table shows mean AP across classes at IoU thresholds from 0.50 to 0.95.
+
 ## Dataset Structure
 
 | COCO 2017 split    |  Images | Use                                                                                 |
@@ -65,20 +67,22 @@ The automatic download excludes test images. Test labels are private, so use the
 
 [Train](../../modes/train.md) on all 80 classes locally or use [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/coco2017). Local training downloads missing data to the `coco` folder under [`datasets_dir`](../../usage/settings.md).
 
-=== "Python"
+!!! example "Train on All COCO Classes"
 
-    ```python
-    from ultralytics import YOLO
+    === "Python"
 
-    model = YOLO("yolo26n.pt")
-    model.train(data="coco.yaml", epochs=100, imgsz=640)
-    ```
+        ```python
+        from ultralytics import YOLO
 
-=== "CLI"
+        model = YOLO("yolo26n.pt")
+        model.train(data="coco.yaml", epochs=100, imgsz=640)
+        ```
 
-    ```bash
-    yolo train model=yolo26n.pt data=coco.yaml epochs=100 imgsz=640
-    ```
+    === "CLI"
+
+        ```bash
+        yolo train model=yolo26n.pt data=coco.yaml epochs=100 imgsz=640
+        ```
 
 ## Train on Selected COCO Classes
 

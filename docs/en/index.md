@@ -9,7 +9,7 @@ keywords: Ultralytics, YOLO, YOLO26, YOLO11, object detection, image segmentatio
 
 Use [Ultralytics YOLO](https://www.ultralytics.com) for object detection, instance and [semantic segmentation](tasks/semantic.md), depth estimation, [classification](tasks/classify.md), [pose estimation](tasks/pose.md), and [oriented bounding boxes](tasks/obb.md). Use [Track mode](modes/track.md) to follow objects across video frames. Start with [YOLO26](models/yolo26.md) for a new project or explore [YOLO11](models/yolo11.md) and [other models](models/index.md).
 
-See [licensing options](#yolo-licenses-how-is-ultralytics-yolo-licensed) for open-source and commercial projects.
+Compare [licensing options](#yolo-licenses-how-is-ultralytics-yolo-licensed) or [request an Enterprise License](https://www.ultralytics.com/license?utm_source=docs.ultralytics.com&utm_medium=referral&utm_content=license_inline_link) for a closed-source project.
 
 ## Get Started in Two Commands
 
@@ -81,7 +81,29 @@ The model weights and the example image download automatically, and the annotate
 
 ## New in YOLO
 
-Try [Ultralytics VLM](https://www.ultralytics.com/vlm) for zero-shot detection, or explore [scene text recognition](guides/ocr.md), [monocular depth estimation](tasks/depth.md), and [high-resolution tiling](guides/high-resolution-tiling.md). The [YOLO27 preview](models/yolo27.md) covers preliminary benchmarks for the upcoming release.
+<div class="grid cards" markdown>
+
+- [Ultralytics VLM](https://www.ultralytics.com/vlm)
+
+    Describe the objects you want to detect in plain language.
+
+- [Scene text recognition](guides/ocr.md)
+
+    Locate text in images and read it with OCR.
+
+- [Monocular depth estimation](tasks/depth.md)
+
+    Estimate the distance to each visible surface from one image.
+
+- [High-resolution tiling](guides/high-resolution-tiling.md)
+
+    Detect small objects by processing large images in overlapping tiles.
+
+</div>
+
+!!! info "YOLO27 preview"
+
+    [Explore preliminary YOLO27 benchmarks](models/yolo27.md). Weights are not yet available. Use [YOLO26](models/yolo26.md) for the examples in these docs.
 
 ## How These Docs Are Organized
 
@@ -103,7 +125,7 @@ For complete examples, see the [Guides](guides/index.md). Browse [Integrations](
 
 </div>
 
-Use the [license checker](https://www.ultralytics.com/license#license-qualification-survey) to review which terms apply to your project.
+Use the [license checker](https://www.ultralytics.com/license?utm_source=docs.ultralytics.com&utm_medium=referral&utm_content=license_checker#license-qualification-survey) to review which terms apply to your project.
 
 ## FAQ
 

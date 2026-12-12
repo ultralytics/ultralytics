@@ -17,7 +17,7 @@ keywords: YOLOv5, Ultralytics, object detection, computer vision, deep learning,
     <a href="https://community.ultralytics.com"><img alt="Ultralytics Forums" src="https://img.shields.io/discourse/users?server=https%3A%2F%2Fcommunity.ultralytics.com&logo=discourse&label=Forums&color=blue"></a>
     <a href="https://www.reddit.com/r/ultralytics/"><img alt="Ultralytics Reddit" src="https://img.shields.io/reddit/subreddit-subscribers/ultralytics?style=flat&logo=reddit&logoColor=white&label=Reddit&color=blue"></a>
     <br>
-    <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run Ultralytics on Gradient"></a>
+    <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run YOLOv5 on Gradient"></a>
     <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a>
     <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
     <a href="https://mybinder.org/v2/gh/ultralytics/yolov5/HEAD?labpath=tutorial.ipynb"><img src="https://mybinder.org/badge_logo.svg" alt="Open YOLOv5 in Binder"></a>
@@ -25,7 +25,7 @@ keywords: YOLOv5, Ultralytics, object detection, computer vision, deep learning,
 
 # Comprehensive Guide to Ultralytics YOLOv5
 
-These tutorials use the original [YOLOv5 repository](https://github.com/ultralytics/yolov5). Start with [custom training](tutorials/train-custom-data.md), [PyTorch Hub inference](tutorials/pytorch-hub-model-loading.md), or [model export](tutorials/model-export.md). For YOLOv5u in the current Python package, see the [YOLOv5 model guide](../models/yolov5.md). For a new project using the same Python API, compare [YOLO26](../models/yolo26.md), [YOLO11](../models/yolo11.md), and [YOLOv8](../models/yolov8.md).
+These tutorials use the original [YOLOv5 repository](https://github.com/ultralytics/yolov5). Start with [custom training](tutorials/train-custom-data.md), [PyTorch Hub inference](tutorials/pytorch-hub-model-loading.md), or [model export](tutorials/model-export.md). For YOLOv5u in the current Python package, see the [YOLOv5 model guide](../models/yolov5.md). We recommend [YOLO26](../models/yolo26.md) for new projects. The same Python API supports [YOLO11](../models/yolo11.md) and [YOLOv8](../models/yolov8.md).
 
 ## Explore and Learn
 
@@ -49,7 +49,7 @@ These tutorials guide you through different aspects of YOLOv5:
 
 Ultralytics provides a range of ready-to-use environments, each pre-installed with essential dependencies such as [CUDA](https://developer.nvidia.com/cuda), [cuDNN](https://developer.nvidia.com/cuda/cuda-x-libraries/cudnn), [Python](https://www.python.org/), and [PyTorch](https://pytorch.org/), so you can start projects quickly. You can also manage your models and datasets using [Ultralytics Platform](https://platform.ultralytics.com).
 
-- **Free GPU Notebooks**: <a href="https://bit.ly/yolov5-paperspace-notebook"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run on Gradient"></a> <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a> <a href="https://www.kaggle.com/models/ultralytics/yolov5"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open In Kaggle"></a>
+- **Free GPU Notebooks**: <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run YOLOv5 on Gradient"></a> <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a> <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
 - **Google Cloud**: [GCP Quickstart Guide](environments/google-cloud-quickstart-tutorial.md)
 - **Amazon**: [AWS Quickstart Guide](environments/aws-quickstart-tutorial.md)
 - **Azure**: [AzureML Quickstart Guide](environments/azureml-quickstart-tutorial.md)
@@ -87,4 +87,4 @@ Optimizing YOLOv5 model performance involves tuning various hyperparameters and 
 
 ### What environments are supported for running YOLOv5 applications?
 
-Ultralytics YOLOv5 supports a variety of environments, including free GPU notebooks on [Gradient](https://bit.ly/yolov5-paperspace-notebook), [Google Colab](https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb), and [Kaggle](https://www.kaggle.com/models/ultralytics/yolov5), as well as major cloud platforms like [Google Cloud](environments/google-cloud-quickstart-tutorial.md), [Amazon AWS](environments/aws-quickstart-tutorial.md), and [Azure](environments/azureml-quickstart-tutorial.md). [Docker images](https://hub.docker.com/r/ultralytics/yolov5) are also available for convenient setup. For a detailed guide on setting up these environments, check our [Supported Environments](#supported-environments) section, which includes step-by-step instructions for each platform.
+Ultralytics YOLOv5 supports a variety of environments, including free GPU notebooks on [Gradient](https://bit.ly/yolov5-paperspace-notebook), [Google Colab](https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb), and [Kaggle](https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb), as well as major cloud platforms like [Google Cloud](environments/google-cloud-quickstart-tutorial.md), [Amazon AWS](environments/aws-quickstart-tutorial.md), and [Azure](environments/azureml-quickstart-tutorial.md). You can also download [YOLOv5 weights on Kaggle](https://www.kaggle.com/models/ultralytics/yolov5) or use a [Docker image](https://hub.docker.com/r/ultralytics/yolov5). For a detailed guide on setting up these environments, check our [Supported Environments](#supported-environments) section, which includes step-by-step instructions for each platform.

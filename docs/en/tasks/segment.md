@@ -1,5 +1,5 @@
 ---
-title: "YOLO Instance Segmentation Models and Training"
+title: Instance segmentation with YOLO26 in Python and the CLI
 comments: true
 description: Instance segmentation with Ultralytics YOLO26. Explore COCO-pretrained models, then train, validate, predict, and export per-object mask models in Python or CLI.
 keywords: instance segmentation, YOLO26, object detection, image segmentation, machine learning, deep learning, computer vision, COCO dataset, Ultralytics
@@ -8,15 +8,15 @@ model_name: yolo26n-seg
 
 # Instance Segmentation with Ultralytics YOLO {#instance-segmentation}
 
-[Instance segmentation](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) returns a separate mask for each object, even when two objects have the same class. Use [semantic segmentation](semantic.md) for a single class [map](https://www.ultralytics.com/glossary/mean-average-precision-map).
+<img width="1024" src="https://cdn.ul.run/i/cf52e30c0986666e4e850b17e0514a54.avif" alt="Ultralytics YOLO instance segmentation examples">
+
+[Instance segmentation](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) returns a separate mask for each object, even when two objects have the same class. Use [semantic segmentation](semantic.md) to assign one class to each pixel.
 
 ```bash
 yolo predict model=yolo26n-seg.pt source=https://ultralytics.com/images/bus.jpg
 ```
 
 [Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
-
-<img width="1024" src="https://cdn.ul.run/i/cf52e30c0986666e4e850b17e0514a54.avif" alt="Ultralytics YOLO instance segmentation examples">
 
 <p align="center">
   <br>
@@ -72,7 +72,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         yolo segment train data=coco8-seg.yaml model=yolo26n-seg.pt epochs=100 imgsz=640
         ```
 
-See full `train` mode details in the [Train](../modes/train.md) page. Segmentation models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
+To [train from scratch](../modes/train.md#prepare-a-training-run), replace `yolo26n-seg.pt` with `yolo26n-seg.yaml`. Segmentation models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
 
 ### Dataset format
 
@@ -80,7 +80,7 @@ YOLO segmentation dataset format can be found in detail in the [Dataset Guide](.
 
 ## Val
 
-Compare mask mAP with box mAP. If boxes are accurate but masks are poor, inspect the label polygons around boundaries and overlapping objects. This example uses `coco8-seg.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
+Compare mask [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) with box mAP. If boxes are accurate but masks are poor, inspect the label polygons around boundaries and overlapping objects. This example uses `coco8-seg.yaml`. For your own model, replace `yolo26n-seg.pt` with the path to [`best.pt`](../modes/train.md#where-training-results-are-saved) in Val, Predict, and Export. Validate with the dataset you trained on.
 
 !!! example
 
@@ -248,7 +248,7 @@ Pass `retina_masks=True` to [Predict](../modes/predict.md#inference-arguments) t
 
 ### How do I load and validate a pretrained YOLO segmentation model?
 
-Loading and validating a pretrained YOLO segmentation model is straightforward. Here's how you can do it using both Python and CLI:
+Run a short check on COCO8-seg. To reproduce the full validation results, switch `data` to [`coco.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml).
 
 !!! example
 
@@ -261,7 +261,7 @@ Loading and validating a pretrained YOLO segmentation model is straightforward. 
         model = YOLO("yolo26n-seg.pt")
 
         # Validate the model
-        metrics = model.val()
+        metrics = model.val(data="coco8-seg.yaml")
         print("Mean Average Precision for boxes:", metrics.box.map)
         print("Mean Average Precision for masks:", metrics.seg.map)
         ```

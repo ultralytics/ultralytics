@@ -9,11 +9,22 @@ keywords: Ultralytics, YOLO26, Google Colab, Jupyter notebook, GPU, training, ch
 
 [Open the YOLO26 tutorial in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) and run **Setup** and **Predict** for a first detection. For a longer project, choose a [notebook by task](https://github.com/ultralytics/notebooks) or follow the [Academy training course](https://academy.ultralytics.com/courses/train-your-first-yolo).
 
+<p align="center">
+  <br>
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/ZN3nRZT7b24"
+    title="Train Ultralytics YOLO11 on a custom dataset in Google Colab" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> Train Ultralytics YOLO11 on a custom dataset in <a href="https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb">Google Colab</a>.
+</p>
+
 ## Set up the runtime
 
 Sign in to Colab. Save a copy in Drive to keep edits. For [GPU](https://www.ultralytics.com/glossary/gpu-graphics-processing-unit) training, select **Runtime > Change runtime type**, select an available GPU under **Hardware accelerator**, and click **Save**. Reconnect if prompted. A CPU is enough for the prediction below.
 
-![Google Colab's Change runtime type dialog with T4 GPU selected for the YOLO26 tutorial](https://cdn.ul.run/i/0e996f7fe08511abcd8f7739c81a3fb6.avif)
+[![Google Colab's Change runtime type dialog with T4 GPU selected for the YOLO26 tutorial](https://cdn.ul.run/i/0e996f7fe08511abcd8f7739c81a3fb6.avif)](https://cdn.ul.run/i/0e996f7fe08511abcd8f7739c81a3fb6.avif)
 
 In a new notebook, run each block in a separate cell. Use [`%pip`](https://ipython.readthedocs.io/en/stable/interactive/magics.html#magic-pip) to install the package in the active kernel.
 
@@ -105,17 +116,6 @@ If training finished, load `best.pt` and start a new run with `data` and `epochs
 ### How do I train on my own images?
 
 Prepare a [detection dataset](../datasets/detect/index.md) and pass its YAML path as `data`. Check the training and validation paths after mounting or extracting the dataset. The [Medical Pills notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-medical-pills-dataset.ipynb) shows training, prediction, and export on a complete example.
-
-<p align="center">
-  <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/ZN3nRZT7b24"
-    title="Train YOLO26 on a custom dataset in Google Colab" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <br>
-  <strong>Watch:</strong> Train YOLO26 on a custom dataset in Google Colab.
-</p>
 
 ### What if I run out of GPU memory?
 

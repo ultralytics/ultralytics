@@ -1,5 +1,5 @@
 ---
-title: "YOLO Object Detection Models and Training"
+title: Object detection with YOLO26 in Python and the CLI
 comments: true
 description: Object detection with Ultralytics YOLO26. Explore COCO-pretrained models and benchmarks, then train, validate, predict, and export detectors in Python or CLI.
 keywords: object detection, Ultralytics YOLO, YOLO26, pretrained models, training, validation, prediction, export, machine learning, computer vision
@@ -8,15 +8,15 @@ model_name: yolo26n
 
 # Object Detection with Ultralytics YOLO {#object-detection}
 
-An [object detector](https://academy.ultralytics.com/courses/computer-vision-foundations/object-detection) returns a [bounding box](https://www.ultralytics.com/glossary/bounding-box), class, and confidence score for each detection. For precise outlines, use [instance segmentation](segment.md).
+<img width="1024" src="https://cdn.ul.run/i/e0d2cbeb1a1421b134a38986df7ee7c9.avif" alt="Ultralytics YOLO object detection with bounding boxes">
+
+An [object detector](https://academy.ultralytics.com/courses/computer-vision-foundations/object-detection) returns a [bounding box](https://www.ultralytics.com/glossary/bounding-box), class, and confidence score for each detection. For [real-time inference](https://www.ultralytics.com/glossary/real-time-inference), measure latency on your target device. For precise outlines, use [instance segmentation](segment.md).
 
 ```bash
 yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
 ```
 
 [Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
-
-<img width="1024" src="https://cdn.ul.run/i/e0d2cbeb1a1421b134a38986df7ee7c9.avif" alt="Ultralytics YOLO object detection with bounding boxes">
 
 <p align="center">
   <br>
@@ -41,7 +41,7 @@ The [YOLO26 detectors](https://www.ultralytics.com/blog/meet-ultralytics-yolo26-
 
 {% include "macros/yolo-det-perf.md" %}
 
-- **mAP<sup>val</sup>** values are for single-model single-scale on [COCO val2017](https://cocodataset.org/) dataset. <br>Reproduce with `yolo detect val data=coco.yaml device=0`. Add `nms=False` to reproduce the e2e column.
+- **mAP<sup>val</sup>** values are for single-model single-scale on [COCO val2017](https://cocodataset.org/) dataset. <br>Reproduce with `yolo detect val data=coco.yaml device=0`. Add `nms=False` to reproduce the E2E column.
 - **Latency** is averaged over COCO val images with ONNX Runtime on CPU and TensorRT 10 on an NVIDIA T4 GPU.
 - **Params** and **FLOPs** values are for fused models after Conv/BatchNorm folding and removal of the unused detection branch. Pretrained checkpoints retain the full training architecture and may show higher counts.
 
@@ -70,7 +70,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640
         ```
 
-See full `train` mode details in the [Train](../modes/train.md) page. Detection models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
+To [train from scratch](../modes/train.md#prepare-a-training-run), replace `yolo26n.pt` with `yolo26n.yaml`. Detection models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
 
 ### Dataset format
 
@@ -78,7 +78,7 @@ YOLO detection dataset format can be found in detail in the [Dataset Guide](../d
 
 ## Val
 
-Compare [mAP50 and mAP50-95](../guides/yolo-performance-metrics.md) to see how much accuracy drops when boxes must fit more tightly. This example uses `coco8.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
+Compare [mAP50 and mAP50-95](../guides/yolo-performance-metrics.md) to see how much accuracy drops when boxes must fit more tightly. This example uses `coco8.yaml`. For your own model, replace `yolo26n.pt` with the path to [`best.pt`](../modes/train.md#where-training-results-are-saved) in Val, Predict, and Export. Validate with the dataset you trained on.
 
 !!! example
 

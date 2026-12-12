@@ -1,13 +1,13 @@
 ---
-title: YOLO26 Tasks, Model Weights and Prediction Outputs
+title: YOLO26 Computer Vision Tasks, Weights and Prediction Outputs
 comments: true
 description: Compare seven YOLO26 tasks, choose the right pretrained weights, and read boxes, masks, keypoints, class scores, or depth maps in Python.
 keywords: Ultralytics YOLO26, detection, segmentation, semantic segmentation, depth estimation, classification, pose estimation, oriented object detection, computer vision, AI framework
 ---
 
-# Ultralytics YOLO26 Tasks
+# Ultralytics YOLO26 Computer Vision Tasks
 
-A **task** defines what a model predicts. YOLO26 supports seven tasks. Choose the output your application needs before you start labeling images.
+A [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) task defines what a model predicts. YOLO26 supports seven tasks. Choose the output your application needs before you start labeling images.
 
 [![Seven YOLO26 outputs showing a leaf class, boxes around vehicles, individual car masks, a street class map, body keypoints, rotated ship boxes, and a depth map](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)
 
@@ -15,17 +15,27 @@ A **task** defines what a model predicts. YOLO26 supports seven tasks. Choose th
 
 Open the illustration to zoom in or compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks). Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
 
-| Task                                 | Weights            | Python result          |
-| ------------------------------------ | ------------------ | ---------------------- |
-| [Detection](detect.md)               | `yolo26n.pt`       | `result.boxes`         |
-| [Instance segmentation](segment.md)  | `yolo26n-seg.pt`   | `result.masks`         |
-| [Semantic segmentation](semantic.md) | `yolo26n-sem.pt`   | `result.semantic_mask` |
-| [Depth estimation](depth.md)         | `yolo26n-depth.pt` | `result.depth`         |
-| [Classification](classify.md)        | `yolo26n-cls.pt`   | `result.probs`         |
-| [Pose estimation](pose.md)           | `yolo26n-pose.pt`  | `result.keypoints`     |
-| [Oriented boxes (OBB)](obb.md)       | `yolo26n-obb.pt`   | `result.obb`           |
+| Task                    | Weights            | Field on `result` |
+| ----------------------- | ------------------ | ----------------- |
+| [Detect](detect.md)     | `yolo26n.pt`       | `boxes`           |
+| [Segment](segment.md)   | `yolo26n-seg.pt`   | `masks`           |
+| [Semantic](semantic.md) | `yolo26n-sem.pt`   | `semantic_mask`   |
+| [Depth](depth.md)       | `yolo26n-depth.pt` | `depth`           |
+| [Classify](classify.md) | `yolo26n-cls.pt`   | `probs`           |
+| [Pose](pose.md)         | `yolo26n-pose.pt`  | `keypoints`       |
+| [OBB](obb.md)           | `yolo26n-obb.pt`   | `obb`             |
 
 Pose and [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) also return `result.boxes`. Use the same index to pair a person's box with their [keypoints](https://www.ultralytics.com/glossary/keypoints) or an object's box with its mask.
+
+<p align="center">
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/3Z0_Fxhm030"
+    title="Ultralytics YOLO tasks tutorial" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> YOLO26 for detection, instance and semantic segmentation, depth estimation, classification, pose estimation, and oriented bounding boxes.
+</p>
 
 ## Run all seven tasks
 
@@ -43,7 +53,9 @@ After [installing Ultralytics](../quickstart.md), try the same street scene with
         result.save(filename=f"{model.task}.jpg")
     ```
 
-=== "CLI (Bash)"
+=== "CLI"
+
+    Run this loop in Bash.
 
     ```bash
     for model in yolo26n.pt yolo26n-seg.pt yolo26n-sem.pt yolo26n-depth.pt yolo26n-cls.pt yolo26n-pose.pt yolo26n-obb.pt; do
@@ -57,13 +69,33 @@ Python saves one image per task in the current directory. The CLI prints the out
 
 On the sample photo, the nano models illustrate how a change of task changes the answer. Predictions can vary by checkpoint and settings.
 
-- **Detection** finds four people and one bus. Each row of `result.boxes.xyxy` gives the top-left and bottom-right corners of a [bounding box](https://www.ultralytics.com/glossary/bounding-box) in pixels.
-- **Instance segmentation** returns five masks, one per detection. Use these to measure each vehicle's outline.
-- **Semantic segmentation** returns a single 1080 × 810 class map. Use it to measure how much of the scene is road.
-- **Depth estimation** returns a 1080 × 810 map of estimated distances in meters. Read `result.depth.data[y, x]` for a pixel. The saved image uses color to visualize the distances.
-- **Classification** ranks `minibus` first for the whole photo. To classify each vehicle separately, crop its detection box before running the classifier.
-- **Pose estimation** finds four people with 17 [keypoints](pose.md#keypoint-index-map) each. Use the wrist and elbow positions to measure arm movement across frames.
-- **Oriented detection** finds no objects in this street photo with the aerial checkpoint. Try the [boats example](obb.md#predict) to see how rotated boxes fit ships moored at different angles.
+### Detection
+
+[Detection](https://www.ultralytics.com/glossary/object-detection) finds four people and one bus. Each row of `result.boxes.xyxy` gives the top-left and bottom-right corners of a [bounding box](https://www.ultralytics.com/glossary/bounding-box) in pixels.
+
+### Instance segmentation
+
+[Instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) returns five masks, one per detection. Use these to measure each vehicle's outline.
+
+### Semantic segmentation
+
+[Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) returns a single 1080 × 810 (height × width) class map. Use it to measure how much of the scene is road, for example in an [autonomous driving](https://www.ultralytics.com/glossary/autonomous-vehicles) dataset.
+
+### Depth estimation
+
+[Depth estimation](https://www.ultralytics.com/glossary/depth-estimation) returns a 1080 × 810 (height × width) map of estimated distances in meters. Read `result.depth.data[y, x]` for a pixel. The saved image uses color to visualize the distances.
+
+### Classification
+
+[Classification](https://www.ultralytics.com/glossary/image-classification) ranks `minibus` first for the whole photo. To classify each vehicle separately, crop its detection box before running the classifier.
+
+### Pose estimation
+
+[Pose estimation](https://www.ultralytics.com/glossary/pose-estimation) finds four people with 17 [keypoints](pose.md#keypoint-index-map) each. Use the wrist and elbow positions to measure arm movement across frames.
+
+### OBB
+
+[Oriented detection](obb.md) finds no objects in this street photo with the aerial checkpoint. Try the [boats example](obb.md#predict) to see how rotated boxes fit ships moored at different angles.
 
 ## Choose a label format
 
@@ -79,16 +111,9 @@ Match your [dataset](../datasets/index.md) to the output you need. For example, 
 | [Ordered keypoints](../datasets/pose/index.md)    | Measure [exercise form](https://www.ultralytics.com/blog/ai-in-our-day-to-day-health-and-fitness) or [sports technique](https://www.ultralytics.com/blog/exploring-the-applications-of-computer-vision-in-sports). Use hand landmarks for [gestures](https://www.ultralytics.com/blog/vision-ai-enables-touch-free-gesture-recognition-technology).            |
 | [Rotated box corners](../datasets/obb/index.md)   | Fit angled ships in [satellite images](https://www.ultralytics.com/blog/using-computer-vision-to-analyze-satellite-imagery), text in [scanned documents](https://www.ultralytics.com/blog/using-ultralytics-yolo11-for-smart-document-analysis) or packages on a [conveyor](https://www.ultralytics.com/blog/yolo11-enhancing-efficiency-conveyor-automation). |
 
-[Train](../modes/train.md) with a checkpoint that matches your labels. The [YOLO27 task matrix](../models/yolo27.md#supported-tasks-and-modes) describes planned support for unreleased models.
+## What's Next
 
-<p align="center">
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/3Z0_Fxhm030"
-    title="Ultralytics YOLO tasks tutorial" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <strong>Watch</strong> YOLO26 tasks and their outputs
-</p>
+[Train](../modes/train.md) with a checkpoint that matches your labels. The [YOLO27 task matrix](../models/yolo27.md#supported-tasks-and-modes) describes planned support for unreleased models.
 
 ## FAQ
 
@@ -106,4 +131,4 @@ Check the task in the [weights table](#choose-a-model). A classifier returns cla
 
 ### Do all YOLO26 tasks use the same license?
 
-Yes. Review the [YOLO licensing options](../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) or use the [license checker](https://www.ultralytics.com/license#license-qualification-survey) for your project.
+Yes. The [same licensing options](../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) apply to all seven tasks. Code and trained models are AGPL-3.0 by default. Keeping a project that uses the model closed source requires an [Ultralytics Enterprise License](https://www.ultralytics.com/license), unless a separate agreement with Ultralytics or an authorized licensee grants you those rights. Check your use case with the [license checker](https://www.ultralytics.com/license#license-qualification-survey).

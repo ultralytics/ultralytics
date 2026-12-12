@@ -8,6 +8,8 @@ model_name: yolo26n-sem
 
 # Semantic Segmentation with Ultralytics YOLO
 
+<img width="1024" src="https://cdn.ul.run/i/600e47d05ee9fb678bb0d761f6bbbd48.avif" alt="Semantic segmentation of a city street into road, sidewalk, car, person, bicycle, vegetation, building, and sky classes">
+
 [Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) assigns a class to each pixel. Use this [dense class map](https://academy.ultralytics.com/courses/beyond-detection/semantic-segmentation) to measure road coverage. For a separate mask for every car, use [instance segmentation](segment.md).
 
 ```bash
@@ -15,8 +17,6 @@ yolo predict model=yolo26n-sem.pt source=https://ultralytics.com/images/bus.jpg
 ```
 
 [Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
-
-<img width="1024" src="https://cdn.ul.run/i/600e47d05ee9fb678bb0d761f6bbbd48.avif" alt="Semantic segmentation of a city street into road, sidewalk, car, person, bicycle, vegetation, building, and sky classes">
 
 <p align="center">
   <br>
@@ -78,7 +78,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         yolo semantic train data=cityscapes8.yaml model=yolo26n-sem.pt epochs=100 imgsz=1024
         ```
 
-See full `train` mode details in the [Train](../modes/train.md) page. Semantic segmentation models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
+To [train from scratch](../modes/train.md#prepare-a-training-run), replace `yolo26n-sem.pt` with `yolo26n-sem.yaml`. Semantic segmentation models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
 
 !!! tip "Deterministic Training"
 
@@ -90,7 +90,7 @@ Semantic segmentation datasets use single-channel mask images, typically PNG, wh
 
 ## Val
 
-Mean intersection over union (mIoU) averages the overlap between predicted and labeled regions across classes. Inspect per-class scores if a large region such as road hides errors on smaller objects. Use [Cityscapes8](../datasets/semantic/cityscapes8.md) to check the pipeline. For benchmark results, [download Cityscapes](../datasets/semantic/cityscapes.md) and set `data=cityscapes.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
+Mean [intersection over union](https://www.ultralytics.com/glossary/intersection-over-union-iou) (mIoU) averages the overlap between predicted and labeled regions across classes. Inspect per-class scores if a large region such as road hides errors on smaller objects. Use [Cityscapes8](../datasets/semantic/cityscapes8.md) to check the pipeline. For benchmark results, [download Cityscapes](../datasets/semantic/cityscapes.md) and set `data=cityscapes.yaml`. For your own model, replace `yolo26n-sem.pt` with the path to [`best.pt`](../modes/train.md#where-training-results-are-saved) in Val, Predict, and Export. Validate with the dataset you trained on.
 
 !!! example
 

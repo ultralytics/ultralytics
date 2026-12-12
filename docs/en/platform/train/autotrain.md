@@ -35,15 +35,25 @@ Open the relevant dataset or project and ask:
 
 ![Ultralytics Platform logistics project with Ask AI comparing completed detection models and explaining validation differences](https://cdn.ul.run/i/33d99ff9fa815aa7ac82af74cdef637f.avif)
 
-## Use Your Own Coding Agent
+## Connect an Assistant with MCP
 
 To use the prompts above in Claude, ChatGPT, or another MCP client, [connect the Ultralytics MCP server](../mcp.md#connect). Sign in with Ultralytics and grant **View** to compare runs. Starting cloud training also requires **Train and deploy**.
 
+## Use Your Own Coding Agent
+
 Ask AI uses the [Platform CLI](https://github.com/ultralytics/sdk), `ul cloud`, and its companion [platform-cli skill](https://github.com/ultralytics/skills). You can use the same commands from Claude Code, Codex, Antigravity CLI, or another compatible [coding agent](https://www.ultralytics.com/glossary/agentic-coding).
 
-### Install and Connect
+### Sign in to the Platform CLI
 
-[Connect the Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) with a [Platform API key](../account/api-keys.md) in the terminal your agent uses.
+Install the CLI in your agent’s Python 3.11+ environment. In that terminal, replace `YOUR_API_KEY` with a [Platform API key](../account/api-keys.md) and verify the account. Keep the key out of chat.
+
+```bash
+pip install -U ultralytics
+ul login YOUR_API_KEY
+ul cloud account summary
+```
+
+For the standalone SDK or a session-only key, see [Connect the Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli).
 
 ### Add the Skill
 
@@ -57,7 +67,7 @@ Ask your agent to list the models in a project you specify by URL and compare th
 
 ### Run Commands Directly
 
-Use your project and model URL slugs in commands. These examples target your personal workspace; add `owner=TEAM` to target a team workspace you belong to:
+Use the project and model slugs from their URLs. The commands below target your personal workspace. Add `owner=TEAM` for a team workspace you belong to.
 
 ```bash
 ul cloud datasets list

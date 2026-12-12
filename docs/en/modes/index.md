@@ -86,6 +86,16 @@ Open the annotated image in the directory printed by the command. In Python, `re
 
 The same ID can appear in many frames. Count unique IDs to count tracks within a clip. An object that leaves and reappears may receive a new ID. For a fixed [security camera](https://www.ultralytics.com/blog/shattering-the-surveillance-status-quo-with-vision-ai) or a moving [vehicle camera](https://www.ultralytics.com/solutions/computer-vision-in-automotive), check how often IDs change after an occlusion. For counting crossings, see [Object Counting](../guides/object-counting.md).
 
+<p align="center">
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/j8uQc0qB91s?si=dhnGKgqvs7nPgeaM"
+    title="Ultralytics YOLO modes tutorial" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> Train, validate, predict, export, and benchmark Ultralytics YOLO models.
+</p>
+
 ## Train and validate a detector
 
 The [Academy training course](https://academy.ultralytics.com/courses/train-your-first-yolo) walks through dataset preparation, training, and validation. For a shorter example, follow the [workflow from training to export](https://www.ultralytics.com/blog/how-to-train-validate-predict-export-benchmark-with-ultralytics-yolo-models).
@@ -98,7 +108,7 @@ Use [COCO8](../datasets/detect/coco8.md) to check the workflow with four trainin
     yolo train model=yolo26n.pt data=coco8.yaml epochs=1
     ```
 
-    Copy the path to `best.pt` from the training output. On a first run with default settings, validate it with:
+    Copy the path to `best.pt` from the training output. This example uses the default path for a first run.
 
     ```bash
     yolo val model=runs/detect/train/weights/best.pt data=coco8.yaml
@@ -109,10 +119,11 @@ Use [COCO8](../datasets/detect/coco8.md) to check the workflow with four trainin
     ```python
     from ultralytics import YOLO
 
-    model = YOLO("yolo26n.pt")
-    model.train(data="coco8.yaml", epochs=1)
-    metrics = model.val(data="coco8.yaml")
-    print(metrics.box.map)
+    if __name__ == "__main__":
+        model = YOLO("yolo26n.pt")
+        model.train(data="coco8.yaml", epochs=1)
+        metrics = model.val(data="coco8.yaml")
+        print(metrics.box.map)
     ```
 
 Training validates the model by default. For detection, `metrics.box.map` reports [mean average precision](https://www.ultralytics.com/glossary/mean-average-precision-map) across [IoU](https://www.ultralytics.com/glossary/intersection-over-union-iou) thresholds from 0.50 to 0.95. [Check precision and recall](../guides/yolo-performance-metrics.md) to distinguish false alarms from missed objects. Run [Val](val.md) separately to evaluate a saved checkpoint on another split or compare two models under the same settings.
@@ -139,15 +150,6 @@ If you know the target runtime, [export](export.md) to the format it accepts, su
     ```
 
 An export produces a model file. Benchmarking checks how an exported model runs. Compare the ONNX row with a PyTorch run at the same image size, batch size, and precision. If accuracy drops, compare [input shapes and preprocessing](export.md#why-do-exported-model-predictions-differ-from-pytorch-on-non-square-images) before changing the model.
-
-<p align="center">
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/j8uQc0qB91s?si=dhnGKgqvs7nPgeaM"
-    title="Ultralytics YOLO modes tutorial" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <strong>Watch</strong> Training, validation, prediction, export, and benchmarking
-</p>
 
 ## FAQ
 

@@ -7,7 +7,7 @@ keywords: YOLOE, YOLOE-26, open-vocabulary detection, open-vocabulary segmentati
 
 # YOLOE: Real-Time Open-Vocabulary Detection and Segmentation
 
-**Ultralytics YOLOE** (Real-Time Seeing Anything) detects objects and returns [instance masks](../tasks/segment.md) using class names or example boxes you supply at inference time. Use [text prompts](#quick-start) to change the categories without retraining, [visual prompts](#predict-usage) to match an example, or a [prompt-free checkpoint](#choosing-a-prompting-mode) to search a built-in vocabulary of 4,585 names.
+**Ultralytics YOLOE** (Real-Time Seeing Anything) is an open-vocabulary model that detects objects and returns [instance masks](../tasks/segment.md) using class names or example boxes you supply at inference time. Use [text prompts](#quick-start) to change the categories without retraining, [visual prompts](#predict-usage) to match an example, or a [prompt-free checkpoint](#choosing-a-prompting-mode) to search a built-in vocabulary of 4,585 names.
 
 <p align="center">
   <br>
@@ -22,9 +22,9 @@ keywords: YOLOE, YOLOE-26, open-vocabulary detection, open-vocabulary segmentati
 
 ## Quick Start
 
-Ask [YOLOE-26](#available-models) for buses and people in a street scene. The order of the names sets the class IDs in the results.
+Ask [YOLOE-26](#available-models) for buses, people, and coats in a street scene. The standard COCO detector has no `coat` class. YOLOE accepts it as a text prompt without new labels or training.
 
-!!! example "Detect and segment two classes"
+!!! example "Detect and segment three classes"
 
     === "Python"
 
@@ -32,9 +32,9 @@ Ask [YOLOE-26](#available-models) for buses and people in a street scene. The or
         from ultralytics import YOLOE
 
         model = YOLOE("yoloe-26s-seg.pt")
-        model.set_classes(["bus", "person"])
+        model.set_classes(["bus", "person", "coat"])
 
-        result = model.predict("https://ultralytics.com/images/bus.jpg")[0]
+        result = model.predict("https://ultralytics.com/images/bus.jpg", conf=0.15)[0]
         print(result.names)
         print(result.boxes.cls.int().tolist())
         result.save(filename="prompted.jpg")
@@ -43,12 +43,12 @@ Ask [YOLOE-26](#available-models) for buses and people in a street scene. The or
     === "CLI"
 
         ```bash
-        yolo predict model=yoloe-26s-seg.pt source="https://ultralytics.com/images/bus.jpg" classes="bus,person"
+        yolo predict model=yoloe-26s-seg.pt source="https://ultralytics.com/images/bus.jpg" classes="bus,person,coat" conf=0.15
         ```
 
-The Python example saves `prompted.jpg`. With these prompts, `0` means bus and `1` means person. On the sample image, the small checkpoint found one bus and four people. Use the same row index for a detection in `result.boxes` and its mask in `result.masks`.
+The Python example saves `prompted.jpg`. Class IDs follow the prompt order. In this example, `0` means bus, `1` person, and `2` coat. At `conf=0.15`, our run found one bus, four people, and the tan coat on the left. Try `conf=0.25` to see which detections remain. Lowering the threshold can recover objects and also introduce false positives. Use the same row index for a detection in `result.boxes` and its mask in `result.masks`.
 
-The first `set_classes()` call downloads a text encoder; see [Installation and Requirements](#installation-and-requirements) before deploying to a machine without network access.
+The first `set_classes()` call downloads a text encoder. See [Installation and Requirements](#installation-and-requirements) before deploying to a machine without network access.
 
 ## Choosing a Prompting Mode
 
@@ -436,7 +436,7 @@ model.export(format="rknn", name="rk3588", quantize=16)
 
 ### Track Usage
 
-Set the classes once before [tracking](../modes/track.md). This sample video follows people. The tracker assigns IDs across frames, and `boxes.id` can be `None` before a track is established.
+Set the classes once before [tracking](../modes/track.md). This sample video follows people. For a warehouse video, try `model.set_classes(["forklift", "pallet"])` instead. The tracker assigns IDs across frames, and `boxes.id` can be `None` before a track is established.
 
 ```python
 from ultralytics import YOLOE

@@ -87,13 +87,27 @@ Each version of the plugin is published as a [GitHub release](https://github.com
 
 ### Connect the Platform CLI
 
-To run Platform commands, use Python 3.11+ and install either `ultralytics` or the standalone [Python SDK](../platform/api/index.md#python-sdk). Set your [Platform API key](../platform/account/api-keys.md) in the terminal that launches the agent and verify the account. Keep the key out of chat.
+Use Python 3.11+ in the terminal that launches the agent. Create a [Platform API key](../platform/account/api-keys.md) and keep it out of chat. Choose how you want the CLI to read it.
 
-```bash
-pip install ultralytics-platform
-export ULTRALYTICS_API_KEY="YOUR_API_KEY"
-ul cloud account summary
-```
+=== "Save a key"
+
+    Install the full package to use `ul login`. It shares the key saved by [`yolo login`](../platform/account/api-keys.md#yolo-cli). Run `ul logout` to remove the saved key.
+
+    ```bash
+    pip install -U ultralytics
+    ul login YOUR_API_KEY
+    ul cloud account summary
+    ```
+
+=== "Current session"
+
+    The standalone [Python SDK](../platform/api/index.md#python-sdk) supports `ul cloud` with an environment variable. It takes precedence over a saved key. For PowerShell and Command Prompt, see [environment variables](../platform/account/api-keys.md#environment-variable).
+
+    ```bash
+    pip install -U ultralytics-platform
+    export ULTRALYTICS_API_KEY="YOUR_API_KEY"
+    ul cloud account summary
+    ```
 
 Check the username in the response before running commands. For a team project, give the agent the project URL so it can select the right [workspace](../platform/account/teams.md).
 

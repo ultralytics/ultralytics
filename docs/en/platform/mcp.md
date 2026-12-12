@@ -97,7 +97,7 @@ Ask “Which Ultralytics account am I connected to, and how many datasets do I h
 
 ## What the Assistant Can Do
 
-The server generates tools from the same OpenAPI document as the [API reference](https://platform.ultralytics.com/api/docs) and [Python SDK](api/index.md#python-sdk). For example, `projects_list` corresponds to `client.projects.list`. The assistant chooses among the tools your permissions allow. The server omits secret fields and excludes operations that require them.
+The server generates tools from the same OpenAPI document as the [API reference](https://platform.ultralytics.com/api/docs) and [Python SDK](api/index.md#python-sdk). Each tool takes its name from the SDK resource and method. For example, `projects_list` calls `client.projects.list`. The [REST API](api/index.md) documents the parameters and results. The assistant chooses among the tools your permissions allow. The server omits secret fields and excludes operations that require them.
 
 | Area                | Example tools                                                    | Permission                        |
 | ------------------- | ---------------------------------------------------------------- | --------------------------------- |

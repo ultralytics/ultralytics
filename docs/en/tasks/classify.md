@@ -8,6 +8,8 @@ model_name: yolo26n-cls
 
 # Image Classification with Ultralytics YOLO {#image-classification}
 
+<img width="1024" src="https://cdn.ul.run/i/1ff17b7d9d07996856499011f44e8a54.avif" alt="Ultralytics YOLO image classification of leaves as healthy, rust, or powdery mildew">
+
 An [image classifier](https://academy.ultralytics.com/courses/beyond-detection/train-an-image-classifier) assigns probabilities to the whole image. Use it for a single leaf or a cropped product. To label several objects in one photo, [detect](detect.md) and crop them first.
 
 ```bash
@@ -15,8 +17,6 @@ yolo predict model=yolo26n-cls.pt source=https://ultralytics.com/images/bus.jpg
 ```
 
 [Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
-
-<img width="1024" src="https://cdn.ul.run/i/1ff17b7d9d07996856499011f44e8a54.avif" alt="Ultralytics YOLO image classification of leaves as healthy, rust, or powdery mildew">
 
 <p align="center">
   <br>
@@ -70,7 +70,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         yolo classify train data=mnist160 model=yolo26n-cls.pt epochs=100 imgsz=64
         ```
 
-See full `train` mode details in the [Train](../modes/train.md) page. Classification models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
+To [train from scratch](../modes/train.md#prepare-a-training-run), replace `yolo26n-cls.pt` with `yolo26n-cls.yaml`. Classification models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
 
 ### Dataset format
 
@@ -154,7 +154,7 @@ model.val(data="imagenet", validator=CustomizedValidator, imgsz=224, batch=64)
 
 ## Val
 
-Top-1 accuracy measures how often the first choice is correct. Top-5 counts an image as correct if its label appears among the five highest scores. Check the class mapping before comparing a custom classifier with pretrained weights. This example uses `imagenet10`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
+Top-1 accuracy measures how often the first choice is correct. Top-5 counts an image as correct if its label appears among the five highest scores. Check the class mapping before comparing a custom classifier with pretrained weights. This example uses `imagenet10`. For your own model, replace `yolo26n-cls.pt` with the path to [`best.pt`](../modes/train.md#where-training-results-are-saved) in Val, Predict, and Export. Validate with the dataset you trained on.
 
 !!! example
 

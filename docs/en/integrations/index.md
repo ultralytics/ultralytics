@@ -19,9 +19,17 @@ Choose an integration for your runtime, hardware, or development workflow.
 
     Set up GPUs, edge accelerators, and embedded boards.
 
+- [Serving and pipelines](#serving-pipelines)
+
+    Serve models or process streams of video frames.
+
 - [Data and training](#data-training)
 
     Connect datasets and track experiments.
+
+- [Cloud and notebooks](#cloud-notebooks)
+
+    Run examples in Colab or train and deploy on cloud GPUs.
 
 - [Developer tools](#developer-tools)
 

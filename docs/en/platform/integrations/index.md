@@ -70,7 +70,7 @@ No. Cloud storage and On Premise datasets are indexed in place, so the images ar
 
 ### Which plan do I need?
 
-You can connect an AI assistant on any plan. [Paid actions](../mcp.md#permissions) such as training still use workspace credits. See [Plans and Permissions](#plans-and-permissions) for storage and compute requirements.
+All plans support AI assistants, imports, and Slack alerts. [Paid actions](../mcp.md#permissions) such as training use workspace credits. Cloud storage requires Pro or Enterprise. On Premise requires Enterprise. See [Plans and Permissions](#plans-and-permissions) for the required workspace roles.
 
 ### Can I disconnect an integration without losing my datasets?
 

@@ -1,5 +1,5 @@
 ---
-title: Oriented Bounding Box (OBB) Detection
+title: Oriented bounding box detection with YOLO26 in Python and the CLI
 comments: true
 description: Oriented bounding box (OBB) detection with Ultralytics YOLO26. Explore DOTAv1-pretrained models, then train, validate, predict, and export OBB models.
 keywords: Oriented Bounding Boxes, OBB, Object Detection, YOLO26, Ultralytics, DOTAv1, Model Training, Model Export, AI, Machine Learning
@@ -8,15 +8,15 @@ model_name: yolo26n-obb
 
 # Oriented Bounding Box Detection with Ultralytics YOLO {#oriented-bounding-boxes-object-detection}
 
-An [oriented bounding box](https://www.ultralytics.com/blog/what-is-oriented-bounding-box-obb-detection-a-quick-guide) rotates to fit an object. For ships moored side by side, a rotated box can exclude much of the water and neighboring vessels inside an [axis-aligned box](detect.md).
+<img width="1024" src="https://cdn.ul.run/i/5358256c7e6abec4c69ca11be99143ba.avif" alt="Ultralytics YOLO oriented bounding box detection of boats in aerial imagery">
+
+An [oriented bounding box](https://www.ultralytics.com/blog/what-is-oriented-bounding-box-obb-detection-a-quick-guide) rotates to fit an object. For ships moored side by side, a rotated box can exclude much of the water and neighboring vessels inside an [axis-aligned box](detect.md). In satellite and drone imagery, [object detection](https://www.ultralytics.com/glossary/object-detection) with rotated boxes can also separate buildings for urban planning, crop rows, solar panels, and wind turbines.
 
 ```bash
 yolo predict model=yolo26n-obb.pt source=https://ultralytics.com/images/boats.jpg
 ```
 
 [Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
-
-<img width="1024" src="https://cdn.ul.run/i/5358256c7e6abec4c69ca11be99143ba.avif" alt="Ultralytics YOLO oriented bounding box detection of boats in aerial imagery">
 
 <p align="center">
   <br>
@@ -93,7 +93,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
   <strong>Watch:</strong> How to Train Ultralytics YOLO-OBB (Oriented Bounding Boxes) Models on DOTA Dataset using Ultralytics Platform
 </p>
 
-See full `train` mode details in the [Train](../modes/train.md) page. OBB models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
+To [train from scratch](../modes/train.md#prepare-a-training-run), replace `yolo26n-obb.pt` with `yolo26n-obb.yaml`. OBB models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
 
 ### Dataset format
 
@@ -107,7 +107,7 @@ Internally, YOLO processes losses and outputs in the `xywhr` format, which repre
 
 ## Val
 
-Validate on rotated labels. Use the same Ultralytics version for both runs because the OBB matching metric changed in 8.4.227. This example uses `dota8.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
+Validate on rotated labels. Use the same Ultralytics version for both runs because the OBB matching metric changed in 8.4.227. This example uses `dota8.yaml`. For your own model, replace `yolo26n-obb.pt` with the path to [`best.pt`](../modes/train.md#where-training-results-are-saved) in Val, Predict, and Export. Validate with the dataset you trained on.
 
 !!! example
 

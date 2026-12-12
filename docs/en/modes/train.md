@@ -271,7 +271,7 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1 project=yolo26-demo name=co
 
 Open the model link printed in the terminal to follow metrics and logs. Platform uploads `best.pt` when training finishes.
 
-[![Precision, recall and validation mAP by epoch in Ultralytics Platform](https://cdn.ul.run/i/3d712c5c0b2a99a86a906bf3aebefced.avif)](https://platform.ultralytics.com)
+[![Precision, recall, and mAP during a YOLO26n detection run on Ultralytics Platform](https://cdn.ul.run/i/c8bbe65b61658bfefd4deb55ac11d49e.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
 
 ### Weights & Biases (W&B)
 
@@ -336,7 +336,7 @@ Check that you passed `resume=True` and loaded the interrupted run's `last.pt`. 
 
 ### What license applies to a model I train on my own dataset?
 
-[Ultralytics licensing](https://www.ultralytics.com/license) covers both the training code and the resulting weights, including [`best.pt`](#where-training-results-are-saved). The default is AGPL-3.0, including when you train on your own images. Use the [license checker for trained models](https://www.ultralytics.com/license#license-qualification-survey) to review the options for your project, including an Enterprise License.
+Ultralytics YOLO code and the resulting weights, including [`best.pt`](#where-training-results-are-saved), are AGPL-3.0 by default. This applies when you train on your own images, whether you start from scratch or fine-tune pretrained weights. Keeping a project that uses the model closed source requires an [Ultralytics Enterprise License](https://www.ultralytics.com/license), unless a separate agreement with Ultralytics or an authorized licensee grants you those rights. Use the [license checker for trained models](https://www.ultralytics.com/license#license-qualification-survey) to review your use case.
 
 ### How do I train a model on an imbalanced dataset?
 

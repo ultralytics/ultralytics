@@ -9,7 +9,7 @@
     "save_conf": ["bool", "False", "Append confidence scores to the labels written by `save_txt=True`."],
     "save_crop": ["bool", "False", "Save object crops under `crops/<class>/` for detection, instance segmentation, pose, and OBB. OBB crops follow the box rotation."],
     "show_labels": ["bool", "True", "Draw class labels next to the boxes."],
-    "show_conf": ["bool", "True", "Show confidence scores on boxes. Predict can show scores alone with `show_labels=False`. Solutions that use `adjust_box_label` hide the entire label in that case."],
+    "show_conf": ["bool", "True", "Show confidence scores on boxes. Predict can show scores alone with `show_labels=False`. In solutions such as Object Counting and Queue Management, hiding labels also hides scores."],
     "show_boxes": ["bool", "True", "Draw bounding boxes. Disable this to show instance masks or keypoints without boxes."],
     "line_width": ["int", "None", "Line thickness in pixels. Leave unset to scale it with image size."],
 } %}

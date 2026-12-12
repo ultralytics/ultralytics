@@ -175,13 +175,15 @@ All training outputs, including weights and logs, are saved in the `runs/train/`
 
 [![Open the YOLOv5 training tutorial in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb)
 
-For the original YOLOv5 repository, check `python train.py --help` for the logging options in your checkout. The `--project` argument sets the local output directory.
+Open the tutorial above and choose a logger in the training section. In the original YOLOv5 repository, `--project` sets the local output directory. Use `--platform-project` to send detection training metrics and checkpoints to Platform.
 
 #### Ultralytics Platform
 
-For [remote training](../../platform/train/cloud-training.md#remote-training), check that `--platform-project` is available, use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
+For [remote training](../../platform/train/cloud-training.md#remote-training), use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
 
-[![Precision, recall and validation mAP by epoch in Ultralytics Platform](https://cdn.ul.run/i/3d712c5c0b2a99a86a906bf3aebefced.avif)](https://platform.ultralytics.com)
+See the same detection metrics in this [public YOLO26n training run](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train).
+
+[![Precision, recall, and mAP during a YOLO26n detection run on Ultralytics Platform](https://cdn.ul.run/i/c8bbe65b61658bfefd4deb55ac11d49e.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
 
 #### Weights & Biases (W&B)
 

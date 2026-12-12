@@ -8,6 +8,8 @@ model_name: yolo26n-pose
 
 # Pose Estimation with Ultralytics YOLO {#pose-estimation}
 
+<img width="1024" src="https://cdn.ul.run/i/477e6f71d8227d8edf9f240147bc03fe.avif" alt="Ultralytics YOLO pose estimation with human body keypoint detection">
+
 [Pose estimation](https://www.ultralytics.com/glossary/pose-estimation) locates landmarks on each detected object. The pretrained COCO model returns [17 keypoints](#keypoint-index-map) per person. Use [detection](detect.md) if a box around each person is enough.
 
 ```bash
@@ -15,8 +17,6 @@ yolo predict model=yolo26n-pose.pt source=https://ultralytics.com/images/bus.jpg
 ```
 
 [Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
-
-<img width="1024" src="https://cdn.ul.run/i/477e6f71d8227d8edf9f240147bc03fe.avif" alt="Ultralytics YOLO pose estimation with human body keypoint detection">
 
 <p align="center">
   <br>
@@ -70,7 +70,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         yolo pose train data=coco8-pose.yaml model=yolo26n-pose.pt epochs=100 imgsz=640
         ```
 
-See full `train` mode details in the [Train](../modes/train.md) page. Pose models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
+To [train from scratch](../modes/train.md#prepare-a-training-run), replace `yolo26n-pose.pt` with `yolo26n-pose.yaml`. Pose models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
 
 ### Dataset format
 
@@ -80,7 +80,7 @@ For custom pose estimation tasks, you can also explore specialized datasets like
 
 ## Val
 
-Compare pose [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) and box mAP separately. A high box score with a low pose score can indicate inconsistent landmark order or visibility labels. This example uses `coco8-pose.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
+Compare pose [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) and box mAP separately. A high box score with a low pose score can indicate inconsistent landmark order or visibility labels. This example uses `coco8-pose.yaml`. For your own model, replace `yolo26n-pose.pt` with the path to [`best.pt`](../modes/train.md#where-training-results-are-saved) in Val, Predict, and Export. Validate with the dataset you trained on.
 
 !!! example
 
@@ -244,7 +244,7 @@ For comprehensive details on training, refer to the [Train Section](#train). You
 
 ### How do I validate a trained YOLO26-pose model?
 
-Validation of a YOLO26-pose model involves assessing its accuracy using the same dataset parameters retained during training. Here's an example:
+Validate the pose checkpoint on COCO8-pose and inspect the keypoint mAP. For a custom checkpoint, pass your own pose dataset YAML.
 
 !!! example
 
@@ -256,7 +256,8 @@ Validation of a YOLO26-pose model involves assessing its accuracy using the same
         model = YOLO("yolo26n-pose.pt")
 
         # Validate the model
-        metrics = model.val()  # no arguments needed, dataset and settings remembered
+        metrics = model.val(data="coco8-pose.yaml")
+        print(metrics.pose.map)
         ```
 
     === "CLI"

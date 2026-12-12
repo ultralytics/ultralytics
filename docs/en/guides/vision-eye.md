@@ -9,7 +9,7 @@ keywords: VisionEye, YOLO26, Ultralytics, object mapping, object tracking, dista
 
 ## What is VisionEye Object Mapping?
 
-[Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) VisionEye lets computers identify and pinpoint objects, simulating the observational precision of the human eye. This functionality enables computers to discern and focus on specific objects, much like the way the human eye observes details from a particular viewpoint.
+VisionEye uses [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) to track objects in video. Set a reference point in the frame and draw a line to the center of each tracked object.
 
 <p align="center">
   <img width="800" src="https://cdn.ul.run/i/9a649d717a86935dc277b78410391516.avif" alt="VisionEye object mapping with YOLO tracking">
@@ -102,7 +102,7 @@ The `process` method in the VisionEye class performs several key operations:
 1. Extracts tracks ([bounding boxes](https://www.ultralytics.com/glossary/bounding-box), classes, and track IDs) from the input image
 2. Creates an annotator to draw bounding boxes and labels
 3. For each detected object, draws a box label and creates a vision line from the vision point
-4. Returns the annotated image with tracking statistics
+4. Returns the annotated frame in `results.plot_im` and the number of active tracks in `results.total_tracks`
 
 This approach is particularly useful for applications requiring spatial awareness and object relationship visualization, such as surveillance systems, autonomous navigation, and interactive installations.
 
@@ -164,17 +164,10 @@ cv2.destroyAllWindows()  # destroy all opened windows
 
 ### Why should I use Ultralytics YOLO26 for object mapping and tracking?
 
-Ultralytics YOLO26 combines speed, [accuracy](https://www.ultralytics.com/glossary/accuracy), and ease of integration, which makes it well suited to object mapping and tracking. Key advantages include:
-
-1. **Real-Time Performance**: Delivers high accuracy in real-time object detection.
-2. **Flexibility**: Supports detection, tracking, and distance calculation in a single pipeline.
-3. **Community and Support**: Extensive documentation and active GitHub community for troubleshooting and enhancements.
-4. **Ease of Use**: Intuitive API simplifies complex tasks, allowing for rapid deployment and iteration.
-
-For more information on applications and benefits, check out the [Ultralytics YOLO26 documentation](../models/yolo26.md).
+Use [YOLO26](../models/yolo26.md) with VisionEye to see how objects move relative to a fixed point in the image. Compare tracking [accuracy](https://www.ultralytics.com/glossary/accuracy) and frame rate on a clip from your camera. A line’s length is measured in pixels. To estimate distance in meters, you also need a scene scale or [depth estimates](../tasks/depth.md).
 
 ### How can I monitor training for the detector I use with VisionEye?
 
 Configure [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) or [Weights & Biases](../integrations/weights-biases.md) [before training](../modes/train.md#logging) to compare validation metrics across checkpoints. For an existing [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking) service, see the [integration guides](../integrations/index.md) for [ClearML](../integrations/clearml.md) and [Comet](../integrations/comet.md).
 
-VisionEye runs inference with the checkpoint you select. For each frame, `results.total_tracks` gives the number of tracked objects and `results.plot_im` contains the annotated image.
+Use the resulting `best.pt` as the `model` argument to `solutions.VisionEye`.

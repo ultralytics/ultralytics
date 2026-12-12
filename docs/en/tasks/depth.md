@@ -8,15 +8,15 @@ model_name: yolo26n-depth
 
 # Monocular Depth Estimation with Ultralytics YOLO
 
-Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimation) predicts a distance in meters for every pixel of one RGB image. Use `result.depth.data[y, x]` to read a point or aggregate values inside an [instance mask](segment.md) to estimate the distance to an object.
+<img width="1024" src="https://cdn.ul.run/i/7a53b502cdffcaa1bbf61ca1690a2dde.avif" alt="Monocular depth estimation examples">
+
+Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimation) predicts a distance in meters for every pixel of one RGB image. Use `result.depth.data[y, x]` to read a point or aggregate values inside an [instance mask](segment.md) to estimate the distance to an object. For [3D reconstruction](https://www.ultralytics.com/glossary/3d-reconstruction), robot navigation, or AR and VR, check the scale against known distances in your scene.
 
 ```bash
 yolo predict model=yolo26n-depth.pt source=https://ultralytics.com/images/bus.jpg
 ```
 
 [Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
-
-<img width="1024" src="https://cdn.ul.run/i/7a53b502cdffcaa1bbf61ca1690a2dde.avif" alt="Monocular depth estimation examples">
 
 <p align="center">
   <br>
@@ -327,7 +327,7 @@ In tests with `yolo26s-depth.pt` and 150 images per camera, the released calibra
 
 ## Val
 
-Check the validation pipeline on the four validation images in [Depth8](../datasets/depth/depth8.md). Use [NYU Depth V2](../datasets/depth/nyu-depth-v2.md) to compare against the published metrics. The released weights use square images at `imgsz=768`. Validation, prediction, and `model.calibrate()` all resize the image to a square without padding.
+Check the validation pipeline on the four validation images in [Depth8](../datasets/depth/depth8.md). Use [NYU Depth V2](../datasets/depth/nyu-depth-v2.md) to compare against the published metrics. The released weights use square images at `imgsz=768`. Validation, prediction, and `model.calibrate()` all resize the image to a square without padding. To validate, predict, or export with your own weights, replace `yolo26n-depth.pt` with the path to your [`best.pt`](../modes/train.md#where-training-results-are-saved).
 
 !!! example
 

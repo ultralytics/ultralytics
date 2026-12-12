@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -84,14 +85,14 @@ class OBBValidator(DetectionValidator):
             pred["bboxes"] = torch.cat([pred["bboxes"], pred.pop("extra")], dim=-1)  # concatenate angle
         return preds
 
-    def _prepare_batch(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+    def _prepare_batch(self, batch: dict[str, Any]) -> Iterator[dict[str, Any]]:
         """Prepare each image's annotations for OBB validation, scaling rotated boxes to model input pixels.
 
         Args:
             batch (dict[str, Any]): Batch data containing images and annotations, with `bboxes` in normalized xywhr.
 
         Returns:
-            (list[dict[str, Any]]): Prepared annotations of each image in the batch.
+            (Iterator[dict[str, Any]]): Prepared annotations of each image in the batch.
         """
         h, w = batch["img"].shape[2:]
         return super()._prepare_batch(batch, bboxes=batch["bboxes"] * torch.tensor((w, h, w, h, 1), device=self.device))

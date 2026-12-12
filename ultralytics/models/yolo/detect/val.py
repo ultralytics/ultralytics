@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -220,32 +221,30 @@ class DetectionValidator(BaseValidator):
         )
         return [{"bboxes": x[:, :4], "conf": x[:, 4], "cls": x[:, 5], "extra": x[:, 6:]} for x in outputs]
 
-    def _prepare_batch(self, batch: dict[str, Any], **targets: torch.Tensor) -> list[dict[str, Any]]:
-        """Prepare each image's annotations for validation, grouping the batch's target rows once.
+    def _prepare_batch(self, batch: dict[str, Any], **targets: torch.Tensor) -> Iterator[dict[str, Any]]:
+        """Yield each image's annotations for validation, grouping the batch's target rows once.
 
         Args:
             batch (dict[str, Any]): Batch data containing images and annotations.
             **targets (torch.Tensor): Per-target tensors in model input pixels that subclasses add or replace, such as
                 rotated `bboxes`, `keypoints` or `masks`, with rows in the order of `batch["cls"]`.
 
-        Returns:
-            (list[dict[str, Any]]): Prepared annotations of each image in the batch.
+        Yields:
+            (dict[str, Any]): Prepared annotations of the next image in the batch.
         """
         imgsz = batch["img"].shape[2:]
         if "bboxes" not in targets:
             targets["bboxes"] = ops.xywh2xyxy(batch["bboxes"]) * torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]]
         counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()  # rows per image
         targets = {k: v.split(counts) for k, v in {"cls": batch["cls"].squeeze(-1), **targets}.items()}
-        return [
-            {
+        for si in range(len(counts)):
+            yield {
                 **{k: v[si] for k, v in targets.items()},
                 "ori_shape": batch["ori_shape"][si],
                 "imgsz": imgsz,
                 "ratio_pad": batch["ratio_pad"][si],
                 "im_file": batch["im_file"][si],
             }
-            for si in range(len(counts))
-        ]
 
     def _prepare_pred(self, pred: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """Prepare predictions for evaluation against ground truth.

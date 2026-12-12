@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -122,14 +123,14 @@ class PoseValidator(DetectionValidator):
             pred["keypoints"] = pred.pop("extra").view(-1, *self.kpt_shape)  # remove extra if exists
         return preds
 
-    def _prepare_batch(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+    def _prepare_batch(self, batch: dict[str, Any]) -> Iterator[dict[str, Any]]:
         """Prepare each image's annotations, scaling normalized keypoints to model input image dimensions.
 
         Args:
             batch (dict[str, Any]): Dictionary containing batch data with keys like 'keypoints', 'batch_idx', etc.
 
         Returns:
-            (list[dict[str, Any]]): Prepared annotations of each image, with keypoints scaled to model input
+            (Iterator[dict[str, Any]]): Prepared annotations of each image, with keypoints scaled to model input
                 (letterboxed) image dimensions.
         """
         h, w = batch["img"].shape[2:]

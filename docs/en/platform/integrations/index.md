@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, integrations, MCP, AI assistants, Weights & Bias
 
 [Browse integrations](#available-integrations) in [Ultralytics Platform](https://platform.ultralytics.com) to import data, connect cloud storage, or send job updates to [Slack](slack.md). To give an assistant workspace access, [connect with MCP](../mcp.md). Check [plans and permissions](#plans-and-permissions) before setup.
 
-![Ultralytics Platform Settings Integrations Tab](https://cdn.ul.run/i/1384c1cf51578679a5b5fe042bdf9979.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Integrations Tab](https://cdn.ul.run/i/45d7627792e9d8c5c40a34769510a762.avif)<!-- screenshot -->
 
 ## Accessing Integrations
 

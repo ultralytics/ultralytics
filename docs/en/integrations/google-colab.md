@@ -88,7 +88,7 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=20, project="/content/drive/MyDrive/yolo", name="coco8")
 ```
 
-Use the actual run directory printed by training. Reusing the same name can create a numbered directory. For large datasets, keep a working copy on the runtime disk and use Drive for checkpoints.
+Use the actual run directory printed by training. Reusing the same name can create a numbered directory. To keep [extra checkpoints](../modes/train.md#where-training-results-are-saved) every five epochs, add `save_period=5` to `model.train()`. Keep large datasets on the runtime disk and use Drive for checkpoints.
 
 ## More Colab examples
 

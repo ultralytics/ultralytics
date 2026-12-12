@@ -119,9 +119,9 @@ Early stopping with the `patience` training argument (default `100` epochs witho
 
 #### Tools for Tracking Training Progress
 
-**Issue** — Training is running, but no metrics appear in your dashboard.
+**Issue**: Training is running, but no metrics appear in your dashboard.
 
-**Solution** — Check `results.csv` in the run directory for per-epoch metrics. [Configure logging](../modes/train.md#logging) before you start a run.
+**Solution**: Check `results.csv` in the run directory for per-epoch metrics. To see the same metrics in a dashboard, [configure logging](../modes/train.md#logging) before you start training.
 
 - Use [Ultralytics Platform](https://platform.ultralytics.com) to [track metrics and checkpoints](../platform/train/cloud-training.md#remote-training) alongside your datasets. Sign in and pass `project` to enable remote logging.
 - Use [Weights & Biases (W&B)](../integrations/weights-biases.md) to compare losses and validation metrics across runs. Install `wandb`, sign in, and run `yolo settings wandb=True`.

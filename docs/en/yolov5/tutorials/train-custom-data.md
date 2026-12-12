@@ -10,7 +10,11 @@ This guide explains how to train your own **custom dataset** using the [YOLOv5](
 
 ## Before You Start
 
-First, ensure you have the necessary environment set up. Clone the YOLOv5 repository and install the required dependencies from `requirements.txt`. A [**Python>=3.8.0**](https://www.python.org/) environment with [**PyTorch>=1.8**](https://pytorch.org/get-started/locally/) is essential. Models and datasets are automatically downloaded from the latest YOLOv5 [release](https://github.com/ultralytics/yolov5/releases) if they are not found locally.
+Run the YOLOv5 tutorial in a hosted notebook, or train locally. You can also download [YOLOv5 weights on Kaggle](https://www.kaggle.com/models/ultralytics/yolov5).
+
+<a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a> <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
+
+For local training, clone the YOLOv5 repository and install the required dependencies from `requirements.txt`. A [**Python>=3.8.0**](https://www.python.org/) environment with [**PyTorch>=1.8**](https://pytorch.org/get-started/locally/) is essential. Models and datasets are automatically downloaded from the latest YOLOv5 [release](https://github.com/ultralytics/yolov5/releases) if they are not found locally.
 
 ```bash
 git clone https://github.com/ultralytics/yolov5 # Clone the repository
@@ -167,7 +171,7 @@ python train.py --img 640 --batch 16 --epochs 3 --data coco128.yaml --weights yo
 
     Always train using datasets stored locally. Accessing data from network drives (like Google Drive) or remote storage can be significantly slower and impede training performance. Copying your dataset to a local SSD is often the best practice.
 
-All training outputs, including weights and logs, are saved in the `runs/train/` directory. Each training session creates a new subdirectory (e.g., `runs/train/exp`, `runs/train/exp2`, etc.). For an interactive, hands-on experience, explore the training section in our official tutorial notebooks: <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a> <a href="https://www.kaggle.com/models/ultralytics/yolov5"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open In Kaggle"></a>
+Training saves weights and logs to a new directory under `runs/train/` by default, starting with `runs/train/exp`, then `runs/train/exp2`.
 
 ## 4. Visualize
 
@@ -232,10 +236,10 @@ Upon successful completion of training, the best performing model checkpoint (`b
 
 Ultralytics provides ready-to-use environments equipped with essential dependencies like [CUDA](https://developer.nvidia.com/cuda), [cuDNN](https://developer.nvidia.com/cuda/cuda-x-libraries/cudnn), [Python](https://www.python.org/), and [PyTorch](https://pytorch.org/), facilitating a smooth start.
 
-- **Free GPU Notebooks**:
-    - <a href="https://bit.ly/yolov5-paperspace-notebook"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run on Gradient"></a>
-    - <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
-    - <a href="https://www.kaggle.com/models/ultralytics/yolov5"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open In Kaggle"></a>
+- **GPU Notebooks**:
+    - <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run YOLOv5 on Gradient"></a>
+    - <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a>
+    - <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
 - **Cloud Platforms**:
     - **Google Cloud**: [GCP Quickstart Guide](../environments/google-cloud-quickstart-tutorial.md)
     - **Amazon AWS**: [AWS Quickstart Guide](../environments/aws-quickstart-tutorial.md)

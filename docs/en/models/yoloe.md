@@ -46,7 +46,7 @@ Ask [YOLOE-26](#available-models) for buses, people, and coats in a street scene
         yolo predict model=yoloe-26s-seg.pt source="https://ultralytics.com/images/bus.jpg" classes="bus,person,coat" conf=0.15
         ```
 
-The Python example saves `prompted.jpg`. Class IDs follow the prompt order. In this example, `0` means bus, `1` person, and `2` coat. At `conf=0.15`, our run found one bus, four people, and the tan coat on the left. Try `conf=0.25` to see which detections remain. Lowering the threshold can recover objects and also introduce false positives. Use the same row index for a detection in `result.boxes` and its mask in `result.masks`.
+The Python example saves `prompted.jpg`. Class IDs follow the prompt order. In this example, `0` means bus, `1` person, and `2` coat. At `conf=0.15`, our run found one bus, four people, and the tan coat on the left. To see the coat without overlapping labels, run `result[result.boxes.cls == 2].save(filename="coat.jpg")`. Its score was 0.21, so `conf=0.25` filtered it out. Lowering the threshold can recover objects and also introduce false positives. Use the same row index for a detection in `result.boxes` and its mask in `result.masks`.
 
 The first `set_classes()` call downloads a text encoder. See [Installation and Requirements](#installation-and-requirements) before deploying to a machine without network access.
 

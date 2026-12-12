@@ -85,8 +85,9 @@ class DetectionPredictor(BasePredictor):
         confidence, classes = self.args.conf, self.args.classes
         if spatial and self.args.task == "detect" and (trackers := getattr(self, "trackers", ())):
             tracker = trackers[0]
-            # The tracker reads its scene from every class and applies `classes` itself, unless NMS is class-agnostic.
-            classes = classes if self.args.agnostic_nms else None
+            # The tracker reads its scene from every class and applies `classes` itself, unless NMS is class-agnostic or
+            # tiles are merged under one max_det.
+            classes = classes if self.args.agnostic_nms or self.args.tile else None
             # Retain low-score recovery candidates while respecting stricter detector confidence cutoffs.
             if confidence <= tracker.args.track_low_thresh:
                 confidence = min(confidence, tracker.recovery_floor)

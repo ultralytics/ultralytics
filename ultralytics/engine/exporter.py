@@ -1754,7 +1754,6 @@ class Exporter:
         self.args.opset = 11  # the newest opset hb_mapper accepts
         return onnx2rdk(
             onnx_file=self.export_onnx(),
-            output_dir=self.file.parent / f"{self.file.stem}_rdk_model",
             dataset=self.get_int8_calibration_dataloader(prefix),
             head=self._head_scope(),
             metadata=self.metadata,

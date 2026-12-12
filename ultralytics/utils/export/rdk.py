@@ -22,7 +22,6 @@ def _check_hb_mapper() -> None:
 
 def onnx2rdk(
     onnx_file: str | Path,
-    output_dir: str | Path,
     dataset,
     head: str | None = None,
     metadata: dict | None = None,
@@ -32,7 +31,6 @@ def onnx2rdk(
 
     Args:
         onnx_file (str | Path): Input ONNX model path (opset 11).
-        output_dir (str | Path): Directory to write the compiled .bin model into.
         dataset (Iterable): INT8 calibration dataloader yielding batch dicts of uint8 RGB ``img`` tensors, batch 1.
         head (str | None, optional): ONNX node-name scope of the model head, e.g. ``"/model.23/"``. The BPU graph ends
             at the head's per-level output convolutions and the remaining box decode is saved as ``tail.onnx`` to run on
@@ -48,7 +46,7 @@ def onnx2rdk(
     from ultralytics.utils.export.onnx import head_outputs
 
     onnx_file = Path(onnx_file)
-    output_dir = Path(output_dir)
+    output_dir = onnx_file.with_name(f"{onnx_file.stem}_rdk_model")
     model = onnx.load(onnx_file)
     graph = model.graph
     outputs = head_outputs(graph, head) if head else []
@@ -95,13 +93,13 @@ def onnx2rdk(
         subprocess.run(
             ["hb_mapper", "makertbin", "--config", "config.yaml", "--model-type", "onnx"], check=True, cwd=scratch
         )
-        shutil.rmtree(output_dir, ignore_errors=True)  # a re-export would keep a stale tail
-        output_dir.mkdir(parents=True)
+        output_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy(f"{scratch}/{onnx_file.stem}.bin", output_dir)
+        tail = output_dir / "tail.onnx"
         if outputs:
-            onnx.utils.extract_model(
-                f"{scratch}/model.onnx", str(output_dir / "tail.onnx"), outputs, [x.name for x in graph.output]
-            )
+            onnx.utils.extract_model(f"{scratch}/model.onnx", str(tail), outputs, [x.name for x in graph.output])
+        else:
+            tail.unlink(missing_ok=True)
     if metadata is not None:
         YAML.save(output_dir / "metadata.yaml", metadata)
 

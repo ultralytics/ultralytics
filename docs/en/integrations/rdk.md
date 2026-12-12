@@ -172,7 +172,7 @@ Copy the `yolo26n_rdk_model/` directory to the RDK X5 and run `yolo26n.bin` with
 - **Unsupported arguments**: `batch`, `dynamic`, `opset`, and `simplify` fail with, for example, `argument 'batch' is not supported for format='rdk'`. The intermediate ONNX graph always uses opset 11, the newest that `hb_mapper` accepts.
 - **Embedded NMS**: `nms=True` logs `format=rdk does not support embedded NMS; using nms=None.` and writes the raw output.
 - **Calibration without `data`**: the export of a detection model logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` and calibrates on that small dataset; the other tasks name their own default dataset. Pass `data` with images that represent your deployment data.
-- **Output directory**: every export of one checkpoint writes the same `yolo26n_rdk_model/` directory and deletes the previous contents first. Rename the directory to keep an earlier export.
+- **Output directory**: exporting the same checkpoint replaces the model files in `yolo26n_rdk_model/` and removes any unused `tail.onnx`. Rename the directory to keep an earlier export.
 - **Other D-Robotics boards**: the export compiles for the BPU of the RDK X5 only.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).

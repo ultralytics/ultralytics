@@ -1,5 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+from __future__ import annotations
+
 import sys
 import time
 
@@ -9,6 +11,8 @@ from ultralytics.utils import LOGGER, PREDICT_IOU, PREDICT_MAX_DET
 from ultralytics.utils.metrics import batch_probiou, box_iou
 from ultralytics.utils.ops import xywh2xyxy
 from ultralytics.utils.torch_utils import TORCH_1_13
+
+_XPU_TORCHVISION_NMS = None  # whether torchvision.ops.nms runs on XPU, decided by the first XPU call
 
 
 def non_max_suppression(
@@ -152,12 +156,39 @@ def nms_boxes(boxes: torch.Tensor, scores: torch.Tensor, iou: float, rotated: bo
     """Suppress boxes already offset by class, retaining the existing device-specific NMS implementation."""
     if rotated:
         return TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
-    # Keep torchvision lazy and preserve XPU's native torch path.
-    if boxes.device.type != "xpu" and "torchvision" in sys.modules:
+    if boxes.device.type == "xpu":
+        i = xpu_torchvision_nms(boxes, scores, iou)
+        if i is not None:
+            return i
+    elif "torchvision" in sys.modules:  # keep torchvision lazy
         import torchvision
 
         return torchvision.ops.nms(boxes, scores, iou)
     return TorchNMS.nms(boxes, scores, iou)
+
+
+def xpu_torchvision_nms(boxes: torch.Tensor, scores: torch.Tensor, iou: float) -> torch.Tensor | None:
+    """Run torchvision NMS on XPU, or return None so the caller falls back to TorchNMS.
+
+    The first XPU call decides for the process: without torchvision or its XPU NMS kernel, every later call returns
+    None. After a successful call, a RuntimeError such as running out of memory falls back for that call only.
+    """
+    global _XPU_TORCHVISION_NMS
+    if _XPU_TORCHVISION_NMS is False:
+        return None
+    try:
+        import torchvision
+
+        i = torchvision.ops.nms(boxes, scores, iou)
+    except (ImportError, RuntimeError) as e:
+        if _XPU_TORCHVISION_NMS and not isinstance(e, NotImplementedError):
+            LOGGER.debug(f"torchvision NMS failed on XPU, using TorchNMS for this call: {e}")
+        else:
+            LOGGER.warning(f"torchvision NMS is unavailable on XPU, using slower TorchNMS: {e}")
+            _XPU_TORCHVISION_NMS = False
+        return None
+    _XPU_TORCHVISION_NMS = True
+    return i
 
 
 class TorchNMS:

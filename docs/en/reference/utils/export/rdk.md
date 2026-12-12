@@ -12,10 +12,6 @@ keywords: Ultralytics, ultralytics.utils.export.rdk, API reference, YOLO, Python
 
 <br>
 
-## ::: ultralytics.utils.export.rdk._check_hb_mapper
-
-<br><br><hr><br>
-
 ## ::: ultralytics.utils.export.rdk.onnx2rdk
 
 <br><br>

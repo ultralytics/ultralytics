@@ -10,16 +10,6 @@ from pathlib import Path
 from ultralytics.utils import LOGGER, YAML
 
 
-def _check_hb_mapper() -> None:
-    """Raise if the D-Robotics hb_mapper compiler is not on PATH."""
-    if not shutil.which("hb_mapper"):
-        raise FileNotFoundError(
-            "RDK export requires the D-Robotics 'hb_mapper' compiler, which was not found on PATH. Install "
-            "'rdkx5-yolo-mapper' in a separate Python 3.10 environment on x86_64 Linux and add its bin directory to "
-            "PATH. See https://docs.ultralytics.com/integrations/rdk"
-        )
-
-
 def onnx2rdk(
     onnx_file: str | Path,
     dataset,

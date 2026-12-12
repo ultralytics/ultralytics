@@ -1748,9 +1748,14 @@ class Exporter:
     @try_export
     def export_rdk(self, prefix=colorstr("RDK:")):  # noqa: B008
         """Export YOLO model to D-Robotics RDK X5 BPU model (.bin) format with INT8 quantization."""
-        from ultralytics.utils.export.rdk import _check_hb_mapper, onnx2rdk
+        from ultralytics.utils.export.rdk import onnx2rdk
 
-        _check_hb_mapper()  # before the ONNX trace, so a missing toolchain does not cost a full export first
+        if not shutil.which("hb_mapper"):
+            raise FileNotFoundError(
+                "RDK export requires the D-Robotics 'hb_mapper' compiler, which was not found on PATH. Install "
+                "'rdkx5-yolo-mapper' in a separate Python 3.10 environment on x86_64 Linux and add its bin directory to "
+                "PATH. See https://docs.ultralytics.com/integrations/rdk"
+            )
         self.args.opset = 11  # the newest opset hb_mapper accepts
         return onnx2rdk(
             onnx_file=self.export_onnx(),

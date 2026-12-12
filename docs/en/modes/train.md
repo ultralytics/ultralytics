@@ -89,7 +89,6 @@ Set `device` to the GPU IDs that should share a training run. Choose a batch siz
         ```bash
         # Start training from a pretrained *.pt model using GPUs 0 and 1
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=0,1
-
         ```
 
 !!! warning "Windows Multi-GPU Support"
@@ -144,7 +143,6 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
         ```bash
         # Train on one Ascend NPU
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=npu:0
-
         ```
 
 For two Ascend NPUs with HCCL, use `device="npu:0,1"` in Python or `device=npu:0,1` on the CLI. The standard training features, including AMP, validation, checkpointing, and resume, use the active NPU. AutoBatch is available for single-NPU training, while multiple NPU IDs launch distributed training through HCCL. See the [Huawei Ascend integration guide](../integrations/ascend.md) for model export and deployment after training.
@@ -174,7 +172,6 @@ Idle GPU Training automatically selects the least utilized GPUs in multi-GPU sys
         ```bash
         # Start training using the single most idle GPU
         yolo detect train data=coco8.yaml model=yolo26n.pt epochs=100 imgsz=640 device=-1
-
         ```
 
 The auto-selection algorithm prioritizes GPUs with:

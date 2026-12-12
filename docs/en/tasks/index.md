@@ -47,7 +47,7 @@ After [installing Ultralytics](../quickstart.md), try the same street scene with
 
     ```bash
     for model in yolo26n-cls.pt yolo26n.pt yolo26n-seg.pt yolo26n-sem.pt yolo26n-pose.pt yolo26n-obb.pt yolo26n-depth.pt; do
-        yolo predict model="$model" source=https://ultralytics.com/images/bus.jpg
+      yolo predict model="$model" source=https://ultralytics.com/images/bus.jpg
     done
     ```
 

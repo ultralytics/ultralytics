@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -101,28 +102,25 @@ class SegmentationValidator(DetectionValidator):
             pred["masks"] = self.process(proto[i], coefficient, pred["bboxes"], shape=imgsz)
         return preds
 
-    def _prepare_batch(self, si: int, batch: dict[str, Any]) -> dict[str, Any]:
-        """Prepare a batch for validation by processing images and targets.
+    def _prepare_batch(self, batch: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        """Yield each image's annotations for validation, adding target masks at the evaluated mask resolution.
 
         Args:
-            si (int): Sample index within the batch.
             batch (dict[str, Any]): Batch data containing images and annotations.
 
-        Returns:
-            (dict[str, Any]): Prepared batch with processed annotations.
+        Yields:
+            (dict[str, Any]): Prepared annotations of the next image in the batch.
         """
-        prepared_batch = super()._prepare_batch(si, batch)
         if self.coco_labels is not None and not (self.args.plots and self.args.visualize):
-            return prepared_batch  # the scorer reads the original COCO masks
-        masks = batch.get("instance_masks", batch["masks"])[batch["batch_idx"] == si]
-        if len(masks):
-            native = self.process is ops.process_mask_native and not self.args.tile  # tiled targets stay at mask_ratio
-            mask_size = [s if native else s // 4 for s in prepared_batch["imgsz"]]
-            if masks.shape[1:] != mask_size:
-                masks = F.interpolate(masks[None], mask_size, mode="bilinear", align_corners=False)[0]
-                masks = masks.gt_(0.5)
-        prepared_batch["masks"] = masks
-        return prepared_batch
+            yield from super()._prepare_batch(batch)  # the scorer reads the original COCO masks
+            return
+        native = self.process is ops.process_mask_native and not self.args.tile  # tiled targets stay at mask_ratio
+        mask_size = tuple(s if native else s // 4 for s in batch["img"].shape[2:])
+        for pbatch in super()._prepare_batch(batch, masks=batch.get("instance_masks", batch["masks"])):
+            masks = pbatch["masks"]
+            if len(masks) and masks.shape[1:] != mask_size:  # one image at a time bounds full-size mask memory
+                masks = F.interpolate(masks[None], mask_size, mode="bilinear", align_corners=False)[0].gt_(0.5)
+            yield {**pbatch, "masks": masks}
 
     def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> dict[str, np.ndarray]:
         """Compute correct prediction matrix for a batch based on bounding boxes and optional masks.

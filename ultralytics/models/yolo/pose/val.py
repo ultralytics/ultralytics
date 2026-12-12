@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -122,27 +123,20 @@ class PoseValidator(DetectionValidator):
             pred["keypoints"] = pred.pop("extra").view(-1, *self.kpt_shape)  # remove extra if exists
         return preds
 
-    def _prepare_batch(self, si: int, batch: dict[str, Any]) -> dict[str, Any]:
-        """Prepare a batch for processing by scaling normalized keypoints to model input image dimensions.
+    def _prepare_batch(self, batch: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        """Prepare each image's annotations, scaling normalized keypoints to model input image dimensions.
 
         Args:
-            si (int): Sample index within the batch.
             batch (dict[str, Any]): Dictionary containing batch data with keys like 'keypoints', 'batch_idx', etc.
 
         Returns:
-            (dict[str, Any]): Prepared batch with keypoints scaled to model input (letterboxed) image dimensions.
-
-        Notes:
-            This method extends the parent class's _prepare_batch method by adding keypoint processing.
-            Keypoints are scaled from normalized coordinates to the model input (letterboxed) image dimensions.
+            (Iterator[dict[str, Any]]): Prepared annotations of each image, with keypoints scaled to model input
+                (letterboxed) image dimensions.
         """
-        pbatch = super()._prepare_batch(si, batch)
-        kpts = batch["keypoints"][batch["batch_idx"] == si]
-        h, w = pbatch["imgsz"]
-        kpts[..., 0].mul_(w)
-        kpts[..., 1].mul_(h)
-        pbatch["keypoints"] = kpts
-        return pbatch
+        h, w = batch["img"].shape[2:]
+        kpts = batch["keypoints"].clone()
+        kpts[..., :2].mul_(torch.tensor((w, h), device=self.device))
+        return super()._prepare_batch(batch, keypoints=kpts)
 
     def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> dict[str, np.ndarray]:
         """Return correct prediction matrices from box IoU and keypoint OKS between detections and ground truth.

@@ -443,9 +443,9 @@ On compatible PyTorch YOLO models, and on models [exported with `embed=1`](expor
 
 Ultralytics Tracker compares each observation with existing identities and the option of starting a new track. Longer gaps require corroboration from multiple observations before the ID is restored. Lost identities expire after ten seconds by default. Ultralytics Tracker assigns IDs after confirmation. Independent still images return detections. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
 
-Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata use 30 FPS. Backends without native features use motion-only tracking. Set `with_reid: False` to use motion-only tracking on a compatible backend.
+Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata, such as NumPy or PIL frames and image folders, use `frame_rate` from the tracker YAML (30 by default). Set it to the rate of the frames you pass to `model.track()`, not the camera's: every 5th frame of a 30 FPS camera is `frame_rate: 6`. Backends without native features use motion-only tracking. Set `with_reid: False` to use motion-only tracking on a compatible backend.
 
-The Ultralytics Tracker config exposes `with_reid`, `track_low_thresh` for trusted detections, `new_track_thresh` for the calibrated birth score, and `max_age` in seconds. PyTorch detection models can retain weaker observations internally to recover existing tracks. Higher detector confidence settings still apply.
+The Ultralytics Tracker config exposes `with_reid`, `track_low_thresh` for trusted detections, `new_track_thresh` for the calibrated birth score, `max_age` in seconds, and `frame_rate` for inputs without timing metadata. PyTorch detection models can retain weaker observations internally to recover existing tracks. Higher detector confidence settings still apply.
 
 ### TrackTrack
 

@@ -104,7 +104,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
                         # Overlap the next estimate with preprocessing only while the GPU waits for the CPU.
                         predictor._cpu_bound = torch.cuda.current_stream(predictor.device).query()
                         warp = future.result() if future else camera._apply_retained_sparseoptflow(image)
-                        dt = _frame_dt(predictor.dataset, 0)
+                        dt = _frame_dt(predictor, 0)
                         motion_prior = predictor.trackers[0]._prepare_motion(warp, dt)
                         predictor._prepared_tracker_motion = (image, warp, camera, dt, motion_prior)
 
@@ -134,13 +134,17 @@ def on_predict_batch_start(predictor: object, persist: bool = False) -> None:
         predictor._camera_job = (images[0], camera, future)
 
 
-def _frame_dt(dataset, i):
+def _frame_dt(predictor, i):
     """Return the time between processed frames for one source."""
-    fps = getattr(dataset, "fps", 30)
+    dataset = predictor.dataset
+    frame_rate = getattr(predictor.trackers[0].args, "frame_rate", 30)  # custom YAMLs may not set it
+    if dataset.mode == "image":  # images have no timing and `vid_stride` does not skip them
+        return 1 / frame_rate
+    fps = getattr(dataset, "fps", None)
     fps = fps[i] if isinstance(fps, (list, tuple)) else fps
     steps = getattr(dataset, "frame_steps", None)
     stride = steps[i] if steps is not None else getattr(dataset, "vid_stride", 1)
-    return stride / (fps if fps and 0 < fps < 1000 else 30)
+    return stride / (fps if fps and 0 < fps < 1000 else frame_rate)
 
 
 def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None:
@@ -198,7 +202,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         if dets_del_list is not None:
             kwargs["dets_del"] = dets_del_list[i]
         if is_ultralytics:
-            kwargs["dt"] = _frame_dt(predictor.dataset, i)
+            kwargs["dt"] = _frame_dt(predictor, i)
             kwargs["classes"] = predictor.args.classes
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
                 kwargs["camera_warp"] = prepared_camera[1]

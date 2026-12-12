@@ -42,8 +42,8 @@ Get started at no cost:
 !!! tip "Company Email Bonus"
 
     Verify a company email at signup or change your email in [`Settings > Profile`](settings.md#email) and confirm it.
-    This adds a one-time $20 bonus to your $5 signup credit. Neither the signup credit nor the bonus expires. Consumer email domains
-    such as gmail.com and outlook.com do not qualify for the bonus.
+    The one-time $20 bonus increases your signup credit from $5 to $25. Signup credit does not expire.
+    Consumer email domains such as gmail.com and outlook.com do not qualify for the bonus.
 
 ### Pro Plan
 

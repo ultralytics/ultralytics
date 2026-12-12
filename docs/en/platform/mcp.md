@@ -89,6 +89,8 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
     agy mcp add ultralytics https://platform.ultralytics.com/mcp
     ```
 
+    Then run `/mcp` in an `agy` session, select `ultralytics`, and choose **Authenticate** to sign in.
+
 ## What the Assistant Can Do
 
 The server has one tool for each operation of the [REST API](api/index.md), generated from the same OpenAPI document as the [API reference](https://platform.ultralytics.com/api/docs) and the [Python SDK](api/index.md#python-sdk), so a new API operation becomes a tool without a server update. Each tool is named after its SDK method: `projects_list` is `client.projects.list`. Arguments and results are the API's own, and the assistant picks the tools itself.

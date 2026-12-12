@@ -478,7 +478,8 @@ class Model(torch.nn.Module):
 
         Raises:
             TypeError: If the model is not an Ultralytics PyTorch model. Exported formats and third-party modules expose
-                no intermediate layers to embed.
+                no intermediate layers to embed. If `embed` is an int — that is the `predict(embed=n)` mode which keeps
+                the predictions; pass a list of layer indices instead, e.g. `embed=[3]`.
 
         Examples:
             >>> model = YOLO("yolo26n.pt")
@@ -494,6 +495,8 @@ class Model(torch.nn.Module):
             raise TypeError(f"model='{type(model).__name__}' is not an Ultralytics model and cannot be embedded.")
         if not kwargs.get("embed"):
             kwargs["embed"] = [len(model.model) - 2]  # embed second-to-last layer if no indices passed
+        elif isinstance(kwargs["embed"], int):  # an int is the predict(embed=n) mode, which keeps the predictions
+            raise TypeError(f"'embed' must be a list of layer indices, e.g. embed=[{kwargs['embed']}]")
         return self.predict(source, stream, **kwargs)
 
     def predict(

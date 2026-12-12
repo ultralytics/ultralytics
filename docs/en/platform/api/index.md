@@ -1,4 +1,5 @@
 ---
+title: "Ultralytics Platform REST API Reference"
 plans: [free, pro, enterprise]
 comments: true
 description: "Ultralytics Platform REST API reference: authentication, rate limits, Python SDK, and endpoints for datasets, models, training, exports, and deployments."
@@ -8,7 +9,9 @@ integrations_path: ../../integrations
 
 # REST API Reference
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides a REST API for programmatic access to datasets, images, projects, models, training, exports, and deployments. To give an assistant access to selected operations, [connect the MCP server](../mcp.md#connect) with OAuth. For a terminal workflow, use the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) with an API key.
+Start with [authentication](#authentication) and the [base URL](#base-url), then use [resource paths](#resource-paths) to address datasets, models, and deployments. Check [rate limits](#rate-limits) and [pagination](#pagination) before looping over a workspace.
+
+For terminal commands, use the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli). For an AI assistant, [connect the MCP server](../mcp.md#connect) with OAuth.
 
 ![Ultralytics Platform Interactive API Documentation](https://cdn.ul.run/i/f5f9cca7b03f36c62e176eb8795d7551.avif)<!-- screenshot -->
 

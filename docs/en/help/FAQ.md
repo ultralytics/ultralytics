@@ -1,5 +1,5 @@
 ---
-title: Frequently Asked Questions about YOLO
+title: "Ultralytics YOLO FAQ and Troubleshooting"
 comments: true
 description: Answers to common Ultralytics YOLO questions, from installation and system requirements to training, pretrained YOLO26 models, deployment, and tuning.
 keywords: Ultralytics, YOLO, FAQ, object detection, hardware requirements, fine-tuning, ONNX, TensorFlow, real-time detection, model accuracy
@@ -7,20 +7,13 @@ keywords: Ultralytics, YOLO, FAQ, object detection, hardware requirements, fine-
 
 # Ultralytics YOLO Frequently Asked Questions (FAQ)
 
-This FAQ section addresses common questions and issues users might encounter while working with [Ultralytics](https://www.ultralytics.com) YOLO repositories.
+Start with [installation](#how-do-i-install-the-ultralytics-package), [custom training](#how-can-i-train-a-custom-yolo-model-on-my-own-dataset), or [inference](#how-do-i-perform-inference-using-a-trained-ultralytics-model). For errors, check [common issues](../guides/yolo-common-issues.md).
 
 ## FAQ
 
 ### What is Ultralytics and what does it offer?
 
-Ultralytics is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) AI company specializing in state-of-the-art object detection and [image segmentation](https://www.ultralytics.com/glossary/image-segmentation) models, with a focus on the YOLO (You Only Look Once) family. Its offerings include:
-
-- Open-source implementations of [YOLO26](../models/yolo26.md) (latest) and [YOLO11](../models/yolo11.md) (previous generation)
-- A wide range of [pretrained models](../models/index.md) for various computer vision tasks
-- A comprehensive [Python package](../usage/python.md) for integrating YOLO models into projects
-- Versatile [tools](../modes/index.md) for training, testing, and deploying models
-- [Ultralytics Platform](../platform/index.md) for annotating data, training models in the cloud, and deploying them
-- [Extensive documentation](../index.md) and a supportive community
+Ultralytics develops [YOLO models](../models/index.md) and a [Python package](../usage/python.md) for training and inference. [Ultralytics Platform](../platform/index.md) lets you annotate data, train on cloud GPUs, and deploy a model from your browser.
 
 ### Is YOLO27 available yet?
 
@@ -28,56 +21,22 @@ No. [YOLO27](../models/yolo27.md) is undergoing final R&D for an anticipated lau
 
 ### How do I install the Ultralytics package?
 
-Installing the Ultralytics package is straightforward using pip:
-
-```bash
-pip install ultralytics
-```
-
-For the latest development version, install directly from the GitHub repository:
-
-```bash
-pip install git+https://github.com/ultralytics/ultralytics.git
-```
-
-Detailed installation instructions can be found in the [quickstart guide](../quickstart.md).
+Run `python -m pip install -U ultralytics`, then `yolo checks`. For conda, Docker, headless servers, and source installs, use [Quickstart](../quickstart.md).
 
 ### What are the system requirements for running Ultralytics models?
 
-Minimum requirements:
-
-- Python 3.8+
-- [PyTorch](https://www.ultralytics.com/glossary/pytorch) 1.8+
-- CUDA-compatible GPU (for GPU acceleration)
-
-Recommended setup:
-
-- NVIDIA GPU
-- 8GB+ RAM
-- 50GB+ free disk space (for dataset storage and model training)
-
-For troubleshooting common issues, visit the [YOLO Common Issues](../guides/yolo-common-issues.md) page.
+You can run predictions on a CPU. Install Python 3.8 or later and a compatible PyTorch build (1.8 or later). Memory and storage depend on model size, image resolution, batch size, and dataset size. See [GPU setup](../quickstart.md) or [cloud training](../platform/train/cloud-training.md).
 
 ### How can I train a custom YOLO model on my own dataset?
 
-To train a custom YOLO model:
+For detection, prepare [images, box labels, and a dataset YAML](../datasets/detect/index.md#ultralytics-yolo-format). Replace `data.yaml` with your file path and [train](../modes/train.md) from pretrained weights.
 
-1. Prepare your dataset in [YOLO format](../datasets/detect/index.md#ultralytics-yolo-format) (images and corresponding label txt files).
-2. Create a YAML file describing your dataset structure and classes (see [dataset YAML example](../datasets/detect/index.md#ultralytics-yolo-format)).
-3. Use the following Python code to start training:
+```python
+from ultralytics import YOLO
 
-    ```python
-    from ultralytics import YOLO
-
-    # Load a model
-    model = YOLO("yolo26n.yaml")  # build a new model from scratch
-    model = YOLO("yolo26n.pt")  # load a pretrained model (recommended for training)
-
-    # Train the model
-    results = model.train(data="path/to/your/data.yaml", epochs=100, imgsz=640)
-    ```
-
-For a more in-depth guide, including data preparation and advanced training options, refer to the comprehensive [training guide](../modes/train.md).
+model = YOLO("yolo26n.pt")
+model.train(data="data.yaml", epochs=100, imgsz=640)
+```
 
 ### What pretrained models are available in Ultralytics?
 
@@ -95,25 +54,15 @@ These models vary in size and complexity, offering different trade-offs between 
 
 ### How do I perform inference using a trained Ultralytics model?
 
-To perform inference with a trained model:
+Load the [best.pt checkpoint](../modes/train.md#where-training-results-are-saved) from your run. For a pretrained detector, try the example below and [inspect the results](../modes/predict.md#working-with-results).
 
 ```python
 from ultralytics import YOLO
 
-# Load a model
-model = YOLO("path/to/your/model.pt")
-
-# Perform inference
-results = model("path/to/image.jpg")
-
-# Process results
-for r in results:
-    print(r.boxes)  # print bbox predictions
-    print(r.masks)  # print mask predictions
-    print(r.probs)  # print class probabilities
+model = YOLO("yolo26n.pt")
+result = model("https://ultralytics.com/images/bus.jpg")[0]
+print(result.boxes.xyxy)
 ```
-
-For advanced inference options, including batch processing and video inference, check out the detailed [prediction guide](../modes/predict.md).
 
 ### Can Ultralytics models be deployed on edge devices or in production environments?
 

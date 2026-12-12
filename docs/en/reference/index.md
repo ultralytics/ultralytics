@@ -1,14 +1,33 @@
 ---
+title: "Ultralytics Python API Reference"
 comments: true
-description: Browse the Ultralytics Python API reference, auto-generated from package source.
+description: "Find Python classes and methods for loading YOLO models, training, running inference, reading Results objects, and exporting weights."
 keywords: Ultralytics, YOLO, API reference, Python, documentation
 ---
 
 # Ultralytics Python API Reference
 
-This section is the complete Python API reference for the [`ultralytics`](https://github.com/ultralytics/ultralytics) package. Every page is auto-generated directly from the source so it always stays in sync with the latest release. Use it to look up classes, functions, and method signatures while building with [Ultralytics YOLO](../models/yolo26.md).
+Look up a class or method in the [package source](https://github.com/ultralytics/ultralytics) or [browse by module](#sections). For a runnable introduction, start with [Quickstart](../quickstart.md).
 
-If you're new to Ultralytics, the [Quickstart](../quickstart.md), [Modes](../modes/index.md), and [Tasks](../tasks/index.md) guides are the best place to start. Once you're writing code, come back here for the exact API details.
+<div class="grid cards" markdown>
+
+- [YOLO](models/yolo/model.md)
+
+    Load a checkpoint or build a model from YAML.
+
+- [Model](engine/model.md)
+
+    Check arguments for train, val, predict, and export.
+
+- [Results](engine/results.md)
+
+    Read boxes, masks, and keypoints or plot predictions.
+
+- [Dataset](data/dataset.md)
+
+    Inspect how images and annotations are loaded.
+
+</div>
 
 ## Sections
 

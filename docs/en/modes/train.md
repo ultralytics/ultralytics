@@ -1,16 +1,21 @@
 ---
+title: "Train YOLO Models on Custom Data with Python or CLI"
 comments: true
-description: Train Ultralytics YOLO26 models with Python or the CLI, covering training arguments, augmentation, multi-GPU, Apple MPS, Ascend NPU, resume, continuing after early stopping, logging, and where weights and results are saved.
+description: "Fine-tune a YOLO model, choose training settings, use multiple GPUs, resume interrupted runs, and find your best.pt and last.pt checkpoints."
 keywords: Ultralytics, YOLO26, model training, deep learning, object detection, GPU training, AMD ROCm, Huawei Ascend NPU, data augmentation, hyperparameter tuning, model performance, Apple silicon training, resume training, early stopping, patience, best.pt, last.pt, results.csv, runs directory, save directory
 ---
 
 # Model Training with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
-
 ## Introduction
 
-Training a [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) model involves feeding it data and adjusting its parameters so that it can make accurate predictions. Train mode in Ultralytics YOLO26 trains [object detection](https://www.ultralytics.com/glossary/object-detection) and other vision task models efficiently on modern hardware. This guide covers the details you need to start [training your own models](https://academy.ultralytics.com/courses/train-your-first-yolo/train-your-first-model) with YOLO26. If you haven't installed Ultralytics yet, start with the [Quickstart guide](../quickstart.md).
+After [installing Ultralytics](../quickstart.md), try one epoch on COCO8 to verify that training and validation run on your machine.
+
+```bash
+yolo train model=yolo26n.pt data=coco8.yaml epochs=1
+```
+
+For [your own detector](https://academy.ultralytics.com/courses/train-your-first-yolo/train-your-first-model), replace `coco8.yaml` with your [dataset YAML](../datasets/detect/index.md) and increase `epochs`. See [Python examples](#usage-examples), [training settings](#train-settings), and [saved checkpoints](#where-training-results-are-saved).
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#usage-examples) for planned training examples.
 
@@ -475,6 +480,10 @@ After setting up your logger, start training as usual. Training metrics are logg
 [Validate](val.md) your trained model against held-out data to check its real-world accuracy, then [export](export.md) it to ONNX, TensorRT, or another deployment format. Training on your own data instead of COCO8? Format it first with the [Datasets guide](../datasets/index.md).
 
 ## FAQ
+
+### Should I load best.pt or last.pt?
+
+Use `best.pt` for inference or to start a new fine-tuning run. To [continue an interrupted run](#resuming-interrupted-trainings) with its optimizer and epoch state, load `last.pt` and set `resume=True`.
 
 ### Can I train without a local GPU?
 

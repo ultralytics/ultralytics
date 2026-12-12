@@ -1,6 +1,6 @@
 ---
 plans: [free, pro, enterprise]
-title: Cloud Model Training
+title: "Train YOLO Models on Ultralytics Platform"
 comments: true
 description: Model training on Ultralytics Platform. Organize projects, train YOLO models on cloud GPUs or your own hardware, monitor live metrics, and export results.
 keywords: Ultralytics Platform, model training, cloud training, YOLO, GPU training, machine learning, deep learning
@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, model training, cloud training, YOLO, GPU traini
 
 # Model Training
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides tools for [training YOLO models](../../modes/train.md), from organizing experiments to [running cloud training jobs](https://www.ultralytics.com/blog/train-yolo-models-faster-with-ultralytics-platform) with real-time metrics streaming.
+Organize runs in a [project](projects.md), start [cloud training](cloud-training.md) with a dataset version, then compare [models](models.md) on the same validation split. Use [AutoTrain](autotrain.md) to explore training configurations.
 
 <p align="center">
   <br>

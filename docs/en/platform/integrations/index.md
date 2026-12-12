@@ -1,6 +1,6 @@
 ---
 plans: [free, pro, enterprise]
-title: Platform Integrations
+title: "Connect Storage and Tools to Ultralytics Platform"
 comments: true
 description: Connect AI assistants and Slack to Ultralytics Platform, import W&B models and Roboflow, Label Studio, and other datasets, and use cloud storage or Enterprise On Premise compute.
 keywords: Ultralytics Platform, integrations, MCP, AI assistants, Weights & Biases, W&B, model import, Slack, alerts, data import, Roboflow, Labelbox, LabelMe, CVAT, Label Studio, cloud storage, GCS, Amazon S3, Azure Blob Storage, On Premise, dataset migration, YOLO, computer vision
@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, integrations, MCP, AI assistants, Weights & Bias
 
 # Integrations
 
-[Ultralytics Platform](https://platform.ultralytics.com) integrations connect your workspace to other tools and services you already use. Send job results to Slack, import existing models and datasets with an API key, or connect your cloud storage and use the data where it lives.
+[Browse integrations](#available-integrations) to import data, connect cloud storage, or send job updates to [Slack](slack.md). To give an assistant workspace access, [connect with MCP](../mcp.md). Check [plans and permissions](#plans-and-permissions) before setup.
 
 ![Ultralytics Platform Settings Integrations Tab](https://cdn.ul.run/i/1384c1cf51578679a5b5fe042bdf9979.avif)<!-- screenshot -->
 

@@ -1,4 +1,5 @@
 ---
+title: "Ultralytics YOLO Models and Supported Tasks"
 comments: true
 description: Explore the models supported by Ultralytics, from YOLO26 back to YOLOv3 plus SAM, RT-DETR, YOLO-World and YOLOE, with the tasks, modes and use cases of each.
 keywords: Ultralytics, supported models, YOLO27, YOLO26, YOLO12, YOLO11, YOLOv10, YOLOv9, YOLOv8, YOLOv7, YOLOv6, YOLOv5, YOLOv4, YOLOv3, SAM3.1, SAM3, SAM2, SAM, MobileSAM, FastSAM, YOLO-NAS, RT-DETR, YOLO-World, YOLOE, object detection, image segmentation, semantic segmentation, depth estimation, classification, pose estimation, multi-object tracking
@@ -6,13 +7,33 @@ keywords: Ultralytics, supported models, YOLO27, YOLO26, YOLO12, YOLO11, YOLOv10
 
 # Models Supported by Ultralytics
 
-Ultralytics supports a wide range of models, each tailored to specific tasks such as [object detection](../tasks/detect.md), [instance segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [image classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [oriented bounding boxes](../tasks/obb.md).
+Choose a model by [task](../tasks/index.md), then compare latency and accuracy on your hardware.
+
+<div class="grid cards" markdown>
+
+- [YOLO26](yolo26.md)
+
+    Start here for new projects across all seven tasks.
+
+- [YOLO11](yolo11.md)
+
+    Find weights and benchmarks for existing YOLO11 projects.
+
+- [YOLOv8](yolov8.md)
+
+    Match an older training run to its original architecture.
+
+- [YOLO27 preview](yolo27.md)
+
+    Review planned features and preliminary results. Weights are unavailable.
+
+</div>
 
 ![Ultralytics YOLO26 Comparison Plots](https://cdn.ul.run/i/1b042c1a3e984e8d2eb58c2af3c53965.avif)
 
 ## Featured Models
 
-Start with [YOLO26](yolo26.md) for a new project: it is the latest Ultralytics release and the only one covering all seven tasks. [YOLO11](yolo11.md) is the mature alternative, with pretrained checkpoints for each of its five tasks. Pick a specialized family only when you need promptable segmentation ([SAM 3](sam-3.md)), open-vocabulary detection ([YOLOE](yoloe.md), [YOLO-World](yolo-world.md)), or a transformer detector ([RT-DETR](rtdetr.md)).
+For specialized workflows, try [SAM 3](sam-3.md) for promptable masks, [YOLOE](yoloe.md) or [YOLO-World](yolo-world.md) for open-vocabulary detection, or [RT-DETR](rtdetr.md) for a transformer detector.
 
 !!! info "YOLO27 — Coming Soon"
 

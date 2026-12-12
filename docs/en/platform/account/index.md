@@ -1,4 +1,5 @@
 ---
+title: "Ultralytics Platform Account and Workspace Settings"
 plans: [free, pro, enterprise]
 comments: true
 description: "Manage your Ultralytics Platform account: profile settings, API keys, plans and billing, teams, activity, trash recovery, security, and GDPR export."
@@ -7,7 +8,7 @@ keywords: Ultralytics Platform, account, settings, API keys, billing, security, 
 
 # Account Management
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides account management for API keys, billing, teams, and user settings, with GDPR-compliant data handling.
+Manage your [profile](settings.md), [team members](teams.md), and [billing](billing.md) in Ultralytics Platform. For scripts and remote training, [create an API key](api-keys.md) in the workspace you want to use.
 
 <p align="center">
   <br>

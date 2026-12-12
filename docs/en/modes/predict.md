@@ -1,4 +1,5 @@
 ---
+title: "YOLO Inference on Images, Video and Live Streams"
 comments: true
 description: Run Ultralytics YOLO26 inference on images, videos, streams, and webcams with predict mode, and learn its sources, arguments, Results objects, and plotting.
 keywords: Ultralytics, YOLO26, model prediction, inference, predict mode, real-time inference, computer vision, machine learning, streaming, Results object
@@ -6,11 +7,15 @@ keywords: Ultralytics, YOLO26, model prediction, inference, predict mode, real-t
 
 # Model Prediction with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
-
 ## Introduction
 
-In [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) and [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv), making sense of visual data with a trained model is called inference or prediction. Ultralytics YOLO26 **predict mode** runs fast, [real-time inference](https://www.ultralytics.com/glossary/real-time-inference) across a wide range of data sources.
+Run a pretrained YOLO detector from the [CLI](../quickstart.md#use-ultralytics-with-cli). The command downloads the model and image, then prints where it saved the annotated image.
+
+```bash
+yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+Replace the URL with a [video, webcam, or stream](#inference-sources). In Python, [read the results](#working-with-results) directly or set [inference arguments](#inference-arguments) such as `conf` and `imgsz`.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#usage-examples) for planned inference examples.
 
@@ -1035,9 +1040,13 @@ Ready to move past a pretrained model? [Confirm your task fits your problem](../
 
 ## FAQ
 
+### Why did my Python prediction save no image?
+
+Python returns [Results objects](#working-with-results) by default. Pass `save=True` to write annotated images, or call `result.save(filename="output.jpg")` on an individual result. The CLI saves images by default.
+
 ### What is Ultralytics YOLO and its predict mode for real-time inference?
 
-Ultralytics YOLO is a family of state-of-the-art models for real-time [object detection](https://www.ultralytics.com/glossary/object-detection), [instance segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [oriented bounding box (OBB) detection](../tasks/obb.md). Its [**predict mode**](#key-features-of-predict-mode) runs high-speed inference on data sources such as images, videos, and live streams, with batch processing and streaming support.
+Predict mode applies a trained model to new inputs. For video, use `stream=True` in Python to process results one frame at a time. Use [Track mode](track.md) if you need persistent IDs across frames.
 
 ### How can I run inference using Ultralytics YOLO on different data sources?
 

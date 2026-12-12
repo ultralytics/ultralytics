@@ -1,4 +1,5 @@
 ---
+title: "Install Ultralytics YOLO and Run Your First Prediction"
 comments: true
 description: Install Ultralytics YOLO with pip, conda, Docker, or from source, then run your first prediction with a pretrained YOLO26 model from the CLI or Python.
 keywords: Install Ultralytics, Ultralytics, YOLO26, YOLO11, pip install ultralytics, conda, Docker, quickstart, yolo predict, object detection
@@ -6,7 +7,7 @@ keywords: Install Ultralytics, Ultralytics, YOLO26, YOLO11, pip install ultralyt
 
 # Install Ultralytics
 
-Install the `ultralytics` package with pip, conda, or Docker, or from source, then run your first prediction with a pretrained [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26) model. Every method installs all required dependencies listed in [pyproject.toml](https://github.com/ultralytics/ultralytics/blob/main/pyproject.toml).
+Install [Ultralytics](https://pypi.org/project/ultralytics/) in a Python environment, then run your first prediction in the [terminal](#use-ultralytics-with-cli) or [Python](#use-ultralytics-with-python). Choose **Headless** for a server without a display or **Git clone** to edit the source.
 
 !!! example "Install"
 
@@ -85,10 +86,10 @@ Install the `ultralytics` package with pip, conda, or Docker, or from source, th
 Run your first prediction from the terminal with the `yolo` command:
 
 ```bash
-yolo predict model=yolo26n.pt
+yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
 ```
 
-The pretrained `yolo26n.pt` weights download automatically, the model runs on two bundled sample images, and the command prints where it saved the annotated results, `runs/detect/predict` on a first run. Point `source` at your own image, video, directory, URL, or stream, or at a webcam with `source=0`:
+The CLI downloads the weights and sample image. Open `bus.jpg` in the output directory printed by the command (normally `runs/detect/predict` on a first run). Replace the URL with a file or directory, or use a webcam on a machine with a display.
 
 ```bash
 yolo predict model=yolo26n.pt source=0 show=True
@@ -134,86 +135,29 @@ For a look ahead, explore [YOLO27 (Coming Soon)](models/yolo27.md). Its models a
 
 ## FAQ
 
+### Why is the yolo command missing after installation?
+
+Activate the environment where you installed the package and run `python -m pip show ultralytics`. If Python finds the package, check that the environment’s executable directory is on your `PATH`. See [common installation issues](guides/yolo-common-issues.md).
+
 ### How do I install Ultralytics using pip?
 
-Install Ultralytics with pip using:
-
-```bash
-pip install -U ultralytics
-```
-
-This installs the latest stable release of the `ultralytics` package from [PyPI](https://pypi.org/project/ultralytics/). To install the development version directly from GitHub:
-
-```bash
-pip install git+https://github.com/ultralytics/ultralytics.git
-```
-
-Ensure the Git command-line tool is installed on your system.
+Run `python -m pip install -U ultralytics` in your active environment. Check the installation with `yolo checks`.
 
 ### Can I install Ultralytics YOLO using conda?
 
-Yes, create a conda environment with Python and Ultralytics YOLO in one command, then activate it:
-
-```bash
-conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision -y
-conda activate ultralytics-env
-```
-
-Conda is an alternative to pip that resolves compatible versions of all packages together. For CUDA environments, add the `pytorch-gpu` metapackage to the same command so conda selects a CUDA-enabled PyTorch build:
-
-```bash
-conda create --name ultralytics-env -c conda-forge python=3.11 ultralytics torchvision pytorch-gpu -y
-conda activate ultralytics-env
-```
-
-For more instructions, see the [Conda quickstart guide](guides/conda-quickstart.md).
+Yes. The Conda tab above creates an isolated environment with Python and torchvision. See the [Conda guide](guides/conda-quickstart.md) for GPU setup.
 
 ### What are the advantages of using Docker to run Ultralytics YOLO?
 
-Docker provides an isolated, consistent environment for Ultralytics YOLO, so the same setup runs across systems without local installation issues. Official Docker images are available on [Docker Hub](https://hub.docker.com/r/ultralytics/ultralytics), with variants for GPU, CPU, ARM64, [NVIDIA Jetson](guides/nvidia-jetson.md), and Conda. To pull and run the latest image:
-
-```bash
-# Pull the latest ultralytics image from Docker Hub
-sudo docker pull ultralytics/ultralytics:latest
-
-# Run the ultralytics image in a container with GPU support
-sudo docker run -it --ipc=host --device nvidia.com/gpu=all ultralytics/ultralytics:latest
-```
-
-On Linux, CDI device requests require Docker >= 28.2.0 and NVIDIA Container Toolkit >= 1.18. For detailed Docker instructions, see the [Docker quickstart guide](guides/docker-quickstart.md).
+Docker packages dependencies with the application. Use the [Docker guide](guides/docker-quickstart.md) to choose an image and mount your data so results persist after the container exits.
 
 ### How do I clone the Ultralytics repository for development?
 
-Clone the Ultralytics repository and set up a development environment with:
-
-```bash
-# Clone the ultralytics repository
-git clone https://github.com/ultralytics/ultralytics
-
-# Navigate to the cloned directory
-cd ultralytics
-
-# Install the package in editable mode for development
-pip install -e .
-```
-
-This allows contributions to the project or experimentation with the latest source code. For forks and pinning a custom branch, see [Development Installation](help/contributing.md#development-installation).
+Use the Git clone tab above and run `pip install -e .` inside the repository. See [development installation](help/contributing.md#development-installation) for forks and branches.
 
 ### Why should I use Ultralytics YOLO CLI?
 
-The Ultralytics YOLO CLI runs every task and mode from your terminal with single-line commands, so you can train, validate, predict, and export without writing Python code. The basic syntax is:
-
-```bash
-yolo TASK MODE ARGS
-```
-
-For example, to train a detection model:
-
-```bash
-yolo train data=coco8.yaml model=yolo26n.pt epochs=10
-```
-
-Explore more commands and usage examples in the full [CLI Guide](usage/cli.md).
+Use the [CLI](usage/cli.md) for shell scripts or one-off jobs. Use [Python](usage/python.md) when your application needs to read boxes, masks, or other prediction outputs.
 
 ### Is Ultralytics YOLO open source?
 

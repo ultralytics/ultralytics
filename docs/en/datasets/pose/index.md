@@ -2,10 +2,12 @@
 comments: true
 description: Learn the Ultralytics YOLO format for pose estimation datasets — COCO-Pose, COCO8-Pose, Dog-Pose, Hand Keypoints, Tiger-Pose — and how to add your own.
 keywords: pose estimation, Ultralytics, YOLO format, COCO-Pose, COCO8-Pose, Dog-Pose, Hand Keypoints, Tiger-Pose, dataset conversion, keypoints
-title: Pose Estimation Datasets
+title: "YOLO Pose Dataset Format and Keypoint Labels"
 ---
 
 # Pose Estimation Datasets Overview
+
+Each pose label combines a class ID, a bounding box, and an ordered set of keypoints. Match the keypoint count and dimensions to `kpt_shape` in your YAML. See the [label format](#ultralytics-yolo-format) and [COCO-Pose example](coco.md).
 
 ## Supported Dataset Formats
 

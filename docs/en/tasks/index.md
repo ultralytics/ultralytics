@@ -1,5 +1,5 @@
 ---
-title: YOLO26 Computer Vision Tasks Overview
+title: "YOLO Tasks and Model Outputs"
 comments: true
 description: "Ultralytics YOLO26 supports seven vision tasks: object detection, instance and semantic segmentation, depth estimation, classification, pose, and OBB."
 keywords: Ultralytics YOLO26, detection, segmentation, semantic segmentation, depth estimation, classification, pose estimation, oriented object detection, computer vision, AI framework
@@ -7,11 +7,39 @@ keywords: Ultralytics YOLO26, detection, segmentation, semantic segmentation, de
 
 # Computer Vision Tasks Supported by Ultralytics YOLO26
 
-<img width="1024" src="https://cdn.ul.run/i/c99d914c3958d0755b5a3d7204b6f24a.avif" alt="Ultralytics YOLO supported computer vision tasks">
+Choose a [vision task](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks) by the output you need. YOLO26 supports seven tasks. [Tracking](../modes/track.md) is a mode that works across several of them.
 
-Ultralytics YOLO26 supports multiple [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) **tasks**: [detection](detect.md), [segmentation](segment.md), [semantic segmentation](semantic.md), [depth estimation](depth.md), [classification](classify.md), [pose](pose.md) estimation, and [OBB](obb.md). Each task has a different [objective and use case](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks), so you can address a range of computer vision problems with a single framework.
+<div class="grid cards" markdown>
 
-For planned YOLO27 support, see the [YOLO27 preview](../models/yolo27.md#supported-tasks-and-modes). YOLO27 is coming soon and is not yet available; this guide uses released YOLO26 models.
+- [Detection](detect.md)
+
+    Locate objects with rectangular boxes.
+
+- [Instance segmentation](segment.md)
+
+    Trace a separate outline for each object.
+
+- [Semantic segmentation](semantic.md)
+
+    Label every pixel by class.
+
+- [Depth estimation](depth.md)
+
+    Estimate distances from a single image.
+
+- [Classification](classify.md)
+
+    Assign a class to the entire image.
+
+- [Pose estimation](pose.md)
+
+    Locate landmarks such as wrists and knees.
+
+- [Oriented boxes](obb.md)
+
+    Fit rotated boxes to angled objects.
+
+</div>
 
 <p align="center">
   <br>
@@ -74,15 +102,7 @@ Picked a task? Format your data for it with the [Datasets guide](../datasets/ind
 
 ### What computer vision tasks can Ultralytics YOLO26 perform?
 
-Ultralytics YOLO26 supports the following computer vision tasks:
-
-- **[Object Detection](detect.md):** Identifying and localizing objects in images or video frames by drawing bounding boxes around them.
-- **[Instance Segmentation](segment.md):** Producing a pixel-level mask for each detected object, useful for applications like medical imaging.
-- **[Semantic Segmentation](semantic.md):** Assigning a class label to every pixel in an image for dense scene understanding.
-- **[Depth Estimation](depth.md):** Predicting a per-pixel depth map in meters from a single RGB image.
-- **[Classification](classify.md):** Categorizing entire images based on their content.
-- **[Pose Estimation](pose.md):** Detecting specific keypoints in an image or video frame to track movements or poses.
-- **[Oriented Object Detection (OBB)](obb.md):** Detecting rotated objects with an added orientation angle for enhanced accuracy.
+YOLO26 supports detection, instance and semantic segmentation, depth estimation, classification, pose estimation, and oriented boxes. Choose a [checkpoint for your task](../models/yolo26.md#supported-tasks-and-modes). A detector returns boxes even when the input contains detailed outlines.
 
 ### How do I use Ultralytics YOLO26 for object detection?
 

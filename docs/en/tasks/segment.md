@@ -1,4 +1,5 @@
 ---
+title: "YOLO Instance Segmentation Models and Training"
 comments: true
 description: Instance segmentation with Ultralytics YOLO26. Explore COCO-pretrained models, then train, validate, predict, and export per-object mask models in Python or CLI.
 keywords: instance segmentation, YOLO26, object detection, image segmentation, machine learning, deep learning, computer vision, COCO dataset, Ultralytics
@@ -7,11 +8,15 @@ model_name: yolo26n-seg
 
 # Instance Segmentation with Ultralytics YOLO {#instance-segmentation}
 
+[Instance segmentation](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) returns a separate mask for each object, even when two objects have the same class. Use [semantic segmentation](semantic.md) for a single class map.
+
+```bash
+yolo predict model=yolo26n-seg.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
+
 <img width="1024" src="https://cdn.ul.run/i/cf52e30c0986666e4e850b17e0514a54.avif" alt="Ultralytics YOLO instance segmentation examples">
-
-[Instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) goes a step further than object detection and involves identifying individual objects in an image and segmenting them from the rest of the image.
-
-The output of an instance segmentation model is a set of masks or contours that outline each object in the image, along with class labels and confidence scores for each object. Instance segmentation is useful when you need to know not only where objects are in an image, but also what their [exact shape](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) is.
 
 <p align="center">
   <br>
@@ -215,6 +220,14 @@ Available YOLO26-seg export formats are in the table below. You can export to an
 See full `export` details in the [Export](../modes/export.md) page.
 
 ## FAQ
+
+### Why does loading YOLO26 segmentation weights fail with a Segment26 error?
+
+An older package may lack the segmentation head used by the checkpoint. Run `yolo checks` in the same environment as your application, [update Ultralytics](../quickstart.md), and restart any running Python or notebook session.
+
+### Why is result.masks empty?
+
+Check that you loaded a segmentation checkpoint such as `yolo26n-seg.pt`. If no objects are detected, `result.masks` can be `None`. Check it before reading [mask polygons](../modes/predict.md#masks) with `result.masks.xy`.
 
 ### How do I train a YOLO26 segmentation model on a custom dataset?
 

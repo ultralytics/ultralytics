@@ -1,4 +1,5 @@
 ---
+title: "YOLO Integrations for Training and Deployment"
 comments: true
 description: Explore Ultralytics YOLO integrations for training, experiment tracking, dataset management, and deployment to ONNX, TensorRT, OpenVINO, Core ML, and edge NPUs.
 keywords: Ultralytics, machine learning, ML workflows, dataset management, model training, model deployment, Roboflow, ClearML, Comet ML, DVC, MLflow, Ultralytics Platform, Ray Tune, TensorBoard, Weights & Biases, Amazon SageMaker, Paperspace Gradient, Google Colab, Gradio, TorchScript, ONNX, OpenVINO, TensorRT, CoreML, TF SavedModel, TF GraphDef, TFLite Edge TPU, LiteRT, MediaTek, Luxonis, PaddlePaddle, NCNN, Hailo, Hailo HEF, Ambarella, CVflow, Qualcomm QNN, RKNN, edge AI, Apple Core ML, Apple Core AI, Google Coral Edge TPU, ExecuTorch, MNN, Sony IMX500, Axelera AI, DEEPX, Huawei Ascend, AMD Xilinx, NXP i.MX95, ST Edge AI, NVIDIA Jetson, NVIDIA DGX Spark, Raspberry Pi, AMD GPUs, Seeed Studio reCamera, Intel DL Streamer, NVIDIA DeepStream, NVIDIA Triton, ROS, Kaggle, JupyterLab, IBM watsonx, Google Vertex AI, Microsoft AzureML, Agent Skills, VS Code, TF Edge TPU, DVCLive, YAML2ModelGraph
@@ -6,9 +7,27 @@ keywords: Ultralytics, machine learning, ML workflows, dataset management, model
 
 # Ultralytics Integrations
 
-This page lists the tools and platforms that Ultralytics integrates with to support your [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) workflows, from dataset management and model training to experiment tracking and deployment.
+Choose an integration for your runtime, hardware, or development workflow.
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
+<div class="grid cards" markdown>
+
+- [Export formats](#export-formats)
+
+    Find the format your inference runtime accepts.
+
+- [Hardware](#hardware-devices)
+
+    Set up GPUs, edge accelerators, and embedded boards.
+
+- [Data and training](#data-training)
+
+    Connect datasets and track experiments.
+
+- [Developer tools](#developer-tools)
+
+    Work with editor extensions and AI assistants.
+
+</div>
 
 <p align="center">
   <br>

@@ -2,12 +2,12 @@
 comments: true
 description: Instance segmentation dataset formats for Ultralytics YOLO, covering polygon labels, dataset YAML, supported datasets, COCO conversion, and auto-annotation.
 keywords: Ultralytics, YOLO, instance segmentation, dataset formats, auto-annotation, COCO, segmentation models, training data
-title: Instance Segmentation Datasets
+title: "YOLO Instance Segmentation Dataset Format"
 ---
 
 # Instance Segmentation Datasets Overview
 
-[Instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) task that involves identifying and delineating individual objects within an image. This guide provides an overview of dataset formats supported by Ultralytics YOLO for instance segmentation tasks, along with instructions on how to prepare, convert, and use these datasets for training your models.
+Label each object with a class ID and a polygon of at least three normalized points. See the [YOLO polygon format](#ultralytics-yolo-format), [convert existing annotations](#port-or-convert-label-formats), or [generate masks from detections](#auto-annotation).
 
 ## Supported Dataset Formats
 

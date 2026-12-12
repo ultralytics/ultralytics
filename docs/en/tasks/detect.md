@@ -1,4 +1,5 @@
 ---
+title: "YOLO Object Detection Models and Training"
 comments: true
 description: Object detection with Ultralytics YOLO26. Explore COCO-pretrained models and benchmarks, then train, validate, predict, and export detectors in Python or CLI.
 keywords: object detection, Ultralytics YOLO, YOLO26, pretrained models, training, validation, prediction, export, machine learning, computer vision
@@ -7,11 +8,15 @@ model_name: yolo26n
 
 # Object Detection with Ultralytics YOLO {#object-detection}
 
+An [object detector](https://academy.ultralytics.com/courses/computer-vision-foundations/object-detection) returns a bounding box, class, and confidence score for each detection. For precise outlines, use [instance segmentation](segment.md).
+
+```bash
+yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
+
 <img width="1024" src="https://cdn.ul.run/i/e0d2cbeb1a1421b134a38986df7ee7c9.avif" alt="Ultralytics YOLO object detection with bounding boxes">
-
-[Object detection](https://www.ultralytics.com/glossary/object-detection) is a task that involves identifying the location and class of objects in an image or video stream.
-
-The output of an [object detector](https://academy.ultralytics.com/courses/computer-vision-foundations/object-detection) is a set of [bounding boxes](https://www.ultralytics.com/glossary/bounding-box) that enclose the objects in the image, along with class labels and confidence scores for each box. Object detection is a good choice when you need to identify objects of interest in a scene, but don't need to know their exact shape.
 
 <p align="center">
   <br>
@@ -198,6 +203,10 @@ Available YOLO26 export formats are in the table below. You can export to any fo
 See full `export` details in the [Export](../modes/export.md) page.
 
 ## FAQ
+
+### How do I read bounding box coordinates in Python?
+
+For one image, use `result = model(image)[0]`. Read pixel coordinates from `result.boxes.xyxy`, confidence scores from `result.boxes.conf`, and class IDs from `result.boxes.cls`. See [Boxes](../modes/predict.md#boxes) for normalized coordinates.
 
 ### Can I train and deploy detection models without coding?
 

@@ -107,24 +107,22 @@ Use the [license checker](https://www.ultralytics.com/license#license-qualificat
 
 ## FAQ
 
+### Which YOLO model should I start with?
+
+Start with `yolo26n.pt` for a fast detection baseline. Compare [YOLO26 sizes](models/yolo26.md#performance-metrics) on your own images and hardware before choosing a larger model. [YOLO27](models/yolo27.md) is a preview.
+
 ### What is Ultralytics YOLO and how does it improve object detection?
 
-Ultralytics YOLO is a family of real-time You Only Look Once (YOLO) models for object detection and image segmentation. The latest released model, [YOLO26](models/yolo26.md), builds on previous versions by introducing optional NMS-free end-to-end inference and optimized edge deployment. YOLO supports various [vision AI tasks](tasks/index.md) such as [detection](tasks/detect.md), [instance segmentation](tasks/segment.md), [semantic segmentation](tasks/semantic.md), [depth estimation](tasks/depth.md), [classification](tasks/classify.md), [pose estimation](tasks/pose.md), and [oriented bounding boxes](tasks/obb.md), and can [track](modes/track.md) detected objects across video frames. Its efficient architecture balances speed and accuracy, making it suitable for applications from edge devices to cloud APIs.
+YOLO stands for “You Only Look Once.” A [YOLO26 detector](tasks/detect.md) returns a box, class, and confidence score for each detection in one pass. If you need the outline of each object, choose [instance segmentation](tasks/segment.md). For other outputs, [compare tasks](tasks/index.md).
 
 ### How can I get started with YOLO installation and setup?
 
-Getting started with YOLO is quick and straightforward. Install the Ultralytics package from [pip](https://pypi.org/project/ultralytics/) with `pip install ultralytics`, then run your first prediction with `yolo predict model=yolo26n.pt` — the model weights download automatically. For comprehensive instructions covering conda, Docker, and installation from source, visit the [Quickstart](quickstart.md) page.
+Run the [two commands above](#get-started-in-two-commands) in a Python environment. Open the saved image in the directory printed by the CLI. For conda, Docker, GPU setup, or Python examples, see [Quickstart](quickstart.md).
 
 ### How can I train a custom YOLO model on my dataset?
 
-Training a custom YOLO model on your dataset involves three steps:
-
-1. Prepare your annotated dataset and describe it in a dataset YAML file.
-2. Load a pretrained model, for example `YOLO("yolo26n.pt")` in Python.
-3. Start training with `model.train(data="path/to/dataset.yaml", epochs=100, imgsz=640)`, or from the command line with `yolo detect train data=path/to/dataset.yaml epochs=100 imgsz=640`.
-
-For a detailed walkthrough, check out our [Train a Model](modes/train.md) guide, which includes examples and tips for optimizing your training process.
+For detection, [label your images](datasets/detect/index.md), split them into training and validation sets, and list the paths and class names in `data.yaml`. Run `yolo train model=yolo26n.pt data=data.yaml epochs=100`. Use the resulting [best.pt checkpoint](modes/train.md#where-training-results-are-saved) for predictions.
 
 ### How can Ultralytics YOLO be used for real-time object tracking?
 
-Ultralytics YOLO supports efficient and customizable multi-object tracking. Call `YOLO("yolo26n.pt").track(source="path/to/video.mp4")` in Python, or run `yolo track source=path/to/video.mp4` from the command line — both work with video files, live streams, and webcam input. For a detailed guide on setting up and running object tracking, check our [Track Mode](modes/track.md) documentation, which explains the configuration and practical applications in real-time scenarios.
+Run `yolo track model=yolo26n.pt source=0 show=True` for a webcam, or replace `0` with a video path. [Track mode](modes/track.md) assigns IDs across frames. For independent detections on each frame, use [Predict](modes/predict.md).

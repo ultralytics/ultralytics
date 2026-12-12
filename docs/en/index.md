@@ -5,10 +5,6 @@ description: Official Ultralytics YOLO docs to install, train, validate, predict
 keywords: Ultralytics, YOLO, YOLO26, YOLO11, object detection, image segmentation, deep learning, computer vision, AI, machine learning, documentation, tutorial
 ---
 
-<div align="center">
-<a href="https://www.ultralytics.com/vlm" target="_blank"><img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/main/yolov8/banner-yolov8.png" alt="Ultralytics VLM banner"></a>
-</div>
-
 # Ultralytics YOLO Docs
 
 Use [Ultralytics YOLO](https://www.ultralytics.com) to detect, segment, classify, and track objects, estimate depth and pose, or predict oriented bounding boxes. Start with [YOLO26](models/yolo26.md) for a new project or explore [YOLO11](models/yolo11.md) and [other models](models/index.md).
@@ -85,7 +81,7 @@ See the [Quickstart](quickstart.md) guide for every installation method and your
 
 ## New in YOLO
 
-Explore [scene text recognition](guides/ocr.md), [monocular depth estimation](tasks/depth.md), and [high-resolution tiling](guides/high-resolution-tiling.md). The [YOLO27 preview](models/yolo27.md) covers preliminary benchmarks for the upcoming release.
+Try [Ultralytics VLM](https://www.ultralytics.com/vlm) for zero-shot detection, or explore [scene text recognition](guides/ocr.md), [monocular depth estimation](tasks/depth.md), and [high-resolution tiling](guides/high-resolution-tiling.md). The [YOLO27 preview](models/yolo27.md) covers preliminary benchmarks for the upcoming release.
 
 ## How These Docs Are Organized
 

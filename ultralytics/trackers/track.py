@@ -140,7 +140,7 @@ def _frame_dt(dataset, i):
     fps = fps[i] if isinstance(fps, (list, tuple)) else fps
     steps = getattr(dataset, "frame_steps", None)
     stride = steps[i] if steps is not None else getattr(dataset, "vid_stride", 1)
-    return stride / (fps if fps and 0 < fps < 1000 else 30)
+    return (1 if dataset.mode == "image" else stride) / (fps if fps and 0 < fps < 1000 else 30)
 
 
 def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None:

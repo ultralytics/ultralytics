@@ -1,11 +1,13 @@
 ---
-title: Image Classification Datasets for YOLO
+title: "YOLO Image Classification Dataset Structure"
 comments: true
 description: Structure image classification datasets for Ultralytics YOLO, with the train/val folder layout, automatic 80/20 splitting, and supported datasets like ImageNet.
 keywords: YOLO, image classification, dataset structure, CIFAR-10, Ultralytics, machine learning, training data, model evaluation
 ---
 
 # Image Classification Datasets Overview
+
+Use folder names as class labels. For example, put cat images in `train/cat/` and `val/cat/`, then pass the parent dataset directory to [train](#usage). See the [complete folder structure](#folder-structure-example).
 
 ## Dataset Structure for YOLO Classification Tasks
 

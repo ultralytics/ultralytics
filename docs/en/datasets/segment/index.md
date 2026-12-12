@@ -2,12 +2,12 @@
 comments: true
 description: Instance segmentation dataset formats for Ultralytics YOLO, covering polygon labels, dataset YAML, supported datasets, COCO conversion, and auto-annotation.
 keywords: Ultralytics, YOLO, instance segmentation, dataset formats, auto-annotation, COCO, segmentation models, training data
-title: Instance Segmentation Datasets
+title: "YOLO Instance Segmentation Dataset Format"
 ---
 
 # Instance Segmentation Datasets Overview
 
-[Instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) task that involves identifying and delineating individual objects within an image. This guide provides an overview of dataset formats supported by Ultralytics YOLO for instance segmentation tasks, along with instructions on how to prepare, convert, and use these datasets for training your models.
+Label each object with a class ID and a polygon of at least three normalized points. See the [YOLO polygon format](#ultralytics-yolo-format), [convert existing annotations](#port-or-convert-label-formats), or [generate masks from detections](#auto-annotation).
 
 ## Supported Dataset Formats
 
@@ -101,7 +101,7 @@ The `train`, `val`, and `test` fields point to the training, validation, and tes
 
 ## Supported Datasets
 
-Ultralytics YOLO supports various datasets for instance segmentation tasks. Here's a list of the most commonly used ones. Most of these datasets are also hosted on [Ultralytics Platform](https://platform.ultralytics.com), where you can browse the images and annotations, view dataset statistics, and clone them for cloud training.
+Ultralytics YOLO supports various datasets for [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) tasks. Here's a list of the most commonly used ones. Most of these datasets are also hosted on [Ultralytics Platform](https://platform.ultralytics.com), where you can browse the images and annotations, view dataset statistics, and clone them for cloud training.
 
 - [Carparts-seg](carparts-seg.md): A specialized dataset focused on the segmentation of car parts, ideal for automotive applications. It includes a variety of vehicles with detailed annotations of individual car components.
 - [COCO](coco.md): A comprehensive dataset for [object detection](https://www.ultralytics.com/glossary/object-detection), segmentation, and captioning, featuring over 200K labeled images across a wide range of categories.

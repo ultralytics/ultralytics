@@ -1,4 +1,5 @@
 ---
+title: "YOLO Datasets and Label Formats"
 comments: true
 description: Ultralytics datasets for detection, instance and semantic segmentation, depth estimation, classification, pose, and OBB, plus how to contribute a new dataset.
 keywords: Ultralytics, datasets, computer vision, object detection, instance segmentation, semantic segmentation, depth estimation, image classification, pose estimation, multi-object tracking
@@ -6,7 +7,43 @@ keywords: Ultralytics, datasets, computer vision, object detection, instance seg
 
 # Datasets Overview
 
-Ultralytics supports datasets for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks such as detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, and oriented bounding boxes (OBB). Below is a list of the main Ultralytics datasets, followed by a summary of each computer vision task and the respective datasets. [Track mode](../modes/track.md) runs on top of detection, segmentation, pose and OBB models without tracker-specific training; see [tracking datasets](track/index.md).
+Choose the format that matches your labels. Start with a small built-in dataset to check your training pipeline before adding your own data. [Tracking](../modes/track.md) uses detection, instance segmentation, pose, or OBB weights directly. It needs no tracker-specific training or dataset.
+
+<div class="grid cards" markdown>
+
+- [Detection](detect/index.md)
+
+    One box per object with a class and normalized center, width, and height.
+
+- [Instance segmentation](segment/index.md)
+
+    One polygon per object, with normalized vertex coordinates.
+
+- [Semantic segmentation](semantic/index.md)
+
+    Class masks or polygon labels for pixel classification.
+
+- [Depth estimation](depth/index.md)
+
+    An RGB image paired with a scaled PNG or a depth array in meters.
+
+- [Classification](classify/index.md)
+
+    One folder per class within each dataset split.
+
+- [Pose estimation](pose/index.md)
+
+    A bounding box and an ordered set of keypoints per instance.
+
+- [Oriented boxes](obb/index.md)
+
+    Four normalized corner points per object.
+
+- [Tracking](track/index.md)
+
+    Follow objects across video frames using a pretrained model.
+
+</div>
 
 <p align="center">
   <br>
@@ -21,7 +58,7 @@ Ultralytics supports datasets for [computer vision](https://www.ultralytics.com/
 
 ## [Object Detection](detect/index.md)
 
-[Bounding box](https://www.ultralytics.com/glossary/bounding-box) object detection is a computer vision technique that involves detecting and localizing objects in an image by drawing a bounding box around each object.
+[Bounding box](https://www.ultralytics.com/glossary/bounding-box) object detection is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) technique that involves detecting and localizing objects in an image by drawing a bounding box around each object.
 
 - [African-wildlife](detect/african-wildlife.md): A dataset featuring images of African wildlife, including buffalo, elephants, rhinos, and zebras.
 - [Argoverse](detect/argoverse.md): A dataset containing 3D tracking and motion forecasting data from urban environments with rich annotations.
@@ -186,6 +223,10 @@ Contributing a new dataset involves several steps to ensure that it aligns well 
 By following these steps, you can contribute a new dataset that integrates well with Ultralytics' existing structure.
 
 ## FAQ
+
+### Do all YOLO datasets need a YAML file?
+
+For [classification](classify/index.md), pass the dataset directory directly. For [object detection](detect/index.md), instance segmentation, semantic segmentation, depth estimation, pose estimation, and OBB, use the task’s dataset YAML to specify the splits and label format. [Tracking](track/index.md) can run on a video with pretrained weights.
 
 ### What datasets does Ultralytics support for object detection?
 

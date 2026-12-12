@@ -138,13 +138,14 @@ def _frame_dt(predictor, i):
     """Return the time between processed frames for one source."""
     dataset = predictor.dataset
     frame_rate = getattr(predictor.trackers[0].args, "frame_rate", 30)  # custom YAMLs may not set it
-    if dataset.mode == "image":  # images have no timing and `vid_stride` does not skip them
-        return 1 / frame_rate
     fps = getattr(dataset, "fps", None)
     fps = fps[i] if isinstance(fps, (list, tuple)) else fps
+    fps = fps if fps and 0 < fps < 1000 else frame_rate
+    if dataset.mode == "image":  # vid_stride only skips video frames
+        return 1 / fps
     steps = getattr(dataset, "frame_steps", None)
     stride = steps[i] if steps is not None else getattr(dataset, "vid_stride", 1)
-    return stride / (fps if fps and 0 < fps < 1000 else frame_rate)
+    return stride / fps
 
 
 def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None:

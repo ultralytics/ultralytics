@@ -431,8 +431,8 @@ class LoadImagesAndVideos:
         self.vid_stride = vid_stride  # video frame-rate stride
         self.bs = batch
         self.cv2_flag = {1: cv2.IMREAD_GRAYSCALE, 3: cv2.IMREAD_COLOR}.get(channels, cv2.IMREAD_UNCHANGED)
-        if any(videos):
-            self._new_video(videos[0])  # new video
+        if videos and not images:  # mixed sources open the first video after the images
+            self._new_video(videos[0])
         else:
             self.cap = None
         if self.nf == 0:

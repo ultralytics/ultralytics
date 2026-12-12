@@ -1,6 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-# Default configuration for Ultralytics Tracker
+# Ultralytics Tracker paper: https://arxiv.org/abs/2612.14102
 tracker_type: ultralytics-tracker
 with_reid: True # Use four-point native YOLO features
 track_low_thresh: 0.1 # Minimum score to associate an observation

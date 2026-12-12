@@ -15,7 +15,7 @@ title: Multi-Object Tracking Datasets
 
 ## Available Trackers
 
-[Ultralytics Tracker](../../modes/track.md#ultralytics-tracker) is the default for `model.track()` and `yolo track`. See the [supported trackers](../../modes/track.md#supported-trackers) for other presets.
+[Ultralytics Tracker](../../modes/track.md#ultralytics-tracker) ([paper](https://arxiv.org/abs/2612.14102)) is the default for `model.track()` and `yolo track`. See the [supported trackers](../../modes/track.md#supported-trackers) for other presets.
 
 ## Usage
 

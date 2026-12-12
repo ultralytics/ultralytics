@@ -132,7 +132,7 @@ Set `embed=n` to add the first `n` Detect feature maps, finest first, as the las
 
 - **Output order:** the maps follow the head outputs by position, after `output0` on detect, pose and OBB models and after `output0` and `output1` on segment models. The `embed` value is stored in the export metadata under `args`.
 - **Formats:** see the `embed` entries of the [export formats table](#export-formats). `embed` needs a Detect head, so classification, semantic segmentation, depth and RT-DETR models do not take it, and CoreML does not combine it with `nms=True`.
-- **Tracking:** `model.track()` with the [Ultralytics Tracker](track.md#ultralytics-tracker) samples the first map of an exported model for appearance matching, as it does on a PyTorch model. Exports without `embed` track with motion only.
+- **Tracking:** `model.track()` with the [Ultralytics Tracker](track.md#ultralytics-tracker) ([paper](https://arxiv.org/abs/2612.14102)) samples the first map of an exported model for appearance matching, as it does on a PyTorch model. Exports without `embed` track with motion only.
 
 ## Quantization Options
 

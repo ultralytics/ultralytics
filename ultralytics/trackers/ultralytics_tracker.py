@@ -100,7 +100,11 @@ def _advance_motion(state, velocity, variance, cross, velocity_variance, residua
 
 
 class UltralyticsTracker:
-    """Associate YOLO observations with a damped motion filter and growing within-identity P3 covariance."""
+    """Associate YOLO observations with a damped motion filter and growing within-identity P3 covariance.
+
+    References:
+        - [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) (Jocher et al., 2026)
+    """
 
     recovery_floor = 0.065
 

@@ -6,3 +6,4 @@ with_reid: True # Use four-point native YOLO features
 track_low_thresh: 0.1 # Minimum score to associate an observation
 new_track_thresh: 0.55 # Starting confidence prior for new tracks
 max_age: 10.0 # Seconds to retain an unobserved identity
+frame_rate: 30 # FPS of the frames passed to track() when the source has no timing, e.g. arrays or image folders

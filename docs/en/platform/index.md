@@ -466,7 +466,7 @@ See [Annotation](data/annotation.md) for the complete guide.
 
 ### What export formats are supported?
 
-The Platform supports all 24 deployment formats in Ultralytics Export mode. PyTorch is the source format; each row with a `format` argument is an export target.
+The Platform supports 24 export formats. PyTorch is the source format. [D-Robotics RDK](../integrations/rdk.md) requires local export on Linux x86-64.
 
 {% include "macros/export-table.md" %}
 

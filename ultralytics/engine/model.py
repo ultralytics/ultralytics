@@ -803,10 +803,10 @@ class Model(torch.nn.Module):
         except Exception:
             formats = export_formats()
             export_format = args.get("format", DEFAULT_CFG_DICT["format"])
-            format_name = dict(zip(formats["Argument"], formats["Format"])).get(
-                str(export_format).lower(), export_format
-            )
-            LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
+            fmt = str(export_format).lower()
+            if fmt != "rdk":
+                format_name = dict(zip(formats["Argument"], formats["Format"])).get(fmt, export_format)
+                LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
             raise
 
     def train(

@@ -477,8 +477,7 @@ class Model(torch.nn.Module):
             (Iterator[torch.Tensor] | list[torch.Tensor]): Image embeddings, streamed when `stream=True`.
 
         Raises:
-            TypeError: If the model is not an Ultralytics PyTorch model. Exported formats and third-party modules expose
-                no intermediate layers to embed.
+            TypeError: If the model is not an Ultralytics PyTorch model or `embed` is a nonzero integer.
 
         Examples:
             >>> model = YOLO("yolo26n.pt")
@@ -492,8 +491,7 @@ class Model(torch.nn.Module):
         model = unwrap_model(self.model)
         if not isinstance(model, BaseModel):  # e.g. a super-gradients YOLO-NAS module, which has no layer list
             raise TypeError(f"model='{type(model).__name__}' is not an Ultralytics model and cannot be embedded.")
-        if not kwargs.get("embed"):
-            kwargs["embed"] = [len(model.model) - 2]  # embed second-to-last layer if no indices passed
+        kwargs["embed"] = list(kwargs.get("embed") or (len(model.model) - 2,))
         return self.predict(source, stream, **kwargs)
 
     def predict(

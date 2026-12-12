@@ -112,7 +112,7 @@ A retry re-lists the folder rather than resuming: blobs added since the first at
 
 ## Training
 
-Managed training works through the normal training flow while [AI features](#ai-features) are on. Training uses Platform's own copies of the pinned images for the duration of the run, and your Azure credentials are never exposed to training workloads. With AI features off, the training dialog explains why cloud training is unavailable and offers local training instead.
+Managed training works through the normal training flow while [AI features](#ai-features) are on. The training machine downloads each image straight from your container through a read-only SAS link that expires after 7 days, and keeps temporary copies for the duration of the run. Your Azure credentials are never exposed to training workloads. Links already issued keep working until they expire unless you rotate the storage account key in Azure. With AI features off, the training dialog explains why cloud training is unavailable and offers local training instead.
 
 ## Disconnect a Connection
 

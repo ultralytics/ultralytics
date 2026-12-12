@@ -126,14 +126,14 @@ Benchmark mode reports inference time. To measure energy, record average system 
 
 [Tables 4 and 6 of a Scientific Reports study](https://doi.org/10.1038/s41598-026-46453-6) report these YOLOv8l results at 640 × 640. The last column uses the rounded power and throughput figures. Each frame can contain several detections, so energy per detected object also depends on the scene.
 
-| Device | Runtime | FPS | Average system power (W) | Energy (J/frame) |
-| --- | --- | ---: | ---: | ---: |
-| Raspberry Pi 5 | NCNN | 1.47 | 9.99 | 6.80 |
-| Raspberry Pi 5 | MNN | 0.94 | 7.62 | 8.11 |
-| Raspberry Pi 5 | MNN (int8) | 0.95 | 7.65 | 8.05 |
-| Jetson Orin NX | TensorRT (float32) | 10.46 | 20.39 | 1.95 |
-| Jetson Orin NX | TensorRT (int8) | 15.94 | 16.00 | 1.00 |
-| Jetson Orin NX | MNN | 1.70 | 16.03 | 9.43 |
+| Device         | Runtime            |   FPS | Average system power (W) | Energy (J/frame) |
+| -------------- | ------------------ | ----: | -----------------------: | ---------------: |
+| Raspberry Pi 5 | NCNN               |  1.47 |                     9.99 |             6.80 |
+| Raspberry Pi 5 | MNN                |  0.94 |                     7.62 |             8.11 |
+| Raspberry Pi 5 | MNN (int8)         |  0.95 |                     7.65 |             8.05 |
+| Jetson Orin NX | TensorRT (float32) | 10.46 |                    20.39 |             1.95 |
+| Jetson Orin NX | TensorRT (int8)    | 15.94 |                    16.00 |             1.00 |
+| Jetson Orin NX | MNN                |  1.70 |                    16.03 |             9.43 |
 
 In this comparison, NCNN used less energy per frame than MNN on the Raspberry Pi 5 (6.80 vs. 8.11 J), despite drawing more watts. On the Jetson Orin NX, TensorRT INT8 used about half the energy per frame of TensorRT FP32 (1.00 vs. 1.95 J). At one million frames that is about 0.28 vs. 0.54 kWh. Multiply kWh by the local grid's emissions per kWh to estimate electricity-related emissions.
 

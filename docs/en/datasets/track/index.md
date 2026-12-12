@@ -2,12 +2,12 @@
 comments: true
 description: Train a detect, segment, pose, or OBB model and track objects with the default Ultralytics Tracker. Track mode requires no tracker-specific dataset.
 keywords: YOLO, Multi-Object Tracking, Tracking Datasets, Python Tracking Example, CLI Tracking Example, Object Detection, Ultralytics Tracker
-title: Multi-Object Tracking Datasets
+title: "Multi-Object Tracking with YOLO Video Datasets"
 ---
 
 # Multi-object Tracking Datasets Overview
 
-[Multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) is a core part of video analytics that identifies objects and maintains a unique ID for each detected object across video frames. Ultralytics YOLO can [track moving objects in videos](https://www.ultralytics.com/blog/a-guide-on-tracking-moving-objects-in-videos-with-ultralytics-yolo-models) across domains such as surveillance, sports analytics, and traffic monitoring.
+To track objects in video, start with a pretrained model and a [video source](#usage). If your application passes frames one at a time, [persist tracks](#persisting-tracks-between-frames) to keep IDs between calls.
 
 ## Dataset Format
 

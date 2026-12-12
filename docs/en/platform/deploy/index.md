@@ -1,6 +1,6 @@
 ---
 plans: [free, pro, enterprise]
-title: Model Deployment Options
+title: "YOLO Inference and Deployment on Ultralytics Platform"
 comments: true
 description: "Compare model deployment options in Ultralytics Platform: browser testing, shared inference, dedicated endpoints in 42 regions, monitoring, and model export."
 keywords: Ultralytics Platform, deployment, inference, endpoints, monitoring, YOLO, production, cloud deployment
@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, deployment, inference, endpoints, monitoring, YO
 
 # Deployment
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides several [model deployment options](../../guides/model-deployment-options.md) for [putting your YOLO models into production](https://www.ultralytics.com/blog/how-ultralytics-platform-simplifies-computer-vision-model-deployment). Test models with browser-based inference, deploy to dedicated endpoints across 42 global regions, and monitor endpoint performance in real time.
+Start with [shared inference](inference.md) to test predictions. For a service with its own compute, [create a dedicated endpoint](endpoints.md) and [monitor its usage](monitoring.md). Compare [other deployment options](../../guides/model-deployment-options.md) for local and edge devices.
 
 <p align="center">
   <br>

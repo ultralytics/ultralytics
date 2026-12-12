@@ -7,9 +7,27 @@ keywords: Ultralytics, YOLO, tutorials, guides, object detection, deep learning,
 
 # Comprehensive Tutorials for Ultralytics YOLO
 
-Ultralytics YOLO guides cover every stage of a vision AI project, from training and prediction to deployment. Built on [PyTorch](https://www.ultralytics.com/glossary/pytorch), YOLO combines speed and [accuracy](https://www.ultralytics.com/glossary/accuracy) for real-time [object detection](https://www.ultralytics.com/glossary/object-detection) and other vision tasks.
+Start with the step you are working on. The [full guide list](#guides) groups tutorials by project stage. For runnable examples, [browse the notebook catalog](https://github.com/ultralytics/notebooks) or [follow a guided course](https://academy.ultralytics.com/courses).
 
-Whether you're a beginner or an expert in [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl), these tutorials offer practical guidance on implementing and optimizing YOLO for your [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) projects.
+<div class="grid cards" markdown>
+
+- [Install YOLO](../quickstart.md)
+
+    Set up Python and run your first prediction.
+
+- [Prepare labels](../datasets/index.md)
+
+    Match annotations to your model’s task.
+
+- [Train a model](../modes/train.md)
+
+    Fine-tune weights and review validation results.
+
+- [Troubleshoot a run](yolo-common-issues.md)
+
+    Diagnose installation, training, and inference errors.
+
+</div>
 
 <p align="center">
   <br>

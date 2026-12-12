@@ -1,4 +1,5 @@
 ---
+title: "YOLO Instance Segmentation Models and Training"
 comments: true
 description: Instance segmentation with Ultralytics YOLO26. Explore COCO-pretrained models, then train, validate, predict, and export per-object mask models in Python or CLI.
 keywords: instance segmentation, YOLO26, object detection, image segmentation, machine learning, deep learning, computer vision, COCO dataset, Ultralytics
@@ -7,11 +8,15 @@ model_name: yolo26n-seg
 
 # Instance Segmentation with Ultralytics YOLO {#instance-segmentation}
 
+[Instance segmentation](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) returns a separate mask for each object, even when two objects have the same class. Use [semantic segmentation](semantic.md) for a single class map.
+
+```bash
+yolo predict model=yolo26n-seg.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
+
 <img width="1024" src="https://cdn.ul.run/i/cf52e30c0986666e4e850b17e0514a54.avif" alt="Ultralytics YOLO instance segmentation examples">
-
-[Instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) goes a step further than object detection and involves identifying individual objects in an image and segmenting them from the rest of the image.
-
-The output of an instance segmentation model is a set of masks or contours that outline each object in the image, along with class labels and confidence scores for each object. Instance segmentation is useful when you need to know not only where objects are in an image, but also what their [exact shape](https://academy.ultralytics.com/courses/computer-vision-foundations/instance-segmentation) is.
 
 <p align="center">
   <br>
@@ -46,7 +51,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
 
 ## Train
 
-[Train](../usage/cfg.md#train-settings) a [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) model on the [COCO8-seg](https://platform.ultralytics.com/ultralytics/datasets/coco8-seg) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640.
+[Train](../usage/cfg.md#train-settings) a [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) model on the [COCO8-seg](https://platform.ultralytics.com/ultralytics/datasets/coco8-seg) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640. Draw a separate polygon for each instance, even when two objects have the same class.
 
 !!! example
 
@@ -55,10 +60,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-seg.yaml")  # build a new model from YAML
-        model = YOLO("yolo26n-seg.pt")  # load a pretrained model (recommended for training)
-        model = YOLO("yolo26n-seg.yaml").load("yolo26n-seg.pt")  # build from YAML and transfer weights
+        model = YOLO("yolo26n-seg.pt")
 
         # Train the model
         results = model.train(data="coco8-seg.yaml", epochs=100, imgsz=640)
@@ -67,14 +69,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
     === "CLI"
 
         ```bash
-        # Build a new model from YAML and start training from scratch
-        yolo segment train data=coco8-seg.yaml model=yolo26n-seg.yaml epochs=100 imgsz=640
-
-        # Start training from a pretrained *.pt model
         yolo segment train data=coco8-seg.yaml model=yolo26n-seg.pt epochs=100 imgsz=640
-
-        # Build a new model from YAML, transfer pretrained weights to it and start training
-        yolo segment train data=coco8-seg.yaml model=yolo26n-seg.yaml pretrained=yolo26n-seg.pt epochs=100 imgsz=640
         ```
 
 See full `train` mode details in the [Train](../modes/train.md) page. Segmentation models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
@@ -85,7 +80,7 @@ YOLO segmentation dataset format can be found in detail in the [Dataset Guide](.
 
 ## Val
 
-Validate trained YOLO26n-seg model accuracy, measured as box and mask [mean average precision (mAP)](https://www.ultralytics.com/glossary/mean-average-precision-map). No arguments are needed, as the `model` retains its training `data` and arguments as model attributes: `path/to/best.pt` from the [Train](#train) example validates on COCO8-seg. Official weights record a training dataset path that doesn't exist on your machine, so they fall back to the task default `coco8-seg.yaml` with a warning. Pass `data` to validate on another dataset.
+Compare mask mAP with box mAP. If boxes are accurate but masks are poor, inspect the label polygons around boundaries and overlapping objects. This example uses `coco8-seg.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
 
 !!! example
 
@@ -94,12 +89,10 @@ Validate trained YOLO26n-seg model accuracy, measured as box and mask [mean aver
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-seg.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-seg.pt")
 
         # Validate the model
-        metrics = model.val()  # no arguments needed, dataset and settings remembered
+        metrics = model.val(data="coco8-seg.yaml")
         metrics.box.map  # map50-95(B)
         metrics.box.map50  # map50(B)
         metrics.box.map75  # map75(B)
@@ -117,13 +110,12 @@ Validate trained YOLO26n-seg model accuracy, measured as box and mask [mean aver
     === "CLI"
 
         ```bash
-        yolo segment val model=yolo26n-seg.pt data=coco8-seg.yaml     # val official model
-        yolo segment val model=path/to/best.pt data=path/to/data.yaml # val custom model
+        yolo segment val model=yolo26n-seg.pt data=coco8-seg.yaml
         ```
 
 ## Predict
 
-Use a trained YOLO26n-seg model to run predictions on images.
+Use `result.masks.xy` for polygons and `result.masks.data` for binary masks. Index the matching row in `result.boxes` to get the class and score.
 
 !!! example
 
@@ -132,15 +124,15 @@ Use a trained YOLO26n-seg model to run predictions on images.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-seg.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-seg.pt")
 
         # Predict with the model
         results = model("https://ultralytics.com/images/bus.jpg")  # predict on an image
 
         # Access the results
         for result in results:
+            if result.masks is None:
+                continue
             xy = result.masks.xy  # mask polygons in pixel coordinates
             xyn = result.masks.xyn  # normalized mask polygons
             masks = result.masks.data  # binary masks, shape (N,H,W), dtype torch.uint8
@@ -149,8 +141,7 @@ Use a trained YOLO26n-seg model to run predictions on images.
     === "CLI"
 
         ```bash
-        yolo segment predict model=yolo26n-seg.pt source='https://ultralytics.com/images/bus.jpg'  # predict with official model
-        yolo segment predict model=path/to/best.pt source='https://ultralytics.com/images/bus.jpg' # predict with custom model
+        yolo segment predict model=yolo26n-seg.pt source='https://ultralytics.com/images/bus.jpg'
         ```
 
 See full `predict` mode details in the [Predict](../modes/predict.md) page.
@@ -180,7 +171,7 @@ in one image-sized class map, with no per-object boxes, confidences, or default 
 
 ## Export
 
-Export a YOLO26n-seg model to a different format like ONNX, CoreML, etc.
+Export `yolo26n-seg.pt` to ONNX, then run a comparison against the original checkpoint. Compare mask contours as well as box locations. A correct box alone cannot verify the mask decoding step.
 
 !!! example
 
@@ -189,9 +180,7 @@ Export a YOLO26n-seg model to a different format like ONNX, CoreML, etc.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-seg.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-seg.pt")
 
         # Export the model
         model.export(format="onnx")
@@ -200,8 +189,7 @@ Export a YOLO26n-seg model to a different format like ONNX, CoreML, etc.
     === "CLI"
 
         ```bash
-        yolo export model=yolo26n-seg.pt format=onnx  # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom model
+        yolo export model=yolo26n-seg.pt format=onnx
         ```
 
 Available YOLO26-seg export formats are in the table below. You can export to any format using the `format` argument, e.g., `format='onnx'` or `format='engine'`. You can predict or validate directly on exported models, e.g., `yolo predict model=yolo26n-seg.onnx`. Usage examples are shown for your model after export completes.
@@ -215,6 +203,14 @@ Available YOLO26-seg export formats are in the table below. You can export to an
 See full `export` details in the [Export](../modes/export.md) page.
 
 ## FAQ
+
+### Why does loading YOLO26 segmentation weights fail with a Segment26 error?
+
+An older package may lack the segmentation head used by the checkpoint. Run `yolo checks` in the same environment as your application, [update Ultralytics](../quickstart.md), and restart any running Python or notebook session.
+
+### Why is result.masks empty?
+
+Check that you loaded a segmentation checkpoint such as `yolo26n-seg.pt`. If no objects are detected, `result.masks` can be `None`. Check it before reading [mask polygons](../modes/predict.md#masks) with `result.masks.xy`.
 
 ### How do I train a YOLO26 segmentation model on a custom dataset?
 
@@ -246,9 +242,9 @@ Check the [Configuration](../usage/cfg.md) page for more available arguments.
 
 [Object detection](https://www.ultralytics.com/glossary/object-detection) identifies and localizes objects within an image by drawing bounding boxes around them, whereas instance segmentation not only identifies the bounding boxes but also delineates the exact shape of each object. YOLO26 instance segmentation models provide masks or contours that outline each detected object, which is particularly useful for tasks where knowing the precise shape of objects is important, such as medical imaging or autonomous driving.
 
-### Why use YOLO26 for instance segmentation?
+### How do I measure the fraction of an image covered by one object?
 
-Ultralytics YOLO26 combines high accuracy with real-time inference speed, which suits instance segmentation on video streams and edge devices. YOLO26 Segment models come pretrained on the [COCO dataset](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml), so they segment 80 common object classes out of the box and provide a strong starting point for fine-tuning on custom data. The same `YOLO` API covers training, validation, prediction, and export for both research and industry applications.
+Pass `retina_masks=True` to [Predict](../modes/predict.md#inference-arguments) to get masks at the original image size. When the result contains masks, `result.masks.data[0].float().mean().item()` gives the fraction of pixels covered by the first mask.
 
 ### How do I load and validate a pretrained YOLO segmentation model?
 

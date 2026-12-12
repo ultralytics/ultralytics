@@ -1,4 +1,5 @@
 ---
+title: Image classification with YOLO26 in Python and the CLI
 comments: true
 description: Image classification with Ultralytics YOLO26. Explore ImageNet-pretrained models, then train, validate, predict, and export classifiers in Python or CLI.
 keywords: YOLO26, image classification, AI, machine learning, pretrained models, ImageNet, model export, predict, train, validate
@@ -7,11 +8,15 @@ model_name: yolo26n-cls
 
 # Image Classification with Ultralytics YOLO {#image-classification}
 
+An [image classifier](https://academy.ultralytics.com/courses/beyond-detection/train-an-image-classifier) assigns probabilities to the whole image. Use it for a single leaf or a cropped product. To label several objects in one photo, [detect](detect.md) and crop them first.
+
+```bash
+yolo predict model=yolo26n-cls.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
+
 <img width="1024" src="https://cdn.ul.run/i/1ff17b7d9d07996856499011f44e8a54.avif" alt="Ultralytics YOLO image classification of leaves as healthy, rust, or powdery mildew">
-
-[Image classification](https://www.ultralytics.com/glossary/image-classification) is the simplest of the supported tasks and involves classifying an entire image into one of a set of predefined classes.
-
-The output of an [image classifier](https://academy.ultralytics.com/courses/beyond-detection/train-an-image-classifier) is a single class label and a confidence score. Image classification is useful when you need to know only what class an image belongs to and don't need to know where objects of that class are located or what their exact shape is.
 
 <p align="center">
   <br>
@@ -44,7 +49,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
 
 ## Train
 
-[Train](../usage/cfg.md#train-settings) a [YOLO26n-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-cls) model on the [MNIST160](../datasets/classify/mnist.md) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 64.
+[Train](../usage/cfg.md#train-settings) a [YOLO26n-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-cls) model on the [MNIST160](../datasets/classify/mnist.md) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 64. Put each image in its class folder under the appropriate split. Check that the crop used for training keeps the part of the image that identifies the class.
 
 !!! example
 
@@ -53,10 +58,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-cls.yaml")  # build a new model from YAML
-        model = YOLO("yolo26n-cls.pt")  # load a pretrained model (recommended for training)
-        model = YOLO("yolo26n-cls.yaml").load("yolo26n-cls.pt")  # build from YAML and transfer weights
+        model = YOLO("yolo26n-cls.pt")
 
         # Train the model
         results = model.train(data="mnist160", epochs=100, imgsz=64)
@@ -65,14 +67,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
     === "CLI"
 
         ```bash
-        # Build a new model from YAML and start training from scratch
-        yolo classify train data=mnist160 model=yolo26n-cls.yaml epochs=100 imgsz=64
-
-        # Start training from a pretrained *.pt model
         yolo classify train data=mnist160 model=yolo26n-cls.pt epochs=100 imgsz=64
-
-        # Build a new model from YAML, transfer pretrained weights to it and start training
-        yolo classify train data=mnist160 model=yolo26n-cls.yaml pretrained=yolo26n-cls.pt epochs=100 imgsz=64
         ```
 
 See full `train` mode details in the [Train](../modes/train.md) page. Classification models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
@@ -159,7 +154,7 @@ model.val(data="imagenet", validator=CustomizedValidator, imgsz=224, batch=64)
 
 ## Val
 
-Validate trained YOLO26n-cls model [accuracy](https://www.ultralytics.com/glossary/accuracy). No arguments are needed, as the `model` retains its training `data` and arguments as model attributes: `path/to/best.pt` from the [Train](#train) example validates on MNIST160. Official weights record a training dataset path that doesn't exist on your machine, so they fall back to the task default `imagenet10` with a warning. Pass `data` to validate on another dataset.
+Top-1 accuracy measures how often the first choice is correct. Top-5 counts an image as correct if its label appears among the five highest scores. Check the class mapping before comparing a custom classifier with pretrained weights. This example uses `imagenet10`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
 
 !!! example
 
@@ -168,12 +163,10 @@ Validate trained YOLO26n-cls model [accuracy](https://www.ultralytics.com/glossa
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-cls.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-cls.pt")
 
         # Validate the model
-        metrics = model.val()  # no arguments needed, dataset and settings remembered
+        metrics = model.val(data="imagenet10")
         metrics.top1  # top1 accuracy
         metrics.top5  # top5 accuracy
         ```
@@ -181,8 +174,7 @@ Validate trained YOLO26n-cls model [accuracy](https://www.ultralytics.com/glossa
     === "CLI"
 
         ```bash
-        yolo classify val model=yolo26n-cls.pt data=imagenet10       # val official model
-        yolo classify val model=path/to/best.pt data=path/to/dataset # val custom model
+        yolo classify val model=yolo26n-cls.pt data=imagenet10
         ```
 
 !!! tip
@@ -191,7 +183,7 @@ Validate trained YOLO26n-cls model [accuracy](https://www.ultralytics.com/glossa
 
 ## Predict
 
-Use a trained YOLO26n-cls model to run predictions on images.
+Use `result.names[result.probs.top1]` to look up the predicted label. Inspect `result.probs.top5` when several classes look similar.
 
 !!! example
 
@@ -200,9 +192,7 @@ Use a trained YOLO26n-cls model to run predictions on images.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-cls.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-cls.pt")
 
         # Predict with the model
         results = model("https://ultralytics.com/images/bus.jpg")  # predict on an image
@@ -217,8 +207,7 @@ Use a trained YOLO26n-cls model to run predictions on images.
     === "CLI"
 
         ```bash
-        yolo classify predict model=yolo26n-cls.pt source='https://ultralytics.com/images/bus.jpg'  # predict with official model
-        yolo classify predict model=path/to/best.pt source='https://ultralytics.com/images/bus.jpg' # predict with custom model
+        yolo classify predict model=yolo26n-cls.pt source='https://ultralytics.com/images/bus.jpg'
         ```
 
 See full `predict` mode details in the [Predict](../modes/predict.md) page.
@@ -240,7 +229,7 @@ For task-specific `Results` fields across every task, see the [Predict Results b
 
 ## Export
 
-Export a YOLO26n-cls model to a different format like ONNX, CoreML, etc.
+Export `yolo26n-cls.pt` to ONNX, then run a comparison against the original checkpoint. Check that the runtime applies the same resize, crop, and normalization steps and uses the same class order.
 
 !!! example
 
@@ -249,9 +238,7 @@ Export a YOLO26n-cls model to a different format like ONNX, CoreML, etc.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-cls.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-cls.pt")
 
         # Export the model
         model.export(format="onnx")
@@ -260,8 +247,7 @@ Export a YOLO26n-cls model to a different format like ONNX, CoreML, etc.
     === "CLI"
 
         ```bash
-        yolo export model=yolo26n-cls.pt format=onnx  # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom model
+        yolo export model=yolo26n-cls.pt format=onnx
         ```
 
 Available YOLO26-cls export formats are in the table below. You can export to any format using the `format` argument, e.g., `format='onnx'` or `format='engine'`. You can predict or validate directly on exported models, e.g., `yolo predict model=yolo26n-cls.onnx`. Usage examples are shown for your model after export completes.
@@ -272,9 +258,9 @@ See full `export` details in the [Export](../modes/export.md) page.
 
 ## FAQ
 
-### What is the purpose of YOLO26 in image classification?
+### Can I assign several labels to one image?
 
-YOLO26 models, such as `yolo26n-cls.pt`, are designed for efficient [image classification](https://www.ultralytics.com/blog/best-image-classification-models). They assign a single class label to an entire image along with a confidence score. This is useful when knowing the class of an image is sufficient and you don't need the location or shape of objects within it.
+The standard classifier learns one class per image. If a photo contains several products, use [object detection](detect.md) to locate and classify each one. To distinguish similar variants, classify the individual crops.
 
 ### How do I train a YOLO26 model for image classification?
 

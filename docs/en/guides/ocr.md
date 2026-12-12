@@ -208,7 +208,7 @@ print([text["text"] for text in result.texts])
 ```
 
 The
-[number plate recognition notebook](https://github.com/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb)
+[number plate recognition notebook in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb)
 runs this setup on a video.
 
 ## Read Pre-Cropped Text Lines in Batches

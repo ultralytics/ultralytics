@@ -1,5 +1,5 @@
 ---
-title: Ultralytics YOLO27 Real-Time Object Detection
+title: "YOLO27 Preview, Preliminary Benchmarks and Availability"
 comments: true
 description: Preview Ultralytics YOLO27 - four sizes, seven tasks, and NMS-free detection. Models are undergoing final R&D and are not yet available. No launch date is set.
 keywords: YOLO27, Ultralytics YOLO, object detection, NMS-free, end-to-end detection, small object detection, computer vision, AI, real-time inference
@@ -9,7 +9,9 @@ keywords: YOLO27, Ultralytics YOLO, object detection, NMS-free, end-to-end detec
 
 !!! info "YOLO27 is coming soon"
 
-    YOLO27 models are undergoing final R&D, with a launch anticipated in early 2027. **The models are not yet available, and no launch date has been set.** This page previews the upcoming models; features and benchmarks may change before release. Code examples below are intended for use once the models and package support are released and will not work with the current public package. Model weights, configurations, and implementation code are not being released at this time. Join the [YOLO27 waitlist](https://www.ultralytics.com/yolo/yolo27) to be the first to hear when it launches.
+    **YOLO27 weights, code, and package support are unavailable.** Launch is anticipated in early 2027, with no confirmed date. Features and benchmarks may change. The examples on this page are for use after release. [Join the waitlist](https://www.ultralytics.com/yolo/yolo27) or [run YOLO26 today](yolo26.md).
+
+Compare [planned model sizes](#which-yolo27-should-i-use), [task support](#supported-tasks-and-modes), and [preliminary benchmarks](#performance-metrics).
 
 ## Overview
 
@@ -302,16 +304,4 @@ YOLO27 is undergoing final R&D, with a launch anticipated in early 2027. No laun
 
 ### How do I get started with YOLO27?
 
-Once YOLO27 is released, see [Quickstart](../quickstart.md) to install or update the `ultralytics` package, then load a model as shown below. This example is for use after release:
-
-```python
-from ultralytics import YOLO
-
-# Load a pretrained YOLO27 nano model
-model = YOLO("yolo27n.pt")
-
-# Run inference on an image
-results = model("image.jpg")
-```
-
-See [Usage Examples](#usage-examples) for training and inference examples, or the [Val](../modes/val.md) and [Export](../modes/export.md) guides for those modes.
+For a runnable baseline today, follow [Quickstart](../quickstart.md) with `yolo26n.pt`. Once YOLO27 ships, check the [usage examples](#usage-examples) for the required package version and model names before changing your application.

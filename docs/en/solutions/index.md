@@ -1,5 +1,5 @@
 ---
-title: Ultralytics YOLO Solutions for Computer Vision
+title: "YOLO Solutions for Video Analytics and Object Counting"
 comments: true
 description: Ultralytics YOLO Solutions are ready-to-run YOLO26 apps for counting, heatmaps, speed, queues, parking, OCR, and blurring, from Python or the yolo solutions CLI.
 keywords: Ultralytics, YOLO26, YOLO solutions, yolo solutions CLI, object counting, heatmaps, speed estimation, OCR, object blurring, security systems, AI solutions, real-time analysis, computer vision applications
@@ -7,7 +7,27 @@ keywords: Ultralytics, YOLO26, YOLO solutions, yolo solutions CLI, object counti
 
 # Ultralytics Solutions: Harness YOLO26 to Solve Real-World Problems
 
-Ultralytics Solutions are ready-to-use applications of Ultralytics YOLO models for common [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) problems such as [object counting, heatmaps, speed estimation](https://academy.ultralytics.com/courses/yolo-in-production/counting-heatmaps-and-speed), queue management, and object blurring. Most solutions wrap detection, [tracking](../modes/track.md), or pose estimation in a configurable class that you can run from Python or the `yolo solutions` CLI.
+Use [Ultralytics Solutions](../reference/solutions/solutions.md) to turn detections and tracks into measurements. [Browse all solutions](#solutions) or choose a starting point.
+
+<div class="grid cards" markdown>
+
+- [Count crossings](../guides/object-counting.md)
+
+    Count objects as they cross a line.
+
+- [Count by region](../guides/region-counting.md)
+
+    Measure occupancy in several areas at once.
+
+- [Build a heatmap](../guides/heatmaps.md)
+
+    See where objects appear most often.
+
+- [Blur objects](../guides/object-blurring.md)
+
+    Obscure detected objects in a video.
+
+</div>
 
 ![Ultralytics Solutions Thumbnail](https://cdn.ul.run/i/af2a06dd04b546ae345e818580d16e7e.avif)
 

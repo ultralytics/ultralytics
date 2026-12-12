@@ -31,12 +31,12 @@ The repository contains one router, six lifecycle skills, and one Platform CLI s
 
 Claude and ChatGPT list Ultralytics twice. The two entries do different jobs and work on their own or together:
 
-| Listing              | What it does                                                                                                            | Account                                          | Claude                                                                                                                           | ChatGPT                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| **Ultralytics YOLO** | The skills on this page: guidance for YOLO code, the `yolo` CLI, and Platform workflows                                 | None to install; `platform-cli` needs an API key | [Plugin](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) | [Plugin](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62)         |
-| **Ultralytics**      | The [MCP server](../platform/mcp.md): tools that manage datasets, train, export, and deploy in your Ultralytics account | Sign in with Ultralytics                         | [Connector](https://claude.ai/directory/ultralytics)                                                                             | [Plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) |
+| Listing              | What it does                                                                                                            | Account                             | Claude                                                                                                                           | ChatGPT                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Ultralytics YOLO** | The skills on this page: guidance for YOLO code, the `yolo` CLI, and Platform workflows                                 | API key only for running `ul cloud` | [Plugin](https://claude.ai/customize/plugins/id/3966d8c7-1a2b-4b66-84ea-b278977cbfe6%40anthropic-plugin-directory?via=directory) | [Plugin](https://chatgpt.com/plugins/plugins_6ac51f0691748191b2d31e8c84d99c62)         |
+| **Ultralytics**      | The [MCP server](../platform/mcp.md): tools that manage datasets, train, export, and deploy in your Ultralytics account | Sign in with Ultralytics            | [Connector](https://claude.ai/directory/ultralytics)                                                                             | [Plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) |
 
-Claude Code, Codex, Antigravity CLI, and other apps install the skills with the commands below and add the MCP server by its [URL](../platform/mcp.md#connect).
+For help writing a training script or choosing a model, install **Ultralytics YOLO**. To compare real runs in your account, [connect **Ultralytics**](../platform/mcp.md#connect) and grant **View**. If your agent runs `ul cloud` in a terminal, [sign in to the CLI](#connect-the-platform-cli) separately.
 
 ## Installation
 
@@ -87,12 +87,15 @@ Each version of the plugin is published as a [GitHub release](https://github.com
 
 ### Connect the Platform CLI
 
-The `platform-cli` skill uses the `ul` CLI (Python 3.11+), included with `pip install ultralytics` or the standalone SDK (`pip install ultralytics-platform`). Create a [Platform API key](../platform/account/api-keys.md), make it available to your agent, and check the connection:
+To run Platform commands, use Python 3.11+ and install either `ultralytics` or the standalone [Python SDK](../platform/api/index.md#python-sdk). If you already have `ul`, skip the installation. Set your [Platform API key](../platform/account/api-keys.md) in the terminal that launches the agent and verify the account. Keep the key out of chat.
 
 ```bash
-export ULTRALYTICS_API_KEY="YOUR_API_KEY" # or: ul login YOUR_API_KEY
+pip install ultralytics-platform
+export ULTRALYTICS_API_KEY="YOUR_API_KEY"
 ul cloud account summary
 ```
+
+Check the username in the response before running commands. For a team project, give the agent the project URL so it can select the right [workspace](../platform/account/teams.md).
 
 ## Example Prompts
 
@@ -105,7 +108,7 @@ Once installed, ask the agent naturally. The `yolo` router selects the relevant 
 | Improve           | "My model's mAP plateaued. Diagnose the run and propose the next experiment."           |
 | Deploy            | "Export my trained YOLO model to TensorRT with INT8 quantization and benchmark it."     |
 | Analyze video     | "Count the cars crossing a line in traffic.mp4 and save the annotated video."           |
-| Automate Platform | "List my Ultralytics Platform datasets and start cloud training on the PPE one."        |
+| Automate Platform | "Check my PPE dataset splits and estimate training cost without starting a run."        |
 
 See the [`ultralytics/skills` repository](https://github.com/ultralytics/skills) for current installation commands, source files, updates, and issue reporting.
 
@@ -122,6 +125,10 @@ The plugin is listed in the ChatGPT and Claude plugin directories, and the repos
 ### Which skill should I install?
 
 Install the complete plugin for automatic routing across the computer vision lifecycle and Platform CLI operations. To install one skill with the skills CLI, pass its name with `--skill`, such as `--skill yolo-training` or `--skill platform-cli`.
+
+### Why can my assistant explain a command but not see my datasets?
+
+The skills provide instructions. For account access, check which route the assistant is using. With [MCP](../platform/mcp.md#troubleshooting), ask which account is connected. With the CLI, run `ul cloud account summary` in the agent's terminal. If you copied a skill manually, keep its whole directory together so the agent can read companion files such as `platform-cli/workflows.md`.
 
 ### Do the skills run code or send data?
 

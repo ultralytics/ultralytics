@@ -173,8 +173,6 @@ Ultralytics YOLO26 combines speed, [accuracy](https://www.ultralytics.com/glossa
 
 For more information on applications and benefits, check out the [Ultralytics YOLO26 documentation](../models/yolo26.md).
 
-### How can I integrate VisionEye with other machine learning tools like Comet or ClearML?
+### How can I monitor training for the detector I use with VisionEye?
 
-Ultralytics YOLO26 integrates with various [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) tools like Comet and ClearML for [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking), collaboration, and reproducibility. Follow the detailed guides on [integrating YOLO26 with Comet](../integrations/comet.md) and [integrating YOLO26 with ClearML](../integrations/clearml.md) to get started.
-
-For further exploration and integration examples, check our [Ultralytics Integrations Guide](../integrations/index.md).
+Configure [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) or [Weights & Biases](../integrations/weights-biases.md) [before training](../modes/train.md#logging) to compare validation metrics across checkpoints. VisionEye runs inference with the checkpoint you select. For each frame, `results.total_tracks` gives the number of tracked objects and `results.plot_im` contains the annotated image.

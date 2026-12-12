@@ -1,148 +1,99 @@
 ---
-title: YOLO26 Computer Vision Tasks Overview
+title: YOLO26 Tasks, Model Weights and Prediction Outputs
 comments: true
-description: "Ultralytics YOLO26 supports seven vision tasks: object detection, instance and semantic segmentation, depth estimation, classification, pose, and OBB."
+description: Compare seven YOLO26 tasks, choose the right pretrained weights, and read boxes, masks, keypoints, class scores, or depth maps in Python.
 keywords: Ultralytics YOLO26, detection, segmentation, semantic segmentation, depth estimation, classification, pose estimation, oriented object detection, computer vision, AI framework
 ---
 
-# Computer Vision Tasks Supported by Ultralytics YOLO26
+# YOLO26 Tasks
 
-<img width="1024" src="https://cdn.ul.run/i/c99d914c3958d0755b5a3d7204b6f24a.avif" alt="Ultralytics YOLO supported computer vision tasks">
+A **task** defines what a model predicts. YOLO26 supports seven tasks. Choose the output your application needs before you start labeling images.
 
-Ultralytics YOLO26 supports multiple [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) **tasks**: [detection](detect.md), [segmentation](segment.md), [semantic segmentation](semantic.md), [depth estimation](depth.md), [classification](classify.md), [pose](pose.md) estimation, and [OBB](obb.md). Each task has a different [objective and use case](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks), so you can address a range of computer vision problems with a single framework.
+![Seven YOLO26 outputs showing a leaf class, boxes around vehicles, individual car masks, a street class map, body keypoints, rotated ship boxes, and a depth map](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)
 
-For planned YOLO27 support, see the [YOLO27 preview](../models/yolo27.md#supported-tasks-and-modes). YOLO27 is coming soon and is not yet available; this guide uses released YOLO26 models.
+## Choose a model
+
+Compare the [seven outputs in Academy](https://academy.ultralytics.com/courses/computer-vision-foundations/vision-tasks). Start with a nano checkpoint and [compare larger sizes](../models/yolo26.md#performance-metrics) on your own data.
+
+| Task                                 | Weights            | Python result          |
+| ------------------------------------ | ------------------ | ---------------------- |
+| [Detection](detect.md)               | `yolo26n.pt`       | `result.boxes`         |
+| [Instance segmentation](segment.md)  | `yolo26n-seg.pt`   | `result.masks`         |
+| [Semantic segmentation](semantic.md) | `yolo26n-sem.pt`   | `result.semantic_mask` |
+| [Depth estimation](depth.md)         | `yolo26n-depth.pt` | `result.depth`         |
+| [Classification](classify.md)        | `yolo26n-cls.pt`   | `result.probs`         |
+| [Pose estimation](pose.md)           | `yolo26n-pose.pt`  | `result.keypoints`     |
+| [Oriented boxes (OBB)](obb.md)       | `yolo26n-obb.pt`   | `result.obb`           |
+
+Pose and instance segmentation also return `result.boxes`. Use the same index to pair a person's box with their keypoints or an object's box with its mask.
+
+## Run all seven tasks
+
+After [installing Ultralytics](../quickstart.md), try the same street scene with each model. The first run downloads seven checkpoints. To try a subset, keep only the corresponding suffixes or filenames.
+
+=== "Python"
+
+    ```python
+    from ultralytics import YOLO
+
+    image = "https://ultralytics.com/images/bus.jpg"
+    for suffix in ("", "-seg", "-sem", "-depth", "-cls", "-pose", "-obb"):
+        model = YOLO(f"yolo26n{suffix}.pt")
+        result = model(image, verbose=False)[0]
+        result.save(filename=f"{model.task}.jpg")
+    ```
+
+=== "CLI (Bash)"
+
+    ```bash
+    for model in yolo26n.pt yolo26n-seg.pt yolo26n-sem.pt yolo26n-depth.pt yolo26n-cls.pt yolo26n-pose.pt yolo26n-obb.pt; do
+      yolo predict model="$model" source=https://ultralytics.com/images/bus.jpg
+    done
+    ```
+
+Python saves one image per task in the current directory. The CLI prints the output directory for each run. To process the predictions directly, see the [Results API](../modes/predict.md#results-by-task).
+
+## Read the results
+
+On the sample photo, the nano models illustrate how a change of task changes the answer. Predictions can vary by checkpoint and settings.
+
+- **Detection** finds four people and one bus. Each row of `result.boxes.xyxy` gives the top-left and bottom-right corners in pixels.
+- **Instance segmentation** returns five masks, one per detection. Use these to measure each vehicle's outline.
+- **Semantic segmentation** returns a single 1080 × 810 class map. Use it to measure how much of the scene is road.
+- **Depth estimation** returns a 1080 × 810 map of estimated distances in meters. Read `result.depth.data[y, x]` for a pixel. The saved image uses color to visualize the distances.
+- **Classification** ranks `minibus` first for the whole photo. To classify each vehicle separately, crop its detection box before running the classifier.
+- **Pose estimation** finds four people with 17 keypoints each. Use the wrist and elbow positions to measure arm movement across frames.
+- **Oriented detection** finds no objects in this street photo with the aerial checkpoint. Try the [boats example](obb.md#predict) to see how rotated boxes fit ships moored at different angles.
+
+## Choose a label format
+
+For a project that counts vehicles, start with [box labels](../datasets/detect/index.md) and add [tracking](../modes/track.md) to avoid counting the same vehicle in every frame. For parking occupancy, a box may cover parts of adjacent spaces. Use [instance polygons](../datasets/segment/index.md) when the overlap with each space matters.
+
+For other tasks, use [pixel masks](../datasets/semantic/index.md), [paired depth maps](../datasets/depth/index.md), [class folders](../datasets/classify/index.md), [ordered keypoints](../datasets/pose/index.md), or [rotated corners](../datasets/obb/index.md).
 
 <p align="center">
-  <br>
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/3Z0_Fxhm030"
-    title="YouTube video player" frameborder="0"
+    title="Ultralytics YOLO tasks tutorial" frameborder="0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
     allowfullscreen>
   </iframe>
-  <br>
-  <strong>Watch:</strong> Explore Ultralytics YOLO26 Tasks: Object Detection, Instance Segmentation, Semantic Segmentation, Depth Estimation, Classification, Pose Estimation, and OBB.
+  <strong>Watch</strong> YOLO26 tasks and their outputs
 </p>
-
-## Detection
-
-[Object detection](https://www.ultralytics.com/glossary/object-detection) is the primary task supported by YOLO26. It involves identifying objects in an image or video frame and drawing [bounding boxes](https://www.ultralytics.com/glossary/bounding-box) around them. The detected objects are classified into different categories based on their features. YOLO26 detects multiple objects in a single image or video frame quickly enough for real-time applications like [surveillance systems](https://www.ultralytics.com/blog/shattering-the-surveillance-status-quo-with-vision-ai) and [autonomous vehicles](https://www.ultralytics.com/solutions/computer-vision-in-automotive).
-
-[Detection Examples](detect.md){ .md-button }
-
-## Instance Segmentation
-
-[Instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) takes object detection further by producing pixel-level masks for each object. This precision is useful for applications such as [medical imaging](https://www.ultralytics.com/blog/ai-and-radiology-a-new-era-of-precision-and-efficiency), [agricultural analysis](https://www.ultralytics.com/blog/from-farm-to-table-how-ai-drives-innovation-in-agriculture), and [manufacturing quality control](https://www.ultralytics.com/blog/improving-manufacturing-with-computer-vision).
-
-[Segmentation Examples](segment.md){ .md-button }
-
-## Semantic Segmentation
-
-[Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) assigns a class label to every pixel in an image, producing a dense class map of the entire scene. Unlike instance segmentation, it does not distinguish between individual objects of the same class. This makes it well-suited for [autonomous driving](https://www.ultralytics.com/glossary/autonomous-vehicles), scene parsing, and land-cover mapping where understanding the full spatial layout matters more than identifying individual objects.
-
-[Semantic Segmentation Examples](semantic.md){ .md-button }
-
-## Depth Estimation
-
-Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimation) predicts a per-pixel depth map in meters from a single RGB image. The output is a dense float map aligned to the input image, making it suitable for 3D scene reconstruction, robot navigation, and AR/VR applications where spatial layout must be inferred from a single camera.
-
-[Depth Estimation Examples](depth.md){ .md-button }
-
-## Classification
-
-[Image classification](https://www.ultralytics.com/glossary/image-classification) involves categorizing entire images based on their content. This task is useful for applications like product categorization in e-commerce, content moderation, and [wildlife monitoring](https://www.ultralytics.com/blog/monitoring-animal-behavior-using-ultralytics-yolov8).
-
-[Classification Examples](classify.md){ .md-button }
-
-## Pose Estimation
-
-[Pose estimation](https://www.ultralytics.com/glossary/pose-estimation) detects specific [keypoints](https://www.ultralytics.com/glossary/keypoints) in images or video frames to track movements or estimate poses. These keypoints can represent human joints, facial features, or other significant points of interest. YOLO26 pose models detect keypoints in real time, which makes them useful for [fitness applications](https://www.ultralytics.com/blog/ai-in-our-day-to-day-health-and-fitness), [sports analytics](https://www.ultralytics.com/blog/exploring-the-applications-of-computer-vision-in-sports), and [human-computer interaction](https://www.ultralytics.com/blog/vision-ai-enables-touch-free-gesture-recognition-technology).
-
-[Pose Examples](pose.md){ .md-button }
-
-## OBB
-
-Oriented Bounding Box (OBB) detection enhances traditional object detection by adding an orientation angle to better locate rotated objects. This capability is particularly valuable for [aerial imagery analysis](https://www.ultralytics.com/blog/using-computer-vision-to-analyze-satellite-imagery), [document processing](https://www.ultralytics.com/blog/using-ultralytics-yolo11-for-smart-document-analysis), and [industrial applications](https://www.ultralytics.com/blog/yolo11-enhancing-efficiency-conveyor-automation) where objects appear at various angles. YOLO26 OBB models are pretrained on the DOTAv1 aerial imagery dataset.
-
-[OBB Examples](obb.md){ .md-button }
-
-## What's Next
-
-Picked a task? Format your data for it with the [Datasets guide](../datasets/index.md), then [train on your own images](../modes/train.md).
 
 ## FAQ
 
-### What computer vision tasks can Ultralytics YOLO26 perform?
+### Is tracking a YOLO task?
 
-Ultralytics YOLO26 supports the following computer vision tasks:
+[Tracking](../modes/track.md) is a mode. It associates predictions across frames so you can follow the same object through a video. Use a detection, instance segmentation, pose, or OBB model.
 
-- **[Object Detection](detect.md):** Identifying and localizing objects in images or video frames by drawing bounding boxes around them.
-- **[Instance Segmentation](segment.md):** Producing a pixel-level mask for each detected object, useful for applications like medical imaging.
-- **[Semantic Segmentation](semantic.md):** Assigning a class label to every pixel in an image for dense scene understanding.
-- **[Depth Estimation](depth.md):** Predicting a per-pixel depth map in meters from a single RGB image.
-- **[Classification](classify.md):** Categorizing entire images based on their content.
-- **[Pose Estimation](pose.md):** Detecting specific keypoints in an image or video frame to track movements or poses.
-- **[Oriented Object Detection (OBB)](obb.md):** Detecting rotated objects with an added orientation angle for enhanced accuracy.
+### Can I switch from boxes to masks by changing a prediction argument?
 
-### How do I use Ultralytics YOLO26 for object detection?
+Load a segmentation checkpoint such as `yolo26n-seg.pt`. A detection checkpoint has no mask head. To train on custom objects, prepare [polygon labels](../datasets/segment/index.md) for each instance.
 
-To use Ultralytics YOLO26 for object detection, follow these steps:
+### Why is a result field empty?
 
-1. Prepare your dataset in the appropriate format.
-2. Train the YOLO26 model using the detection task.
-3. Use the model to make predictions by feeding in new images or video frames.
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a pretrained YOLO model (adjust model type as needed)
-        model = YOLO("yolo26n.pt")  # n, s, m, l, x versions available
-
-        # Perform object detection on an image
-        results = model.predict(source="image.jpg")  # Can also use video, directory, URL, etc.
-
-        # Display the results
-        results[0].show()  # Show the first image results
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Run YOLO detection from the command line
-        yolo detect predict model=yolo26n.pt source="image.jpg" # Adjust model and source as needed
-        ```
-
-For more detailed instructions, check out our [detection examples](detect.md).
-
-### What are the benefits of using YOLO26 for segmentation tasks?
-
-Using YOLO26 for segmentation tasks provides several advantages:
-
-1. **High Accuracy:** The segmentation task provides precise, pixel-level masks.
-2. **Speed:** YOLO26 is optimized for real-time applications, offering quick processing even for high-resolution images.
-3. **Multiple Applications:** It is ideal for medical imaging, autonomous driving, and other applications requiring detailed image segmentation.
-
-Learn more about the benefits and use cases of YOLO26 for segmentation in the [image segmentation section](segment.md).
-
-### Can Ultralytics YOLO26 handle pose estimation and keypoint detection?
-
-Yes. YOLO26 pose models detect keypoints, such as human joints, in images and video frames, and connect them into poses. This is useful for tracking movements in sports analytics, healthcare, and human-computer interaction applications.
-
-For more details and implementation tips, visit our [pose estimation examples](pose.md).
-
-### Why should I choose Ultralytics YOLO26 for oriented object detection (OBB)?
-
-Oriented Object Detection (OBB) with YOLO26 predicts an additional angle parameter for each box, so rotated objects are localized more tightly than with axis-aligned boxes. This is beneficial for applications requiring accurate localization of rotated objects, such as aerial imagery analysis and warehouse automation.
-
-- **Tighter Boxes:** Rotated boxes include less background, which helps separate densely packed or angled objects.
-- **Versatile Applications:** Useful for tasks in geospatial analysis, robotics, etc.
-
-Check out the [Oriented Object Detection section](obb.md) for more details and examples.
+Check the task in the [weights table](#choose-a-model). A classifier returns class probabilities for the whole image, so `result.boxes` is `None`. A segmentation model can also return `result.masks=None` when it finds no objects.
 
 ### Do all YOLO26 tasks use the same license?
 
-Yes. The same licensing options apply to Ultralytics YOLO26 code and models across all tasks on this page. Models you train with Ultralytics YOLO26 are AGPL-3.0 by default. If you use the code or models in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for your YOLO26 project](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.
+Yes. Review the [YOLO licensing options](../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) or use the [license checker](https://www.ultralytics.com/license#license-qualification-survey) for your project.

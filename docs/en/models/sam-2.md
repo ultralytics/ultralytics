@@ -10,7 +10,7 @@ keywords: SAM 2, SAM 2.1, SAM-2, Segment Anything, video segmentation, image seg
 
     SAM 2 builds upon the original [SAM](sam.md) with video segmentation capabilities. For Promptable Concept Segmentation with text and image exemplar prompts, see [SAM 3](sam-3.md).
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/inference-with-meta-sam-and-sam2-using-ultralytics-python-package.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Inference with Segment Anything 2 In Colab"></a>
+[Segment with SAM, SAM 2 and SAM 3 in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/inference-with-meta-sam-and-sam2-using-ultralytics-python-package.ipynb)
 
 SAM 2, the successor to Meta's Segment Anything Model (SAM), is a unified model for promptable object segmentation in both images and videos. Its single promptable architecture supports real-time processing and [zero-shot](https://www.ultralytics.com/glossary/zero-shot-learning) generalization.
 

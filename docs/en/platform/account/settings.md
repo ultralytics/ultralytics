@@ -388,8 +388,7 @@ See [Teams](teams.md) for full documentation on team creation, switching workspa
 
 ## Integrations Tab
 
-The `Integrations` tab is a searchable list, grouped into three categories, of external services you can connect to the
-active workspace.
+Search the `Integrations` tab by service name or browse by category.
 
 **Infrastructure**
 
@@ -397,6 +396,10 @@ active workspace.
 - **Amazon S3** — use datasets stored in S3 without uploading a copy. See [Amazon S3](../integrations/amazon-s3.md).
 - **Google Cloud Storage** — use datasets stored in GCS without uploading a copy. See [Google Cloud Storage](../integrations/google-cloud-storage.md).
 - **Azure Blob Storage** — use datasets stored in Azure without uploading a copy. See [Azure Blob Storage](../integrations/azure-blob-storage.md).
+
+**Access**
+
+- **AI assistants** — review the [permissions](../mcp.md#permissions) you granted each app and click **Disconnect** to revoke access. Jobs the app already started continue running. To change permissions, [connect again from the app](../mcp.md#connect).
 
 **Notifications**
 

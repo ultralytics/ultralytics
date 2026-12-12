@@ -115,17 +115,15 @@ Common training problems and their fixes are covered below.
 - [Recall](https://www.ultralytics.com/glossary/recall)
 - [Mean Average Precision](https://www.ultralytics.com/glossary/mean-average-precision-map) (mAP)
 
-You can access these metrics from the training logs or by using tools like [TensorBoard](../integrations/tensorboard.md) or [Weights & Biases](../integrations/weights-biases.md) for visualization. Early stopping with the `patience` training argument (default `100` epochs without validation improvement) helps avoid wasted epochs and [overfitting](https://www.ultralytics.com/glossary/overfitting).
+Early stopping with the `patience` training argument (default `100` epochs without validation improvement) helps avoid wasted epochs and [overfitting](https://www.ultralytics.com/glossary/overfitting).
 
 #### Tools for Tracking Training Progress
 
-**Issue**: You are looking for recommendations on tools to track training progress.
+Check `results.csv` in the run directory for per-epoch metrics. For a dashboard, [configure logging](../modes/train.md#logging) before you start training.
 
-**Solution**: To track and visualize training progress, you can consider using the following tools:
-
-- [TensorBoard](https://www.tensorflow.org/tensorboard): TensorBoard is a popular choice for visualizing training metrics, including loss, [accuracy](https://www.ultralytics.com/glossary/accuracy), and more. You can integrate it with your YOLO26 training process.
-- [Comet](../integrations/comet.md): Comet provides an extensive toolkit for experiment tracking and comparison. It allows you to track metrics, hyperparameters, and even model weights. Integration with YOLO models is also straightforward, providing you with a complete overview of your experiment cycle.
-- [Ultralytics Platform](https://platform.ultralytics.com): Ultralytics Platform tracks YOLO training runs alongside your datasets and models, so you can compare metrics and collaborate with your team in one place.
+- Use [Ultralytics Platform](../platform/train/cloud-training.md#remote-training) to track metrics and checkpoints alongside your datasets. Sign in and pass `project` to enable remote logging.
+- Use [Weights & Biases (W&B)](../integrations/weights-biases.md) to compare losses and validation metrics across runs. Install `wandb`, sign in, and run `yolo settings wandb=True`.
+- For local charts, install [TensorBoard](../integrations/tensorboard.md) and run `yolo settings tensorboard=True`.
 
 #### How to Check if Training is Happening on the GPU
 
@@ -306,7 +304,7 @@ If the `device` value shows `null` in the training logs, it generally means the 
 
 ### How can I monitor and track my YOLO26 model training progress?
 
-Tracking and visualizing training progress can be efficiently managed through tools like [TensorBoard](https://www.tensorflow.org/tensorboard), [Comet](../integrations/comet.md), and [Ultralytics Platform](https://platform.ultralytics.com). These tools allow you to log and visualize metrics such as loss, precision, recall, and mAP. Implementing [early stopping](#continuous-monitoring-parameters) based on these metrics can also help achieve better training outcomes.
+Compare training loss with validation precision, recall, and mAP in `results.csv` or a [training dashboard](#tools-for-tracking-training-progress). If validation stops improving, check the [early stopping settings](#continuous-monitoring-parameters).
 
 ### What should I do if YOLO26 is not recognizing my dataset format?
 

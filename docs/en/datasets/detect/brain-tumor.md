@@ -13,7 +13,7 @@ keywords: brain tumor dataset, MRI scans, brain tumor detection, medical imaging
 
 # Brain Tumor Dataset
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-brain-tumor-detection-dataset.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Brain Tumor Dataset In Colab"></a>
+[Detect brain tumors in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-brain-tumor-detection-dataset.ipynb)
 
 The Ultralytics Brain Tumor dataset is an [object detection](https://www.ultralytics.com/glossary/object-detection) dataset of 1,115 brain MRI images (994 for training and 121 for validation) with 1,180 [bounding boxes](https://www.ultralytics.com/glossary/bounding-box) in a single class, `tumor`. Every image contains 1 to 3 tumor boxes. The validation split holds the images of 25 identified patients, and no identified patient appears in both splits. At 4.06 MB, it is a compact dataset for learning and prototyping [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models for [healthcare applications](https://www.ultralytics.com/solutions/computer-vision-in-healthcare), and it is not a clinically validated diagnostic resource.
 

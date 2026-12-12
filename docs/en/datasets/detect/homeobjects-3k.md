@@ -13,7 +13,7 @@ keywords: HomeObjects-3K, indoor dataset, household items, object detection, com
 
 # HomeObjects-3K Dataset
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-homeobjects-dataset.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="HomeObjects-3K Dataset In Colab"></a>
+[Detect household objects in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-homeobjects-dataset.ipynb)
 
 The Ultralytics HomeObjects-3K dataset is an indoor [object detection](../../tasks/detect.md) dataset of 2,686 images (2,283 training and 403 validation) labeled across 12 everyday household classes — bed, sofa, chair, table, lamp, tv, laptop, wardrobe, window, door, potted plant, and photo frame. Built for training and benchmarking [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models, it targets indoor scene understanding, smart home devices, [robotics](https://www.ultralytics.com/glossary/robotics), and augmented reality.
 

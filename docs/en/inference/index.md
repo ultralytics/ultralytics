@@ -1,4 +1,5 @@
 ---
+title: "YOLO Inference in Rust with ONNX Runtime"
 comments: true
 description: Ultralytics Inference for Rust is a high-performance YOLO inference library and CLI built on ONNX Runtime, with GPU acceleration, tiled inference, scene text OCR, object tracking and no Python runtime.
 keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, segmentation, semantic segmentation, depth estimation, classification, pose, OBB, OCR, object tracking, Ultralytics Tracker, tiled inference, CUDA, TensorRT, CoreML, OpenVINO, edge AI, real-time inference
@@ -6,17 +7,7 @@ keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, seg
 
 # Ultralytics Inference for Rust
 
-<div align="center">
-    <a href="https://github.com/ultralytics/inference"><img src="https://img.shields.io/badge/GitHub-ultralytics%2Finference-181717?logo=github&logoColor=white" alt="Ultralytics Inference GitHub"></a>
-    <a href="https://crates.io/crates/ultralytics-inference"><img src="https://img.shields.io/crates/v/ultralytics-inference?logo=rust&logoColor=white&label=crates.io&color=CE422B" alt="Ultralytics Inference Crates.io"></a>
-    <a href="https://docs.rs/ultralytics-inference"><img src="https://img.shields.io/docsrs/ultralytics-inference?logo=docs.rs&logoColor=white&label=docs.rs" alt="Ultralytics Inference docs.rs"></a>
-    <a href="https://crates.io/crates/ultralytics-inference"><img src="https://img.shields.io/crates/d/ultralytics-inference?logo=rust&logoColor=white&label=downloads&color=CE422B" alt="Ultralytics Inference Downloads"></a>
-    <a href="https://crates.io/crates/ultralytics-inference"><img src="https://img.shields.io/crates/msrv/ultralytics-inference?logo=rust&logoColor=white&color=CE422B" alt="Ultralytics Inference MSRV"></a>
-</div>
-
-[Ultralytics Inference](https://github.com/ultralytics/inference) is a high-performance [YOLO](https://www.ultralytics.com/yolo) inference library and command-line tool written in [Rust](https://rust-lang.org/). It runs exported [ONNX](../integrations/onnx.md) models through [ONNX Runtime](https://onnxruntime.ai/) to deliver fast, memory-safe predictions on images, videos, webcams, and streams, with no Python runtime required at inference time.
-
-The project ships as a single crate, `ultralytics-inference`, that you can use two ways: as a **CLI** for quick predictions and batch jobs, or as a **library** embedded directly in your Rust application. It supports every Ultralytics [task](../tasks/index.md) and a broad set of hardware backends through a uniform device interface. For browser inference, the same repository publishes the `@ultralytics/yolo` npm package; see its [setup guide](https://github.com/ultralytics/inference/tree/main/web).
+Run [Ultralytics Inference](https://github.com/ultralytics/inference) with ONNX Runtime without installing Python. After [installation](#installation), use the [CLI](#cli-quickstart) to test a model or the [Rust library](#library-quickstart) to integrate it into an application. See the [crate](https://crates.io/crates/ultralytics-inference) and [API reference](https://docs.rs/ultralytics-inference) for version-specific details.
 
 ## Why Rust inference?
 

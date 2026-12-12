@@ -1,4 +1,5 @@
 ---
+title: "Ultralytics Platform Account and Workspace Settings"
 plans: [free, pro, enterprise]
 comments: true
 description: "Manage your Ultralytics Platform account: profile settings, API keys, plans and billing, teams, activity, trash recovery, security, and GDPR export."
@@ -7,7 +8,7 @@ keywords: Ultralytics Platform, account, settings, API keys, billing, security, 
 
 # Account Management
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides account management for API keys, billing, teams, and user settings, with GDPR-compliant data handling.
+Manage your [profile](settings.md), [team members](teams.md), and [billing](billing.md) in Ultralytics Platform. For scripts and remote training, [create an API key](api-keys.md) in the workspace you want to use.
 
 <p align="center">
   <br>
@@ -60,7 +61,7 @@ Account management is organized into nine tabs within `Settings` (in order):
 | `Usage`        | Spend, requests, tokens, and errors by day, and storage for the active workspace           |
 | `Referrals`    | Personal referral link and the $10 credit earned once a referred friend tops up $10        |
 | `Teams`        | Member list, roles, invites, seat allocation, and the permission matrix                    |
-| `Integrations` | Connect cloud or On Premise storage and compute, Slack notifications, and dataset imports  |
+| `Integrations` | Manage storage, compute, Slack, imports, and [AI assistant access](../mcp.md#permissions)  |
 | `Trash`        | Soft-deleted projects, datasets, and models (30-day recovery)                              |
 
 ## Security

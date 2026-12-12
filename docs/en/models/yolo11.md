@@ -1,10 +1,13 @@
 ---
+title: "YOLO11 Models, Benchmarks and Usage Examples"
 comments: true
 description: Ultralytics YOLO11 is a real-time vision model for detection, segmentation, classification, pose and OBB. See its features, benchmarks and usage examples.
 keywords: YOLO11, real-time object detection, YOLO series, Ultralytics, computer vision, instance segmentation, pose estimation, oriented bounding boxes, YOLO11 vs YOLOv8
 ---
 
 # Ultralytics YOLO11
+
+Use `yolo11n.pt` for a first detection run. [Choose task-specific weights](#supported-tasks-and-modes), [compare model sizes](#performance-metrics), or [run the Python and CLI examples](#usage-examples).
 
 ## Overview
 
@@ -139,7 +142,7 @@ The example below trains a YOLO11 [Detect](../tasks/detect.md) model for [object
         results = model.train(data="coco8.yaml", epochs=100, imgsz=640)
 
         # Run inference with the YOLO11n model on the 'bus.jpg' image
-        results = model("path/to/bus.jpg")
+        results = model("https://ultralytics.com/images/bus.jpg")
         ```
 
     === "CLI"
@@ -151,7 +154,7 @@ The example below trains a YOLO11 [Detect](../tasks/detect.md) model for [object
         yolo train model=yolo11n.pt data=coco8.yaml epochs=100 imgsz=640
 
         # Load a COCO-pretrained YOLO11n model and run inference on the 'bus.jpg' image
-        yolo predict model=yolo11n.pt source=path/to/bus.jpg
+        yolo predict model=yolo11n.pt source=https://ultralytics.com/images/bus.jpg
         ```
 
 ## Citations and Acknowledgments
@@ -181,6 +184,10 @@ If you use YOLO11 or any other software from this repository in your work, pleas
 Please note that the DOI is pending and will be added to the citation once it is available. YOLO11 models are provided under [AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/main/LICENSE) and [Enterprise](https://www.ultralytics.com/license) licenses.
 
 ## FAQ
+
+### Which YOLO11 weights should I use for segmentation?
+
+Load `yolo11n-seg.pt` for [instance segmentation](../tasks/segment.md). The detection checkpoint `yolo11n.pt` returns boxes. See [supported tasks and modes](#supported-tasks-and-modes) for other sizes.
 
 ### What are the key improvements in Ultralytics YOLO11 compared to YOLOv8?
 

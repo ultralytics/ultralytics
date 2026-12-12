@@ -1,32 +1,13 @@
 ---
+title: "YOLOv5 Training, Inference and Export Tutorials"
 comments: true
 description: Ultralytics YOLOv5 documentation with tutorials on custom training, multi-GPU, export to ONNX, TensorRT and CoreML, pruning, hyperparameter evolution and cloud setup.
 keywords: YOLOv5, Ultralytics, object detection, computer vision, deep learning, AI, tutorials, PyTorch, model optimization, machine learning, neural networks, YOLOv5 tutorial
 ---
 
-<div align="center">
-  <p>
-    <a href="https://www.ultralytics.com/yolo" target="_blank">
-      <img width="100%" src="https://cdn.ul.run/i/76b943ef63f00f48350f0afddcbd15f9.avif" alt="Ultralytics YOLOv5 v7.0 banner">
-    </a>
-  </p>
-    <a href="https://github.com/ultralytics/ultralytics/actions/workflows/ci.yml"><img src="https://github.com/ultralytics/ultralytics/actions/workflows/ci.yml/badge.svg" alt="Ultralytics CI"></a>
-    <a href="https://clickpy.clickhouse.com/dashboard/ultralytics"><img src="https://static.pepy.tech/badge/ultralytics" alt="Ultralytics Downloads"></a>
-    <a href="https://discord.com/invite/ultralytics"><img alt="Ultralytics Discord" src="https://img.shields.io/discord/1089800235347353640?logo=discord&logoColor=white&label=Discord&color=blue"></a>
-    <a href="https://community.ultralytics.com"><img alt="Ultralytics Forums" src="https://img.shields.io/discourse/users?server=https%3A%2F%2Fcommunity.ultralytics.com&logo=discourse&label=Forums&color=blue"></a>
-    <a href="https://www.reddit.com/r/ultralytics/"><img alt="Ultralytics Reddit" src="https://img.shields.io/reddit/subreddit-subscribers/ultralytics?style=flat&logo=reddit&logoColor=white&label=Reddit&color=blue"></a>
-    <br>
-    <a href="https://console.paperspace.com/github/ultralytics/ultralytics"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run Ultralytics on Gradient"></a>
-    <a href="https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Ultralytics In Colab"></a>
-    <a href="https://www.kaggle.com/models/ultralytics/yolo26"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open Ultralytics In Kaggle"></a>
-    <a href="https://mybinder.org/v2/gh/ultralytics/ultralytics/HEAD?labpath=examples%2Ftutorial.ipynb"><img src="https://mybinder.org/badge_logo.svg" alt="Open Ultralytics In Binder"></a>
-</div>
-
 # Comprehensive Guide to Ultralytics YOLOv5
 
-Ultralytics [YOLOv5](https://github.com/ultralytics/yolov5), the fifth iteration of the "You Only Look Once" [object detection](https://www.ultralytics.com/glossary/object-detection) model, is designed to deliver fast, accurate results in real time. YOLOv5 remains widely used, but its successors [Ultralytics YOLOv8](../models/yolov8.md), [YOLO11](../models/yolo11.md), and [YOLO26](../models/yolo26.md) offer the latest advancements, and YOLO26 is the recommended model for new projects.
-
-YOLOv5 is built on [PyTorch](https://pytorch.org/), a popular [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) framework, and is known for its versatility, ease of use, and performance. This documentation covers installation, the model architecture, common use cases, and a series of detailed tutorials to help you apply YOLOv5 to your [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) projects.
+These tutorials use the original [YOLOv5 repository](https://github.com/ultralytics/yolov5). Start with [custom training](tutorials/train-custom-data.md), [PyTorch Hub inference](tutorials/pytorch-hub-model-loading.md), or [model export](tutorials/model-export.md). For YOLOv5u in the current Python package, see the [YOLOv5 model guide](../models/yolov5.md).
 
 ## Explore and Learn
 

@@ -1,4 +1,5 @@
 ---
+title: Semantic segmentation with YOLO26 in Python and the CLI
 comments: true
 description: Semantic segmentation with Ultralytics YOLO26. Label every pixel with Cityscapes- and ADE20K-pretrained models, then train, validate, predict, and export.
 keywords: semantic segmentation, YOLO26, pixel-wise classification, scene parsing, Cityscapes, ADE20K, VOC, dense prediction, Ultralytics
@@ -7,9 +8,15 @@ model_name: yolo26n-sem
 
 # Semantic Segmentation with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/600e47d05ee9fb678bb0d761f6bbbd48.avif" alt="Semantic segmentation of a city street into road, sidewalk, car, person, bicycle, vegetation, building, and sky classes">
+Semantic segmentation assigns a class to each pixel. Use this [dense class map](https://academy.ultralytics.com/courses/beyond-detection/semantic-segmentation) to measure road coverage. For a separate mask for every car, use [instance segmentation](segment.md).
 
-[Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) assigns a class label to every pixel in an image, producing a [dense class map](https://academy.ultralytics.com/courses/beyond-detection/semantic-segmentation) that covers the entire scene. Unlike [instance segmentation](segment.md), which separates individual objects, semantic segmentation groups all pixels of the same class together regardless of how many distinct objects are present.
+```bash
+yolo predict model=yolo26n-sem.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
+
+<img width="1024" src="https://cdn.ul.run/i/600e47d05ee9fb678bb0d761f6bbbd48.avif" alt="Semantic segmentation of a city street into road, sidewalk, car, person, bicycle, vegetation, building, and sky classes">
 
 <p align="center">
   <br>
@@ -21,8 +28,6 @@ model_name: yolo26n-sem
   <br>
   <strong>Watch:</strong> Semantic Segmentation with Ultralytics YOLO26 | Quickstart Tutorial
 </p>
-
-The output of a semantic segmentation model is a single height-by-width class map where each pixel value corresponds to a predicted class ID. This makes semantic segmentation well-suited for scene parsing tasks such as autonomous driving, medical imaging, and land-cover mapping.
 
 !!! tip
 
@@ -52,7 +57,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
 
 ## Train
 
-[Train](../usage/cfg.md#train-settings) a [YOLO26n-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-sem) model on the [Cityscapes8](https://platform.ultralytics.com/ultralytics/datasets/cityscapes8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 1024.
+[Train](../usage/cfg.md#train-settings) a [YOLO26n-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-sem) model on the [Cityscapes8](https://platform.ultralytics.com/ultralytics/datasets/cityscapes8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 1024. Check the class IDs in the mask against the dataset YAML. Resize class masks with nearest-neighbor interpolation to preserve integer IDs.
 
 !!! example
 
@@ -61,10 +66,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-sem.yaml")  # build a new model from YAML
-        model = YOLO("yolo26n-sem.pt")  # load a pretrained model (recommended for training)
-        model = YOLO("yolo26n-sem.yaml").load("yolo26n-sem.pt")  # build from YAML and transfer weights
+        model = YOLO("yolo26n-sem.pt")
 
         # Train the model
         results = model.train(data="cityscapes8.yaml", epochs=100, imgsz=1024)
@@ -73,14 +75,7 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
     === "CLI"
 
         ```bash
-        # Build a new model from YAML and start training from scratch
-        yolo semantic train data=cityscapes8.yaml model=yolo26n-sem.yaml epochs=100 imgsz=1024
-
-        # Start training from a pretrained *.pt model
         yolo semantic train data=cityscapes8.yaml model=yolo26n-sem.pt epochs=100 imgsz=1024
-
-        # Build a new model from YAML, transfer pretrained weights to it and start training
-        yolo semantic train data=cityscapes8.yaml model=yolo26n-sem.yaml pretrained=yolo26n-sem.pt epochs=100 imgsz=1024
         ```
 
 See full `train` mode details in the [Train](../modes/train.md) page. Semantic segmentation models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
@@ -95,7 +90,7 @@ Semantic segmentation datasets use single-channel mask images, typically PNG, wh
 
 ## Val
 
-Validate trained YOLO26n-sem model accuracy, measured as mean [Intersection over Union](https://www.ultralytics.com/glossary/intersection-over-union-iou) (mIoU), on a semantic segmentation dataset. Pass `data` explicitly so validation uses the intended dataset YAML.
+Mean intersection over union (mIoU) averages the overlap between predicted and labeled regions across classes. Inspect per-class scores if a large region such as road hides errors on smaller objects. This example uses `cityscapes.yaml`. For a custom model, pass the path to [best.pt](../modes/train.md#where-training-results-are-saved) and the corresponding validation data.
 
 !!! example
 
@@ -104,9 +99,7 @@ Validate trained YOLO26n-sem model accuracy, measured as mean [Intersection over
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-sem.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-sem.pt")
 
         # Validate the model
         metrics = model.val(data="cityscapes.yaml")
@@ -117,15 +110,14 @@ Validate trained YOLO26n-sem model accuracy, measured as mean [Intersection over
     === "CLI"
 
         ```bash
-        yolo semantic val model=yolo26n-sem.pt data=cityscapes.yaml    # val official model
-        yolo semantic val model=path/to/best.pt data=path/to/data.yaml # val custom model
+        yolo semantic val model=yolo26n-sem.pt data=cityscapes.yaml
         ```
 
 Set `save_json=True` to also save each prediction as a single-channel PNG class mask at the original image size in the `results/` folder of the validation run. Masks keep each image's path relative to the common parent directory of all validation images, so `images/val/a/1.png` and `images/val/b/1.png` are saved as `results/a/1.png` and `results/b/1.png`. When the dataset YAML defines `label_mapping`, masks use the original label IDs, for example Cityscapes `labelIds`.
 
 ## Predict
 
-Use a trained YOLO26n-sem model to run predictions on images.
+Read the class ID at row `y`, column `x` with `result.semantic_mask.data[y, x]`. Count matching pixels to measure the fraction of the image covered by a class.
 
 !!! example
 
@@ -134,9 +126,7 @@ Use a trained YOLO26n-sem model to run predictions on images.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-sem.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-sem.pt")
 
         # Predict with the model
         results = model("https://ultralytics.com/images/bus.jpg")  # predict on an image
@@ -149,8 +139,7 @@ Use a trained YOLO26n-sem model to run predictions on images.
     === "CLI"
 
         ```bash
-        yolo semantic predict model=yolo26n-sem.pt source='https://ultralytics.com/images/bus.jpg'  # predict with official model
-        yolo semantic predict model=path/to/best.pt source='https://ultralytics.com/images/bus.jpg' # predict with custom model
+        yolo semantic predict model=yolo26n-sem.pt source='https://ultralytics.com/images/bus.jpg'
         ```
 
 See full `predict` mode details in the [Predict](../modes/predict.md) page.
@@ -196,7 +185,7 @@ For task-specific `Results` fields across every task, see the [Predict Results b
 
 ## Export
 
-Export a YOLO26n-sem model to a different format like ONNX, CoreML, etc.
+Export `yolo26n-sem.pt` to ONNX, then run a comparison against the original checkpoint. Check that the exported runtime preserves the class order and returns a class map aligned to the input image.
 
 !!! example
 
@@ -205,9 +194,7 @@ Export a YOLO26n-sem model to a different format like ONNX, CoreML, etc.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-sem.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-sem.pt")
 
         # Export the model
         model.export(format="onnx")
@@ -216,8 +203,7 @@ Export a YOLO26n-sem model to a different format like ONNX, CoreML, etc.
     === "CLI"
 
         ```bash
-        yolo export model=yolo26n-sem.pt format=onnx  # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom model
+        yolo export model=yolo26n-sem.pt format=onnx
         ```
 
 Available YOLO26 semantic segmentation export formats are in the table below. You can export to any format using the `format` argument, e.g., `format='onnx'` or `format='engine'`. You can predict or validate directly on exported models, e.g., `yolo predict model=yolo26n-sem.onnx`. Usage examples are shown for your model after export completes.

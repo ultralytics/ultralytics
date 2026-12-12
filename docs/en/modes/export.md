@@ -1,4 +1,5 @@
 ---
+title: Export YOLO Models to ONNX, TensorRT and Other Runtimes
 comments: true
 description: Export Ultralytics YOLO26 models to ONNX, TensorRT, CoreML, OpenVINO, LiteRT, and more, with export arguments, INT8/FP16 quantization, QAT, and where exported files are saved.
 keywords: YOLO26, Model Export, export path, ONNX, TensorRT, CoreML, OpenVINO, Ultralytics, quantization, INT8, Inference, Deployment
@@ -6,13 +7,43 @@ keywords: YOLO26, Model Export, export path, ONNX, TensorRT, CoreML, OpenVINO, U
 
 # Model Export with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
-
 ## Introduction
 
-The goal of training a model is usually to [deploy](https://www.ultralytics.com/glossary/model-deployment) it in real-world applications. Export mode in Ultralytics YOLO26 converts your trained model to different formats so it can run across various platforms and devices. This guide covers export usage, arguments, supported formats, and quantization options.
+Export a trained checkpoint to the format your application can load. Start with the target hardware and runtime, then choose the input size and precision. Keep the original `.pt` file for training and accuracy checks.
 
-See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-modes) for planned export support.
+## Choose a runtime
+
+| Target           | Format                                  | What to check                                                    |
+| ---------------- | --------------------------------------- | ---------------------------------------------------------------- |
+| ONNX Runtime     | [ONNX](../integrations/onnx.md)         | Check the supported opset and whether input dimensions can vary. |
+| NVIDIA GPU       | [TensorRT](../integrations/tensorrt.md) | Build and test the engine on compatible hardware.                |
+| Intel CPU or GPU | [OpenVINO](../integrations/openvino.md) | Compare latency at the batch size used by your application.      |
+| Apple devices    | [Core ML](../integrations/coreml.md)    | Test on the target device with its available compute units.      |
+
+For additional runtimes, see [export formats](#export-formats). [Benchmark](benchmark.md) the exported model with the same inputs as the PyTorch checkpoint.
+
+## Usage Examples
+
+Export [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) to ONNX. Replace `yolo26n.pt` with your own `best.pt` to export a fine-tuned model.
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+
+        # Export the model
+        model.export(format="onnx")
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo export model=yolo26n.pt format=onnx
+        ```
 
 <p align="center">
   <br>
@@ -24,39 +55,6 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-mode
   <br>
   <strong>Watch:</strong> How to Export Ultralytics YOLO26 in different formats for Deployment | ONNX, TensorRT, CoreML 🚀
 </p>
-
-## Why Choose YOLO26's Export Mode?
-
-- **Versatility:** Export to multiple formats including [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [CoreML](../integrations/coreml.md), and more.
-- **Performance:** Gain up to 5x GPU speedup with TensorRT and 3x CPU speedup with ONNX or [OpenVINO](../integrations/openvino.md).
-- **Compatibility:** Deploy your model across a wide range of hardware and software environments.
-- **Ease of Use:** Export with a single CLI command or Python call.
-
-## Usage Examples
-
-Export a [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model to a different format like ONNX or TensorRT.
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom-trained model
-
-        # Export the model
-        model.export(format="onnx")
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=onnx      # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom-trained model
-        ```
 
 ## Arguments
 
@@ -238,43 +236,13 @@ Find your deployment target's integration guide — [ONNX](../integrations/onnx.
 
 ## FAQ
 
-### How do I export a YOLO26 model to ONNX format?
+### How do I verify an ONNX export?
 
-Export a YOLO26 model to ONNX with either the Python API or the CLI:
+Load the file from the [export directory](#where-exported-models-are-saved) with `YOLO("yolo26n.onnx")`. Run the same image through the original and exported models using matching `imgsz`, `rect=False`, and confidence thresholds. Compare class scores and coordinates, then validate both models on the same split. See the [ONNX guide](../integrations/onnx.md).
 
-!!! example
+### When should I use TensorRT?
 
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom-trained model
-
-        # Export the model
-        model.export(format="onnx")
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=onnx      # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom-trained model
-        ```
-
-For more details on the process, including advanced options like handling different input sizes, refer to the [ONNX integration guide](../integrations/onnx.md).
-
-### What are the benefits of using TensorRT for model export?
-
-Using TensorRT for model export offers significant performance improvements on NVIDIA GPUs. YOLO26 models exported to TensorRT can achieve up to a 5x GPU speedup, making TensorRT well suited to [real-time inference](https://www.ultralytics.com/glossary/real-time-inference) applications.
-
-- **Versatility:** Optimize models for a specific hardware setup.
-- **Speed:** Achieve faster inference through advanced optimizations.
-- **Compatibility:** Integrate smoothly with NVIDIA hardware.
-
-To learn more about integrating TensorRT, see the [TensorRT integration guide](../integrations/tensorrt.md).
+Consider [TensorRT](../integrations/tensorrt.md) for an NVIDIA deployment. Measure latency and memory usage after warmup, and compare the engine's validation metrics with the original checkpoint before choosing a precision.
 
 ### How do I enable INT8 quantization when exporting my YOLO26 model?
 
@@ -301,9 +269,7 @@ INT8 quantization can be applied to formats such as [ONNX](../integrations/onnx.
 
 ### Why is dynamic input size important when exporting models?
 
-Dynamic input size allows the exported model to handle varying image dimensions, providing flexibility and optimizing processing efficiency for different use cases. When exporting to formats like [ONNX](../integrations/onnx.md) or [TensorRT](../integrations/tensorrt.md), enabling dynamic input size lets the model accept different input shapes.
-
-To enable this feature, use the `dynamic=True` flag during export:
+Use `dynamic=True` if the [ONNX](../integrations/onnx.md) or [TensorRT](../integrations/tensorrt.md) model must accept several input shapes. For a fixed camera pipeline, start with a fixed input size and benchmark both options on the target device.
 
 !!! example
 

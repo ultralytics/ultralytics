@@ -1,13 +1,34 @@
 ---
+title: "Ultralytics Platform for YOLO Training and Deployment"
 plans: [free, pro, enterprise]
 comments: true
-description: Ultralytics Platform is an end-to-end computer vision platform for data preparation, model training, and deployment with multi-region infrastructure.
+description: "Upload and label images, train YOLO models on cloud GPUs, deploy endpoints, and connect your workspace to the REST API or an AI assistant."
 keywords: Ultralytics Platform, YOLO, computer vision, model training, cloud deployment, annotation, inference, YOLO11, YOLO26, machine learning
 ---
 
 # Ultralytics Platform
 
-[Ultralytics Platform](https://platform.ultralytics.com) is an end-to-end [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) platform that covers the full machine learning workflow, from data preparation to model deployment. It is built for teams and individuals who want to train and deploy production vision models without managing their own infrastructure.
+Follow the [Platform quickstart](quickstart.md) for your first project, or open [Ultralytics Platform](https://platform.ultralytics.com) and pick up where you left off.
+
+<div class="grid cards" markdown>
+
+- [Prepare data](data/index.md)
+
+    Upload images, check labels, and create dataset versions.
+
+- [Train a model](train/index.md)
+
+    Choose a GPU and compare experiments.
+
+- [Deploy weights](deploy/index.md)
+
+    Test predictions or create a dedicated endpoint.
+
+- [Connect an assistant](mcp.md)
+
+    Give an AI assistant scoped access through MCP.
+
+</div>
 
 ![Ultralytics Platform Dataset Screenshot](https://cdn.ul.run/i/e1ee0ccc1b65ad62c48fb3f871880a34.avif)<!-- screenshot -->
 
@@ -51,6 +72,7 @@ flowchart TD
 - **Train** models on cloud GPUs (24 on all plans, 26 with Pro or Enterprise for B200 and B300) with real-time metrics
 - **Export** to [24 deployment formats](../modes/export.md) (ONNX, TensorRT, CoreML, LiteRT, Hailo, Ascend, etc.)
 - **Deploy** to 42 global regions with one-click dedicated endpoints
+- **Compare runs** with [Ask AI](train/autotrain.md) in Platform or [connect your own assistant](mcp.md)
 - **Build [Agents workflows](agents.md)** that connect models, conditions, dataset collection, Slack alerts, and webhooks
 - **Monitor** training progress, deployment health, and usage metrics
 - **Connect** cloud storage, annotation tools, and Slack through [integrations](integrations/index.md)
@@ -258,8 +280,9 @@ Get started with these resources:
 - [**Billing**](account/billing.md): Credits and payment
 - [**Activity**](account/activity.md): Track account events
 - [**Trash**](account/trash.md): Recover deleted items
-- [**Integrations**](integrations/index.md): Cloud storage, annotation tools, and Slack
+- [**Integrations**](integrations/index.md): Cloud storage, annotation tools, AI assistants, and Slack
 - [**REST API**](api/index.md): API reference
+- [**Agent Skills**](../integrations/agent-skills.md): Guide a coding agent through YOLO and Platform CLI workflows
 - [**MCP Server**](mcp.md): Connect Claude, ChatGPT, Cursor, and other AI assistants to your account
 
 ## Troubleshooting

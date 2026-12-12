@@ -9,7 +9,7 @@ keywords: object counting, YOLO26, Ultralytics, real-time object detection, obje
 
 ## What is Object Counting?
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-count-the-objects-using-ultralytics-yolo.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Object Counting In Colab"></a>
+[Count objects in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-count-the-objects-using-ultralytics-yolo.ipynb)
 
 Object counting with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/) involves [identifying and counting specific objects](https://academy.ultralytics.com/courses/yolo-in-production/counting-heatmaps-and-speed) in videos and camera streams. Because YOLO26 runs [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) detection and tracking in real time, it suits counting scenarios such as [crowd and occupancy analysis](https://www.ultralytics.com/blog/people-counting-occupancy-analytics) and surveillance.
 

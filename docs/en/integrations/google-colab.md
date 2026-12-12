@@ -1,156 +1,112 @@
 ---
-title: YOLO26 Training with Google Colab
+title: Run and Train Ultralytics YOLO26 in Google Colab
 comments: true
-description: Train Ultralytics YOLO26 models in Google Colab's cloud notebooks on free or paid GPUs, with setup steps, session timeout tips, and checkpoint resume guidance.
-keywords: YOLO26, Google Colab, machine learning, deep learning, model training, GPU, TPU, cloud computing, Jupyter Notebook, Ultralytics
+description: Run YOLO26 in Google Colab, check GPU availability, inspect predictions, train on COCO8, and save checkpoints before the runtime disconnects.
+keywords: Ultralytics, YOLO26, Google Colab, Jupyter notebook, GPU, training, checkpoints
 ---
 
-# Accelerating YOLO26 Projects with Google Colab
+# Run YOLO26 in Google Colab
 
-Many developers lack the powerful computing resources needed to build [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) models. Acquiring high-end hardware or renting a decent GPU can be expensive. Google Colab offers an alternative: a browser-based platform for working with large datasets, developing complex models, and sharing your work with others at little or no cost.
+[Open the YOLO26 tutorial in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) and run **Setup** and **Predict** for a first detection. For a longer project, choose a [notebook by task](https://github.com/ultralytics/notebooks) or follow the [Academy training course](https://academy.ultralytics.com/courses/train-your-first-yolo).
+
+## Set up the runtime
+
+Sign in to Colab. Save a copy in Drive to keep edits. For GPU training, select **Runtime > Change runtime type**, choose an available GPU, and reconnect. A CPU is enough for the prediction below.
+
+In a new notebook, run each block in a separate cell. Use [`%pip`](https://ipython.readthedocs.io/en/stable/interactive/magics.html#magic-pip) to install the package in the active kernel.
+
+```ipython
+%pip install -U ultralytics
+```
+
+```python
+import torch
+
+import ultralytics
+
+ultralytics.checks()
+print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU")
+```
+
+If the output says `CPU`, PyTorch cannot see a CUDA device. Check the runtime type before starting a long run. [Colab resource availability and session limits](https://research.google.com/colaboratory/faq.html) vary.
+
+## Inspect a prediction
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("yolo26n.pt")
+result = model("https://ultralytics.com/images/bus.jpg")[0]
+print(result.boxes.xyxy)
+result.plot(pil=True)
+```
+
+The last line displays an annotated image in the notebook. Each row printed above it gives the top-left and bottom-right corners of one detected object in pixels. See [prediction results](../modes/predict.md) for class IDs and confidence scores.
+
+## Train on COCO8
+
+Start with [COCO8](../datasets/detect/coco8.md) to check that training and validation work. Its eight images are too few to judge accuracy.
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("yolo26n.pt")
+metrics = model.train(data="coco8.yaml", epochs=3, imgsz=320, batch=4)
+print(metrics.save_dir)
+print(model.trainer.best)
+```
+
+Open the printed run folder in the **Files** pane. Check `train_batch0.jpg` for misplaced labels and `results.csv` for losses and validation metrics. Use `weights/best.pt` for [prediction](../modes/predict.md) or [export](../modes/export.md).
+
+## Keep checkpoints across sessions
+
+Saving the notebook does not save files on the runtime disk. Download `best.pt` before disconnecting. For longer jobs, mount Drive **before** starting training and use a persistent project directory. Only grant Drive access to notebooks you trust.
+
+```python
+from google.colab import drive
+
+drive.mount("/content/drive")
+```
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("yolo26n.pt")
+model.train(data="coco8.yaml", epochs=20, project="/content/drive/MyDrive/yolo", name="coco8")
+```
+
+Use the actual run directory printed by training. Reusing the same name can create a numbered directory. For large datasets, keep a working copy on the runtime disk and use Drive for checkpoints.
+
+## FAQ
+
+### How do I resume after a disconnect?
+
+Reconnect, install Ultralytics again, mount Drive, and make the dataset available at the same path. For an **interrupted** run, [resume training](../modes/train.md#resuming-interrupted-trainings) from the last saved epoch.
+
+```python
+from ultralytics import YOLO
+
+model = YOLO("/content/drive/MyDrive/yolo/coco8/weights/last.pt")
+model.train(resume=True)
+```
+
+If training finished, load `best.pt` and start a new run with `data` and `epochs`. If the runtime was deleted and the checkpoint was only on its local disk, you need to train again.
+
+### How do I train on my own images?
+
+Prepare a [detection dataset](../datasets/detect/index.md) and pass its YAML path as `data`. Check the training and validation paths after mounting or extracting the dataset. The [Medical Pills notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-medical-pills-dataset.ipynb) shows training, prediction, and export on a complete example.
 
 <p align="center">
   <br>
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/ZN3nRZT7b24"
-    title="YouTube video player" frameborder="0"
+    title="Train YOLO26 on a custom dataset in Google Colab" frameborder="0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> How to Train Ultralytics YOLO26 models on Your Custom Dataset in <a href="https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb" target="_blank">Google Colab</a>.
+  <strong>Watch:</strong> Train YOLO26 on a custom dataset in Google Colab.
 </p>
 
-You can use Google Colab to work on projects related to [Ultralytics YOLO26](../models/yolo26.md) models. Google Colab's user-friendly environment is well suited for model development and experimentation. This guide covers Google Colab, its key features, and how to use it to train YOLO26 models.
+### What if I run out of GPU memory?
 
-## Google Colaboratory
-
-Google Colaboratory, commonly known as Google Colab, was developed by Google Research in 2017. It is a free online cloud-based Jupyter Notebook environment that allows you to train your [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) and deep learning models on CPUs, [GPUs](https://www.ultralytics.com/glossary/gpu-graphics-processing-unit), and TPUs. Google developed Colab to support AI research and education and to encourage the use of cloud services.
-
-You can use Google Colab regardless of the specifications and configurations of your local computer. All you need is a Google account and a web browser.
-
-## Training YOLO26 Using Google Colaboratory
-
-Training YOLO26 models on Google Colab is straightforward. You can access the [Google Colab YOLO26 Notebook](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) and start training your model immediately. For a detailed understanding of the model training process and best practices, refer to our [YOLO26 Model Training guide](../modes/train.md).
-
-### Common Questions While Working with Google Colab
-
-When working with Google Colab, you might have a few common questions:
-
-**Q: Why does my Google Colab session timeout?**
-A: Google Colab sessions can time out due to inactivity, especially for free users who have a limited session duration.
-
-**Q: Can I increase the session duration in Google Colab?**
-A: Free users face limits, but Google Colab Pro offers extended session durations.
-
-**Q: What should I do if my session closes unexpectedly?**
-A: Regularly save your work to Google Drive or GitHub to avoid losing unsaved progress.
-
-**Q: How can I check my session status and resource usage?**
-A: Colab provides 'RAM Usage' and 'Disk Usage' metrics in the interface to monitor your resources.
-
-**Q: Can I run multiple Colab sessions simultaneously?**
-A: Yes, but be cautious about resource usage to avoid performance issues.
-
-**Q: Does Google Colab have GPU access limitations?**
-A: Yes, free GPU access has limitations, but Google Colab Pro provides more substantial usage options.
-
-## Key Features of Google Colab
-
-Here are some of the features that make Google Colab popular for machine learning projects:
-
-- **Library Support:** Google Colab includes pre-installed libraries for data analysis and machine learning and allows additional libraries to be installed as needed. It also supports various libraries for creating interactive charts and visualizations.
-
-- **Hardware Resources:** Users can also switch between different hardware options by modifying the runtime settings as shown below. Google Colab provides access to GPUs such as the NVIDIA T4, L4, and A100, as well as [TPUs](https://www.ultralytics.com/glossary/tpu-tensor-processing-unit), which are specialized circuits designed specifically for machine learning tasks.
-
-![Google Colab runtime settings for GPU selection](https://cdn.ul.run/i/af1c887793a644cb29b011c3bebd6299.avif)
-
-- **Collaboration:** Google Colab makes it easy to work with other developers. You can share your notebooks with others and edit them together in real time.
-
-- **Custom Environment:** Users can install dependencies, configure the system, and use shell commands directly in the notebook.
-
-- **Educational Resources:** Google Colab offers a range of tutorials and example notebooks to help users learn and explore various functionalities.
-
-## Why Should You Use Google Colab for Your YOLO26 Projects?
-
-There are many options for training and evaluating YOLO26 models. Google Colab offers these advantages:
-
-- **Zero Setup:** Since Colab runs in the cloud, users can start training models immediately without the need for complex environment setups. Just create an account and start coding.
-
-- **Form Support:** It allows users to create forms for parameter input, making it easier to experiment with different values.
-
-- **Integration with Google Drive:** Colab integrates with Google Drive to make data storage, access, and management simple. Datasets and models can be stored and retrieved directly from Google Drive.
-
-- **Markdown Support:** You can use Markdown format for enhanced documentation within notebooks.
-
-- **Scheduled Execution:** Developers can set notebooks to run automatically at specified times.
-
-- **Extensions and Widgets:** Google Colab allows for adding functionality through third-party extensions and interactive widgets.
-
-## Tips for Working with YOLO26 on Google Colab
-
-To make the most of your Google Colab experience when working with YOLO26 models, consider these practical tips:
-
-- **Enable GPU Acceleration:** Always enable GPU acceleration in the runtime settings to significantly speed up training.
-- **Maintain a Stable Connection:** Since Colab runs in the cloud, ensure you have a stable internet connection to prevent interruptions during training.
-- **Organize Your Files:** Store your datasets and models in Google Drive or GitHub for easy access and management within Colab.
-- **Optimize Memory Usage:** If you encounter memory limitations on the free tier, try reducing image size or batch size during training.
-- **Save Regularly:** Due to Colab's session time limits, save your model and results frequently to avoid losing progress.
-
-## Keep Learning about Google Colab
-
-If you'd like to dive deeper into Google Colab, here are a few resources to guide you.
-
-- **[Training Custom Datasets with Ultralytics YOLO in Google Colab](https://www.ultralytics.com/blog/training-custom-datasets-with-ultralytics-yolov8-in-google-colab)**: Learn how to train custom datasets with Ultralytics YOLO on Google Colab. This blog post walks you through the entire process, from initial setup to the training and evaluation stages.
-
-- **[Image Segmentation with Ultralytics YOLO on Google Colab](https://www.ultralytics.com/blog/image-segmentation-with-ultralytics-yolo11-on-google-colab)**: Explore how to perform image segmentation tasks using Ultralytics YOLO in the Google Colab environment, with practical examples using datasets like the Roboflow Carparts Segmentation Dataset.
-
-- **[Curated Notebooks](https://developers.google.com/colab)**: Here you can explore a series of organized and educational notebooks, each grouped by specific topic areas.
-
-- **[Google Colab's Medium Page](https://medium.com/google-colab)**: You can find tutorials, updates, and community contributions here that can help you better understand and utilize this tool.
-
-## Summary
-
-This guide showed how to experiment with Ultralytics YOLO26 models on Google Colab. Like [Kaggle](kaggle.md) and Ultralytics Platform [cloud training](../platform/train/cloud-training.md), Google Colab lets you train and evaluate your models on cloud GPUs with a few clicks, making it an accessible platform for developers without high-end hardware.
-
-For more details, visit [Google Colab's FAQ page](https://research.google.com/colaboratory/faq.html).
-
-## FAQ
-
-### How do I start training Ultralytics YOLO26 models on Google Colab?
-
-To start training Ultralytics YOLO26 models on Google Colab, sign in to your Google account, then access the [Google Colab YOLO26 Notebook](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb). This notebook guides you through the setup and training process. After launching the notebook, run the cells step-by-step to train your model. For a full guide, refer to the [YOLO26 Model Training guide](../modes/train.md).
-
-### What are the advantages of using Google Colab for training YOLO26 models?
-
-Google Colab offers several advantages for training YOLO26 models:
-
-- **Zero Setup:** No initial environment setup is required; just log in and start coding.
-- **Free GPU Access:** Use powerful GPUs or TPUs without the need for expensive hardware.
-- **Integration with Google Drive:** Easily store and access datasets and models.
-- **Collaboration:** Share notebooks with others and collaborate in real-time.
-
-For more information on why you should use Google Colab, explore the [training guide](../modes/train.md) and visit the [Google Colab page](https://developers.google.com/colab).
-
-### How can I handle Google Colab session timeouts during YOLO26 training?
-
-Google Colab sessions time out due to inactivity, especially for free users. To handle this:
-
-1. **Stay Active:** Regularly interact with your Colab notebook.
-2. **Save Progress:** Continuously save your work to Google Drive or GitHub.
-3. **Colab Pro:** Consider upgrading to Google Colab Pro for longer session durations.
-
-For more tips on managing your Colab session, visit the [Google Colab FAQ page](https://research.google.com/colaboratory/faq.html).
-
-### Can I use custom datasets for training YOLO26 models in Google Colab?
-
-Yes, you can use custom datasets to train YOLO26 models in Google Colab. Upload your dataset to Google Drive and load it directly into your Colab notebook. You can follow Nicolai's YouTube guide, [How to Train YOLO26 Models on Your Custom Dataset](https://www.youtube.com/watch?v=LNwODJXcvt4).
-
-### What should I do if my Google Colab training session is interrupted?
-
-If your Google Colab training session is interrupted:
-
-1. **Save Regularly:** Avoid losing unsaved progress by regularly saving your work to Google Drive or GitHub.
-2. **Resume Training:** Restart your session, load the interrupted run's `last.pt` checkpoint, and continue with `model.train(resume=True)` (see [Resuming Interrupted Trainings](../modes/train.md#resuming-interrupted-trainings)).
-3. **Use Checkpoints:** Save the training `project` directory to Google Drive so `last.pt` survives a disconnected runtime, and use `save_period` to keep periodic epoch checkpoints.
-
-These practices help ensure your progress is secure. Learn more about session management on [Google Colab's FAQ page](https://research.google.com/colaboratory/faq.html).
+Reduce `batch` first. If `batch=1` still fails, reduce `imgsz` or try a smaller [model](../models/yolo26.md). Rerun the cell that loads the pretrained checkpoint before trying again.

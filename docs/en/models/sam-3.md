@@ -25,6 +25,8 @@ SAM 3 is fully integrated into the `ultralytics` package, providing native suppo
 
 ## Overview
 
+[Compare SAM, SAM 2 and SAM 3 in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/inference-with-meta-sam-and-sam2-using-ultralytics-python-package.ipynb)
+
 SAM 3 achieves a **2× performance gain** over existing systems in Promptable Concept Segmentation while maintaining and improving SAM 2's capabilities for interactive [visual segmentation](../tasks/segment.md). The model excels at open-vocabulary segmentation, allowing users to specify concepts using simple noun phrases (e.g., "yellow school bus", "striped cat") or by providing example images of the target object. In Ultralytics, SAM 3 runs through [predict](../modes/predict.md) mode, with dedicated video predictors for tracking.
 
 ![SAM 3 text-prompt segmentation examples](https://cdn.ul.run/i/d484414be765e8fb2e05c15a96cccdc5.avif)

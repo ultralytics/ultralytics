@@ -1,14 +1,15 @@
 ---
+title: "Ultralytics Explorer for Legacy Dataset Search"
 comments: true
-description: Ultralytics Explorer explores CV datasets with semantic search, SQL queries, vector similarity, and natural language; available in ultralytics 8.3.11 and earlier.
+description: "Use the legacy Explorer API in Ultralytics 8.3.11 for dataset search, or explore and manage datasets in Ultralytics Platform."
 keywords: Ultralytics Explorer, CV datasets, semantic search, SQL queries, vector similarity, dataset visualization, python API, machine learning, computer vision
 ---
 
 # Ultralytics Explorer
 
-!!! warning "Community Note ⚠️"
+!!! warning "Explorer was removed in 8.3.12"
 
-    As of **`ultralytics>=8.3.12`**, Ultralytics Explorer has been removed. To use Explorer, install `pip install ultralytics==8.3.11`. Similar (and expanded) dataset exploration features are available in [Ultralytics Platform](https://platform.ultralytics.com).
+    For current projects, [manage datasets on Ultralytics Platform](../../platform/data/datasets.md). To reproduce an older workflow, use the [pinned installation](#installation-of-optional-dependencies) in a separate environment.
 
 <p>
     <img width="1709" alt="Ultralytics Explorer dataset visualization GUI" src="https://cdn.ul.run/i/21d5ef59dc96909047855598246a1e42.avif">
@@ -104,4 +105,4 @@ For more on this feature and how to integrate it, see our [GUI Explorer Usage](#
 
 ### Can I run Ultralytics Explorer in Google Colab?
 
-Yes. Install the pinned release with `pip install ultralytics==8.3.11` in a Colab notebook and follow the [VOC Exploration Example](explorer.md) to build embeddings and run searches on Google's cloud resources. Learn more in our [Google Colab Guide](../../integrations/google-colab.md).
+Yes. Install the pinned release with `pip install "ultralytics[explorer]==8.3.11"` in a Colab notebook and follow the [VOC Exploration Example](explorer.md) to build embeddings and run searches on Google's cloud resources. Learn more in our [Google Colab Guide](../../integrations/google-colab.md).

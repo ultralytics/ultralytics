@@ -13,7 +13,7 @@ keywords: KITTI dataset, autonomous driving, 2D object detection, self-driving c
 
 # KITTI Dataset
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-kitti-detection-dataset.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open KITTI Dataset In Colab"></a>
+[Detect objects on KITTI in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-kitti-detection-dataset.ipynb)
 
 The Ultralytics KITTI dataset is a 2D [object detection](../../tasks/detect.md) dataset for [autonomous driving](https://www.ultralytics.com/glossary/autonomous-vehicles), containing 7,481 annotated images (5,985 for training and 1,496 for validation) across 8 classes — car, van, truck, pedestrian, person_sitting, cyclist, tram, and misc. Released by the Karlsruhe Institute of Technology and the Toyota Technological Institute at Chicago, its images come from real-world urban, rural, and highway driving scenes.
 

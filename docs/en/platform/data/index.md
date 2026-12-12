@@ -1,4 +1,5 @@
 ---
+title: "Prepare and Annotate YOLO Datasets on Platform"
 plans: [free, pro, enterprise]
 comments: true
 description: Prepare computer vision data in Ultralytics Platform. Upload, import, annotate, analyze, version, and export datasets for YOLO model training.
@@ -7,7 +8,7 @@ keywords: Ultralytics Platform, data management, datasets, annotation, YOLO, com
 
 # Data Preparation
 
-[Data preparation](https://academy.ultralytics.com/courses/dataset-readiness-for-yolo) is the foundation of successful [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models. [Ultralytics Platform](https://platform.ultralytics.com) provides tools for managing your [training data](https://www.ultralytics.com/glossary/training-data), from upload through annotation to analysis.
+[Create a dataset](datasets.md) on Ultralytics Platform, upload images, and [review annotations](annotation.md) before training. Use the [dataset readiness course](https://academy.ultralytics.com/courses/dataset-readiness-for-yolo) to check label quality and split coverage.
 
 <p align="center">
   <br>

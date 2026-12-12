@@ -29,7 +29,7 @@ class OBBValidator(DetectionValidator):
     Methods:
         init_metrics: Initialize evaluation metrics for YOLO.
         postprocess: Postprocess OBB predictions by concatenating angles to bounding boxes.
-        _prepare_batches: Prepare per-image annotation views for OBB validation.
+        _prepare_batch: Prepare batch data for OBB validation.
         plot_predictions: Plot predicted bounding boxes on input images.
         pred_to_json: Serialize YOLO predictions to COCO json format.
         save_one_txt: Save YOLO detections to a txt file in normalized coordinates.
@@ -84,42 +84,17 @@ class OBBValidator(DetectionValidator):
             pred["bboxes"] = torch.cat([pred["bboxes"], pred.pop("extra")], dim=-1)  # concatenate angle
         return preds
 
-    def _prepare_batches(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
-        """Prepare per-image annotation views for OBB validation with proper scaling and formatting.
-
-        Target rows arrive grouped by image, so the slicing and pixel scaling run once per batch instead of once per
-        image.
+    def _prepare_batch(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+        """Prepare each image's annotations for OBB validation, scaling rotated boxes to model input pixels.
 
         Args:
-            batch (dict[str, Any]): Dictionary containing batch data with keys:
-                - batch_idx: Tensor of batch indices
-                - cls: Tensor of class labels
-                - bboxes: Tensor of rotated bounding boxes in xywhr format
-                - ori_shape: Original image shapes
-                - img: Batch of images
-                - ratio_pad: Ratio and padding information
-                - im_file: Image file paths
+            batch (dict[str, Any]): Batch data containing images and annotations, with `bboxes` in normalized xywhr.
 
         Returns:
-            (list[dict[str, Any]]): One prepared annotation dict per image, with scaled rotated bounding boxes and
-                metadata.
+            (list[dict[str, Any]]): Prepared annotations of each image in the batch.
         """
-        counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()
-        imgsz = batch["img"].shape[2:]
-        bboxes = batch["bboxes"].clone()
-        bboxes[..., :4].mul_(torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]])  # target boxes
-        cls = batch["cls"].squeeze(-1)
-        return [
-            {
-                "cls": c,
-                "bboxes": b,
-                "ori_shape": batch["ori_shape"][si],
-                "imgsz": imgsz,
-                "ratio_pad": batch["ratio_pad"][si],
-                "im_file": batch["im_file"][si],
-            }
-            for si, (c, b) in enumerate(zip(cls.split(counts), bboxes.split(counts)))
-        ]
+        h, w = batch["img"].shape[2:]
+        return super()._prepare_batch(batch, bboxes=batch["bboxes"] * torch.tensor((w, h, w, h, 1), device=self.device))
 
     def plot_predictions(
         self, batch: dict[str, Any], preds: list[dict[str, torch.Tensor]], ni: int, max_det: int | None = None

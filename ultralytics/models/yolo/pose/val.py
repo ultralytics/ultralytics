@@ -31,7 +31,7 @@ class PoseValidator(DetectionValidator):
         get_desc: Return description of evaluation metrics in string format.
         init_metrics: Initialize pose estimation metrics for YOLO model.
         postprocess: Postprocess YOLO predictions to extract and reshape keypoints for pose estimation.
-        _prepare_batches: Prepare per-image annotation views, scaling normalized keypoints to model input dimensions.
+        _prepare_batch: Prepare a batch for processing by scaling normalized keypoints to model input image dimensions.
         _process_batch: Return correct prediction matrices from box IoU and keypoint OKS between detections and ground
             truth.
         gather_stats: Gather stats from all GPUs.
@@ -122,24 +122,20 @@ class PoseValidator(DetectionValidator):
             pred["keypoints"] = pred.pop("extra").view(-1, *self.kpt_shape)  # remove extra if exists
         return preds
 
-    def _prepare_batches(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
-        """Prepare per-image annotation views, scaling normalized keypoints to model input image dimensions.
+    def _prepare_batch(self, batch: dict[str, Any]) -> list[dict[str, Any]]:
+        """Prepare each image's annotations, scaling normalized keypoints to model input image dimensions.
 
         Args:
             batch (dict[str, Any]): Dictionary containing batch data with keys like 'keypoints', 'batch_idx', etc.
 
         Returns:
-            (list[dict[str, Any]]): One prepared annotation dict per image, with keypoints scaled to model input
+            (list[dict[str, Any]]): Prepared annotations of each image, with keypoints scaled to model input
                 (letterboxed) image dimensions.
         """
-        prepared = super()._prepare_batches(batch)
         h, w = batch["img"].shape[2:]
         kpts = batch["keypoints"].clone()
-        kpts[..., 0].mul_(w)
-        kpts[..., 1].mul_(h)
-        for pbatch, kpt in zip(prepared, kpts.split([len(p["cls"]) for p in prepared])):
-            pbatch["keypoints"] = kpt
-        return prepared
+        kpts[..., :2].mul_(torch.tensor((w, h), device=self.device))
+        return super()._prepare_batch(batch, keypoints=kpts)
 
     def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, Any]) -> dict[str, np.ndarray]:
         """Return correct prediction matrices from box IoU and keypoint OKS between detections and ground truth.

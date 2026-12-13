@@ -71,7 +71,7 @@ augment: False # (bool) apply test-time augmentation during prediction
 agnostic_nms: False # (bool) class-agnostic NMS
 classes: # (int | list[int], optional) filter by class id(s), e.g. 0 or [0,2,3]
 retina_masks: True # (bool) return segmentation masks at the original image size, False for the inference size
-embed: # (list[int], optional) return feature embeddings from given layer indices
+embed: # (list[int] | int, optional) list: return feature embeddings from given layer indices; int n: also keep the first n Detect feature maps
 
 # Visualize settings ---------------------------------------------------------------------------------------------------
 show: False # (bool) show images/videos in a window if supported
@@ -85,7 +85,7 @@ show_boxes: True # (bool) draw bounding boxes on images
 line_width: # (int, optional) line width of boxes; auto-scales with image size if not set
 
 # Export settings ------------------------------------------------------------------------------------------------------
-format: torchscript # (str) target format, e.g. torchscript|onnx|openvino|engine|coreml|coreai|saved_model|pb|edgetpu|litert|paddle|mnn|ncnn|imx|rknn|executorch|axelera|deepx|qnn|hailo|ascend|xilinx|stedgeai
+format: torchscript # (str) target format, e.g. torchscript|onnx|openvino|engine|coreml|coreai|saved_model|pb|edgetpu|litert|paddle|mnn|ncnn|imx|rknn|rdk|executorch|axelera|deepx|qnn|hailo|ascend|xilinx|stedgeai
 optimize: False # (bool) DEEPX only; higher compiler optimization (slower compile, faster inference)
 dynamic: False # (bool) dynamic shapes for torchscript, onnx, openvino, engine, coreml, mnn; enable variable image sizes
 simplify: True # (bool) supported ONNX-based exports (see export table); simplify intermediate ONNX graph

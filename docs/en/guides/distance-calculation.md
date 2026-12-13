@@ -43,7 +43,7 @@ keywords: Ultralytics, YOLO26, distance calculation, computer vision, object tra
 
 ???+ warning "Distance is an estimate"
 
-    Distance is an estimate and may not be fully accurate because it is calculated using 2D data, which lacks depth information. For per-pixel depth, use a [depth estimation](../tasks/depth.md) model.
+    Distance is an estimate and may not be fully accurate because it is calculated using 2D data, which lacks depth information. For per-pixel depth, use a [depth estimation](../tasks/depth.md) model. While a selected object is out of view or occluded, the distance uses its last recorded box center, so a reading that keeps changing does not mean both objects are visible. Once the tracker retires that ID, its selection is cleared, and `pixels_distance` is `0` whenever fewer than two objects are selected.
 
 ## Calculate Distances with YOLO26
 

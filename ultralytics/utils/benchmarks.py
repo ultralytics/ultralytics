@@ -25,6 +25,7 @@ MNN                     | `mnn`                     | yolo26n.mnn
 NCNN                    | `ncnn`                    | yolo26n_ncnn_model/
 IMX                     | `imx`                     | yolo26n_imx_model/
 RKNN                    | `rknn`                    | yolo26n_rknn_model/
+RDK                     | `rdk`                     | yolo26n_rdk_model/
 ExecuTorch              | `executorch`              | yolo26n_executorch_model/
 Axelera AI              | `axelera`                 | yolo26n_axelera_model/
 DEEPX                   | `deepx`                   | yolo26n_deepx_model/
@@ -121,7 +122,7 @@ def benchmark(
 
     pl.Config.set_tbl_cols(-1)  # Show all columns
     pl.Config.set_tbl_rows(-1)  # Show all rows
-    pl.Config.set_tbl_width_chars(-1)  # No width limit
+    pl.Config.set_tbl_width_chars(1000)  # Use a wide cap; older Polars panics on -1
     pl.Config.set_tbl_hide_column_data_types(True)  # Hide data types
     pl.Config.set_tbl_hide_dataframe_shape(True)  # Hide shape info
     pl.Config.set_tbl_formatting("ASCII_BORDERS_ONLY_CONDENSED")

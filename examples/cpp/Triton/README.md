@@ -1,6 +1,6 @@
 # Ultralytics YOLO Triton Inference in C++
 
-<img alt="C++" src="https://img.shields.io/badge/C%2B%2B-17-00599C.svg?logo=cplusplus&logoColor=white"> <img alt="NVIDIA Triton" src="https://img.shields.io/badge/NVIDIA%20Triton-76B900.svg?logo=nvidia&logoColor=white"> <img alt="OpenCV" src="https://img.shields.io/badge/OpenCV-5C3EE8.svg?logo=opencv&logoColor=white"> <img alt="gRPC" src="https://img.shields.io/badge/gRPC-244c5a.svg?logo=google&logoColor=white">
+<img alt="C++" src="https://img.shields.io/badge/C%2B%2B-20-00599C.svg?logo=cplusplus&logoColor=white"> <img alt="NVIDIA Triton" src="https://img.shields.io/badge/NVIDIA%20Triton-76B900.svg?logo=nvidia&logoColor=white"> <img alt="OpenCV" src="https://img.shields.io/badge/OpenCV-5C3EE8.svg?logo=opencv&logoColor=white"> <img alt="gRPC" src="https://img.shields.io/badge/gRPC-244c5a.svg?logo=google&logoColor=white">
 
 A C++ gRPC client that runs **every [Ultralytics YOLO](https://docs.ultralytics.com) model generation** against a model served by the [NVIDIA Triton Inference Server](https://github.com/triton-inference-server/server). The client reads the input/output layout from the model metadata, infers the task from the output shapes, and shares its post-processing with the other C++ examples — so the same binary handles detection, segmentation, Ultralytics YOLO26 semantic segmentation, classification, pose, and OBB.
 
@@ -19,10 +19,12 @@ Ensure you have the following dependencies installed before proceeding:
 | Dependency              | Version | Description                                   |
 | ----------------------- | ------- | --------------------------------------------- |
 | Triton Inference Server | 22.06+  | Running with a deployed YOLO model            |
-| Triton Client libraries | 2.23+   | Required for communication with Triton Server |
-| C++ compiler            | C++ 17+ | For compiling the C++ client application      |
+| Triton Client libraries | 2.75    | Required for communication with Triton Server |
+| C++ compiler            | C++ 20  | For compiling the C++ client application      |
 | OpenCV library          | >=4.7   | For image processing and visualization        |
-| CMake                   | 3.5+    | For building the project                      |
+| CMake                   | 3.13+   | For building the project                      |
+
+The client libraries below are built for Ubuntu 24.04, whose `libopencv-dev` package is OpenCV 4.6, so build [OpenCV](https://github.com/opencv/opencv) 4.7 or newer from source.
 
 For more information on Triton, see the [NVIDIA Triton Inference Server documentation](https://github.com/triton-inference-server/server) and explore [model deployment options with Ultralytics](https://docs.ultralytics.com/guides/model-deployment-options).
 
@@ -64,10 +66,10 @@ See the [Ultralytics Triton guide](https://docs.ultralytics.com/guides/triton-in
 1. **Install the Triton Client libraries:**
 
    ```bash
-   wget https://github.com/triton-inference-server/server/releases/download/v2.23.0/v2.23.0_ubuntu2004.clients.tar.gz
+   wget https://github.com/triton-inference-server/server/releases/download/v2.75.0/v2.75.0_ubuntu2404.clients.tar.gz
    mkdir tritonclient
-   tar -xvf v2.23.0_ubuntu2004.clients.tar.gz -C tritonclient
-   rm -f v2.23.0_ubuntu2004.clients.tar.gz
+   tar -xvf v2.75.0_ubuntu2404.clients.tar.gz -C tritonclient
+   rm -f v2.75.0_ubuntu2404.clients.tar.gz
    ```
 
 2. **Clone the Ultralytics repository:**

@@ -1,4 +1,5 @@
 ---
+title: "YOLO Integrations for Training and Deployment"
 comments: true
 description: Explore Ultralytics YOLO integrations for training, experiment tracking, dataset management, and deployment to ONNX, TensorRT, OpenVINO, Core ML, and edge NPUs.
 keywords: Ultralytics, machine learning, ML workflows, dataset management, model training, model deployment, Roboflow, ClearML, Comet ML, DVC, MLflow, Ultralytics Platform, Ray Tune, TensorBoard, Weights & Biases, Amazon SageMaker, Paperspace Gradient, Google Colab, Gradio, TorchScript, ONNX, OpenVINO, TensorRT, CoreML, TF SavedModel, TF GraphDef, TFLite Edge TPU, LiteRT, MediaTek, Luxonis, PaddlePaddle, NCNN, Hailo, Hailo HEF, Ambarella, CVflow, Qualcomm QNN, RKNN, edge AI, Apple Core ML, Apple Core AI, Google Coral Edge TPU, ExecuTorch, MNN, Sony IMX500, Axelera AI, DEEPX, Huawei Ascend, AMD Xilinx, NXP i.MX95, ST Edge AI, NVIDIA Jetson, NVIDIA DGX Spark, Raspberry Pi, AMD GPUs, Seeed Studio reCamera, Intel DL Streamer, NVIDIA DeepStream, NVIDIA Triton, ROS, Kaggle, JupyterLab, IBM watsonx, Google Vertex AI, Microsoft AzureML, Agent Skills, VS Code, TF Edge TPU, DVCLive, YAML2ModelGraph
@@ -6,9 +7,37 @@ keywords: Ultralytics, machine learning, ML workflows, dataset management, model
 
 # Ultralytics Integrations
 
-This page lists the tools and platforms that Ultralytics integrates with to support your [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) workflows, from dataset management and model training to experiment tracking and deployment.
+Choose an integration for your runtime, hardware, or development workflow.
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
+<div class="grid cards" markdown>
+
+- [Export formats](#export-formats)
+
+    Find the format your inference runtime accepts.
+
+- [Hardware](#hardware-devices)
+
+    Set up GPUs, edge accelerators, and embedded boards.
+
+- [Serving and pipelines](#serving-pipelines)
+
+    Serve models or process streams of video frames.
+
+- [Data and training](#data-training)
+
+    Connect datasets and track experiments.
+
+- [Cloud and notebooks](#cloud-notebooks)
+
+    Run examples in Colab or train and deploy on cloud GPUs.
+
+- [Developer tools](#developer-tools)
+
+    Work with editor extensions and AI assistants.
+
+</div>
+
+[![Ultralytics Platform workflow from image annotation to training metrics and model deployment, with supported integrations](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
 
 <p align="center">
   <br>
@@ -89,6 +118,8 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Rockchip RKNN](rockchip-rknn.md): Developed by [Rockchip](https://www.rock-chips.com/), RKNN is a neural network inference framework optimized for Rockchip's hardware platforms, particularly their NPUs, for real-time AI inference on edge devices.
 
+- [D-Robotics RDK](rdk.md): Compile Ultralytics YOLO models to INT8 `.bin` models for the BPU of the D-Robotics RDK X5 robotics board with the `hb_mapper` compiler.
+
 - [Seeed Studio reCamera](seeedstudio-recamera.md): Developed by [Seeed Studio](https://www.seeedstudio.com/), the reCamera is an edge AI device for real-time computer vision applications. Powered by the RISC-V-based SG200X processor, it runs energy-efficient AI inference, and its modular design and video processing capabilities suit use cases such as safety monitoring, environmental applications, and manufacturing.
 
 - [Sony IMX500](sony-imx500.md): Optimize and deploy Ultralytics YOLOv8n and YOLO11n models on Raspberry Pi AI Cameras with the IMX500 sensor for fast, low-power performance.
@@ -99,7 +130,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Intel DL Streamer](../guides/dlstreamer-intel.md): Run exported YOLO26 OpenVINO™ models in GStreamer video analytics pipelines on Intel CPUs, GPUs, and NPUs, including multi-stream setups.
 
-- [NVIDIA DALI](../guides/nvidia-dali.md): Eliminate CPU preprocessing bottlenecks by running YOLO letterbox resize, padding, and normalization on the GPU using NVIDIA DALI, with Triton Inference Server integration.
+- [NVIDIA DALI](../guides/nvidia-dali.md): Decode and preprocess images for YOLO on the GPU with NVIDIA DALI, matching Ultralytics preprocessing for every task, and serve DALI with a TensorRT engine in a Triton Inference Server ensemble.
 
 - [NVIDIA DeepStream](../guides/deepstream-nvidia-jetson.md): Run YOLO in DeepStream video pipelines on Jetson with DeepStream-Yolo, including INT8 calibration and multi-stream setup.
 
@@ -151,7 +182,9 @@ Explore the links to learn more about each integration and how to get the most o
 
 ## Developer Tools
 
-- [Agent Skills](agent-skills.md): Teach AI coding agents like Claude Code, Codex, Cursor, and Gemini CLI the complete Ultralytics YOLO workflow with official skills covering datasets, training, inference, and export.
+- [Agent Skills](agent-skills.md): Teach AI agents like ChatGPT, Claude, Codex, Cursor, and Antigravity CLI the complete Ultralytics YOLO workflow with official skills covering datasets, training, inference, and export.
+
+- [MCP Server](../platform/mcp.md): Connect an assistant to your Platform account to inspect datasets, compare runs, and launch training with your permission.
 
 - [Gradio](gradio.md): Deploy Ultralytics models with Gradio for real-time, interactive object detection demos.
 

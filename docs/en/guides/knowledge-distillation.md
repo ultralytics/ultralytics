@@ -1,10 +1,13 @@
 ---
+title: YOLO Knowledge Distillation
 comments: true
-description: Train smaller, more accurate Ultralytics YOLO26 student models with knowledge distillation from a larger teacher using the distill_model and dis arguments.
-keywords: knowledge distillation, YOLO, Ultralytics, object detection, machine learning, computer vision, distill_model, teacher model, student model
+description: Train smaller, more accurate YOLO26 student models with knowledge distillation from a larger teacher via distill_model, locally or on Ultralytics Platform.
+keywords: knowledge distillation, YOLO distillation, YOLO, Ultralytics, Ultralytics Platform, cloud training, object detection, machine learning, computer vision, distill_model, teacher model, student model
 ---
 
 # Knowledge Distillation
+
+Knowledge distillation trains a small Ultralytics YOLO student model to learn from a larger teacher, so you deploy a more accurate small model. It works locally and with [Ultralytics Platform Cloud Training](#distill-on-ultralytics-platform-cloud-training).
 
 ## Quickstart
 
@@ -215,6 +218,17 @@ Distillation training supports resuming from checkpoints. The teacher model is r
         ```bash
         yolo detect train resume model=runs/detect/train/weights/last.pt
         ```
+
+### Distill on Ultralytics Platform Cloud Training
+
+[Cloud Training](../platform/train/cloud-training.md) on Ultralytics Platform has no distillation field, but the **Advanced Settings** YAML editor in the training dialog also passes `distill_model` and `dis` to the job. Add `distill_model`, and optionally `dis`, below the listed parameters:
+
+```yaml
+distill_model: ul://your-workspace/your-project/your-teacher
+dis: 10.0
+```
+
+`distill_model` takes an official checkpoint name such as `yolo26s.pt` or the `ul://owner/project/model` URI of a Platform model. The job loads a `ul://` teacher with the API key of the workspace you train in, so it can use that workspace's own models, public models, and, when you train in your personal workspace, private models of teams you belong to. Any other private model can't be loaded, and the run fails. Starting a run with any other URL as the teacher returns an error. `dis` defaults to `6.0`. Because the teacher [slows training](#does-knowledge-distillation-slow-down-training), a distillation run costs more GPU time.
 
 ## Training Output
 

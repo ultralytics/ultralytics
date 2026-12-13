@@ -260,7 +260,7 @@ The Platform supports export to [25 deployment formats](../../modes/export.md#ex
 | **AMD Versal**     | AMD Xilinx          | Versal AI Edge Series Gen 2 NPUs, compiled with AMD Vitis AI   |
 | **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime         |
 | **STM32**          | ST Edge AI          | STM32 MCUs and STM32N6 NPU, compiled with ST Edge AI Core      |
-| **D-Robotics RDK** | D-Robotics          | RDK X5 BPU, compiled with `hb_mapper`; `tail.onnx` on the CPU  |
+| **D-Robotics RDK** | D-Robotics          | RDK X5 BPU, compiled with `hb_mapper`; detect, segment, pose and OBB add a CPU `tail.onnx` |
 | **General**        | ONNX                | Works with most runtimes                                       |
 
 ### NVIDIA Jetson TensorRT Targets

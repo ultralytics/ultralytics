@@ -1,14 +1,14 @@
 ---
 plans: [free, pro, enterprise]
-title: Cloud Model Training
+title: "Train YOLO Models on Ultralytics Platform"
 comments: true
-description: Learn about model training in Ultralytics Platform including project organization, cloud training, and real-time metrics streaming.
+description: Model training on Ultralytics Platform. Organize projects, train YOLO models on cloud GPUs or your own hardware, monitor live metrics, and export results.
 keywords: Ultralytics Platform, model training, cloud training, YOLO, GPU training, machine learning, deep learning
 ---
 
 # Model Training
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides comprehensive tools for [training YOLO models](../../modes/train.md), from organizing experiments to running cloud training jobs with real-time metrics streaming.
+In [Ultralytics Platform](https://platform.ultralytics.com), organize runs in a [project](projects.md), start [cloud training](cloud-training.md) with a dataset version, then compare [models](models.md) on the same validation split. Use [AutoTrain](autotrain.md) to explore training configurations.
 
 <p align="center">
   <br>
@@ -29,22 +29,18 @@ The Training section helps you:
 - **Train** on cloud GPUs with a single click
 - **Monitor** real-time metrics during training
 - **Compare** model performance across experiments
-- **Export** to 21 deployment formats (see [supported formats](models.md#supported-formats))
+- **Export** to 24 deployment formats (see [supported formats](models.md#supported-formats))
 
-![Ultralytics Platform Train Overview](https://cdn.ul.run/i/19e52629fb54e22f8a73cd7e1bb3ea76.avif)<!-- screenshot -->
+![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/c766bbdfc9653da2d74a4fb1a6639cfc.avif)<!-- screenshot -->
 
 ## Workflow
 
 ```mermaid
-graph LR
-    A[📁 Project]:::start --> B[⚙️ Configure]:::proc
-    B --> C[🚀 Train]:::proc
-    C --> D[📈 Monitor]:::proc
-    D --> E[📦 Export]:::out
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef out fill:#9C27B0,color:#fff
+flowchart TD
+    A([Project]) --> B[Configure]
+    B --> C[Train]
+    C --> D[Monitor]
+    D --> E([Export])
 ```
 
 | Stage         | Description                                                                |
@@ -53,11 +49,11 @@ graph LR
 | **Configure** | Select [dataset](../data/datasets.md), base model, and training parameters |
 | **Train**     | Run on cloud GPUs or your local hardware                                   |
 | **Monitor**   | View real-time loss curves and metrics                                     |
-| **Export**    | Convert to 21 deployment formats ([details](models.md#supported-formats))  |
+| **Export**    | Convert to 24 deployment formats ([details](models.md#supported-formats))  |
 
 ## Training Options
 
-Ultralytics Platform supports multiple training approaches:
+Choose where the training process runs. The [Platform walkthrough](https://www.ultralytics.com/blog/train-yolo-models-faster-with-ultralytics-platform) covers hosted jobs. For local Python and CLI settings, see [Train mode](../../modes/train.md).
 
 | Method                                                  | Description                                   | Best For                   |
 | ------------------------------------------------------- | --------------------------------------------- | -------------------------- |
@@ -73,13 +69,9 @@ Ultralytics Platform supports multiple training approaches:
 
 ## GPU Options
 
-Available GPUs for cloud training on Ultralytics Cloud:
+Choose a GPU available on your [plan](../account/billing.md#plans).
 
 {% include "macros/platform-gpu-table.md" %}
-
-!!! info "GPU Tier Access"
-
-    B200 and B300 GPUs require a [Pro or Enterprise plan](../account/billing.md#plans). All other GPUs are available on all plans including Free.
 
 !!! tip "Signup Credits"
 
@@ -87,26 +79,14 @@ Available GPUs for cloud training on Ultralytics Cloud:
 
 ## Real-Time Metrics
 
-During training, view live metrics across three subtabs:
+On the model's **Train** tab, view live metrics and available validation results:
 
-```mermaid
-graph LR
-    A[Charts]:::start --> B[Loss Curves]:::out
-    A --> C[Task Metrics]:::out
-    D[Console]:::start --> E[Live Logs]:::out
-    D --> F[Error Detection]:::out
-    G[System]:::start --> H[GPU, CPU & Memory]:::out
-    G --> I[Network & Disk I/O]:::out
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef out fill:#9C27B0,color:#fff
-```
-
-| Subtab      | Metrics                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------ |
-| **Charts**  | Task metrics (mAP50, mAP50-95, precision, recall for detection), train/val losses, learning rate |
-| **Console** | Live training logs with ANSI color and automatic error detection                                 |
-| **System**  | GPU utilization, GPU memory and temperature, CPU, RAM, network and disk I/O                      |
+| Subtab         | Metrics                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Metrics**    | Task metrics (mAP<sub>50</sub>, mAP<sub>50-95</sub>, precision, recall for detection), train/val losses, learning rate, and the first three training batch images when the run uploaded them |
+| **Validation** | Recorded validation plots and per-image analysis, when available                                                                                                                             |
+| **Console**    | Live training logs with ANSI color and automatic error detection                                                                                                                             |
+| **System**     | GPU utilization, GPU memory and temperature, CPU, RAM, network and disk I/O                                                                                                                  |
 
 !!! info "Automatic Checkpoints"
 
@@ -128,9 +108,8 @@ Get started with cloud training in under a minute:
 === "Remote (CLI)"
 
     ```bash
-    export ULTRALYTICS_API_KEY="YOUR_API_KEY"
-    yolo train model=yolo26n.pt data=ul://username/datasets/my-dataset \
-      epochs=100 project=username/my-project name=exp1
+    yolo login YOUR_API_KEY # once, on any OS
+    yolo train model=yolo26n.pt data=ul://username/datasets/my-dataset epochs=100 project=username/my-project name=exp1
     ```
 
 === "Remote (Python)"
@@ -167,7 +146,7 @@ Training time depends on:
 
 The current estimator predicts about 6 minutes for 1000 images, YOLO26n, 100 epochs on RTX PRO 6000, and about 2
 minutes for 500 images, YOLO26n, 50 epochs on RTX 4090. Actual duration varies; use the live estimate in the training
-dialog for the selected dataset and configuration. See [cost examples](cloud-training.md#cost-examples).
+dialog for the selected dataset and configuration.
 
 ### Can I train multiple models simultaneously?
 
@@ -178,8 +157,9 @@ Yes. Concurrent cloud training limits depend on your plan: Free allows 3, Pro al
 If training fails:
 
 1. The model is marked failed and the compute instance is terminated
-2. The model page shows an error banner with the captured error, a link to the console output, and a **Retry
-   Training** action that reopens the training dialog with the same configuration
+2. The model page shows an error banner with the captured error, a link to the console output, and **Diagnose with
+   AI** and a **Retry Training** action (Editor role or higher) that reopens the training dialog with the same
+   configuration
 3. A run that stops reporting activity for 4 hours is automatically marked failed and its compute released
 4. If cloud compute had started, elapsed GPU time is charged; failures before compute starts have no GPU usage charge
 

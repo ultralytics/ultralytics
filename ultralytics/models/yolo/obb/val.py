@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,6 @@ class OBBValidator(DetectionValidator):
 
     Methods:
         init_metrics: Initialize evaluation metrics for YOLO.
-        _process_batch: Process batch of detections and ground truth boxes to compute IoU matrix.
         postprocess: Postprocess OBB predictions by concatenating angles to bounding boxes.
         _prepare_batch: Prepare batch data for OBB validation.
         plot_predictions: Plot predicted bounding boxes on input images.
@@ -71,30 +71,6 @@ class OBBValidator(DetectionValidator):
         self.is_dota = isinstance(val, str) and "DOTA" in val  # check if dataset is DOTA format
         self.confusion_matrix.task = "obb"  # set confusion matrix task to 'obb'
 
-    def _process_batch(self, preds: dict[str, torch.Tensor], batch: dict[str, torch.Tensor]) -> dict[str, np.ndarray]:
-        """Compute the correct prediction matrix for a batch of detections and ground truth bounding boxes.
-
-        Args:
-            preds (dict[str, torch.Tensor]): Prediction dictionary containing 'cls' and 'bboxes' keys with detected
-                class labels and bounding boxes.
-            batch (dict[str, torch.Tensor]): Batch dictionary containing 'cls' and 'bboxes' keys with ground truth class
-                labels and bounding boxes.
-
-        Returns:
-            (dict[str, np.ndarray]): Dictionary containing 'tp' key with the correct prediction matrix as a numpy array
-                with shape (N, 10), which includes 10 IoU levels for each detection, indicating the accuracy of
-                predictions compared to the ground truth.
-
-        Examples:
-            >>> preds = {"cls": torch.randint(0, 5, (100,)), "bboxes": torch.rand(100, 5)}
-            >>> batch = {"cls": torch.randint(0, 5, (50,)), "bboxes": torch.rand(50, 5)}
-            >>> correct_matrix = validator._process_batch(preds, batch)
-        """
-        if batch["cls"].shape[0] == 0 or preds["cls"].shape[0] == 0:
-            return {"tp": np.zeros((preds["cls"].shape[0], self.niou), dtype=bool)}
-        iou = batch_probiou(batch["bboxes"], preds["bboxes"])
-        return {"tp": self.match_predictions(preds["cls"], batch["cls"], iou).cpu().numpy()}
-
     def postprocess(self, preds: torch.Tensor) -> list[dict[str, torch.Tensor]]:
         """Postprocess OBB predictions.
 
@@ -109,39 +85,17 @@ class OBBValidator(DetectionValidator):
             pred["bboxes"] = torch.cat([pred["bboxes"], pred.pop("extra")], dim=-1)  # concatenate angle
         return preds
 
-    def _prepare_batch(self, si: int, batch: dict[str, Any]) -> dict[str, Any]:
-        """Prepare batch data for OBB validation with proper scaling and formatting.
+    def _prepare_batch(self, batch: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        """Prepare each image's annotations for OBB validation, scaling rotated boxes to model input pixels.
 
         Args:
-            si (int): Sample index within the batch.
-            batch (dict[str, Any]): Dictionary containing batch data with keys:
-                - batch_idx: Tensor of batch indices
-                - cls: Tensor of class labels
-                - bboxes: Tensor of bounding boxes
-                - ori_shape: Original image shapes
-                - img: Batch of images
-                - ratio_pad: Ratio and padding information
-                - im_file: Image file paths
+            batch (dict[str, Any]): Batch data containing images and annotations, with `bboxes` in normalized xywhr.
 
         Returns:
-            (dict[str, Any]): Prepared batch data with scaled bounding boxes and metadata.
+            (Iterator[dict[str, Any]]): Prepared annotations of each image in the batch.
         """
-        idx = batch["batch_idx"] == si
-        cls = batch["cls"][idx].squeeze(-1)
-        bbox = batch["bboxes"][idx]
-        ori_shape = batch["ori_shape"][si]
-        imgsz = batch["img"].shape[2:]
-        ratio_pad = batch["ratio_pad"][si]
-        if cls.shape[0]:
-            bbox[..., :4].mul_(torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]])  # target boxes
-        return {
-            "cls": cls,
-            "bboxes": bbox,
-            "ori_shape": ori_shape,
-            "imgsz": imgsz,
-            "ratio_pad": ratio_pad,
-            "im_file": batch["im_file"][si],
-        }
+        h, w = batch["img"].shape[2:]
+        return super()._prepare_batch(batch, bboxes=batch["bboxes"] * torch.tensor((w, h, w, h, 1), device=self.device))
 
     def plot_predictions(
         self, batch: dict[str, Any], preds: list[dict[str, torch.Tensor]], ni: int, max_det: int | None = None
@@ -173,6 +127,7 @@ class OBBValidator(DetectionValidator):
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
+            class_colors=self.data.get("colors"),
             on_plot=self.on_plot,
         )
 
@@ -225,8 +180,6 @@ class OBBValidator(DetectionValidator):
             ... }
             >>> validator.save_one_txt(predn, True, (640, 480), Path("detection.txt"))
         """
-        import numpy as np
-
         from ultralytics.engine.results import Results
 
         Results(
@@ -255,49 +208,41 @@ class OBBValidator(DetectionValidator):
             (dict[str, Any]): Updated performance statistics.
         """
         if self.args.save_json and self.is_dota and len(self.jdict):
-            import json
             import re
             from collections import defaultdict
 
-            pred_json = self.save_dir / "predictions.json"  # predictions
             for f in self.save_dir.glob("predictions*_txt/Task1_*.txt"):  # appended below, drop a previous run's
                 f.unlink()
             pred_txt = self.save_dir / "predictions_txt"  # predictions
             pred_txt.mkdir(parents=True, exist_ok=True)
-            with open(pred_json) as f:
-                data = json.load(f)
+            lines = defaultdict(list)  # (folder, class name) -> Task1 lines, each file written once below
             # Save split results
             LOGGER.info(f"Saving predictions with DOTA format to {pred_txt}...")
-            for d in data:
-                image_id = d["image_id"]
-                score = d["score"]
+            for d in self.jdict:
                 classname = self.names[d["category_id"] - 1].replace(" ", "-")
-                p = d["poly"]
-
-                with open(f"{pred_txt / f'Task1_{classname}'}.txt", "a", encoding="utf-8") as f:
-                    f.writelines(f"{image_id} {score} {p[0]} {p[1]} {p[2]} {p[3]} {p[4]} {p[5]} {p[6]} {p[7]}\n")
+                p = " ".join(map(str, d["poly"]))
+                lines[pred_txt, classname].append(f"{d['image_id']} {d['score']} {p}\n")
             # Save merged results, this could result slightly lower map than using official merging script,
             # because of the probiou calculation.
             pred_merged_txt = self.save_dir / "predictions_merged_txt"  # predictions
             pred_merged_txt.mkdir(parents=True, exist_ok=True)
             merged_results = defaultdict(list)
             LOGGER.info(f"Saving merged predictions with DOTA format to {pred_merged_txt}...")
-            for d in data:
-                image_id = d["image_id"].split("__", 1)[0]
-                pattern = re.compile(r"\d+___\d+")
-                x, y = (int(c) for c in re.findall(pattern, d["image_id"])[0].split("___"))
-                bbox, score, cls = d["rbox"], d["score"], d["category_id"] - 1
-                bbox[0] += x
-                bbox[1] += y
-                bbox.extend([score, cls])
-                merged_results[image_id].append(bbox)
+            pattern = re.compile(r"\d+___\d+")
+            for d in self.jdict:
+                image_id = str(d["image_id"])
+                tile = pattern.search(image_id)
+                image_id = image_id.split("__", 1)[0] if tile else image_id
+                x, y = map(int, tile[0].split("___")) if tile else (0, 0)  # untiled images have no offset
+                r = d["rbox"]
+                merged_results[image_id].append([r[0] + x, r[1] + y, *r[2:], d["score"], d["category_id"] - 1])
             for image_id, bbox in merged_results.items():
                 bbox = torch.tensor(bbox)
                 max_wh = torch.max(bbox[:, :2]).item() * 2
                 c = bbox[:, 6:7] * max_wh  # classes
                 scores = bbox[:, 5]  # scores
                 b = bbox[:, :5].clone()
-                b[:, :2] += c
+                b[:, :2].add_(c)
                 # 0.3 could get results close to the ones from official merging script, even slightly better.
                 i = TorchNMS.fast_nms(b, scores, 0.3, iou_func=batch_probiou)
                 bbox = bbox[i]
@@ -305,10 +250,10 @@ class OBBValidator(DetectionValidator):
                 b = ops.xywhr2xyxyxyxy(bbox[:, :5]).view(-1, 8)
                 for x in torch.cat([b, bbox[:, 5:7]], dim=-1).tolist():
                     classname = self.names[int(x[-1])].replace(" ", "-")
-                    p = [round(i, 3) for i in x[:-2]]  # poly
-                    score = round(x[-2], 3)
-
-                    with open(f"{pred_merged_txt / f'Task1_{classname}'}.txt", "a", encoding="utf-8") as f:
-                        f.writelines(f"{image_id} {score} {p[0]} {p[1]} {p[2]} {p[3]} {p[4]} {p[5]} {p[6]} {p[7]}\n")
+                    p = " ".join([str(round(i, 3)) for i in x[:-2]])  # poly
+                    lines[pred_merged_txt, classname].append(f"{image_id} {round(x[-2], 3)} {p}\n")
+            for (folder, classname), file_lines in lines.items():
+                with open(folder / f"Task1_{classname}.txt", "a", encoding="utf-8") as f:
+                    f.writelines(file_lines)
 
         return stats

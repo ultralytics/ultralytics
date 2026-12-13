@@ -23,6 +23,7 @@ from ultralytics.utils.torch_utils import TORCHVISION_0_10, TORCHVISION_0_11, TO
 
 DEFAULT_MEAN = (0.0, 0.0, 0.0)
 DEFAULT_STD = (1.0, 1.0, 1.0)
+CV2_DTYPES = (np.uint8, np.uint16, np.float32)  # image dtypes every supported OpenCV flips and splits exactly
 
 
 class BaseTransform:
@@ -1238,6 +1239,9 @@ class RandomPerspective(BaseTransform):
 
         segments = instances.segments
         keypoints = instances.keypoints
+        # Drop objects crossing the projection plane (w = 0), e.g. at Mosaic canvas corners, as they flip into huge boxes
+        pts = segments if len(segments) else instances.bboxes[:, [0, 1, 2, 3, 0, 3, 2, 1]].reshape(-1, 4, 2)
+        w = pts @ M[2, :2] + M[2, 2]  # projective divisor
         # Update bboxes if there are segments.
         if len(segments):
             bboxes, segments = self.apply_segments(segments, M, params["size"])
@@ -1251,7 +1255,7 @@ class RandomPerspective(BaseTransform):
         # Filter instances
         instances.scale(scale_w=scale, scale_h=scale, bbox_only=True)
         # Make the bboxes have the same scale with new_bboxes
-        i = self.box_candidates(
+        i = (w.min(1) * w.max(1) > 0) & self.box_candidates(
             box1=instances.bboxes.T, box2=new_instances.bboxes.T, area_thr=0.01 if len(segments) else 0.10
         )
         labels["instances"] = new_instances[i]
@@ -1522,9 +1526,9 @@ class RandomHSV(BaseTransform):
             lut_val = np.clip(x * (r[2] + 1), 0, 255).astype(dtype)
             lut_sat[0] = 0  # prevent pure white changing color, introduced in 8.3.79
 
-            hue, sat, val = cv2.split(cv2.cvtColor(img, cv2.COLOR_BGR2HSV))
-            im_hsv = cv2.merge((cv2.LUT(hue, lut_hue), cv2.LUT(sat, lut_sat), cv2.LUT(val, lut_val)))
-            cv2.cvtColor(im_hsv, cv2.COLOR_HSV2BGR, dst=img)  # no return needed
+            im_hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+            lut = np.stack((lut_hue, lut_sat, lut_val), -1).reshape(1, 256, 3)  # single 3-channel LUT
+            cv2.cvtColor(cv2.LUT(im_hsv, lut), cv2.COLOR_HSV2BGR, dst=img)  # no return needed
         return labels
 
 
@@ -1606,8 +1610,9 @@ class RandomFlip(BaseTransform):
         if params["flip"]:
             if params["direction"] == "vertical":
                 img = np.flipud(img)
-            elif params["direction"] == "horizontal":
-                img = np.fliplr(img)
+            elif params["direction"] == "horizontal":  # cv2.flip returns a contiguous copy, faster to convert later
+                fast = img.size and img.dtype in CV2_DTYPES and img.shape[2:] == (3,)
+                img = cv2.flip(img, 1) if fast else np.fliplr(img)
         labels["img"] = img
         return labels
 
@@ -1675,8 +1680,9 @@ class RandomFlip(BaseTransform):
 class LetterBox(BaseTransform):
     """Resize image and padding for detection, instance segmentation, pose.
 
-    This class resizes and pads images to a specified shape while preserving aspect ratio. It also updates corresponding
-    labels and bounding boxes.
+    This class resizes and pads images to a specified shape while preserving aspect ratio. Each resized side is kept at
+    least 1 pixel, so very thin images (e.g. 1x3000) stay valid. It also updates corresponding labels and bounding
+    boxes.
 
     Attributes:
         new_shape (int | tuple[int, int]): Target shape (height, width) for resizing, or an int for a square target.
@@ -1794,7 +1800,7 @@ class LetterBox(BaseTransform):
 
         # Compute padding
         ratio = r, r  # width, height ratios
-        new_unpad = round(shape[1] * r), round(shape[0] * r)
+        new_unpad = max(round(shape[1] * r), 1), max(round(shape[0] * r), 1)  # keep thin images at least 1 pixel
         dw, dh = new_shape[1] - new_unpad[0], new_shape[0] - new_unpad[1]  # wh padding
         if self.auto:  # minimum rectangle
             dw, dh = np.mod(dw, self.stride), np.mod(dh, self.stride)  # wh padding
@@ -1837,8 +1843,8 @@ class LetterBox(BaseTransform):
 
         if shape[::-1] != new_unpad:  # resize
             img = cv2.resize(img, new_unpad, interpolation=self.interpolation)
-            if img.ndim == 2:
-                img = img[..., None]
+        if img.ndim == 2:  # single-channel input (e.g. SAM mask prompts), needs a channel dim for unpack and pad below
+            img = img[..., None]
 
         h, w, c = img.shape
         top, bottom = params["top"], params["bottom"]
@@ -2191,9 +2197,6 @@ class Albumentations(BaseTransform):
                 if self.contains_spatial
                 else A.Compose(T)
             )
-            if hasattr(self.transform, "set_random_seed"):
-                # Required for deterministic transforms in albumentations>=1.4.21
-                self.transform.set_random_seed(torch.initial_seed())
             LOGGER.info(prefix + ", ".join(f"{x}".replace("always_apply=False, ", "") for x in T if x.p))
         except ImportError:  # package not installed, skip
             pass
@@ -2236,6 +2239,9 @@ class Albumentations(BaseTransform):
         """
         if self.transform is None or random.random() >= self.p:
             return labels
+        if hasattr(self.transform, "set_random_seed") and self.transform.seed != torch.initial_seed():
+            # albumentations>=1.4.21 has its own RNG; seed it from this process so each DataLoader worker differs
+            self.transform.set_random_seed(torch.initial_seed())
 
         im = labels["img"]
         if im.shape[2] not in {1, 3}:  # Albumentations supports grayscale and color images only
@@ -2478,14 +2484,14 @@ class Format(BaseTransform):
                 torch.empty(0, 3) if instances.keypoints is None else torch.from_numpy(instances.keypoints)
             )
             if self.normalize:
-                labels["keypoints"][..., 0] /= w
-                labels["keypoints"][..., 1] /= h
+                labels["keypoints"][..., 0].div_(w)
+                labels["keypoints"][..., 1].div_(h)
         if self.return_obb:
             labels["bboxes"] = xyxyxyxy2xywhr(torch.from_numpy(instances.segments))
         # NOTE: need to normalize obb in xywhr format for width-height consistency
         if self.normalize:
-            labels["bboxes"][:, [0, 2]] /= w
-            labels["bboxes"][:, [1, 3]] /= h
+            labels["bboxes"][:, 0:4:2].div_(w)
+            labels["bboxes"][:, 1:4:2].div_(h)
         # Then we can use collate_fn
         if self.batch_idx:
             labels["batch_idx"] = torch.zeros(nl)
@@ -2516,10 +2522,14 @@ class Format(BaseTransform):
         """
         if len(img.shape) < 3:
             img = img[..., None]
+        flip = random.uniform(0, 1) > self.bgr and img.shape[2] == 3
+        if img.dtype in CV2_DTYPES and img.shape[2] == 3 and img.size and img.flags.c_contiguous:
+            # Split HWC straight into a CHW array in one pass, faster than a strided transpose copy
+            chw = np.empty((3, *img.shape[:2]), dtype=img.dtype)
+            cv2.split(img, list(chw[::-1] if flip else chw))
+            return torch.from_numpy(chw)
         img = img.transpose(2, 0, 1)
-        img = np.ascontiguousarray(img[::-1] if random.uniform(0, 1) > self.bgr and img.shape[0] == 3 else img)
-        img = torch.from_numpy(img)
-        return img
+        return torch.from_numpy(np.ascontiguousarray(img[::-1] if flip else img))
 
     def _format_segments(
         self, instances: Instances, cls: np.ndarray, w: int, h: int

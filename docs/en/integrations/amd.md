@@ -103,7 +103,7 @@ yolo predict model=path/to/best.pt source=path/to/image.jpg device=0
 
 !!! tip "Mixed precision on ROCm"
 
-    Ultralytics enables AMP by default and disables it automatically if a pre-training check finds that mixed-precision results diverge from full precision. ROCm AMP behavior can change with the PyTorch and ROCm versions, so if a run still produces NaN losses or zero mAP, train with `amp=False`:
+    Ultralytics enables AMP by default and disables it automatically if a pre-training check finds that [mixed-precision](https://www.ultralytics.com/glossary/mixed-precision) results diverge from full precision. ROCm AMP behavior can change with the PyTorch and ROCm versions, so if a run still produces NaN losses or zero mAP, train with `amp=False`:
 
     ```bash
     yolo detect train data=coco8.yaml model=yolo26n.pt device=0 amp=False
@@ -111,7 +111,7 @@ yolo predict model=path/to/best.pt source=path/to/image.jpg device=0
 
 ## Export and Inference with MIGraphX
 
-[ONNX Runtime](https://onnxruntime.ai/) is a cross-platform inference engine that runs a single ONNX model on many hardware backends through pluggable [execution providers](https://onnxruntime.ai/docs/execution-providers/) (EPs). Each EP maps the ONNX graph onto a specific accelerator: CUDA for NVIDIA GPUs, CoreML for Apple silicon, and **MIGraphX** for AMD GPUs on ROCm, which ships as the `onnxruntime-ep-migraphx` plugin and compiles the graph into a tuned program for your GPU.
+[ONNX Runtime](https://onnxruntime.ai/) is a cross-platform [inference engine](https://www.ultralytics.com/glossary/inference-engine) that runs a single ONNX model on many hardware backends through pluggable [execution providers](https://onnxruntime.ai/docs/execution-providers/) (EPs). Each EP maps the ONNX graph onto a specific accelerator: CUDA for NVIDIA GPUs, CoreML for Apple silicon, and **MIGraphX** for AMD GPUs on ROCm, which ships as the `onnxruntime-ep-migraphx` plugin and compiles the graph into a tuned program for your GPU.
 
 MIGraphX inference uses the standard [ONNX export](onnx.md). Export the model to ONNX (`format="onnx"`) and Ultralytics inference will automatically use the `MIGraphXExecutionProvider` backend to run the ONNX model on your AMD GPU.
 
@@ -120,19 +120,17 @@ MIGraphX inference uses the standard [ONNX export](onnx.md). Export the model to
 - **Automatic provider selection**: On a ROCm host the ONNX backend registers the plugin and selects `MIGraphXExecutionProvider` with no code changes. If the plugin is missing or fails to load, inference falls back to the CPU with a warning.
 - **Graph optimization**: MIGraphX applies operator fusion, memory planning, and kernel selection tuned for AMD GPU architectures.
 - **Zero-copy IO binding**: Inputs and outputs are bound directly to GPU tensors through the DLPack protocol, avoiding host round-trips during inference.
-- **Precision options**: Run FP32 or export an FP16 ONNX model for reduced-precision inference.
+- **Precision options**: Run FP32 or export an [FP16](https://www.ultralytics.com/glossary/half-precision) ONNX model for reduced-precision inference.
 - **Portable artifact**: A single `.onnx` file runs on CPUs, NVIDIA GPUs, and AMD GPUs, letting you target multiple platforms from one export.
 - **Reproducible deployment**: The full stack (ROCm PyTorch, the MIGraphX plugin, and its libraries) installs through `pip` from AMD's ROCm wheel indexes.
 
 ### Supported Tasks
 
-MIGraphX inference supports all seven Ultralytics tasks. Semantic segmentation and depth estimation are available only with YOLO26, the only family that ships those heads.
+MIGraphX inference supports all seven Ultralytics tasks. Semantic segmentation and depth estimation are available only with [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26), the only family that ships those heads.
 
 {% include "macros/supported-tasks.md" %}
 
 ### Usage
-
-Before diving into the usage instructions, be sure to check out the range of [YOLO26 models offered by Ultralytics](../models/index.md). This will help you choose the most appropriate model for your project requirements.
 
 The ONNX format supports the [Export](../modes/export.md), [Predict](../modes/predict.md), and [Validate](../modes/val.md) modes. Inference and validation on an AMD GPU require a ROCm system with the MIGraphX plugin installed. Export your model, then load the exported model to run inference or validate its accuracy on `device=0`.
 
@@ -214,7 +212,7 @@ MIGraphX inference reuses the ONNX export arguments. The most relevant options f
 | `quantize` | `int` or `str`   | `None`   | Precision of the exported ONNX model: `16` (FP16) for reduced-precision inference; `32`/unset is FP32.                                                                                                                                |
 | `dynamic`  | `bool`           | `False`  | Allows dynamic input sizes. Static shapes let MIGraphX compile a specialized program and enable zero-copy IO binding.                                                                                                                 |
 | `simplify` | `bool`           | `True`   | Simplifies the model graph with `onnxslim`, potentially improving performance and compatibility.                                                                                                                                      |
-| `opset`    | `int`            | `None`   | ONNX opset version for compatibility with different runtimes. If not set, uses the latest supported version.                                                                                                                          |
+| `opset`    | `int`            | `None`   | ONNX opset version for compatibility with different runtimes. If not set, uses opset `18` (lower on PyTorch < 2.4), capped at the installed `onnx` version.                                                                           |
 | `nms`      | `bool`, optional | `None`   | Select raw output (`None`, default), embedded NMS (`True`), or the NMS-free head (`False`). Embedded NMS (`True`) is not yet supported by the MIGraphX EP ([ROCm/AMDMIGraphX#5246](https://github.com/ROCm/AMDMIGraphX/issues/5246)). |
 | `batch`    | `int`            | `1`      | Export batch size, or the max number of images the exported model processes concurrently in `predict` mode.                                                                                                                           |
 | `device`   | `str`            | `None`   | Device for exporting: GPU (`device=0`), CPU (`device=cpu`).                                                                                                                                                                           |
@@ -235,7 +233,7 @@ For a ready-to-run environment, [`Dockerfile-amd`](https://github.com/ultralytic
 
 ## Benchmarks
 
-YOLO26 benchmarks below were run by the Ultralytics team on an AMD Radeon 8060S GPU (Ryzen AI Max+ PRO 395), comparing speed and accuracy between PyTorch and ONNX on the MIGraphX execution provider. Both formats run at FP32 precision on the GPU, PyTorch through ROCm and ONNX through MIGraphX.
+YOLO26 [benchmarks](../modes/benchmark.md) below were run by the Ultralytics team on an AMD Radeon 8060S GPU (Ryzen AI Max+ PRO 395), comparing speed and accuracy between PyTorch and ONNX on the MIGraphX execution provider. Both formats run at FP32 precision on the GPU, PyTorch through ROCm and ONNX through MIGraphX.
 
 !!! tip "Performance"
 
@@ -284,6 +282,21 @@ YOLO26 benchmarks below were run by the Ultralytics team on an AMD Radeon 8060S 
         | YOLO26x-sem | PyTorch         | ✅     | 77.0      | 0.8364       | 419.0                  |
         | YOLO26x-sem | ONNX (MIGraphX) | ✅     | 143.1     | 0.8364       | 228.4                  |
 
+    === "Depth Estimation (NYU Depth V2)"
+
+        | Model         | Format          | Status | Size (MB) | metrics/delta1 | metrics/abs_rel | metrics/rmse | Inference time (ms/im) |
+        | ------------- | --------------- | ------ | --------- | -------------- | --------------- | ------------ | ---------------------- |
+        | YOLO26n-depth | PyTorch         | ✅     | 12.4      | 0.7834         | 0.1563          | 0.5701       | 5.6                    |
+        | YOLO26n-depth | ONNX (MIGraphX) | ✅     | 19.8      | 0.7834         | 0.1563          | 0.5701       | 6.0                    |
+        | YOLO26s-depth | PyTorch         | ✅     | 25.5      | 0.7932         | 0.1500          | 0.5570       | 9.0                    |
+        | YOLO26s-depth | ONNX (MIGraphX) | ✅     | 46.0      | 0.7932         | 0.1500          | 0.5570       | 9.2                    |
+        | YOLO26m-depth | PyTorch         | ✅     | 44.8      | 0.8404         | 0.1275          | 0.5309       | 19.0                   |
+        | YOLO26m-depth | ONNX (MIGraphX) | ✅     | 84.3      | 0.8404         | 0.1275          | 0.5309       | 18.0                   |
+        | YOLO26l-depth | PyTorch         | ✅     | 53.3      | 0.8529         | 0.1202          | 0.5169       | 24.0                   |
+        | YOLO26l-depth | ONNX (MIGraphX) | ✅     | 101.2     | 0.8529         | 0.1202          | 0.5169       | 22.5                   |
+        | YOLO26x-depth | PyTorch         | ✅     | 109.3     | 0.8600         | 0.1155          | 0.5061       | 47.7                   |
+        | YOLO26x-depth | ONNX (MIGraphX) | ✅     | 213.0     | 0.8600         | 0.1155          | 0.5061       | 38.4                   |
+
     === "Classification (ImageNet)"
 
         | Model       | Format          | Status | Size (MB) | acc (top1) | acc (top5) | Inference time (ms/im) |
@@ -329,11 +342,11 @@ YOLO26 benchmarks below were run by the Ultralytics team on an AMD Radeon 8060S 
         | YOLO26x-obb | PyTorch         | ✅     | 121.1     | 0.5562              | 105.3                  |
         | YOLO26x-obb | ONNX (MIGraphX) | ✅     | 219.9     | 0.5562              | 65.9                   |
 
-    Benchmarked with Ultralytics 8.4.165
+    Benchmarked with Ultralytics 8.4.165 (depth estimation with 8.4.172)
 
     !!! note
 
-        Validation for the above benchmarks was done at batch size 1 on the full validation sets, at 640 for detection, segmentation and pose estimation, 2048 for semantic segmentation, 224 for classification and 1024 for OBB. Inference time does not include pre/post-processing or the one-time MIGraphX compile. Depth estimation is supported but not included in these benchmarks.
+        Validation for the above benchmarks was done at batch size 1 on the full validation sets, at 640 for detection, segmentation and pose estimation, 2048 for semantic segmentation, 768 for depth estimation, 224 for classification and 1024 for OBB. Inference time does not include pre/post-processing or the one-time MIGraphX compile.
 
 ## Support at a Glance
 
@@ -349,7 +362,8 @@ Support for one AMD product or runtime does not imply support for every AMD acce
 | Native MIGraphX export                           | ❌      | Export to ONNX with `format="onnx"` and run it on the MIGraphX EP for AMD GPU inference.                             |
 | Windows DirectML                                 | ❌      | No DirectML training or prediction backend in the Python package.                                                    |
 | Ryzen AI NPU                                     | ❌      | No native NPU integration; external ONNX/Vitis AI workflows are community-managed.                                   |
-| AMD Xilinx Zynq, Kria and Versal                 | ❌      | No native export yet (coming soon); deploy with AMD Vitis AI using the [AMD Xilinx guide](xilinx.md).                |
+| AMD Xilinx Versal AI Edge Gen 2 NPUs             | ✅      | Export with `format="xilinx"`; see the [AMD Xilinx guide](xilinx.md).                                                |
+| AMD Xilinx Zynq, Kria, Versal AI Edge Gen 1      | ❌      | No native export; use AMD Vitis AI flows in the [AMD Xilinx guide](xilinx.md#deploying-on-other-amd-xilinx-targets). |
 | AMD CPUs                                         | ✅ CPU  | Use `device=cpu`; standard CPU execution, not an AMD-specific acceleration backend.                                  |
 
 !!! note "Check AMD and PyTorch compatibility first"
@@ -359,8 +373,6 @@ Support for one AMD product or runtime does not imply support for every AMD acce
 ## Summary
 
 In this guide, you learned how to train Ultralytics YOLO26 models on AMD GPUs with PyTorch ROCm using the standard `device=0` argument, then export them to ONNX for accelerated inference through the ONNX Runtime MIGraphX execution provider. The ONNX backend selects `MIGraphXExecutionProvider` automatically, caches the compiled program for fast subsequent loads, and supports all YOLO26 tasks with no code changes.
-
-For other deployment targets, browse the [integration guide page](../integrations/index.md), and compare export formats with [Benchmark mode](../modes/benchmark.md).
 
 ## FAQ
 
@@ -413,7 +425,7 @@ This is expected. PyTorch ROCm intentionally reuses the `torch.cuda` API and CUD
 
 ### Does Ultralytics support DirectML or Ryzen AI NPUs?
 
-Not through the Python package. DirectML has no training or prediction backend, and Ryzen AI NPUs are not exposed through PyTorch ROCm. Community workflows may export to ONNX and run with AMD's external Ryzen AI or Vitis AI tools, but those runtimes are outside the supported Ultralytics execution path. For embedded AMD Xilinx Zynq, Kria and Versal devices, see the [AMD Xilinx deployment guide](xilinx.md).
+Not through the Python package. DirectML has no training or prediction backend, and Ryzen AI NPUs are not exposed through PyTorch ROCm. Community workflows may export to ONNX and run with AMD's external Ryzen AI or Vitis AI tools, but those runtimes are outside the supported Ultralytics execution path. For embedded AMD Xilinx Versal AI Edge Series Gen 2 NPUs, export with `format="xilinx"`; for Zynq, Kria and first-generation Versal AI Edge devices, see the [AMD Xilinx guide](xilinx.md).
 
 ### How do I select a specific GPU on a multi-GPU AMD host?
 

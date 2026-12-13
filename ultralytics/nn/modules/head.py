@@ -11,9 +11,9 @@ import torch.nn.functional as F
 from torch import nn
 from torch.nn.init import constant_, xavier_uniform_
 
-from ultralytics.utils import LOGGER
+from ultralytics.utils import LOGGER, PREDICT_MAX_DET
 from ultralytics.utils.tal import dist2bbox, dist2rbox, make_anchors
-from ultralytics.utils.torch_utils import TORCH_1_11, fuse_conv_and_bn, smart_inference_mode
+from ultralytics.utils.torch_utils import TORCH_1_11, fuse_conv_and_bn, interpolate_bilinear, smart_inference_mode
 
 from .block import DFL, SAVPE, BNContrastiveHead, ContrastiveHead, Proto, Proto26, RealNVP, Residual, SwiGLUFFN
 from .conv import Conv, DWConv
@@ -80,7 +80,7 @@ class Detect(nn.Module):
     dynamic = False  # force grid reconstruction
     export = False  # export mode
     format = None  # export format
-    max_det = 300  # max_det
+    max_det = PREDICT_MAX_DET  # max_det
     agnostic_nms = False
     shape = None
     anchors = torch.empty(0)  # init
@@ -804,6 +804,7 @@ class Depth(nn.Module):
     """
 
     export = False  # export mode
+    format = None  # export format
 
     def __init__(self, c_mid: int = 256, ch: list[int] | tuple[int, ...] = ()):
         """Initialize Depth head.
@@ -834,8 +835,30 @@ class Depth(nn.Module):
         self.register_buffer("cal_a", torch.ones(1))
         self.register_buffer("cal_b", torch.zeros(1))
 
+    def log_depth(self, x: list[torch.Tensor]) -> torch.Tensor:
+        """Fuse multi-scale features and predict clamped log-depth.
+
+        Args:
+            x (list[torch.Tensor]): Feature tensors [P3, P4, P5] from the backbone/neck.
+
+        Returns:
+            (torch.Tensor): Uncalibrated log-depth of shape (B, 1, H/4, W/4), clamped to [-4, 5].
+        """
+        # Project all levels to same channel dim
+        feats = [self.proj[i](x[i]) for i in range(self.nl)]
+
+        out = feats[-1]
+        for i in range(self.nl - 2, -1, -1):
+            # align_corners=True is baked into the released depth weights. Constant scale (consecutive pyramid
+            # levels) keeps the upsample static for dynamic-shape CoreML export; output size is identical.
+            out = interpolate_bilinear(out, scale_factor=2, align_corners=True)
+            out = out + feats[i]
+            out = self.refine[i](out)
+
+        return self.head(out).clamp(-4.0, 5.0)
+
     def forward(self, x: list[torch.Tensor]) -> dict[str, torch.Tensor] | torch.Tensor:
-        """Fuse multi-scale features and predict depth.
+        """Predict depth from multi-scale features.
 
         Args:
             x (list[torch.Tensor]): Feature tensors [P3, P4, P5] from the backbone/neck.
@@ -846,26 +869,16 @@ class Depth(nn.Module):
                 predictor/validator resize it to image/GT size. In export mode, a (B, 1, H, W) tensor upsampled 4x to
                 the input size. Depth values are positive (exp of the clamped head output).
         """
-        # Project all levels to same channel dim
-        feats = [self.proj[i](x[i]) for i in range(self.nl)]
-
-        out = feats[-1]
-        for i in range(self.nl - 2, -1, -1):
-            # align_corners=True is baked into the released depth weights. Constant scale (consecutive pyramid
-            # levels) keeps the upsample static for dynamic-shape CoreML export; output size is identical.
-            out = F.interpolate(out, scale_factor=2, mode="bilinear", align_corners=True)
-            out = out + feats[i]
-            out = self.refine[i](out)
-
-        out = self.head(out)  # (B, 1, H/4, W/4)
-        depth = torch.exp(out.clamp(-4.0, 5.0))
-
+        out = self.log_depth(x)  # (B, 1, H/4, W/4)
         if self.training:
-            return {"depth": depth}
+            return {"depth": torch.exp(out)}
 
-        depth = depth.pow(self.cal_a) * self.cal_b.exp()
+        # exp(a * log d + b) equals d.pow(a) * exp(b); avoids Pow, which the Intel NPU computes wrongly
+        depth = torch.exp(self.cal_a * out + self.cal_b)
         if self.export:  # same align_corners=True resize as the depth loss, calibration and validator
             depth = F.interpolate(depth, scale_factor=4.0, mode="bilinear", align_corners=True)
+            if self.format == "litert":  # no-op ReLU stops the Intel NPU compiler corrupting the final reshape
+                depth = depth.relu()
         return depth
 
 
@@ -1091,7 +1104,7 @@ class LRPCHead(nn.Module):
             return (
                 loc_feat,
                 cls_feat.flatten(2),
-                cls_feat.new_ones(cls_feat.shape[2] * cls_feat.shape[3], dtype=torch.bool),
+                cls_feat.new_full((cls_feat.shape[2] * cls_feat.shape[3],), 1).bool(),  # CoreML lacks new_ones
             )
 
 
@@ -1316,7 +1329,7 @@ class YOLOEDetect(Detect):
             return {}
         bs = x[0].shape[0]  # batch size
         boxes = torch.cat([box_head[i](x[i]).view(bs, 4 * self.reg_max, -1) for i in range(self.nl)], dim=-1)
-        self.nc = x[-1].shape[1]
+        self.nc = int(x[-1].shape[1])
         scores = torch.cat(
             [contrastive_head[i](cls_head[i](x[i]), x[-1]).reshape(bs, self.nc, -1) for i in range(self.nl)], dim=-1
         )
@@ -1325,6 +1338,8 @@ class YOLOEDetect(Detect):
 
     def bias_init(self):
         """Initialize Detect() biases, WARNING: requires stride availability."""
+        if self.is_fused:  # text embeddings are fused into cls_head, which then initializes like Detect
+            return super().bias_init()
         for i, (a, b, c) in enumerate(
             zip(self.one2many["box_head"], self.one2many["cls_head"], self.one2many["contrastive_head"])
         ):

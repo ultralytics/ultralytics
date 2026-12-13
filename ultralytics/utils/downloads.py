@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib import parse
 from uuid import uuid4
 
-from ultralytics.utils import ASSETS_URL, LOGGER, TQDM, checks, clean_url, emojis, is_online, url2file
+from ultralytics.utils import ASSETS_URL, LOGGER, REQUEST_HEADERS, TQDM, checks, clean_url, emojis, is_online, url2file
 
 # Define Ultralytics GitHub assets maintained at https://github.com/ultralytics/assets
 GITHUB_ASSETS_REPO = "ultralytics/assets"
@@ -27,6 +27,7 @@ GITHUB_ASSETS_NAMES = frozenset(
     + [f"yolo26{k}-objv1{suffix}.pt" for k in "nsmlx" for suffix in ("-150", "-seg")]
     + [f"yolo26{k}-{suffix}.pt" for k in "nsmlx" for suffix in ("distill", "sem-ade20k")]
     + [f"yolo26{k}-reid.onnx" for k in "nsmlx"]
+    + [f"yolo26{k}-text.pt" for k in "nsmlx"]
     + [f"yolov5{k}{resolution}u.pt" for k in "nsmlx" for resolution in ("", "6")]
     + [f"yolov3{k}u.pt" for k in ("", "-spp", "-tiny")]
     + [f"yolov8{k}-world.pt" for k in "smlx"]
@@ -47,9 +48,15 @@ GITHUB_ASSETS_NAMES = frozenset(
         "mobile_sam.pt",
         "mobileclip_blt.ts",
         "mobileclip2_b.ts",
+        "clip_b32_datacomp.ts",
         "yolo11n-grayscale.pt",
         "yolov8x-pose-p6.pt",
         "calibration_image_sample_data_20x128x128x3_float32.npy.zip",
+        "PP-OCRv6_medium_rec.onnx",
+    ]
+    + [
+        f"{k}_PP-OCRv5_mobile_rec.onnx"
+        for k in ["arabic", "cyrillic", "devanagari", "el", "en", "eslav", "korean", "latin", "ta", "te", "th"]
     ]
 )
 GITHUB_ASSETS_STEMS = frozenset(k.rpartition(".")[0] for k in GITHUB_ASSETS_NAMES)
@@ -143,7 +150,7 @@ def zip_directory(
 
     # Zip with progress bar
     files = [f for f in directory.rglob("*") if f.is_file() and all(x not in f.name for x in exclude)]  # files to zip
-    zip_file = directory.with_suffix(".zip")
+    zip_file = directory.with_name(f"{directory.name}.zip")
     compression = ZIP_DEFLATED if compress else ZIP_STORED
     with ZipFile(zip_file, "w", compression) as f:
         for file in TQDM(files, desc=f"Zipping {directory} to {zip_file}...", unit="files", disable=not progress):
@@ -161,9 +168,9 @@ def unzip_file(
 ) -> Path:
     """Unzip a *.zip file to the specified path, excluding specified files.
 
-    If the zipfile does not contain a single top-level directory, the function will create a new directory with the same
-    name as the zipfile (without the extension) to extract its contents. If a path is not provided, the function will
-    use the parent directory of the zipfile as the default path.
+    A zipfile with a single top-level directory or file is extracted directly into the path. Otherwise the function
+    creates a new directory with the same name as the zipfile (without the extension) to extract its contents. If a path
+    is not provided, the function will use the parent directory of the zipfile as the default path.
 
     Args:
         file (str | Path): The path to the zipfile to be extracted.
@@ -173,7 +180,7 @@ def unzip_file(
         progress (bool, optional): Whether to display a progress bar.
 
     Returns:
-        (Path): The path to the directory where the zipfile was extracted.
+        (Path): The extracted top-level directory or file, or the new directory holding several top-level entries.
 
     Raises:
         BadZipFile: If the provided file does not exist or is not a valid zipfile.
@@ -192,12 +199,12 @@ def unzip_file(
     # Unzip the file contents
     with ZipFile(file) as zipObj:
         files = [f for f in zipObj.namelist() if all(x not in f for x in exclude)]
-        top_level_dirs = {Path(f).parts[0] for f in files}
+        top_level_dirs = {part for f in files for part in Path(f).parts[:1]}
 
         # Decide to unzip directly or unzip into a directory
-        unzip_as_dir = len(top_level_dirs) == 1  # (len(files) > 1 and not files[0].endswith("/"))
+        unzip_as_dir = len(top_level_dirs) == 1
         if unzip_as_dir:
-            # Zip has 1 top-level directory
+            # Zip has 1 top-level directory or file
             extract_path = path  # i.e. ../datasets
             path = Path(path) / next(iter(top_level_dirs))  # i.e. extract coco8/ dir to ../datasets/
         else:
@@ -222,7 +229,7 @@ def unzip_file(
                 continue
             zipObj.extract(f, extract_path)
 
-    return path  # return unzip dir
+    return path
 
 
 def check_disk_space(
@@ -268,48 +275,6 @@ def check_disk_space(
     return False
 
 
-def get_google_drive_file_info(link: str) -> tuple[str, str | None]:
-    """Retrieve the direct download link and filename for a shareable Google Drive file link.
-
-    Args:
-        link (str): The shareable link of the Google Drive file.
-
-    Returns:
-        url (str): Direct download URL for the Google Drive file.
-        filename (str | None): Original filename of the Google Drive file. If filename extraction fails, returns None.
-
-    Raises:
-        ConnectionError: If the Google Drive download quota for the file has been exceeded.
-
-    Examples:
-        >>> from ultralytics.utils.downloads import get_google_drive_file_info
-        >>> link = "https://drive.google.com/file/d/1cqT-cJgANNrhIHCrEufUYhQ4RqiWG_lJ/view?usp=drive_link"
-        >>> url, filename = get_google_drive_file_info(link)
-    """
-    import requests  # scoped as slow import
-
-    file_id = link.split("/d/")[1].split("/view", 1)[0]
-    drive_url = f"https://drive.google.com/uc?export=download&id={file_id}"
-    filename = None
-
-    # Start session
-    with requests.Session() as session:
-        response = session.get(drive_url, stream=True)
-        if "quota exceeded" in str(response.content.lower()):
-            raise ConnectionError(
-                emojis(
-                    f"❌  Google Drive file download quota exceeded. "
-                    f"Please try again later or download this file manually at {link}."
-                )
-            )
-        for k, v in response.cookies.items():
-            if k.startswith("download_warning"):
-                drive_url += f"&confirm={v}"  # v is token
-        if cd := response.headers.get("content-disposition"):
-            filename = re.findall('filename="(.+)"', cd)[0]
-    return drive_url, filename
-
-
 def safe_download(
     url: str | Path,
     file: str | Path | None = None,
@@ -333,7 +298,9 @@ def safe_download(
             the same name as the URL.
         dir (str | Path, optional): The directory to save the downloaded file. If not provided, the file will be saved
             in the current working directory.
-        unzip (bool, optional): Whether to unzip the downloaded file.
+        unzip (bool, optional): Whether to extract the file if it is a zip or tar archive. Only files with no suffix or
+            an archive suffix (`.zip`, `.tar`, `.gz`, `.tgz`, `.xz`, `.bz2`, `.txz`, `.tbz2`, in any letter case)
+            are checked.
         delete (bool, optional): Whether to delete the downloaded file after unzipping.
         curl (bool, optional): Whether to use curl command line tool for downloading.
         retry (int, optional): The number of times to retry the download in case of failure.
@@ -343,7 +310,8 @@ def safe_download(
         progress (bool, optional): Whether to display a progress bar during the download.
 
     Returns:
-        (Path): The path to the downloaded file or extracted directory.
+        (Path): The downloaded file, or the single top-level file or directory extracted from it, else the directory it
+            was extracted into.
 
     Raises:
         ConnectionError: If the download fails after all retries or the environment is offline.
@@ -360,14 +328,11 @@ def safe_download(
     else:
         import requests  # scoped as slow import
 
-        gdrive = url.startswith("https://drive.google.com/")  # check if the URL is a Google Drive link
-        if gdrive:
-            url, file = get_google_drive_file_info(url)
         url = url.replace(" ", "%20")  # encode spaces for curl compatibility
 
         f = Path(dir or ".") / (file or url2file(url))  # URL converted to filename
         if not f.is_file():  # URL and file do not exist
-            uri = (url if gdrive else clean_url(url)).replace(ASSETS_URL, "https://ultralytics.com/assets")  # clean
+            uri = clean_url(url).replace(ASSETS_URL, "https://ultralytics.com/assets")  # clean
             desc = f"Downloading {uri} to '{f}'"
             f.parent.mkdir(parents=True, exist_ok=True)  # make directory if missing
             target = f
@@ -399,13 +364,14 @@ def safe_download(
                             b"".join(re.findall(rb"(?im)^content-encoding:\s*(\S+)", final_headers)).decode().lower()
                         )
                     else:  # requests download; timeout bounds connect and per-chunk read gaps, not total transfer
-                        headers = {"Accept-Encoding": "identity"}
+                        headers = {"Accept-Encoding": "identity", **REQUEST_HEADERS}
                         if resume:
                             headers["Range"] = f"bytes={resume}-"
                         with requests.get(url, stream=True, headers=headers, timeout=(30, 300)) as response:
                             if response.status_code == 416:  # nothing left to resume, so the next retry restarts
                                 f.unlink()
-                            response.raise_for_status()
+                            if response.status_code >= 400:  # raise_for_status() passes non-standard 6xx codes
+                                raise requests.HTTPError(f"{response.status_code} {response.reason}", response=response)
                             encoding = response.headers.get("Content-Encoding", "").lower()
                             if response.status_code != 206:  # Range ignored, e.g. transcoded GCS objects, so restart
                                 resume = 0
@@ -491,7 +457,7 @@ def safe_download(
             else:  # no attempt reached `break`, so every one failed size validation and unlinked its download
                 raise ConnectionError(emojis(f"❌  Download failure for {uri}. Retry limit reached."))
 
-    if unzip and f.exists() and f.suffix in {"", ".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2"}:
+    if unzip and f.exists() and f.suffix.lower() in {"", ".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2"}:
         from zipfile import is_zipfile
 
         unzip_dir = Path(dir or f.parent).resolve()  # unzip to dir if provided else unzip in place
@@ -585,7 +551,8 @@ def attempt_download_asset(
     """Attempt to download a file from GitHub release assets if it is not found locally.
 
     Args:
-        file (str | Path): The filename or file path to be downloaded.
+        file (str | Path): The filename or file path to be downloaded, or an HTTP(S) URL (scheme in any letter case) to
+            download directly.
         repo (str, optional): The GitHub repository in the format 'owner/repo'.
         release (str, optional): The specific release version to be downloaded.
         **kwargs (Any): Additional keyword arguments passed to `safe_download`.
@@ -599,9 +566,7 @@ def attempt_download_asset(
     from ultralytics.utils import SETTINGS  # scoped for circular import
 
     # YOLOv3/5u updates
-    file = str(file)
-    file = checks.check_yolov5u_filename(file)
-    file = Path(file.strip().replace("'", ""))
+    file = Path(checks.check_yolov5u_filename(str(file).strip()))
     if file.exists():
         return str(file)
     elif (SETTINGS["weights_dir"] / file).exists():
@@ -610,8 +575,8 @@ def attempt_download_asset(
         # URL specified
         name = Path(parse.unquote(str(file))).name  # decode '%2F' to '/' etc.
         download_url = f"https://github.com/{repo}/releases/download"
-        if str(file).startswith(("http:/", "https:/")):  # download
-            url = str(file).replace(":/", "://")  # Pathlib turns :// -> :/
+        if file.as_posix().lower().startswith(("http:/", "https:/")):  # download
+            url = file.as_posix().replace(":/", "://")  # Pathlib turns :// -> :/, as_posix() for Windows
             file = url2file(name)  # parse authentication query strings
             if Path(file).is_file():
                 LOGGER.info(f"Found {clean_url(url)} locally at {file}")  # file already exists
@@ -657,7 +622,7 @@ def download(
         exist_ok (bool, optional): Whether to overwrite existing contents during unzipping.
 
     Examples:
-        >>> download("https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg", dir="path/to/dir")
+        >>> download("https://ultralytics.com/images/bus.jpg", dir="path/to/dir")
     """
     dir = Path(dir or Path.cwd())
     dir.mkdir(parents=True, exist_ok=True)  # make directory

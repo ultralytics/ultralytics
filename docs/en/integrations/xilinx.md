@@ -1,274 +1,46 @@
 ---
-title: AMD Xilinx YOLO Deployment with Vitis AI on Zynq, Kria and Versal
 comments: true
-description: Deploy Ultralytics YOLO26 on AMD Xilinx Zynq UltraScale+, Kria and Versal with Vitis AI. Learn DPU vs NPU, .xmodel, INT8 quantization and operator support.
-keywords: AMD Xilinx, Xilinx YOLO, Vitis AI, Vitis AI YOLO, YOLO on FPGA, FPGA object detection, Zynq UltraScale+ MPSoC, Zynq YOLO, Kria KV260, Kria KR260, K26 system-on-module, Versal AI Edge, Versal AI Edge Gen 2, VEK280, VEK385, ZCU104, ZCU102, DPU, DPUCZDX8G, deep learning processing unit, NPU, AI Engine, AIE-ML, xmodel, rai, VART, XIR, AMD Quark, ONNX Runtime Vitis AI Execution Provider, INT8 quantization, Hard-Swish, SiLU, edge AI, embedded vision, Ultralytics, YOLO26, YOLO11, YOLOv8, ONNX export
+description: Export Ultralytics YOLO26 models to AMD Xilinx Versal AI Edge Series Gen 2 NPUs with format=xilinx. Covers AMD Quark INT8 quantization, target devices, output format, Vitis AI compilation, and Zynq, Kria and VEK280 flows.
+keywords: YOLO26, AMD Xilinx, Xilinx export, format=xilinx, Vitis AI, AMD Quark, VINT8, Versal AI Edge Gen 2, VEK385, NPU, rai, VitisAIExecutionProvider, ONNX Runtime, INT8 quantization, Zynq UltraScale+, Kria KV260, DPU, VEK280, edge AI
 ---
 
-# AMD Xilinx Deployment for Ultralytics YOLO with Vitis AI
+# AMD Xilinx Export
 
-!!! note "Native Ultralytics export coming soon"
+AMD Versal AI Edge Series Gen 2 adaptive SoCs run neural networks on an NPU, which AMD's [Vitis AI](https://vitisai.docs.amd.com/projects/gen2/en/latest/index.html) toolchain compiles from an ONNX model. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="xilinx"` creates a `yolo26n_xilinx_model/` directory that holds an ONNX model quantized to INT8 with [AMD Quark](https://quark.docs.amd.com/latest/) and a Vitis AI compiler configuration for the device you select with the `name` argument. The Vitis AI compiler turns the two files into a `.rai` model that runs on the NPU.
 
-    Native Ultralytics export support for AMD Xilinx devices is coming soon. Until then, this guide explains the AMD Xilinx hardware and software landscape and shows how to deploy [Ultralytics YOLO26](../models/yolo26.md) today with AMD's Vitis AI tools, starting from an [ONNX export](onnx.md) or a PyTorch checkpoint.
+## At a Glance
 
-AMD Xilinx devices power many of the world's industrial cameras, automotive vision systems, robots, drones and medical imaging products. They combine Arm processors with programmable logic and, on newer devices, dedicated AI Engines, so a single chip can capture video, preprocess it, run [object detection](https://www.ultralytics.com/glossary/object-detection) and act on the result with low, predictable [inference latency](https://www.ultralytics.com/glossary/inference-latency).
+| Property          | Details                                                                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format` argument | `xilinx` (aliases: `vitis`, `vitisai`, `versal`)                                                                                                                                 |
+| Output            | `yolo26n_xilinx_model/`, a directory with `yolo26n.onnx` and [`vitisai_config.json`](#output-format)                                                                             |
+| Runs on           | The NPU of an AMD Versal AI Edge Series Gen 2 device, such as the VEK385 evaluation kit, after [compilation to `.rai`](#deploy). The same directory runs with stock ONNX Runtime |
+| Runtime           | ONNX Runtime with AMD's `VitisAIExecutionProvider` on the device, or stock ONNX Runtime elsewhere (CPU or CUDA)                                                                  |
+| Precision         | INT8 only, with the model head kept in floating point. YOLO26n is 3.6 MB                                                                                                         |
+| Export host       | Linux with Python 3.11 to 3.13 and a C++ compiler, tested on x86-64 Ubuntu 24.04. The export needs no AMD hardware, account, or license                                          |
 
-This guide covers what each AMD Xilinx device family is, how AI runs on them, which [Ultralytics YOLO](../models/index.md) operators each accelerator supports, and the step-by-step workflow for deploying YOLO models on Zynq UltraScale+, Kria and Versal hardware.
+!!! tip "Export in the cloud"
 
-## What is AMD Xilinx?
+    [Ultralytics Platform](../platform/train/models.md#export-model) can export a trained model to AMD Xilinx for the Versal AI Edge Series Gen 2 device you select, so you do not need a local Linux export environment.
 
-Xilinx invented the field-programmable gate array (FPGA) in the 1980s and became a leading supplier of [adaptive SoCs and FPGAs](https://www.amd.com/en/products/adaptive-socs-and-fpgas.html). [AMD completed its acquisition of Xilinx in February 2022](https://www.amd.com/en/newsroom/press-releases/2022-2-14-amd-completes-acquisition-of-xilinx.html), and the product lines are now sold under the AMD brand as AMD Zynq, AMD Kria, AMD Versal and AMD Vitis.
+## Quickstart
 
-!!! tip "Xilinx or AMD?"
+Install the Ultralytics package with the AMD Xilinx export dependencies on a Linux machine:
 
-    Both names refer to the same products. AMD markets them as "adaptive SoCs and FPGAs", but engineers still widely say "Xilinx". Part numbers keep the `XC` prefix (for example `xczu7ev`), and the older Vitis AI repository and Docker images still live under the `Xilinx` name on GitHub and Docker Hub. This guide uses "AMD Xilinx" so you can find it with either name.
-
-## Key Terms and Concepts
-
-AMD Xilinx deployment uses its own vocabulary. The table below explains every term used in this guide.
-
-| Term                                  | What it means                                                                                                                                                                                                                                                                                                                                                            |
-| :------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **FPGA**                              | Field-programmable gate array: a chip whose digital logic is configured after manufacturing by loading a design, called a bitstream. It can implement custom hardware such as video pipelines or neural network accelerators.                                                                                                                                            |
-| **Programmable logic (PL)**           | The FPGA fabric inside an AMD Xilinx SoC. On Zynq and Kria devices, the AI accelerator is built in the PL.                                                                                                                                                                                                                                                               |
-| **Processing system (PS)**            | The hard Arm CPU cores, memory controllers and peripherals of the SoC. It runs Linux, your application, and any model layers the accelerator cannot execute.                                                                                                                                                                                                             |
-| **Adaptive SoC / MPSoC**              | A system-on-chip that combines a processing system with programmable logic, plus AI Engines on many Versal devices. MPSoC stands for multiprocessor system-on-chip.                                                                                                                                                                                                      |
-| **AI Engine (AIE, AIE-ML, AIE-MLv2)** | Arrays of hardened vector processors on many Versal devices, including the Versal AI Edge series covered here, designed for machine learning and signal processing.                                                                                                                                                                                                      |
-| **DPU**                               | Deep Learning Processing Unit: AMD's INT8 neural network accelerator, delivered as IP that is built into the PL (for example `DPUCZDX8G` on Zynq UltraScale+ and Kria). Sizes such as B512 to B4096 give the peak operations per clock cycle.                                                                                                                            |
-| **NPU / NPU IP**                      | Neural Processing Unit: AMD's current-generation inference accelerator, which replaces the DPU in recent Vitis AI releases. AMD describes its NPU IP as a soft accelerator that combines AI Engines with programmable logic, so it also needs a matching hardware design. See the [NPU glossary entry](https://www.ultralytics.com/glossary/neural-processing-unit-npu). |
-| **Vitis AI**                          | AMD's toolchain for deploying neural networks on AMD Xilinx devices. It covers quantization, compilation, runtimes, examples and Docker environments.                                                                                                                                                                                                                    |
-| **AMD Quark**                         | AMD's current [model quantization](https://www.ultralytics.com/glossary/model-quantization) library, used by the Versal AI Edge Gen 2 flow to turn an FP32 ONNX model into an INT8 model.                                                                                                                                                                                |
-| **Quantization, PTQ and QAT**         | Converting FP32 weights and activations to INT8. Post-training quantization (PTQ) uses calibration images. [Quantization-aware training (QAT)](https://www.ultralytics.com/glossary/quantization-aware-training-qat) fine-tunes the model to recover accuracy.                                                                                                           |
-| **Calibration images**                | A small, representative set of images run through the model during PTQ to choose the INT8 scale for each tensor.                                                                                                                                                                                                                                                         |
-| **BF16 and mixed precision**          | BFloat16 is a 16-bit floating-point format that keeps FP32's range. [Mixed precision](https://www.ultralytics.com/glossary/mixed-precision) runs most of the network in INT8 and sensitive layers in BF16.                                                                                                                                                               |
-| **XIR**                               | Xilinx Intermediate Representation: the graph format the DPU compiler produces and the runtime reads.                                                                                                                                                                                                                                                                    |
-| **`.xmodel`**                         | A serialized XIR graph. The quantizer writes a quantized `.xmodel`, and the DPU compiler turns it into a compiled `.xmodel` with DPU instructions, quantized weights and any CPU subgraphs. The compiled model requires the matching DPU configuration.                                                                                                                  |
-| **`arch.json` / DPU fingerprint**     | The file that describes a specific DPU configuration. The DPU compiler needs it, and an `.xmodel` compiled for one fingerprint will not run on another.                                                                                                                                                                                                                  |
-| **Snapshot**                          | The compiled model directory produced by the Versal AI Edge (VEK280) NPU flow. It is tied to one NPU IP variant.                                                                                                                                                                                                                                                         |
-| **`.rai`**                            | The compiled model file produced by the Versal AI Edge Gen 2 NPU flow.                                                                                                                                                                                                                                                                                                   |
-| **VART / VART-ML**                    | The Vitis AI Runtime libraries that load compiled models and run them on the board, with C++ and Python APIs.                                                                                                                                                                                                                                                            |
-| **ONNX Runtime Vitis AI EP**          | The `VitisAIExecutionProvider` for [ONNX Runtime](https://onnxruntime.ai/), which compiles and runs ONNX models on AMD NPUs.                                                                                                                                                                                                                                             |
-| **CPU fallback / graph partitioning** | When the accelerator cannot run an operator, the compiler usually splits the model into accelerator and CPU subgraphs, and every split adds a data transfer that can dominate latency. Some operators instead force the entire model onto the CPU or fail compilation.                                                                                                   |
-
-## AMD Xilinx Device Families for Edge AI
-
-AMD Xilinx devices for edge AI fall into three families. Zynq and Kria use the DPU in programmable logic, while the Versal AI Edge devices covered here use the NPU on their AI Engines.
-
-| Family                                                                                                                 | What it is                                                        | Application CPU                   | AI accelerator                      | Example boards                                                                                                                                                                                                                                    |
-| :--------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------- | :-------------------------------- | :---------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Zynq UltraScale+ MPSoC](https://www.amd.com/en/products/adaptive-socs-and-fpgas/soc/zynq-ultrascale-plus-mpsoc.html)  | Arm CPUs and FPGA logic on one chip, in sizes from ZU1 to ZU19    | Dual- or quad-core Arm Cortex-A53 | DPU built in the programmable logic | [ZCU104](https://www.amd.com/en/products/adaptive-socs-and-fpgas/evaluation-boards/zcu104.html), ZCU102, custom boards                                                                                                                            |
-| [Kria K26 system-on-module](https://www.amd.com/en/products/system-on-modules/kria.html)                               | Production-ready module built around a Zynq UltraScale+ MPSoC     | Quad-core Arm Cortex-A53          | DPU built in the programmable logic | [KV260 Vision AI Starter Kit](https://www.amd.com/en/products/system-on-modules/kria/k26/kv260-vision-starter-kit.html), [KR260 Robotics Starter Kit](https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html) |
-| [Versal AI Edge Series](https://www.amd.com/en/products/adaptive-socs-and-fpgas/versal/ai-edge-series.html)            | Adaptive SoCs; AIE-ML parts such as VE2302 and VE2802 run the NPU | Dual-core Arm Cortex-A72          | NPU on AIE-ML AI Engines and PL     | [VEK280](https://www.amd.com/en/products/adaptive-socs-and-fpgas/evaluation-boards/vek280.html)                                                                                                                                                   |
-| [Versal AI Edge Series Gen 2](https://www.amd.com/en/products/adaptive-socs-and-fpgas/versal/gen2/ai-edge-series.html) | Next-generation adaptive SoC with AIE-MLv2 AI Engines             | Up to eight Arm Cortex-A78AE      | NPU on AIE-MLv2 AI Engines and PL   | [VEK385](https://www.amd.com/en/products/adaptive-socs-and-fpgas/evaluation-boards/vek385.html)                                                                                                                                                   |
-
-### Zynq UltraScale+ MPSoC
-
-Each Zynq UltraScale+ chip pairs an Arm processing system, with dual-core (CG) or quad-core (EG and EV) Cortex-A53 cores and real-time Cortex-R5F cores, with FPGA logic. EV devices add a hardened H.264/H.265 video codec. To run neural networks, designers build a DPU into the logic next to their camera and video pipelines. On small devices the DPU competes for space with the rest of the design.
-
-### Kria System-on-Modules
-
-The Kria K26 module packages a Zynq UltraScale+ MPSoC, memory and power on a production-ready module, so you avoid designing the processor, memory and power subsystem yourself. The module plugs into a carrier card, either a starter-kit board or your own design. It powers the [KV260 Vision AI Starter Kit](https://www.amd.com/en/products/system-on-modules/kria/k26/kv260-vision-starter-kit.html) for smart cameras and the [KR260 Robotics Starter Kit](https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html) for [robotics](https://www.ultralytics.com/glossary/robotics). Because the K26 is built on Zynq UltraScale+, it uses the same DPU flow. The Kria portfolio also includes other modules, so check which processor your module uses before choosing a flow.
-
-### Versal Adaptive SoCs
-
-[Versal](https://www.amd.com/en/products/adaptive-socs-and-fpgas/versal.html) is AMD's adaptive SoC family. Its AI Edge and AI Core series add hardened AI Engines next to the Arm cores and programmable logic, while some other Versal series have no AI Engines. AMD's NPU IP runs on AI Engines and programmable logic together, and Vitis AI targets the AIE-ML parts of the AI Edge series, such as the VE2302 and VE2802. The **Versal AI Edge Series** (VEK280 evaluation kit) and the **Versal AI Edge Series Gen 2** (VEK385 evaluation kit) are AMD's current targets for edge AI and the focus of current Vitis AI releases.
-
-## How AI Runs on AMD Xilinx Devices: DPU vs NPU
-
-Most AMD Xilinx AI deployments follow the same pattern. The accelerator runs the layers it supports, the Arm CPU runs preprocessing, post-processing and any layers the accelerator cannot execute, and a runtime on the board coordinates the two.
-
-```mermaid
-graph LR
-    A[Camera / video input]:::start --> B[Arm CPU<br>Linux, preprocessing,<br>post-processing]:::proc
-    B <--> C[AI accelerator<br>DPU in programmable logic<br>or NPU on AI Engines + PL]:::out
-    B --> D[Application<br>alerts, control, display]:::start
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef out fill:#9C27B0,color:#fff
+```bash
+pip install "ultralytics[export-xilinx]"
 ```
 
-AMD has shipped two generations of accelerator, each with its own toolchain and compiled model file. This guide follows Vitis AI 3.5 for the DPU and Vitis AI 6.3 for the NPU; check AMD's current documentation for later releases.
+This installs AMD Quark. With a plain `pip install ultralytics`, the first export installs AMD Quark, `onnx`, `onnxruntime`, and `onnxslim` and continues in the same run. The export has these requirements:
 
-| Flow                           | Hardware                              | Toolchain                                                                      | Quantizer                                       | Compiled artifact | Board runtime                       | Status                                |
-| :----------------------------- | :------------------------------------ | :----------------------------------------------------------------------------- | :---------------------------------------------- | :---------------- | :---------------------------------- | :------------------------------------ |
-| **DPU**                        | Zynq UltraScale+, Kria                | [Vitis AI 3.5](https://xilinx.github.io/Vitis-AI/3.5/html/index.html) (Docker) | `vai_q_pytorch`                                 | `.xmodel`         | VART                                | Frozen compiler, model zoo and DPU IP |
-| **NPU (Versal AI Edge)**       | VEK280 and other Versal AI Edge parts | [Vitis AI 6.3](https://vitisai.docs.amd.com/en/latest/index.html) (Docker)     | Built into the snapshot flow                    | Snapshot          | VART-ML                             | Active                                |
-| **NPU (Versal AI Edge Gen 2)** | VEK385 and other Gen 2 parts          | [Vitis AI 6.3](https://vitisai.docs.amd.com/en/latest/index.html) (Docker)     | [AMD Quark](https://quark.docs.amd.com/latest/) | `.rai`            | ONNX Runtime Vitis AI EP or VART-ML | Active                                |
+| Requirement   | Version                                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python        | 3.11 to 3.13, the versions AMD Quark supports                                                                                                              |
+| `amd-quark`   | 0.13 (`>=0.13.0,<0.14.0`). It installs `onnx` 1.21 or 1.22 with it                                                                                         |
+| `onnxruntime` | Any build, installed by the first export if no ONNX Runtime package is present. Quark uses it to run the calibration images                                |
+| C++ compiler  | `g++` or another `c++` on `PATH`. AMD Quark compiles its custom operators with it on the first export, see [Limitations](#limitations-and-troubleshooting) |
 
-!!! warning "The DPU flow is frozen"
-
-    Vitis AI 3.5 is the last release with DPU compiler and model zoo updates. Later releases in the [Xilinx/Vitis-AI](https://github.com/Xilinx/Vitis-AI) repository keep the compiler, model zoo and Zynq UltraScale+ DPU IP unchanged while updating the runtime and compatibility with newer AMD tool versions (see the [Vitis AI 5.0 release notes](https://github.com/Xilinx/Vitis-AI/releases/tag/v5.0)), and AMD's current Vitis AI documentation describes the NPU as the replacement for the deprecated DPU architecture. Existing Zynq UltraScale+ and Kria products can keep shipping on the DPU, but its operator support will not grow, so newer model architectures need the adaptations described in [YOLO Model Compatibility](#yolo-model-compatibility-and-supported-operators).
-
-!!! info "Ryzen AI laptops use a different stack"
-
-    AMD Ryzen AI processors in PCs also contain an NPU, but they use the separate [Ryzen AI Software](https://ryzenai.docs.amd.com/en/latest/) stack rather than the embedded Vitis AI flows in this guide. For AMD Instinct and Radeon GPUs, see the [AMD GPU integration](amd.md).
-
-## Which Vitis AI Flow Do I Need?
-
-Pick your flow from the device on your board:
-
-```mermaid
-graph TD
-    A[Start: which AMD device<br>is on your board?]:::start --> B{Device family?}:::decide
-    B -->|Zynq UltraScale+ MPSoC<br>or Kria K26| C[DPU flow<br>Vitis AI 3.5]:::proc
-    B -->|Versal AI Edge<br>VEK280| D[NPU snapshot flow<br>Vitis AI 6.3]:::proc
-    B -->|Versal AI Edge Gen 2<br>VEK385| E[NPU Quark flow<br>Vitis AI 6.3]:::proc
-    C --> F[Train YOLO with Hard-Swish<br>then compile to .xmodel]:::out
-    D --> G[Run your model on calibration<br>images to capture a snapshot]:::out
-    E --> H[Quantize ONNX with Quark<br>then compile to .rai]:::out
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef decide fill:#FF9800,color:#fff
-    classDef out fill:#9C27B0,color:#fff
-```
-
-## YOLO Model Compatibility and Supported Operators
-
-An accelerator only speeds up the operators it implements in hardware. When a model contains an unsupported operator, the compiler usually sends that part of the network to the Arm CPU, and each round trip between the accelerator and the CPU adds latency. Some operators cannot be partitioned: on the Versal AI Edge Gen 2 NPU, AMD lists operators such as NonZero and NonMaxSuppression that can force the entire model onto the CPU. Operator support is the most important factor in how well a YOLO model performs on AMD Xilinx hardware.
-
-```mermaid
-graph LR
-    subgraph S1 [Stock YOLO26 on the DPU]
-        A1[Conv]:::out --> A2[SiLU<br>CPU]:::error --> A3[Conv]:::out --> A4[SiLU<br>CPU]:::error --> A5[...]:::proc
-    end
-    subgraph S2 [Hard-Swish YOLO26 on the DPU]
-        B1[Backbone<br>Conv + Hard-Swish<br>DPU]:::out --> B2[C2PSA attention<br>CPU]:::error --> B3[Neck<br>DPU]:::out --> B4[C3k2 attention<br>CPU]:::error --> B5[Detect head<br>DPU]:::out --> B6[Sigmoid and<br>post-processing<br>CPU]:::error
-    end
-
-    classDef proc fill:#2196F3,color:#fff
-    classDef out fill:#9C27B0,color:#fff
-    classDef error fill:#F44336,color:#fff
-```
-
-The table shows where each operator in a YOLO26 model runs. A stock YOLO26n ONNX export contains 87 [SiLU](https://www.ultralytics.com/glossary/silu-sigmoid-linear-unit) activations, each exported as a Sigmoid and a Mul, plus 4 MatMul and 2 [Softmax](https://www.ultralytics.com/glossary/softmax) operators from its two attention blocks: the [C2PSA](../guides/yolo-architecture.md#spatial-attention-c2psa-yolo11) block at the end of the backbone (layer 10) and the attention-enabled `C3k2` block that produces the P5 output (layer 22).
-
-| Operator                           | Where it appears in YOLO                   | DPU (Zynq UltraScale+, Kria)                     | NPU (Versal AI Edge Gen 2)       |
-| :--------------------------------- | :----------------------------------------- | :----------------------------------------------- | :------------------------------- |
-| Convolution + batch normalization  | Every `Conv` block                         | ✅                                               | ✅                               |
-| SiLU activation                    | Every `Conv` block (default activation)    | ❌ Runs on CPU; replace with Hard-Swish          | ✅                               |
-| Hard-Swish, ReLU, ReLU6, LeakyReLU | Optional activations set in the model YAML | ✅ Fused into the convolution                    | ✅                               |
-| Sigmoid                            | Class scores in the detection head         | ❌ Runs on CPU (usually part of post-processing) | ✅                               |
-| MatMul between two activations     | Attention blocks (C2PSA; YOLO26 `C3k2`)    | ❌ Runs on CPU                                   | ✅                               |
-| Softmax                            | Attention blocks; DFL in YOLOv8 and YOLO11 | ❌ Runs on CPU                                   | ✅                               |
-| Reshape, Transpose                 | Attention blocks                           | ⚠️ Fused when possible, otherwise CPU            | ✅                               |
-| Split, Slice                       | `C3k2` and `C2f` blocks                    | ⚠️ Converted to slices; check compiler report    | ✅                               |
-| Resize (nearest upsample)          | Neck upsampling                            | ✅                                               | ✅                               |
-| MaxPool, Concat, Add               | `SPPF` block and feature fusion            | ✅                                               | ✅                               |
-| TopK, GatherElements               | YOLO26 NMS-free head (`nms=False`)         | ❌ Runs on CPU                                   | ⚠️ CPU partition on the Arm host |
-| NonMaxSuppression                  | Only when exported with `nms=True`         | ❌ Runs on CPU                                   | ❌ Can force the model onto CPU  |
-
-Sources: AMD [UG1414 supported operators](https://docs.amd.com/r/en-US/ug1414-vitis-ai/Currently-Supported-Operators), [PyTorch operator support](https://docs.amd.com/r/en-US/ug1414-vitis-ai/Operators-Supported-by-PyTorch), and the Versal AI Edge Gen 2 [supported](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/additional_information/ops_support.html), [CPU partition](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/additional_information/ops_flexml.html) and [unsupported](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/additional_information/ops_unsupported.html) operator lists. Support also depends on your DPU configuration and graph patterns, so always check the compiler's partition report.
-
-!!! tip "YOLO26 head: no DFL and an optional NMS-free output"
-
-    [YOLO26](../models/yolo26.md) removes Distribution Focal Loss (DFL), so unlike [YOLO11](../models/yolo11.md) and [YOLOv8](../models/yolov8.md) its box outputs need no softmax decoding. It also adds a second attention block compared with YOLO11, so compare target-specific compiler reports and on-device benchmarks before choosing a model. Exports with `nms` unset keep the one-to-many head and need NMS on the CPU like other YOLO models. Export with `nms=False` to use YOLO26's [NMS-free one-to-one head](../guides/yolo-architecture.md#yolo26-nms-free-dfl-free) instead, which replaces NMS with a lightweight top-k selection that runs on the CPU.
-
-### Make YOLO26 DPU-Ready with Hard-Swish
-
-The DPU fuses only ReLU, ReLU6, LeakyReLU, Hard-Swish and Hard-Sigmoid into its convolutions. Hard-Swish is a hardware-friendly approximation of SiLU, which makes it the natural replacement. Ultralytics model YAML files accept an `activation` key that changes the default activation of `Conv` blocks ([Model YAML Configuration Guide](../guides/model-yaml-config.md)).
-
-Copy [`yolo26.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/26/yolo26.yaml) to `yolo26-hswish.yaml` and add one line under the parameters:
-
-```yaml
-# Parameters
-nc: 80 # number of classes
-activation: nn.Hardswish() # default Conv activation, DPU-native
-end2end: True # whether to use end-to-end mode
-```
-
-Then build the model, transfer the pretrained YOLO26 weights and [fine-tune](../guides/finetuning-guide.md) on your dataset:
-
-!!! example "Fine-tune a Hard-Swish YOLO26 model"
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Build YOLO26n with Hard-Swish activations; the 'n' in the name selects the nano scale
-        model = YOLO("yolo26n-hswish.yaml").load("yolo26n.pt")  # transfer pretrained weights
-
-        # Fine-tune so the network adapts to Hard-Swish
-        model.train(data="coco8.yaml", epochs=100, imgsz=640)
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Build from the Hard-Swish YAML, load pretrained weights and fine-tune
-        yolo train model=yolo26n-hswish.yaml pretrained=yolo26n.pt data=coco8.yaml epochs=100 imgsz=640
-        ```
-
-Activations have no weights, so all of the pretrained weights transfer. The exported ONNX graph then contains 87 HardSwish operators and no SiLU. Replace `coco8.yaml` with your own [dataset](../datasets/index.md), and compare accuracy against the SiLU model with [Val mode](../modes/val.md) before deployment.
-
-!!! note "Alternatives to retraining"
-
-    - **Swap at quantization time**: set `"convert_silu_to_hswish": true` in the Vitis AI 3.5 PyTorch quantizer's JSON configuration to replace SiLU during quantization. It saves a training run but usually costs more accuracy, which AMD's fast fine-tuning or QAT can partly recover. See the [vai_q_pytorch configuration guide](https://github.com/Xilinx/Vitis-AI/blob/v3.5/src/vai_quantizer/vai_q_pytorch/doc/Quant_Config.md).
-    - **LeakyReLU**: the DPU implements LeakyReLU with a fixed negative slope of 26/256 (about 0.1). If you use LeakyReLU, train with `activation: nn.LeakyReLU(0.1015625)` so the trained and deployed slopes match.
-
-### Handling Attention Blocks on the DPU
-
-YOLO26 applies [attention](https://www.ultralytics.com/glossary/attention-mechanism) at the lowest resolution (a 20×20 grid at 640 input) in two places: the [C2PSA](../guides/yolo-architecture.md#spatial-attention-c2psa-yolo11) block at layer 10 and the attention-enabled `C3k2` block at layer 22. YOLO11 has one C2PSA block. On a DPU their MatMul and Softmax operators run on the CPU, which splits the model into alternating DPU and CPU subgraphs. You have three options:
-
-1. **Accept the CPU blocks.** The compiled `.xmodel` then contains CPU subgraphs, so run it with AMD's [Graph Runner](https://docs.amd.com/r/en-US/ug1354-xilinx-ai-sdk/Developing-with-Vitis-AI-API_3-Graph-Runner), which executes DPU and CPU subgraphs together when a CPU implementation exists for every operator; otherwise you must implement and register the missing operators. At 20×20 the attention computation is small, but each extra transfer between the DPU and the CPU adds latency, so measure it on your board.
-2. **Use an attention-free YAML.** In your Hard-Swish YAML, replace the C2PSA layer with `nn.Identity` so the layer indices used by `Concat` and `Detect` stay valid, and disable attention in layer 22:
-
-    ```yaml
-    backbone:
-        # ... layers 0-9 unchanged
-        - [-1, 1, nn.Identity, []] # 10 C2PSA removed; keeps later layer indices valid
-
-    head:
-        # ... layers 11-21 unchanged
-        - [-1, 1, C3k2, [1024, True, 0.5, False]] # 22 (P5/32-large), attention disabled
-        - [[16, 19, 22], 1, Detect, [nc]] # Detect(P3, P4, P5)
-    ```
-
-    The exported ONNX graph then contains no MatMul or Softmax operators. The attention weights no longer apply (624 of 666 YOLO26n weights transfer), so fine-tune longer and compare accuracy with [Val mode](../modes/val.md).
-
-3. **Use an attention-free model** such as [YOLOv8](../models/yolov8.md), which AMD has used in its own DPU examples.
-
-On Versal AI Edge Gen 2, attention operators are listed as NPU-supported, so these changes are usually unnecessary. Confirm placement in the compiler report, because AMD notes that supported operators can still fall back to the CPU because of configuration or memory constraints.
-
-### Model Compatibility at a Glance
-
-| Model                         | DPU (Zynq UltraScale+, Kria)                                             | NPU (Versal AI Edge Gen 2)                                                                                                                                           |
-| :---------------------------- | :----------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [YOLO26](../models/yolo26.md) | Train with Hard-Swish; two attention blocks become CPU subgraphs; no DFL | Expected to run without changes; validate on your board                                                                                                              |
-| [YOLO11](../models/yolo11.md) | Train with Hard-Swish; C2PSA and DFL softmax run on CPU                  | Expected to run without changes; validate on your board                                                                                                              |
-| [YOLOv8](../models/yolov8.md) | Train with Hard-Swish; DFL softmax runs on CPU                           | AMD's YOLOv8m tutorial (Vitis AI 6.3, VEK385, INT8 with BF16 tail): compiler report shows 1,181 operators (99.915%) and 99.994% of GOPs on the NPU, no model changes |
-
-## Deploy YOLO26 on AMD Xilinx Today
-
-Until native export is available, deployment follows four steps:
-
-```mermaid
-graph LR
-    A[1. Train or fine-tune<br>Ultralytics YOLO]:::start --> B{Target?}:::decide
-    B -->|Versal NPU| C[2. Export to ONNX<br>model.export]:::proc
-    B -->|Zynq or Kria DPU| D[2. Keep the trained<br>PyTorch checkpoint]:::proc
-    C --> E[3. Quantize and compile<br>Vitis AI 6.3 Docker]:::proc
-    D --> F[3. Quantize and compile<br>Vitis AI 3.5 Docker]:::proc
-    E --> G[4. Run on the board<br>VART-ML or ONNX Runtime]:::out
-    F --> H[4. Run on the board<br>VART]:::out
-    G -.->|accuracy check| A
-    H -.->|accuracy check| A
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef decide fill:#FF9800,color:#fff
-    classDef out fill:#9C27B0,color:#fff
-```
-
-### Step 1: Train or Fine-Tune Your Model
-
-Train on your own data with [Train mode](../modes/train.md) or on the [Ultralytics Platform](../platform/index.md). For DPU targets, start from the [Hard-Swish YAML](#make-yolo26-dpu-ready-with-hard-swish). Record a baseline with [Val mode](../modes/val.md) so you can measure the accuracy impact of quantization later.
-
-### Step 2: Export to ONNX for NPU Targets
-
-[ONNX](https://www.ultralytics.com/glossary/onnx-open-neural-network-exchange) is the common input to AMD's NPU flows. The DPU flow quantizes the trained PyTorch checkpoint directly in the Vitis AI 3.5 Docker image, so DPU users can skip this step. Export with a fixed batch size of 1 and an opset that AMD supports; AMD's YOLOv8m tutorial for Versal AI Edge Gen 2 uses opset 17.
+For other installation methods, see the [installation guide](../quickstart.md). Then export your model:
 
 !!! example "Export"
 
@@ -277,150 +49,284 @@ Train on your own data with [Train mode](../modes/train.md) or on the [Ultralyti
         ```python
         from ultralytics import YOLO
 
-        # Load the model you trained in Step 1
-        model = YOLO("runs/detect/train/weights/best.pt")
+        # Load a YOLO26 model
+        model = YOLO("yolo26n.pt")
 
-        # Export to ONNX with a static shape for the AMD compiler
-        model.export(format="onnx", opset=17, imgsz=640)  # creates 'best.onnx' next to 'best.pt'
+        # Export the model to AMD Xilinx format for the VEK385 (INT8, calibrated on the default dataset of the task)
+        model.export(format="xilinx")  # creates 'yolo26n_xilinx_model/'
         ```
 
     === "CLI"
 
         ```bash
-        # Export to ONNX with a static shape for the AMD compiler
-        yolo export model=runs/detect/train/weights/best.pt format=onnx opset=17 imgsz=640 # creates 'best.onnx'
+        # Export a YOLO26n PyTorch model to AMD Xilinx format for the VEK385
+        yolo export model=yolo26n.pt format=xilinx # creates 'yolo26n_xilinx_model/'
         ```
 
-See the [ONNX integration](onnx.md) and [export arguments](../modes/export.md#arguments) for all options. With `nms` unset, run NMS on the CPU after inference; for YOLO26, `nms=False` selects the NMS-free head instead. Do not embed NMS with `nms=True`, because AMD lists NonMaxSuppression among the operators that can force the entire model onto the CPU.
+Load the exported directory to run inference or validate its INT8 accuracy. Without AMD's ONNX Runtime build, both run the INT8 model with stock ONNX Runtime; on a host without a GPU, that is the CPU:
 
-!!! warning "Keep AMD's ONNX Runtime build"
+!!! example "Predict"
 
-    AMD's Docker images ship their own ONNX Runtime build with the Vitis AI Execution Provider. Ultralytics checks for ONNX Runtime during export and may install the stock package over it. Export on any machine and copy the `.onnx` file into the container, or set `YOLO_AUTOINSTALL=false` when you run Ultralytics inside AMD's Docker image.
+    === "Python"
 
-### Step 3: Quantize and Compile with Vitis AI
+        ```python
+        from ultralytics import YOLO
 
-The workflows below use AMD's Docker images on an x86-64 Linux host. You do not need the board for this step. Choose the tab for your device:
+        # Load the exported AMD Xilinx model
+        model = YOLO("yolo26n_xilinx_model")
 
-=== "Versal AI Edge Gen 2 (VEK385)"
+        # Run inference
+        results = model("https://ultralytics.com/images/bus.jpg")
+        ```
 
-    1. Start AMD's Vitis AI 6.3 Docker image for Versal AI Edge Gen 2. See [system requirements](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/setup_and_installation/system_requirements.html).
-    2. **Quantize** the ONNX model to INT8 with [AMD Quark](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/model_quantization/model_quantization.html) using the `VINT8` configuration. AMD's minimum configuration also requires `Int32Bias=False`, `enable_npu_cnn=True`, `DedicatedQDQPair=True` and `QuantizeAllOpTypes=True`. Quark reads calibration data through a data reader that you write, so apply the same preprocessing as inference: letterbox resizing to the export size, RGB channel order, 0–1 scaling and NCHW layout, on representative images from your dataset.
-    3. **Exclude the post-processing subgraph** from quantization. AMD's [YOLOv8m tutorial](https://github.com/amd/Vitis-AI/tree/release/6.3/versal_2ve/examples/tutorials/yolov8m) warns that quantizing it causes missed detections. In that YOLOv8m example, the compiler then runs the tail in BF16 on the NPU; unsupported tail operators, such as YOLO26's top-k selection, still run on the CPU.
-    4. **Choose the board runtime before you compile.** Standard compilation works with ONNX Runtime, which runs NPU-incompatible operators, such as YOLO26's top-k selection, on the CPU itself, and with VART-ML only when every operator runs on the NPU. To run a model that keeps CPU operators under VART-ML, add AMD's [CPU partition passes](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/model_compilation/cpu_partition.html) to `vitisai_config.json`. Those artifacts cannot run through ONNX Runtime.
-    5. **Compile** by creating an ONNX Runtime session with the `VitisAIExecutionProvider` and a `vitisai_config.json` that names your target device. Compilation writes a `.rai` file to the cache directory. See [compiling a model](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/model_compilation/compiling.html).
-
-    To skip quantization, compile the FP32 ONNX model directly and the compiler converts it to BF16. Compilation requires an AMD AI Engine compiler license; see [AMD's licensing page](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/additional_information/license.html).
-
-=== "Versal AI Edge (VEK280)"
-
-    1. Start AMD's Vitis AI 6.3 Docker image for Versal AI Edge.
-    2. **Activate the NPU environment** for the NPU IP on your board by sourcing `settings.sh`. Pass your board's NPU IP name as an argument, or `LIST` to see the available IPs.
-    3. **Capture a snapshot** by running an ordinary inference script on representative images with the `VAISW_SNAPSHOT_DIRECTORY` environment variable set. No code changes are needed:
+    === "CLI"
 
         ```bash
-        # Activate the NPU environment inside the Vitis AI Docker container
-        source $VITIS_AI_REPO/npu_ip/settings.sh
-
-        # Capture a mixed INT8/BF16 snapshot, calibrating on 100 images from your inference script
-        VAISW_SNAPSHOT_DIRECTORY=snapshot.yolo26n VAISW_FE_PRECISION=MIXED VAISW_QUANTIZATION_NBIMAGES=100 python3 my_inference.py
+        # Run inference with the exported AMD Xilinx model
+        yolo predict model=yolo26n_xilinx_model source='https://ultralytics.com/images/bus.jpg'
         ```
 
-    `VAISW_FE_PRECISION` accepts `INT8` (default), `BF16` or `MIXED`, and `VAISW_QUANTIZATION_NBIMAGES` defaults to 4 images, so set a larger, representative number for detection models. The snapshot is tied to the NPU IP variant on your board. YOLO post-processing tails run on the AI Engines only in BF16 or MIXED precision. AMD's documentation differs on Softmax: its samples page says Softmax is not accelerated and maps YOLOv8's Softmax tail to the CPU, while the Vitis AI 6.1 [release notes](https://vitisai.docs.amd.com/projects/gen1/en/latest/docs/release_notes/release_notes.html) report full YOLOv8 acceleration with mixed precision. Inspect the `wrp_network_iriz.onnx` file inside the snapshot to confirm which parts of your model, including YOLO11 and YOLO26 attention, run on the NPU. See [bring your own model](https://vitisai.docs.amd.com/projects/gen1/en/latest/docs/customization_opportunities/byom.html).
+!!! example "Validate"
 
-=== "Zynq UltraScale+ and Kria (DPU)"
+    === "Python"
 
-    1. Start the [Vitis AI 3.5](https://xilinx.github.io/Vitis-AI/3.5/html/index.html) Docker image. Its PyTorch environment uses Python 3.8, which Ultralytics supports.
-    2. **Train with DPU-native activations** as described in [Make YOLO26 DPU-Ready with Hard-Swish](#make-yolo26-dpu-ready-with-hard-swish).
-    3. **Quantize** the PyTorch model with [vai_q_pytorch](https://github.com/Xilinx/Vitis-AI/blob/v3.5/src/vai_quantizer/vai_q_pytorch/README.md): calibrate on representative images, test the quantized accuracy on the host, then export a quantized `.xmodel` with batch size 1.
-    4. **Compile** for your DPU with `vai_c_xir` and the `arch.json` that matches your board's DPU configuration:
+        ```python
+        from ultralytics import YOLO
+
+        # Load the exported AMD Xilinx model
+        model = YOLO("yolo26n_xilinx_model")
+
+        # Validate accuracy on the COCO8 dataset
+        metrics = model.val(data="coco8.yaml")
+        ```
+
+    === "CLI"
 
         ```bash
-        vai_c_xir -x quantized/Model_int.xmodel -a arch.json -o compiled -n yolo26n
+        # Validate the exported AMD Xilinx model
+        yolo val model=yolo26n_xilinx_model data=coco8.yaml
         ```
 
-    The compiled `.xmodel` lists which subgraphs run on the DPU and which run on the CPU. See AMD's [model development workflow](https://xilinx.github.io/Vitis-AI/3.5/html/docs/workflow-model-development.html).
+## Supported Tasks
 
-### Step 4: Run and Validate on the Board
+AMD Xilinx export supports all seven Ultralytics tasks: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). Semantic segmentation and depth estimation are available only with [YOLO26](../models/yolo26.md), the only family that ships those heads. The YOLO26n checkpoint of every task exported, predicted, and validated on the CPU of an x86-64 Linux host, and a [YOLO11](../models/yolo11.md) detection model did too. Whether every operator of a model runs on the NPU is decided by the Vitis AI compiler, see [Deploy](#deploy).
 
-Prepare the board first. It must run a hardware design and Linux image that contain the accelerator configuration you compiled for, plus the matching Vitis AI runtime. See AMD's setup guides for [Zynq UltraScale+ and Kria DPU targets](https://xilinx.github.io/Vitis-AI/3.5/html/docs/workflow-model-deployment.html), [Versal AI Edge (VEK280)](https://vitisai.docs.amd.com/projects/gen1/en/latest/docs/quickstart/hardware.html) and [Versal AI Edge Gen 2 (VEK385)](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/setup_and_installation/board_setup.html).
+## Export Arguments
 
-Then copy the artifacts your runtime needs:
+| Argument   | Type                      | Default    | Description                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | ------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`   | `str`                     | `'xilinx'` | Target format for the exported model, defining compatibility with various deployment environments. The aliases `'vitis'`, `'vitisai'`, and `'versal'` export the same format.                                                                                                                                                                                                                  |
+| `name`     | `str`                     | `None`     | Versal AI Edge Series Gen 2 device the model is compiled for, written to `vitisai_config.json`. Uses `'ve2-xc2ve3858'`, the VEK385 evaluation kit, when unset. See [Target Device](#target-device).                                                                                                                                                                                            |
+| `imgsz`    | `int` or `tuple`          | `640`      | Image size of the model input, fixed in the exported model: an integer for square images or a tuple `(height, width)`. When not passed, the export uses the size the checkpoint was trained at. The official YOLO26 checkpoints use `640` for detect and segment, `640` (ADE20K) or `1024` (Cityscapes) for semantic, `768` for depth, `224` for classify, `640` for pose, and `1024` for OBB. |
+| `quantize` | `int` or `str`            | `None`     | Precision. INT8 is the only precision: unset, `8`, `'int8'`, and `'w8a8'` build INT8; `16`, `32`, `'w8a16'`, and `'w8a32'` raise an error. Replaces the deprecated `half`/`int8` flags.                                                                                                                                                                                                        |
+| `data`     | `str`                     | `None`     | Dataset YAML used for INT8 calibration; classification instead takes a dataset directory or a built-in dataset name. Calibration uses the `val` split unless `split` is set. When unset, the export uses the default dataset of the model task, such as `coco128.yaml` for detection.                                                                                                          |
+| `fraction` | `float`, `int`, or `list` | `1.0`      | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                       |
+| `nms`      | `bool`, optional          | `None`     | Select raw output (`None`, default) or the NMS-free head (`False`). Embedded NMS (`True`) is not supported: the export logs a warning and writes the raw output.                                                                                                                                                                                                                               |
+| `opset`    | `int`                     | `None`     | ONNX opset version of the exported model. Uses `17` when unset; other values are passed through.                                                                                                                                                                                                                                                                                               |
+| `simplify` | `bool`                    | `True`     | Simplifies the ONNX graph with `onnxslim` before quantization.                                                                                                                                                                                                                                                                                                                                 |
+| `device`   | `str`                     | `None`     | Device that traces the ONNX graph, `cpu` by default. Every export on this page ran on the CPU.                                                                                                                                                                                                                                                                                                 |
 
-| Flow                                | Artifacts to copy to the board                                                                               | Board runtime                        |
-| :---------------------------------- | :----------------------------------------------------------------------------------------------------------- | :----------------------------------- |
-| DPU (Zynq UltraScale+, Kria)        | Compiled `.xmodel`                                                                                           | VART; Graph Runner for CPU subgraphs |
-| NPU (Versal AI Edge, VEK280)        | Snapshot directory                                                                                           | VART-ML                              |
-| NPU (Versal AI Edge Gen 2), ORT     | FP32 or quantized ONNX model used for compilation, `vitisai_config.json` and the compiled cache directory    | ONNX Runtime with the Vitis AI EP    |
-| NPU (Versal AI Edge Gen 2), VART-ML | `.rai` file (with CPU partition passes if any operator runs on the CPU), plus a VART-ML runner configuration | VART-ML                              |
+For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
 
-For the NPU flows, the exported ONNX graph already decodes boxes and applies the class-score sigmoid, so the host only interprets the output:
+### Target Device
 
-- **`nms` unset**: detection models output a `(1, 4 + nc, anchors)` tensor of `xywh` boxes and per-class scores. Select the best class per anchor, convert boxes to corners, filter by confidence and run NMS; the Ultralytics [`non_max_suppression`](../reference/utils/nms.md) function performs all of these steps.
-- **`nms=False` (YOLO26)**: the model outputs a `(1, max_det, 6)` tensor of `[x1, y1, x2, y2, score, class]` rows, which only needs a confidence threshold.
+The Vitis AI compiler builds a model for one Versal AI Edge Series Gen 2 device, and `name` selects it. The export writes the device into `vitisai_config.json` and checks it against this list, ignoring upper or lower case:
 
-In both cases, rescale boxes from the letterboxed input back to the original image. Only graphs cut before the decode step need box decoding on the host. On the DPU, VART buffers hold fixed-point INT8 values: query each tensor's shape and `fix_point` scale, quantize inputs and dequantize outputs before applying the steps above. The Graph Runner returns the full graph's outputs, while a DPU-only runner returns intermediate DPU subgraph outputs that your code must finish computing. The layouts above are the ONNX (CPU view) layouts: VART-ML defaults to hardware tensor views whose shape, data type and memory layout can differ, so configure the runner's input and output tensor types as CPU views or convert the hardware format yourself (see AMD's [VART-ML architecture overview](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/appendix/ml-architecture-overview.html)).
+| `name`                    | Device                |
+| ------------------------- | --------------------- |
+| `ve2-xc2ve3858` (default) | VEK385 evaluation kit |
+| `ve2-xc2ve3504`           | `xc2ve3504`           |
+| `ve2-xc2ve3558`           | `xc2ve3558`           |
+| `ve2-xc2ve3804`           | `xc2ve3804`           |
+| `ve2-xc2ve3304`           | `xc2ve3304`           |
+| `ve2-xc2ve3358`           | `xc2ve3358`           |
 
-Compare on-device accuracy with the FP32 baseline from Step 1 using your own validation set and the same [performance metrics](../guides/yolo-performance-metrics.md), such as [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map). AMD's published YOLOv8m results on the VEK385 show the accuracy cost of INT8 deployment:
+For another board, look up the device part number in the documentation of the board. The device does not change the quantized model, only `vitisai_config.json`.
 
-| YOLOv8m configuration      | Hardware   | mAP50-95 (COCO) |
-| :------------------------- | :--------- | :-------------- |
-| FP32 ONNX                  | Host CPU   | 49.95           |
-| BF16                       | VEK385 NPU | 50.29           |
-| VINT8 quantized, FP32 tail | Host CPU   | 48.75           |
-| VINT8 with BF16 tail       | VEK385 NPU | 48.38           |
+### INT8 Quantization with AMD Quark
 
-Source: AMD [YOLOv8m tutorial for Versal AI Edge Gen 2](https://github.com/amd/Vitis-AI/tree/release/6.3/versal_2ve/examples/tutorials/yolov8m), which also reports a 10.69 ms average inference time over 100 VART runs at `dp_size=1`.
+The export always quantizes to INT8 with AMD Quark's `VINT8` configuration, symmetric INT8 with power-of-two scales, and enables Quark's NPU option for convolutional networks. The nodes of the model head, the last layer of the network (79 nodes for YOLO26n detection), stay in floating point. AMD's [YOLOv8m tutorial](https://github.com/amd/Vitis-AI/tree/release/6.3/versal_2ve/examples/tutorials/yolov8m) similarly keeps its detection tail out of INT8 and runs it in BF16 on the NPU.
 
-!!! question "Licensing for commercial products"
+- **Calibration data**: the export runs the images of `data` through the model to choose the INT8 scales, preprocessed as for inference. It calibrates on the `val` split unless you set `split`, and `fraction` limits the number of images. Without `data`, it uses the small default dataset of the task, such as `coco128.yaml` with 128 images for detection, and warns below 300 images: `AMD Xilinx: >300 images recommended for INT8 calibration, found 128 images.`
+- **No other precision**: `quantize=16` and `quantize=32` fail, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 
-    Shipping Ultralytics YOLO inside a commercial AMD Xilinx product requires either compliance with the [AGPL-3.0 license](https://www.ultralytics.com/legal/agpl-3-0-software-license) or an [Ultralytics Enterprise License](https://www.ultralytics.com/license).
+Calibrate on images that represent your deployment data:
 
-## Real-World Applications
+!!! example "INT8 calibration"
 
-AMD Xilinx devices are common wherever vision AI must run in real time, at low power, close to the sensor:
+    === "Python"
 
-- **Industrial and construction safety**: Detect people and machines around heavy equipment, and monitor work zones with [object detection](../tasks/detect.md) and [object counting](../guides/object-counting.md).
-- **Automotive and off-highway vision**: Run camera-based perception on qualified automotive-grade parts, supporting [autonomous vehicles](https://www.ultralytics.com/glossary/autonomous-vehicles) and driver assistance.
-- **Smart cameras and video analytics**: Combine video capture, encoding and YOLO inference on one chip for [security systems](../guides/security-alarm-system.md) and [video analytics](../guides/analytics.md).
-- **Machine vision and quality inspection**: Pair FPGA-based high-speed image capture with YOLO [instance segmentation](../tasks/segment.md) or [classification](../tasks/classify.md) for inline defect detection.
-- **Robotics and drones**: Use Kria KR260 or Versal modules for [pose estimation](../tasks/pose.md), [oriented object detection](../tasks/obb.md) and navigation with deterministic latency.
+        ```python
+        from ultralytics import YOLO
 
-## Summary
+        model = YOLO("yolo26n.pt")
 
-AMD Xilinx devices run YOLO models through two accelerator generations. The DPU on Zynq UltraScale+ and Kria uses the frozen Vitis AI 3.5 flow and produces `.xmodel` files. It needs DPU-native activations such as Hard-Swish, and it runs attention on the CPU. The NPU on Versal AI Edge and Versal AI Edge Gen 2 uses current Vitis AI releases. The Gen 2 NPU supports SiLU and attention operators and runs AMD's YOLOv8m example on the VEK385 almost entirely on the NPU, while operator coverage on the earlier VEK280 NPU depends on the Vitis AI version and precision.
+        # Calibrate on 10% of the COCO validation images (500 images); replace coco.yaml with your own dataset
+        model.export(format="xilinx", data="coco.yaml", fraction=0.1)  # creates 'yolo26n_xilinx_model/'
+        ```
 
-Native Ultralytics export for AMD Xilinx devices is coming soon. Until then, train with Ultralytics, [export to ONNX](onnx.md) for Versal NPU targets or keep the PyTorch checkpoint for DPU targets, and compile with Vitis AI as described above. For other deployment targets, see the [model deployment options guide](../guides/model-deployment-options.md), [deployment best practices](../guides/model-deployment-practices.md), and accelerator integrations such as [Hailo](hailo.md), [Rockchip RKNN](rockchip-rknn.md) and [Axelera](axelera.md).
+    === "CLI"
+
+        ```bash
+        # Calibrate on 10% of the COCO validation images (500 images); replace coco.yaml with your own dataset
+        yolo export model=yolo26n.pt format=xilinx data=coco.yaml fraction=0.1 # creates 'yolo26n_xilinx_model/'
+        ```
+
+On first use, `coco.yaml` downloads the full COCO dataset (20.3 GB, including the training images) even though calibration reads only the validation images.
+
+## Output Format
+
+The export writes one directory:
+
+| File                  | Contents                                                                                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yolo26n.onnx`        | The INT8 model with `QuantizeLinear` and `DequantizeLinear` nodes, opset 17, with the class names, task, image size, and export arguments stored as ONNX metadata |
+| `vitisai_config.json` | The Vitis AI compiler configuration: the `VAIML` target and the device from `name`                                                                                |
+
+The intermediate FP32 ONNX file is deleted after quantization. The model takes one input named `images` with shape `(1, 3, height, width)`: RGB, channels first, `float32`, scaled to 0-1. The batch size is always 1. Its outputs have the same names, shapes, and `float32` type as an [ONNX export](onnx.md#output-format) of the same model, except for semantic segmentation. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
+
+| Task     | Default `imgsz` | Output with `nms=None`                                | Output with `nms=False`                              |
+| -------- | --------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                       | `(1, 1000, 6)`                                       |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`              | `(1, 1000, 38)` and `(1, 32, 160, 160)`              |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`, `float32` score for each class | Same as `nms=None`                                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                         | Same as `nms=None`                                   |
+| Classify | `224`           | `(1, 1000)`, class probabilities                      | Same as `nms=None`                                   |
+| Pose     | `640`           | `(1, 56, 8400)`                                       | `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3 |
+| OBB      | `1024`          | `(1, 20, 21504)`                                      | `(1, 1000, 7)`: 4 box values, score, class, angle    |
+
+- **Raw output (`nms=None`)**: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task. Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
+- **NMS-free output (`nms=False`)**: `max_det` rows of `x1, y1, x2, y2, score, class` in input pixels, followed by the mask coefficients or keypoints. OBB rows are `center x, center y, width, height, score, class, angle`. Available for models with an NMS-free head, such as YOLO26.
+- **Semantic segmentation**: unlike the `uint8` class map of an ONNX export, the output holds a `float32` score for each class and pixel. Take the argmax over the class axis to get the class map.
+
+## Deploy
+
+`YOLO("yolo26n_xilinx_model")` loads the ONNX model from the directory with ONNX Runtime. When the installed ONNX Runtime offers the `VitisAIExecutionProvider`, as AMD's build does, and the directory holds `vitisai_config.json`, Ultralytics runs the model with that provider and passes the export directory as its cache directory and `yolo26n` as its cache key: where the Vitis AI compiler is installed, the first load compiles the model for the device in `vitisai_config.json` into that cache, and later loads reuse the compiled model. Otherwise it runs the model with stock ONNX Runtime like any ONNX model: with CUDA on a GPU when one is available, else on the CPU.
+
+The steps to run the model on the NPU. Step 1 was run when `format="xilinx"` was added in `ultralytics` 8.4.173; steps 2 and 3 were not run, because they need a Versal AI Edge Series Gen 2 board:
+
+1. **Compile on an x86-64 host.** Run AMD's [Vitis AI 6.3 Docker image for Versal AI Edge Gen 2](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/setup_and_installation/docker-setup.html), `amdih/vitis-ai:versal-2ve-release_v6.3_0924` on Docker Hub, with AMD's AIE-MLv2 Compiler license (`AIEMLv2build`) for the AI Engine compiler ([licensing](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/additional_information/license.html)). Copy the export directory into the container and create an ONNX Runtime session with the `VitisAIExecutionProvider`, as in AMD's [compilation guide](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/model_compilation/compiling.html), with the same options Ultralytics passes:
+
+    ```python
+    import onnxruntime as ort
+
+    d = "yolo26n_xilinx_model"
+    options = {"config_file": f"{d}/vitisai_config.json", "cache_dir": d, "cache_key": "yolo26n", "target": "VAIML"}
+    ort.InferenceSession(f"{d}/yolo26n.onnx", providers=["VitisAIExecutionProvider"], provider_options=[options])
+    ```
+
+    With these options the compiled model is written into the export directory under the `yolo26n` cache key, as described in AMD's [compiled model output](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/model_compilation/output.html). For a YOLO26n export for `ve2-xc2ve3858`, the compiler wrote `yolo26n/yolo26n.rai` and placed 99.9% of the operators and of the compute on the NPU in a single partition, with only the input `QuantizeLinear` on the CPU. Check `yolo26n/final-vaiml-pass-summary.txt` for the placement of your model.
+
+2. **Set up the board** with AMD's [board setup](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/setup_and_installation/board_setup.html) and [OSPI and SD card boot flow](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/setup_and_installation/board_setup_ospi_sd_eou.html), which flash AMD's Linux image to the board.
+3. **Run on the board.** Copy the export directory, with the compiled model from step 1, to the board. AMD's [ONNX Runtime Python inference](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/model_deployment/setup-hw.html) guide runs it with the board image's ONNX Runtime and the same `InferenceSession` call as in step 1. Loading it on the board with `YOLO("yolo26n_xilinx_model")` was not verified: Ultralytics uses the `VitisAIExecutionProvider` when the installed ONNX Runtime offers it, and keeps an installed `onnxruntime-vitisai` package instead of installing stock `onnxruntime` next to it. According to AMD's [guide to running the compiled model](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/model_deployment/model-inference.html), the provider does not deploy the model on the NPU when it cannot find the compiled model, and a new export of the checkpoint deletes it, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
+
+### Deployment Guides
+
+- **[Vitis AI documentation for Versal AI Edge Gen 2](https://vitisai.docs.amd.com/projects/gen2/en/latest/index.html)**: AMD's reference for compilation, the board image, and the runtime.
+- **[Supported operators](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/additional_information/ops_support.html)**: the operators the NPU runs and the CPU fallback, with the [unsupported operators](https://vitisai.docs.amd.com/projects/gen2/en/latest/docs/additional_information/ops_unsupported.html) listed separately.
+- **[AMD YOLOv8m tutorial](https://github.com/amd/Vitis-AI/tree/release/6.3/versal_2ve/examples/tutorials/yolov8m)**: AMD's end-to-end example on the VEK385, with accuracy and latency on the NPU.
+- **[Model deployment options](../guides/model-deployment-options.md)**: compare AMD Xilinx with the other export formats.
+
+## Deploying on Other AMD Xilinx Targets
+
+`format="xilinx"` builds models only for the NPU of Versal AI Edge Series Gen 2 devices. Other AMD Xilinx devices use other Vitis AI flows, which start from an Ultralytics PyTorch checkpoint or an [ONNX export](onnx.md):
+
+- **Zynq UltraScale+ MPSoC and Kria (ZCU102, ZCU104, KV260, KR260)**: these devices run models on the DPU, an accelerator built in the programmable logic, through [Vitis AI 3.5](https://xilinx.github.io/Vitis-AI/3.5/html/index.html). AMD's flow quantizes the PyTorch model, compiles it into an `.xmodel` file for the DPU configuration of the board, and runs it with the VART runtime, see AMD's [model development workflow](https://xilinx.github.io/Vitis-AI/3.5/html/docs/workflow-model-development.html). According to AMD's [list of supported operators](https://docs.amd.com/r/en-US/ug1414-vitis-ai/Currently-Supported-Operators), the DPU accelerates ReLU, ReLU6, LeakyReLU, Hard-Swish, and Hard-Sigmoid activations; SiLU, the default activation of YOLO models, is not in the list, and neither are the Softmax and the MatMul between two activations in the attention blocks of YOLO11 and YOLO26, which run on the CPU as separate subgraphs. [YOLOv8](../models/yolov8.md) has no attention blocks.
+- **Versal AI Edge Series (VEK280)**: the first-generation Versal AI Edge NPU compiles a model into a snapshot directory with the Vitis AI 6.3 flow for this series, see AMD's [bring your own model](https://vitisai.docs.amd.com/projects/gen1/en/latest/docs/customization_opportunities/byom.html) guide.
+
+To keep the convolutions of a YOLO26 model on the DPU, train it with Hard-Swish activations. Copy [`yolo26.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/26/yolo26.yaml) to `yolo26-hswish.yaml` and add one line under the parameters, which changes the default activation of every `Conv` block ([Model YAML Configuration Guide](../guides/model-yaml-config.md)):
+
+```yaml
+# Parameters
+nc: 80 # number of classes
+activation: nn.Hardswish() # default Conv activation, accelerated by the DPU
+end2end: True # whether to use end-to-end mode
+```
+
+Then build the model, transfer the pretrained YOLO26 weights, and [fine-tune](../guides/finetuning-guide.md) it on your dataset:
+
+```python
+from ultralytics import YOLO
+
+# Build YOLO26n with Hard-Swish activations; the 'n' in the name selects the nano scale
+model = YOLO("yolo26n-hswish.yaml").load("yolo26n.pt")  # transfer pretrained weights
+
+# Fine-tune so the network adapts to Hard-Swish
+model.train(data="coco8.yaml", epochs=100, imgsz=640)
+```
+
+Activations have no weights, so all 708 pretrained weight tensors transfer, and an ONNX export of the model contains 87 HardSwish operators. Replace `coco8.yaml` with your own [dataset](../datasets/index.md), and compare the accuracy with the SiLU model in [Val mode](../modes/val.md) before you deploy.
+
+## Limitations and Troubleshooting
+
+- **Linux only**: on macOS and Windows the export fails with `AMD Xilinx export is only supported on Linux.` before it builds the ONNX graph. Export on Linux or with [Ultralytics Platform](../platform/train/models.md#export-model). The exported directory also runs with stock ONNX Runtime, see [Quickstart](#quickstart).
+- **Python version**: with Python 3.10 or 3.14 the export fails before it builds the ONNX graph, for example with `Python>=3.11,<3.14 is required, but Python==3.14.10 is currently installed`. Exports ran with Python 3.11, 3.12, and 3.13.
+- **C++ compiler**: AMD Quark compiles its custom operators with the `c++` compiler on `PATH` on the first export. On Ubuntu and Debian, when no compiler is found, the export installs the `g++` package with `apt` and continues, which needs root or `sudo`, and logs `apt requirements: Ultralytics requirement ['g++'] not found, attempting AutoUpdate...`. With automatic installation turned off (`YOLO_AUTOINSTALL=False`), or on other distributions, install `g++` yourself; without it the export fails with `Stable-ABI ONNX custom_ops extension could not be loaded and JIT compilation failed.` and leaves an empty `yolo26n_xilinx_model/` directory.
+- **No other precision**: `quantize=16` fails with `quantize=16 (FP16) is not supported; format='xilinx' supports quantize=8 (INT8).`, and `quantize=32` with the same message for FP32.
+- **Fixed input shape**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='xilinx'`, and `batch` above `1` with the same message for `batch`. Export again to change the image size.
+- **Embedded NMS**: `nms=True` logs `format=xilinx does not support embedded NMS; using nms=None.` and writes the raw output, also for classification models. Export YOLO26 models with `nms=False` for final detections from the NMS-free head, or keep the default raw output and apply NMS in your code.
+- **NMS-free head on other models**: `nms=False` needs a model with an NMS-free head, such as YOLO26. For other models, for example YOLO11, the export warns `This model has no one-to-one head; using one-to-many outputs.` and writes the raw output, `(1, 84, 8400)` for YOLO11n detection.
+- **Invalid `name`**: a device that is not in the [list](#target-device) fails with `Invalid AMD Xilinx device 'vek385'. Valid devices are (...)`, which lists the six device names. Use the device name, not the name of the board.
+- **Few calibration images**: the default datasets of the tasks hold 4 to 128 images, and the export warns below 300, for example `AMD Xilinx: >300 images recommended for INT8 calibration, found 128 images.` Pass `data` with images from your deployment, see [INT8 Quantization](#int8-quantization-with-amd-quark).
+- **INT8 accuracy**: the accuracy loss depends on the model and task. On the 458 images of DOTAv1 val at `imgsz=1024`, YOLO26n-obb calibrated on the default `dota128.yaml` scored 38.0 mAP<sup>val</sup> 50-95 against 46.4 for the PyTorch model (on the 4 images of DOTA8 val, 33.7 against 89.4). Validate the exported model on your own data before you deploy it.
+- **Output directory**: every export of one checkpoint writes the same `yolo26n_xilinx_model/` directory, whatever its `name` or `imgsz`, and deletes the previous contents first, including a compiled model. Rename the directory to keep an export, and keep `_xilinx_model` at the end of its name, because Ultralytics recognizes the format by it: a copy named `yolo26n_vek385` failed with `is not a supported model format`, while `yolo26n_vek385_xilinx_model` loaded.
+- **ONNX file next to the checkpoint**: the export writes its intermediate FP32 model as `yolo26n.onnx` next to `yolo26n.pt` and deletes it even if quantization fails. An [ONNX export](onnx.md) of the same checkpoint in that directory is overwritten and deleted, so move it first or export ONNX again afterwards.
+- **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='xilinx' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export a checkpoint trained without `quantize=8`.
+- **ONNX opset**: other `opset` values are passed to the ONNX export unchanged, 13 and 20 exported and quantized, but the Vitis AI compiler was not run on them.
+- **CPU speed**: on a host without the `VitisAIExecutionProvider`, the INT8 model runs on the CPU, where its speed says nothing about the speed on the NPU. Use the CPU only to check the accuracy.
+
+## Benchmarks
+
+No Versal AI Edge Gen 2 device was available for this page, so it lists no latency measured on the NPU, and CPU latency says nothing about the NPU. The tables compare the accuracy of the PyTorch models and of their AMD Xilinx exports, both run on the CPU of an x86-64 Linux server, which shows the accuracy cost of INT8 quantization before you compile for the NPU. The [YOLO26 model page](../models/yolo26.md) lists the accuracy and speed of the PyTorch models.
+
+=== "Accuracy"
+
+    mAP<sup>val</sup> 50-95 on COCO val2017 (5,000 images) at `imgsz=640` and `batch=1`, higher is better.
+
+    | Model   | PyTorch | AMD Xilinx INT8 |
+    | ------- | ------- | --------------- |
+    | YOLO26n | 40.3    | 36.7            |
+    | YOLO26s | 48.0    | 42.5            |
+    | YOLO26m | 52.7    | 47.8            |
+    | YOLO26l | 54.4    | 51.0            |
+    | YOLO26x | 57.0    | 54.4            |
+
+=== "Size"
+
+    Size in MB (10^6 bytes): the `.pt` checkpoint and the `.onnx` file of the export directory. The smaller file for each model is in bold. The export log prints the size of the whole directory in MiB, `(3.4 MB)` for YOLO26n.
+
+    | Model   | PyTorch | AMD Xilinx INT8 |
+    | ------- | ------- | --------------- |
+    | YOLO26n | 5.5     | **3.6**         |
+    | YOLO26s | 20.4    | **11.7**        |
+    | YOLO26m | 44.3    | **25.6**        |
+    | YOLO26l | 53.2    | **30.3**        |
+    | YOLO26x | 118.7   | **66.5**        |
+
+INT8 lowered mAP<sup>val</sup> 50-95 by 2.6 to 5.5 points. Measured with `ultralytics` 8.4.215, AMD Quark 0.13, ONNX Runtime 1.32.0, and PyTorch 2.15.0 on the CPU of an AMD EPYC 9655 server, with `batch=1` and `rect=False` for both, so PyTorch also ran at 640x640. The INT8 models were calibrated on the default `coco128.yaml`; a second export of YOLO26n produced a file of the same size and the same mAP.
+
+## About AMD Xilinx
+
+AMD Xilinx adaptive SoCs combine Arm processors, programmable logic, and, on Versal AI Edge devices, AI Engines that run neural networks. Vitis AI is AMD's toolchain that quantizes, compiles, and runs models on them. For the device families and evaluation kits, see AMD's [adaptive SoCs and FPGAs](https://www.amd.com/en/products/adaptive-socs-and-fpgas.html).
 
 ## FAQ
 
+### Do I need an AMD board or license to export a model?
+
+No. The export runs on a Linux machine with Python 3.11 to 3.13 and needs no AMD hardware, account, or license, and the exported directory runs with stock ONNX Runtime to check its accuracy. Compiling the `.rai` model needs AMD's Vitis AI Docker image and an AI Engine compiler license, and running it on the NPU needs a Versal AI Edge Series Gen 2 board, see [Deploy](#deploy).
+
+### Which `name` should I use for my device?
+
+Use the Vitis AI device name of the Versal AI Edge Series Gen 2 part on your board, such as `ve2-xc2ve3858` for the VEK385 evaluation kit, the default. See [Target Device](#target-device) for the six supported names.
+
+### Why does my exported model run on the CPU?
+
+Ultralytics uses the `VitisAIExecutionProvider` only when the installed ONNX Runtime offers it, as AMD's build on a Versal AI Edge Series Gen 2 board does, and the export directory holds `vitisai_config.json`. With stock ONNX Runtime it runs the INT8 model like any ONNX model, on the CPU of a host without a GPU, which is how you check its accuracy before you deploy.
+
+### Can I export YOLO for a Zynq UltraScale+ or Kria KV260 board?
+
+Not with `format="xilinx"`, which builds models only for Versal AI Edge Series Gen 2 NPUs. Zynq UltraScale+ and Kria devices use the DPU flow of Vitis AI 3.5, see [Deploying on Other AMD Xilinx Targets](#deploying-on-other-amd-xilinx-targets).
+
 ### Is Xilinx part of AMD?
 
-Yes. AMD completed its acquisition of Xilinx in February 2022, and Xilinx products are now sold as AMD adaptive SoCs and FPGAs: AMD Zynq, AMD Kria, AMD Versal and AMD Vitis. Engineers still widely use the Xilinx name, and part numbers keep the `XC` prefix.
-
-### Can I export a YOLO model directly to AMD Xilinx with `model.export()`?
-
-Not yet. Native Ultralytics export for AMD Xilinx devices is coming soon. Today, export to ONNX with `model.export(format="onnx")` for Versal NPU targets, or quantize the trained PyTorch checkpoint with `vai_q_pytorch` for Zynq UltraScale+ and Kria DPU targets, then compile with AMD's Vitis AI tools as shown in [Deploy YOLO26 on AMD Xilinx Today](#deploy-yolo26-on-amd-xilinx-today).
-
-### What is the difference between a DPU and an NPU on AMD devices?
-
-The DPU (Deep Learning Processing Unit) is AMD's earlier INT8 accelerator. It is built in the programmable logic of Zynq UltraScale+ and Kria devices, compiled with Vitis AI 3.5, and produces `.xmodel` files. The NPU is its replacement in current Vitis AI releases. On Versal AI Edge devices it combines hardened AI Engines with programmable logic, supports INT8, BF16 and mixed precision, and supports more operators, including SiLU and, on Versal AI Edge Gen 2, attention.
-
-### What is an `.xmodel` file?
-
-An `.xmodel` is a serialized XIR graph used by the AMD DPU toolchain. The quantizer writes a quantized `.xmodel`, and the `vai_c_xir` compiler turns it into a compiled `.xmodel` that contains the DPU instruction stream, quantized INT8 weights and any subgraphs that must run on the CPU. The compiled file targets one specific DPU configuration, described by an `arch.json` fingerprint, and runs on the board through the Vitis AI Runtime (VART), or through the [Graph Runner](https://docs.amd.com/r/en-US/ug1354-xilinx-ai-sdk/Developing-with-Vitis-AI-API_3-Graph-Runner) when it contains CPU subgraphs.
-
-### Does the Zynq UltraScale+ DPU support SiLU and attention?
-
-No. The DPU accelerates only ReLU, ReLU6, LeakyReLU, Hard-Swish and Hard-Sigmoid activations, and it runs Sigmoid, Softmax and MatMul between two activations on the CPU. Train YOLO with `activation: nn.Hardswish()` in the model YAML to keep convolutions on the DPU, and see [Handling Attention Blocks on the DPU](#handling-attention-blocks-on-the-dpu) for attention options. Versal AI Edge Gen 2 NPUs support SiLU, Softmax and MatMul natively.
-
-### How do I run YOLO on a Kria KV260?
-
-The KV260 uses a Zynq UltraScale+ MPSoC with a DPU, so follow the DPU flow. Train a Hard-Swish YOLO26 model, quantize it with `vai_q_pytorch` in the Vitis AI 3.5 Docker image, compile it with `vai_c_xir` using the KV260's `arch.json`, and run the resulting `.xmodel` on the board with VART, or with the Graph Runner if it contains CPU subgraphs.
-
-### Do I need an AMD board to quantize and compile a model?
-
-No. Quantization and compilation run in AMD's Vitis AI Docker images on an x86-64 Linux host. You need the board only to run the compiled model and measure on-device latency and accuracy.
-
-### Which YOLO tasks can run on AMD Xilinx devices?
-
-Any task can run if its operators compile for your accelerator. Unsupported operators usually run on the CPU, but some can force the entire model onto the CPU or fail compilation. [Object detection](../tasks/detect.md) is the most common workload and the one AMD's own examples use. For [segmentation](../tasks/segment.md), [pose](../tasks/pose.md) and other tasks, check the compiler's partition report to confirm that the heavy layers run on the accelerator.
+Yes. [AMD completed its acquisition of Xilinx in February 2022](https://www.amd.com/en/newsroom/press-releases/2022-2-14-amd-completes-acquisition-of-xilinx.html), and the Zynq, Kria, Versal, and Vitis products are sold under the AMD brand. Device part numbers keep the `XC` prefix, as in the Vitis AI device name `ve2-xc2ve3858`.

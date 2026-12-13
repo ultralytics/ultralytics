@@ -1,10 +1,13 @@
 ---
+title: YOLO Knowledge Distillation
 comments: true
-description: Master knowledge distillation for Ultralytics YOLO to optimize student model performance with a teacher model.
-keywords: knowledge distillation, YOLO, Ultralytics, object detection, machine learning, computer vision, distill_model, teacher model, student model
+description: Train smaller, more accurate YOLO26 student models with knowledge distillation from a larger teacher via distill_model, locally or on Ultralytics Platform.
+keywords: knowledge distillation, YOLO distillation, YOLO, Ultralytics, Ultralytics Platform, cloud training, object detection, machine learning, computer vision, distill_model, teacher model, student model
 ---
 
 # Knowledge Distillation
+
+Knowledge distillation trains a small Ultralytics YOLO student model to learn from a larger teacher, so you deploy a more accurate small model. It works locally and with [Ultralytics Platform Cloud Training](#distill-on-ultralytics-platform-cloud-training).
 
 ## Quickstart
 
@@ -31,7 +34,7 @@ Train a smaller student model with guidance from a larger teacher model by addin
 
 [Knowledge distillation](https://www.ultralytics.com/glossary/knowledge-distillation) transfers knowledge from a large, accurate **teacher model** to a smaller **student model**. The student learns to mimic the teacher's internal feature representations, often achieving better accuracy than training from scratch.
 
-![Knowledge distillation workflow image](https://cdn.ul.run/i/69daf2d70527cec60e3c29bfb262839f.avif)
+![Knowledge distillation workflow with a frozen teacher model guiding a smaller student model](https://cdn.ul.run/i/69daf2d70527cec60e3c29bfb262839f.avif)
 
 **Use distillation when:**
 
@@ -47,13 +50,13 @@ Train a smaller student model with guidance from a larger teacher model by addin
 
 Knowledge distillation improves student [mAP](yolo-performance-metrics.md) across the entire YOLO26 family on [COCO](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml), with no added inference cost. The table below compares the standard YOLO26 models (baseline) against the same models trained with distillation from their recommended teacher.
 
-| Model                                                                  | size<br><sup>(pixels)</sup> | mAP<sup>val<br>50-95</sup><br>baseline | mAP<sup>val<br>50-95</sup><br>distilled | mAP<sup>val<br>50-95 (e2e)</sup><br>baseline | mAP<sup>val<br>50-95 (e2e)</sup><br>distilled |
-| ---------------------------------------------------------------------- | --------------------------- | -------------------------------------- | --------------------------------------- | -------------------------------------------- | --------------------------------------------- |
-| [YOLO26n-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 40.9                                   | **41.5**                                | 40.1                                         | **40.9**                                      |
-| [YOLO26s-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 48.6                                   | **49.2**                                | 47.8                                         | **48.6**                                      |
-| [YOLO26m-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 53.1                                   | **53.9**                                | 52.5                                         | **53.3**                                      |
-| [YOLO26l-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 55.0                                   | **56.0**                                | 54.4                                         | **55.5**                                      |
-| [YOLO26x-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 57.5                                   | **57.9**                                | 56.9                                         | **57.4**                                      |
+| Model                                                                  | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub><br>baseline | mAP<sup>val</sup><sub>50-95</sub><br>distilled | mAP<sup>val</sup><sub>50-95</sub><br>(e2e)<br>baseline | mAP<sup>val</sup><sub>50-95</sub><br>(e2e)<br>distilled |
+| ---------------------------------------------------------------------- | --------------------------- | --------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------- |
+| [YOLO26n-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 40.9                                          | **41.5**                                       | 40.1                                                   | **40.9**                                                |
+| [YOLO26s-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 48.6                                          | **49.2**                                       | 47.8                                                   | **48.6**                                                |
+| [YOLO26m-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 53.1                                          | **53.9**                                       | 52.5                                                   | **53.3**                                                |
+| [YOLO26l-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 55.0                                          | **56.0**                                       | 54.4                                                   | **55.5**                                                |
+| [YOLO26x-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 57.5                                          | **57.9**                                       | 56.9                                                   | **57.4**                                                |
 
 - **mAP<sup>val</sup>** values are for single-model single-scale on the [COCO val2017](https://cocodataset.org/) dataset. <br>Reproduce a distilled row with `yolo val detect model=yolo26n-distill.pt data=coco.yaml device=0`; add `nms=False` for the e2e column.
 - **e2e** values use the NMS-free inference path (`nms=False`); non-e2e values use default NMS post-processing (`nms=None`). See [End-to-End Detection](end2end-detection.md) for details.
@@ -95,32 +98,14 @@ Cross-family distillation (e.g., YOLO11 teacher with YOLO26 student) is **not su
 
 ```mermaid
 flowchart TD
-    A[Input Image Batch]:::start --> T[Teacher Model<br/>frozen, eval mode]:::extern
-    A --> S[Student Model<br/>trainable]:::proc
-
-    T --> |Detect head inputs| TF[Teacher Features]:::extern
-    S --> |Detect head inputs| SF[Student Features]:::proc
-
-    SF --> P[1×1 Conv Projector<br/>with ReLU]:::decide
-    P --> AF[Aligned Student Features]:::proc
-
-    TF --> SW[Score-weighted L2 Loss]:::proc
-    AF --> SW
-
-    S --> D[Detection Head]:::proc
-    D --> DL[box_loss + cls_loss + l1_loss]:::proc
-
-    SW --> |× dis| DIS[distillation loss]:::proc
-    DL --> TOTAL[Total Loss]:::out
-    DIS --> TOTAL
-
-    TOTAL --> BP[Backpropagate<br/>Student + Projector only]:::out
-
-    classDef start fill:#4CAF50,color:#fff
-    classDef proc fill:#2196F3,color:#fff
-    classDef decide fill:#FF9800,color:#fff
-    classDef out fill:#9C27B0,color:#fff
-    classDef extern fill:#607D8B,color:#fff
+    A([Image batch]) --> T[Teacher]
+    A --> S[Student]
+    S --> P[Projector]
+    T --> L[Score-weighted L2 loss]
+    P --> L
+    S -->|task losses| W[Total loss]
+    L -->|× dis| W
+    W --> B([Update student, projector])
 ```
 
 ## Task Support
@@ -234,6 +219,17 @@ Distillation training supports resuming from checkpoints. The teacher model is r
         yolo detect train resume model=runs/detect/train/weights/last.pt
         ```
 
+### Distill on Ultralytics Platform Cloud Training
+
+[Cloud Training](../platform/train/cloud-training.md) on Ultralytics Platform has no distillation field, but the **Advanced Settings** YAML editor in the training dialog also passes `distill_model` and `dis` to the job. Add `distill_model`, and optionally `dis`, below the listed parameters:
+
+```yaml
+distill_model: ul://your-workspace/your-project/your-teacher
+dis: 10.0
+```
+
+`distill_model` takes an official checkpoint name such as `yolo26s.pt` or the `ul://owner/project/model` URI of a Platform model. The job loads a `ul://` teacher with the API key of the workspace you train in, so it can use that workspace's own models, public models, and, when you train in your personal workspace, private models of teams you belong to. Any other private model can't be loaded, and the run fails. Starting a run with any other URL as the teacher returns an error. `dis` defaults to `6.0`. Because the teacher [slows training](#does-knowledge-distillation-slow-down-training), a distillation run costs more GPU time.
+
 ## Training Output
 
 When distillation is enabled, an additional `dis_loss` column appears in training logs:
@@ -256,7 +252,7 @@ The exported model contains **only the student weights**—file size and inferen
 
 ### How does distillation differ from standard training?
 
-Add the `distill_model` parameter—everything else works identically. An extra distillation loss computes during training, but the saved model is a standard YOLO model with no overhead.
+Add the `distill_model` parameter—everything else works identically. An extra distillation loss is computed during training, but the saved model is a standard YOLO model with no overhead.
 
 ### Does knowledge distillation slow down training?
 

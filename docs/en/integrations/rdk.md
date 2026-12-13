@@ -67,7 +67,7 @@ In [Ultralytics Platform](../platform/train/models.md), open a model's **Export*
   <img width="100%" src="https://cdn.ul.run/i/10f9b90bba51cd4df91416b889802f4b.avif" alt="D-Robotics RDK export format in the Ultralytics Platform model Export tab">
 </p>
 
-Platform displays INT8 as a fixed setting and calibrates on the default calibration dataset of the task, such as the 128 images of `coco128.yaml` for detection. It does not expose calibration `data` or `fraction` controls. Use the Python or CLI export above to calibrate with your own representative images.
+Platform displays INT8 as a fixed setting and calibrates on the exporter's default dataset for the task. It does not expose calibration `data` or `fraction` controls. Use the Python or CLI export above to calibrate with your own representative images.
 
 ## Supported Tasks
 
@@ -181,7 +181,7 @@ Copy the `yolo26n_rdk_model/` directory to the RDK X5 and run `yolo26n.bin` with
 - **Precision**: an export without `quantize` logs `rdk export defaults to quantize=8.` `quantize=16` and `quantize=32` fail with `format='rdk' supports quantize=8 (INT8).`
 - **Unsupported arguments**: `batch`, `dynamic`, `opset`, and `simplify` fail with, for example, `argument 'batch' is not supported for format='rdk'`. The intermediate ONNX graph always uses opset 11, the newest that `hb_mapper` accepts.
 - **Embedded NMS**: `nms=True` logs `format=rdk does not support embedded NMS; using nms=None.` and writes the raw output.
-- **Calibration without `data`**: the export calibrates on the default calibration dataset of the task, the 128 images of `coco128.yaml` for detection, `coco128-seg.yaml` for segmentation, `dota128.yaml` for OBB, and `imagenet100` for classification. Pass `data` with images that represent your deployment data.
+- **Calibration without `data`**: the export calibrates on the default calibration dataset of the task, `coco128.yaml` for detection, `coco128-seg.yaml` for segmentation, `dota128.yaml` for OBB, `imagenet100` for classification, `coco8-pose.yaml` for pose, `cityscapes8.yaml` for semantic segmentation, and `depth8.yaml` for depth. Pass `data` with images that represent your deployment data.
 - **Output directory**: exporting the same checkpoint replaces the model files in `yolo26n_rdk_model/` and removes any unused `tail.onnx`. Rename the directory to keep an earlier export.
 - **Other D-Robotics boards**: the export compiles for the BPU of the RDK X5 only.
 

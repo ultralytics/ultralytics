@@ -274,6 +274,8 @@ Seven of the eight INT8 models found the same objects as ONNX; YOLOv8n-seg found
 To run an Ultralytics IMX500 export in your own Python code on a computer, load `model_imx.onnx` with ONNX Runtime and the session options of `mct-quantizers`, which register the MCT quantizer operators, as Ultralytics does. The example needs the packages that the first Ultralytics prediction installs and a `bus.jpg` image in the working directory:
 
 ```python
+from pathlib import Path
+
 import mct_quantizers as mctq
 import numpy as np
 import onnxruntime as ort
@@ -284,7 +286,7 @@ from PIL import Image
 options = mctq.get_ort_session_options()  # registers the MCT quantizer operators
 options.enable_mem_reuse = False  # as Ultralytics does; without it, some models fail with a buffer shape mismatch
 session = ort.InferenceSession("yolo11n_imx_model/model_imx.onnx", options, providers=["CPUExecutionProvider"])
-labels = open("yolo11n_imx_model/labels.txt").read().splitlines()
+labels = Path("yolo11n_imx_model/labels.txt").read_text().splitlines()
 
 # Letterbox the RGB image to 640x640 with gray padding, channels first, scaled to 0-1
 image = Image.open("bus.jpg").convert("RGB")

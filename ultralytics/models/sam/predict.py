@@ -718,6 +718,8 @@ class Predictor(BasePredictor):
         Notes:
             - The input features is a torch.Tensor of shape (B, C, H, W) for SAM, or a dict[str, Any] for SAM2.
         """
+        if any(x is not None and len(x) == 0 for x in (bboxes, points, masks)):
+            return None, torch.zeros((0, 6), device=self.device)
         dst_shape = dst_shape or check_imgsz(self.args.imgsz, stride=self.stride, min_dim=2)
         prompts = self._prepare_prompts(dst_shape, src_shape, bboxes, points, labels, masks)
         pred_masks, pred_scores = self._inference_features(features, *prompts, multimask_output)

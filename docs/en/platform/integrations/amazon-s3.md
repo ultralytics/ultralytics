@@ -1,7 +1,7 @@
 ---
 plans: [pro, enterprise]
 comments: true
-description: Connect Amazon S3 to Ultralytics Platform and train YOLO models on images in your S3 buckets without uploading a copy.
+description: Connect Amazon S3 buckets to Ultralytics Platform to browse, annotate, and train YOLO models on your images in place, without uploading a copy.
 keywords: Ultralytics Platform, Amazon S3, AWS S3, S3 bucket, IAM access key, dataset import, YOLO, computer vision, cloud storage
 title: Amazon S3 Datasets - Ultralytics Platform
 ---
@@ -98,18 +98,18 @@ Each connected credential has an **AI features** switch in **Settings > Integrat
 - [Cloud training](../train/cloud-training.md)
 - [Image generation](#image-generation), on buckets with write access
 
-AI model providers are involved only for image generation, whose prompts Google Gemini plans from the source image, and for paid annotation models, which run on your workspace's own provider key. Platform keeps no copy of your images: features read them on demand, cloud training uses temporary copies for the duration of a run, and similar-image search keeps an embedding of each image, which is deleted when the image leaves Platform.
+For image generation, Google Gemini uses the source image to plan prompts. For [annotation models that require a provider key](../data/annotation.md#class-prompted-smart-annotation), the provider receives the image and prompt. Platform reads images on demand without storing a permanent copy. Cloud training uses temporary copies for the duration of a run, and similar-image search keeps an [embedding](https://www.ultralytics.com/glossary/embeddings) of each image, which is deleted when the image leaves Platform.
 
 Turn the switch off to keep images off Ultralytics GPUs and AI model providers. Turning it off stops new AI work; work already running finishes. Datasets on that credential then show **AI features off** with a link back to these settings, and each unavailable feature explains why. Manual annotation, sharing, and local training keep working, and the labels, models, and search results you already created are kept.
 
-You need the workspace admin or owner [role](../account/teams.md#roles-and-permissions) to change the switch. You can also set it with the [REST API](../api/index.md#set-ai-features), using the integration ID returned by `GET /api/integrations/buckets`:
+You need the workspace admin or owner [role](../account/teams.md#roles-and-permissions) to change the switch. You can also set it with the [REST API](../api/index.md#set-ai-features), using the integration ID returned by `GET /v1/integrations/buckets`:
 
 ```bash
 curl -X PATCH \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"processing": false}' \
-  https://platform.ultralytics.com/api/integrations/buckets/INTEGRATION_ID
+  https://api.ultralytics.com/v1/integrations/buckets/INTEGRATION_ID
 ```
 
 ## Image Generation
@@ -139,7 +139,7 @@ The dataset then behaves like any other: browse and [annotate](../data/annotatio
 
 !!! warning "Keep indexed objects immutable"
 
-    Every indexed image is pinned to its S3 object ETag, and Platform fails closed if an object changes underneath it. Add new objects instead of overwriting existing ones.
+    Every indexed image is pinned to its S3 object ETag, and Platform fails closed when it reads an object that changed underneath it. Cloud training downloads the current object, so an overwritten object trains with its new pixels. Add new objects instead of overwriting existing ones.
 
 ## Failed Imports
 
@@ -149,20 +149,20 @@ A retry re-lists the folder rather than resuming: objects added since the first 
 
 ## Training
 
-Managed training works through the normal training flow while [AI features](#ai-features) are on. Training uses Platform's own copies of the pinned images for the duration of the run, and your AWS credentials are never exposed to training workloads. With AI features off, the training dialog explains why cloud training is unavailable and offers local training instead.
+Managed training works through the normal training flow while [AI features](#ai-features) are on. The training machine downloads each image straight from your bucket through a read-only presigned link that expires after 7 days, and keeps temporary copies for the duration of the run. Your AWS credentials are never exposed to training workloads. Links already issued keep working until they expire unless you deactivate the access key in AWS IAM. With AI features off, the training dialog explains why cloud training is unavailable and offers local training instead.
 
 ## Disconnect a Connection
 
-Disconnecting deletes the stored credentials without touching anything in AWS. Datasets built from those buckets stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same IAM user is connected again. You can still rename them, edit their labels, or delete them while disconnected.
+Disconnecting deletes the stored credentials without touching anything in AWS. Datasets built from those buckets stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same IAM user is connected again. You can still rename them, edit their labels, or delete them while disconnected. Image links Platform already issued, to a training run in progress or in a dataset export, keep working until they expire after 7 days; to stop them sooner, deactivate the access key in AWS.
 
 To disconnect, go to **Settings > Integrations**, select **Amazon S3**, click **Disconnect** next to the credential, and confirm. Opening one of its datasets then shows **Amazon S3 Disconnected** with a link back to these settings, and the dataset returns automatically once you reconnect.
 
-You can also disconnect with the [REST API](../api/index.md), using the integration ID returned by `GET /api/integrations/buckets`:
+You can also disconnect with the [REST API](../api/index.md), using the integration ID returned by `GET /v1/integrations/buckets`:
 
 ```bash
 curl -X DELETE \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  https://platform.ultralytics.com/api/integrations/buckets/INTEGRATION_ID
+  https://api.ultralytics.com/v1/integrations/buckets/INTEGRATION_ID
 ```
 
 ```python
@@ -191,7 +191,7 @@ No. Platform lists the bucket once and indexes the image dimensions and labels i
 
 ### What happens if I add or change files in the bucket?
 
-A dataset is indexed once when it is created. New objects are not picked up until you create a new dataset or retry a failed import, and every indexed image is pinned to its version, so overwriting an object makes Platform fail closed on that image. Add new objects instead of replacing existing ones.
+A dataset is indexed once when it is created. New objects are not picked up until you create a new dataset or retry a failed import, and every indexed image is pinned to its version, so overwriting an object makes Platform fail closed when it reads that image, while cloud training downloads the new object. Add new objects instead of replacing existing ones.
 
 ### Why is smart annotation or clustering unavailable on my S3 dataset?
 

@@ -203,7 +203,7 @@ if fmt == "partner_format" and model.task not in {"detect", "segment"}:
     raise ValueError("Partner format only supports detection and segmentation models.")
 ```
 
-Do not hand-roll precision coercion here. An accelerator that only runs INT8 joins the shared `if fmt in {"deepx", "axelera", "imx", "edgetpu", "qnn", "hailo"}` set already in `__call__`, which warns and coerces `quantize` for every INT8-only format. Likewise, a runtime without top-k support joins the `if fmt in {"rknn", "ncnn", "executorch", "paddle", "imx", "edgetpu", "qnn"}` set that disables the `end2end` branch.
+Do not hand-roll precision coercion here. An accelerator that only runs INT8 joins the shared `if self.args.quantize is None and fmt in {...}` set already in `__call__`, which defaults `quantize` for every INT8-only format (`deepx`, `axelera`, `imx`, `edgetpu`, `qnn`, `hailo`, `xilinx`, `nxp`, `rdk`). Likewise, a runtime without top-k support joins the `if fmt in {"rknn", "ncnn", "executorch", "paddle", "imx", "edgetpu", "qnn", "nxp", "stedgeai"}` set that disables the `end2end` branch.
 
 Decide support for every task Ultralytics ships, in the canonical order `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`, and reject unsupported ones in this pre-validation block. Semantic segmentation and depth estimation are the newest tasks and are benchmarked in CI like the others. For NPU targets, `ClassMapModel` replaces semantic logits with a compact uint8 class map; add your format to the existing `if model.task == "semantic" and fmt in {"qnn", "coreml", "ascend"}` set rather than writing your own reduction.
 
@@ -449,9 +449,9 @@ if (
 
 ### Format Detection
 
-Format auto-detection is driven entirely by the `Suffix` column of `export_formats()`. The shared [`AutoBackend._model_type()`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/nn/autobackend.py) method substring-matches the registered suffixes against the file name and returns the first hit, so a suffix that is unique and not a substring of an existing one (for example `"_partner_model"` or `".partner"`) needs no edits to `_model_type()`.
+Format auto-detection is driven entirely by the `Suffix` column of `export_formats()`. The shared [`AutoBackend._model_type()`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/nn/autobackend.py) method substring-matches the registered suffixes against the file name and picks the match that ends last, then the longest one (so `best_qnn.onnx` resolves to `qnn`, not `onnx`), so a suffix that is unique and not a substring of an existing one (for example `"_partner_model"` or `".partner"`) needs no edits to `_model_type()`.
 
-Append the new row at the end of `export_formats()` rather than inserting it. `_model_type()` carries a positional special case, `types[5] |= name.endswith(".mlmodel")`, where index 5 is the CoreML row, and shifting it breaks CoreML detection. An unavoidably overlapping suffix needs an explicit override in `_model_type()` instead; the existing `_qnn.onnx` and `.tflite` branches are the precedent.
+Row order in `export_formats()` does not affect detection. A suffix that ends with an existing one, such as `_qnn.onnx`, resolves to your format because it is the longer match.
 
 ## Documentation
 

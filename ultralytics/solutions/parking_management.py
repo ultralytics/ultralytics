@@ -109,22 +109,17 @@ class ParkingPtsSelection:
 
     def upload_image(self) -> None:
         """Upload and display an image on the canvas, resizing it to fit within specified dimensions."""
-        from PIL import Image, ImageTk  # Scoped import because ImageTk requires tkinter package
+        from PIL import Image, ImageOps, ImageTk  # Scoped import because ImageTk requires tkinter package
 
         file = self.filedialog.askopenfilename(filetypes=[("Image Files", "*.png *.jpg *.jpeg")])
         if not file:
             LOGGER.info("No image selected.")
             return
 
-        self.image = Image.open(file)
+        self.image = ImageOps.exif_transpose(Image.open(file))
         self.imgw, self.imgh = self.image.size
-        aspect_ratio = self.imgw / self.imgh
-        canvas_width = (
-            min(self.canvas_max_width, self.imgw) if aspect_ratio > 1 else int(self.canvas_max_height * aspect_ratio)
-        )
-        canvas_height = (
-            min(self.canvas_max_height, self.imgh) if aspect_ratio <= 1 else int(canvas_width / aspect_ratio)
-        )
+        gain = min(self.canvas_max_width / self.imgw, self.canvas_max_height / self.imgh, 1)
+        canvas_width, canvas_height = round(self.imgw * gain), round(self.imgh * gain)
 
         self.canvas.config(width=canvas_width, height=canvas_height)
         self.canvas_image = ImageTk.PhotoImage(self.image.resize((canvas_width, canvas_height)))
@@ -209,6 +204,7 @@ class ParkingManagement(BaseSolution):
         Raises:
             ValueError: If `json_file` is not provided.
         """
+        kwargs.setdefault("tracker", None)  # use every per-frame detection unless a tracker is requested
         super().__init__(**kwargs)
 
         self.json_file = self.CFG["json_file"]  # Load parking regions JSON data
@@ -237,7 +233,7 @@ class ParkingManagement(BaseSolution):
         Returns:
             (SolutionResults): Contains processed image `plot_im`, 'filled_slots' (number of occupied parking slots),
                 'available_slots' (number of available parking slots), and 'total_tracks' (total number of
-                tracked objects).
+                detected objects).
 
         Examples:
             >>> parking_manager = ParkingManagement(json_file="parking_regions.json")
@@ -281,5 +277,5 @@ class ParkingManagement(BaseSolution):
             plot_im=plot_im,
             filled_slots=self.pr_info["Occupancy"],
             available_slots=self.pr_info["Available"],
-            total_tracks=len(self.track_ids),
+            total_tracks=len(self.boxes),
         )

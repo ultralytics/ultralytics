@@ -236,6 +236,8 @@ class Predictor(BasePredictor):
             >>> bboxes = [[100, 100, 200, 200]]
             >>> masks, scores = predictor.prompt_inference(im, bboxes=bboxes)
         """
+        if any(x is not None and len(x) == 0 for x in (bboxes, points, masks)):  # e.g. a detector found no boxes
+            return im.new_zeros((0, *im.shape[2:])), im.new_zeros(0)
         features = self.get_im_features(im) if self.features is None else self.features
         prompts = self._prepare_prompts(im.shape[2:], self.src_shape, bboxes, points, labels, masks)
         return self._inference_features(features, *prompts, multimask_output)

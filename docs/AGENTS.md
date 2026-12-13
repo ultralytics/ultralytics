@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for `docs/`; `CLAUDE.md` points here. Follow the root `AGENTS.md` for repository-wide rules, including the pinned prettier command for `docs/**/*.md`.
+Instructions for `docs/`. Follow the root `AGENTS.md` for repository-wide rules, including the pinned prettier command for `docs/**/*.md`.
 
 ## Ownership
 

@@ -64,7 +64,7 @@ Open the annotated image in the directory printed by the command. In Python, `re
 
 ## Follow objects across frames
 
-[Track](track.md) adds an ID to detections that belong to the same track. Try this short video. In Python, `stream=True` yields one frame at a time.
+[Track](track.md) uses [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) by default to assign the same ID to detections of an object across frames. Try this short video. In Python, `stream=True` yields one frame at a time.
 
 === "CLI"
 

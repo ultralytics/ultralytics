@@ -1,13 +1,13 @@
 ---
 title: YOLO26 End-to-End NMS-Free Detection
 comments: true
-description: Choose NMS or NMS-free inference with the nms argument and understand model outputs, accuracy, and export compatibility.
+description: Choose NMS or NMS-free inference in Ultralytics YOLO26 with the nms argument, and understand model outputs, accuracy trade-offs, and export compatibility.
 keywords: YOLO26, end-to-end detection, NMS-free inference, NMS, model export, deployment guide, Ultralytics, ONNX, TensorRT, CoreML
 ---
 
 # Understanding End-to-End Detection in Ultralytics YOLO26
 
-[YOLO26](../models/yolo26.md) trains both a **one-to-many** head and a **one-to-one** head. Prediction and validation use the one-to-many head with [Non-Maximum Suppression (NMS)](https://www.ultralytics.com/glossary/non-maximum-suppression-nms) by default. This favors accuracy using the same trained weights. Set `nms=False` to use the faster, NMS-free one-to-one head instead.
+[YOLO26](../models/yolo26.md) trains both a **one-to-many** head and a **one-to-one** head. Prediction and validation use the one-to-many head with [Non-Maximum Suppression (NMS)](https://www.ultralytics.com/glossary/non-maximum-suppression-nms) by default. This favors accuracy using the same trained weights. Set `nms=False` to use the faster, [NMS-free](https://www.ultralytics.com/blog/why-ultralytics-yolo26-removes-nms-and-how-that-changes-deployment) one-to-one head instead.
 
 One argument controls the choice across [prediction](../modes/predict.md), [validation](../modes/val.md), [tracking](../modes/track.md), [export](../modes/export.md), and [benchmarking](../modes/benchmark.md):
 
@@ -50,21 +50,21 @@ One argument controls the choice across [prediction](../modes/predict.md), [vali
 
 ## How End-to-End Detection Works
 
-Both heads share the backbone and neck and are optimized during [training](../modes/train.md). The one-to-many head provides multiple candidate predictions per object; NMS removes overlapping detections. The one-to-one head learns to produce a single prediction per object. Selecting the inference path does not disable dual-head supervision. Validation during training uses the selected inference head, so checkpoint selection and early stopping follow the same predictions as deployment.
+Both heads share the [backbone](https://www.ultralytics.com/glossary/backbone) and neck and are optimized during [training](../modes/train.md). The one-to-many head provides multiple candidate predictions per object; NMS removes overlapping detections. The one-to-one head learns to produce a single prediction per object. Selecting the inference path does not disable dual-head supervision. Validation during training uses the selected inference head, so checkpoint selection and early stopping follow the same predictions as deployment.
 
 | Head                  | Detection output before external processing | Processing                               |
 | --------------------- | ------------------------------------------- | ---------------------------------------- |
 | One-to-many (default) | `(N, nc + 4, 8400)`                         | Confidence filtering and NMS             |
-| One-to-one            | `(N, 300, 6)`                               | Confidence filtering; no IoU suppression |
+| One-to-one            | `(N, 1000, 6)`                              | Confidence filtering; no IoU suppression |
 
 Here `N` is batch size, `nc` is the number of classes, and 8400 is the candidate count at `imgsz=640`. The one-to-one detection rows contain `[x1, y1, x2, y2, confidence, class_id]`. Other detection tasks carry additional outputs:
 
-| Task                                         | End-to-end output                      | Extra data                       |
-| -------------------------------------------- | -------------------------------------- | -------------------------------- |
-| [Detection](../tasks/detect.md)              | `(N, 300, 6)`                          | —                                |
-| [Instance segmentation](../tasks/segment.md) | `(N, 300, 6 + nm)` and `(N, nm, H, W)` | Mask coefficients and prototypes |
-| [Pose](../tasks/pose.md)                     | `(N, 300, 57)`                         | 17 keypoints × 3 values          |
-| [OBB](../tasks/obb.md)                       | `(N, 300, 7)`                          | Rotation angle                   |
+| Task                                         | End-to-end output                       | Extra data                       |
+| -------------------------------------------- | --------------------------------------- | -------------------------------- |
+| [Detection](../tasks/detect.md)              | `(N, 1000, 6)`                          | —                                |
+| [Instance segmentation](../tasks/segment.md) | `(N, 1000, 6 + nm)` and `(N, nm, H, W)` | Mask coefficients and prototypes |
+| [Pose](../tasks/pose.md)                     | `(N, 1000, 57)`                         | 17 keypoints × 3 values          |
+| [OBB](../tasks/obb.md)                       | `(N, 1000, 7)`                          | Rotation angle                   |
 
 Fusion removes unused inference branches as well as folding Conv and BatchNorm layers. Keep the original training checkpoint if you need to switch heads: fusion cannot reconstruct a branch that has already been removed. A model with only its one-to-one head remaining keeps that available path.
 
@@ -74,7 +74,7 @@ YOLOv8, YOLO11 and YOLO26 detection models export raw one-to-many predictions by
 
 |                     | `nms=None`                        | `nms=False`                           |
 | ------------------- | --------------------------------- | ------------------------------------- |
-| Detection output    | `(N, nc + 4, 8400)`               | `(N, 300, 6)`                         |
+| Detection output    | `(N, nc + 4, 8400)`               | `(N, 1000, 6)`                        |
 | Box format          | `xywh`                            | `xyxy`                                |
 | Scores              | One score per class per candidate | Confidence and class ID per detection |
 | External processing | Confidence filtering and NMS      | Confidence filtering                  |
@@ -99,7 +99,7 @@ See the individual [integration guides](../integrations/index.md) for hardware r
 
 ## Accuracy and Speed Trade-offs
 
-The [published YOLO26 COCO results](../models/yolo26.md) show that the one-to-many head improves detection mAP by 0.6–0.8 points across the five scales: for example, 40.9 versus 40.1 for YOLO26n, and 57.5 versus 56.9 for YOLO26x. The one-to-one head avoids the NMS pass and favors latency. These results motivate the default; they do not guarantee a gain on every dataset.
+The [published YOLO26 COCO results](../models/yolo26.md#performance-metrics) show that the one-to-many head improves detection mAP by 0.6–0.8 points across the five scales: for example, 40.9 versus 40.1 for YOLO26n, and 57.5 versus 56.9 for YOLO26x. The one-to-one head avoids the NMS pass and favors latency. These results motivate the default; they do not guarantee a gain on every dataset.
 
 Published NMS-free speed measurements use `nms=False`. Compare accuracy and latency using the same head selection, image size, precision and hardware.
 
@@ -107,9 +107,9 @@ Published NMS-free speed measurements use `nms=False`. Compare accuracy and late
 
 ### What does `max_det` control?
 
-It limits detections returned by prediction and validation. For end-to-end and embedded-NMS exports, the limit is part of the graph, so re-export to change it; CoreML detection embedded NMS is the exception and has no detection cap. End-to-end output can contain fewer candidates when the image supplies fewer than `max_det` anchors.
+It limits detections returned by prediction and validation. For end-to-end and embedded-NMS exports, the limit is part of the graph, so re-export to change it; CoreML detection embedded NMS is the exception and has no detection cap. End-to-end output can contain fewer candidates when the image supplies fewer than `max_det` anchors. A `dynamic=True` export fixes the limit for its export size and fails on inputs with fewer anchors: an input needs at least 224x224 pixels with the default `max_det=1000`, or 128x128 with `max_det=300`.
 
-### My exported ONNX model outputs `(1, 300, 6)` — is that correct?
+### My exported ONNX model outputs `(1, 1000, 6)` — is that correct?
 
 Yes, for `nms=False` or `nms=True` with the default detection limit. The shape alone does not identify which head was exported. A default raw COCO detection export instead normally has shape `(1, 84, 8400)` at `imgsz=640`.
 

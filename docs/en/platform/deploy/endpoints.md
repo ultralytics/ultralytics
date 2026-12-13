@@ -1,13 +1,13 @@
 ---
 plans: [free, pro, enterprise]
 comments: true
-description: Deploy YOLO models to dedicated endpoints in 42 global regions with configurable resources and monitoring on Ultralytics Platform.
+description: Deploy Ultralytics YOLO models to dedicated, single-tenant endpoints in 42 global regions with configurable CPU and memory, scale-to-zero, and monitoring.
 keywords: Ultralytics Platform, deployment, endpoints, YOLO, production, scaling, global regions
 ---
 
 # Dedicated Endpoints
 
-[Ultralytics Platform](https://platform.ultralytics.com) enables deployment of YOLO models to dedicated endpoints in 42 global regions. Each endpoint is a single-tenant service with a unique endpoint URL and independent monitoring. The default resource size scales to zero when idle; custom sizes keep a warm instance and are billed for uptime.
+[Ultralytics Platform](https://platform.ultralytics.com) deploys YOLO models to [dedicated endpoints](https://www.ultralytics.com/blog/dedicated-inference-endpoints-vs-shared-inference-for-deployment) in 42 global regions. Each endpoint is a single-tenant service with a unique endpoint URL and independent monitoring. The default resource size scales to zero when idle; custom sizes keep a warm instance and are billed for uptime.
 
 ![Ultralytics Platform Model Deploy Tab With Region Map And Table](https://cdn.ul.run/i/6685f2d9d5c34b9d72f61263dcb6ad81.avif)<!-- screenshot -->
 
@@ -15,7 +15,7 @@ keywords: Ultralytics Platform, deployment, endpoints, YOLO, production, scaling
 
 ### From the Deploy Tab
 
-Deploy a model from its `Deploy` tab:
+[Deploy a model](https://academy.ultralytics.com/courses/build-with-ultralytics-platform/deploy-a-model) from its `Deploy` tab:
 
 1. Navigate to your model
 2. Click the **Deploy** tab
@@ -35,7 +35,7 @@ Create a deployment from the **Deployments** tab on your profile or from the sid
 4. Choose CPU and memory, review the pricing, and edit the suggested deployment name if needed
 5. Click **Create Deployment**
 
-![Ultralytics Platform New Deployment Dialog With Model Selector And Region Map](https://cdn.ul.run/i/2d1fc20911da8996760b623166b1e431.avif)<!-- screenshot -->
+![Ultralytics Platform New Deployment Dialog With Model Selector And Region Map](https://cdn.ul.run/i/23e5ff097f801f0312437d3be3c6499e.avif)<!-- screenshot -->
 
 ### Deployment Lifecycle
 
@@ -164,11 +164,11 @@ The `New Deployment` dialog lets you select a model, region, resources, and depl
 | **CPU and Memory**  | Select the resource size and review its displayed pricing         |
 | **Deployment Name** | Auto-generated once model and region are set, and editable        |
 
-![Ultralytics Platform New Deployment Dialog Fixed Resource Defaults](https://cdn.ul.run/i/5eea1e0b458268cdab03a1ba95a40f2f.avif)<!-- screenshot -->
+![Ultralytics Platform New Deployment Dialog Fixed Resource Defaults](https://cdn.ul.run/i/d54c42dd60d8d6b725a3b4368a489c44.avif)<!-- screenshot -->
 
 Choose the CPU and memory size in the resources controls and review the displayed pricing before creating the deployment. CPU options are 1, 2, 4, 6, or 8 vCPU and memory options are 2 to 32 GiB; larger memory sizes need more vCPU (for example, 16 GiB requires at least 4 vCPU), and the dialog explains any invalid combination. The default size (1 vCPU, 2 GiB) is free and scales to zero when idle. Custom sizes keep one warm instance and are charged at the displayed regional hourly rate from readiness until you stop the endpoint, including idle time. Creating, starting, or resizing to a custom size requires available credits, and custom-size endpoints are stopped automatically when the workspace runs out of credits. [Agents](../agents.md#choose-where-to-run) reuses this dialog when you select **New deployment…**.
 
-![Ultralytics Platform New Deployment Dialog Custom CPU Memory Pricing](https://cdn.ul.run/i/1707f1a302d6cdfa9c9c55af00ef954c.avif)<!-- screenshot -->
+![Ultralytics Platform New Deployment Dialog Custom CPU Memory Pricing](https://cdn.ul.run/i/94fc9e76f51eb307d2ba62037131919b.avif)<!-- screenshot -->
 
 !!! note "Auto-Generated Names"
 
@@ -272,7 +272,7 @@ Each endpoint has a unique URL, for example:
 https://predict-<deployment-id>-<hash>-<region>.a.run.app
 ```
 
-![Ultralytics Platform Deployment Card Endpoint Url With Copy Button](https://cdn.ul.run/i/92ab89459102781c312f7e391b27ed44.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Card Endpoint Url With Copy Button](https://cdn.ul.run/i/53f8cdbd30769b524ba234a1c7efd1f4.avif)<!-- screenshot -->
 
 Click the copy button to copy the URL. Click **API documentation** to open the endpoint's own API reference. The endpoint
 serves these paths:
@@ -356,7 +356,7 @@ through the Platform predict proxy in the browser.
 ### Direct Endpoint Requests
 
 Send production requests directly to the URL shown on the deployment page. These requests do not pass through the
-Platform API rate limiter, so the 20 requests/minute predict limit does not apply. The endpoint still has its own
+Platform API rate limiter, so the 300 requests/minute predict limit does not apply. The endpoint still has its own
 capacity ceiling:
 
 - A single instance serves each endpoint, processing a limited number of requests at once
@@ -379,7 +379,7 @@ capacity ceiling:
     headers = {"Authorization": "Bearer YOUR_API_KEY"}
 
     # Inference parameters
-    data = {"conf": 0.25, "iou": 0.7, "imgsz": 640}
+    data = {"conf": 0.25, "iou": 0.5, "imgsz": 640}
 
     # Send image for inference
     with open("image.jpg", "rb") as f:
@@ -395,7 +395,7 @@ capacity ceiling:
     const formData = new FormData();
     formData.append("file", fileInput.files[0]);
     formData.append("conf", "0.25");
-    formData.append("iou", "0.7");
+    formData.append("iou", "0.5");
     formData.append("imgsz", "640");
 
     // Send image for inference
@@ -420,7 +420,7 @@ capacity ceiling:
       -H "Authorization: Bearer YOUR_API_KEY" \
       -F "file=@image.jpg" \
       -F "conf=0.25" \
-      -F "iou=0.7" \
+      -F "iou=0.5" \
       -F "imgsz=640"
     ```
 
@@ -429,7 +429,7 @@ capacity ceiling:
 {% include "macros/platform-inference-parameters.md" %}
 
 An endpoint keeps the inference runtime from its last rollout, so newer behavior such as the training-size `imgsz`
-default or `vid_stride` above reaches it when a new revision rolls out, for example after you
+default, `vid_stride`, or a `data:` URL or larger base64 `source` above reaches it when a new revision rolls out, for example after you
 [replace its model](#replace-a-model) or [change its CPU or memory](#update-cpu-and-memory). Pass `imgsz` explicitly
 for a fixed input size.
 

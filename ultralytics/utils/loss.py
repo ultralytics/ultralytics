@@ -21,7 +21,7 @@ from ultralytics.utils.tal import (
     dist2rbox,
     make_anchors,
 )
-from ultralytics.utils.torch_utils import autocast
+from ultralytics.utils.torch_utils import autocast, interpolate_bilinear
 
 from .metrics import bbox_iou, probiou
 from .tal import bbox2dist, rbox2dist
@@ -151,11 +151,11 @@ class BboxLoss(nn.Module):
             target_ltrb = bbox2dist(anchor_points, target_bboxes)
             # normalize ltrb by image size
             target_ltrb = target_ltrb * stride
-            target_ltrb[..., 0::2] /= imgsz[1]
-            target_ltrb[..., 1::2] /= imgsz[0]
+            target_ltrb[..., 0::2].div_(imgsz[1])
+            target_ltrb[..., 1::2].div_(imgsz[0])
             pred_dist = pred_dist * stride
-            pred_dist[..., 0::2] /= imgsz[1]
-            pred_dist[..., 1::2] /= imgsz[0]
+            pred_dist[..., 0::2].div_(imgsz[1])
+            pred_dist[..., 1::2].div_(imgsz[0])
             loss_dfl = (
                 F.l1_loss(pred_dist[fg_mask], target_ltrb[fg_mask], reduction="none").mean(-1, keepdim=True) * weight
             )
@@ -263,11 +263,11 @@ class RotatedBboxLoss(BboxLoss):
         else:
             target_ltrb = rbox2dist(target_bboxes[..., :4], anchor_points, target_bboxes[..., 4:5])
             target_ltrb = target_ltrb * stride
-            target_ltrb[..., 0::2] /= imgsz[1]
-            target_ltrb[..., 1::2] /= imgsz[0]
+            target_ltrb[..., 0::2].div_(imgsz[1])
+            target_ltrb[..., 1::2].div_(imgsz[0])
             pred_dist = pred_dist * stride
-            pred_dist[..., 0::2] /= imgsz[1]
-            pred_dist[..., 1::2] /= imgsz[0]
+            pred_dist[..., 0::2].div_(imgsz[1])
+            pred_dist[..., 1::2].div_(imgsz[0])
             loss_dfl = (
                 F.l1_loss(pred_dist[fg_mask], target_ltrb[fg_mask], reduction="none").mean(-1, keepdim=True) * weight
             )
@@ -480,9 +480,9 @@ class v8DetectionLoss:
             stride_tensor,
         )
 
-        loss[0] *= self.hyp.box  # box gain
-        loss[1] *= self.hyp.cls  # cls gain
-        loss[2] *= self.hyp.dfl  # dfl gain
+        loss[0].mul_(self.hyp.box)  # box gain
+        loss[1].mul_(self.hyp.cls)  # cls gain
+        loss[2].mul_(self.hyp.dfl)  # dfl gain
         return (
             (fg_mask, target_gt_idx, target_bboxes, anchor_points, stride_tensor),
             loss,
@@ -544,7 +544,7 @@ class v8SegmentationLoss(v8DetectionLoss):
             masks = batch["masks"].to(self.device).float()
             if tuple(masks.shape[-2:]) != (mask_h, mask_w):  # downsample
                 # masks = F.interpolate(masks[None], (mask_h, mask_w), mode="nearest")[0]
-                proto = F.interpolate(proto, masks.shape[-2:], mode="bilinear", align_corners=False)
+                proto = interpolate_bilinear(proto, masks.shape[-2:])
 
             imgsz = (
                 torch.tensor(preds["feats"][0].shape[2:], device=self.device, dtype=pred_masks.dtype) * self.stride[0]
@@ -575,41 +575,16 @@ class v8SegmentationLoss(v8DetectionLoss):
                 sem_masks.scatter_(1, sem_idx, present.unsqueeze(1).float())  # NxCxHxW
 
                 loss[4] = self.bcedice_loss(pred_semantic, sem_masks)
-                loss[4] *= self.hyp.box  # seg gain
+                loss[4].mul_(self.hyp.box)  # seg gain
 
         # WARNING: lines below prevent Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
         else:
-            loss[1] += (proto * 0).sum() + (pred_masks * 0).sum()  # inf sums may lead to nan loss
+            loss[1].add_((proto * 0).sum() + (pred_masks * 0).sum())  # inf sums may lead to nan loss
             if pred_semantic is not None:
-                loss[4] += (pred_semantic * 0).sum()
+                loss[4].add_((pred_semantic * 0).sum())
 
-        loss[1] *= self.hyp.box  # seg gain
+        loss[1].mul_(self.hyp.box)  # seg gain
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, seg, cls, dfl, semantic)
-
-    @staticmethod
-    def single_mask_loss(
-        gt_mask: torch.Tensor, pred: torch.Tensor, proto: torch.Tensor, xyxy: torch.Tensor, area: torch.Tensor
-    ) -> torch.Tensor:
-        """Compute the instance segmentation loss for a single image.
-
-        Args:
-            gt_mask (torch.Tensor): Ground truth mask of shape (N, H, W), where N is the number of objects.
-            pred (torch.Tensor): Predicted mask coefficients of shape (N, 32).
-            proto (torch.Tensor): Prototype masks of shape (32, H, W).
-            xyxy (torch.Tensor): Ground truth bounding boxes in xyxy format, scaled to mask (prototype) resolution, of
-                shape (N, 4).
-            area (torch.Tensor): Normalized area (image fraction) of each ground truth bounding box of shape (N,).
-
-        Returns:
-            (torch.Tensor): The calculated mask loss for a single image.
-
-        Notes:
-            The function uses the equation pred_mask = torch.einsum('in,nhw->ihw', pred, proto) to produce the
-            predicted masks from the prototype masks and predicted mask coefficients.
-        """
-        pred_mask = torch.einsum("in,nhw->ihw", pred, proto)  # (n, 32) @ (32, 80, 80) -> (n, 80, 80)
-        loss = F.binary_cross_entropy_with_logits(pred_mask, gt_mask, reduction="none")
-        return (crop_mask(loss, xyxy).mean(dim=(1, 2)) / area).sum()
 
     def calculate_segmentation_loss(
         self,
@@ -638,41 +613,49 @@ class v8SegmentationLoss(v8DetectionLoss):
         Returns:
             (torch.Tensor): The calculated loss for instance segmentation, normalized by the number of foreground
                 anchors.
-
-        Notes:
-            The batch loss can be computed for improved speed at higher memory usage.
-            For example, pred_mask can be computed as follows:
-                pred_mask = torch.einsum('in,nhw->ihw', pred, proto)  # (i, 32) @ (32, 160, 160) -> (i, 160, 160)
         """
         _, _, mask_h, mask_w = proto.shape
         loss = 0
 
+        # Foreground anchors of the whole batch, found with two host syncs
+        b, a = fg_mask.nonzero(as_tuple=True)
+        counts = fg_mask.sum(1).tolist()
+        mask_idx = target_gt_idx[b, a]
+
         # Normalize to 0-1
-        target_bboxes_normalized = target_bboxes / imgsz[[1, 0, 1, 0]]
+        target_bboxes_normalized = target_bboxes[b, a] / imgsz[[1, 0, 1, 0]]
 
         # Areas of target bboxes
-        marea = xyxy2xywh(target_bboxes_normalized)[..., 2:].prod(2)
+        marea = xyxy2xywh(target_bboxes_normalized)[..., 2:].prod(-1)
 
         # Normalize to mask size
         mxyxy = target_bboxes_normalized * torch.tensor([mask_w, mask_h, mask_w, mask_h], device=proto.device)
 
-        # Foreground anchor indices of each image, found with two host syncs for the whole batch
-        fg_idx = fg_mask.nonzero(as_tuple=True)[1].split(fg_mask.sum(1).tolist())
-        for i, single_i in enumerate(zip(fg_idx, target_gt_idx, pred_masks, proto, mxyxy, marea)):
-            idx, target_gt_idx_i, pred_masks_i, proto_i, mxyxy_i, marea_i = single_i
-            if idx.numel():
-                mask_idx = target_gt_idx_i[idx]
+        if self.overlap:  # (bs, h, w) index masks, compared per image
+            masks, ids = masks.unbind(), (mask_idx + 1).view(-1, 1, 1).split(counts)
+        else:  # row of each anchor's object in the flat (n_objects, h, w) masks
+            n_obj = torch.bincount(batch_idx.view(-1).long().to(b.device), minlength=len(counts))
+            mask_idx = mask_idx + (n_obj.cumsum(0) - n_obj)[b]
+        coefs, protos = pred_masks[b, a].split(counts), proto.flatten(2).unbind()
+        budget = (1 << 22) // (mask_h * mask_w)  # anchors per group, ~4M mask pixels
+        i = s = 0  # image and anchor cursors
+        while i < len(counts):
+            j, n = i + 1, counts[i]
+            while j < len(counts) and n + counts[j] <= budget:
+                n += counts[j]
+                j += 1
+            if n:
+                # Only the prototype product is per image: (1, n_i, 32) @ (1, 32, h*w) -> (1, n_i, h*w)
+                pred_mask = [torch.bmm(c[None], p[None]) for c, p in zip(coefs[i:j], protos[i:j])]
+                pred_mask = (torch.cat(pred_mask, 1) if j - i > 1 else pred_mask[0]).view(n, mask_h, mask_w)
                 if self.overlap:
-                    gt_mask = masks[i] == (mask_idx + 1).view(-1, 1, 1)
-                    gt_mask = gt_mask.float()
+                    gt_mask = [m == g for m, g in zip(masks[i:j], ids[i:j])]
+                    gt_mask = (torch.cat(gt_mask) if j - i > 1 else gt_mask[0]).float()
                 else:
-                    gt_mask = masks[batch_idx.view(-1) == i][mask_idx]
-
-                loss += self.single_mask_loss(gt_mask, pred_masks_i[idx], proto_i, mxyxy_i[idx], marea_i[idx])
-
-            # WARNING: lines below prevents Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
-            else:
-                loss += (proto * 0).sum() + (pred_masks * 0).sum()  # inf sums may lead to nan loss
+                    gt_mask = masks[mask_idx[s : s + n]]
+                pred_mask = F.binary_cross_entropy_with_logits(pred_mask, gt_mask, reduction="none")
+                loss += (crop_mask(pred_mask, mxyxy[s : s + n]).mean(dim=(1, 2)) / marea[s : s + n]).sum()
+            i, s = j, s + n
 
         return loss / fg_mask.sum()
 
@@ -764,10 +747,10 @@ class v8PoseLoss(v8DetectionLoss):
             )
         # WARNING: line below prevents Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
         else:
-            loss[1] += pred_kpts[..., :0].sum()
+            loss[1].add_(pred_kpts[..., :0].sum())
 
-        loss[1] *= self.hyp.pose  # pose gain
-        loss[2] *= self.hyp.kobj  # kobj gain
+        loss[1].mul_(self.hyp.pose)  # pose gain
+        loss[2].mul_(self.hyp.kobj)  # kobj gain
 
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, pose, kobj, cls, dfl)
 
@@ -775,9 +758,10 @@ class v8PoseLoss(v8DetectionLoss):
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
         y = pred_kpts.clone()
-        y[..., :2] *= 2.0
-        y[..., 0] += anchor_points[:, [0]] - 0.5
-        y[..., 1] += anchor_points[:, [1]] - 0.5
+        y[..., :2].mul_(2.0)
+        offsets = anchor_points - 0.5
+        y[..., 0].add_(offsets[:, :1])
+        y[..., 1].add_(offsets[:, 1:2])
         return y
 
     def _batch_keypoints(self, batch: dict[str, Any], batch_size: int, imgsz: torch.Tensor) -> torch.Tensor:
@@ -790,7 +774,7 @@ class v8PoseLoss(v8DetectionLoss):
         batched = keypoints.new_zeros((batch_size, int(counts.max()), *keypoints.shape[1:]))
         within_idx = torch.arange(len(batch_idx), device=keypoints.device) - (counts.cumsum(0) - counts)[batch_idx]
         batched[batch_idx, within_idx] = keypoints
-        batched[..., :2] *= imgsz[[1, 0]]
+        batched[..., :2].mul_(imgsz[[1, 0]])
         return batched
 
     def calculate_keypoints_loss(
@@ -827,7 +811,7 @@ class v8PoseLoss(v8DetectionLoss):
         if masks.any():
             target_bboxes /= stride_tensor
             gt_kpt = keypoints[masks.nonzero(as_tuple=True)[0], target_gt_idx[masks]]
-            gt_kpt[..., :2] /= stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None]
+            gt_kpt[..., :2].div_(stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None])
             area = xyxy2xywh(target_bboxes[masks])[:, 2:].prod(1, keepdim=True)
             pred_kpt = pred_kpts[masks]
             kpt_mask = gt_kpt[..., 2] != 0
@@ -901,14 +885,14 @@ class PoseLoss26(v8PoseLoss):
                 loss[5] = keypoints_loss[2]
         # WARNING: lines below prevent Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
         else:
-            loss[1] += pred_kpts[..., :0].sum()
+            loss[1].add_(pred_kpts[..., :0].sum())
             if self.rle_loss is not None:
-                loss[5] += self._rle_zero(pred_kpts)
+                loss[5].add_(self._rle_zero(pred_kpts))
 
-        loss[1] *= self.hyp.pose  # pose gain
-        loss[2] *= self.hyp.kobj  # kobj gain
+        loss[1].mul_(self.hyp.pose)  # pose gain
+        loss[2].mul_(self.hyp.kobj)  # kobj gain
         if self.rle_loss is not None:
-            loss[5] *= self.hyp.rle  # rle gain
+            loss[5].mul_(self.hyp.rle)  # rle gain
 
         # loss(box, kpt_location, kpt_visibility, cls, dfl[, rle])
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))
@@ -917,8 +901,8 @@ class PoseLoss26(v8PoseLoss):
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
         """Decode predicted keypoints to feature-grid (stride-normalized) coordinates."""
         y = pred_kpts.clone()
-        y[..., 0] += anchor_points[:, [0]]
-        y[..., 1] += anchor_points[:, [1]]
+        y[..., 0].add_(anchor_points[:, :1])
+        y[..., 1].add_(anchor_points[:, 1:2])
         return y
 
     def _rle_zero(self, pred_kpt: torch.Tensor) -> torch.Tensor:
@@ -1003,7 +987,7 @@ class PoseLoss26(v8PoseLoss):
         if masks.any():
             target_bboxes /= stride_tensor
             gt_kpt = keypoints[masks.nonzero(as_tuple=True)[0], target_gt_idx[masks]]
-            gt_kpt[..., :2] /= stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None]
+            gt_kpt[..., :2].div_(stride_tensor.view(1, -1).expand(masks.shape[0], -1)[masks][:, None, None])
             area = xyxy2xywh(target_bboxes[masks])[:, 2:].prod(1, keepdim=True)
             pred_kpt = pred_kpts[masks]
             kpt_mask = gt_kpt[..., 2] != 0
@@ -1021,10 +1005,15 @@ class PoseLoss26(v8PoseLoss):
 class v8ClassificationLoss:
     """Criterion class for computing training losses for classification."""
 
+    def __init__(self, model: torch.nn.Module | None = None):
+        """Initialize the loss with the model's cls_pw class weights, if set."""
+        w = getattr(model, "class_weights", None)
+        self.class_weights = None if w is None else w.to(next(model.parameters()))  # match model device and dtype
+
     def __call__(self, preds: Any, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         """Compute the classification loss between predictions and true labels."""
         preds = preds[1] if isinstance(preds, (list, tuple)) else preds
-        loss = F.cross_entropy(preds, batch["cls"], reduction="mean")
+        loss = F.cross_entropy(preds, batch["cls"], weight=self.class_weights, reduction="mean")
         return loss, {"loss": loss.detach()}
 
 
@@ -1105,7 +1094,7 @@ class v8OBBLoss(v8DetectionLoss):
 
         bboxes_for_assigner = pred_bboxes.clone().detach()
         # Only the first four elements need to be scaled
-        bboxes_for_assigner[..., :4] *= stride_tensor
+        bboxes_for_assigner[..., :4].mul_(stride_tensor)
         _, target_bboxes, target_scores, fg_mask, _ = self.assigner(
             pred_scores.detach().sigmoid(),
             bboxes_for_assigner.type(gt_bboxes.dtype),
@@ -1126,7 +1115,7 @@ class v8OBBLoss(v8DetectionLoss):
 
         # Bbox loss
         if fg_mask.sum():
-            target_bboxes[..., :4] /= stride_tensor
+            target_bboxes[..., :4].div_(stride_tensor)
             loss[0], loss[2] = self.bbox_loss(
                 pred_distri,
                 pred_bboxes,
@@ -1143,12 +1132,12 @@ class v8OBBLoss(v8DetectionLoss):
                 pred_bboxes, target_bboxes, fg_mask, weight, target_scores_sum
             )  # angle loss
         else:
-            loss[0] += (pred_angle * 0).sum() + pred_distri[..., :0].sum()
+            loss[0].add_((pred_angle * 0).sum() + pred_distri[..., :0].sum())
 
-        loss[0] *= self.hyp.box  # box gain
-        loss[1] *= self.hyp.cls  # cls gain
-        loss[2] *= self.hyp.dfl  # dfl gain
-        loss[3] *= self.hyp.angle  # angle gain
+        loss[0].mul_(self.hyp.box)  # box gain
+        loss[1].mul_(self.hyp.cls)  # cls gain
+        loss[2].mul_(self.hyp.dfl)  # dfl gain
+        loss[3].mul_(self.hyp.angle)  # angle gain
 
         return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, cls, dfl, angle)
 
@@ -1254,7 +1243,7 @@ class DepthLoss26:
             gt_depth = gt_depth.unsqueeze(1)
 
         if gt_depth.shape[-2:] != pred_depth.shape[-2:]:
-            pred_depth = F.interpolate(pred_depth, size=gt_depth.shape[-2:], mode="bilinear", align_corners=True)
+            pred_depth = interpolate_bilinear(pred_depth, gt_depth.shape[-2:], align_corners=True)
 
         valid = gt_depth > 0.001
         if valid.sum() < 10:
@@ -1358,11 +1347,7 @@ class TVPDetectLoss:
         """Initialize TVPDetectLoss with task-prompt and visual-prompt criteria using the provided model."""
         self.vp_criterion = v8DetectionLoss(model, tal_topk, tal_topk2)
         self.loss_names = tuple(k[:-5] for k in self.vp_criterion.loss_names)  # strip "_loss" suffix
-        # NOTE: store following info as it's changeable in __call__
         self.hyp = self.vp_criterion.hyp
-        self.ori_nc = self.vp_criterion.nc
-        self.ori_no = self.vp_criterion.no
-        self.ori_reg_max = self.vp_criterion.reg_max
 
     def parse_output(self, preds) -> dict[str, torch.Tensor]:
         """Return the training outputs dict from model predictions."""
@@ -1375,24 +1360,9 @@ class TVPDetectLoss:
     def loss(
         self, preds: dict[str, torch.Tensor], batch: dict[str, torch.Tensor]
     ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Calculate the visual-prompt classification loss, or zeros when predictions use the original classes."""
-        if self.ori_nc == preds["scores"].shape[1]:
-            loss = torch.zeros(3, device=self.vp_criterion.device, requires_grad=True)
-            return loss, dict(zip(self.loss_names, loss.detach()))
-
-        preds["scores"] = self._get_vp_features(preds)
+        """Calculate the visual-prompt classification loss."""
         vp_loss = self.vp_criterion(preds, batch)
         return vp_loss[0][1], dict(zip(self.loss_names, vp_loss[1].values()))
-
-    def _get_vp_features(self, preds: dict[str, torch.Tensor]) -> torch.Tensor:
-        """Update the criterion to the visual-prompt class count and return the visual-prompt scores."""
-        scores = preds["scores"]
-        vnc = scores.shape[1]
-
-        self.vp_criterion.nc = vnc
-        self.vp_criterion.no = vnc + self.vp_criterion.reg_max * 4
-        self.vp_criterion.assigner.num_classes = vnc
-        return scores
 
 
 class TVPSegmentLoss(TVPDetectLoss):
@@ -1400,22 +1370,12 @@ class TVPSegmentLoss(TVPDetectLoss):
 
     def __init__(self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None):
         """Initialize TVPSegmentLoss with task-prompt and visual-prompt criteria using the provided model."""
-        super().__init__(model)
         self.vp_criterion = v8SegmentationLoss(model, tal_topk, tal_topk2)
         self.loss_names = tuple(k[:-5] for k in self.vp_criterion.loss_names if k != "sem_loss")  # strip "_loss"
         self.hyp = self.vp_criterion.hyp
 
-    def __call__(self, preds: Any, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Calculate the loss for text-visual prompt segmentation."""
-        return self.loss(self.parse_output(preds), batch)
-
     def loss(self, preds: Any, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Calculate the visual-prompt classification loss, or zeros when predictions use the original classes."""
-        if self.ori_nc == preds["scores"].shape[1]:
-            loss = torch.zeros(4, device=self.vp_criterion.device, requires_grad=True)
-            return loss, dict(zip(self.loss_names, loss.detach()))
-
-        preds["scores"] = self._get_vp_features(preds)
+        """Calculate the visual-prompt classification loss."""
         vp_loss = self.vp_criterion(preds, batch)
         cls_loss = vp_loss[0][2]
         # zip drops the trailing "sem_loss" item to match the logged columns
@@ -1449,9 +1409,9 @@ class SemanticSegmentationLoss(nn.Module):
             weight = torch.from_numpy(CITYSCAPES_WEIGHT)
         weight = None if weight is None else weight.to(device=self.device, dtype=self.dtype)
         if self.nc == 1:
-            self.ce = nn.BCEWithLogitsLoss(reduction="sum")  # binary: class weighting intentionally unsupported
+            self.ce = nn.BCEWithLogitsLoss(reduction="none")  # binary: class weighting intentionally unsupported
         else:
-            self.ce = nn.CrossEntropyLoss(ignore_index=255, reduction="sum").to(device=self.device, dtype=self.dtype)
+            self.ce = nn.CrossEntropyLoss(ignore_index=255, reduction="none").to(device=self.device, dtype=self.dtype)
             if weight is not None:
                 # Non-persistent: weight is a deterministic constant, no need to serialize into ckpt state_dict.
                 self.ce.register_buffer("weight", weight, persistent=False)
@@ -1465,33 +1425,26 @@ class SemanticSegmentationLoss(nn.Module):
         return masks
 
     def _ce_loss(self, preds, masks, valid):
-        """Compute cross-entropy (BCE when nc == 1) on flattened pixels to avoid the CUDA nll_loss2d path."""
+        """Sum per-pixel cross-entropy (BCE when nc == 1), as CUDA nll_loss2d sums nondeterministically."""
         flat = masks.reshape(-1)
         if self.nc == 1:
-            logits = preds.reshape(-1)[valid]
+            preds = preds.reshape(-1)[valid]
             target = flat[valid].float()
             denominator = valid.sum()
         else:
-            logits = preds.permute(0, 2, 3, 1).reshape(-1, self.nc)
-            target = flat.long()
-            denominator = valid.sum() if self.ce.weight is None else self.ce.weight[target[valid]].sum()
-        return self.ce(logits, target) / denominator.clamp_min(1)
+            target = masks.long()
+            denominator = valid.sum() if self.ce.weight is None else self.ce.weight[flat[valid].long()].sum()
+        return self.ce(preds, target).sum() / (denominator + (denominator == 0))  # weight sums may be <1, guard only 0
 
     def _dice_loss(self, preds, masks, valid):
         """Compute Dice loss excluding ignore pixels."""
         if self.nc == 1:
             return self._binary_dice_loss(preds, masks, valid)
-        flat_target = masks.reshape(-1)
-        pred_soft = F.softmax(preds, dim=1)
-        target = flat_target[valid].long()
-        flat_pred = pred_soft.float().permute(0, 2, 3, 1).reshape(-1, self.nc)[valid]
-        intersection = torch.zeros(self.nc, device=preds.device, dtype=torch.float32)
-        intersection.scatter_add_(0, target, flat_pred.gather(1, target[:, None]).squeeze(1))
-        pred_sum = flat_pred.sum(dim=0)
-        target_sum = torch.zeros_like(intersection).scatter_add_(
-            0, target, torch.ones_like(target, dtype=torch.float32)
-        )
-        cardinality = pred_sum + target_sum
+        valid = valid.reshape_as(masks)[:, None]
+        pred_soft = F.softmax(preds, dim=1).float() * valid
+        target = (masks[:, None] == torch.arange(self.nc, device=masks.device)[:, None, None]) & valid
+        intersection = (pred_soft * target).sum((0, 2, 3))
+        cardinality = pred_soft.sum((0, 2, 3)) + target.sum((0, 2, 3))
         return (1.0 - (2.0 * intersection + 1.0) / (cardinality + 1.0)).mean()
 
     def _binary_dice_loss(self, preds, masks, valid):
@@ -1525,7 +1478,7 @@ class SemanticSegmentationLoss(nn.Module):
         masks = batch["semantic_mask"].to(preds.device)
         valid = masks.reshape(-1) != 255
         if preds.shape[2:] != masks.shape[1:]:
-            preds = F.interpolate(preds, size=masks.shape[1:], mode="bilinear", align_corners=False)
+            preds = interpolate_bilinear(preds, masks.shape[1:])
 
         # Main cross-entropy and Dice loss.
         ce_loss = self._ce_loss(preds, masks, valid)
@@ -1536,7 +1489,7 @@ class SemanticSegmentationLoss(nn.Module):
         aux_loss = torch.tensor(0.0, device=preds.device, dtype=ce_loss.dtype)
         if aux_logits is not None:
             if aux_logits.shape[2:] != masks.shape[1:]:
-                aux_logits = F.interpolate(aux_logits, size=masks.shape[1:], mode="bilinear", align_corners=False)
+                aux_logits = interpolate_bilinear(aux_logits, masks.shape[1:])
             aux_loss = self._ce_loss(aux_logits, masks, valid) * 0.4
             total += aux_loss
 

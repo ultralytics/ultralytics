@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import inspect
 from collections.abc import Iterator
 from pathlib import Path
@@ -11,8 +12,9 @@ import numpy as np
 import torch
 from PIL import Image
 
-from ultralytics.cfg import QUANTIZE_ALIASES, TASK2DATA, _handle_deprecation, get_cfg, get_save_dir
+from ultralytics.cfg import QUANTIZE_ALIASES, TASK2DATA, _handle_deprecation, get_cfg
 from ultralytics.engine.results import Results
+from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import BaseModel, guess_model_task, load_checkpoint, yaml_model_load
 from ultralytics.utils import (
     ARGV,
@@ -126,8 +128,13 @@ class Model(torch.nn.Module):
 
         # Check if Triton Server model
         if self.is_triton_model(model):
+            from ultralytics.utils.triton import TritonRemoteModel
+
             self.model_name = self.model = model
-            self.overrides["task"] = task or "detect"  # set `task=detect` if not explicitly set
+            meta = TritonRemoteModel(model).metadata or {}
+            self.task = self.overrides["task"] = task or meta.get("task", "detect")
+            if imgsz := meta.get("imgsz"):  # default to export imgsz like file exports in _load
+                self.overrides["imgsz"] = max(ast.literal_eval(str(imgsz)))
             return
 
         # Load or create new YOLO model
@@ -259,7 +266,9 @@ class Model(torch.nn.Module):
             self.model, self.ckpt = weights, None
             self.task = task or guess_model_task(weights)
             self.ckpt_path = weights
-        self.overrides["model"] = model_uri if str(model_uri).startswith("ul://") else weights
+            if imgsz := BaseBackend.read_metadata(weights).get("imgsz"):  # default to export imgsz like .pt train imgsz
+                self.overrides["imgsz"] = max(ast.literal_eval(str(imgsz)))
+        self.overrides["model"] = model_uri if str(model_uri).lower().startswith("ul://") else weights
         self.overrides["task"] = self.task
         self.model_name = weights
 
@@ -442,8 +451,7 @@ class Model(torch.nn.Module):
             >>> # Model is now fused and ready for optimized inference
         """
         self._check_is_pytorch_model()
-        # DistillationModel fuses to its student, so adopt the return
-        self.model = self.model.fuse(verbose=verbose, imgsz=imgsz)
+        self.model.fuse(verbose=verbose, imgsz=imgsz)
         self.predictor = None
         return self
 
@@ -469,8 +477,7 @@ class Model(torch.nn.Module):
             (Iterator[torch.Tensor] | list[torch.Tensor]): Image embeddings, streamed when `stream=True`.
 
         Raises:
-            TypeError: If the model is not an Ultralytics PyTorch model. Exported formats and third-party modules expose
-                no intermediate layers to embed.
+            TypeError: If the model is not an Ultralytics PyTorch model or `embed` is a nonzero integer.
 
         Examples:
             >>> model = YOLO("yolo26n.pt")
@@ -484,8 +491,7 @@ class Model(torch.nn.Module):
         model = unwrap_model(self.model)
         if not isinstance(model, BaseModel):  # e.g. a super-gradients YOLO-NAS module, which has no layer list
             raise TypeError(f"model='{type(model).__name__}' is not an Ultralytics model and cannot be embedded.")
-        if not kwargs.get("embed"):
-            kwargs["embed"] = [len(model.model) - 2]  # embed second-to-last layer if no indices passed
+        kwargs["embed"] = list(kwargs.get("embed") or (len(model.model) - 2,))
         return self.predict(source, stream, **kwargs)
 
     def predict(
@@ -527,7 +533,7 @@ class Model(torch.nn.Module):
             - The method sets up a new predictor if not already present and updates its arguments with each call,
               rebuilding it when an argument applied at model or tracker setup changes or a different `predictor` class
               is passed.
-            - For SAM-type models, 'prompts' can be passed as a keyword argument.
+            - For SAM-type models and YOLOE visual prompts, 'prompts' can be passed as a keyword argument.
         """
         if source is None:
             source = "https://ultralytics.com/images/boats.jpg" if self.task == "obb" else ASSETS
@@ -539,33 +545,31 @@ class Model(torch.nn.Module):
 
         custom = {"conf": 0.25, "batch": 1, "save": is_cli, "mode": "predict", "rect": True, "embed": None}
         kwargs = _handle_deprecation(kwargs)
-        prompts = kwargs.pop("prompts", None)  # for SAM-type models
+        prompts = kwargs.pop("prompts", None)  # for SAM-type models and YOLOE visual prompts
         args = {**self.overrides, **custom, **kwargs}  # highest priority args on the right
         args["quantize"] = QUANTIZE_ALIASES.get(str(q := args.get("quantize")).lower(), q)  # unset quantize is FP32
 
+        current = self.predictor  # this call's predictor, whatever a concurrent call assigns to self.predictor
         if (
-            not self.predictor
-            or (predictor and type(self.predictor) is not predictor)
-            or any(getattr(self.predictor.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
+            not current
+            or (predictor and type(current) is not predictor)
+            or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
         ):
-            self.predictor = (predictor or self._smart_load("predictor"))(overrides=args, _callbacks=self.callbacks)
-            self.predictor.setup_model(model=self.model, verbose=is_cli)
-        else:  # only update args if predictor is already setup
-            save_keys = ("project", "name", "save_dir", "exist_ok")
-            prev_save_args = tuple(getattr(self.predictor.args, k, None) for k in save_keys)
+            current = (predictor or self._smart_load("predictor"))(overrides=args, _callbacks=self.callbacks)
+            current.setup_model(model=self.model, verbose=is_cli)
+            self.predictor, cfg = current, current.args
+        else:  # the predictor applies cfg under its lock, so concurrent calls never run with each other's args
             base_args = {
                 **DEFAULT_CFG_DICT,
                 **self.overrides,
-                **{k: getattr(self.predictor.args, k) for k in PREDICTOR_SETUP_KEYS},
+                **{k: getattr(current.args, k) for k in PREDICTOR_SETUP_KEYS},
             }
-            self.predictor.args = get_cfg(base_args, {**custom, **kwargs})
-            if self.predictor.args.show:
-                self.predictor.args.show = checks.check_imshow(warn=True)
-            if prev_save_args != tuple(getattr(self.predictor.args, k, None) for k in save_keys):
-                self.predictor.save_dir = get_save_dir(self.predictor.args)
-        if prompts and hasattr(self.predictor, "set_prompts"):  # for SAM-type models
-            self.predictor.set_prompts(prompts)
-        return self.predictor.predict_cli(source=source) if is_cli else self.predictor(source=source, stream=stream)
+            cfg = get_cfg(base_args, {**custom, **kwargs})
+            cfg.show = cfg.show and checks.check_imshow(warn=True)
+        cfg.prompts = prompts or {}  # FastSAM reads these per-call args, which its predictor applies under its lock
+        if prompts and hasattr(current, "set_prompts"):  # SAM-type and YOLOE visual-prompt predictors
+            current.set_prompts(prompts)
+        return current.predict_cli(source, cfg=cfg) if is_cli else current(source=source, stream=stream, cfg=cfg)
 
     def track(
         self,
@@ -708,7 +712,8 @@ class Model(torch.nn.Module):
                 - imgsz (int | list[int]): Image size for benchmarking.
                 - quantize (int | str): Requested precision: 16 (FP16), 8 (INT8), or 32/None (FP32) where
                   supported; only 16 changes the native PyTorch row, and only off CPU.
-                - device (str): Device to run the benchmark on (e.g., 'cpu', 'cuda').
+                - device (str): Device to run the benchmark on (e.g., 'cpu', 'cuda'), or 'xpu' and 'npu' for
+                  the Intel GPU and NPU with format='openvino' or 'litert'.
 
         Returns:
             (polars.DataFrame): A Polars DataFrame with benchmark results for each format, including file size, metric,
@@ -798,10 +803,10 @@ class Model(torch.nn.Module):
         except Exception:
             formats = export_formats()
             export_format = args.get("format", DEFAULT_CFG_DICT["format"])
-            format_name = dict(zip(formats["Argument"], formats["Format"])).get(
-                str(export_format).lower(), export_format
-            )
-            LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
+            fmt = str(export_format).lower()
+            if fmt != "rdk":
+                format_name = dict(zip(formats["Argument"], formats["Format"])).get(fmt, export_format)
+                LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
             raise
 
     def train(
@@ -834,8 +839,8 @@ class Model(torch.nn.Module):
         Returns:
             (ultralytics.utils.metrics.DetMetrics | dict | None): Training metrics if available and training is
                 successful; otherwise, None. The specific metrics type depends on the task. When `data` is a list or
-                tuple of datasets, the base model is fine-tuned on each in series and a {dataset: metrics} dict is
-                returned.
+                tuple of datasets, the base model is fine-tuned on each in series and a {dataset: metrics} dict
+                is returned.
 
         Raises:
             TypeError: If the model is not a PyTorch model.
@@ -932,7 +937,8 @@ class Model(torch.nn.Module):
             *args (Any): Positional arguments forwarded to Ray Tune's `run_ray_tune` (space, grace_period,
                 gpu_per_trial) when `use_ray=True`; the internal Tuner raises a TypeError if any are given.
             **kwargs (Any): Additional keyword arguments for tuning configuration. These are combined with model
-                overrides and defaults to configure the tuning process.
+                overrides and defaults to configure the tuning process. Training uses `optimizer="SGD"` unless
+                `optimizer` is passed here or included in `space`.
 
         Returns:
             (ray.tune.ResultGrid | None): When use_ray=True, returns a ResultGrid with hyperparameter search results.
@@ -951,7 +957,7 @@ class Model(torch.nn.Module):
         """
         self._check_is_pytorch_model()
         if "optimizer" not in (kwargs.get("space") or {}):
-            kwargs.setdefault("optimizer", "AdamW")
+            kwargs.setdefault("optimizer", "SGD")
         if use_ray:
             from ultralytics.utils.tuner import run_ray_tune
 
@@ -1003,8 +1009,9 @@ class Model(torch.nn.Module):
         """Retrieve the class names associated with the loaded model.
 
         This property returns the class names if they are defined in the model. It checks the class names for validity
-        using the 'check_class_names' function from the ultralytics.nn.autobackend module. If the predictor is not
-        initialized, it sets it up before retrieving the names.
+        using the 'check_class_names' function from the ultralytics.nn.autobackend module. Exported models return the
+        names embedded in their metadata without loading an inference backend, and the predictor is set up only for
+        exports that carry none.
 
         Returns:
             (dict[int, str]): A dictionary of class names associated with the model, where keys are class indices and
@@ -1023,6 +1030,8 @@ class Model(torch.nn.Module):
         if hasattr(self.model, "names"):
             return check_class_names(self.model.names)
         if not self.predictor:  # export formats will not have predictor defined until predict() is called
+            if names := BaseBackend.read_metadata(self.model).get("names"):  # embedded at export, no backend needed
+                return check_class_names(ast.literal_eval(str(names)))
             predictor = self._smart_load("predictor")(overrides=self.overrides, _callbacks=self.callbacks)
             predictor.setup_model(model=self.model, verbose=False)  # do not mess with self.predictor.model args
             return predictor.model.names

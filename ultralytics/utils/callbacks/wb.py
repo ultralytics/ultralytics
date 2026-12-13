@@ -1,7 +1,5 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-import sys
-
 from ultralytics.utils import TESTS_RUNNING
 from ultralytics.utils.torch_utils import model_info_for_loggers
 
@@ -120,9 +118,9 @@ def _log_plots(plots):
 def on_pretrain_routine_end(trainer):
     """Initialize and start wandb project if module is present, or log into a run the user already started.
 
-    Only a run created here is finished on teardown. When resuming, the run continues under the ID of the newest
-    `wandb/*run-*/run-<id>.wandb` file in the save directory. wandb writes this file on every platform, unlike the
-    `wandb/latest-run` symlink, which it skips on Windows.
+    Only a run created here is finished, as failed if training raises before on_train_end. When resuming, the run
+    continues under the ID of the newest `wandb/*run-*/run-<id>.wandb` file in the save directory. wandb writes this
+    file on every platform, unlike the `wandb/latest-run` symlink, which it skips on Windows.
     """
     if not wb.run:
         import re
@@ -132,7 +130,8 @@ def on_pretrain_routine_end(trainer):
         name = str(trainer.args.name)
         runs = (Path(trainer.save_dir) / "wandb").glob("*run-*/run-*.wandb")
         resuming = trainer.args.resume and max(runs, key=lambda f: f.stat().st_mtime, default=None)
-        trainer.add_callback("teardown", lambda _: wb.finish(exit_code=int(sys.exc_info()[0] is not None)))
+        trainer.add_callback("on_train_end", lambda _: wb.finish())
+        trainer.add_callback("teardown", lambda _: wb.finish(exit_code=1))  # no-op once on_train_end finished it
         wb.init(
             project=re.sub(r"[/\\#?%:]", "-", str(trainer.args.project or "Ultralytics"))[-128:],
             name=name,
@@ -145,6 +144,7 @@ def on_pretrain_routine_end(trainer):
         )
         for prefix in ("train", "lr", "metrics", "val"):
             wb.run.define_metric(f"{prefix}/*", step_metric="epoch")
+    wb.run.config.setdefaults(vars(trainer.args))  # keep values the user or a sweep already set
 
 
 def on_fit_epoch_end(trainer):
@@ -170,14 +170,14 @@ def on_train_end(trainer):
         art = wb.Artifact(type="model", name=f"run_{wb.run.id}_model")
         art.add_file(trainer.best)
         wb.run.log_artifact(art, aliases=["best"])
-    # Check if we actually have plots to save
-    if trainer.args.plots and hasattr(trainer.validator.metrics, "curves_results"):
-        for curve_name, curve_values in zip(trainer.validator.metrics.curves, trainer.validator.metrics.curves_results):
-            x, y, x_title, y_title = curve_values
+    # Curve rows exist only for classes with val labels, in ap_class_index order
+    metrics = trainer.validator.metrics
+    if trainer.args.plots and metrics.curves and len(metrics.ap_class_index):
+        for curve_name, (x, y, x_title, y_title) in zip(metrics.curves, metrics.curves_results):
             _plot_curve(
                 x,
                 y,
-                names=list(trainer.validator.metrics.names.values()),
+                names=[metrics.names[c] for c in metrics.ap_class_index],
                 id=f"curves/{curve_name}",
                 title=curve_name,
                 x_title=x_title,

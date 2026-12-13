@@ -9,7 +9,7 @@ FROM ultralytics/ultralytics:latest-python-3.13
 # Install export-specific system packages
 # Java runtime environment (default-jre-headless) required for Sony IMX export
 # libgomp1 required by PaddlePaddle's OpenMP runtime
-RUN apt-get update && \
+RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends default-jre-headless libgomp1 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*

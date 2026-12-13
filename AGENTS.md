@@ -54,7 +54,7 @@ pytest tests/test_python.py::test_predict_img -v
 ruff format . && ruff check --fix .
 
 # Markdown with the bot's pinned Prettier: --tab-width 4 for docs/**/*.md (4-space list continuation), omit it elsewhere
-uvx --from ultralytics-actions@latest ultralytics-actions-prettier --tab-width 4 --print-width 120 --write <files>
+uvx --from ultralytics-actions@latest ultralytics-actions-prettier --tab-width 4 --print-width 120 --write docs/en/page.md
 ```
 
 - `ci.yml` Tests: Python 3.13 on ubuntu-latest, macos-latest, windows-latest and ubuntu-26.04-arm, plus Python 3.8 with torch 1.8.0 (the supported floors) and Python 3.15 (`solutions` extra only; ONNX Runtime and OpenVINO tests skipped). CI restores cached weights and datasets (`.github/actions/ci-assets`, built from `tests/cache_test_assets.py`) and sets `YOLO_AUTOINSTALL=false`.

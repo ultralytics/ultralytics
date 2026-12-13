@@ -9,7 +9,7 @@ from unittest import mock
 import pytest
 import torch
 
-from tests import MODEL, SOURCE, TASK_MODEL_DATA
+from tests import MODEL, SOURCE
 from ultralytics import YOLO
 from ultralytics.cfg import get_cfg
 from ultralytics.engine.exporter import Exporter
@@ -77,23 +77,33 @@ def test_export(monkeypatch, tmp_path):
     ],
 )
 @pytest.mark.skipif(IS_RASPBERRYPI, reason="Edge devices not intended for training")
-def test_task(trainer_cls, validator_cls, predictor_cls, data, model, weights):
-    """Test YOLO training, validation, and prediction for various tasks."""
+def test_task(trainer_cls, validator_cls, predictor_cls, data, model, weights, tmp_path):
+    """Test YOLO training, resume from an interrupted checkpoint, validation, and prediction for every task."""
     overrides = {
         "data": data,
         "model": model,
         "imgsz": 32,
-        "epochs": 1,
-        "save": False,
+        "epochs": 2,
+        "cache": "disk",
+        "project": tmp_path,
         "mask_ratio": 1,
         "overlap_mask": False,
     }
 
-    # Trainer
+    # Trainer, interrupted after the first epoch to leave a resumable checkpoint
     trainer = trainer_cls(overrides=overrides)
     trainer.add_callback("on_train_start", test_func)
     assert test_func in trainer.callbacks["on_train_start"], "on_train_start callback not registered"
+    trainer.add_callback("on_train_epoch_end", lambda t: setattr(t, "stop", True))
+    trainer.final_eval = lambda: None
     trainer.train()
+    assert load_checkpoint(trainer.last)[1]["epoch"] == 0, "checkpoint should be resumable"
+
+    # Resume through the Model API, reusing the cached images and the checkpoint's train args
+    resumed = YOLO(trainer.last)
+    resumed.train(resume=True)
+    trainer = resumed.trainer
+    assert trainer.start_epoch == trainer.epoch == 1, "resume test failed"
 
     # Validator
     cfg = get_cfg(DEFAULT_CFG)
@@ -120,7 +130,7 @@ def test_task(trainer_cls, validator_cls, predictor_cls, data, model, weights):
         result = pred(source=ASSETS, model=model_path)
         assert len(result) > 0, f"Predictor returned no results for {model}"
 
-    # Test resume functionality
+    # A finished run has nothing left to resume
     with pytest.raises(AssertionError):
         trainer_cls(overrides={**overrides, "resume": trainer.last}).train()
 
@@ -139,42 +149,6 @@ def test_semantic_polygon_val_background():
     dataset = validator.get_dataloader(validator.data["val"], 4).dataset
     assert dataset.bg_class_idx == 80, "background class missing on standalone polygon val"
     assert (dataset[0]["semantic_mask"] == 80).any(), "background pixels mislabeled on standalone polygon val"
-
-
-@pytest.mark.parametrize("task,weight,data", TASK_MODEL_DATA)
-def test_resume_incomplete(task, weight, data, tmp_path):
-    """Test training resumes from an incomplete checkpoint."""
-    train_args = {
-        "data": data,
-        "epochs": 2,
-        "save": True,
-        "plots": False,
-        "workers": 0,
-        "project": tmp_path,
-        "name": task,
-        "imgsz": 32,
-        "exist_ok": True,
-    }
-
-    def stop_after_first_epoch(trainer):
-        if trainer.epoch == 0:
-            trainer.stop = True
-
-    def disable_final_eval(trainer):
-        trainer.final_eval = lambda: None
-
-    model = YOLO(weight)
-    model.add_callback("on_train_start", disable_final_eval)
-    model.add_callback("on_train_epoch_end", stop_after_first_epoch)
-    model.train(**train_args)
-    last_path = model.trainer.last
-    _, ckpt = load_checkpoint(last_path)
-    assert ckpt["epoch"] == 0, "checkpoint should be resumable"
-
-    # Resume training using the checkpoint
-    resume_model = YOLO(last_path)
-    resume_model.train(resume=True, **train_args)
-    assert resume_model.trainer.start_epoch == resume_model.trainer.epoch == 1, "resume test failed"
 
 
 def test_resume_invalid_checkpoint_args(tmp_path):
@@ -221,8 +195,7 @@ def test_distill_resume(tmp_path: Path):
 
     overrides["resume"] = trainer.last
     trainer = detect.DetectionTrainer(overrides=overrides)
-    trainer.final_eval = lambda: None
-    trainer.train()
+    trainer.train()  # final_eval strips the teacher, saving a plain student checkpoint
     model = unwrap_model(trainer.model)
     assert isinstance(model, DistillationModel), "resume should rebuild the DistillationModel"
     assert model.teacher_model is not None, "resume should rebuild the teacher from the distill_model path"
@@ -234,9 +207,10 @@ def test_distill_grayscale(tmp_path: Path):
     teacher = DetectionModel("yolo26n.yaml", ch=3, nc=80, verbose=False)
     teacher_path = tmp_path / "teacher.pt"
     torch.save({"model": teacher}, teacher_path)
+    teacher = load_checkpoint(teacher_path)[0]
     student = DetectionModel("yolo26n.yaml", ch=1, nc=80, verbose=False)
     student.args = SimpleNamespace(imgsz=32, dis=1.0)
-    model = DistillationModel(teacher_model=teacher_path, student_model=student)
+    model = DistillationModel(teacher_model=teacher, student_model=student)
     assert isinstance(model, DistillationModel)
     assert model.teacher_model.yaml["channels"] == 1
 
@@ -264,7 +238,7 @@ def test_nan_recovery():
     def inject_nan(trainer):
         """Inject NaN into loss during batch processing to test recovery mechanism."""
         if trainer.epoch == 1 and trainer.tloss is not None and not nan_injected[0]:
-            trainer.tloss[next(iter(trainer.tloss))] *= float("nan")
+            trainer.loss = torch.tensor(float("nan"))  # the loss _handle_nan_recovery checks at epoch end
             nan_injected[0] = True
 
     overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 3}

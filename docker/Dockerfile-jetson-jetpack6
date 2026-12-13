@@ -8,7 +8,6 @@ FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_BREAK_SYSTEM_PACKAGES=1 \
     UV_BREAK_SYSTEM_PACKAGES=1
@@ -22,7 +21,7 @@ ADD https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
 ADD https://developer.download.nvidia.com/compute/cudss/0.7.1/local_installers/cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb .
 RUN dpkg -i cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb && \
     cp /var/cudss-local-tegra-repo-ubuntu2204-0.7.1/cudss-*-keyring.gpg /usr/share/keyrings/ && \
-    apt-get update && \
+    apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
     git python3-pip libopenmpi-dev libopenblas-base libomp-dev cudss && \
     apt-get clean && \
@@ -32,7 +31,7 @@ RUN dpkg -i cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb && \
 # https://github.com/ultralytics/ultralytics/issues/23841
 ADD https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/arm64/cuda-keyring_1.1-1_all.deb .
 RUN dpkg -i cuda-keyring_1.1-1_all.deb && \
-    apt-get update && \
+    apt-get update --error-on=any && \
     apt-get install -y tensorrt && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* cuda-keyring_1.1-1_all.deb

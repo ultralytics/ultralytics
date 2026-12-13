@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import itertools
-from glob import glob
+from glob import escape, glob
 from math import ceil
 from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
-from PIL import Image
 
-from ultralytics.data.utils import exif_size, img2label_paths
+from ultralytics.data.utils import IMG_FORMATS, img2label_paths
 from ultralytics.utils import TQDM
-from ultralytics.utils.checks import check_requirements
+from ultralytics.utils.instance import Instances
+from ultralytics.utils.metrics import _polygon_intersection
+from ultralytics.utils.patches import imread
 
 
 def bbox_iof(polygon1: np.ndarray, bbox2: np.ndarray, eps: float = 1e-6) -> np.ndarray:
@@ -29,38 +30,13 @@ def bbox_iof(polygon1: np.ndarray, bbox2: np.ndarray, eps: float = 1e-6) -> np.n
         (np.ndarray): IoF scores with shape (N, M).
 
     Notes:
-        Polygon format: [x1, y1, x2, y2, x3, y3, x4, y4].
+        Polygon format: [x1, y1, x2, y2, x3, y3, x4, y4], intersected as a convex quadrilateral like DOTA labels.
         Bounding box format: [x_min, y_min, x_max, y_max].
     """
-    check_requirements("shapely>=2.0.0")
-    from shapely.geometry import Polygon
-
-    polygon1 = polygon1.reshape(-1, 4, 2)
-    lt_point = np.min(polygon1, axis=-2)  # left-top
-    rb_point = np.max(polygon1, axis=-2)  # right-bottom
-    bbox1 = np.concatenate([lt_point, rb_point], axis=-1)
-
-    lt = np.maximum(bbox1[:, None, :2], bbox2[..., :2])
-    rb = np.minimum(bbox1[:, None, 2:], bbox2[..., 2:])
-    wh = np.clip(rb - lt, 0, np.inf)
-    h_overlaps = wh[..., 0] * wh[..., 1]
-
-    left, top, right, bottom = (bbox2[..., i] for i in range(4))
-    polygon2 = np.stack([left, top, right, top, right, bottom, left, bottom], axis=-1).reshape(-1, 4, 2)
-
-    sg_polys1 = [Polygon(p) for p in polygon1]
-    sg_polys2 = [Polygon(p) for p in polygon2]
-    overlaps = np.zeros(h_overlaps.shape)
-    for p in zip(*np.nonzero(h_overlaps)):
-        overlaps[p] = sg_polys1[p[0]].intersection(sg_polys2[p[-1]]).area
-    unions = np.array([p.area for p in sg_polys1], dtype=np.float32)
-    unions = unions[..., None]
-
-    unions = np.clip(unions, eps, np.inf)
-    outputs = overlaps / unions
-    if outputs.ndim == 1:
-        outputs = outputs[..., None]
-    return outputs
+    polygon1 = polygon1.reshape(-1, 4, 2).astype(np.float32)
+    polygon2 = bbox2[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2).astype(np.float32)  # window corners
+    areas = np.array([cv2.contourArea(p) for p in polygon1])
+    return _polygon_intersection(polygon1, polygon2) / np.clip(areas, eps, None)[:, None]
 
 
 def load_yolo_dota(data_root: str, split: str = "train") -> list[dict[str, Any]]:
@@ -71,7 +47,7 @@ def load_yolo_dota(data_root: str, split: str = "train") -> list[dict[str, Any]]
         split (str, optional): The split data set, could be 'train' or 'val'.
 
     Returns:
-        (list[dict[str, Any]]): List of annotation dictionaries containing image information.
+        (list[dict[str, Any]]): List of annotation dictionaries with 'label' and 'filepath' keys.
 
     Notes:
         The directory structure assumed for the DOTA dataset:
@@ -86,15 +62,15 @@ def load_yolo_dota(data_root: str, split: str = "train") -> list[dict[str, Any]]
     assert split in {"train", "val"}, f"Split must be 'train' or 'val', not {split}."
     im_dir = Path(data_root) / "images" / split
     assert im_dir.exists(), f"Can't find {im_dir}, please check your data root."
-    im_files = glob(str(Path(data_root) / "images" / split / "*"))
+    im_files = [f for f in glob(str(Path(escape(im_dir)) / "*")) if Path(f).suffix[1:].lower() in IMG_FORMATS]
     lb_files = img2label_paths(im_files)
     annos = []
     for im_file, lb_file in zip(im_files, lb_files):
-        w, h = exif_size(Image.open(im_file))
-        with open(lb_file, encoding="utf-8") as f:
-            lb = [x.split() for x in f.read().strip().splitlines() if len(x)]
-            lb = np.array(lb, dtype=np.float32)
-        annos.append({"ori_size": (h, w), "label": lb, "filepath": im_file})
+        lb = []  # an image without a label file is a background image
+        if Path(lb_file).is_file():
+            with open(lb_file, encoding="utf-8") as f:
+                lb = [x.split() for x in f.read().strip().splitlines() if x.strip()]
+        annos.append({"label": np.array(lb, dtype=np.float32), "filepath": im_file})
     return annos
 
 
@@ -176,8 +152,8 @@ def get_window_obj(anno: dict[str, Any], windows: np.ndarray, iof_thr: float = 0
 
 def crop_and_save(
     anno: dict[str, Any],
-    windows: np.ndarray,
-    window_objs: list[np.ndarray],
+    crop_sizes: tuple[int, ...] | list[int],
+    gaps: tuple[int, ...] | list[int],
     im_dir: str,
     lb_dir: str,
     allow_background_images: bool = True,
@@ -185,9 +161,9 @@ def crop_and_save(
     """Crop images and save new labels for each window.
 
     Args:
-        anno (dict[str, Any]): Annotation dict, including 'filepath', 'label', 'ori_size' as its keys.
-        windows (np.ndarray): Array of windows coordinates with shape (N, 4).
-        window_objs (list[np.ndarray]): A list of labels inside each window.
+        anno (dict[str, Any]): Annotation dict, including 'filepath' and 'label' as its keys.
+        crop_sizes (tuple[int, ...] | list[int]): Crop sizes of windows.
+        gaps (tuple[int, ...] | list[int]): Gaps between crops.
         im_dir (str): The output directory path of images.
         lb_dir (str): The output directory path of labels.
         allow_background_images (bool, optional): Whether to include background images without labels.
@@ -202,7 +178,10 @@ def crop_and_save(
                     - train
                     - val
     """
-    im = cv2.imread(anno["filepath"])
+    im = imread(anno["filepath"])
+    anno["ori_size"] = im.shape[:2]
+    windows = get_windows(anno["ori_size"], crop_sizes, gaps)
+    window_objs = get_window_obj(anno, windows)
     name = Path(anno["filepath"]).stem
     for i, window in enumerate(windows):
         x_start, y_start, x_stop, y_stop = window.tolist()
@@ -214,10 +193,9 @@ def crop_and_save(
         if len(label) or allow_background_images:
             cv2.imwrite(str(Path(im_dir) / f"{new_name}.jpg"), patch_im)
         if len(label):
-            label[:, 1::2] -= x_start
-            label[:, 2::2] -= y_start
-            label[:, 1::2] /= pw
-            label[:, 2::2] /= ph
+            instances = Instances(np.zeros((len(label), 4)), label[:, 1:].reshape(-1, 4, 2) - (x_start, y_start))
+            instances.clip(pw, ph, preserve_obb=True)  # objects kept by IoF can extend past the window
+            label[:, 1:] = (instances.segments / (pw, ph)).clip(0, 1).reshape(-1, 8)
 
             with open(Path(lb_dir) / f"{new_name}.txt", "w", encoding="utf-8") as f:
                 for lb in label:
@@ -262,9 +240,7 @@ def split_images_and_labels(
 
     annos = load_yolo_dota(data_root, split=split)
     for anno in TQDM(annos, total=len(annos), desc=split):
-        windows = get_windows(anno["ori_size"], crop_sizes, gaps)
-        window_objs = get_window_obj(anno, windows)
-        crop_and_save(anno, windows, window_objs, str(im_dir), str(lb_dir))
+        crop_and_save(anno, crop_sizes, gaps, str(im_dir), str(lb_dir))
 
 
 def split_trainval(
@@ -336,17 +312,9 @@ def split_test(
 
     im_dir = Path(data_root) / "images" / "test"
     assert im_dir.exists(), f"Can't find {im_dir}, please check your data root."
-    im_files = glob(str(im_dir / "*"))
+    im_files = [f for f in glob(str(Path(escape(im_dir)) / "*")) if Path(f).suffix[1:].lower() in IMG_FORMATS]
     for im_file in TQDM(im_files, total=len(im_files), desc="test"):
-        w, h = exif_size(Image.open(im_file))
-        windows = get_windows((h, w), crop_sizes=crop_sizes, gaps=gaps)
-        im = cv2.imread(im_file)
-        name = Path(im_file).stem
-        for window in windows:
-            x_start, y_start, x_stop, y_stop = window.tolist()
-            new_name = f"{name}__{x_stop - x_start}__{x_start}___{y_start}"
-            patch_im = im[y_start:y_stop, x_start:x_stop]
-            cv2.imwrite(str(save_dir / f"{new_name}.jpg"), patch_im)
+        crop_and_save({"filepath": im_file, "label": np.zeros((0, 9))}, crop_sizes, gaps, str(save_dir), lb_dir="")
 
 
 if __name__ == "__main__":

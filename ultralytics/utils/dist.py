@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -66,6 +65,9 @@ def generate_ddp_file(trainer: BaseTrainer) -> str:
         - The `.pt` state file stores the trainer class, trainer arguments, model, and callbacks (via cloudpickle)
         - The `.py` script loads that state, rebuilds the trainer with the saved arguments as overrides, and trains
     """
+    from .checks import check_requirements
+
+    check_requirements("cloudpickle>=3.1.1")  # DDP-only, installed on first multi-GPU launch
     import cloudpickle
 
     (USER_CONFIG_DIR / "DDP").mkdir(exist_ok=True)
@@ -82,6 +84,7 @@ def generate_ddp_file(trainer: BaseTrainer) -> str:
             {
                 "trainer": type(trainer),
                 "args": vars(trainer.args),
+                "source_data": trainer.source_data,
                 "model": trainer.model,
                 "callbacks": trainer.callbacks,
             },
@@ -101,7 +104,7 @@ if __name__ == "__main__":
     state = torch_load({str(path)!r}, map_location="cpu")
 
     cfg = DEFAULT_CFG_DICT.copy()
-    cfg.update(save_dir='')   # handle the extra key 'save_dir'
+    cfg.update(save_dir='', _ddp_source_data=state["source_data"])  # the workers train with the resolved local data
     trainer = state["trainer"](cfg=cfg, overrides=state["args"], _callbacks=state["callbacks"])
     trainer.model = state["model"]
     trainer.train()
@@ -113,8 +116,7 @@ if __name__ == "__main__":
 def generate_ddp_command(trainer: BaseTrainer) -> tuple[list[str], str]:
     """Generate command for distributed training.
 
-    Removes the trainer's save directory unless resuming, writes the temporary DDP file, and selects a free port for the
-    `torch.distributed` launcher.
+    Writes the temporary DDP file and selects a free port for the `torch.distributed` launcher.
 
     Args:
         trainer (ultralytics.engine.trainer.BaseTrainer): The trainer containing configuration for distributed training.
@@ -123,8 +125,6 @@ def generate_ddp_command(trainer: BaseTrainer) -> tuple[list[str], str]:
         cmd (list[str]): The command to execute for distributed training.
         file (str): Path to the temporary file created for DDP training.
     """
-    if not trainer.resume:
-        shutil.rmtree(trainer.save_dir)  # remove the save_dir
     file = generate_ddp_file(trainer)
     dist_cmd = "torch.distributed.run" if TORCH_1_9 else "torch.distributed.launch"
     port = find_free_network_port()
@@ -154,7 +154,9 @@ def ddp_cleanup(trainer: BaseTrainer, file: str) -> None:
     Examples:
         >>> from types import SimpleNamespace
         >>> from ultralytics.utils.dist import ddp_cleanup, generate_ddp_file
-        >>> trainer = SimpleNamespace(args=SimpleNamespace(), model=None, callbacks={})  # minimal trainer stand-in
+        >>> trainer = SimpleNamespace(
+        ...     args=SimpleNamespace(), source_data=None, model=None, callbacks={}
+        ... )  # minimal trainer stand-in
         >>> file = generate_ddp_file(trainer)
         >>> ddp_cleanup(trainer, file)  # deletes the temporary .py script and its .pt state file
     """

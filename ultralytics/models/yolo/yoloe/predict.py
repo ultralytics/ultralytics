@@ -47,6 +47,8 @@ class YOLOEVPDetectPredictor(DetectionPredictor):
                 with class indices.
         """
         self.prompts = prompts
+        cls = prompts["cls"] if self.is_per_image(prompts) else [prompts["cls"]]
+        self.model.names = {i: f"object{i}" for i in range(max(len(np.unique(c)) for c in cls))}  # prompt classes
 
     @staticmethod
     def is_per_image(prompts: dict) -> bool:

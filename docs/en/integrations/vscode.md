@@ -48,6 +48,8 @@ The inspiration to build this extension came from the Ultralytics Community. Que
 
 To share which tools you use for developing code, vote in the Discourse [community poll](https://community.ultralytics.com/t/what-do-you-use-to-write-code/89/1).
 
+Using an AI assistant in VS Code? [Agent Skills](agent-skills.md) can help it adapt a snippet to your own dataset. To let it inspect training runs in your Platform account, [configure the Ultralytics MCP server in VS Code](../platform/mcp.md#other-apps).
+
 ## Installing the Extension
 
 !!! note

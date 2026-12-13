@@ -1,13 +1,34 @@
 ---
+title: "Ultralytics Platform for YOLO Training and Deployment"
 plans: [free, pro, enterprise]
 comments: true
-description: Ultralytics Platform is an end-to-end computer vision platform for data preparation, model training, and deployment with multi-region infrastructure.
+description: "Upload and label images, train YOLO models on cloud GPUs, deploy endpoints, and connect your workspace to the REST API or an AI assistant."
 keywords: Ultralytics Platform, YOLO, computer vision, model training, cloud deployment, annotation, inference, YOLO11, YOLO26, machine learning
 ---
 
 # Ultralytics Platform
 
-[Ultralytics Platform](https://platform.ultralytics.com) is an end-to-end [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) platform that covers the full machine learning workflow, from data preparation to model deployment. It is built for teams and individuals who want to train and deploy production vision models without managing their own infrastructure.
+Follow the [Platform quickstart](quickstart.md) for your first project, or open [Ultralytics Platform](https://platform.ultralytics.com) and pick up where you left off.
+
+<div class="grid cards" markdown>
+
+- [Prepare data](data/index.md)
+
+    Upload images, check labels, and create dataset versions.
+
+- [Train a model](train/index.md)
+
+    Choose a GPU and compare experiments.
+
+- [Deploy a model](deploy/index.md)
+
+    Test predictions or create a dedicated endpoint.
+
+- [Connect an assistant](mcp.md)
+
+    Give an AI assistant scoped access through MCP.
+
+</div>
 
 ![Ultralytics Platform Dataset Screenshot](https://cdn.ul.run/i/e1ee0ccc1b65ad62c48fb3f871880a34.avif)<!-- screenshot -->
 
@@ -36,13 +57,13 @@ flowchart TD
     G --> H([Monitor])
 ```
 
-| Stage        | Features                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Upload**   | Images (50MB), videos (1GB), and dataset files (ZIP, TAR including `.tar.gz`/`.tgz`, NDJSON) from your machine, a URL, cloud storage, or an on-premise host                                                                                                                                                                                                                                                               |
-| **Annotate** | Manual annotation tools for 6 task types, plus [Smart Annotation](data/annotation.md#smart-annotation) with SAM models for detect, segment, semantic, and OBB, YOLO models for those tasks and pose, or [class-prompted models](https://platform.ultralytics.com/models) (hosted or paid provider models) for detection datasets with 1–200 classes (see [supported task types](data/annotation.md#supported-task-types)) |
-| **Train**    | Cloud GPUs (24 on all plans + 2 Pro/Enterprise-only: B200, B300), real-time metrics, project organization                                                                                                                                                                                                                                                                                                                 |
-| **Export**   | [24 deployment formats](../modes/export.md) (ONNX, TensorRT, CoreML, LiteRT, Hailo, Ascend, etc.; see [supported formats](train/models.md#supported-formats))                                                                                                                                                                                                                                                             |
-| **Deploy**   | 42 global regions with dedicated endpoints, scale-to-zero by default (single active instance), and monitoring                                                                                                                                                                                                                                                                                                             |
+| Stage        | Features                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Upload**   | Images (50MB), videos (1GB), and dataset files (ZIP, TAR including `.tar.gz`/`.tgz`, NDJSON) from your machine, a URL, cloud storage, or an on-premise host                                                                                                                                                                                                                                                                                                            |
+| **Annotate** | Manual annotation tools for 6 task types, plus [Smart Annotation](data/annotation.md#smart-annotation) with SAM models for detect, segment, semantic, and OBB, YOLO models for those tasks and pose, or [class-prompted models](https://platform.ultralytics.com/models) on datasets with 1–200 classes (Ultralytics VLM1 on detect, segment, and OBB; other hosted or provider models on detect; see [supported task types](data/annotation.md#supported-task-types)) |
+| **Train**    | Cloud GPUs (24 on all plans + 2 Pro/Enterprise-only: B200, B300), real-time metrics, project organization                                                                                                                                                                                                                                                                                                                                                              |
+| **Export**   | [24 deployment formats](../modes/export.md) (ONNX, TensorRT, CoreML, LiteRT, Hailo, Ascend, etc.; see [supported formats](train/models.md#supported-formats))                                                                                                                                                                                                                                                                                                          |
+| **Deploy**   | 42 global regions with dedicated endpoints, scale-to-zero by default (single active instance), and monitoring                                                                                                                                                                                                                                                                                                                                                          |
 
 **What you can do:**
 
@@ -51,6 +72,7 @@ flowchart TD
 - **Train** models on cloud GPUs (24 on all plans, 26 with Pro or Enterprise for B200 and B300) with real-time metrics
 - **Export** to [24 deployment formats](../modes/export.md) (ONNX, TensorRT, CoreML, LiteRT, Hailo, Ascend, etc.)
 - **Deploy** to 42 global regions with one-click dedicated endpoints
+- **Compare runs** with [Ask AI](train/autotrain.md) in Platform or [connect your own assistant](mcp.md)
 - **Build [Agents workflows](agents.md)** that connect models, conditions, dataset collection, Slack alerts, and webhooks
 - **Monitor** training progress, deployment health, and usage metrics
 - **Connect** cloud storage, annotation tools, and Slack through [integrations](integrations/index.md)
@@ -75,12 +97,12 @@ Dedicated endpoints are deployed separately to a region you choose from the glob
 
 !!! tip "New: Ultralytics VLM1 auto-annotation"
 
-    [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), Ultralytics' own vision-language model, labels a detection dataset from its class names alone. It is the default on detection datasets, the most accurate model Platform hosts, and free for a limited time.
+    [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1), Ultralytics' own vision-language model, labels a detection, segmentation, or OBB dataset from its class names alone. It is the default on those datasets, the most accurate model Platform hosts, and free for a limited time.
 
 - **Dataset Management**: Create datasets from local files, a URL, connected [cloud storage](integrations/index.md), or an [on-premise host](integrations/on-premise.md), with automatic processing
 - **[Annotation Editor](https://www.ultralytics.com/annotate)**: Manual annotation tools for 6 YOLO task types (detect, segment, semantic, classify, pose, OBB; see [supported task types](data/annotation.md#supported-task-types))
 - **Skeleton Templates**: Built-in (Person, Hand, Dog, Face, Box) and custom skeleton templates for one-click pose annotation
-- **Smart Annotation**: Use [SAM 2.1](../models/sam-2.md) (Tiny, Small, Base, Large), [SAM 3](../models/sam-3.md), or [SAM 3.1](../models/sam-3.md#sam-31) (default on segment, semantic, and OBB) from the annotation toolbar for detect, segment, semantic, and OBB tasks, pretrained Ultralytics YOLO models and your own fine-tuned YOLO models for those tasks and pose, or class-prompted models on detection datasets with 1–200 classes: [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) in two sizes ([Ultralytics VLM1 2B](https://platform.ultralytics.com/models/vlm-2b) by default on detection datasets, free for a limited time), nine more hosted models, hosted text-prompted [SAM 3](https://platform.ultralytics.com/models/sam3) and [SAM 3.1](https://platform.ultralytics.com/models/sam3.1), or paid vision models from OpenAI, Anthropic, Google, Meta, SpaceXAI, DeepSeek, Z.ai, Kimi, Xiaomi MiMo, Alibaba, MiniMax, and Tencent with a provider key from **Settings > API Keys**
+- **Smart Annotation**: Use [SAM 2.1](../models/sam-2.md) (Tiny, Small, Base, Large), [SAM 3](../models/sam-3.md), or [SAM 3.1](../models/sam-3.md#sam-31) (default on semantic datasets and on datasets with more than 200 classes) from the annotation toolbar for detect, segment, semantic, and OBB tasks, pretrained Ultralytics YOLO models and your own fine-tuned YOLO models for those tasks and pose, or class-prompted models on datasets with 1–200 classes: [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) in two sizes on detect, segment, and OBB datasets ([Ultralytics VLM1 2B](https://platform.ultralytics.com/models/vlm-2b) by default, free for a limited time), and on detection datasets other hosted models, including text-prompted [SAM 3](https://platform.ultralytics.com/models/sam3) and [SAM 3.1](https://platform.ultralytics.com/models/sam3.1), or [models that use a provider key](data/annotation.md#class-prompted-smart-annotation)
 - **Dataset Versioning**: Create numbered NDJSON snapshots with descriptions, then download or restore any version for reproducible training
 - **Statistics**: Class distribution, split distribution, location heatmaps, and bounding box dimension analysis
 
@@ -122,7 +144,7 @@ You can train models either through the web UI (cloud training) or from your own
 
     ```bash
     # Install ultralytics
-    pip install "ultralytics>=8.4.120"
+    pip install "ultralytics>=8.4.233"
 
     # Save your API key once (works on Linux, macOS, and Windows)
     yolo login YOUR_API_KEY
@@ -258,8 +280,9 @@ Get started with these resources:
 - [**Billing**](account/billing.md): Credits and payment
 - [**Activity**](account/activity.md): Track account events
 - [**Trash**](account/trash.md): Recover deleted items
-- [**Integrations**](integrations/index.md): Cloud storage, annotation tools, and Slack
+- [**Integrations**](integrations/index.md): Cloud storage, annotation tools, AI assistants, and Slack
 - [**REST API**](api/index.md): API reference
+- [**Agent Skills**](../integrations/agent-skills.md): Guide a coding agent through YOLO and Platform CLI workflows
 - [**MCP Server**](mcp.md): Connect Claude, ChatGPT, Cursor, and other AI assistants to your account
 
 ## Troubleshooting
@@ -356,7 +379,7 @@ For a detailed guide, see the [Quickstart](quickstart.md) page.
 - **Real-Time Metrics**: Stream training progress and monitor deployments
 - **42 Deploy Regions**: Deploy models close to your users worldwide
 - **7 Task Types**: Support for detection, instance segmentation, semantic segmentation, depth estimation, classification, pose, and OBB (see [task docs](../tasks/index.md))
-- **AI-Assisted Annotation**: [Smart annotation](data/annotation.md#smart-annotation) with SAM, YOLO, and class-prompted models (detection datasets with 1–200 classes) to speed up data preparation
+- **AI-Assisted Annotation**: [Smart annotation](data/annotation.md#smart-annotation) with SAM, YOLO, and class-prompted models (datasets with 1–200 classes; Ultralytics VLM1 on detect, segment, and OBB, the others on detect) to speed up data preparation
 
 ### What GPU options are available for cloud training?
 
@@ -372,10 +395,10 @@ You can train models on your own hardware and stream real-time metrics to Ultral
 
 !!! warning "Package Version Requirement"
 
-    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.120**. Lower versions will NOT work with Platform.
+    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.233**. Lower versions will NOT work with Platform.
 
     ```bash
-    pip install "ultralytics>=8.4.120"
+    pip install "ultralytics>=8.4.233"
     ```
 
 === "CLI"
@@ -421,7 +444,7 @@ The Platform includes a full-featured annotation editor supporting:
 
 - **Manual Tools**: Bounding boxes, polygons, keypoints with skeleton templates, oriented boxes, classification
 - **Skeleton Templates**: Place all keypoints at once using built-in (Person, Hand, Dog, Face, Box) or custom templates
-- **Smart Annotation**: Use [SAM 2.1](../models/sam-2.md), [SAM 3](../models/sam-3.md), or [SAM 3.1](../models/sam-3.md#sam-31) (default on segment, semantic, and OBB) for click-based annotation on detect, segment, semantic, and OBB datasets, run pretrained Ultralytics YOLO models and your own fine-tuned YOLO models from the toolbar for those tasks and pose, or run class-prompted models on detection datasets with 1–200 classes: [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) in two sizes (Ultralytics VLM1 2B by default on detection datasets), nine more hosted models, hosted text-prompted SAM 3 and SAM 3.1, or paid vision models from OpenAI, Anthropic, Google, Meta, SpaceXAI, DeepSeek, Z.ai, Kimi, Xiaomi MiMo, Alibaba, MiniMax, and Tencent with a provider key from **Settings > API Keys**
+- **Smart Annotation**: Use [SAM 2.1](../models/sam-2.md), [SAM 3](../models/sam-3.md), or [SAM 3.1](../models/sam-3.md#sam-31) (default on semantic datasets and on datasets with more than 200 classes) for click-based annotation on detect, segment, semantic, and OBB datasets, run pretrained Ultralytics YOLO models and your own fine-tuned YOLO models from the toolbar for those tasks and pose, or run class-prompted models on datasets with 1–200 classes: [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) in two sizes on detect, segment, and OBB datasets (Ultralytics VLM1 2B by default), and on detection datasets other hosted models, including text-prompted SAM 3 and SAM 3.1, or [models that use a provider key](data/annotation.md#class-prompted-smart-annotation)
 - **Keyboard Shortcuts**: Efficient workflows with hotkeys, listed in the editor's shortcuts popover
 
 | Shortcut                            | Action                                          |
@@ -443,7 +466,7 @@ See [Annotation](data/annotation.md) for the complete guide.
 
 ### What export formats are supported?
 
-The Platform supports all 24 deployment formats in Ultralytics Export mode. PyTorch is the source format; each row with a `format` argument is an export target.
+The Platform supports 24 export formats. PyTorch is the source format. [D-Robotics RDK](../integrations/rdk.md) requires local export on Linux x86-64.
 
 {% include "macros/export-table.md" %}
 

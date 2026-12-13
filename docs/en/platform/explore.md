@@ -65,12 +65,14 @@ easy to bookmark or share.
 | **Models**   | Model name; the project's name, description, owner username, and tags; and what its training images show |
 
 On the Datasets tab, datasets that match the fields above come first, followed by datasets whose images match the
-search, and their cards show the matching images. Searching an official dataset's name or address (such as `HIT-UAV` or
-`hit uav`) puts the official `@ultralytics` dataset above copies that share its name. Before you search, the Images tab
-lists one image from each of the newest public datasets. Search it by what images show with
-[semantic search](https://www.ultralytics.com/glossary/semantic-search): describe a scene such as `cats on a sofa`. Click any image to open a side panel with its annotations, source dataset, class counts, and license, followed by up to
-24 similar images from public datasets when you are signed in. Matches can come from the same dataset. Click a match
-to open it in the panel. On narrow screens such as phones, the image opens full size instead.
+search, and their cards show the matching images. Opening one of those datasets opens its gallery searched for the same
+text, in relevance order. Searching an official dataset's name or address (such as `HIT-UAV` or `hit uav`) puts the
+official `@ultralytics` dataset above copies that share its name. Before you search, the Images tab lists one image from
+each of the newest public datasets. Search it by what images show with [semantic
+search](https://www.ultralytics.com/glossary/semantic-search): describe a scene such as `cats on a sofa`. Click any
+image to open a side panel with its annotations, source dataset, class counts, and license, followed by up to 24 similar
+images from public datasets when you are signed in. Matches can come from the same dataset. Click a match to open it in
+the panel. On narrow screens such as phones, the image opens full size instead.
 
 To search by a photo instead, click the search-by-image icon in the Datasets, Images, or Models search bar, or drop an
 image onto the page. iPhone HEIC photos work too: the browser converts them to JPEG before searching. The Images tab

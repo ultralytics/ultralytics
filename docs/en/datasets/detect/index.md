@@ -1,5 +1,5 @@
 ---
-title: Object Detection Datasets for YOLO
+title: "YOLO Object Detection Dataset Format"
 comments: true
 description: Learn the Ultralytics YOLO and NDJSON object detection dataset formats, browse supported datasets such as COCO and VisDrone, and convert COCO labels to YOLO.
 keywords: Ultralytics, YOLO, object detection datasets, dataset formats, COCO, dataset conversion, training datasets
@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO, object detection datasets, dataset formats, COCO, d
 
 # Object Detection Datasets Overview
 
-Training a robust and accurate [object detection](https://www.ultralytics.com/glossary/object-detection) model requires a comprehensive dataset. This guide introduces various formats of datasets that are compatible with the Ultralytics YOLO model and provides insights into their structure, usage, and how to convert between different formats.
+For [object detection](../../tasks/detect.md), store one row per object in a text file. Each row has a zero-based class ID followed by normalized box center coordinates, width, and height. Start with the [YOLO format](#ultralytics-yolo-format) or [convert COCO annotations](#port-or-convert-label-formats).
 
 ## Supported Dataset Formats
 
@@ -352,7 +352,7 @@ You can convert labels from the popular [COCO dataset](coco.md) format to the YO
 
 This conversion tool can be used to convert the COCO dataset or any dataset in the COCO format to the Ultralytics YOLO format. The process transforms the JSON-based COCO annotations into the simpler text-based YOLO format, making it compatible with [Ultralytics YOLO models](../../models/yolo26.md). For the full workflow — including class ID mapping, directory layout, and segmentation or pose annotations — see [Convert COCO Annotations to YOLO](../../guides/coco-to-yolo.md).
 
-Remember to double-check if the dataset you want to use is compatible with your model and follows the necessary format conventions. Properly formatted datasets are crucial for training successful object detection models.
+Remember to double-check if the dataset you want to use is compatible with your model and follows the necessary format conventions. Properly formatted datasets are crucial for training successful [object detection](https://www.ultralytics.com/glossary/object-detection) models.
 
 ## What's Next
 

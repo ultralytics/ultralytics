@@ -251,7 +251,7 @@ Train on your own hardware while streaming metrics to the platform.
 
 !!! warning "Package Version Requirement"
 
-    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.120**. Lower versions will not work with Platform.
+    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.233**. Lower versions will not work with Platform.
 
     ```bash
     pip install -U ultralytics
@@ -609,7 +609,7 @@ To manage costs:
 
 ### Can I use custom training arguments?
 
-Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands.
+Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands. The editor also passes other training arguments it doesn't list, such as `distill_model` for [knowledge distillation from a teacher model](../../guides/knowledge-distillation.md#distill-on-ultralytics-platform-cloud-training).
 
 The YAML editor also supports **importing configurations from previous training runs**:
 

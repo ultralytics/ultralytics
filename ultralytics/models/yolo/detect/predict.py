@@ -126,7 +126,9 @@ class DetectionPredictor(BasePredictor):
             ]
         if spatial or save_feats:
             for r, f in zip(results, obj_feats):
-                r.feats = f  # add object features to results
+                if save_feats and (keep := vars(r).pop("_mask_keep", None)) is not None:
+                    f = f[keep]
+                r.feats = f
 
         return results
 

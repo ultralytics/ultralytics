@@ -71,10 +71,10 @@ Note that `zensical serve` does **not** render Jinja macros, generate API refere
 
 ### Formatting
 
-Ultralytics Actions formats docs Markdown automatically on pull requests. To match it locally, run prettier with a 4-space tab width, which the docs Markdown dialect requires for list continuation:
+Ultralytics Actions formats docs Markdown automatically on pull requests. With uv and Node.js installed, run the same pinned Prettier locally. The docs Markdown dialect requires a 4-space tab width for list continuation.
 
 ```bash
-npx prettier@3.9.9 --tab-width 4 --print-width 120 --write "docs/**/*.md"
+uvx --from ultralytics-actions@latest ultralytics-actions-prettier --tab-width 4 --print-width 120 --write "docs/**/*.md"
 ```
 
 ## 📤 Deploying Your Documentation Site

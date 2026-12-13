@@ -33,7 +33,7 @@ DL Streamer is regularly validated on the systems listed in the [DL Streamer sys
 
 Before you begin, ensure the following are installed and configured on your Intel system:
 
-- **Ubuntu 24.04** with [Intel GPU/NPU drivers](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/install/install_guide_ubuntu.html) installed
+- **Ubuntu 24.04** with the Intel [GPU](https://docs.openvino.ai/2025/get-started/install-openvino/configurations/configurations-intel-gpu.html) and [NPU](https://docs.openvino.ai/2025/get-started/install-openvino/configurations/configurations-intel-npu.html) drivers installed
 
 - **[Docker Engine](https://docs.docker.com/engine/install/ubuntu/)**
 
@@ -41,38 +41,43 @@ Before you begin, ensure the following are installed and configured on your Inte
 
 DL Streamer uses models in [OpenVINO™ IR format](https://docs.openvino.ai/2026/documentation/openvino-ir-format.html). Ultralytics YOLO26 models are exported from PyTorch to OpenVINO™ IR using the Ultralytics exporter. DL Streamer uses the official [Ultralytics OpenVINO™ integration](../integrations/openvino.md), which provides optimized export and inference capabilities for Intel hardware.
 
-1.  Create the `~/intel/dlstreamer_demo` folder and install OpenVINO™ and Ultralytics in a virtual environment
+1.  Create the `~/intel/dlstreamer_demo` folder and install OpenVINO™ and Ultralytics in a virtual environment. Install the OpenVINO™ version of the DL Streamer image you run: `intel/dlstreamer:2026.3.0-ubuntu24` uses OpenVINO™ 2026.5.0, and DL Streamer warns that results may be inaccurate when an INT8 model was quantized with another version.
 
 ```bash
 mkdir -p ~/intel/dlstreamer_demo && cd ~/intel/dlstreamer_demo
 python3 -m venv .dls-venv && source .dls-venv/bin/activate
-pip install openvino==2026.2.0 ultralytics==8.4.92
+pip install openvino==2026.5.0 ultralytics
 ```
 
 2.  Download the PyTorch [YOLO26s](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s) model from Ultralytics, convert it to OpenVINO™ IR format, and generate an INT8 precision variant.
 
 ```bash
-yolo export model=yolo26s.pt format=openvino dynamic=True quantize=8 data=coco128.yaml
+yolo export model=yolo26s.pt format=openvino dynamic=True quantize=8 data=coco128.yaml nms=False
 ```
 
-The model is exported to the `~/intel/dlstreamer_demo/yolo26s_int8_openvino_model` folder.
+The model is exported to the `~/intel/dlstreamer_demo/yolo26s_int8_openvino_model` folder and calibrated on the COCO128 images in `data`; for deployment, calibrate on your own images, see [INT8 quantization](../integrations/openvino.md#int8-quantization). `nms=False` exports the NMS-free output of YOLO26, which DL Streamer decodes for YOLO26 models; without it, the export contains the raw output and DL Streamer finds no objects.
+
+3.  For the NPU, export a second INT8 model with `device=npu`, which selects the symmetric INT8 quantization that Intel NPUs run faster. Every INT8 export writes the same folder, so rename the first one before you export:
+
+```bash
+mv yolo26s_int8_openvino_model yolo26s_int8_gpu_openvino_model
+yolo export model=yolo26s.pt format=openvino dynamic=True quantize=8 data=coco128.yaml nms=False device=npu
+mv yolo26s_int8_openvino_model yolo26s_int8_npu_openvino_model
+```
 
 ### Model Precision
 
-DL Streamer supports FP32, FP16, and INT8 precision models. Each requires a separate export step:
+DL Streamer also runs FP32 and FP16 models. Both write the `yolo26s_openvino_model` folder, so run only the export you need:
 
 ```bash
-# FP32 (default precision, highest accuracy)
-yolo export model=yolo26s.pt format=openvino dynamic=True
+# FP32
+yolo export model=yolo26s.pt format=openvino dynamic=True nms=False
 
-# FP16 (recommended for GPU inference, good accuracy/performance balance)
-yolo export model=yolo26s.pt format=openvino dynamic=True quantize=16
-
-# INT8 (maximum performance, requires calibration dataset)
-yolo export model=yolo26s.pt format=openvino dynamic=True quantize=8 data=coco128.yaml
+# FP16: half the model size
+yolo export model=yolo26s.pt format=openvino dynamic=True quantize=16 nms=False
 ```
 
-The examples below use the INT8 model exported in the [preparation step](#yolo26-model-preparation). To use FP32 or FP16 models, replace the model path accordingly (e.g. `yolo26s_openvino_model/yolo26s.xml`).
+For how the three precisions compare in speed and accuracy on Intel CPUs, GPUs, and NPUs, see the [OpenVINO benchmarks](../integrations/openvino.md#intel-core-ultra-cpu-gpu-and-npu). The examples below use the INT8 models from the [preparation step](#yolo26-model-preparation); to use an FP32 or FP16 model, replace the model path with `yolo26s_openvino_model/yolo26s.xml`.
 
 ## Running Inference with YOLO26
 
@@ -86,7 +91,12 @@ Then run the DL Streamer Docker image in interactive mode.
 
 !!! note
 
-    This command is intended for systems equipped with Intel Core Ultra Series 3 processors with integrated GPU (iGPU) and NPU onboard.
+    This command is intended for systems equipped with Intel Core Ultra Series 3 processors with integrated GPU (iGPU) and NPU onboard. On these processors DL Streamer uses NPU zero-copy inference, which also needs `/dev/dma_heap/system`. The device is root-only by default, so give the `render` group access on the host first, after every reboot:
+
+    ```bash
+    sudo chgrp render /dev/dma_heap/system
+    sudo chmod 0660 /dev/dma_heap/system
+    ```
 
 ```bash
 docker run -it --rm \
@@ -99,18 +109,16 @@ docker run -it --rm \
   --group-add $(stat -c "%g" /dev/dri/render*) \
   --device /dev/accel \
   --group-add $(stat -c "%g" /dev/accel/accel*) \
+  --device /dev/dma_heap/system \
+  --group-add $(stat -c "%g" /dev/dma_heap/system) \
   -e ZE_ENABLE_ALT_DRIVERS=libze_intel_npu.so \
-  intel/dlstreamer:latest
+  intel/dlstreamer:2026.3.0-ubuntu24
 ```
-
-### INT8 Precision (Maximum Performance)
-
-INT8 [quantization](https://www.ultralytics.com/glossary/model-quantization) delivers the highest throughput by reducing model weights to 8-bit integers. The Ultralytics exporter handles calibration automatically.
 
 ### Run YOLO26s with INT8 on GPU
 
 ```bash
-gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_openvino_model/yolo26s.xml device=GPU ! queue ! vapostproc ! gvawatermark ! gvafpscounter ! autovideosink sync=false
+gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_gpu_openvino_model/yolo26s.xml device=GPU ! queue ! vapostproc ! gvawatermark ! gvafpscounter ! autovideosink sync=false
 ```
 
 <img src="https://cdn.ul.run/i/5bbfdc15b1ea8aa2ee9879db25573123.avif" alt="YOLO26s INT8 detections in a DL Streamer pipeline on an Intel GPU">
@@ -118,13 +126,13 @@ gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! 
 ### Run YOLO26s with INT8 on GPU and save the output to a video file
 
 ```bash
-gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_openvino_model/yolo26s.xml device=GPU ! queue ! vapostproc ! gvawatermark ! gvafpscounter ! vah264enc ! h264parse ! mp4mux ! filesink location=/home/dlstreamer/demo/yolo_video1_yolo26s_INT8_GPU.mp4
+gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_gpu_openvino_model/yolo26s.xml device=GPU ! queue ! vapostproc ! gvawatermark ! gvafpscounter ! vah264enc ! h264parse ! mp4mux ! filesink location=/home/dlstreamer/demo/yolo_video1_yolo26s_INT8_GPU.mp4
 ```
 
 ### Run YOLO26s with INT8 on NPU
 
 ```bash
-gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_openvino_model/yolo26s.xml device=NPU ! queue ! vapostproc ! gvawatermark ! gvafpscounter ! autovideosink sync=false
+gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_npu_openvino_model/yolo26s.xml device=NPU ! queue ! vapostproc ! gvawatermark ! gvafpscounter ! autovideosink sync=false
 ```
 
 <img src="https://cdn.ul.run/i/79c5839b6ff903dce0feb2aeb257a423.avif" alt="YOLO26s INT8 detections in a DL Streamer pipeline on an Intel NPU">
@@ -137,10 +145,10 @@ DL Streamer supports multi-stream processing, where multiple video sources are d
 
 ```bash
 gst-launch-1.0 vacompositor name=comp sink_0::xpos=0 sink_0::ypos=0 sink_1::xpos=660 sink_1::ypos=0 sink_2::xpos=0 sink_2::ypos=380 sink_3::xpos=660 sink_3::ypos=380 ! autovideosink sync=false \
-  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_0 \
-  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_1 \
-  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_2 \
-  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_3
+  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_gpu_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_0 \
+  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_gpu_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_1 \
+  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_gpu_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_2 \
+  filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_gpu_openvino_model/yolo26s.xml device=GPU model-instance-id=inf0 scheduling-policy="latency" ! queue ! gvawatermark ! gvafpscounter ! comp.sink_3
 ```
 
 <img src="https://cdn.ul.run/i/0caade37bce29c78fda38d4730dde046.avif" alt="Four-stream DL Streamer YOLO26 detection grid on an Intel GPU">
@@ -157,22 +165,9 @@ gst-launch-1.0 vacompositor name=comp sink_0::xpos=0 sink_0::ypos=0 sink_1::xpos
 
 ## FAQ
 
-### How do I set up Ultralytics YOLO26 on an Intel platform with DL Streamer?
-
-Install DL Streamer following the [Installation Guide](https://github.com/open-edge-platform/dlstreamer/blob/main/docs/user-guide/install/install_guide_ubuntu.md), set up the environment with `source /opt/intel/dlstreamer/scripts/setup_dls_env.sh`, install Ultralytics and OpenVINO™, download models using `download_ultralytics_models.sh`. Then run inference with the DL Streamer [sample application](https://github.com/open-edge-platform/dlstreamer/tree/main/samples/gstreamer/gst_launch/detection_with_yolo) `yolo_detect.sh` that provides a ready-to-use script for running YOLO26 inference pipelines.
-
-### What is the benefit of using OpenVINO™ with YOLO26 on Intel hardware?
-
-OpenVINO™ optimizes the YOLO26 model specifically for Intel hardware through techniques such as graph optimization, layer fusion, and hardware-specific kernel tuning. Combined with DL Streamer's VA-API accelerated decode and zero-copy `va-surface-sharing` pre-processing, the full video analytics pipeline achieves significantly higher throughput than unoptimized frameworks.
-
 ### Can I run YOLO26 with DL Streamer on different Intel devices?
 
-Yes. DL Streamer supports inference on Intel CPUs (Core, Core Ultra, Xeon), integrated GPUs (Iris Xe, Arc), discrete GPUs (Arc A-Series, B-Series), and NPUs (AI Boost) across multiple Intel platform generations. Change the `device` property of `gvadetect` to `CPU`, `GPU`, or `NPU`.
-
-### How do I choose between FP16 and INT8 precision?
-
-- **FP16** is recommended as the default for GPU inference — it provides near-FP32 accuracy at higher throughput.
-- **INT8** delivers the highest performance with a small accuracy trade-off and is ideal when maximum throughput is the priority. INT8 models are automatically calibrated during Ultralytics export.
+Yes. Change the `device` property of `gvadetect` to `CPU`, `GPU`, or `NPU`, and use the INT8 model exported with `device=npu` on the NPU. The [DL Streamer system requirements](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/system_requirements.html) list the validated processors.
 
 ### What YOLO26 tasks are supported?
 
@@ -182,14 +177,14 @@ DL Streamer supports these YOLO26 task variants:
 - **Instance Segmentation**: yolo26s-seg (and all size variants)
 - **Classification**: yolo26s-cls (composite pipeline with detection)
 - **Pose Estimation**: yolo26s-pose (and all size variants)
-- **Oriented Bounding Box (OBB)**: yolo26s-obb (and all size variants)
+- **Oriented Bounding Box (OBB)**: yolo26s-obb (and all size variants), with INT8 weights only. DL Streamer identifies INT8 models by an `int8: true` key in `metadata.yaml`, which Ultralytics exports record as `quantize: 8`, so it rejects these exports with `YOLOv26 OBB model with FP16/FP32 precision is not supported`.
 
 ### How can I export detections as structured data?
 
-Use the `json` output option to write detection results as JSON-lines to a file:
+Add `gvametaconvert` and `gvametapublish` after `gvadetect` to write the detections of every frame as JSON lines to a file:
 
 ```bash
-./yolo_detect.sh yolo26s GPU input_video.mp4 json va-surface-sharing INT8
+gst-launch-1.0 filesrc location=/home/dlstreamer/demo/video1.mp4 ! decodebin3 ! gvadetect model=/home/dlstreamer/demo/yolo26s_int8_gpu_openvino_model/yolo26s.xml device=GPU ! queue ! gvametaconvert ! gvametapublish file-format=json-lines file-path=/home/dlstreamer/demo/detections.jsonl ! fakesink sync=false
 ```
 
-Alternatively, use the `gvametapublish` element in custom pipelines to publish metadata to files, MQTT, or Kafka.
+`gvametapublish` can also publish to MQTT or Kafka, see the [DL Streamer elements](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/elements/elements.html).

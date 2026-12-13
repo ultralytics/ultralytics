@@ -4,7 +4,8 @@ import asyncio
 import json
 import threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
+from socketserver import ThreadingTCPServer
 
 import cv2
 import numpy as np
@@ -60,12 +61,13 @@ def depth_server(tmp_path):
     for split, value in (("train", 0), ("test", 255)):
         cv2.imwrite(str(source / f"{split}.jpg"), np.full((3, 4, 3), value, dtype=np.uint8))
         save_depth_png(source / f"{split}.png", depth)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(_QuietHandler, directory=source))
+    # ThreadingHTTPServer resolves its own FQDN on bind, which stalls ~35 s on GitHub macOS runners
+    server = ThreadingTCPServer(("127.0.0.1", 0), partial(_QuietHandler, directory=source))
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}", depth
+        yield f"http://127.0.0.1:{server.server_address[1]}", depth
     finally:
         server.shutdown()
         server.server_close()

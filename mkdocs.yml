@@ -395,6 +395,7 @@ nav:
           - RF100: datasets/detect/roboflow-100.md
           - Signature: datasets/detect/signature.md
           - SKU-110K: datasets/detect/sku-110k.md
+          - Songdo Vision: datasets/detect/songdo-vision.md
           - TT100K: datasets/detect/tt100k.md
           - VisDrone: datasets/detect/visdrone.md
           - VOC: datasets/detect/voc.md
@@ -452,6 +453,7 @@ nav:
           - DOTA128: datasets/obb/dota128.md
           - DOTAv2: datasets/obb/dota-v2.md
           - Scene Text: datasets/obb/scene-text.md
+          - Songdo Vision OBB: datasets/obb/songdo-vision-obb.md
       - Multi-Object Tracking:
           - datasets/track/index.md
       - Explorer:
@@ -490,6 +492,7 @@ nav:
       - Prepare your data:
           - Data Collection and Annotation: guides/data-collection-and-annotation.md
           - Preprocessing Annotated Data: guides/preprocessing-annotated-data.md
+          - t-SNE Visualization of Image Embeddings: guides/tsne-embedding-visualization.md
           - YOLO Data Augmentation: guides/yolo-data-augmentation.md
           - COCO to YOLO Conversion: guides/coco-to-yolo.md
           - COCO JSON Training: guides/coco-json-training.md
@@ -564,6 +567,7 @@ nav:
           - AMD Xilinx: integrations/xilinx.md
           - Axelera AI: integrations/axelera.md
           - AXERA: integrations/axera.md
+          - D-Robotics RDK: integrations/rdk.md
           - DEEPX: integrations/deepx.md
           - Google Coral Edge TPU: integrations/edge-tpu.md
           - Google Coral Edge TPU on Raspberry Pi: guides/coral-edge-tpu-on-raspberry-pi.md
@@ -653,6 +657,7 @@ nav:
           - Settings: platform/account/settings.md
       - Explore: platform/explore.md
       - REST API: platform/api/index.md
+      - MCP Server: platform/mcp.md
 
   - Rust Inference: inference/index.md
 
@@ -832,6 +837,7 @@ nav:
           - oc_sort: reference/trackers/oc_sort.md
           - track: reference/trackers/track.md
           - track_tracker: reference/trackers/track_tracker.md
+          - ultralytics_tracker: reference/trackers/ultralytics_tracker.md
           - utils:
               - gmc: reference/trackers/utils/gmc.md
               - kalman_filter: reference/trackers/utils/kalman_filter.md
@@ -876,6 +882,7 @@ nav:
               - paddle: reference/utils/export/paddle.md
               - qnn: reference/utils/export/qnn.md
               - rknn: reference/utils/export/rknn.md
+              - rdk: reference/utils/export/rdk.md
               - stedgeai: reference/utils/export/stedgeai.md
               - tensorflow: reference/utils/export/tensorflow.md
               - torchscript: reference/utils/export/torchscript.md

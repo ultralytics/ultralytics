@@ -59,11 +59,14 @@ def onnx_int8_quantize(
     import onnx
     from onnxruntime.quantization import quantize_static
 
+    from ultralytics.utils.export.engine import head_output_pattern
+
     # Quantize only weighted ops so the head decode stays float: one INT8 scale spanning box pixels (~0-640) and class
     # probs (0-1) rounds every score to 0. Excluding by node (not op_types) still calibrates all tensors, avoiding an
-    # ONNX Runtime crash on the uncalibrated attention Softmax.
+    # ONNX Runtime crash on the uncalibrated attention Softmax. The head's output layers stay float as in TensorRT.
     model = onnx.load(onnx_file)
-    exclude = [] if whole_graph else [n.name for n in model.graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"}]
+    head = head_output_pattern(model.graph)
+    exclude = [n.name for n in model.graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
     # Per-channel weight scales keep small-magnitude output channels from rounding away under one per-tensor scale
     # (INT8 depth maps go near-constant). Per-axis DequantizeLinear needs opset>=13, so opset 12 stays per-tensor.
     per_channel = next(o.version for o in model.opset_import if o.domain in {"", "ai.onnx"}) >= 13
@@ -74,7 +77,7 @@ def onnx_int8_quantize(
         onnx_file,
         output_file,
         onnx_calibration_reader(dataset, transform_fn, input_name),
-        nodes_to_exclude=exclude,
+        nodes_to_exclude=[] if whole_graph else exclude,
         per_channel=per_channel,
     )
     return str(output_file)

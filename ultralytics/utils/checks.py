@@ -54,6 +54,7 @@ from ultralytics.utils import (
     is_github_action_running,
     url2file,
 )
+from ultralytics.utils.files import missing_path_hint
 
 REMOTE_FILE_PREFIXES = ("https://", "http://", "rtsp://", "rtmp://", "tcp://", "ul://", "gs://")
 
@@ -102,14 +103,14 @@ def resolve_platform_uri(uri, hard=True):
     if not api_key:
         raise ValueError(f"ULTRALYTICS_API_KEY required for '{uri}'. Get a key at {PLATFORM_URL}/settings")
 
-    import httpx
+    import httpx2
 
     dataset = parts[1] == "datasets"
     try:
         with Platform(
             api_key=api_key,
             base_url=PLATFORM_URL,
-            timeout=httpx.Timeout(3600 if dataset else 90, connect=10),
+            timeout=httpx2.Timeout(3600 if dataset else 90, connect=10),
             max_retries=4,
         ) as client:
             if dataset:
@@ -844,7 +845,7 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
     else:  # search
         files = glob.glob(str(ROOT / "**" / file), recursive=True) or glob.glob(str(ROOT.parent / file))  # find file
         if not files and hard:
-            raise FileNotFoundError(f"'{file}' does not exist")
+            raise FileNotFoundError(f"'{file}' does not exist.{missing_path_hint(file)}")
         elif len(files) > 1 and hard:
             raise FileNotFoundError(f"Multiple files match '{file}', specify exact path: {files}")
         return files[0] if len(files) else []  # return file

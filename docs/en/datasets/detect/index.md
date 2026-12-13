@@ -1,5 +1,5 @@
 ---
-title: Object Detection Datasets for YOLO
+title: "YOLO Object Detection Dataset Format"
 comments: true
 description: Learn the Ultralytics YOLO and NDJSON object detection dataset formats, browse supported datasets such as COCO and VisDrone, and convert COCO labels to YOLO.
 keywords: Ultralytics, YOLO, object detection datasets, dataset formats, COCO, dataset conversion, training datasets
@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO, object detection datasets, dataset formats, COCO, d
 
 # Object Detection Datasets Overview
 
-Training a robust and accurate [object detection](https://www.ultralytics.com/glossary/object-detection) model requires a comprehensive dataset. This guide introduces various formats of datasets that are compatible with the Ultralytics YOLO model and provides insights into their structure, usage, and how to convert between different formats.
+For [object detection](../../tasks/detect.md), store one row per object in a text file. Each row has a zero-based class ID followed by normalized box center coordinates, width, and height. Start with the [YOLO format](#ultralytics-yolo-format) or [convert COCO annotations](#port-or-convert-label-formats).
 
 ## Supported Dataset Formats
 
@@ -323,6 +323,7 @@ Here is a list of the supported datasets and a brief description for each. Most 
 - [Roboflow 100](roboflow-100.md): A diverse object detection benchmark with 100 datasets spanning seven imagery domains for comprehensive model evaluation.
 - [Signature](signature.md): A dataset featuring images of various documents with annotated signatures, supporting document verification and fraud detection research.
 - [SKU-110K](sku-110k.md): A dataset featuring dense object detection in retail environments with over 11K images and 1.7 million bounding boxes.
+- [Songdo Vision](songdo-vision.md): A dataset of 5,419 4K bird's-eye-view drone images with 274,190 vehicle boxes in 4 classes for high-altitude traffic monitoring.
 - [TT100K](tt100k.md): The Tsinghua-Tencent 100K (TT100K) traffic sign dataset with 16,817 street-view images across 221 sign categories for detection and classification.
 - [Ultralytics Benchmark](ultralytics-benchmark.md): A first-party benchmark suite of 37 curated detection datasets across medical, aerial, industrial, retail, and other domains, with a fixed protocol for measuring real-world model generalization.
 - [VisDrone](visdrone.md): A dataset containing object detection and multi-object tracking data from drone-captured imagery with over 10K images and video sequences.
@@ -351,7 +352,7 @@ You can convert labels from the popular [COCO dataset](coco.md) format to the YO
 
 This conversion tool can be used to convert the COCO dataset or any dataset in the COCO format to the Ultralytics YOLO format. The process transforms the JSON-based COCO annotations into the simpler text-based YOLO format, making it compatible with [Ultralytics YOLO models](../../models/yolo26.md). For the full workflow — including class ID mapping, directory layout, and segmentation or pose annotations — see [Convert COCO Annotations to YOLO](../../guides/coco-to-yolo.md).
 
-Remember to double-check if the dataset you want to use is compatible with your model and follows the necessary format conventions. Properly formatted datasets are crucial for training successful object detection models.
+Remember to double-check if the dataset you want to use is compatible with your model and follows the necessary format conventions. Properly formatted datasets are crucial for training successful [object detection](https://www.ultralytics.com/glossary/object-detection) models.
 
 ## What's Next
 
@@ -419,3 +420,7 @@ To start training a YOLO26 model, ensure your dataset is formatted correctly and
 ### Where can I find practical examples of using Ultralytics YOLO for object detection?
 
 Ultralytics provides many examples and practical guides for using YOLO in diverse applications. Visit the [Ultralytics Blog](https://www.ultralytics.com/blog) for case studies, detailed tutorials, and community stories covering object detection, segmentation, and more. For specific examples, check the [Predict mode](../../modes/predict.md) page in the documentation.
+
+### Can I use these detection datasets in a commercial product?
+
+Commercial use depends on the dataset. Check the dataset's documentation and the original source for applicable terms. If the terms are unclear, ask the dataset provider before commercial use. The dataset's terms are separate from the license of the Ultralytics YOLO models you train on it, which are AGPL-3.0 by default. If you use those models in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for detection models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

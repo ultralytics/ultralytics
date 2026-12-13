@@ -135,7 +135,6 @@ YOLO26 detection, instance segmentation, pose and OBB models export their [NMS-f
 | `data`     | `str`                     | `None`      | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. If omitted, Ultralytics uses the calibration dataset of the task, such as `coco128.yaml` for detection. See [Calibration](#calibration).                                                                                                                                                                                                |
 | `fraction` | `float`, `int`, or `list` | `1.0`       | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                                       |
 | `split`    | `str`                     | `'val'`     | Dataset split that the calibration images come from.                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `batch`    | `int`                     | `1`         | Keep the default. The compiler builds models for one image, and an export with `batch=2` fails, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). To run several images at once, pass `batch` to `predict` instead, see [Maximum Performance](#maximum-performance).                                                                                                                                                                    |
 | `device`   | `str`                     | `None`      | Device that Ultralytics prepares the model on, `cpu` by default. Every export on this page ran on the CPU.                                                                                                                                                                                                                                                                                                                                                     |
 
 `nms` has no row because it is not among the Axelera export arguments of Ultralytics, see [Output Format](#output-format). For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
@@ -144,12 +143,12 @@ YOLO26 detection, instance segmentation, pose and OBB models export their [NMS-f
 
 The Voyager SDK compiler quantizes every model to INT8 for the Metis AIPU. There is no FP32 or FP16 export:
 
-| `quantize`   | Result                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `8` | INT8 `.axm` file. YOLO26n is 21.7 MB. Without `quantize`, the export logs `axelera export requires INT8 quantization, enabling it.` |
-| `16`         | Fails with `quantize=16 (FP16) is not supported; format='axelera' supports quantize=8 (INT8).`                                      |
-| `32`         | Fails with `quantize=32 (FP32) is not supported; format='axelera' supports quantize=8 (INT8).`                                      |
-| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='axelera' supports quantize=8 (INT8).`                                        |
+| `quantize`   | Result                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| unset or `8` | INT8 `.axm` file. YOLO26n is 21.7 MB.                                                          |
+| `16`         | Fails with `quantize=16 (FP16) is not supported; format='axelera' supports quantize=8 (INT8).` |
+| `32`         | Fails with `quantize=32 (FP32) is not supported; format='axelera' supports quantize=8 (INT8).` |
+| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='axelera' supports quantize=8 (INT8).`   |
 
 ### Calibration
 
@@ -209,17 +208,17 @@ The compiler also leaves an empty `.pkl_memoize_py3` directory in the working di
 
 The export hands the same head to the compiler for every value of `nms`. The shapes below are the outputs of the PyTorch model that the export logs, for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | Output                                 |
-| -------- | --------------- | -------------------------------------- |
-| Detect   | `640`           | `(1, 300, 6)`                          |
-| Segment  | `640`           | `(1, 300, 38)` and `(1, 32, 160, 160)` |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`                  |
-| Depth    | `768`           | `(1, 1, 768, 768)`                     |
-| Classify | `224`           | `(1, 1000)`                            |
-| Pose     | `640`           | `(1, 300, 57)`                         |
-| OBB      | `1024`          | `(1, 300, 7)`                          |
+| Task     | Default `imgsz` | Output                                  |
+| -------- | --------------- | --------------------------------------- |
+| Detect   | `640`           | `(1, 1000, 6)`                          |
+| Segment  | `640`           | `(1, 1000, 38)` and `(1, 32, 160, 160)` |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`                      |
+| Classify | `224`           | `(1, 1000)`                             |
+| Pose     | `640`           | `(1, 1000, 57)`                         |
+| OBB      | `1024`          | `(1, 1000, 7)`                          |
 
-- **`nms`**: YOLO26 detection, instance segmentation, pose and OBB models keep their NMS-free head with every value of `nms`, with up to `max_det` (default 300) rows per image, and `metadata.yaml` records `end2end: true`. `nms=True` also logs `format=axelera does not support embedded NMS; using nms=None.`
+- **`nms`**: YOLO26 detection, instance segmentation, pose and OBB models keep their NMS-free head with every value of `nms`, with up to `max_det` (default 1000) rows per image, and `metadata.yaml` records `end2end: true`. `nms=True` also logs `format=axelera does not support embedded NMS; using nms=None.`
 - **Models without an NMS-free head**: YOLO11 and YOLOv8 models export the one-to-many head with every value of `nms`, `(1, 84, 8400)` for YOLO11n and YOLOv8n detection. With `nms=False` the export warns `This model has no one-to-one head; using one-to-many outputs.`
 - **Segmentation**: the second output holds the mask prototypes.
 
@@ -354,9 +353,8 @@ Those paths skip the PyTorch pre- and post-processing that `predict` runs on the
 - **Export host**: on macOS the export stops with `export is only supported on Linux and is not supported on ARM64 Docker.` before it installs anything, and the same check stops it on Windows and in a Docker container on ARM64 Linux, where it was not run for this page. Export on a Linux computer or with [Ultralytics Platform](../platform/train/models.md#export-model).
 - **First export after a plain install**: with only `pip install ultralytics`, which installed PyTorch 2.15.0, the first export installs `axelera-devkit`, which replaces it with PyTorch 2.14.1, logs `Restart runtime or rerun command for updates to take effect`, and fails with `Could not find a qtoolsv2 C++ extension compatible with torch 2.15.0.` Run the export again, or install the compiler first as in the [Quickstart](#quickstart).
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and no compiler installed, the export logs `Ultralytics requirement ['axelera-devkit==1.9.0'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `Axelera export requires axelera-devkit==1.9.0.` After the install command of the [Quickstart](#quickstart), the export runs with `YOLO_AUTOINSTALL=false`.
-- **`batch` above 1**: the export fails with `Axelera: export failure` and `Lowering failed.`, for example with `AssertionError: Only batch sizes of 1 supported` for YOLOv8n. YOLO26n, YOLO11n, and YOLO26n classification models failed in the same step. Export with the default `batch=1`.
 - **Image size below 64**: `imgsz=32` fails with `Axelera export requires imgsz>=64, but got imgsz=[32, 32].`
-- **`dynamic`, `opset`, and `simplify`**: `dynamic=True`, any `opset`, and `simplify=False` fail with `argument 'dynamic' is not supported for format='axelera'`, and the same message for `opset` and `simplify`; `simplify=True` is the default and passes. The model has a fixed input size; export again to change it.
+- **`batch`, `dynamic`, `opset`, and `simplify`**: `batch` other than `1`, `dynamic=True`, any `opset`, and `simplify=False` fail with `argument 'batch' is not supported for format='axelera'`, and the same message for `dynamic`, `opset`, and `simplify`; `simplify=True` is the default and passes. The model has a fixed input size; export again to change it. To run several images at once, see [Maximum Performance](#maximum-performance).
 - **Operator warnings**: for the YOLO26n and YOLO11n models the compiler lists `Reshape`, `Transpose`, `MatMul`, and `Softmax` nodes of the attention blocks and logs `The operator compatibility warnings above suggest this model may not be supported by the Axelera Compiler.` These exports completed.
 - **Small calibration sets**: the default datasets of the semantic segmentation, depth, and pose tasks hold 4 images, so their exports log the calibration warning. See [Calibration](#calibration).
 - **Output directory**: every export of one checkpoint writes the same `yolo26n_axelera_model/` directory, whatever its `imgsz`, `data`, or `nms`, and replaces it. Rename the directory before you export a second variant, and keep `_axelera_model` in its name: a copy named `yolo26n_metis` failed with `is not a supported model format`.

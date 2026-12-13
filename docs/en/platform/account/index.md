@@ -1,4 +1,5 @@
 ---
+title: "Ultralytics Platform Account and Workspace Settings"
 plans: [free, pro, enterprise]
 comments: true
 description: "Manage your Ultralytics Platform account: profile settings, API keys, plans and billing, teams, activity, trash recovery, security, and GDPR export."
@@ -7,7 +8,7 @@ keywords: Ultralytics Platform, account, settings, API keys, billing, security, 
 
 # Account Management
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides account management for API keys, billing, teams, and user settings, with GDPR-compliant data handling.
+Manage your [profile](settings.md), [team members](teams.md), and [billing](billing.md) in [Ultralytics Platform](https://platform.ultralytics.com). For scripts and remote training, [create an API key](api-keys.md) in the workspace you want to use.
 
 <p align="center">
   <br>
@@ -32,7 +33,7 @@ The Account section helps you:
 - **Recover** deleted items from Trash within 30 days
 - **Export** your data for [GDPR compliance](settings.md#gdpr-compliance)
 
-![Ultralytics Platform Settings Page Profile Tab With Social Links](https://cdn.ul.run/i/25a3075d0bce50c69d1524decb80d67c.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Page Profile Tab With Social Links](https://cdn.ul.run/i/a6b36b141a5e7cb7c5748843b61c2a73.avif)<!-- screenshot -->
 
 ## Account Features
 
@@ -42,7 +43,7 @@ The Account section helps you:
 | **API Keys** | Generate AES-256-GCM encrypted keys for programmatic access |
 | **Plans**    | Free, Pro, and Enterprise plan comparison                   |
 | **Billing**  | Credits, payment methods, and transaction history           |
-| **Usage**    | Spend charts, usage events, and storage breakdown           |
+| **Usage**    | Spend, requests, tokens, errors, and storage                |
 | **Teams**    | Members, roles, invites, and seat management                |
 | **Trash**    | Recover deleted items within 30 days                        |
 | **Activity** | Event log with inbox, archive, search, and undo             |
@@ -57,10 +58,10 @@ Account management is organized into nine tabs within `Settings` (in order):
 | `API Keys`     | Create and manage API keys for remote training and programmatic access                     |
 | `Plans`        | Compare Free, Pro, and Enterprise plans                                                    |
 | `Billing`      | Credit balance, top-ups, promo codes, payment methods, billing address, transactions       |
-| `Usage`        | Spend over time, usage events, and storage breakdown for the active workspace              |
+| `Usage`        | Spend, requests, tokens, and errors by day, and storage for the active workspace           |
 | `Referrals`    | Personal referral link and the $10 credit earned once a referred friend tops up $10        |
 | `Teams`        | Member list, roles, invites, seat allocation, and the permission matrix                    |
-| `Integrations` | Connect cloud or On Premise storage and compute, Slack notifications, and dataset imports  |
+| `Integrations` | Manage storage, compute, Slack, imports, and [AI assistant access](../mcp.md#permissions)  |
 | `Trash`        | Soft-deleted projects, datasets, and models (30-day recovery)                              |
 
 ## Security

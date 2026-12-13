@@ -7,9 +7,27 @@ keywords: Ultralytics, YOLO, tutorials, guides, object detection, deep learning,
 
 # Comprehensive Tutorials for Ultralytics YOLO
 
-Ultralytics YOLO guides cover every stage of a vision AI project, from training and prediction to deployment. Built on [PyTorch](https://www.ultralytics.com/glossary/pytorch), YOLO combines speed and [accuracy](https://www.ultralytics.com/glossary/accuracy) for real-time [object detection](https://www.ultralytics.com/glossary/object-detection) and other vision tasks.
+Browse the [full guide list](#guides), [run an example notebook](https://github.com/ultralytics/notebooks), or [follow a guided course](https://academy.ultralytics.com/courses).
 
-Whether you're a beginner or an expert in [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl), these tutorials offer practical guidance on implementing and optimizing YOLO for your [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) projects.
+<div class="grid cards" markdown>
+
+- [Install YOLO](../quickstart.md)
+
+    Set up Python and run your first prediction.
+
+- [Prepare labels](../datasets/index.md)
+
+    Match annotations to your model’s task.
+
+- [Train a model](../modes/train.md)
+
+    Fine-tune weights and review validation results.
+
+- [Troubleshoot a run](yolo-common-issues.md)
+
+    Diagnose installation, training, and inference errors.
+
+</div>
 
 <p align="center">
   <br>
@@ -38,6 +56,7 @@ Guides are grouped by project stage — from environment setup and data preparat
 
 - [Data Collection and Annotation](data-collection-and-annotation.md): Explore the tools, techniques, and best practices for collecting and annotating data to create high-quality inputs for your computer vision models.
 - [Preprocessing Annotated Data](preprocessing-annotated-data.md): Learn data preprocessing for computer vision with YOLO26, including image resizing, normalization, dataset splitting, data augmentation, and exploratory data analysis (EDA).
+- [t-SNE Visualization of Image Embeddings](tsne-embedding-visualization.md): Embed every image with `model.embed()` and plot a t-SNE map with scikit-learn to check train and val coverage, see what each cluster holds, and spot outliers.
 - [YOLO Data Augmentation](yolo-data-augmentation.md): Explore the full range of data augmentation techniques in YOLO, from basic transformations to advanced strategies for improving model robustness and performance.
 - [COCO to YOLO Conversion](coco-to-yolo.md): Complete guide to converting COCO JSON annotations to YOLO format for training. Covers detection, segmentation, and keypoints, including class ID mapping and common conversion pitfalls.
 - [COCO JSON Training](coco-json-training.md): Train YOLO directly on COCO JSON annotations without converting to YOLO format, using a custom dataset class and trainer.
@@ -85,7 +104,7 @@ To get started, please read our [Contributing Guide](../help/contributing.md) fo
 
 ### How do I train a custom object detection model using Ultralytics YOLO?
 
-Training a custom object detection model with Ultralytics YOLO is straightforward. Start by preparing your dataset in the [correct format](../datasets/detect/index.md) and installing the Ultralytics package. Use the following code to initiate training:
+Training a custom [object detection](https://www.ultralytics.com/glossary/object-detection) model with Ultralytics YOLO is straightforward. Start by preparing your dataset in the [correct format](../datasets/detect/index.md) and installing the Ultralytics package. Use the following code to initiate training:
 
 !!! example
 

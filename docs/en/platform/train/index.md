@@ -1,6 +1,6 @@
 ---
 plans: [free, pro, enterprise]
-title: Cloud Model Training
+title: "Train YOLO Models on Ultralytics Platform"
 comments: true
 description: Model training on Ultralytics Platform. Organize projects, train YOLO models on cloud GPUs or your own hardware, monitor live metrics, and export results.
 keywords: Ultralytics Platform, model training, cloud training, YOLO, GPU training, machine learning, deep learning
@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, model training, cloud training, YOLO, GPU traini
 
 # Model Training
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides tools for [training YOLO models](../../modes/train.md), from organizing experiments to [running cloud training jobs](https://www.ultralytics.com/blog/train-yolo-models-faster-with-ultralytics-platform) with real-time metrics streaming.
+In [Ultralytics Platform](https://platform.ultralytics.com), organize runs in a [project](projects.md), start [cloud training](cloud-training.md) with a dataset version, then compare [models](models.md) on the same validation split. Use [AutoTrain](autotrain.md) to explore training configurations.
 
 <p align="center">
   <br>
@@ -31,7 +31,7 @@ The Training section helps you:
 - **Compare** model performance across experiments
 - **Export** to 24 deployment formats (see [supported formats](models.md#supported-formats))
 
-![Ultralytics Platform Train Overview](https://cdn.ul.run/i/19e52629fb54e22f8a73cd7e1bb3ea76.avif)<!-- screenshot -->
+![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/c766bbdfc9653da2d74a4fb1a6639cfc.avif)<!-- screenshot -->
 
 ## Workflow
 
@@ -53,7 +53,7 @@ flowchart TD
 
 ## Training Options
 
-Ultralytics Platform supports multiple training approaches:
+Choose where the training process runs. The [Platform walkthrough](https://www.ultralytics.com/blog/train-yolo-models-faster-with-ultralytics-platform) covers hosted jobs. For local Python and CLI settings, see [Train mode](../../modes/train.md).
 
 | Method                                                  | Description                                   | Best For                   |
 | ------------------------------------------------------- | --------------------------------------------- | -------------------------- |
@@ -69,13 +69,9 @@ Ultralytics Platform supports multiple training approaches:
 
 ## GPU Options
 
-Available GPUs for cloud training on Ultralytics Cloud:
+Choose a GPU available on your [plan](../account/billing.md#plans).
 
 {% include "macros/platform-gpu-table.md" %}
-
-!!! info "GPU Tier Access"
-
-    B200 and B300 GPUs require a [Pro or Enterprise plan](../account/billing.md#plans). All other GPUs are available on all plans including Free.
 
 !!! tip "Signup Credits"
 

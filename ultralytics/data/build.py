@@ -7,6 +7,7 @@ import math
 import os
 import random
 from collections.abc import Iterator
+from itertools import count
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -122,8 +123,11 @@ class _RepeatSampler:
         self.sampler = sampler
 
     def __iter__(self) -> Iterator:
-        """Iterate over the sampler indefinitely, yielding its contents."""
-        while True:
+        """Iterate over the sampler indefinitely, giving a distributed sampler the next epoch on each pass."""
+        sampler = self.sampler.sampler  # BatchSampler wraps the index sampler
+        for epoch in count(getattr(sampler, "epoch", 0)):  # workers draw the next pass before the trainer's set_epoch
+            if hasattr(sampler, "set_epoch"):
+                sampler.set_epoch(epoch)
             yield from iter(self.sampler)
 
 

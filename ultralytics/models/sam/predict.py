@@ -403,10 +403,10 @@ class Predictor(BasePredictor):
             for (points,) in batch_iterator(points_batch_size, points_for_image):
                 prompts = self._prepare_prompts((ih, iw), (ih, iw), points=points)  # points are in input pixels
                 pred_mask, pred_score = self._inference_features(crop_features, *prompts, multimask_output=True)
-                # Interpolate predicted masks to input size
-                pred_mask = F.interpolate(pred_mask[None], (h, w), mode="bilinear", align_corners=False)[0]
                 idx = pred_score > conf_thres
                 pred_mask, pred_score = pred_mask[idx], pred_score[idx]
+                # Resize only retained masks; an empty batch is valid when every candidate was rejected.
+                pred_mask = F.interpolate(pred_mask[:, None], (h, w), mode="bilinear", align_corners=False)[:, 0]
 
                 stability_score = calculate_stability_score(
                     pred_mask, self.model.mask_threshold, stability_score_offset
@@ -609,6 +609,8 @@ class Predictor(BasePredictor):
             return
         self.reset_image()
         super().setup_source(source, self.stride)
+        if self.source_type.from_img:  # SAM predicts one image at a time, video predictors track them as frames
+            self.dataset.bs = 1
         assert isinstance(self.imgsz, (tuple, list)) and self.imgsz[0] == self.imgsz[1], (
             f"SAM models only support square image size, but got {self.imgsz}."
         )
@@ -926,7 +928,7 @@ class SAM2VideoPredictor(SAM2Predictor):
     def setup_source(self, source):
         """Set up the source and build the video inference state before any prediction callback runs."""
         super().setup_source(source)
-        if self.dataset is not None and self.dataset.mode == "video":
+        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
             self.init_state(self)
 
     def get_model(self):
@@ -1203,7 +1205,6 @@ class SAM2VideoPredictor(SAM2Predictor):
             predictor (SAM2VideoPredictor): The predictor object for which to initialize the state.
         """
         assert predictor.dataset is not None
-        assert predictor.dataset.mode == "video"
         predictor.inference_state = predictor._init_state(predictor.dataset.frames)
 
     @staticmethod
@@ -2285,8 +2286,8 @@ class SAM3SemanticPredictor(SAM3Predictor):
             bboxes = bboxes[None] if bboxes.ndim == 1 else bboxes
             # needs xywh as input
             bboxes = ops.xyxy2xywh(bboxes)
-            bboxes[:, 0::2] /= src_shape[1]
-            bboxes[:, 1::2] /= src_shape[0]
+            bboxes[:, 0::2].div_(src_shape[1])
+            bboxes[:, 1::2].div_(src_shape[0])
             # Assuming labels are all positive if users don't pass labels.
             if labels is None:
                 labels = np.ones(bboxes.shape[:-1])
@@ -2361,9 +2362,9 @@ class SAM3SemanticPredictor(SAM3Predictor):
         pred_masks, pred_boxes = pred_masks[keep], pred_boxes[keep]
         pred_boxes[:, :4] = ops.xywh2xyxy(pred_boxes[:, :4])
 
-        c = pred_boxes[:, 5:6] * (0 if self.args.agnostic_nms else 7680)  # classes
-        nms_boxes = pred_boxes[:, :4] + c  # boxes (offset by class)
-        keep = torchvision.ops.nms(nms_boxes, pred_boxes[:, 4], self.args.iou)  # NMS
+        cls = pred_boxes[:, 5] * (0 if self.args.agnostic_nms else 1)
+        # FP32 keeps box precision once batched_nms offsets boxes by class
+        keep = torchvision.ops.batched_nms(pred_boxes[:, :4].float(), pred_boxes[:, 4].float(), cls, self.args.iou)
         pred_boxes, pred_masks = pred_boxes[keep], pred_masks[keep]
 
         names = getattr(self.model, "names", [str(i) for i in range(pred_scores.shape[0])])
@@ -2375,8 +2376,8 @@ class SAM3SemanticPredictor(SAM3Predictor):
                 masks, boxes = None, torch.zeros((0, 6), device=pred_masks.device)
             else:
                 masks = self._upscale_masks(masks, orig_img.shape[:2])
-                boxes[..., [0, 2]] *= orig_img.shape[1]
-                boxes[..., [1, 3]] *= orig_img.shape[0]
+                boxes[..., 0:4:2].mul_(orig_img.shape[1])
+                boxes[..., 1:4:2].mul_(orig_img.shape[0])
             results.append(Results(orig_img, path=img_path, names=names, masks=masks, boxes=boxes))
         return results
 
@@ -2431,19 +2432,17 @@ class SAM3SemanticPredictor(SAM3Predictor):
         pred_masks, pred_boxes = pred_masks[keep], pred_boxes[keep]
         pred_boxes[:, :4] = ops.xywh2xyxy(pred_boxes[:, :4])
 
-        c = pred_boxes[:, 5:6] * (0 if self.args.agnostic_nms else 7680)  # classes
-        nms_boxes = pred_boxes[:, :4] + c  # boxes (offset by class)
-        keep = torchvision.ops.nms(nms_boxes, pred_boxes[:, 4], self.args.iou)  # NMS
+        cls = pred_boxes[:, 5] * (0 if self.args.agnostic_nms else 1)
+        # FP32 keeps box precision once batched_nms offsets boxes by class
+        keep = torchvision.ops.batched_nms(pred_boxes[:, :4].float(), pred_boxes[:, 4].float(), cls, self.args.iou)
         pred_boxes, pred_masks = pred_boxes[keep], pred_masks[keep]
 
         if pred_masks.shape[0] == 0:
             pred_masks, pred_boxes = None, torch.zeros((0, 6), device=pred_masks.device)
         else:
             pred_masks = self._upscale_masks(pred_masks, src_shape[:2])
-            pred_boxes[..., 0] *= src_shape[1]
-            pred_boxes[..., 1] *= src_shape[0]
-            pred_boxes[..., 2] *= src_shape[1]
-            pred_boxes[..., 3] *= src_shape[0]
+            pred_boxes[..., 0:4:2].mul_(src_shape[1])
+            pred_boxes[..., 1:4:2].mul_(src_shape[0])
         return pred_masks, pred_boxes
 
     def reset_prompts(self):
@@ -2642,7 +2641,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         self.tracker.model.set_imgsz(self.imgsz)
         self.tracker._bb_feat_sizes = [[int(x / (self.stride * i)) for x in self.imgsz] for i in [1 / 4, 1 / 2, 1]]
         self.interpol_size = self.tracker.model.memory_encoder.mask_downsampler.interpol_size
-        if self.dataset is not None and self.dataset.mode == "video":
+        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
             self.init_state(self)
 
     @staticmethod
@@ -2657,7 +2656,6 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
             predictor (SAM3VideoSemanticPredictor): The predictor object for which to initialize the state.
         """
         assert predictor.dataset is not None
-        assert predictor.dataset.mode == "video"
         num_frames = predictor.dataset.frames
         inference_state = {
             "num_frames": num_frames,

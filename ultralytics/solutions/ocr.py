@@ -37,11 +37,14 @@ class TextRecognizer:
         """Load the recognizer on the NVIDIA GPU `device` when available, else on CPU, with its embedded character set.
 
         With `engine=True` on an NVIDIA GPU it runs as an FP16 TensorRT engine, built once per TensorRT version and GPU
-        architecture (about 30 s) and cached next to the ONNX model.
+        architecture (about 30 s) and cached next to the ONNX model. A `.engine` `model` loads that engine as is.
         """
         device = select_device("cpu" if device is None and not torch.cuda.is_available() else device, verbose=False)
         cuda = getattr(device, "type", "cpu") == "cuda" and not rocm_is_available()  # others, AMD too, read on CPU
         model = str(attempt_download_asset(model))
+        if model.endswith(".engine") and not cuda:
+            raise ValueError(f"TensorRT engine '{model}' needs an NVIDIA CUDA device, not device={device}.")
+        engine |= model.endswith(".engine")
         self.session = None
         if engine and cuda:  # one TensorRT context, whose output buffer every batch reuses, so one batch at a time
             self.backend, self.lock = self.load_engine(model, device), threading.Lock()
@@ -76,6 +79,7 @@ class TextRecognizer:
 
         sm = "".join(map(str, torch.cuda.get_device_capability(device)))
         f = Path(model).with_name(f"{Path(model).stem}-trt{trt.__version__}-sm{sm}.engine")
+        f = Path(model) if model.endswith(".engine") else f
         if not f.exists():  # dynamic batches of up to 8 words, 48 px high and up to 3200 px wide
             check_requirements(["onnx>=1.12.0,<2.0.0", "onnxconverter-common"])
             import onnx
@@ -103,37 +107,37 @@ class TextRecognizer:
         Width-sorted batches of 8 keep padding close to each line's own width: batches of 32 merged words on a dense
         page.
         """
-        lines = []
-        for crop in crops:
-            if crop.shape[0] >= 1.5 * crop.shape[1]:  # read tall crops sideways, as PaddleOCR does for steep text
-                crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE)
-            width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
-            lines.append(cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1)
-        order = sorted(range(len(lines)), key=lambda i: lines[i].shape[2])
-        reads = [("", 0.0)] * len(lines)
+        tall = [i for i, crop in enumerate(crops) if crop.shape[0] >= 1.5 * crop.shape[1]]
+        reads, group = [("", 0.0)] * len(crops), range(len(crops))
         io = self.session and self.session.io_binding()
-        for start in range(0, len(order), batch):
-            indices = order[start : start + batch]
-            x = np.zeros((len(indices), 3, 48, max(320, lines[indices[-1]].shape[2])), np.float32)
-            for j, i in enumerate(indices):
-                x[j, :, :, : lines[i].shape[2]] = lines[i]
-            with self.lock:  # TensorRT: read this batch before the next one overwrites its output buffer
-                if io is None:
-                    with torch.cuda.device(self.backend.device):  # from any thread, on the engine's GPU
-                        probs = self.backend.forward(torch.from_numpy(x).to(self.backend.device))[0]
-                else:
-                    io.bind_cpu_input("x", x)
-                    io.bind_output(*self.output)
-                    self.session.run_with_iobinding(io)
-                    probs = torch.from_dlpack(io.get_outputs()[0])
-                best = probs.max(-1)
-                best = best.values.cpu().numpy(), best.indices.cpu().numpy()
-            for i, scores, ids in zip(indices, *best):
-                keep = (ids != 0) & np.r_[True, ids[1:] != ids[:-1]]  # CTC: drop blanks and repeats
-                reads[i] = (
-                    "".join(self.characters[c] for c in ids[keep]),
-                    float(scores[keep].mean()) if keep.any() else 0.0,
-                )
+        for upright in False, True:  # tall crops sideways, then upright where that read one character or none
+            lines = {}
+            for i in group:
+                crop = cv2.rotate(crops[i], cv2.ROTATE_90_COUNTERCLOCKWISE) if i in tall and not upright else crops[i]
+                width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
+                lines[i] = cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1
+            order = sorted(lines, key=lambda i: lines[i].shape[2])
+            for start in range(0, len(order), batch):
+                indices = order[start : start + batch]
+                x = np.zeros((len(indices), 3, 48, max(320, lines[indices[-1]].shape[2])), np.float32)
+                for j, i in enumerate(indices):
+                    x[j, :, :, : lines[i].shape[2]] = lines[i]
+                with self.lock:  # TensorRT: read this batch before the next one overwrites its output buffer
+                    if io is None:
+                        with torch.cuda.device(self.backend.device):  # from any thread, on the engine's GPU
+                            probs = self.backend.forward(torch.from_numpy(x).to(self.backend.device))[0]
+                    else:
+                        io.bind_cpu_input("x", x)
+                        io.bind_output(*self.output)
+                        self.session.run_with_iobinding(io)
+                        probs = torch.from_dlpack(io.get_outputs()[0])
+                    best = probs.max(-1)
+                    best = best.values.cpu().numpy(), best.indices.cpu().numpy()
+                for i, scores, ids in zip(indices, *best):
+                    keep = (ids != 0) & np.r_[True, ids[1:] != ids[:-1]]  # CTC: drop blanks and repeats
+                    if keep.any():  # an empty upright read keeps the sideways one
+                        reads[i] = "".join(self.characters[c] for c in ids[keep]), float(scores[keep].mean())
+            group = [i for i in tall if len(reads[i][0]) <= 1]  # a narrow upright I reads as one character sideways
         return reads
 
 
@@ -151,7 +155,6 @@ class OCR(BaseSolution):
         kwargs["tracker"] = None
         kwargs.setdefault("model", "yolo26x-text.pt")
         kwargs.setdefault("imgsz", 1280)  # text is small; smaller images run at their own size, never upscaled
-        kwargs.setdefault("max_det", 1000)  # a document page holds more words than the default 300 detections
         super().__init__(**kwargs)
         recognizer = self.CFG["recognizer"]
         if isinstance(recognizer, str):  # PaddleOCR model name, e.g. 'korean_PP-OCRv5_mobile_rec'

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1089,6 +1090,11 @@ def entrypoint(debug: str = "") -> None:
         if a.endswith(","):
             LOGGER.warning(f"argument '{a}' does not require trailing comma ',', updating to '{a[:-1]}'.")
             a = a[:-1]
+        if m := re.search(r"=\{([A-Za-z_][\w./-]*)\}$", a):  # i.e. 'data={path}' from a notebook with 'path' undefined
+            raise SyntaxError(
+                f"'{a}' is an unfilled placeholder. Notebooks only replace it once the Python variable '{m[1]}' is "
+                f"defined, so run the cell that defines it first or pass the value directly."
+            )
         if "=" in a:
             try:
                 k, v = parse_key_value_pair(a)
@@ -1131,7 +1137,8 @@ def entrypoint(debug: str = "") -> None:
         mode = DEFAULT_CFG.mode or "predict"
         LOGGER.warning(f"'mode' argument is missing. Valid modes are {list(MODES)}. Using default 'mode={mode}'.")
     elif mode not in MODES:
-        raise ValueError(f"Invalid 'mode={mode}'. Valid modes are {list(MODES)}.\n{CLI_HELP_MSG}")
+        fix = f" Run 'yolo {mode}'." if str(mode) in special else f" Use 'task={mode}'." if mode in TASKS else ""
+        raise ValueError(f"Invalid 'mode={mode}'. Valid modes are {list(MODES)}.{fix}\n{CLI_HELP_MSG}")
 
     # Task
     task = overrides.pop("task", None)

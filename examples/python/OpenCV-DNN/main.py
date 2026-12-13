@@ -18,7 +18,7 @@ net.setInput(blob)
 outputs = net.forward(net.getUnconnectedOutLayersNames())
 out = outputs[0]
 task = args.task
-grid = out.ndim == 3 and out.shape[1] < out.shape[2]  # [1, channels, anchors], else end-to-end [1, 300, attrs]
+grid = out.ndim == 3 and out.shape[1] < out.shape[2]  # [1, channels, anchors], else end-to-end [1, 1000, attrs]
 if not task:  # infer detect, segment, pose or end-to-end OBB from the output shapes; other tasks need --task
     if len(outputs) == 2:
         task = "segment"  # (detections, protos)

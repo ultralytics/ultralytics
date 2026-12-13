@@ -23,6 +23,7 @@ from ultralytics.utils.torch_utils import TORCHVISION_0_10, TORCHVISION_0_11, TO
 
 DEFAULT_MEAN = (0.0, 0.0, 0.0)
 DEFAULT_STD = (1.0, 1.0, 1.0)
+CV2_DTYPES = (np.uint8, np.uint16, np.float32)  # image dtypes every supported OpenCV flips and splits exactly
 
 
 class BaseTransform:
@@ -1609,8 +1610,9 @@ class RandomFlip(BaseTransform):
         if params["flip"]:
             if params["direction"] == "vertical":
                 img = np.flipud(img)
-            elif params["direction"] == "horizontal":
-                img = np.fliplr(img)
+            elif params["direction"] == "horizontal":  # cv2.flip returns a contiguous copy, faster to convert later
+                fast = img.size and img.dtype in CV2_DTYPES and img.shape[2:] == (3,)
+                img = cv2.flip(img, 1) if fast else np.fliplr(img)
         labels["img"] = img
         return labels
 
@@ -2482,14 +2484,14 @@ class Format(BaseTransform):
                 torch.empty(0, 3) if instances.keypoints is None else torch.from_numpy(instances.keypoints)
             )
             if self.normalize:
-                labels["keypoints"][..., 0] /= w
-                labels["keypoints"][..., 1] /= h
+                labels["keypoints"][..., 0].div_(w)
+                labels["keypoints"][..., 1].div_(h)
         if self.return_obb:
             labels["bboxes"] = xyxyxyxy2xywhr(torch.from_numpy(instances.segments))
         # NOTE: need to normalize obb in xywhr format for width-height consistency
         if self.normalize:
-            labels["bboxes"][:, [0, 2]] /= w
-            labels["bboxes"][:, [1, 3]] /= h
+            labels["bboxes"][:, 0:4:2].div_(w)
+            labels["bboxes"][:, 1:4:2].div_(h)
         # Then we can use collate_fn
         if self.batch_idx:
             labels["batch_idx"] = torch.zeros(nl)
@@ -2520,10 +2522,14 @@ class Format(BaseTransform):
         """
         if len(img.shape) < 3:
             img = img[..., None]
+        flip = random.uniform(0, 1) > self.bgr and img.shape[2] == 3
+        if img.dtype in CV2_DTYPES and img.shape[2] == 3 and img.size and img.flags.c_contiguous:
+            # Split HWC straight into a CHW array in one pass, faster than a strided transpose copy
+            chw = np.empty((3, *img.shape[:2]), dtype=img.dtype)
+            cv2.split(img, list(chw[::-1] if flip else chw))
+            return torch.from_numpy(chw)
         img = img.transpose(2, 0, 1)
-        img = np.ascontiguousarray(img[::-1] if random.uniform(0, 1) > self.bgr and img.shape[0] == 3 else img)
-        img = torch.from_numpy(img)
-        return img
+        return torch.from_numpy(np.ascontiguousarray(img[::-1] if flip else img))
 
     def _format_segments(
         self, instances: Instances, cls: np.ndarray, w: int, h: int

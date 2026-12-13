@@ -2,13 +2,13 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Connect AI Assistants to Ultralytics with MCP
-description: Connect Claude, ChatGPT, Codex, Cursor, VS Code, Gemini CLI, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
-keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Cursor, VS Code, Gemini CLI, OAuth, projects, models, datasets, training, deployment
+description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
+keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, OAuth, projects, models, datasets, training, deployment
 ---
 
 # MCP Server
 
-The Ultralytics MCP server connects an AI assistant such as Claude, ChatGPT, or Cursor to your Ultralytics account. The assistant can do what the [REST API](api/index.md) does, with the permissions you allow: inspect projects, models, and datasets, import and label data, train, export, and deploy models.
+The Ultralytics Model Context Protocol (MCP) server connects an AI assistant such as Claude, ChatGPT, or Cursor to your Ultralytics account. With your permission, the assistant can inspect projects, models, and datasets, import and label data, train, export, and deploy models.
 
 | Setting        | Value                                  |
 | -------------- | -------------------------------------- |
@@ -21,7 +21,7 @@ You sign in with your existing Ultralytics account: there is no API key to creat
 
 ## Connect
 
-Ultralytics is listed in the Claude and ChatGPT directories. In other apps you add it by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
+Ultralytics is listed in the Claude and ChatGPT directories, next to **Ultralytics YOLO**, which adds [Agent Skills](../integrations/agent-skills.md) that guide an assistant through YOLO code and workflows ([how the two differ](../integrations/agent-skills.md#skills-and-the-mcp-server)). In other apps you add Ultralytics by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
 
 ### Claude
 
@@ -55,6 +55,14 @@ codex mcp login ultralytics
 
 The ChatGPT desktop app, Codex CLI, and IDE extension share this configuration.
 
+### Antigravity
+
+```bash
+agy mcp add ultralytics https://platform.ultralytics.com/mcp
+```
+
+Then run `/mcp` in an `agy` session, select `ultralytics`, and choose **Authenticate** to sign in. The Antigravity IDE reads the same global configuration file, `~/.gemini/config/mcp_config.json`.
+
 ### Other Apps
 
 Any app that supports remote MCP servers with OAuth can connect: add the server URL and sign in when the app opens your browser. The consent screen names the app, its publisher, and where access is sent. An app that registered itself shows **Unverified** as its publisher: nothing confirms its name, so allow it only if you started the connection yourself.
@@ -83,15 +91,13 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
     }
     ```
 
-=== "Gemini CLI"
+## Verify the Connection
 
-    ```bash
-    gemini mcp add --transport http ultralytics https://platform.ultralytics.com/mcp
-    ```
+Ask “Which Ultralytics account am I connected to, and how many datasets do I have?” The assistant can answer with `account_summary` using only **View**. Check the username before asking it to make changes. For a team project, include the project URL.
 
 ## What the Assistant Can Do
 
-The server has one tool for each operation of the [REST API](api/index.md), generated from the same OpenAPI document as the [API reference](https://platform.ultralytics.com/api/docs) and the [Python SDK](api/index.md#python-sdk), so a new API operation becomes a tool without a server update. Each tool is named after its SDK method: `projects_list` is `client.projects.list`. Arguments and results are the API's own, and the assistant picks the tools itself.
+The server generates tools from the same OpenAPI document as the [API reference](https://platform.ultralytics.com/api/docs) and [Python SDK](api/index.md#python-sdk). Each tool takes its name from the SDK resource and method. For example, `projects_list` calls `client.projects.list`. The [REST API](api/index.md) documents the parameters and results. The assistant chooses among the tools your permissions allow. The server omits secret fields and excludes operations that require them.
 
 | Area                | Example tools                                                    | Permission                        |
 | ------------------- | ---------------------------------------------------------------- | --------------------------------- |
@@ -114,7 +120,7 @@ Example prompts:
 
 Tools that start long work, such as training, exports, imports, and deployments, return at once; the assistant checks progress with the matching read tool.
 
-No tool takes a key, password, or other secret, so an assistant never needs one in the chat. Save a [Roboflow](integrations/roboflow.md), [Label Studio](integrations/label-studio.md), or [CVAT](integrations/cvat.md) key in **Settings > API Keys**, connect [cloud storage](integrations/index.md) in **Settings > Integrations**, and set an IP camera URL on the deployment's [Predict tab](deploy/inference.md#background-camera); the tools then work with what you saved. The two API operations that require storage credentials, connecting and discovering cloud storage, are not tools.
+No tool takes a key, password, or other secret, so an assistant never needs one in the chat. Save a [Roboflow](integrations/roboflow.md), [Label Studio](integrations/label-studio.md), or [CVAT](integrations/cvat.md) key in **Settings > API Keys**, connect [cloud storage](integrations/index.md) in **Settings > Integrations**, and set an IP camera URL on the deployment's [Predict tab](deploy/inference.md#background-camera); the tools then work with what you saved.
 
 Each tool is marked for the app as read-only or not, and tools that change, replace, or delete existing data or spend credits, such as training, deployments, predictions, and ingesting data into an existing dataset, are also marked destructive. Apps that act on these marks can ask you to confirm before running such a tool.
 
@@ -127,7 +133,7 @@ The consent screen lists the permissions the app asks for, up to four. **View** 
 | Permission           | Allows                                                                                                                                                                                                                                                            |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **View**             | Everything the API reads: projects, models, training results, datasets, images, exports and download links, deployments, plan, credits, teams                                                                                                                     |
-| **Create and edit**  | Upload and import data, label and organize images, copy and export models, run models on images, connect cloud storage, save agents                                                                                                                               |
+| **Create and edit**  | Upload and import data, label and organize images, copy and export models, run models on images, save agents                                                                                                                                                      |
 | **Train and deploy** | Start and cancel cloud training, and create, change, run, and delete deployments                                                                                                                                                                                  |
 | **Delete**           | Move projects, datasets, and models to trash, empty the trash, and permanently delete images, exports, agents, storage connections, and dataset classes with their annotations. Trashing a project or model also cancels its training and deletes its deployments |
 
@@ -153,9 +159,11 @@ Tool results go to the app you connected, which handles them under its own terms
 
 ## Troubleshooting
 
-| Problem                                    | Solution                                                                                                                                                                  |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The consent screen shows the wrong account | Click **Deny**, sign out at [platform.ultralytics.com](https://platform.ultralytics.com), sign in with the account you want, and connect again from the app               |
-| "This request expired"                     | A connection request lasts 10 minutes, and the app itself may stop waiting sooner. Start again from the app and answer on the newest browser tab                          |
-| The app cannot connect                     | Check the URL is exactly `https://platform.ultralytics.com/mcp` and that the app supports remote MCP servers with OAuth. In Claude, keep **Claude's OAuth client (CIMD)** |
-| A private project or dataset is missing    | Ask "Which Ultralytics account am I connected as?" and check that account belongs to the workspace that owns it                                                           |
+| Problem                                              | Solution                                                                                                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The consent screen shows the wrong account           | Click **Deny**, sign out at [platform.ultralytics.com](https://platform.ultralytics.com), sign in with the account you want, and connect again from the app               |
+| "This request expired"                               | A connection request lasts 10 minutes, and the app itself may stop waiting sooner. Start again from the app and answer on the newest browser tab                          |
+| The app cannot connect                               | Check the URL is exactly `https://platform.ultralytics.com/mcp` and that the app supports remote MCP servers with OAuth. In Claude, keep **Claude's OAuth client (CIMD)** |
+| The assistant explains YOLO but has no account tools | Check that you connected **Ultralytics**. **Ultralytics YOLO** provides [skills](../integrations/agent-skills.md#skills-and-the-mcp-server) for guidance.                 |
+| I can view a run but cannot start training           | Check [permissions](#permissions) for **Train and deploy** and your [team role](account/teams.md#roles-and-permissions).                                                  |
+| A private project or dataset is missing              | Ask "Which Ultralytics account am I connected as?" and check that account belongs to the workspace that owns it                                                           |

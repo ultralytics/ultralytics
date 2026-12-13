@@ -1,7 +1,8 @@
 ---
+title: "YOLO Inference in Rust with ONNX Runtime"
 comments: true
 description: Ultralytics Inference for Rust is a high-performance YOLO inference library and CLI built on ONNX Runtime, with GPU acceleration, tiled inference, scene text OCR, object tracking and no Python runtime.
-keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, segmentation, semantic segmentation, depth estimation, classification, pose, OBB, OCR, object tracking, tiled inference, CUDA, TensorRT, CoreML, OpenVINO, edge AI, real-time inference
+keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, segmentation, semantic segmentation, depth estimation, classification, pose, OBB, OCR, object tracking, Ultralytics Tracker, tiled inference, CUDA, TensorRT, CoreML, OpenVINO, edge AI, real-time inference
 ---
 
 # Ultralytics Inference for Rust
@@ -14,15 +15,13 @@ keywords: Ultralytics Inference, Rust, YOLO, ONNX Runtime, object detection, seg
     <a href="https://crates.io/crates/ultralytics-inference"><img src="https://img.shields.io/crates/msrv/ultralytics-inference?logo=rust&logoColor=white&color=CE422B" alt="Ultralytics Inference MSRV"></a>
 </div>
 
-[Ultralytics Inference](https://github.com/ultralytics/inference) is a high-performance [YOLO](https://www.ultralytics.com/yolo) inference library and command-line tool written in [Rust](https://rust-lang.org/). It runs exported [ONNX](../integrations/onnx.md) models through [ONNX Runtime](https://onnxruntime.ai/) to deliver fast, memory-safe predictions on images, videos, webcams, and streams, with no Python runtime required at inference time.
-
-The project ships as a single crate, `ultralytics-inference`, that you can use two ways: as a **CLI** for quick predictions and batch jobs, or as a **library** embedded directly in your Rust application. It supports every Ultralytics [task](../tasks/index.md) and a broad set of hardware backends through a uniform device interface. For browser inference, the same repository publishes the `@ultralytics/yolo` npm package; see its [setup guide](https://github.com/ultralytics/inference/tree/main/web).
+Run [YOLO models](https://www.ultralytics.com/yolo) in [Ultralytics Inference](https://github.com/ultralytics/inference) with [ONNX Runtime](https://onnxruntime.ai/) without installing Python. After [installation](#installation), use the [CLI](#cli-quickstart) to test a model or the [Rust library](#library-quickstart) to integrate it into an application. For browser inference, see the [WebAssembly package](https://github.com/ultralytics/inference/tree/main/web). See the [crate](https://crates.io/crates/ultralytics-inference) and [API reference](https://docs.rs/ultralytics-inference) for version-specific details.
 
 ## Why Rust inference?
 
 - **Native speed and a small footprint.** Compiles to a native binary with no interpreter, ideal for servers, containers, and [edge devices](https://www.ultralytics.com/glossary/edge-ai).
 - **Memory safety.** Rust's ownership model removes whole classes of runtime errors without a garbage collector.
-- **All YOLO tasks.** Detect, segment, semantic segmentation, depth estimation, classify, pose, and OBB from one API, plus scene text OCR, tiled inference for large images, and object tracking with the Ultralytics trackers.
+- **All YOLO tasks.** Detect, segment, semantic segmentation, depth estimation, classify, pose, and OBB from one API, plus scene text OCR, tiled inference for large images, and object tracking with Ultralytics Tracker or six other trackers.
 - **Broad hardware support.** CPU plus CUDA, TensorRT, CoreML, OpenVINO, DirectML, ROCm, MIGraphX, and XNNPACK execution providers selected at build time, and native OpenVINO IR models.
 - **GPU-side preprocessing.** An optional fused CUDA kernel runs letterbox, normalize, and layout conversion on the GPU and hands the result to the model without leaving the device.
 - **Auto-download.** Known YOLO model names, the OCR models, and sample assets download automatically on first use.
@@ -34,7 +33,7 @@ The project ships as a single crate, `ultralytics-inference`, that you can use t
 
 ## Installation
 
-Rust 1.92 or newer is required. The [video](#cargo-features) feature additionally needs FFmpeg 6 to 9 installed on the system.
+Install [Rust](https://rust-lang.org/) 1.92 or newer to build from source. The [video](#cargo-features) feature additionally needs FFmpeg 6 to 9 installed on the system.
 
 === "CLI"
 
@@ -58,7 +57,7 @@ Rust 1.92 or newer is required. The [video](#cargo-features) feature additionall
     ```toml
     # Or add it manually to Cargo.toml
     [dependencies]
-    ultralytics-inference = "0.0.68"
+    ultralytics-inference = "0.0.69"
     ```
 
 ## CLI quickstart
@@ -94,7 +93,7 @@ ultralytics-inference predict --model yolo26n-obb.onnx --source aerial.jpg --til
 ultralytics-inference predict --ocr --source sign.jpg
 
 # Track objects in a video (track and video features)
-ultralytics-inference track --source video.mp4 --tracker tracktrack.yaml
+ultralytics-inference track --source video.mp4
 
 # Thicker lines, no confidences in labels
 ultralytics-inference predict --source image.jpg --line-width 4 --show-conf false
@@ -460,7 +459,9 @@ for text in ocr.read(&image, &result)? {
 
 ## Object tracking
 
-With the `track` feature, the `track` command follows objects across the frames of a video or stream like the Python [track mode](../modes/track.md). It takes every `predict` flag plus `--tracker`, a tracker name (`botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, or `tracktrack`, with or without `.yaml`) or a YAML configuration for one of those trackers. The Rust CLI defaults to `tracktrack.yaml` and `--conf 0.1`, and saves to `runs/<task>/track`. The Python package’s [`yolo track` command](../modes/track.md#quick-start) defaults to `ultralytics-tracker.yaml`. Detect, segment, pose, and OBB models can be tracked. `with_reid: True` downloads `yolo26n-reid.onnx` for `model: auto`, and `gmc_method` supports `sparseOptFlow` and `none`.
+With the `track` feature, the `track` command follows objects across the frames of a video or stream like the Python [track mode](../modes/track.md). It takes every `predict` flag plus `--tracker`, a tracker name (`ultralytics-tracker`, `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, or `tracktrack`, with or without `.yaml`) or a YAML configuration for one of those trackers. Like the Python package's [`yolo track` command](../modes/track.md#quick-start), the Rust CLI defaults to `ultralytics-tracker.yaml` from 0.0.69 (`tracktrack.yaml` before) and to `--conf 0.1`, and saves to `runs/<task>/track`. Detect, segment, pose, and OBB models can be tracked.
+
+[Ultralytics Tracker](../modes/track.md#ultralytics-tracker) matches objects by motion, and also by appearance (with `with_reid`, on by default) when the model was exported with [`embed=1`](../modes/export.md#feature-map-outputs) by `ultralytics>=8.4.234`: it then reads the detector's finest feature map, with no separate ReID model, on ONNX and OpenVINO IR models outside tiled inference. Track age (`max_age`) is in seconds: the CLI reads the video's frame rate, `YOLOModel::track` assumes 30 FPS, and a `Tracker` you create takes the rate through `Tracker::set_fps`. For the other trackers that match by appearance, `with_reid: True` downloads `yolo26n-reid.onnx` for `model: auto`. `gmc_method` supports `sparseOptFlow` and `none`.
 
 ```bash
 cargo install ultralytics-inference --features track,video
@@ -474,7 +475,7 @@ use ultralytics_inference::YOLOModel;
 
 let mut model = YOLOModel::load("yolo26n.onnx")?;
 for frame in ["frame1.jpg", "frame2.jpg"] {
-    let results = model.track(frame, "tracktrack.yaml")?;
+    let results = model.track(frame, "ultralytics-tracker.yaml")?;
     println!("{:?}", results[0].boxes.as_ref().and_then(|b| b.id()));
 }
 ```
@@ -569,7 +570,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ```toml
 [dependencies]
-ultralytics-inference = { version = "0.0.68", features = ["video"] }
+ultralytics-inference = { version = "0.0.69", features = ["video"] }
 ```
 
 ## Output and saving

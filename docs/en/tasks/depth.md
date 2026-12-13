@@ -1,4 +1,5 @@
 ---
+title: Monocular depth estimation with YOLO26 in Python and the CLI
 comments: true
 description: Monocular depth estimation with Ultralytics YOLO26. Predict metric depth maps from single RGB images, fine-tune on custom data, calibrate scale, and export.
 keywords: monocular depth estimation, YOLO26, depth map, per-pixel depth, NYU Depth V2, DPT, dense prediction, Depth Anything V2, Ultralytics
@@ -9,9 +10,13 @@ model_name: yolo26n-depth
 
 <img width="1024" src="https://cdn.ul.run/i/7a53b502cdffcaa1bbf61ca1690a2dde.avif" alt="Monocular depth estimation examples">
 
-Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimation) predicts a per-pixel depth map from a single RGB image. Each output pixel holds a depth value in meters representing the estimated distance from the camera to that surface point.
+Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimation) predicts a distance in meters for every pixel of one RGB image. Use `result.depth.data[y, x]` to read a point or aggregate values inside an [instance mask](segment.md) to estimate the distance to an object. For [3D reconstruction](https://www.ultralytics.com/glossary/3d-reconstruction), robot navigation, or AR and VR, check the scale against known distances in your scene.
 
-The output of a depth model is a dense float map of shape `(H, W)` aligned to the input image. This per-pixel representation makes monocular depth estimation well-suited for [3D scene reconstruction](https://www.ultralytics.com/glossary/3d-reconstruction), robot navigation, AR/VR content creation, and any application that requires spatial layout from a single camera.
+```bash
+yolo predict model=yolo26n-depth.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+[Compare models](#models), [train on your data](#train), [read Python predictions](#predict), or [export weights](#export).
 
 <p align="center">
   <br>
@@ -38,10 +43,10 @@ The output of a depth model is a dense float map of shape `(H, W)` aligned to th
 
 - **δ<sup>NYU</sup><sub>1</sub>** is the fraction of pixels where the predicted depth is within a factor of 1.25 of the ground truth, on the NYU Depth V2 Eigen test split (654 images) with multi-scale + horizontal-flip TTA and log-least-squares alignment.
 - Single-scale accuracy without TTA is reproducible with `yolo depth val model=yolo26n-depth.pt data=nyu-depth.yaml imgsz=768 device=0` (substitute `model=` for each size), which uses median (scale-only) alignment and scores lower: δ<sub>1</sub> 0.783 (n), 0.793 (s), 0.840 (m), 0.853 (l), 0.860 (x).
-- **abs_rel** is the mean absolute relative error between predicted and ground-truth depth values.
-- **rmse** is the root mean squared error in meters.
-- **Speed** is inference-only latency (pre/post-processing excluded) at `imgsz=768`, `batch=1`, reported as mean ± std over timed runs after warmup. **CPU ONNX** is ONNX Runtime fp32 on a 32-core Intel Xeon (Skylake); **T4 TensorRT10** is TensorRT fp16 on a Tesla T4.
-- **params** and **FLOPs** are measured at 768×768, the training resolution of the released weights.
+- **AbsRel** (`abs_rel`) is the mean absolute relative error between predicted and ground-truth depth values.
+- **RMSE** (`rmse`) is the root mean squared error in meters.
+- **Latency** measures inference alone at `imgsz=768`, `batch=1`, reported as mean ± std over timed runs after warmup. **CPU ONNX** is ONNX Runtime fp32 on a 32-core Intel Xeon (Skylake); **T4 TensorRT10** is TensorRT fp16 on a Tesla T4.
+- **Params** and **FLOPs** are measured at 768×768, the training resolution of the released weights.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary NYU Depth V2 results.
 
@@ -110,7 +115,7 @@ The largest gains are on the longer-range outdoor benchmarks (KITTI, ETH3D) — 
 
 ## Train
 
-[Train](../usage/cfg.md#train-settings) a [YOLO26n-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-depth) model on the [Depth8](https://platform.ultralytics.com/ultralytics/datasets/depth8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640.
+[Train](../usage/cfg.md#train-settings) a [YOLO26n-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-depth) model on the [Depth8](https://platform.ultralytics.com/ultralytics/datasets/depth8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 640. Pair each image with a depth map and check its units. A PNG encoded in millimeters needs a different scale from a floating-point array in meters.
 
 !!! example
 
@@ -119,10 +124,7 @@ The largest gains are on the longer-range outdoor benchmarks (KITTI, ETH3D) — 
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-depth.yaml")  # build a new model from YAML
-        model = YOLO("yolo26n-depth.pt")  # load a pretrained model (recommended for training)
-        model = YOLO("yolo26n-depth.yaml").load("yolo26n-depth.pt")  # build from YAML and transfer weights
+        model = YOLO("yolo26n-depth.pt")
 
         # Train the model
         results = model.train(data="depth8.yaml", epochs=100, imgsz=640)
@@ -131,14 +133,7 @@ The largest gains are on the longer-range outdoor benchmarks (KITTI, ETH3D) — 
     === "CLI"
 
         ```bash
-        # Build a new model from YAML and start training from scratch
-        yolo depth train data=depth8.yaml model=yolo26n-depth.yaml epochs=100 imgsz=640
-
-        # Start training from a pretrained *.pt model
         yolo depth train data=depth8.yaml model=yolo26n-depth.pt epochs=100 imgsz=640
-
-        # Build a new model from YAML, transfer pretrained weights to it and start training
-        yolo depth train data=depth8.yaml model=yolo26n-depth.yaml pretrained=yolo26n-depth.pt epochs=100 imgsz=640
         ```
 
 See full `train` mode details in the [Train](../modes/train.md) page. Depth models can also be trained with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
@@ -332,7 +327,7 @@ In tests with `yolo26s-depth.pt` and 150 images per camera, the released calibra
 
 ## Val
 
-Validate the accuracy of a trained YOLO26n-depth model on a depth estimation dataset. Pass `data` explicitly so validation uses the intended dataset YAML. The released weights are trained at `imgsz=768` on images stretched to a square rather than letterboxed with padding, so validate and predict at that size for best accuracy. Prediction, validation and `model.calibrate()` all stretch the input the same way.
+Check the validation pipeline on the four validation images in [Depth8](../datasets/depth/depth8.md). Use [NYU Depth V2](../datasets/depth/nyu-depth-v2.md) to compare against the published metrics. The released weights use square images at `imgsz=768`. Validation, prediction, and `model.calibrate()` all resize the image to a square without padding. To validate, predict, or export with your own weights, replace `yolo26n-depth.pt` with the path to your [`best.pt`](../modes/train.md#where-training-results-are-saved).
 
 !!! example
 
@@ -341,12 +336,10 @@ Validate the accuracy of a trained YOLO26n-depth model on a depth estimation dat
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-depth.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-depth.pt")
 
         # Validate the model
-        metrics = model.val(data="nyu-depth.yaml")
+        metrics = model.val(data="depth8.yaml", imgsz=768)
         metrics.delta1  # fraction of pixels within threshold δ=1.25
         metrics.abs_rel  # mean absolute relative error
         metrics.rmse  # root mean squared error (meters)
@@ -356,13 +349,12 @@ Validate the accuracy of a trained YOLO26n-depth model on a depth estimation dat
     === "CLI"
 
         ```bash
-        yolo depth val model=yolo26n-depth.pt data=nyu-depth.yaml   # val official model
-        yolo depth val model=path/to/best.pt data=path/to/data.yaml # val custom model
+        yolo depth val model=yolo26n-depth.pt data=depth8.yaml imgsz=768
         ```
 
 ## Predict
 
-Use a trained YOLO26n-depth model to run predictions on images.
+The output is a floating-point map aligned to the original image. Read the tensor for measurements and use the color rendering to inspect boundaries.
 
 !!! example
 
@@ -371,9 +363,7 @@ Use a trained YOLO26n-depth model to run predictions on images.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-depth.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-depth.pt")
 
         # Predict with the model
         results = model("https://ultralytics.com/images/bus.jpg")  # predict on an image
@@ -386,8 +376,7 @@ Use a trained YOLO26n-depth model to run predictions on images.
     === "CLI"
 
         ```bash
-        yolo depth predict model=yolo26n-depth.pt source='https://ultralytics.com/images/bus.jpg' # predict with official model
-        yolo depth predict model=path/to/best.pt source='https://ultralytics.com/images/bus.jpg'  # predict with custom model
+        yolo depth predict model=yolo26n-depth.pt source='https://ultralytics.com/images/bus.jpg'
         ```
 
 See full `predict` mode details in the [Predict](../modes/predict.md) page.
@@ -486,7 +475,7 @@ Every colormap runs cool/dark → warm/bright. The `mode` decides which end is n
 
 ## Export
 
-Export a YOLO26n-depth model to a different format like ONNX, CoreML, etc.
+Export `yolo26n-depth.pt` to ONNX, then run a comparison against the original checkpoint. Compare numeric depth values at the same pixels. A colorized preview can look similar even when the underlying scales differ.
 
 !!! example
 
@@ -495,9 +484,7 @@ Export a YOLO26n-depth model to a different format like ONNX, CoreML, etc.
         ```python
         from ultralytics import YOLO
 
-        # Load a model
-        model = YOLO("yolo26n-depth.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom model
+        model = YOLO("yolo26n-depth.pt")
 
         # Export the model
         model.export(format="onnx")
@@ -506,8 +493,7 @@ Export a YOLO26n-depth model to a different format like ONNX, CoreML, etc.
     === "CLI"
 
         ```bash
-        yolo export model=yolo26n-depth.pt format=onnx # export official model
-        yolo export model=path/to/best.pt format=onnx  # export custom model
+        yolo export model=yolo26n-depth.pt format=onnx
         ```
 
 Available YOLO26 depth estimation export formats are in the table below. You can export to any format using the `format` argument, e.g., `format='onnx'` or `format='engine'`. You can predict or validate directly on exported models, e.g., `yolo predict model=yolo26n-depth.onnx`. Usage examples are shown for your model after export completes.

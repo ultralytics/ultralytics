@@ -146,7 +146,7 @@ tensorboard --logdir runs
 
 In a notebook, load TensorBoard's notebook extension and start it in a cell before training; the dashboard appears in the cell output and shows trainings that start after it once you reload it, as in the [Quickstart](#quickstart):
 
-```python
+```text
 %load_ext tensorboard
 %tensorboard --logdir runs
 ```

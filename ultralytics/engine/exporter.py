@@ -20,6 +20,7 @@ MNN                     | `mnn`                     | yolo26n.mnn
 NCNN                    | `ncnn`                    | yolo26n_ncnn_model/
 IMX                     | `imx`                     | yolo26n_imx_model/
 RKNN                    | `rknn`                    | yolo26n_rknn_model/
+RDK                     | `rdk`                     | yolo26n_rdk_model/
 ExecuTorch              | `executorch`              | yolo26n_executorch_model/
 Axelera AI              | `axelera`                 | yolo26n_axelera_model/
 DEEPX                   | `deepx`                   | yolo26n_deepx_model/
@@ -172,7 +173,7 @@ def export_formats():
             ".torchscript",
             True,
             True,
-            ["batch", "quantize", "nms", "dynamic"],
+            ["batch", "quantize", "nms", "dynamic", "embed"],
             "base",
         ],
         [
@@ -181,7 +182,7 @@ def export_formats():
             ".onnx",
             True,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction", "embed"],
             "base",
         ],
         [
@@ -190,7 +191,7 @@ def export_formats():
             "_openvino_model",
             True,
             False,
-            ["batch", "data", "dynamic", "quantize", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "nms", "fraction", "embed"],
             "base",
         ],
         [
@@ -199,17 +200,17 @@ def export_formats():
             ".engine",
             False,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "workspace", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "workspace", "nms", "fraction", "embed"],
             "base",
         ],
-        ["CoreML", "coreml", ".mlpackage", True, False, ["batch", "dynamic", "quantize", "nms"], "coreml"],
+        ["CoreML", "coreml", ".mlpackage", True, False, ["batch", "dynamic", "quantize", "nms", "embed"], "coreml"],
         [
             "Core AI",
             "coreai",
             ".aimodel",
             True,
             False,
-            ["batch", "quantize"],
+            ["batch", "quantize", "embed"],
             "base",
         ],
         [
@@ -218,10 +219,10 @@ def export_formats():
             "_saved_model",
             True,
             True,
-            ["batch", "opset", "nms"],
+            ["batch", "opset", "nms", "embed"],
             "tensorflow",
         ],
-        ["TensorFlow GraphDef", "pb", ".pb", True, True, ["batch", "opset"], "tensorflow"],
+        ["TensorFlow GraphDef", "pb", ".pb", True, True, ["batch", "opset", "embed"], "tensorflow"],
         [
             "TensorFlow Edge TPU",
             "edgetpu",
@@ -231,11 +232,19 @@ def export_formats():
             ["data", "fraction", "quantize", "opset"],
             "tensorflow",
         ],
-        ["LiteRT", "litert", ".tflite", True, False, ["batch", "quantize", "data", "fraction"], "litert"],
+        ["LiteRT", "litert", ".tflite", True, False, ["batch", "quantize", "data", "fraction", "embed"], "litert"],
         ["NXP", "nxp", "_nxp.tflite", False, False, ["quantize", "data", "fraction"], "isolated-nxp"],
-        ["PaddlePaddle", "paddle", "_paddle_model", True, True, ["batch"], "paddle"],
-        ["MNN", "mnn", ".mnn", True, True, ["batch", "dynamic", "quantize", "opset", "simplify", "nms"], "mnn"],
-        ["NCNN", "ncnn", "_ncnn_model", True, True, ["quantize"], "ncnn"],
+        ["PaddlePaddle", "paddle", "_paddle_model", True, True, ["batch", "embed"], "paddle"],
+        [
+            "MNN",
+            "mnn",
+            ".mnn",
+            True,
+            True,
+            ["batch", "dynamic", "quantize", "opset", "simplify", "nms", "embed"],
+            "mnn",
+        ],
+        ["NCNN", "ncnn", "_ncnn_model", True, True, ["quantize", "embed"], "ncnn"],
         ["IMX", "imx", "_imx_model", True, True, ["data", "quantize", "fraction", "nms"], "isolated-imx"],
         [
             "RKNN",
@@ -246,13 +255,14 @@ def export_formats():
             ["batch", "name", "quantize", "opset", "simplify", "data", "fraction"],
             "isolated-rknn",
         ],
+        ["RDK", "rdk", "_rdk_model", False, False, ["quantize", "data", "fraction"], "base"],
         [
             "ExecuTorch",
             "executorch",
             "_executorch_model",
             True,
             False,
-            ["batch", "quantize", "data", "fraction"],
+            ["batch", "quantize", "data", "fraction", "embed"],
             "executorch",
         ],
         [
@@ -515,6 +525,7 @@ INT8_FORMATS = frozenset(
         "mnn",
         "imx",
         "rknn",
+        "rdk",
         "axelera",
         "deepx",
         "hailo",
@@ -526,7 +537,7 @@ INT8_FORMATS = frozenset(
 W8A16_FORMATS = frozenset({"coreml", "litert", "qnn"})  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
 FP32_UNSUPPORTED_FORMATS = frozenset(
-    {"edgetpu", "imx", "rknn", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp"}
+    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp"}
 )
 # (label, supporting formats) per quantize precision, used to list valid options in errors. 32/None (FP32) is universal except FP32_UNSUPPORTED_FORMATS.
 QUANTIZE_PRECISIONS = (
@@ -636,6 +647,7 @@ class Exporter:
         export_pb: Export model to TensorFlow GraphDef format.
         export_edgetpu: Export model to Edge TPU format.
         export_rknn: Export model to RKNN format.
+        export_rdk: Export model to D-Robotics RDK format.
         export_imx: Export model to IMX format.
         export_executorch: Export model to ExecuTorch format.
         export_coreai: Export model to Apple Core AI format.
@@ -752,6 +764,7 @@ class Exporter:
             "hailo",
             "xilinx",
             "nxp",
+            "rdk",
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
@@ -1003,6 +1016,10 @@ class Exporter:
         model.eval()
         model.float()
         model = model.fuse(imgsz=self.imgsz)
+        if embed := self.args.embed:  # every export traces forward, so the Detect maps become its last outputs
+            assert isinstance(head, Detect) and embed in range(1, head.nl + 1), "'embed' needs 1..nl Detect levels."
+            assert not (fmt == "coreml" and self.args.nms), "CoreML 'nms=True' export does not support 'embed'."
+            model.forward = lambda x: model.predict(x, embed=embed)
 
         if fmt == "imx":
             from ultralytics.utils.export.imx import FXModel
@@ -1256,7 +1273,8 @@ class Exporter:
             assert TORCH_1_13, f"'nms=True' ONNX export requires torch>=1.13 (found torch=={TORCH_VERSION})"
 
         f = str(self.file.with_suffix(".onnx"))
-        output_names = ["output0", "output1"] if self.model.task == "segment" else ["output0"]
+        n = self.args.embed or 0  # Detect feature maps follow the head outputs
+        output_names = [f"output{i}" for i in range((self.model.task == "segment") + 1 + n)]
         dynamic = self.args.dynamic
         if dynamic:
             dynamic = {"images": {0: "batch", 2: "height", 3: "width"}}  # shape(1,3,640,640)
@@ -1269,6 +1287,8 @@ class Exporter:
                 dynamic["output0"] = {0: "batch", 2: "anchors"}  # shape(1, 84, 8400)
             if self.args.nms:
                 dynamic["output0"].pop(2)
+            for name in output_names[len(output_names) - n :]:
+                dynamic[name] = {0: "batch", 2: f"{name}_height", 3: f"{name}_width"}  # shape(1,64,80,80)
         if self.args.nms and self.model.task == "obb":
             self.args.opset = opset  # for NMSModel
 
@@ -1689,6 +1709,12 @@ class Exporter:
         self._add_tflite_metadata(output_file)
         return output_file
 
+    def _head_scope(self) -> str | None:
+        """Return the ONNX node-name scope of the model head, or None when it has no per-level head convs to cut at."""
+        # Foreign models such as YOLO-NAS have no layer list and RT-DETR has no per-level head convs
+        if hasattr(self.model, "model") and self.metadata["head"] != "RTDETRDecoder":
+            return f"/model.{len(self.model.model) - 1}/"
+
     @try_export
     def export_rknn(self, prefix=colorstr("RKNN:")):  # noqa: B008
         """Export YOLO model to RKNN format with optional INT8 quantization."""
@@ -1716,11 +1742,28 @@ class Exporter:
                 dataset=rknn_dataset,
                 metadata=self.metadata,
                 prefix=prefix,
-                # Foreign models such as YOLO-NAS have no layer list and RT-DETR has no per-level head convs to cut at
-                head=f"/model.{len(self.model.model) - 1}/"
-                if hasattr(self.model, "model") and self.metadata["head"] != "RTDETRDecoder"
-                else None,
+                head=self._head_scope(),
             )
+
+    @try_export
+    def export_rdk(self, prefix=colorstr("RDK:")):  # noqa: B008
+        """Export YOLO model to D-Robotics RDK X5 BPU model (.bin) format with INT8 quantization."""
+        from ultralytics.utils.export.rdk import onnx2rdk
+
+        if not shutil.which("hb_mapper"):
+            raise FileNotFoundError(
+                "RDK export requires the D-Robotics 'hb_mapper' compiler, which was not found on PATH. Install "
+                "'rdkx5-yolo-mapper' in a separate Python 3.10 environment on x86_64 Linux and add its bin directory to "
+                "PATH. See https://docs.ultralytics.com/integrations/rdk"
+            )
+        self.args.opset = 11  # the newest opset hb_mapper accepts
+        return onnx2rdk(
+            onnx_file=self.export_onnx(),
+            dataset=self.get_int8_calibration_dataloader(prefix),
+            head=self._head_scope(),
+            metadata=self.metadata,
+            prefix=prefix,
+        )
 
     @try_export
     def export_ascend(self, prefix=colorstr("Ascend:")):  # noqa: B008
@@ -2100,7 +2143,7 @@ class NMSModel(torch.nn.Module):
 
         Returns:
             (torch.Tensor | tuple): Tensor of shape (B, max_det, 4 + 2 + extra_shape) where B is the batch size, or a
-                tuple of (detections, proto) for segmentation models.
+                tuple of (detections, proto) for segmentation models, followed by any `embed` feature maps.
         """
         from torchvision.ops import nms
 
@@ -2162,4 +2205,4 @@ class NMSModel(torch.nn.Module):
             c = dets.shape[-1]
             pad = (0, (self.args.max_det - dets.shape[0]) * c)
             out[i] = torch.nn.functional.pad(dets.reshape(-1), pad).reshape(self.args.max_det, c)
-        return (out[:bs], preds[1]) if self.model.task == "segment" else out[:bs]
+        return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

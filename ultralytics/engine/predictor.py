@@ -245,6 +245,7 @@ class BasePredictor:
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
         """Run inference on a given image using the specified model and arguments."""
+        embed = self.args.embed or getattr(self, "_embed", None)  # a tracker asks for Detect feature maps itself
         skip = self.source_type.tensor or self.args.augment or self.args.embed  # unsupported with activation maps
         if self.args.visualize and getattr(self.model, "base_model", True) and not skip:
             return class_activation_map(
@@ -255,9 +256,10 @@ class BasePredictor:
                 *args,
                 conf=self.args.conf,
                 classes=self.args.classes,
+                embed=embed,
                 **kwargs,
             )
-        return self.model(im, *args, augment=self.args.augment, embed=self.args.embed, **kwargs)
+        return self.model(im, *args, augment=self.args.augment, embed=embed, **kwargs)
 
     def pre_transform(self, im: list[np.ndarray]) -> list[np.ndarray]:
         """Pre-transform input image before inference.
@@ -469,7 +471,7 @@ class BasePredictor:
                     # Inference
                     with profilers[1]:
                         preds = self.inference(im, *args, **kwargs)
-                        if self.args.embed:
+                        if self.args.embed and not isinstance(self.args.embed, int):  # an int keeps the predictions
                             yield from [preds] if isinstance(preds, torch.Tensor) else preds  # yield embed tensors
                             continue
 

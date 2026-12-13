@@ -64,11 +64,11 @@ best = result_grid.get_best_result(metric="metrics/mAP50-95(B)", mode="max")
 print(best.config["lr0"], best.metrics["metrics/mAP50-95(B)"])
 ```
 
-The trial's `config` holds the sampled hyperparameters and `data`, but not the `optimizer="AdamW"` that `model.tune()` gave every trial ([How a Trial Runs](#how-a-trial-runs)). Pass it again, with the training arguments you passed to `model.tune()` such as `imgsz`, to train a final model with the tuned values: `model.train(**best.config, optimizer="AdamW", epochs=100)`. Without it, the default `optimizer="auto"` ignores the tuned `lr0` and `momentum`; with `optimizer` in your search space, `best.config` holds it already, so leave `optimizer="AdamW"` out.
+The trial's `config` holds the sampled hyperparameters and `data`, but not the `optimizer="SGD"` that `model.tune()` gave every trial ([How a Trial Runs](#how-a-trial-runs)). Pass it again, with the training arguments you passed to `model.tune()` such as `imgsz`, to train a final model with the tuned values: `model.train(**best.config, optimizer="SGD", epochs=100)`. Without it, the default `optimizer="auto"` ignores the tuned `lr0` and `momentum`; with `optimizer` in your search space, `best.config` holds it already, so leave `optimizer="SGD"` out.
 
 ## How a Trial Runs
 
-Each trial calls `model.train()` with the sampled hyperparameters plus every other argument you passed to `model.tune()`, under a run name described in [Where Trial Files Are Saved](#where-trial-files-are-saved). An argument you pass to `model.tune()` replaces the sampled value of the same name in every trial, while `result.config` still shows the sampled value. `model.tune()` sets `optimizer="AdamW"` unless you pass `optimizer` or your search space contains it; with `optimizer` in the space, the trials used the optimizer it sampled.
+Each trial calls `model.train()` with the sampled hyperparameters plus every other argument you passed to `model.tune()`, under a run name described in [Where Trial Files Are Saved](#where-trial-files-are-saved). An argument you pass to `model.tune()` replaces the sampled value of the same name in every trial, while `result.config` still shows the sampled value. `model.tune()` sets `optimizer="SGD"` unless you pass `optimizer` or your search space contains it; with `optimizer` in the space, the trials used the optimizer it sampled.
 
 ### Reported Metrics and Early Stopping
 
@@ -86,7 +86,7 @@ After every epoch except the last, the Ultralytics `raytune` callback reports th
 
 The keys are those of YOLO26 models; YOLO11 detection models report `val/dfl_loss` instead of `val/l1_loss`.
 
-In a search on one dataset, a trial that runs to `epochs`, or that `patience` stops, runs the final validation of `best.pt`, the end-of-training plots and the experiment trackers' end-of-training step, and its last result holds the `best.pt` metrics and `fitness`, without the `val/*` losses, at its last epoch. A trial that ASHA stops ends at that epoch without them, and its `weights/last.pt` and `weights/best.pt` keep the optimizer state (`best.pt` 26.5 MB for YOLO26n detection with AdamW, against 5.5 MB from a trial that ran to the end). `yolo settings raytune=False` turns the per-epoch reports off: trials then run to the end and report only that last result, and ASHA can no longer stop a trial early.
+In a search on one dataset, a trial that runs to `epochs`, or that `patience` stops, runs the final validation of `best.pt`, the end-of-training plots and the experiment trackers' end-of-training step, and its last result holds the `best.pt` metrics and `fitness`, without the `val/*` losses, at its last epoch. A trial that ASHA stops ends at that epoch without them, and its `weights/last.pt` and `weights/best.pt` keep the optimizer state (`best.pt` 10.7 MB for YOLO26n detection with SGD, against 5.5 MB from a trial that ran to the end). `yolo settings raytune=False` turns the per-epoch reports off: trials then run to the end and report only that last result, and ASHA can no longer stop a trial early.
 
 ### Parallel Trials, CPUs and GPUs
 

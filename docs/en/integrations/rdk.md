@@ -64,7 +64,7 @@ Exporting YOLO26n at `imgsz=640` with the four validation images in `coco8.yaml`
 In [Ultralytics Platform](../platform/train/models.md), open a model's **Export** tab and select **D-Robotics**. Choose the image size, and for YOLO26 detect, segment, pose, and OBB models the **Post-processing** output (NMS-free sets `nms=False`), then download the zipped `_rdk_model/` directory when the export completes. Platform runs `hb_mapper` on its CPU workers, so you need neither the toolchain nor an x86-64 Linux machine; an RDK X5 is needed only for deployment and latency measurements.
 
 <p align="center">
-  <img width="100%" src="https://cdn.ul.run/i/10f9b90bba51cd4df91416b889802f4b.avif" alt="D-Robotics RDK export format in the Ultralytics Platform model Export tab">
+  <img width="60%" src="https://cdn.ul.run/i/3aad0e8e304dd84574c185f634777b6e.avif" alt="Ultralytics Platform Export to D-Robotics dialog with image size, fixed INT8 precision, and post-processing settings">
 </p>
 
 Platform displays INT8 as a fixed setting and calibrates on the exporter's default dataset for the task. It does not expose calibration `data` or `fraction` controls. Use the Python or CLI export above to calibrate with your own representative images.

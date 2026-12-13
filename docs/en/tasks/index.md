@@ -111,6 +111,12 @@ Match your [dataset](../datasets/index.md) to the output you need. For example, 
 | [Ordered keypoints](../datasets/pose/index.md)    | Measure [exercise form](https://www.ultralytics.com/blog/ai-in-our-day-to-day-health-and-fitness) or [sports technique](https://www.ultralytics.com/blog/exploring-the-applications-of-computer-vision-in-sports). Use hand landmarks for [gestures](https://www.ultralytics.com/blog/vision-ai-enables-touch-free-gesture-recognition-technology).            |
 | [Rotated box corners](../datasets/obb/index.md)   | Fit angled ships in [satellite images](https://www.ultralytics.com/blog/using-computer-vision-to-analyze-satellite-imagery), text in [scanned documents](https://www.ultralytics.com/blog/using-ultralytics-yolo11-for-smart-document-analysis) or packages on a [conveyor](https://www.ultralytics.com/blog/yolo11-enhancing-efficiency-conveyor-automation). |
 
+## [Stereo 3D Detection](s3d.md)
+
+Stereo 3D detection estimates full 3D bounding boxes — including depth, dimensions, and orientation — from calibrated stereo image pairs. By leveraging the disparity between left and right camera views, YOLO26 recovers the spatial geometry of objects in the scene without requiring LiDAR. This task is essential for autonomous driving and robotics applications where precise 3D spatial understanding is needed. Models are available in n/s/m/l/x sizes and are evaluated using the KITTI R40 protocol.
+
+[Stereo 3D Detection Examples](s3d.md){ .md-button }
+
 ## What's Next
 
 [Train](../modes/train.md) with a checkpoint that matches your labels. The [YOLO27 task matrix](../models/yolo27.md#supported-tasks-and-modes) describes planned support for unreleased models.

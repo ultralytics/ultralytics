@@ -889,7 +889,7 @@ POST /v1/datasets/{owner}/{dataset}/images/adopt
 ```
 
 **Python SDK:** `client.datasets.adopt_images(owner, dataset, image_ids=..., release=...)`
-(`ultralytics-platform>=0.1.50`)
+(`ultralytics-platform>=0.1.50`; `where=...` needs `ultralytics-platform>=0.2.5`)
 
 Copies up to 1,000 images from other datasets into this one, as the app's
 [copy and paste](../data/datasets.md#copy-and-move-images) does, and returns the number `adopted`.
@@ -910,6 +910,22 @@ by name, ignoring case for names longer than two characters; `422` returns the s
 `unmatchedClasses`, and `classMapping` maps each to a class index, a new class name, or `null` to drop its labels. `409`
 means the destination is a connected dataset or a source or destination is busy. When preserving labels and splits,
 incompatible tasks, image channels, pose settings, or depth scales also return `409`, even for images without labels.
+
+Instead of `imageIds`, send `where` to let Platform pick the images from one source dataset you can edit. It needs
+`owner`, `dataset`, and `labels` (`all`, `labeled`, or `unlabeled`), and optionally takes `split`, `classId` (images
+with at least one label of that class), and `limit` (1–1,000, default 1,000). Images with processing errors never
+match.
+
+```json
+{
+    "where": { "owner": "acme-vision", "dataset": "warehouse", "labels": "labeled", "split": "train" },
+    "release": false
+}
+```
+
+Each call handles up to `limit` matches in ascending image ID order and returns `nextCursor` while more remain. Repeat
+the same request with `where.cursor` set to that value until the response has no `nextCursor`, even when a batch adds
+no images.
 
 ### Ingest Dataset Data
 
@@ -1245,7 +1261,7 @@ Filename or content conflicts return `409` until you choose a basket-wide `confl
 DELETE /v1/images/bulk
 ```
 
-**Python SDK:** `client.images.delete_bulk(image_ids=...)`
+**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`)
 
 ```json
 {
@@ -1253,7 +1269,10 @@ DELETE /v1/images/bulk
 }
 ```
 
-Deletes up to 1,000 images from a single dataset and returns `deletedCount` and `deletedImageIds`.
+Deletes up to 1,000 images from a single dataset and returns `deletedCount` and `deletedImageIds`. To delete by
+filter instead, send the same [`where` selection](#copy-or-move-images) as Copy or Move Images and continue with
+`nextCursor`. Each call commits on its own, so retrying a filtered delete after a timeout can delete the next matching
+batch.
 
 ### Get Signed Image URLs
 

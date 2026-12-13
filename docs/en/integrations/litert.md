@@ -186,18 +186,18 @@ For YOLO26n-depth exported at 768 pixels with `quantize="w8a16"` and the four de
 
 The export writes one `.tflite` file. The model takes one input with shape `(batch, 3, height, width)`: RGB, channels first (NCHW), `float32`, scaled to 0-1. This differs from the TFLite files of the earlier `format="tflite"` export, which took channels-last (NHWC) images. The `nms` argument and the task set the outputs. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                             |
-| -------- | --------------- | ------------------------------------------------------- | --------------------------------------------------- |
-| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 300, 6)`                                       |
-| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 300, 38)` and `(1, 32, 160, 160)`              |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                  |
-| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                  |
-| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                  |
-| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 300, 57)`: 6 box values, then 17 keypoints x 3 |
-| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 300, 7)`: 4 box values, score, class, angle    |
+| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                              |
+| -------- | --------------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 1000, 6)`                                       |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 1000, 38)` and `(1, 32, 160, 160)`              |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                   |
+| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                   |
+| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3 |
+| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 1000, 7)`: 4 box values, score, class, angle    |
 
 - **Raw output (`nms=None`)**: shape `(batch, values, anchors)`. For each anchor: the box center x, center y, width, and height, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). The box values and the keypoint x and y are normalized to 0-1, so multiply them by the input width and height. Apply NMS yourself.
-- **NMS-free output (`nms=False`)**: `max_det` (default 300) rows of `x1, y1, x2, y2, score, class` in input pixels, with no NMS step. OBB rows are `center x, center y, width, height, score, class, angle`, with the angle in radians. Filter the rows by score. Available for FP32 and `'w8a32'` exports of models with an NMS-free head.
+- **NMS-free output (`nms=False`)**: `max_det` (default 1000) rows of `x1, y1, x2, y2, score, class` in input pixels, with no NMS step. OBB rows are `center x, center y, width, height, score, class, angle`, with the angle in radians. Filter the rows by score. Available for FP32 and `'w8a32'` exports of models with an NMS-free head.
 - **Segmentation**: the 32 mask coefficients are the last 32 values of each anchor or row, and the second output holds the mask prototypes.
 - **Semantic segmentation**: the output holds class scores, not the class map of the [ONNX export](onnx.md#output-format), so take the argmax over the class axis in your own code.
 
@@ -221,8 +221,8 @@ interpreter.allocate_tensors()
 image = np.zeros((1, 3, 640, 640), dtype=np.float32)  # your preprocessed image: RGB, NCHW, 0-1
 interpreter.set_tensor(interpreter.get_input_details()[0]["index"], image)
 interpreter.invoke()
-detections = interpreter.get_tensor(interpreter.get_output_details()[0]["index"])[0]  # shape (300, 6)
-assert detections.shape == (300, 6), "export the model with nms=False"
+detections = interpreter.get_tensor(interpreter.get_output_details()[0]["index"])[0]  # shape (1000, 6)
+assert detections.shape == (1000, 6), "export the model with nms=False"
 detections = detections[detections[:, 4] > 0.25]  # keep rows above the confidence threshold
 
 with zipfile.ZipFile("yolo26n.tflite") as z:
@@ -231,13 +231,13 @@ with zipfile.ZipFile("yolo26n.tflite") as z:
 
 ## Deploy
 
-`YOLO("yolo26n.tflite")` runs the model with the `ai-edge-litert` interpreter on the CPU, with up to 8 threads. On Linux, the CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup v2 CPU quota (Docker `--cpus`) can lower that count, down to one thread. Other `device` values, such as `0` or `mps`, also run on the CPU; `xpu` and `npu` select [Intel hardware](#intel-gpu-and-npu-inference). The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats.
+`YOLO("yolo26n.tflite")` runs the model with the `ai-edge-litert` interpreter on the CPU, with up to 8 threads. On Linux, the CPU affinity (`taskset`, Docker `--cpuset-cpus`) and a cgroup CPU quota (Docker `--cpus`) can lower that count, down to one thread. Other `device` values, such as `0` or `mps`, also run on the CPU; `xpu` and `npu` select [Intel hardware](#intel-gpu-and-npu-inference). The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats.
 
 The model always runs at its export `imgsz` and `batch`, which Ultralytics reads from the file metadata. An `imgsz` passed to `predict` or `val` is ignored. Larger batches are split into chunks of the export batch size and smaller ones are padded, so any number of images works.
 
 ### Intel GPU and NPU Inference
 
-Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVINO](https://developers.google.com/edge/litert/next/intel) plugin. Pass `device=xpu` for the GPU or `device=npu` for the NPU, and Ultralytics installs `ai-edge-litert>=2.3.0` and `ai-edge-litert-sdk-intel` on first use. The plugin pins its own `openvino` version, so keep it in a separate environment if you also run [OpenVINO](openvino.md) models with a different version. The NPU needs an Intel Core Ultra processor with the [Intel NPU driver](https://github.com/intel/linux-npu-driver) installed; see the [latency measured on a Core Ultra X7 358H](#intel-core-ultra-x7-358h). On a machine without the requested Intel device, the OpenVINO plugin fails to compile the model and LiteRT runs it on its own CPU backend (XNNPACK), not through OpenVINO: on an AMD server CPU, YOLO26n took 29 to 30 ms per image with `device=xpu` and `device=npu`, against 18 ms with `device=cpu`. Ultralytics logs no warning in this case, so compare the latency with `device=cpu` to confirm that the device is in use.
+Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVINO](https://developers.google.com/edge/litert/next/intel) plugin. Pass `device=xpu` for the GPU or `device=npu` for the NPU, and Ultralytics installs `ai-edge-litert>=2.3.0` and `ai-edge-litert-sdk-intel` on first use. The plugin pins its own `openvino` version, so keep it in a separate environment if you also run [OpenVINO](openvino.md) models with a different version. The NPU needs an Intel Core Ultra processor with the [Intel NPU driver](https://docs.openvino.ai/2025/get-started/install-openvino/configurations/configurations-intel-npu.html) installed; see the [latency measured on a Core Ultra X7 358H](#intel-core-ultra-x7-358h). On a machine without the requested Intel device, the OpenVINO plugin fails to compile the model and LiteRT runs it on its own CPU backend (XNNPACK), not through OpenVINO: on an AMD server CPU, YOLO26n took 29 to 30 ms per image with `device=xpu` and `device=npu`, against 18 ms with `device=cpu`. Ultralytics logs no warning in this case, so compare the latency with `device=cpu` to confirm that the device is in use.
 
 !!! example "Predict"
 
@@ -404,7 +404,7 @@ For the Android deployment workflow and NPU limitations, see the [MediaTek Dimen
 | YOLO26n-pose  | Pose     | 640                         | 20.3<br><sup>0.8 / 19.0 / 0.5</sup>    | 28.6<br><sup>1.1 / 26.8 / 0.8</sup>   | **6.3**<br><sup>0.8 / 4.9 / 0.5</sup>   |
 | YOLO26n-obb   | OBB      | 640                         | 17.2<br><sup>0.8 / 16.1 / 0.3</sup>    | 22.1<br><sup>1.2 / 20.5 / 0.4</sup>   | **4.6**<br><sup>0.9 / 3.4 / 0.3</sup>   |
 
-**Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using `ultralytics` 8.4.174 and `ai-edge-litert` 2.3.0 with `w8a32` exports. Each cell shows total time with the preprocess / inference / postprocess split beneath it.
+**Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using `ultralytics` 8.4.174 and `ai-edge-litert` 2.3.0 with `w8a32` exports. Each cell shows total time with the preprocess / inference / postprocess split beneath it. These timings are not comparable with the [OpenVINO Intel Core Ultra benchmarks](openvino.md#intel-core-ultra-x7-358h), which report the inference stage of COCO128 validation.
 
 ## About LiteRT
 
@@ -446,3 +446,7 @@ Yes. [LiteRT.js](https://developers.google.com/edge/litert/web) runs the exporte
 ### How do I run a YOLO26 LiteRT model in an Android app?
 
 Use the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app), which loads LiteRT `.tflite` exports on Android and covers all seven YOLO26 tasks. Export at `imgsz=640`, or `imgsz=224` for classification, to match the official models. For a native app, follow the [LiteRT Android guide](https://developers.google.com/edge/litert/android) and feed the model as described in [Output Format](#output-format). On iPhone, [Core ML](coreml.md) is the native format.
+
+### What license do I need to ship Ultralytics YOLO in an Android app?
+
+If you bundle the [YOLO26 `.tflite` export](#how-do-i-run-a-yolo26-litert-model-in-an-android-app) in an Android app, or run it in a web app, and keep the app's source closed, you need an Ultralytics Enterprise License, even if the app itself is free. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Android apps](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

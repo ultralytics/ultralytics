@@ -345,3 +345,7 @@ Not with `YOLO()`, which loads RKNN models only on Rockchip devices. To check th
 ### Can I run a YOLO26 model on other edge accelerators?
 
 Yes, with the export format of each accelerator: an RKNN model runs only on Rockchip NPUs. See [TensorRT](tensorrt.md) for NVIDIA Jetson, [Hailo](hailo.md), [Axelera](axelera.md), [DEEPX](deepx.md), and [Coral Edge TPU](edge-tpu.md), or the [model deployment options guide](../guides/model-deployment-options.md) for an overview.
+
+### What license do I need to ship Ultralytics YOLO on a Rockchip board?
+
+If you ship an embedded product that runs a YOLO26 RKNN export on a Rockchip chip, such as the RK3588 in the Radxa Rock 5B, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for Rockchip devices](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

@@ -91,7 +91,7 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
     global _api_key
     if not _api_key:
         return None
-    import httpx
+    import httpx2
 
     from ultralytics import APIError, Platform
 
@@ -102,7 +102,7 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
             base_url=PLATFORM_URL,
             max_retries=retry - 1,
             retry_methods=("POST",),
-            http_client=httpx.Client(follow_redirects=True),
+            http_client=httpx2.Client(follow_redirects=True),
         ) as client:
             response = client.training.metrics(
                 event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
@@ -145,7 +145,7 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
         LOGGER.warning(f"{PREFIX}File not found: {file_path}")
         return None
     file_size = file_path.stat().st_size
-    import httpx
+    import httpx2
 
     from ultralytics import APIError, Platform
 
@@ -159,7 +159,7 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
             base_url=PLATFORM_URL,
             max_retries=2,
             retry_methods=("POST",),
-            http_client=httpx.Client(follow_redirects=True),
+            http_client=httpx2.Client(follow_redirects=True),
         ) as client:
             data = client.models.upload_checkpoint(
                 filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
@@ -312,6 +312,7 @@ def on_pretrain_routine_start(trainer):
     project, name = _get_project_name(trainer)
     LOGGER.info(f"{PREFIX}Streaming training metrics to Platform")
 
+    from ultralytics.utils.checks import normalize_platform_uri
     from ultralytics.utils.logger import ConsoleLogger
 
     # Single dict for all platform callback state
@@ -353,10 +354,13 @@ def on_pretrain_routine_start(trainer):
     # Collect environment info (W&B-style metadata)
     environment = _get_environment_info()
 
-    # Build trainArgs - callback runs before get_dataset() so args.data is still original (e.g., ul:// URIs)
-    # Note: model_info is sent later in on_fit_epoch_end (epoch 0) when the model is actually loaded
+    # Auto-spawned DDP workers train from the local cache but report the dataset URI from the launcher.
+    train_args = vars(trainer.args)
+    source = normalize_platform_uri(trainer.source_data)
+    if isinstance(source, str) and source.startswith("ul://"):
+        train_args = {**train_args, "data": source}
     data = {
-        "trainArgs": vars(trainer.args),  # _send makes values JSON-encodable
+        "trainArgs": train_args,
         "epochs": trainer.epochs,
         "device": str(trainer.device),
         "environment": environment,

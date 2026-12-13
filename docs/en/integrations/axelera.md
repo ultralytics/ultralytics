@@ -208,17 +208,17 @@ The compiler also leaves an empty `.pkl_memoize_py3` directory in the working di
 
 The export hands the same head to the compiler for every value of `nms`. The shapes below are the outputs of the PyTorch model that the export logs, for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | Output                                 |
-| -------- | --------------- | -------------------------------------- |
-| Detect   | `640`           | `(1, 300, 6)`                          |
-| Segment  | `640`           | `(1, 300, 38)` and `(1, 32, 160, 160)` |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`                  |
-| Depth    | `768`           | `(1, 1, 768, 768)`                     |
-| Classify | `224`           | `(1, 1000)`                            |
-| Pose     | `640`           | `(1, 300, 57)`                         |
-| OBB      | `1024`          | `(1, 300, 7)`                          |
+| Task     | Default `imgsz` | Output                                  |
+| -------- | --------------- | --------------------------------------- |
+| Detect   | `640`           | `(1, 1000, 6)`                          |
+| Segment  | `640`           | `(1, 1000, 38)` and `(1, 32, 160, 160)` |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`                      |
+| Classify | `224`           | `(1, 1000)`                             |
+| Pose     | `640`           | `(1, 1000, 57)`                         |
+| OBB      | `1024`          | `(1, 1000, 7)`                          |
 
-- **`nms`**: YOLO26 detection, instance segmentation, pose and OBB models keep their NMS-free head with every value of `nms`, with up to `max_det` (default 300) rows per image, and `metadata.yaml` records `end2end: true`. `nms=True` also logs `format=axelera does not support embedded NMS; using nms=None.`
+- **`nms`**: YOLO26 detection, instance segmentation, pose and OBB models keep their NMS-free head with every value of `nms`, with up to `max_det` (default 1000) rows per image, and `metadata.yaml` records `end2end: true`. `nms=True` also logs `format=axelera does not support embedded NMS; using nms=None.`
 - **Models without an NMS-free head**: YOLO11 and YOLOv8 models export the one-to-many head with every value of `nms`, `(1, 84, 8400)` for YOLO11n and YOLOv8n detection. With `nms=False` the export warns `This model has no one-to-one head; using one-to-many outputs.`
 - **Segmentation**: the second output holds the mask prototypes.
 

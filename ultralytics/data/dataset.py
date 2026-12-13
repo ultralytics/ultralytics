@@ -18,6 +18,7 @@ from torch.utils.data import ConcatDataset
 
 from ultralytics.nn.autobackend import check_class_names
 from ultralytics.utils import LOCAL_RANK, LOGGER, NUM_THREADS, TQDM, IterableSimpleNamespace, colorstr
+from ultralytics.utils.files import missing_path_hint
 from ultralytics.utils.instance import Instances
 from ultralytics.utils.ops import resample_segments, segments2boxes
 from ultralytics.utils.patches import imread
@@ -160,9 +161,14 @@ class YOLODataset(BaseDataset):
         if msgs:
             LOGGER.info("\n".join(msgs))
         if nf == 0 and x["labels"]:  # with no valid images, get_labels() raises 'No valid images found' and why
+            d = path.parent / path.stem  # labels directory
+            m = (
+                f"{self.prefix}No labels found in '{d}' for {total} images like '{Path(self.im_files[0]).name}'."
+                f"{missing_path_hint(d)} {HELP_URL}"
+            )
             if self.augment:  # training requires labels; unlabeled val splits (e.g. COCO test-dev) only warn
-                raise ValueError(f"{self.prefix}No labels found in {path}. {HELP_URL}")
-            LOGGER.warning(f"{self.prefix}No labels found in {path}. {HELP_URL}")
+                raise ValueError(m)
+            LOGGER.warning(m)
         x["hash"] = self.get_cache_hash()
         x["results"] = nf, nm, ne, nc, total
         x["msgs"] = msgs  # warnings
@@ -766,8 +772,8 @@ class GroundingDataset(YOLODataset):
                     continue
                 box = np.array(ann["bbox"], dtype=np.float32)
                 box[:2] += box[2:] / 2
-                box[[0, 2]] /= float(w)
-                box[[1, 3]] /= float(h)
+                box[0:4:2] /= float(w)
+                box[1:4:2] /= float(h)
                 if box[2] <= 0 or box[3] <= 0:
                     continue
 
@@ -1306,14 +1312,17 @@ class ClassificationDataset:
             self.samples = self.verify_images()  # filter out bad images
             classes = list(check_class_names(self.base.classes).values())  # resolve ImageNet folder codes
             names = check_class_names(names) if names else names
-            if args.single_cls:
-                index = dict.fromkeys(classes, 0)
-            elif is_ndjson:  # folders are the class ids
+            if is_ndjson:  # folders are the class ids
                 index = {c: int(c) for c in classes}
             elif names and not set(classes).isdisjoint(names.values()):  # align to the model's class order by name
                 index = {n: i for i, n in names.items()}
             else:  # unrecognized folder names keep ImageFolder's ordering
                 index = {c: i for i, c in enumerate(classes)}
+            if args.classes is not None:  # keep requested class ids before single_cls merges them, like YOLODataset
+                keep = set(np.atleast_1d(args.classes).tolist())
+                self.samples = [(f, t) for f, t in self.samples if index.get(classes[t]) in keep]
+            if args.single_cls:
+                index = dict.fromkeys(classes, 0)
             extra = {c for c in classes if index.get(c, len(names)) >= len(names)} if names else set()  # not in model
             n = len(self.samples)
             self.samples = [(f, index[classes[t]]) for f, t in self.samples if classes[t] not in extra]

@@ -62,9 +62,9 @@ For other installation methods, see the [installation guide](../quickstart.md). 
         yolo export model=yolo26n.pt format=qnn name=81 imgsz=640 # creates 'yolo26n_qnn.onnx'
         ```
 
-The export writes `yolo26n_qnn.onnx` next to `yolo26n.pt` and fails if that file already exists, so delete or rename it before you export again. For W8A16 without `data`, it calibrates on the small default dataset of the task, such as the 4 images of `coco8.yaml`, which is enough to test the export; calibrate on images from your deployment data before you ship the model, see [Calibration](#calibration).
+The export writes `yolo26n_qnn.onnx` next to `yolo26n.pt`, replacing an earlier export of the same checkpoint there. For W8A16 without `data`, it calibrates on the small default dataset of the task, such as the 4 images of `coco8.yaml`, which is enough to test the export; calibrate on images from your deployment data before you ship the model, see [Calibration](#calibration).
 
-Then copy `yolo26n_qnn.onnx` to the Snapdragon device, see [Deploy](#deploy). Predict and Validate also run on the export host — slowly on x86-64 Linux, where the context binary runs on the CPU, and at NPU speed on a Windows on Snapdragon laptop — so you can check the exported file before you copy it. Run each in a new Python process, because a second QNN model in one process fails, see [Limitations](#limitations-and-troubleshooting):
+Then copy `yolo26n_qnn.onnx` to the Snapdragon device, see [Deploy](#deploy). Predict and Validate also run on the export host — slowly on x86-64 Linux, where the context binary runs on the CPU, and at NPU speed on a Windows on Snapdragon laptop — so you can check the exported file before you copy it:
 
 !!! example "Predict"
 
@@ -171,7 +171,7 @@ For FP16, each generation selects the reference phone SoC in the table. The Snap
 
 ### Precision
 
-W8A16 calibrates 8-bit weights and 16-bit activations with ONNX Runtime's QDQ flow. FP16 (`quantize=16`) compiles the float graph directly for the selected SoC and skips calibration. The Snapdragon 888 (`name=68`) supports W8A16 only.
+W8A16 calibrates per-channel 8-bit weights and 16-bit activations with ONNX Runtime's QDQ flow. FP16 (`quantize=16`) compiles the float graph directly for the selected SoC and skips calibration. The Snapdragon 888 (`name=68`) supports W8A16 only.
 
 | `quantize`         | Result                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -214,12 +214,12 @@ On the last 500 images of COCO val2017, which the calibration above does not use
 
 | Model                                                           | mAP<sup>val</sup> 50-95 | mAP<sup>val</sup> 50 |
 | --------------------------------------------------------------- | ----------------------- | -------------------- |
-| PyTorch                                                         | 42.1                    | 57.1                 |
-| ONNX FP32                                                       | 42.0                    | 56.9                 |
-| QNN, calibrated on `coco8.yaml` (4 images)                      | 38.9                    | 54.6                 |
-| QNN, calibrated on `coco.yaml` with `fraction=0.1` (500 images) | 39.1                    | 54.5                 |
+| PyTorch                                                         | 42.3                    | 57.2                 |
+| ONNX FP32                                                       | 42.1                    | 56.9                 |
+| QNN, calibrated on `coco8.yaml` (4 images)                      | 41.2                    | 56.1                 |
+| QNN, calibrated on `coco.yaml` with `fraction=0.1` (500 images) | 41.4                    | 56.3                 |
 
-Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised mAP<sup>val</sup> 50-95 by 0.2 point and lowered mAP<sup>val</sup> 50 by 0.1 point, and both QNN models scored 2.9 to 3.1 points below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the small default datasets, depth estimation lost the most: on the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 56.0% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
+Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised both scores by 0.2 point, and the QNN models scored 0.7 to 0.9 point below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 92.2% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
 
 ## Output Format
 
@@ -245,7 +245,7 @@ The model takes one input named `images` with shape `(batch, height, width, 3)`:
 - **Raw output**: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task. There is no NMS-free or embedded-NMS output: `nms=False` logs `This export format does not support end2end models, disabling the end2end branch.` and `nms=True` logs `format=qnn does not support embedded NMS; using nms=None.`, and both write this raw output.
 - **Semantic segmentation**: the output is the class index of every pixel as `uint8` (`int32` for models with more than 256 classes), computed on the NPU, not a score for each class.
 - **Segmentation**: the second output holds the mask prototypes.
-- **Same layout as ONNX**: on one image per task, every output of the QNN models had the shape and type of the output of an FP32 ONNX export of the same checkpoint. The first output of detection, segmentation, pose, and OBB correlated at 0.999 or higher, and the segmentation mask prototypes at 0.95. The raw outputs differed more for classification (correlation 0.76), semantic segmentation (69% of the pixels agree), and depth estimation (correlation 0.24). In `val` on the small default datasets, depth estimation lost the most, see [Calibration](#calibration).
+- **Same layout as ONNX**: on one image per task, every output of the QNN models had the shape and type of the output of an FP32 ONNX export of the same checkpoint. The first output of detection, segmentation, pose, and OBB correlated at 0.999 or higher, and the segmentation mask prototypes, classification, and depth estimation at 0.99 or higher. The semantic class maps agreed on 97% of the pixels. For the accuracy in `val`, see [Calibration](#calibration).
 
 `YOLO("yolo26n_qnn.onnx")` reads the layout from the ONNX metadata, so you only need these details when you run the model in your own code. The metadata keys include `names`, `task`, `imgsz`, `stride`, `batch`, `end2end`, `args`, and, for pose models, `kpt_shape`.
 
@@ -282,7 +282,6 @@ On a Windows on Snapdragon laptop, or a Linux ARM64 board whose BSP provides the
 - **Android apps**: the README of the [Flutter plugin](#ultralytics-flutter-plugin) lists the setup it uses for `_qnn.onnx` models: the `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.29.0` and `com.qualcomm.qti:qnn-runtime:2.51.0` packages, and `useLegacyPackaging = true` in `packagingOptions.jniLibs`, because the Hexagon DSP loader needs real `.so` files. It also says that exports made before Ultralytics 8.4.188 with `onnxruntime-qnn` 2.4 or newer fail to load there with `Input name not found`. This setup was not run with the exports of this page.
 - **NPU only**: on a Snapdragon device the context binary runs only on the HTP. For the Adreno GPU or the CPU, export a [LiteRT](litert.md) or a standard [ONNX](onnx.md) model instead; the [Android measurements](#android-phone) compare LiteRT on the CPU and GPU with QNN on the NPU.
 - **Fixed input shape**: the model always runs at its export `imgsz` and `batch`, which Ultralytics reads from the ONNX metadata. An `imgsz` passed to `predict` or `val` is ignored. Smaller batches are padded, and a `batch=2` model also ran predictions on one and on three images.
-- **One QNN model per process**: load a second QNN model, or run `val` after `predict`, in a new Python process, see [Limitations](#limitations-and-troubleshooting).
 - **File name**: keep `_qnn.onnx` at the end of the file name, because Ultralytics recognizes the format by it. A copy named `yolo26n_npu.onnx` loads as a plain ONNX model and fails with `EPContext node generated by 'QNNExecutionProvider' is not compatible with any execution provider added to the session.`
 
 ### Ultralytics Flutter Plugin
@@ -305,8 +304,6 @@ On a Dragonwing board such as the IQ-8275 with Qualcomm Linux or a Yocto BSP, th
 
 - **macOS and Python 3.10**: `onnxruntime-qnn` 2.x has packages only for Python 3.11 to 3.14 on Linux and Windows. On macOS and on Linux with Python 3.10, the installation of `onnxruntime-qnn` fails (pip reports `No matching distribution found for onnxruntime-qnn`), and the export continues, quantizes the model, and then fails with `Failed to load library .../onnxruntime/capi/libonnxruntime_providers_qnn.so`. On Windows x64 with Python 3.10, pip installs the earlier `onnxruntime-qnn` 1.23.2 instead, which was not tested. Export on Linux or Windows with Python 3.11 or newer, or with [Ultralytics Platform](../platform/train/models.md#export-model).
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and no `onnxruntime-qnn`, the export logs `Ultralytics requirement ['onnxruntime-qnn'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with the same `Failed to load library` error. Install it as in the [Quickstart](#quickstart).
-- **Existing output file**: the export writes `yolo26n_qnn.onnx` next to the `.pt` file, and ONNX Runtime does not overwrite it: when the file exists, the export fails with `Failed to generate EP context model since the file '"yolo26n_qnn.onnx"' exists already. Please remove the EP context model if you want to re-generate it.`, and the Python process can then end with a segmentation fault. Delete or rename the earlier file before you export again, also for a different `name`, `imgsz`, or `data`.
-- **Second QNN model in one process**: loading a second `_qnn.onnx` model, or running `val` or an export after `predict` with a QNN model, fails with `EP library is already registered under QNNExecutionProvider`. Predicting several times with the same `YOLO` object works, and so does `predict` right after an export. Use a new Python process for each model, as the `yolo` CLI does.
 - **Fixed input shape**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='qnn'`. Export again to change the image size or the batch size.
 - **Calibration without `data`**: the export logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` and calibrates on the small default dataset of the task. Pass `data` with images that represent your deployment data.
 - **Opset warning**: unless you pass `opset=21`, the ONNX Runtime quantizer logs `The original model opset version is 18, which does not support 16-bit integer quantization natively. Please update the model to opset >= 21. Automatically update the model to opset 21. Please verify the quantized model.`, with the opset of your export in place of 18, and raises the graph to opset 21. The export continues and needs no action.

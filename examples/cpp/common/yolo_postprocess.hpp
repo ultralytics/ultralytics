@@ -75,7 +75,7 @@ inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_l
     if (main.size() == 3) {
         const int dim1 = static_cast<int>(main[1]);
         const int dim2 = static_cast<int>(main[2]);
-        if (dim1 > dim2) {  // end2end [1, 300, attrs]
+        if (dim1 > dim2) {  // end2end [1, 1000, attrs]
             if (dim2 == 6) return Task::Detect;
             if (dim2 == 7) return Task::Obb;
             return Task::Pose;  // 6 + nkpt*3
@@ -99,7 +99,7 @@ inline std::vector<Result> PostprocessDetect(const float* data, const std::vecto
     const int dim2 = static_cast<int>(shape[2]);
     const bool end2end = dim1 > dim2;
 
-    if (end2end) {  // [1, 300, 6] = x1,y1,x2,y2,conf,cls (already NMS'd)
+    if (end2end) {  // [1, 1000, 6] = x1,y1,x2,y2,conf,cls (already NMS'd)
         for (int i = 0; i < dim1; ++i) {
             const float* row = data + i * dim2;
             const float conf = row[4];
@@ -154,7 +154,7 @@ inline std::vector<Result> PostprocessPose(const float* data, const std::vector<
     const int dim1 = static_cast<int>(shape[1]);
     const int dim2 = static_cast<int>(shape[2]);
 
-    if (dim1 > dim2) {  // end2end [1, 300, 6 + nkpt*3]
+    if (dim1 > dim2) {  // end2end [1, 1000, 6 + nkpt*3]
         const int nkpt = (dim2 - 6) / 3;
         for (int i = 0; i < dim1; ++i) {
             const float* row = data + i * dim2;
@@ -219,7 +219,7 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
     const int dim1 = static_cast<int>(shape[1]);
     const int dim2 = static_cast<int>(shape[2]);
 
-    if (dim1 > dim2) {  // end2end [1, 300, 7] = cx,cy,w,h,conf,cls,angle
+    if (dim1 > dim2) {  // end2end [1, 1000, 7] = cx,cy,w,h,conf,cls,angle
         for (int i = 0; i < dim1; ++i) {
             const float* row = data + i * dim2;
             const float conf = row[4];
@@ -287,7 +287,7 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
     std::vector<int> class_ids;
     std::vector<cv::Mat> coeffs;
 
-    if (end2end) {  // [1, 300, 6 + pc]
+    if (end2end) {  // [1, 1000, 6 + pc]
         for (int i = 0; i < dim1; ++i) {
             const float* row = det + i * dim2;
             const float conf = row[4];

@@ -1,4 +1,5 @@
 ---
+title: "YOLO Datasets and Label Formats"
 comments: true
 description: Ultralytics datasets for detection, instance and semantic segmentation, depth estimation, classification, pose, and OBB, plus how to contribute a new dataset.
 keywords: Ultralytics, datasets, computer vision, object detection, instance segmentation, semantic segmentation, depth estimation, image classification, pose estimation, multi-object tracking
@@ -6,7 +7,43 @@ keywords: Ultralytics, datasets, computer vision, object detection, instance seg
 
 # Datasets Overview
 
-Ultralytics supports datasets for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks such as detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, and oriented bounding boxes (OBB). Below is a list of the main Ultralytics datasets, followed by a summary of each computer vision task and the respective datasets. [Track mode](../modes/track.md) runs on top of detection, segmentation, pose and OBB models without tracker-specific training; see [tracking datasets](track/index.md).
+Choose the format that matches your labels. Start with a small built-in dataset to check your training pipeline before adding your own data. [Tracking](../modes/track.md) uses detection, instance segmentation, pose, or OBB weights directly. It needs no tracker-specific training or dataset.
+
+<div class="grid cards" markdown>
+
+- [Detection](detect/index.md)
+
+    One box per object with a class and normalized center, width, and height.
+
+- [Instance segmentation](segment/index.md)
+
+    One polygon per object, with normalized vertex coordinates.
+
+- [Semantic segmentation](semantic/index.md)
+
+    Class masks or polygon labels for pixel classification.
+
+- [Depth estimation](depth/index.md)
+
+    An RGB image paired with a scaled PNG or a depth array in meters.
+
+- [Classification](classify/index.md)
+
+    One folder per class within each dataset split.
+
+- [Pose estimation](pose/index.md)
+
+    A bounding box and an ordered set of keypoints per instance.
+
+- [Oriented boxes](obb/index.md)
+
+    Four normalized corner points per object.
+
+- [Tracking](track/index.md)
+
+    Follow objects across video frames using a pretrained model.
+
+</div>
 
 <p align="center">
   <br>
@@ -21,7 +58,7 @@ Ultralytics supports datasets for [computer vision](https://www.ultralytics.com/
 
 ## [Object Detection](detect/index.md)
 
-[Bounding box](https://www.ultralytics.com/glossary/bounding-box) object detection is a computer vision technique that involves detecting and localizing objects in an image by drawing a bounding box around each object.
+[Bounding box](https://www.ultralytics.com/glossary/bounding-box) object detection is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) technique that involves detecting and localizing objects in an image by drawing a bounding box around each object.
 
 - [African-wildlife](detect/african-wildlife.md): A dataset featuring images of African wildlife, including buffalo, elephants, rhinos, and zebras.
 - [Argoverse](detect/argoverse.md): A dataset containing 3D tracking and motion forecasting data from urban environments with rich annotations.
@@ -43,6 +80,7 @@ Ultralytics supports datasets for [computer vision](https://www.ultralytics.com/
 - [RF100](detect/roboflow-100.md): A diverse object detection benchmark with 100 datasets spanning seven imagery domains for comprehensive model evaluation.
 - [Signature](detect/signature.md): A dataset featuring images of various documents with annotated signatures, supporting document verification and fraud detection research.
 - [SKU-110K](detect/sku-110k.md): A dataset featuring dense object detection in retail environments with over 11K images and 1.7 million bounding boxes.
+- [Songdo Vision](detect/songdo-vision.md): A dataset of 5,419 4K bird's-eye-view drone images with 274,190 vehicle boxes in 4 classes for high-altitude traffic monitoring.
 - [TT100K](detect/tt100k.md): The Tsinghua-Tencent 100K traffic sign dataset with 16,817 street-view images across 221 sign categories.
 - [Ultralytics Benchmark](detect/ultralytics-benchmark.md): A first-party benchmark suite of 37 curated detection datasets across medical, aerial, industrial, retail, and other domains, with a fixed protocol for measuring real-world model generalization.
 - [VisDrone](detect/visdrone.md): A dataset containing object detection and multi-object tracking data from drone-captured imagery with over 10K images and video sequences.
@@ -120,6 +158,7 @@ Oriented Bounding Boxes (OBB) is a method in computer vision for detecting angle
 - [DOTA8](obb/dota8.md): A smaller subset of the first 8 images from the DOTAv1 split set, 4 for training and 4 for validation, suitable for quick tests.
 - [DOTA128](obb/dota128.md): A 128-image subset of DOTAv1 used for both training and validation, providing a good balance between size and diversity for testing OBB models.
 - [Scene Text](obb/scene-text.md): A 65,325-image dataset combining COCO-Text and HierText with 1.29 million legible word polygons for scene-text OBB training.
+- [Songdo Vision OBB](obb/songdo-vision-obb.md): The Songdo Vision drone images with 274,190 oriented vehicle boxes, for rotated vehicle detection in high-altitude traffic scenes.
 
 ## Contribute New Datasets
 
@@ -184,6 +223,10 @@ Contributing a new dataset involves several steps to ensure that it aligns well 
 By following these steps, you can contribute a new dataset that integrates well with Ultralytics' existing structure.
 
 ## FAQ
+
+### Do all YOLO datasets need a YAML file?
+
+For [classification](classify/index.md), pass the dataset directory directly. For [object detection](detect/index.md), instance segmentation, semantic segmentation, depth estimation, pose estimation, and OBB, use the task’s dataset YAML to specify the splits and label format. [Tracking](track/index.md) can run on a video with pretrained weights.
 
 ### What datasets does Ultralytics support for object detection?
 
@@ -259,3 +302,7 @@ To [optimize and zip a dataset](#example-code-to-optimize-and-zip-a-dataset) usi
         ```
 
 This process helps reduce dataset size for more efficient storage and faster download speeds.
+
+### Can I use these datasets commercially?
+
+Commercial use depends on the dataset. Check the dataset's documentation and the original source for applicable terms. If the terms are unclear, ask the dataset provider before commercial use. The dataset's terms are separate from the license of the Ultralytics YOLO models you train on it, which are AGPL-3.0 by default. If you use those models in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for your trained model](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

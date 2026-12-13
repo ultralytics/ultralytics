@@ -614,12 +614,14 @@ class Results(SimpleClass, DataExportMixin):
             custom = self.colors if pred_boxes and color_mode == "class" else None
             annotator.masks(pred_mask_data, colors=[colors(x, True, custom) for x in idx])
 
+        ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None  # drawn newest first
+
         # Plot Detect results
         if pred_boxes is not None and show_boxes:
-            coords = pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy
-            for i, (d, box) in enumerate(zip(reversed(pred_boxes), reversed(coords))):
-                c = int(d.cls.item())  # .item() works for torch and numpy alike; int()/float() need 0-d since numpy 2.4
-                d_conf, id = float(d.conf.item()) if conf else None, int(d.id.item()) if d.is_track else None
+            coords = (pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy).tolist()[::-1]
+            classes, confs = pred_boxes.cls.tolist()[::-1], pred_boxes.conf.tolist()[::-1]
+            for i, box in enumerate(coords):
+                c, d_conf, id = int(classes[i]), confs[i], int(ids[i]) if ids is not None else None
                 name = ("" if id is None else f"id:{id} ") + names[c]
                 label = (f"{name} {d_conf:.2f}" if conf else name) if labels else (f"{d_conf:.2f}" if conf else None)
                 color = colors(c, True, self.colors) if color_mode == "class" else colors(i if id is None else id, True)
@@ -647,7 +649,6 @@ class Results(SimpleClass, DataExportMixin):
 
         # Plot Pose results
         if self.keypoints is not None:
-            ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None
             for i, k in enumerate(reversed(self.keypoints.cpu().numpy().data)):  # one host transfer, no per-kpt syncs
                 annotator.kpts(
                     k,
@@ -801,14 +802,16 @@ class Results(SimpleClass, DataExportMixin):
                     keypoints = torch.cat((torch.as_tensor(keypoints), torch.as_tensor(kpts.conf)[..., None]), 2)
                 keypoints = keypoints.reshape(len(kpts), -1).tolist()
             segments = masks.xyn if masks else None
-            for j, d in enumerate(boxes):
-                c, conf, id = int(d.cls.item()), float(d.conf.item()), int(d.id.item()) if d.is_track else None
+            classes, confs = boxes.cls.tolist(), boxes.conf.tolist()
+            ids = boxes.id.tolist() if boxes.is_track else None
+            for j in range(len(coords)):
+                c, conf, id = int(classes[j]), confs[j], int(ids[j]) if ids is not None else None
                 line = (c, *coords[j])
                 if segments is not None:
                     seg = segments[j]
                     if len(seg) < 3:  # fewer than 3 points is not a polygon, and writes a row no loader accepts
                         continue
-                    line = (c, *seg.copy().reshape(-1))  # reversed mask.xyn, (n,2) to (n*2)
+                    line = (c, *seg.reshape(-1))  # mask.xyn is (n, 2); flatten to match the other row formats
                 if kpts is not None:
                     line += (*keypoints[j],)
                 line += (conf,) * save_conf + (() if id is None else (id,))
@@ -927,36 +930,35 @@ class Results(SimpleClass, DataExportMixin):
         data = self.obb if is_obb else self.boxes
         if not data:  # depth maps and results without boxes have no per-instance rows
             return results
-        data = data.cpu()  # one host transfer avoids per-row GPU syncs in the loop below
+        data = data.cpu()  # one host transfer, then Python lists so the loop below builds no per-row objects
         coords = (data.xyxyxyxy if is_obb else data.xyxy).reshape(len(data), -1, 2).tolist()
+        classes, confs = data.cls.tolist(), data.conf.tolist()
+        ids = data.id.tolist() if data.is_track else None
         kpts = self.keypoints
         if kpts is not None:
-            kpts = kpts.cpu()  # ditto for the per-row keypoints sync below
+            kpts = kpts.numpy().data  # (N, K, 2 or 3)
         h, w = self.orig_shape if normalize else (1, 1)
-        for i, row in enumerate(data):  # xyxy, track_id if tracking, conf, class_id
-            class_id, conf = int(row.cls.item()), round(row.conf.item(), decimals)
-            box = coords[i]
+        for i, box in enumerate(coords):
+            class_id, conf = int(classes[i]), round(confs[i], decimals)
             xy = {}
             for j, b in enumerate(box):
                 xy[f"x{j + 1}"] = round(b[0] / w, decimals)
                 xy[f"y{j + 1}"] = round(b[1] / h, decimals)
             result = {"name": self.names[class_id], "class": class_id, "confidence": conf, "box": xy}
-            if data.is_track:
-                result["track_id"] = int(row.id.item())  # track ID
+            if ids is not None:
+                result["track_id"] = int(ids[i])  # track ID
             if self.masks:
                 result["segments"] = {
                     "x": (self.masks.xy[i][:, 0] / w).astype(float).round(decimals).tolist(),
                     "y": (self.masks.xy[i][:, 1] / h).astype(float).round(decimals).tolist(),
                 }
             if kpts is not None:
-                kpt = kpts[i]
-                k = kpt.data[0]
-                k = k.cpu().numpy() if isinstance(k, torch.Tensor) else k
+                k = kpts[i]
                 result["keypoints"] = {
                     "x": (k[:, 0] / w).astype(float).round(decimals).tolist(),
                     "y": (k[:, 1] / h).astype(float).round(decimals).tolist(),
                 }
-                if kpt.has_visible:
+                if k.shape[-1] == 3:
                     result["keypoints"]["visible"] = k[:, 2].astype(float).round(decimals).tolist()
             results.append(result)
 
@@ -1126,8 +1128,8 @@ class Boxes(BaseTensor):
             tensor([[0.1562, 0.1042, 0.4688, 0.8333]])
         """
         xyxy = self.xyxy.clone() if isinstance(self.xyxy, torch.Tensor) else np.copy(self.xyxy)
-        xyxy[..., [0, 2]] /= self.orig_shape[1]
-        xyxy[..., [1, 3]] /= self.orig_shape[0]
+        xyxy[..., 0:4:2] /= self.orig_shape[1]
+        xyxy[..., 1:4:2] /= self.orig_shape[0]
         return xyxy
 
     @cached_property
@@ -1149,8 +1151,8 @@ class Boxes(BaseTensor):
             tensor([[0.1953, 0.1562, 0.0781, 0.1042]])
         """
         xywh = ops.xyxy2xywh(self.xyxy)
-        xywh[..., [0, 2]] /= self.orig_shape[1]
-        xywh[..., [1, 3]] /= self.orig_shape[0]
+        xywh[..., 0:4:2] /= self.orig_shape[1]
+        xywh[..., 1:4:2] /= self.orig_shape[0]
         return xywh
 
 

@@ -242,8 +242,8 @@ class BaseBackend(ABC):
         """
         if end2end:
             x = x.transpose(0, 2, 1)  # channels-first view, so the scaling below writes through to the output
-        x[:, [0, 2]] *= w
-        x[:, [1, 3]] *= h
+        x[:, 0:4:2] *= w
+        x[:, 1:4:2] *= h
         if self.task == "pose":  # keypoints follow the box and class scores, or the box, score and class if end2end
             nd, i = self.kpt_shape[1], 6 if end2end else 4 + len(self.names)
             x[:, i::nd] *= w

@@ -7,7 +7,7 @@ from pathlib import Path
 from ultralytics.data import YOLOConcatDataset, build_grounding, build_yolo_dataset
 from ultralytics.data.utils import check_det_dataset
 from ultralytics.models.yolo.world import WorldTrainer
-from ultralytics.utils import DATASETS_DIR, DEFAULT_CFG, LOGGER
+from ultralytics.utils import DEFAULT_CFG, LOGGER, SETTINGS
 from ultralytics.utils.checks import check_file
 from ultralytics.utils.torch_utils import unwrap_model
 
@@ -156,7 +156,7 @@ class WorldTrainerFromScratch(WorldTrainer):
                 for k in ("img_path", "json_file"):
                     path = Path(g[k])
                     if not path.exists() and not path.is_absolute():
-                        g[k] = str((DATASETS_DIR / g[k]).resolve())  # path relative to DATASETS_DIR
+                        g[k] = str((Path(SETTINGS["datasets_dir"]) / g[k]).resolve())  # path relative to datasets_dir
             final_data[s] += grounding_data
         # assign the first val dataset as currently only one validation set is supported
         final_data["val"] = final_data["val"][0]

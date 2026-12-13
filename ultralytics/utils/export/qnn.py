@@ -34,6 +34,34 @@ def qnn_library_paths() -> tuple[str | None, str]:
         return str(ep_lib) if ep_lib else None, str(capi / htp_lib)
 
 
+def qnn_session(file: str | Path, options, ep_options: dict):
+    """Create an ONNX Runtime session on the QNN Execution Provider, registering its plugin once per process.
+
+    Args:
+        file (str | Path): ONNX model to load.
+        options (onnxruntime.SessionOptions): Session options.
+        ep_options (dict): QNN Execution Provider options; `backend_path` is set to the HTP backend library.
+
+    Returns:
+        (onnxruntime.InferenceSession): The session on the QNN Execution Provider.
+    """
+    import onnxruntime as ort
+
+    ep_name = "QNNExecutionProvider"
+    ep_library, ep_options["backend_path"] = qnn_library_paths()
+    if not ep_library:  # QNN built into ONNX Runtime
+        return ort.InferenceSession(str(file), sess_options=options, providers=[ep_name], provider_options=[ep_options])
+    # get_available_providers() can omit a registered plugin on older runtimes (microsoft/onnxruntime#27832)
+    devices = [d for d in ort.get_ep_devices() if d.ep_name == ep_name]
+    if not devices:  # first QNN model or export in this process
+        ort.register_execution_provider_library(ep_name, ep_library)
+        devices = [d for d in ort.get_ep_devices() if d.ep_name == ep_name]
+    if not devices:
+        raise RuntimeError("QNN EP registered but no QNN devices were found by ONNX Runtime.")
+    options.add_provider_for_devices(devices, ep_options)
+    return ort.InferenceSession(str(file), sess_options=options)
+
+
 def onnx2qnn(
     onnx_file: str | Path,
     output_file: Path | str,
@@ -46,7 +74,8 @@ def onnx2qnn(
     """Convert an ONNX model to a Qualcomm QNN context binary using the ONNX Runtime QNN Execution Provider.
 
     The QNN Execution Provider compiles the FP32 graph into an embedded HTP context binary on the host. A calibration
-    dataset selects W8A16 quantization with 8-bit weights and 16-bit activations. Without calibration it compiles FP16.
+    dataset selects W8A16 quantization with per-channel 8-bit weights and 16-bit activations. Without calibration it
+    compiles FP16.
 
     Args:
         onnx_file (str | Path): Path to the source ONNX file (already exported).
@@ -73,14 +102,12 @@ def onnx2qnn(
     import onnx
     import onnxruntime as ort
 
-    ep_library, htp_backend = qnn_library_paths()
-
     onnx_file = Path(onnx_file)
     ctx_file = Path(output_file)
     ctx_file.parent.mkdir(parents=True, exist_ok=True)
+    ctx_file.unlink(missing_ok=True)  # ONNX Runtime refuses to overwrite an existing EP context model on re-export
     option, soc_model = QNN_HTP_TARGETS[name]
     ep_options = {
-        "backend_path": htp_backend,
         "htp_graph_finalization_optimization_mode": "3",
         "enable_htp_shared_memory_allocator": "0",
     }
@@ -109,12 +136,14 @@ def onnx2qnn(
                     return nchw_transform(data_item).transpose(0, 2, 3, 1)
 
             quant_pre_process(str(onnx_file), str(pre_file))
-            # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend
+            # 16-bit activations + 8-bit weights is the ORT-recommended accuracy/perf balance for the HTP backend, and
+            # per-channel weight scales keep small-magnitude output channels from rounding away under one shared scale
             qdq_config = get_qnn_qdq_config(
                 str(pre_file),
                 onnx_calibration_reader(dataset, transform_fn),
                 activation_type=QuantType.QUInt16,
                 weight_type=QuantType.QUInt8,
+                per_channel=True,
             )
             quantize(str(pre_file), str(qdq_file), qdq_config)
             source_file = qdq_file
@@ -122,27 +151,11 @@ def onnx2qnn(
             ep_options["offload_graph_io_quantization"] = "0"
             ep_options[option] = name if option == "htp_arch" else soc_model
 
-        ep_name = "QNNExecutionProvider"
         options = ort.SessionOptions()
         options.add_session_config_entry("ep.context_enable", "1")
         options.add_session_config_entry("ep.context_file_path", str(ctx_file))
         options.add_session_config_entry("ep.context_embed_mode", "1")
-        if ep_library:
-            ort.register_execution_provider_library(ep_name, ep_library)
-        try:
-            if ep_library:
-                devices = [d for d in ort.get_ep_devices() if d.ep_name == ep_name]
-                if not devices:
-                    raise RuntimeError("QNN EP registered but no QNN devices were found by ONNX Runtime.")
-                options.add_provider_for_devices(devices, ep_options)
-                ort.InferenceSession(str(source_file), sess_options=options)
-            else:
-                ort.InferenceSession(
-                    str(source_file), sess_options=options, providers=[ep_name], provider_options=[ep_options]
-                )
-        finally:
-            if ep_library:
-                ort.unregister_execution_provider_library(ep_name)
+        qnn_session(source_file, options, ep_options)
     finally:
         if dataset is not None:
             pre_file.unlink(missing_ok=True)

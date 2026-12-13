@@ -331,7 +331,7 @@ class _DriveInfo:
                 mount = Path(partition.mountpoint).resolve()
             except OSError:
                 continue
-            if cwd == mount or cwd.is_relative_to(mount):
+            if mount == cwd or mount in cwd.parents:  # Path.is_relative_to() needs Python>=3.9
                 matches.append(partition.mountpoint)
         return max(matches, key=len, default=Path.cwd().anchor or "/")
 
@@ -369,11 +369,8 @@ class _DriveInfo:
     @staticmethod
     def _linux_mounts(_partitions):
         """Get Linux mounts backed by physical block devices."""
-        block_info = json.loads(
-            subprocess.check_output(
-                ["lsblk", "--json", "--output", "NAME,TYPE,MOUNTPOINT,MOUNTPOINTS"], text=True, timeout=5
-            )
-        )
+        # util-linux<2.37 has no MOUNTPOINTS column and rejects --output that names it, so list every column it has
+        block_info = json.loads(subprocess.check_output(["lsblk", "--json", "--output-all"], text=True, timeout=5))
         mounts = []
 
         def visit(block, physical=False):
@@ -657,7 +654,10 @@ class SystemLogger:
             return gpus
         try:
             device_count = self.pynvml.nvmlDeviceGetCount()
-            for i in range(device_count) if self.gpus is None else [i for i in self.gpus if i < device_count]:
+        except Exception:
+            return gpus
+        for i in range(device_count) if self.gpus is None else [i for i in self.gpus if i < device_count]:
+            try:  # per GPU: one that needs a reset raises and must not hide the GPUs after it
                 handle = self.pynvml.nvmlDeviceGetHandleByIndex(i)
                 util = self.pynvml.nvmlDeviceGetUtilizationRates(handle)
                 memory = self.pynvml.nvmlDeviceGetMemoryInfo(handle)
@@ -670,8 +670,8 @@ class SystemLogger:
                     "temp": temp,
                     "power": power,
                 }
-        except Exception:
-            pass
+            except Exception:
+                pass
         return gpus
 
     def _get_amd_metrics(self):

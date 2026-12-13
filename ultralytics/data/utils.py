@@ -899,7 +899,7 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
     if not (data_dir / "train").is_dir():
         dirs = {d.name.lower() for d in data_dir.iterdir() if d.is_dir()}
         if dirs <= {"train", "training", "val", "valid", "validation", "test", "testing"} or not any(
-            f.suffix[1:].lower() in IMG_FORMATS for f in data_dir.rglob("*.*")
+            f.suffix[1:].lower() in IMG_FORMATS for f in data_dir.glob("*/**/*.*")
         ):
             raise FileNotFoundError(f"Expected a 'train' directory or class directories with images in {data_dir}")
         from ultralytics.data.split import split_classify_dataset

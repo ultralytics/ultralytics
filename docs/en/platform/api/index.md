@@ -1,4 +1,5 @@
 ---
+title: "Ultralytics Platform REST API Reference"
 plans: [free, pro, enterprise]
 comments: true
 description: "Ultralytics Platform REST API reference: authentication, rate limits, Python SDK, and endpoints for datasets, models, training, exports, and deployments."
@@ -8,7 +9,9 @@ integrations_path: ../../integrations
 
 # REST API Reference
 
-[Ultralytics Platform](https://platform.ultralytics.com) provides a REST API for programmatic access to datasets, images, projects, models, training, exports, and deployments. To let an AI assistant use the API for you, connect the [MCP server](../mcp.md), which has one tool per API operation and needs no API key.
+For programmatic access to [Ultralytics Platform](https://platform.ultralytics.com), start with [authentication](#authentication) and the [base URL](#base-url), then use [resource paths](#resource-paths) to address datasets, models, and deployments. Check [rate limits](#rate-limits) and [pagination](#pagination) before looping over a workspace.
+
+For terminal commands, use the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli). For an AI assistant, [connect the MCP server](../mcp.md#connect) with OAuth.
 
 ![Ultralytics Platform Interactive API Documentation](https://cdn.ul.run/i/f5f9cca7b03f36c62e176eb8795d7551.avif)<!-- screenshot -->
 
@@ -886,7 +889,7 @@ POST /v1/datasets/{owner}/{dataset}/images/adopt
 ```
 
 **Python SDK:** `client.datasets.adopt_images(owner, dataset, image_ids=..., release=...)`
-(`ultralytics-platform>=0.1.50`)
+(`ultralytics-platform>=0.1.50`; `where=...` needs `ultralytics-platform>=0.2.5`)
 
 Copies up to 1,000 images from other datasets into this one, as the app's
 [copy and paste](../data/datasets.md#copy-and-move-images) does, and returns the number `adopted`.
@@ -907,6 +910,22 @@ by name, ignoring case for names longer than two characters; `422` returns the s
 `unmatchedClasses`, and `classMapping` maps each to a class index, a new class name, or `null` to drop its labels. `409`
 means the destination is a connected dataset or a source or destination is busy. When preserving labels and splits,
 incompatible tasks, image channels, pose settings, or depth scales also return `409`, even for images without labels.
+
+Instead of `imageIds`, send `where` to let Platform pick the images from one source dataset you can edit. It needs
+`owner`, `dataset`, and `labels` (`all`, `labeled`, or `unlabeled`), and optionally takes `split`, `classId` (images
+with at least one label of that class), and `limit` (1–1,000, default 1,000). Images with processing errors never
+match.
+
+```json
+{
+    "where": { "owner": "acme-vision", "dataset": "warehouse", "labels": "labeled", "split": "train" },
+    "release": false
+}
+```
+
+Each call handles up to `limit` matches in ascending image ID order and returns `nextCursor` while more remain. Repeat
+the same request with `where.cursor` set to that value until the response has no `nextCursor`, even when a batch adds
+no images.
 
 ### Ingest Dataset Data
 
@@ -1148,16 +1167,16 @@ with a personal key, except with `vlm-2b` and `vlm-4b`, which are free for a lim
 model returns `402`. YOLO models and [Smart annotation](../data/annotation.md#smart-annotation) in the editor are not
 billed.
 
-| Field              | Type   | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------ | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `modelId`          | string | Yes      | Fully qualified model URI, `ul://{owner}/{project}/{model}`, or a class-prompted model ID for a detection dataset with 1–200 classes (`vlm-2b` and `vlm-4b` also take segment and OBB datasets and return polygons or rotated boxes, as does `yoloe26x` with `visualPrompts`): a hosted model (`vlm-2b`, `vlm-4b`, `gemma`, `nemotron`, `moondream`, `wevisone`, `lens`, `florence2`, `owlv2`, `yoloe26x`, `sam3`, `sam3.1`, `groundingdino`) or a paid provider model ID from the `modelId` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) |
-| `confidence`       | float  | No       | Confidence threshold, 0.01 – 1.0 (default: 0.25); ignored by class-prompted models without `visualPrompts`, which use model-specific thresholds                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `iou`              | float  | No       | IoU threshold for non-maximum suppression, 0.0 – 0.95 (default: 0.5); ignored by class-prompted models without `visualPrompts`                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `visualPrompts`    | array  | No       | With `modelId` `yoloe26x` on a detect, segment, or OBB dataset, 1–200 annotation objects (`classId` plus `bbox`, `segments`, or `obb`) from this image, or from the `referenceImageId` image, whose classes the model finds again in the image                                                                                                                                                                                                                                                                                                                       |
-| `referenceImageId` | string | No       | With `visualPrompts`, the ID of the image in the same dataset that the prompts are drawn on, when it is not the image being predicted                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `classMapping`     | array  | No       | For a YOLO model, the dataset class index for each model class in order, or `null` to drop that class; a wrong length or an index outside the dataset classes returns `400`. Ignored by class-prompted models and not allowed with `visualPrompts`                                                                                                                                                                                                                                                                                                                   |
+| Field              | Type   | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------ | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`          | string | Yes      | Fully qualified model URI (`ul://{owner}/{project}/{model}`) or a [class-prompted model](../data/annotation.md#class-prompted-smart-annotation) ID from the `modelId` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.json) for a detection dataset with 1–200 classes. `vlm-2b` and `vlm-4b` also accept segment and OBB datasets and return polygons or rotated boxes, as does `yoloe26x` with `visualPrompts`. |
+| `confidence`       | float  | No       | Confidence threshold, 0.01 – 1.0 (default: 0.25); ignored by class-prompted models without `visualPrompts`, which use model-specific thresholds                                                                                                                                                                                                                                                                                     |
+| `iou`              | float  | No       | IoU threshold for non-maximum suppression, 0.0 – 0.95 (default: 0.5); ignored by class-prompted models without `visualPrompts`                                                                                                                                                                                                                                                                                                      |
+| `visualPrompts`    | array  | No       | With `modelId` `yoloe26x` on a detect, segment, or OBB dataset, 1–200 annotation objects (`classId` plus `bbox`, `segments`, or `obb`) from this image, or from the `referenceImageId` image, whose classes the model finds again in the image                                                                                                                                                                                      |
+| `referenceImageId` | string | No       | With `visualPrompts`, the ID of the image in the same dataset that the prompts are drawn on, when it is not the image being predicted                                                                                                                                                                                                                                                                                               |
+| `classMapping`     | array  | No       | For a YOLO model, the dataset class index for each model class in order, or `null` to drop that class; a wrong length or an index outside the dataset classes returns `400`. Ignored by class-prompted models and not allowed with `visualPrompts`                                                                                                                                                                                  |
 
-**Response:** `success`, `predictions` (annotation objects), `confidences` (index-aligned scores, empty for class-prompted models without `visualPrompts`), `modelUsed`, `inferenceTime`, `usage` (`[input tokens, output tokens]`, when a language model reports them), for class-prompted models `partial` (`true` when an output or time limit cut the reply short, or one is suspected, so returned annotations may omit objects), and, for paid provider models, an optional `cost` (the estimated provider cost in USD billed to your provider key, omitted when no estimate is available). A YOLO model whose classes do not match the dataset returns `422`, as does a class-prompted model on a dataset of a task it doesn't annotate or one outside 1–200 classes (unless it uses `visualPrompts`), `visualPrompts` with another model or task, an unknown `classId`, a prompt too small or outside the image, or `classMapping`, and a paid provider model without a provider key saved in the dataset workspace's **Settings > API Keys** (`code`: `missing_provider_api_key`). A `referenceImageId` that is not an image in this dataset returns `404`. A provider error carries the provider's message: `422` when the provider answers `400`, `401`, `402`, `403`, or `404` (a rejected key, model, or request, or an unpaid provider balance; `code`: `provider_refused` for all but `400`), `429` for its rate limit, and `503` for any other provider error. Depth datasets return `400`. On Premise datasets, cloud storage datasets whose AI features are off or whose credential is disconnected, and datasets with more than 3 image channels return `409`.
+**Response:** `success`, `predictions` (annotation objects), `confidences` (index-aligned scores, empty for class-prompted models without `visualPrompts`), `modelUsed`, `inferenceTime`, `usage` (`[input tokens, output tokens]`, when a language model reports them), for class-prompted models `partial` (`true` when an output or time limit cut the reply short, or one is suspected, so returned annotations may omit objects), and, for provider models, an optional `cost` (the estimated provider cost in USD, omitted when no estimate is available). A YOLO model whose classes do not match the dataset returns `422`, as does a class-prompted model on a dataset of a task it doesn't annotate or one outside 1–200 classes (unless it uses `visualPrompts`), `visualPrompts` with another model or task, an unknown `classId`, a prompt too small or outside the image, or `classMapping`, and a provider model without a provider key saved in the dataset workspace's **Settings > API Keys** (`code`: `missing_provider_api_key`). A `referenceImageId` that is not an image in this dataset returns `404`. A provider error carries the provider's message: `422` when the provider answers `400`, `401`, `402`, `403`, or `404` (a rejected key, model, or request, or an unpaid provider balance; `code`: `provider_refused` for rejected credentials, including Google's `API_KEY_INVALID`, and provider responses `401`–`404`), `429` for its rate limit, and `503` for any other provider error. Depth datasets return `400`. On Premise datasets, cloud storage datasets whose AI features are off or whose credential is disconnected, and datasets with more than 3 image channels return `409`.
 
 ### Find Similar Images
 
@@ -1191,7 +1210,7 @@ The body takes the same `modelId`, `confidence`, `iou`, and `classMapping` field
 dataset) find objects like the examples in the run's images (unlabeled only, unless `includeAnnotated`), on detect, segment, and
 OBB datasets; the examples are encoded
 once when the run starts. A [class-prompted model](https://platform.ultralytics.com/models) detects
-the dataset classes without confidence scores, and a paid provider model needs a provider key saved in the dataset
+the dataset classes without confidence scores, and a provider model needs a provider key saved in the dataset
 workspace's **Settings > API Keys** (`422`, `code`: `missing_provider_api_key`, before the run is admitted). Existing labels are never changed, predictions that overlap an existing label of the
 same class by more than `iou` are skipped, and the run is billed for the images it actually
 processes (nothing with `vlm-2b` or `vlm-4b` while they are free). `402` means the balance cannot cover the estimate; its body gives the run's `images`, `costCents`, `balanceCents`, and `affordableImages`, the `maxImages` value the balance covers. `409` means the dataset is not ready, its storage has AI features off or is On Premise, has no images left to
@@ -1242,7 +1261,7 @@ Filename or content conflicts return `409` until you choose a basket-wide `confl
 DELETE /v1/images/bulk
 ```
 
-**Python SDK:** `client.images.delete_bulk(image_ids=...)`
+**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`)
 
 ```json
 {
@@ -1250,7 +1269,10 @@ DELETE /v1/images/bulk
 }
 ```
 
-Deletes up to 1,000 images from a single dataset and returns `deletedCount` and `deletedImageIds`.
+Deletes up to 1,000 images from a single dataset and returns `deletedCount` and `deletedImageIds`. To delete by
+filter instead, send the same [`where` selection](#copy-or-move-images) as Copy or Move Images and continue with
+`nextCursor`. Each call commits on its own, so retrying a filtered delete after a timeout can delete the next matching
+batch.
 
 ### Get Signed Image URLs
 
@@ -1650,10 +1672,10 @@ POST /v1/predict
 Runs one of Platform's [class-prompted annotation models](../data/annotation.md#class-prompted-smart-annotation) on
 an image you send, with no project or deployment of your own, and finds the classes you name. An API key is
 required, and each successful image is billed to the workspace's credit balance, except with `vlm-2b` and `vlm-4b`,
-which are free for a limited time and need no credits. A paid provider model, such as
-`gpt-6.2-sol` or `gemini-4-argon`, also runs on the provider key saved in the workspace's
-[**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation), and the provider bills that
-key.
+which are free for a limited time and need no credits. Provider models such as `gemma`, `gpt-6.2-sol` and
+`gemini-4-argon` also require a provider key in the workspace's
+[**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation).
+For `gemma`, save a **Google Gemini** API key. The Platform processing fee applies even when [Google's free tier](https://aistudio.google.com/docs/pricing#gemma-4) covers the tokens.
 
 **Multipart Form:**
 
@@ -1670,7 +1692,7 @@ The `model` enum in [`openapi.json`](https://platform.ultralytics.com/openapi.js
 fields, including `conf`, `iou` and `imgsz`, are rejected with `400`, as is a request with neither `file` nor `source`.
 Keep the request under 4.5 MB, one image and its fields: a larger request returns `413`, and an image that can't be read,
 or a `source` that can't be fetched or decoded, returns `422`. Without credits a billed model
-returns `402`, and a paid provider model without a saved provider key, or with one the provider refuses, returns `422`.
+returns `402`, and a provider model without a saved provider key, or with one the provider refuses, returns `422`.
 `503` means the prediction service or the model's provider is unavailable, or the model did not finish within about two
 minutes, so retry in a minute.
 
@@ -1948,8 +1970,7 @@ While an export of the same format is in flight for the model, a new request ret
 
 **Supported Formats:**
 
-Use the `format` argument from any row of the shared export table below. PyTorch is the source format
-and is not an API export target.
+Use the `format` argument in the table below. PyTorch is the source format. [D-Robotics RDK](../../integrations/rdk.md) requires local export on Linux x86-64.
 
 {% include "macros/export-table.md" %}
 

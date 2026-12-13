@@ -2,14 +2,12 @@
 comments: true
 description: Prepare semantic segmentation datasets for Ultralytics YOLO from PNG masks, polygon labels, or a Pascal VOC-style layout, with the dataset YAML fields, ignore label, and supported datasets.
 keywords: Ultralytics, YOLO, semantic segmentation, semantic, dataset format, pixel masks, masks_dir, Pascal VOC, SegmentationClass, palette PNG, Cityscapes, ADE20K
-title: Semantic Segmentation Datasets
+title: "YOLO Semantic Segmentation Masks and Dataset Format"
 ---
 
 # Semantic Segmentation Datasets Overview
 
-[Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) assigns one class label to every pixel in an image. Unlike [instance segmentation](../segment/index.md), semantic segmentation does not separate individual objects of the same class. The training target is a dense class map where each pixel stores a class ID.
-
-This guide explains the dataset format used by Ultralytics YOLO semantic segmentation models and lists the built-in dataset configurations available for training and validation.
+For [semantic segmentation](../../tasks/semantic.md), assign one class ID to each pixel. Use [PNG masks](#png-mask-format) or YOLO polygons. To distinguish two instances of the same class, use [instance segmentation labels](../segment/index.md).
 
 ## Supported Dataset Formats
 
@@ -17,7 +15,7 @@ Two label formats are supported. The dataset loader picks PNG masks when the dat
 
 ### PNG mask format
 
-Semantic segmentation datasets use one image file and one mask file per sample. The mask is a single-channel image, usually PNG, where each pixel value is the class index for the corresponding image pixel.
+[Semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation) datasets use one image file and one mask file per sample. The mask is a single-channel image, usually PNG, where each pixel value is the class index for the corresponding image pixel.
 
 - Pixel values `0`, `1`, `2`, ... represent class IDs from the dataset `names` mapping.
 - Pixel value `255` is treated as the ignore label and is excluded from loss and metric computation.

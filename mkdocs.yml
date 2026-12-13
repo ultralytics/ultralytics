@@ -566,6 +566,7 @@ nav:
           - AMD GPUs: integrations/amd.md
           - AMD Xilinx: integrations/xilinx.md
           - Axelera AI: integrations/axelera.md
+          - D-Robotics RDK: integrations/rdk.md
           - DEEPX: integrations/deepx.md
           - Google Coral Edge TPU: integrations/edge-tpu.md
           - Google Coral Edge TPU on Raspberry Pi: guides/coral-edge-tpu-on-raspberry-pi.md
@@ -878,6 +879,7 @@ nav:
               - paddle: reference/utils/export/paddle.md
               - qnn: reference/utils/export/qnn.md
               - rknn: reference/utils/export/rknn.md
+              - rdk: reference/utils/export/rdk.md
               - stedgeai: reference/utils/export/stedgeai.md
               - tensorflow: reference/utils/export/tensorflow.md
               - torchscript: reference/utils/export/torchscript.md

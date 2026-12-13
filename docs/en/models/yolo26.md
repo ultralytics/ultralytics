@@ -1,10 +1,13 @@
 ---
+title: "YOLO26 Models, Benchmarks and Usage Examples"
 comments: true
 description: Ultralytics YOLO26 is a real-time model family with optional NMS-free inference for detection, segmentation, depth, classification, pose and OBB.
 keywords: YOLO26, Ultralytics YOLO, object detection, end-to-end NMS-free, YOLOE-26, open-vocabulary detection, computer vision, MuSGD, semantic segmentation, depth estimation, edge AI, real-time inference
 ---
 
 # Ultralytics YOLO26
+
+Start with `yolo26n.pt` for detection. [Choose weights by task](#supported-tasks-and-modes), [compare benchmarks](#performance-metrics), or [try open-vocabulary detection](yoloe.md).
 
 ## Overview
 
@@ -13,6 +16,23 @@ keywords: YOLO26, Ultralytics YOLO, object detection, end-to-end NMS-free, YOLOE
 Across its five detection scales, YOLO26 reaches **40.9-57.5 mAP on COCO** with NMS, and **40.1-56.9 mAP** with NMS-free inference at **1.7-11.8 ms T4 TensorRT latency**. The paper also reports **up to 43% faster CPU ONNX inference** for YOLO26n compared with YOLO11n on an Intel Xeon CPU @ 2.00 GHz.
 
 See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, and preliminary benchmarks.
+
+!!! example "Quickstart"
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")  # load a pretrained YOLO26n model
+        results = model("https://ultralytics.com/images/bus.jpg")  # run inference
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
+        ```
 
 ![Ultralytics YOLO26 Comparison Plots](https://cdn.ul.run/i/1b042c1a3e984e8d2eb58c2af3c53965.avif)
 
@@ -26,23 +46,6 @@ See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, 
   <br>
   <strong>Watch:</strong> How to Train a YOLO26 model on Your Custom Dataset in <a href="https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb" target="_blank">Google Colab</a>.
 </p>
-
-!!! example "Quickstart"
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")  # load a pretrained YOLO26n model
-        results = model("path/to/bus.jpg")  # run inference
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo predict model=yolo26n.pt source=path/to/bus.jpg
-        ```
 
 !!! tip "Try on Ultralytics Platform"
 
@@ -176,7 +179,7 @@ The example below trains a YOLO26 [Detect](../tasks/detect.md) model for [object
         model = YOLO("yolo26n.pt")
 
         # Run inference with the YOLO26n model on the 'bus.jpg' image
-        results = model("path/to/bus.jpg")
+        results = model("https://ultralytics.com/images/bus.jpg")
 
         # Train the model on the COCO8 example dataset for 100 epochs
         results = model.train(data="coco8.yaml", epochs=100, imgsz=640)
@@ -188,7 +191,7 @@ The example below trains a YOLO26 [Detect](../tasks/detect.md) model for [object
 
         ```bash
         # Load a COCO-pretrained YOLO26n model and run inference on the 'bus.jpg' image
-        yolo predict model=yolo26n.pt source=path/to/bus.jpg
+        yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
 
         # Load a COCO-pretrained YOLO26n model and train it on the COCO8 example dataset for 100 epochs
         yolo train model=yolo26n.pt data=coco8.yaml epochs=100 imgsz=640
@@ -267,6 +270,10 @@ For a complete technical description of the YOLO26 architecture, training recipe
 YOLO26 code, models, and documentation are available in the [Ultralytics GitHub repository](https://github.com/ultralytics/ultralytics) and [Ultralytics Docs](../index.md) under [AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/main/LICENSE) and [Enterprise](https://www.ultralytics.com/license) licenses.
 
 ## FAQ
+
+### Which YOLO26 weights should I use for segmentation?
+
+Load `yolo26n-seg.pt` for [instance segmentation](../tasks/segment.md). The detection checkpoint `yolo26n.pt` returns boxes. See [supported tasks and modes](#supported-tasks-and-modes) for other sizes.
 
 ### What are the key improvements in YOLO26?
 

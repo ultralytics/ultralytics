@@ -53,6 +53,7 @@ class Analytics(BaseSolution):
     @plt_settings()
     def __init__(self, **kwargs: Any) -> None:
         """Initialize Analytics class with various chart types for visual data representation."""
+        kwargs.setdefault("tracker", None)  # use every per-frame detection unless a tracker is requested
         super().__init__(**kwargs)
 
         import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
@@ -96,7 +97,7 @@ class Analytics(BaseSolution):
                 self.ax.axis("equal")
 
     def process(self, im0: np.ndarray, frame_number: int) -> SolutionResults:
-        """Process image data and run object tracking to update analytics charts.
+        """Process image data and run object detection to update analytics charts.
 
         The chart is re-rendered every `update_every` frames (and on the first call); otherwise the cached chart image
         is returned.
@@ -106,8 +107,8 @@ class Analytics(BaseSolution):
             frame_number (int): Video frame number for plotting the data.
 
         Returns:
-            (SolutionResults): Contains the chart image `plot_im`, 'total_tracks' (int, total number of tracked objects)
-                and 'classwise_count' (dict, per-class object count; empty for line charts).
+            (SolutionResults): Contains the chart image `plot_im`, 'total_tracks' (int, number of detected objects) and
+                'classwise_count' (dict, per-class object count; empty for line charts).
 
         Raises:
             ValueError: If an unsupported chart type is specified.
@@ -119,11 +120,10 @@ class Analytics(BaseSolution):
         """
         self.extract_tracks(im0)  # Extract tracks
         if self.type == "line":
-            self.total_counts += len(self.boxes)
+            self.total_counts = len(self.boxes)  # per-frame count, sampled every update_every frames like area/bar/pie
             update_required = frame_number % self.update_every == 0 or self.last_plot_im is None
             if update_required:
                 self.last_plot_im = self.update_graph(frame_number=frame_number)
-                self.total_counts = 0
             plot_im = self.last_plot_im
         elif self.type in {"pie", "bar", "area"}:
             from collections import Counter
@@ -139,7 +139,7 @@ class Analytics(BaseSolution):
             raise ValueError(f"Unsupported analytics_type='{self.type}'. Supported types: line, bar, pie, area.")
 
         # Return results for downstream use.
-        return SolutionResults(plot_im=plot_im, total_tracks=len(self.track_ids), classwise_count=self.clswise_count)
+        return SolutionResults(plot_im=plot_im, total_tracks=len(self.boxes), classwise_count=self.clswise_count)
 
     def update_graph(
         self, frame_number: int, count_dict: dict[str, int] | None = None, plot: str = "line"
@@ -181,21 +181,15 @@ class Analytics(BaseSolution):
                 color_cycle = cycle(["#DD00BA", "#042AFF", "#FF4447", "#7D24FF", "#BD00FF"])
                 # Multiple lines or area update
                 x_data = self.ax.lines[0].get_xdata() if self.ax.lines else np.array([])
-                y_data_dict = {key: np.array([]) for key in count_dict}
-                if self.ax.lines:
-                    for line, key in zip(self.ax.lines, count_dict.keys()):
-                        y_data_dict[key] = line.get_ydata()
+                # Match histories to classes by line label, since count_dict order follows detection order
+                y_data_dict = {
+                    line.get_label().rsplit(" Data Points", 1)[0]: line.get_ydata() for line in self.ax.lines
+                }
 
-                x_data = np.append(x_data, float(frame_number))
-                max_length = len(x_data)
-                for key in count_dict:
-                    y_data_dict[key] = np.append(y_data_dict[key], float(count_dict[key]))
-                    if len(y_data_dict[key]) < max_length:
-                        y_data_dict[key] = np.pad(y_data_dict[key], (0, max_length - len(y_data_dict[key])))
-                if len(x_data) > self.max_points:
-                    x_data = x_data[1:]
-                    for key in count_dict:
-                        y_data_dict[key] = y_data_dict[key][1:]
+                for key in dict.fromkeys([*y_data_dict, *count_dict]):  # absent and new classes count 0
+                    y_data = y_data_dict.get(key, np.zeros(len(x_data)))
+                    y_data_dict[key] = np.append(y_data, float(count_dict.get(key, 0)))[-self.max_points :]
+                x_data = np.append(x_data, float(frame_number))[-self.max_points :]
 
                 self.ax.clear()
                 for key, y_data in y_data_dict.items():
@@ -253,12 +247,14 @@ class Analytics(BaseSolution):
         self.ax.set_xlabel(self.x_label, color=self.fg_color, fontsize=self.fontsize - 3)
         self.ax.set_ylabel(self.y_label, color=self.fg_color, fontsize=self.fontsize - 3)
 
-        # Add and format legend
-        legend = self.ax.get_legend() or self.ax.legend(
-            loc="upper left", fontsize=13, facecolor=self.bg_color, edgecolor=self.bg_color
-        )
-        for text in legend.get_texts():
-            text.set_color(self.fg_color)
+        legend = self.ax.get_legend()
+        if legend is None and (handles := self.ax.get_legend_handles_labels()[0]):
+            legend = self.ax.legend(
+                handles=handles, loc="upper left", fontsize=13, facecolor=self.bg_color, edgecolor=self.bg_color
+            )
+        if legend is not None:
+            for text in legend.get_texts():
+                text.set_color(self.fg_color)
 
         # Redraw graph, update view, capture, and display the updated plot
         self.ax.relim()

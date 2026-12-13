@@ -1,28 +1,59 @@
 ---
+title: "YOLO Inference on Images, Video and Live Streams"
 comments: true
-description: Harness the power of Ultralytics YOLO26 for real-time, high-speed inference on various data sources. Learn about predict mode, key features, and practical applications.
-keywords: Ultralytics, YOLO26, model prediction, inference, predict mode, real-time inference, computer vision, machine learning, streaming, high performance
+description: Run Ultralytics YOLO26 inference on images, videos, streams, and webcams with predict mode, and learn its sources, arguments, Results objects, and plotting.
+keywords: Ultralytics, YOLO26, model prediction, inference, predict mode, real-time inference, computer vision, machine learning, streaming, Results object
 ---
 
 # Model Prediction with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
-
 ## Introduction
 
-In the world of [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) and [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv), the process of making sense of visual data is often called inference or prediction. Ultralytics YOLO26 offers a powerful feature known as **predict mode**, tailored for high-performance, real-time inference across a wide range of data sources.
+Run a pretrained YOLO detector from the [CLI](../quickstart.md#use-ultralytics-with-cli). The command downloads the model and image, then prints where it saved the annotated image. Use the released YOLO26 weights for this example. The [YOLO27 prediction example](../models/yolo27.md#usage-examples) is a preview.
 
-See the [unreleased YOLO27 preview](../models/yolo27.md#usage-examples) for planned inference examples.
+```bash
+yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
+```
+
+Replace the URL with a [video, webcam, or stream](#inference-sources). In Python, [read the results](#working-with-results) directly or set [inference arguments](#inference-arguments) such as `conf` and `imgsz`.
+
+## Read predictions in Python
+
+Use a list for a small batch. For video or a large directory, set `stream=True` and process each [Results object](#working-with-results) as it arrives. Collecting the generator into a list keeps all frames in memory again.
+
+=== "Image"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    result = model("https://ultralytics.com/images/bus.jpg")[0]
+    for cls, score in zip(result.boxes.cls, result.boxes.conf):
+        print(result.names[int(cls)], float(score))
+    ```
+
+=== "Video"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+    for frame, result in enumerate(model(video, stream=True)):
+        print(frame, len(result.boxes))
+    ```
+
+For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo11-to-run-batch-inferences), pass a list of images and iterate over the results in input order. For a hosted API, see [Platform endpoints](../platform/deploy/endpoints.md).
 
 <p align="center">
   <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/YKbBXWBJloY"
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/bEkPBwqrIkg"
     title="YouTube video player" frameborder="0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> How to Extract Results from Ultralytics YOLO26 Tasks for Custom Projects 🚀
+  <strong>Watch:</strong> Extract Bounding Boxes, Masks, Keypoints, OBB, Depth & More with Ultralytics YOLO26 in Python 🚀
 </p>
 
 ## Real-world Applications
@@ -32,86 +63,19 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#usage-examples) for plan
 | <video src="https://cdn.ul.run/v/8d51dbecda9c18cb76881aecc63869de.mp4" autoplay loop muted playsinline aria-label="Vehicle Spare Parts Detection"></video> | <video src="https://cdn.ul.run/v/592d7c8102fbf2ea8fa76560a757d476.mp4" autoplay loop muted playsinline aria-label="Football Player Detection"></video> | <video src="https://cdn.ul.run/v/3257bdeaf9a10c56220491608c1582f0.mp4" autoplay loop muted playsinline aria-label="People Fall Detection"></video> |
 |                                                               Vehicle Spare Parts Detection                                                                |                                                               Football Player Detection                                                                |                                                               People Fall Detection                                                                |
 
-## Why Use Ultralytics YOLO for Inference?
+To test images without writing code, open the [Predict tab in Ultralytics Platform](../platform/deploy/inference.md). Adjust the confidence threshold and compare the boxes with the per-class scores.
 
-Here's why you should consider YOLO26's predict mode for your various inference needs:
-
-- **Versatility:** Capable of running inference on images, videos, and even live streams.
-- **Performance:** Engineered for real-time, high-speed processing without sacrificing [accuracy](https://www.ultralytics.com/glossary/accuracy).
-- **Ease of Use:** Intuitive Python and CLI interfaces for rapid deployment and testing.
-- **Highly Customizable:** Various settings and parameters to tune the model's inference behavior according to your specific requirements.
-- **Production Ready:** Deploy models as [Ultralytics Platform inference endpoints](../platform/deploy/endpoints.md) with auto-scaling and monitoring, or run inference locally.
-
-### Key Features of Predict Mode
-
-YOLO26's predict mode is designed to be robust and versatile, featuring:
-
-- **Multiple Data Source Compatibility:** Whether your data is in the form of individual images, a collection of images, video files, or real-time video streams, predict mode has you covered.
-- **Streaming Mode:** Use the streaming feature to generate a memory-efficient generator of `Results` objects. Enable this by setting `stream=True` in the predictor's call method. Unlike the default behavior (`stream=False`), which returns a list containing all results, `stream=True` yields results one at a time, making it especially useful for long videos and live streams.
-- **Batch Processing:** Process multiple images or video frames in a single batch, further reducing total inference time.
-- **Integration Friendly:** Easily integrate with existing data pipelines and other software components, thanks to its flexible API.
-
-Ultralytics YOLO models return either a Python list of `Results` objects or a memory-efficient generator of `Results` objects when `stream=True` is passed to the model during inference:
-
-!!! example "Predict"
-
-    === "Return a list with `stream=False`"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # pretrained YOLO26n model
-
-        # Run batched inference on a list of images
-        results = model(["image1.jpg", "image2.jpg"])  # return a list of Results objects
-
-        # Process results list
-        for result in results:
-            boxes = result.boxes  # Boxes object for bounding box outputs
-            masks = result.masks  # Masks object for segmentation masks outputs
-            keypoints = result.keypoints  # Keypoints object for pose outputs
-            probs = result.probs  # Probs object for classification outputs
-            obb = result.obb  # Oriented boxes object for OBB outputs
-            result.show()  # display to screen
-            result.save(filename="result.jpg")  # save to disk
-        ```
-
-    === "Return a generator with `stream=True`"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # pretrained YOLO26n model
-
-        # Run batched inference on a list of images
-        results = model(["image1.jpg", "image2.jpg"], stream=True)  # return a generator of Results objects
-
-        # Process results generator
-        for result in results:
-            boxes = result.boxes  # Boxes object for bounding box outputs
-            masks = result.masks  # Masks object for segmentation masks outputs
-            keypoints = result.keypoints  # Keypoints object for pose outputs
-            probs = result.probs  # Probs object for classification outputs
-            obb = result.obb  # Oriented boxes object for OBB outputs
-            result.show()  # display to screen
-            result.save(filename="result.jpg")  # save to disk
-        ```
+[![Ultralytics Platform showing construction equipment detections, per-class confidence and inference time](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)](https://platform.ultralytics.com)
 
 ## Inference Sources
 
-YOLO26 can process different types of input sources for inference, as shown in the table below. The sources include static images, video streams, and various data formats. The table also indicates whether each source can be used in streaming mode with the argument `stream=True` ✅. Streaming mode is beneficial for processing videos or live streams as it creates a generator of results instead of loading all frames into memory.
-
-!!! tip
-
-    Use `stream=True` for processing long videos or large datasets to efficiently manage memory. When `stream=False`, the results for all frames or data points are stored in memory, which can quickly add up and cause out-of-memory errors for large inputs. In contrast, `stream=True` utilizes a generator, which only keeps the results of the current frame or data point in memory, significantly reducing memory consumption and preventing out-of-memory issues.
+The table marks continuous or multi-image sources with ✅. Use `stream=True` to iterate over them without retaining every result.
 
 | Source                                                | Example                                    | Type            | Notes                                                                                        |
 | ----------------------------------------------------- | ------------------------------------------ | --------------- | -------------------------------------------------------------------------------------------- |
 | image                                                 | `'image.jpg'`                              | `str` or `Path` | Single image file.                                                                           |
 | URL                                                   | `'https://ultralytics.com/images/bus.jpg'` | `str`           | URL to an image.                                                                             |
-| screenshot                                            | `'screen'`                                 | `str`           | Capture a screenshot.                                                                        |
+| screenshot ✅                                         | `'screen'`                                 | `str`           | Capture the screen continuously until stopped.                                               |
 | PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels.                                                                |
 | [OpenCV](https://www.ultralytics.com/glossary/opencv) | `cv2.imread('image.jpg')`                  | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                |
 | NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                |
@@ -131,7 +95,7 @@ Below are code examples for using each source type:
 
     === "image"
 
-        Run inference on an image file.
+        [Run inference on an image file](https://academy.ultralytics.com/courses/train-your-first-yolo/predict-on-image).
         ```python
         from ultralytics import YOLO
 
@@ -147,18 +111,18 @@ Below are code examples for using each source type:
 
     === "screenshot"
 
-        Run inference on the current screen content as a screenshot.
+        Run inference on the screen. This source captures continuously until stopped, so use `stream=True` to get a generator of results.
         ```python
         from ultralytics import YOLO
 
         # Load a pretrained YOLO26n model
         model = YOLO("yolo26n.pt")
 
-        # Define current screenshot as source
+        # Define the screen as source
         source = "screen"
 
         # Run inference on the source
-        results = model(source)  # list of Results objects
+        results = model(source, stream=True)  # generator of Results objects
         ```
 
     === "URL"
@@ -251,14 +215,14 @@ Below are code examples for using each source type:
 
     === "CSV"
 
-        Run inference on a collection of images, URLs, videos, and directories listed in a CSV file.
+        Run inference on a collection of images, videos, and directories listed in a CSV file.
         ```python
         from ultralytics import YOLO
 
         # Load a pretrained YOLO26n model
         model = YOLO("yolo26n.pt")
 
-        # Define a path to a CSV file with images, URLs, videos and directories
+        # Define a path to a CSV file with images, videos and directories
         source = "path/to/file.csv"
 
         # Run inference on the source
@@ -400,9 +364,9 @@ Below are code examples for using each source type:
 
 ### Fixed shape vs minimum rectangle (`rect`)
 
-By default, predict uses **`rect=True`**, which enables **minimum-rectangle** padding when possible. The image is scaled to fit inside `imgsz` and padded only to the nearest stride multiple, so the final tensor may be **smaller** than `imgsz`. Minimum-rectangle padding is only used when **all images in the batch have the same shape** and the backend supports it (PyTorch `.pt`, or a dynamic-shape export such as dynamic ONNX). Otherwise, images are padded to the **full** `imgsz` target.
+By default, predict uses **`rect=True`**, which enables **minimum-rectangle** padding when possible. The image is scaled to fit inside `imgsz` and padded only to the nearest stride multiple, so the final tensor may be **smaller** than `imgsz`. Minimum-rectangle padding is only used when **all images in the batch have the same shape** and the backend supports it (PyTorch `.pt`, or a dynamic-shape export such as dynamic ONNX). Otherwise, images are padded to the **full** `imgsz` target. Depth and RT-DETR models ignore `rect` and stretch every image to the full `imgsz` without padding.
 
-Use **`rect=False`** to always pad to the full `imgsz` target. This is recommended when you need a fixed input size to match exported models (ONNX, TensorRT, etc.).
+Use **`rect=False`** to always use the full `imgsz` target. This is recommended when you need a fixed input size to match exported models (ONNX, TensorRT, etc.).
 
 **Integer vs tuple `imgsz`**
 
@@ -442,6 +406,38 @@ Visualization arguments:
 
 {% from "macros/visualization-args.md" import param_table %}
 {{ param_table() }}
+
+## Inference Devices
+
+`device` takes PyTorch device names for every model format, so the same value selects the same hardware whether you run a `.pt` checkpoint or an exported model. Leave it unset to use the best available device. Each runtime maps the name onto its own hardware, and [validation](val.md) and [benchmarking](benchmark.md) take the same values:
+
+| Format                                                       | unset              | `cpu`      | `0` or `cuda:0`                       | `mps`     | `xpu`                                   | `npu`                                 |
+| ------------------------------------------------------------ | ------------------ | ---------- | ------------------------------------- | --------- | --------------------------------------- | ------------------------------------- |
+| PyTorch `.pt`, [TorchScript](../integrations/torchscript.md) | CUDA GPU, else CPU | CPU        | NVIDIA GPU                            | Apple GPU | Intel GPU                               | Huawei Ascend NPU                     |
+| [ONNX](../integrations/onnx.md)                              | CUDA GPU, else CPU | CPU        | NVIDIA GPU (CUDA), AMD GPU (MIGraphX) | Core ML   | -                                       | -                                     |
+| [TensorRT](../integrations/tensorrt.md)                      | NVIDIA GPU         | NVIDIA GPU | NVIDIA GPU                            | -         | -                                       | -                                     |
+| [OpenVINO](../integrations/openvino.md)                      | OpenVINO AUTO      | Intel CPU  | -                                     | -         | Intel GPU (`xpu:1` is OpenVINO `GPU.1`) | Intel NPU                             |
+| [LiteRT](../integrations/litert.md)                          | CPU                | CPU        | -                                     | -         | Intel GPU through the OpenVINO plugin   | Intel NPU through the OpenVINO plugin |
+| [PaddlePaddle](../integrations/paddlepaddle.md)              | CUDA GPU, else CPU | CPU        | NVIDIA GPU                            | -         | -                                       | -                                     |
+
+`-` means the runtime has no backend for that device. TorchScript exports of YOLO26 and YOLO11 fail on `mps` at the first prediction, see [TorchScript limitations](../integrations/torchscript.md#limitations-and-troubleshooting). ONNX, TensorRT and PaddlePaddle check the name with PyTorch first, so they reject a device PyTorch cannot see and otherwise run on their default hardware. OpenVINO warns and falls back to AUTO when a requested Intel device is missing, and the LiteRT Intel plugin falls back to CPU. Other formats choose their own hardware: [CoreML](../integrations/coreml.md) runs on the Apple Neural Engine and CPU, [Edge TPU](../integrations/edge-tpu.md) takes `tpu:0`, [NCNN](../integrations/ncnn.md) takes `vulkan:0` for its Vulkan GPU path, and the remaining formats run on their target's CPU or accelerator. The older `intel:cpu`, `intel:gpu` and `intel:npu` names still work as deprecated aliases for `cpu`, `xpu` and `npu`.
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n_openvino_model/")
+        results = model("https://ultralytics.com/images/bus.jpg", device="npu")  # Intel NPU
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo predict model=yolo26n_openvino_model/ source='https://ultralytics.com/images/bus.jpg' device=npu
+        ```
 
 ## Image and Video Formats
 
@@ -518,13 +514,13 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 | --------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
 | `orig_img`      | `np.ndarray`             | The original image as a NumPy array.                                                     |
 | `orig_shape`    | `tuple`                  | The original image shape in (height, width) format.                                      |
-| `boxes`         | `Boxes, optional`        | A Boxes object containing the detection bounding boxes.                                  |
-| `masks`         | `Masks, optional`        | A Masks object containing the detection masks.                                           |
-| `probs`         | `Probs, optional`        | A Probs object containing probabilities of each class for classification task.           |
-| `keypoints`     | `Keypoints, optional`    | A Keypoints object containing detected keypoints for each object.                        |
-| `obb`           | `OBB, optional`          | An OBB object containing oriented bounding boxes.                                        |
-| `semantic_mask` | `SemanticMask, optional` | A SemanticMask object containing a dense per-pixel class map.                            |
-| `depth`         | `DepthMap, optional`     | A DepthMap object containing a dense per-pixel depth map.                                |
+| `boxes`         | `Boxes, optional`        | [Detection](../tasks/detect.md) boxes, class IDs, and confidence scores.                 |
+| `masks`         | `Masks, optional`        | One binary mask per object from [instance segmentation](../tasks/segment.md).            |
+| `semantic_mask` | `SemanticMask, optional` | One class ID per pixel from [semantic segmentation](../tasks/semantic.md).               |
+| `depth`         | `DepthMap, optional`     | Estimated distances in meters from [depth estimation](../tasks/depth.md).                |
+| `probs`         | `Probs, optional`        | Whole-image [classification](../tasks/classify.md) probabilities.                        |
+| `keypoints`     | `Keypoints, optional`    | Landmarks for each object from [pose estimation](../tasks/pose.md).                      |
+| `obb`           | `OBB, optional`          | [Oriented bounding boxes](../tasks/obb.md), class IDs, and confidence scores.            |
 | `speed`         | `dict`                   | A dictionary of preprocess, inference, and postprocess speeds in milliseconds per image. |
 | `names`         | `dict`                   | A dictionary mapping class indices to class names.                                       |
 | `path`          | `str`                    | The path to the image file.                                                              |
@@ -534,7 +530,7 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 
 Which fields below populate depends on your model's task — [compare detection, segmentation, semantic segmentation, depth estimation, classification, pose, and OBB](../tasks/index.md) if you haven't picked one yet. Each prediction returns one `Results` object per image or frame. The common fields above are always available, while the
 task-specific prediction data is stored in the fields below. YOLO coordinate and confidence tensors are
-`torch.float32`; probability tensors are `torch.float32` unless FP16 inference (`quantize=16`) is used, then `torch.float16`. After `result.numpy()`, tensors become NumPy arrays with matching NumPy dtypes.
+`torch.float32`; probability tensors are `torch.float32` unless the model runs in FP16 (`quantize=16` with a PyTorch or TorchScript model off CPU, or an ONNX model with FP16 inputs), then `torch.float16`. After `result.numpy()`, tensors become NumPy arrays with matching NumPy dtypes.
 Instance masks are `torch.uint8` binary tensors, while semantic masks use the smallest practical integer dtype for class
 IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
 
@@ -893,9 +889,39 @@ The `plot()` method supports various arguments to customize the output:
 | `color_mode` | `str`                        | Specify the color mode, e.g., 'instance' or 'class'.                       | `'class'`         |
 | `txt_color`  | `tuple[int, int, int]`       | BGR text color for classification labels.                                  | `(255, 255, 255)` |
 
+### Custom Class Colors
+
+`plot()` has no `colors` argument: with the default `color_mode='class'`, each class's color comes from the model. To choose them, add a `colors` list of quoted `"#rrggbb"` strings, indexed by class id, to your [dataset YAML](../datasets/detect/index.md#ultralytics-yolo-format) before training. The trained model saves the list, so `plot()`, `show=True` and `save=True` draw that class's boxes, oriented boxes, masks and labels in it, and exported models keep it. Classes beyond the end of the list use the default palette, and a list with any malformed entry is ignored with a warning. On [Ultralytics Platform](../platform/data/annotation.md#class-colors), the colors you pick on a dataset's **Classes** tab reach models trained on it the same way.
+
+!!! example "Class colors from the dataset YAML"
+
+    === "dataset.yaml"
+
+        ```yaml
+        path: datasets/ppe
+        train: images/train
+        val: images/val
+        names:
+          0: helmet
+          1: no-helmet
+        colors: ["#00c853", "#ff1744"] # helmet green, no-helmet red
+        ```
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.train(data="dataset.yaml", epochs=100)  # the trained model stores the colors
+
+        results = model("site.jpg")
+        results[0].plot()  # helmets green, missing helmets red
+        ```
+
 ## Thread-Safe Inference
 
-Ensuring thread safety during inference is crucial when you are running multiple YOLO models in parallel across different threads. Thread-safe inference guarantees that each thread's predictions are isolated and do not interfere with one another, avoiding race conditions and ensuring consistent and reliable outputs.
+Ensuring [thread safety during inference](../guides/yolo-thread-safe-inference.md) is crucial when you are running multiple YOLO models in parallel across different threads. Thread-safe inference guarantees that each thread's predictions are isolated and do not interfere with one another, avoiding race conditions and ensuring consistent and reliable outputs.
 
 When using YOLO models in a multi-threaded application, it's important to instantiate separate model objects for each thread or employ thread-local storage to prevent conflicts:
 
@@ -919,8 +945,6 @@ When using YOLO models in a multi-threaded application, it's important to instan
     Thread(target=thread_safe_predict, args=("yolo26n.pt", "image1.jpg")).start()
     Thread(target=thread_safe_predict, args=("yolo26n.pt", "image2.jpg")).start()
     ```
-
-For an in-depth look at thread-safe inference with YOLO models and step-by-step instructions, please refer to our [YOLO Thread-Safe Inference Guide](../guides/yolo-thread-safe-inference.md). This guide will provide you with all the necessary information to avoid common pitfalls and ensure that your multi-threaded inference runs smoothly.
 
 ## Streaming Source `for`-loop
 
@@ -975,17 +999,21 @@ Ready to move past a pretrained model? [Confirm your task fits your problem](../
 
 ## FAQ
 
+### Why did my Python prediction save no image?
+
+Python returns [Results objects](#working-with-results) by default. Pass `save=True` to write annotated images, or call `result.save(filename="output.jpg")` on an individual result. The CLI saves images by default.
+
 ### What is Ultralytics YOLO and its predict mode for real-time inference?
 
-Ultralytics YOLO is a state-of-the-art model for real-time [object detection](https://www.ultralytics.com/glossary/object-detection), [instance segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [oriented bounding box (OBB) detection](../tasks/obb.md). Its **predict mode** allows users to perform high-speed inference on various data sources such as images, videos, and live streams. Designed for performance and versatility, it also offers batch processing and streaming modes. For more details on its features, check out the [Ultralytics YOLO predict mode](#key-features-of-predict-mode).
+Predict mode applies a trained model to new inputs. For video, use `stream=True` in Python to process results one frame at a time. Use [Track mode](track.md) if you need persistent IDs across frames.
 
 ### How can I run inference using Ultralytics YOLO on different data sources?
 
 Ultralytics YOLO can process a wide range of data sources, including individual images, videos, directories, URLs, and streams. You can specify the data source in the `model.predict()` call. For example, use `'image.jpg'` for a local image or `'https://ultralytics.com/images/bus.jpg'` for a URL. Check out the detailed examples for various [inference sources](#inference-sources) in the documentation.
 
-### How do I optimize YOLO inference speed and memory usage?
+### How do I control memory use during prediction?
 
-To optimize inference speed and manage memory efficiently, you can use the streaming mode by setting `stream=True` in the predictor's call method. The streaming mode generates a memory-efficient generator of `Results` objects instead of loading all frames into memory. For processing long videos or large datasets, streaming mode is particularly useful. Learn more about [streaming mode](#key-features-of-predict-mode).
+Use [streaming](#read-predictions-in-python) for long videos. Save or extract the values you need inside the loop. If a batch exceeds GPU memory, pass fewer images at a time for list inputs or reduce `batch` for a directory or video. Reducing `imgsz` also saves memory, but can affect [accuracy](https://www.ultralytics.com/glossary/accuracy).
 
 ### What inference arguments does Ultralytics YOLO support?
 
@@ -1005,6 +1033,12 @@ results = model.predict(source)  # Results objects
 embeddings = model.embed(source)  # list of torch.Tensor embeddings
 ```
 
+To plot a whole dataset's embeddings on a 2D map, see [t-SNE Visualization of Image Embeddings](../guides/tsne-embedding-visualization.md).
+
 ### How can I visualize and save the results of YOLO predictions?
 
 After running inference with YOLO, the `Results` objects contain methods for displaying and saving annotated images. You can use methods like `result.show()` and `result.save(filename="result.jpg")` to visualize and save the results. Any missing parent directories in the filename path are created automatically (e.g., `result.save("path/to/result.jpg")`). For a comprehensive list of these methods, refer to the [working with results](#working-with-results) section.
+
+### What license do I need to run Ultralytics YOLO inference in production?
+
+If you use [predict mode](#inference-sources) in a private production workflow, such as detecting vehicle spare parts on a manufacturing line, you need an Ultralytics Enterprise License unless you open-source your entire project under AGPL-3.0. This requirement does not apply if you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. For a closed-source project, the licensing options are the same whether inference runs on-premises, at a customer site or behind a product, SaaS platform or API. The [license checker for production inference](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

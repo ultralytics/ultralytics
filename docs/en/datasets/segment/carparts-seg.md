@@ -7,15 +7,16 @@ creator:
     url: https://github.com/grusso98
 license:
     name: CC-BY-4.0
-description: Train Ultralytics YOLO segmentation models on Carparts-Seg — 3,833 annotated images across 23 car-part classes for automotive AI applications.
+    url: https://www.ultralytics.com/license
+description: Train Ultralytics YOLO segmentation models on Carparts-Seg — 3,833 annotated images across 22 car-part classes for automotive AI applications.
 keywords: Carparts Segmentation Dataset, computer vision, automotive AI, vehicle maintenance, Ultralytics, YOLO, segmentation models, deep learning, object segmentation
 ---
 
 # Carparts Segmentation Dataset
 
-<a href="https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-carparts-segmentation-dataset.ipynb" target="_blank"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Carparts Segmentation Dataset In Colab"></a>
+[![Segment car parts in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-carparts-segmentation-dataset.ipynb)
 
-The [Ultralytics](https://www.ultralytics.com) Carparts Segmentation Dataset provides 3,833 annotated images across 23 car-part classes — including bumpers, doors, lights, mirrors, hood, and trunk — for training [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) models on automotive [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks. Captured from multiple perspectives and [annotated](https://www.ultralytics.com/glossary/data-labeling) with pixel-level masks, it pairs directly with [Ultralytics YOLO](../../models/yolo26.md) for use cases ranging from automotive quality control and auto repair to insurance-claim damage assessment and autonomous-vehicle perception.
+The [Ultralytics](https://www.ultralytics.com) Carparts Segmentation Dataset provides 3,833 annotated images across 22 car-part classes — including bumpers, doors, lights, mirrors, hood, and trunk — for training [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) models on automotive [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks. Captured from multiple perspectives and [annotated](https://www.ultralytics.com/glossary/data-labeling) with pixel-level masks, it pairs directly with [Ultralytics YOLO](../../models/yolo26.md) for use cases ranging from automotive quality control and auto repair to insurance-claim damage assessment and autonomous-vehicle perception.
 
 <p align="center">
   <br>
@@ -30,13 +31,17 @@ The [Ultralytics](https://www.ultralytics.com) Carparts Segmentation Dataset pro
 
 ## Dataset Structure
 
+Augmented versions of a source photograph are grouped in one split, so validation and test images are held out by source photograph. If you previously downloaded this dataset, rename the local `carparts-seg` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=carparts-seg.yaml` downloads the updated splits and annotations.
+
+The refreshed annotations include revised masks for partially visible parts and augmented photos. The class IDs are compatible with existing models.
+
 The Carparts Segmentation Dataset splits its 3,833 images as follows:
 
-- **Training set**: 3,156 images used for [training](https://www.ultralytics.com/glossary/training-data) the [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) [model](https://www.ultralytics.com/glossary/foundation-model).
+- **Training set**: 3,156 images used as [training data](https://www.ultralytics.com/glossary/training-data) for the [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) model.
 - **Validation set**: 401 images used during training to tune [hyperparameters](../../guides/hyperparameter-tuning.md) and prevent [overfitting](https://www.ultralytics.com/glossary/overfitting) on [validation data](https://www.ultralytics.com/glossary/validation-data).
 - **Testing set**: 276 images used to evaluate the model on held-out [test data](https://www.ultralytics.com/glossary/test-data) after training.
-- **Classes**: 23 in total — 22 named car-part categories (bumpers, doors, lights, glass, mirrors, hood, tailgate, trunk, and wheels) plus a catch-all `object` class for parts outside those categories.
-- **Download size**: ~133 MB.
+- **Classes**: 22 car-part categories cover bumpers, doors, lights, glass, mirrors, the hood, tailgate, trunk, and wheels. Class ID 18 (`object`) is reserved for compatibility with existing models.
+- **Download size**: ~142 MB.
 
 ## Applications
 
@@ -44,12 +49,12 @@ Carparts Segmentation finds applications in various domains including:
 
 - **Automotive Quality Control**: Identifying defects or inconsistencies in car parts during manufacturing ([AI in Manufacturing](https://www.ultralytics.com/solutions/computer-vision-in-manufacturing)).
 - **Auto Repair**: Assisting mechanics in identifying parts for repair or replacement.
-- **E-commerce Cataloging**: Automatically tagging and categorizing car parts in online stores for [e-commerce](https://en.wikipedia.org/wiki/E-commerce) platforms.
+- **E-commerce Cataloging**: Automatically tagging and categorizing car parts in online stores.
 - **Traffic Monitoring**: Analyzing vehicle components in traffic surveillance footage.
 - **Autonomous Vehicles**: Enhancing the perception systems of [self-driving cars](https://www.ultralytics.com/blog/ai-in-self-driving-cars) to better understand surrounding vehicles.
 - **Insurance Processing**: Automating damage assessment by identifying affected car parts during insurance claims.
 - **Recycling**: Sorting vehicle components for efficient recycling processes.
-- **Smart City Initiatives**: Contributing data for urban planning and traffic management systems within [Smart Cities](https://en.wikipedia.org/wiki/Smart_city).
+- **Smart City Initiatives**: Contributing data for urban planning and traffic management systems within [smart cities](https://www.ultralytics.com/blog/computer-vision-ai-in-smart-cities).
 
 The complete Carparts Segmentation Dataset can also be browsed and managed on [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/carparts-seg).
 
@@ -65,7 +70,7 @@ A [YAML](https://www.ultralytics.com/glossary/yaml) file defines the dataset con
 
 ## Usage
 
-To train an [Ultralytics YOLO26](../../models/yolo26.md) model on the Carparts Segmentation dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) with an image size of 640, use the following code snippets. Refer to the model [Training guide](../../modes/train.md) for a comprehensive list of available arguments and explore [model training tips](../../guides/model-training-tips.md) for best practices.
+To [train](../../modes/train.md) an Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) model on the Carparts Segmentation dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) with an image size of 640, use the following code snippets.
 
 !!! example "Train Example"
 
@@ -105,15 +110,15 @@ To train an [Ultralytics YOLO26](../../models/yolo26.md) model on the Carparts S
 
 Below is an example image from the Carparts Segmentation Dataset with its [object segmentation](../../tasks/segment.md) masks overlaid, showing how individual car parts are outlined and labeled:
 
-![Car parts segmentation dataset sample image](https://cdn.ul.run/i/9b08df913c58411bff2db52e5e00f36e.avif)
+![Car parts segmentation dataset sample with labeled part masks](https://cdn.ul.run/i/9b08df913c58411bff2db52e5e00f36e.avif)
 
 The dataset spans varied locations, lighting conditions, and object densities, giving models trained on it exposure to the range of real-world scenes they'll need to generalize across.
 
 ## Citations and Acknowledgments
 
-If you utilize the Carparts Segmentation dataset in your research or development efforts, please cite the original source:
+The dataset is available under CC BY 4.0. Ultralytics revised the masks and grouped images by source photograph for the updated splits. Please cite Gianmarco Russo’s original release when using the dataset.
 
-!!! quote ""
+!!! quote "Citation"
 
     === "BibTeX"
 
@@ -135,11 +140,11 @@ We acknowledge the contribution of Gianmarco Russo and the Roboflow team in crea
 
 ### What is the Carparts Segmentation Dataset, and how is it used in Ultralytics YOLO26?
 
-The **Carparts Segmentation Dataset** is a curated collection of 3,833 annotated images spanning 23 car-part classes — bumpers, doors, lights, mirrors, hood, trunk, and more — for training and evaluating [instance segmentation](../../tasks/segment.md) models. It's built for automotive computer vision applications like quality control, auto repair, and damage assessment, and is used directly with Ultralytics [YOLO26](../../models/yolo26.md) via the `carparts-seg.yaml` configuration file.
+The **Carparts Segmentation Dataset** is a curated collection of 3,833 annotated images spanning 22 car-part classes — bumpers, doors, lights, mirrors, hood, trunk, and more — for training and evaluating [instance segmentation](../../tasks/segment.md) models. It's built for automotive computer vision applications like quality control, auto repair, and damage assessment, and is used directly with Ultralytics [YOLO26](../../models/yolo26.md) via the `carparts-seg.yaml` configuration file.
 
 ### How many images and classes does the Carparts Segmentation Dataset contain?
 
-The dataset totals 3,833 images — 3,156 for training, 401 for validation, and 276 for testing — across 23 classes: 22 named car-part categories plus a catch-all `object` class for parts outside them. The full archive downloads automatically as a ~133 MB `.zip` on first use.
+The dataset totals 3,833 images — 3,156 for training, 401 for validation, and 276 for testing — across 22 car-part categories. The full archive downloads automatically as a ~142 MB `.zip` on first use.
 
 ### How can I train an Ultralytics YOLO26 model on the Carparts Segmentation Dataset?
 
@@ -155,4 +160,4 @@ The dataset configuration file, `carparts-seg.yaml`, which contains details abou
 
 ### Why should I use the Carparts Segmentation Dataset?
 
-This dataset offers rich, annotated data crucial for developing accurate [segmentation models](../../tasks/segment.md) for automotive applications. Its diversity helps improve model robustness and performance in real-world scenarios like automated vehicle inspection, enhancing safety systems, and supporting autonomous driving technology. Using high-quality, domain-specific datasets like this accelerates AI development.
+The dataset provides pixel-level annotations for developing accurate segmentation models for automotive applications. Its diversity improves model robustness in real-world scenarios such as automated vehicle inspection, vehicle safety systems, and autonomous driving.

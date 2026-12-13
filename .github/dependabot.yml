@@ -13,6 +13,11 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - dependencies
+    ignore: # export-legacy-torch caps in pyproject.toml: raising one passes PR checks and breaks scheduled SlowTests
+      - dependency-name: nncf
+        versions: [">=3"]
+      - dependency-name: setuptools
+        versions: [">=81"]
 
   - package-ecosystem: github-actions
     directory: "/.github/workflows"

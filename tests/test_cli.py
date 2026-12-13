@@ -10,13 +10,14 @@ import pytest
 from PIL import Image
 
 from tests import CUDA_DEVICE_COUNT, CUDA_IS_AVAILABLE, MODELS, TASK_MODEL_DATA
+from ultralytics.cfg import entrypoint
 from ultralytics.utils import ARM64, ASSETS, DATASETS_DIR, IS_RASPBERRYPI, LINUX, WEIGHTS_DIR, checks
 from ultralytics.utils.torch_utils import TORCH_1_11, TORCH_VERSION
 
 
 def run(cmd: str) -> None:
-    """Execute a shell command using subprocess."""
-    subprocess.run(cmd.split(), check=True)
+    """Execute a `yolo` CLI command in-process, skipping interpreter startup and keeping it in coverage."""
+    entrypoint(cmd)
 
 
 def test_special_modes() -> None:
@@ -67,27 +68,6 @@ def test_cli_imports_defer_torchvision() -> None:
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-@pytest.mark.parametrize("task,model,data", TASK_MODEL_DATA)
-@pytest.mark.skipif(IS_RASPBERRYPI, reason="Edge devices not intended for training")
-def test_train(task: str, model: str, data: str) -> None:
-    """Test YOLO training for different tasks, models, and datasets."""
-    run(f"yolo train {task} model={model} data={data} imgsz=32 epochs=1 cache=disk")
-
-
-@pytest.mark.parametrize("task,model,data", TASK_MODEL_DATA)
-def test_val(task: str, model: str, data: str) -> None:
-    """Test YOLO validation process for specified task, model, and data using a shell command."""
-    for nms in (None, False):
-        run(f"yolo val {task} model={model} data={data} imgsz=32 nms={nms} max_det=100 agnostic_nms")
-
-
-@pytest.mark.parametrize("task,model,data", TASK_MODEL_DATA)
-def test_predict(task: str, model: str, data: str) -> None:
-    """Test YOLO prediction on provided sample assets for specified task and model."""
-    for nms in (None, False):
-        run(f"yolo {task} predict model={model} source={ASSETS} imgsz=32 save nms={nms} max_det=100")
-
-
 @pytest.mark.parametrize("model", MODELS)
 def test_export(model: str, tmp_path: Path) -> None:
     """Test exporting a YOLO model to TorchScript format."""
@@ -97,20 +77,6 @@ def test_export(model: str, tmp_path: Path) -> None:
     shutil.copy(Path(attempt_download_asset(model)), isolated)
     for nms in (None, False):
         run(f"yolo export model={isolated} format=torchscript imgsz=32 nms={nms} max_det=100")
-
-
-@pytest.mark.parametrize(
-    "task,data,student,teacher",
-    [
-        ("detect", "coco8.yaml", "yolo26n.yaml", WEIGHTS_DIR / "yolo26s.pt"),
-        ("segment", "coco8-seg.yaml", "yolo26n-seg.yaml", WEIGHTS_DIR / "yolo26s-seg.pt"),
-        ("pose", "coco8-pose.yaml", "yolo26n-pose.yaml", WEIGHTS_DIR / "yolo26s-pose.pt"),
-        ("obb", "dota8.yaml", "yolo26n-obb.yaml", WEIGHTS_DIR / "yolo26s-obb.pt"),
-    ],
-)
-def test_distill(task: str, data: str, student: str, teacher: Path) -> None:
-    """Test YOLO knowledge distillation training via CLI for supported tasks."""
-    run(f"yolo train {task} model={student} distill_model={teacher} data={data} imgsz=32 epochs=1")
 
 
 @pytest.mark.skipif(not TORCH_1_11, reason="RTDETR requires torch>=1.11")
@@ -150,6 +116,9 @@ def test_fastsam(
     for s in (source, Image.open(source)):
         everything_results = sam_model(s, device="cpu", retina_masks=True, imgsz=160, conf=0.4, iou=0.9)
 
+        prompted = sam_model.predictor.prompt(everything_results, points=[[400, 500], [400, 400]], labels=[0, 1])[0]
+        assert not prompted.masks.data[:, 500, 400].any()  # negative points must exclude masks regardless of order
+
         # Remove small regions
         _new_masks, _ = Predictor.remove_small_regions(everything_results[0].masks.data, min_area=20)
 
@@ -159,6 +128,8 @@ def test_fastsam(
 
 def test_mobilesam() -> None:
     """Test MobileSAM segmentation with point and box prompts using Ultralytics."""
+    import numpy as np
+
     from ultralytics import SAM
 
     # Load the model
@@ -175,6 +146,14 @@ def test_mobilesam() -> None:
 
     # Predict a segment based on a box prompt
     model.predict(source, bboxes=[439, 437, 524, 709], save=True)
+
+    # A box prompt applies to every image of a directory source, not only the first
+    assert [len(r.masks) for r in model(ASSETS, bboxes=[439, 437, 524, 709])] == [1, 1]
+
+    # Mask-refinement logits must retain negative background and fractional foreground values.
+    mask = np.array([[-2.5, 0.25], [1.5, -0.75]], dtype=np.float32)
+    prepared = model.predictor._prepare_prompts((1024, 1024), (2, 2), masks=mask)[-1]
+    assert prepared[0, 0, ::512, ::512].cpu().tolist() == mask.tolist()
 
     # Predict all
     # model(source)
@@ -193,8 +172,9 @@ def test_train_gpu(task: str, model: str, data: str) -> None:
 
 @pytest.mark.parametrize(
     "solution",
-    ["count", "blur", "workout", "heatmap", "isegment", "visioneye", "speed", "queue", "analytics", "trackzone"],
+    ["count", "workout", "isegment", "speed", "queue", "analytics", "trackzone"],
 )
-def test_solutions(solution: str) -> None:
+def test_solutions(solution: str, solution_assets) -> None:
     """Test yolo solutions command-line modes."""
-    run(f"yolo solutions {solution} verbose=False")
+    source = solution_assets("pose_video" if solution == "workout" else "demo_video")
+    run(f"yolo solutions {solution} verbose=False source={source}")

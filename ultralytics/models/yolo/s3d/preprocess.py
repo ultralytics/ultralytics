@@ -144,10 +144,9 @@ def decode_stereo3d_outputs(
 
     Returns:
         (list[list[Box3D]]): One list per batch image, ALWAYS — including a single-image batch and including images with
-            no detections, which yield an empty inner list. Callers index by
-            image, so never collapse the outer list for bs==1: `Stereo3DDetValidator.update_metrics`
-            zips predictions against labels, so a collapsed empty result silently drops that image's
-            ground truth from the recall denominator and inflates AP3D.
+            no detections, which yield an empty inner list. Callers index by image, so never collapse the outer list for
+            bs==1: `Stereo3DDetValidator.update_metrics` zips predictions against labels, so a collapsed empty result
+            silently drops that image's ground truth from the recall denominator and inflates AP3D.
 
     Notes:
         The projected-center offset ("proj_offset"), inverse-variance depth fusion, and

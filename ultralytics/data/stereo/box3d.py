@@ -15,8 +15,8 @@ class Box3D:
     """3D bounding box representation.
 
     Attributes:
-        center_3d (tuple[float, float, float]): 3D center position (x, y, z) in meters.
-            Coordinate system: Camera coordinate system (x: right, y: down, z: forward).
+        center_3d (tuple[float, float, float]): 3D center position (x, y, z) in meters. Coordinate system: Camera
+            coordinate system (x: right, y: down, z: forward).
         dimensions (tuple[float, float, float]): Object dimensions (length, width, height) in meters.
         length: forward, width: right, height: up.
         orientation (float): Rotation angle around vertical (Y) axis in radians, range [-π, π].

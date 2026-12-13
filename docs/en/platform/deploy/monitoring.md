@@ -316,7 +316,7 @@ Every deployment is addressed by its owner and deployment name, and each route r
 ### Deployment Metrics
 
 ```http
-GET /api/deployments/{owner}/{deployment}/metrics?range=24h
+GET /v1/deployments/{owner}/{deployment}/metrics?range=24h
 ```
 
 **Python SDK:** `client.deployments.metrics(owner, deployment, range="24h")`
@@ -339,7 +339,7 @@ requests are omitted) plus total requests, error rate, and `avgLatencyMs`, the a
 ### Deployment Logs
 
 ```http
-GET /api/deployments/{owner}/{deployment}/logs?limit=50&severity=ERROR,WARNING
+GET /v1/deployments/{owner}/{deployment}/logs?limit=50&severity=ERROR,WARNING
 ```
 
 **Python SDK:** `client.deployments.logs(owner, deployment, limit=50, severity="ERROR,WARNING")`
@@ -355,7 +355,7 @@ Returns recent log entries with optional severity filter and pagination.
 ### Deployment Health
 
 ```http
-GET /api/deployments/{owner}/{deployment}/health
+GET /v1/deployments/{owner}/{deployment}/health
 ```
 
 **Python SDK:** `client.deployments.health(owner, deployment)`
@@ -374,7 +374,7 @@ An unhealthy response omits `status` when the endpoint could not be reached at a
 
 !!! note "Dashboard Overview"
 
-    The aggregated numbers on the Deployments tab are not available as a single REST endpoint. Reproduce them by calling the metrics route for each deployment returned by `GET /api/deployments/{owner}` (`client.deployments.list(owner)`).
+    The aggregated numbers on the Deployments tab are not available as a single REST endpoint. Reproduce them by calling the metrics route for each deployment returned by `GET /v1/deployments/{owner}` (`client.deployments.list(owner)`).
 
 ## Performance Optimization
 

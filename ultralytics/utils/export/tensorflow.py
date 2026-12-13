@@ -100,6 +100,8 @@ def onnx2saved_model(
         - Downloads the onnx2tf calibration sample data file if not already present.
         - Removes temporary files and renames quantized models after conversion.
     """
+    import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
+
     try:
         import tensorflow as tf
     except ImportError:
@@ -312,8 +314,5 @@ def tflite2edgetpu(tflite_file: str | Path, output_dir: str | Path, prefix: str 
 
 def gd_outputs(gd):
     """Return TensorFlow GraphDef model output node names."""
-    name_list, input_list = [], []
-    for node in gd.node:  # tensorflow.core.framework.node_def_pb2.NodeDef
-        name_list.append(node.name)
-        input_list.extend(node.input)
-    return sorted(f"{x}:0" for x in list(set(name_list) - set(input_list)) if not x.startswith("NoOp"))
+    consumed = {x.split(":")[0].lstrip("^") for n in gd.node for x in n.input}  # inputs are "name:port" or "^name"
+    return sorted(f"{n.name}:0" for n in gd.node if n.name not in consumed)

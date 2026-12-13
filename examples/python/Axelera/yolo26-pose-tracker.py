@@ -5,7 +5,7 @@ Ultralytics YOLO26 Pose Estimation with optional Multi-Object Tracking using Axe
 Standalone example using the axelera-rt pipeline API.
 No ultralytics dependency at runtime.
 
-Exported with nms=False, YOLO26 is NMS-free: the model outputs (1, 300, 57) already in final format
+Exported with nms=False, YOLO26 is NMS-free: the model outputs (1, 1000, 57) already in final format
 [x0, y0, x1, y1, score, class_id, kpt0_x, kpt0_y, kpt0_conf, ...].
 We use a small ConfidenceFilter operator instead of decode_pose (which only
 supports yolov8/yolo11 raw output layout).
@@ -88,7 +88,7 @@ def get_track_color(track_id: int) -> tuple[int, int, int]:
 class ConfidenceFilter(op.Operator):
     """Squeeze batch dimension and filter detections by confidence score.
 
-    Receives the raw output of op.load() -- for Ultralytics YOLO26-pose this is shaped (1, 300, 57): each row is [x0,
+    Receives the raw output of op.load() -- for Ultralytics YOLO26-pose this is shaped (1, 1000, 57): each row is [x0,
     y0, x1, y1, score, class_id, 17x(kpt_x, kpt_y, kpt_conf)]. Column 4 (score) is used for thresholding.
 
     This replaces decode_pose which doesn't support Ultralytics YOLO26's column layout (class_id at column 5 shifts all

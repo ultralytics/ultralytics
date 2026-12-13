@@ -117,8 +117,8 @@ Resources created in a team workspace belong to the team, not the individual. Al
 
 Team members share the workspace credit balance and resource limits. All members draw from the same wallet when running cloud training. See [Billing](billing.md#plans) for detailed plan limits.
 
-The [Usage tab](settings.md#usage-tab) can group spend by user or API key, which is how you see where a shared balance
-is going.
+In the [Usage tab](settings.md#usage-tab), grouping by API key shows which automation sent requests, and grouping by user
+shows member charges such as training.
 
 !!! note "Pro Plan Seat Billing"
 

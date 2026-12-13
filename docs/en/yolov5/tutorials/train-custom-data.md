@@ -10,7 +10,11 @@ This guide explains how to train your own **custom dataset** using the [YOLOv5](
 
 ## Before You Start
 
-First, ensure you have the necessary environment set up. Clone the YOLOv5 repository and install the required dependencies from `requirements.txt`. A [**Python>=3.8.0**](https://www.python.org/) environment with [**PyTorch>=1.8**](https://pytorch.org/get-started/locally/) is essential. Models and datasets are automatically downloaded from the latest YOLOv5 [release](https://github.com/ultralytics/yolov5/releases) if they are not found locally.
+Run the YOLOv5 tutorial in a hosted notebook, or train locally. You can also download [YOLOv5 weights on Kaggle](https://www.kaggle.com/models/ultralytics/yolov5).
+
+<a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a> <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
+
+For local training, clone the YOLOv5 repository and install the required dependencies from `requirements.txt`. A [**Python>=3.8.0**](https://www.python.org/) environment with [**PyTorch>=1.8**](https://pytorch.org/get-started/locally/) is essential. Models and datasets are automatically downloaded from the latest YOLOv5 [release](https://github.com/ultralytics/yolov5/releases) if they are not found locally.
 
 ```bash
 git clone https://github.com/ultralytics/yolov5 # Clone the repository
@@ -20,7 +24,7 @@ pip install -r requirements.txt # Install dependencies
 
 ## Train On Custom Data
 
-[![Ultralytics active learning loop diagram](https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif)](https://platform.ultralytics.com)
+[![Annotation, training and deployment in Ultralytics Platform](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
 
 Developing a custom [object detection](../../tasks/detect.md) model is an iterative process:
 
@@ -167,43 +171,37 @@ python train.py --img 640 --batch 16 --epochs 3 --data coco128.yaml --weights yo
 
     Always train using datasets stored locally. Accessing data from network drives (like Google Drive) or remote storage can be significantly slower and impede training performance. Copying your dataset to a local SSD is often the best practice.
 
-All training outputs, including weights and logs, are saved in the `runs/train/` directory. Each training session creates a new subdirectory (e.g., `runs/train/exp`, `runs/train/exp2`, etc.). For an interactive, hands-on experience, explore the training section in our official tutorial notebooks: <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a> <a href="https://www.kaggle.com/models/ultralytics/yolov5"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open In Kaggle"></a>
+Training saves weights and logs to a new directory under `runs/train/` by default, starting with `runs/train/exp`, then `runs/train/exp2`.
 
 ## 4. Visualize
 
-YOLOv5 integrates with various tools for visualizing training progress, evaluating results, and monitoring performance in real time.
+### Compare Training Runs
 
-### Comet Logging and Visualization
+[![Open the YOLOv5 training tutorial in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb)
 
-[Comet](../../integrations/comet.md) is integrated for full [experiment tracking](https://www.ultralytics.com/glossary/experiment-tracking). Visualize metrics live, save hyperparameters, manage datasets and model checkpoints, and analyze model predictions using interactive [Comet Custom Panels](https://bit.ly/yolov5-colab-comet-panels).
+Open the tutorial above and choose a logger in the training section. In the original YOLOv5 repository, `--project` sets the local output directory. Use `--platform-project` to send detection training metrics and checkpoints to Platform.
 
-Getting started is straightforward:
+#### Ultralytics Platform
 
-```bash
-pip install comet_ml                                                          # 1. Install Comet library
-export COMET_API_KEY=YOUR_API_KEY_HERE                                        # 2. Set your Comet API key (create a free account at Comet.ml)
-python train.py --img 640 --epochs 3 --data coco128.yaml --weights yolov5s.pt # 3. Train your model - Comet automatically logs everything!
-```
+For [remote training](../../platform/train/cloud-training.md#remote-training), use Python 3.11 or later, set [`ULTRALYTICS_API_KEY`](../../platform/account/api-keys.md#environment-variable), and add `--platform-project yolov5-demo` to the training command. Open the model link in the terminal to follow metrics and logs and download the final checkpoint.
 
-Try the Comet Colab Notebook for a live demo: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1RG0WOQyxlDlo5Km8GogJpIEJlg_5lyYO?usp=sharing)
+See the same detection metrics in this [public YOLO26n training run](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train).
 
-<img width="1920" alt="Comet UI showing YOLOv5 training metrics and visualizations" src="https://cdn.ul.run/i/1e8e86c44786988ad132d37dc01c7c01.avif">
+[![Precision, recall, and mAP during a YOLO26n detection run on Ultralytics Platform](https://cdn.ul.run/i/c8bbe65b61658bfefd4deb55ac11d49e.avif)](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n?tab=train)
 
-### ClearML Logging and Automation
+#### Weights & Biases (W&B)
 
-[ClearML](../../integrations/clearml.md) integration enables detailed experiment tracking, dataset version management, and even remote execution of training runs. Activate ClearML with these steps:
+To log to [W&B](../../integrations/weights-biases.md), run `pip install wandb` and `wandb login` before starting `train.py`. Compare validation mAP and losses across runs on the same dataset split.
 
-- Install the package: `pip install clearml`
-- Initialize ClearML: Run `clearml-init` once to connect to your ClearML server (either self-hosted or the [free tier](https://clear.ml/)).
+[![Weights & Biases run showing precision, recall and mAP during training](https://cdn.ul.run/i/e6b1a4c0682420f626a153dcedcd3af9.avif)](https://wandb.ai)
 
-ClearML automatically captures experiment details, model uploads, comparisons, uncommitted code changes, and installed packages, ensuring full reproducibility. You can [schedule training tasks on remote agents](clearml-logging-integration.md#remote-execution-advanced) and manage dataset versions using ClearML Data.
+If you train [YOLOv5u](../../models/yolov5.md) with the `ultralytics` package, follow the [Train logging guide](../../modes/train.md#logging) for the corresponding Python and CLI settings.
 
-<a href="https://clear.ml/">
-<img alt="ClearML experiment management UI for YOLOv5" src="https://cdn.ul.run/i/7ab2511e18fbad3150d5ae8e9df4d4c4.avif" width="1280"></a>
+For existing `train.py` projects, see the [Comet](comet-logging-integration.md) and [ClearML](clearml-logging-integration.md) guides, including [ClearML remote execution](clearml-logging-integration.md#remote-execution-advanced). YOLOv5u uses the package integrations for [Comet](../../integrations/comet.md) and [ClearML](../../integrations/clearml.md).
 
 ### Local Logging
 
-Training results are automatically logged using [TensorBoard](../../integrations/tensorboard.md) and saved as [CSV](https://en.wikipedia.org/wiki/Comma-separated_values) files within the specific experiment directory (e.g., `runs/train/exp`). Logged data includes:
+Each run writes metrics to `results.csv` in its output directory (for example, `runs/train/exp`). Install [TensorBoard](../../integrations/tensorboard.md) before training to record event files, then run `tensorboard --logdir runs/train` to compare runs locally. The run directory can also contain the following outputs.
 
 - Training and validation loss and performance metrics.
 - Sample images showing applied augmentations (like mosaics).
@@ -238,10 +236,10 @@ Upon successful completion of training, the best performing model checkpoint (`b
 
 Ultralytics provides ready-to-use environments equipped with essential dependencies like [CUDA](https://developer.nvidia.com/cuda), [cuDNN](https://developer.nvidia.com/cuda/cuda-x-libraries/cudnn), [Python](https://www.python.org/), and [PyTorch](https://pytorch.org/), facilitating a smooth start.
 
-- **Free GPU Notebooks**:
-    - <a href="https://bit.ly/yolov5-paperspace-notebook"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run on Gradient"></a>
-    - <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
-    - <a href="https://www.kaggle.com/models/ultralytics/yolov5"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open In Kaggle"></a>
+- **GPU Notebooks**:
+    - <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run YOLOv5 on Gradient"></a>
+    - <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a>
+    - <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
 - **Cloud Platforms**:
     - **Google Cloud**: [GCP Quickstart Guide](../environments/google-cloud-quickstart-tutorial.md)
     - **Amazon AWS**: [AWS Quickstart Guide](../environments/aws-quickstart-tutorial.md)

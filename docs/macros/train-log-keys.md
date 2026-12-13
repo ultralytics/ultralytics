@@ -1,0 +1,13 @@
+| Task     | Validation metrics                                                                                                                                                             | Losses (`train/<loss>` and `val/<loss>`)                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Detect   | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `box_loss`, `cls_loss`, `l1_loss`                                       |
+| Segment  | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(M)`, `metrics/recall(M)`, `metrics/mAP50(M)`, `metrics/mAP50-95(M)` | `box_loss`, `seg_loss`, `cls_loss`, `l1_loss`, `sem_loss`               |
+| Semantic | `metrics/mIoU`, `metrics/pixel_acc`                                                                                                                                            | `ce_loss`, `dice_loss`, `aux_loss`                                      |
+| Depth    | `metrics/delta1`, `metrics/delta2`, `metrics/delta3`, `metrics/abs_rel`, `metrics/rmse`, `metrics/silog`                                                                       | `dlog_loss`, `dgrad_loss`                                               |
+| Classify | `metrics/accuracy_top1`, `metrics/accuracy_top5`                                                                                                                               | `loss`                                                                  |
+| Pose     | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`, `metrics/precision(P)`, `metrics/recall(P)`, `metrics/mAP50(P)`, `metrics/mAP50-95(P)` | `box_loss`, `pose_loss`, `kobj_loss`, `cls_loss`, `l1_loss`, `rle_loss` |
+| OBB      | `metrics/precision(B)`, `metrics/recall(B)`, `metrics/mAP50(B)`, `metrics/mAP50-95(B)`                                                                                         | `box_loss`, `cls_loss`, `l1_loss`, `angle_loss`                         |
+
+In metric names, `(B)` denotes boxes, `(M)` instance masks, and `(P)` pose keypoints. For example, compare `metrics/mAP50-95(M)` across runs to evaluate masks.
+
+YOLO11 and YOLOv8 log `dfl_loss` in place of `l1_loss`. Their pose models omit `rle_loss`. RT-DETR logs `giou_loss`, `cls_loss`, and `l1_loss`.

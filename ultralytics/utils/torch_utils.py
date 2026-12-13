@@ -27,6 +27,7 @@ from ultralytics.utils import (
     ARM64,
     DEFAULT_CFG_DICT,
     DEFAULT_CFG_KEYS,
+    IS_COLAB,
     LOCAL_RANK,
     LOGGER,
     MACOS,
@@ -330,8 +331,12 @@ def select_device(device="", newline=False, verbose=True):
         if not (torch.cuda.is_available() and valid):
             LOGGER.info(s)
             install = (
-                "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
-                "CUDA devices are seen by torch.\n"
+                (
+                    "Enable a Colab GPU with 'Runtime > Change runtime type > T4 GPU', then rerun your notebook.\n"
+                    if IS_COLAB
+                    else "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
+                    "CUDA devices are seen by torch.\n"
+                )
                 if torch.cuda.device_count() == 0
                 else ""
             )
@@ -362,7 +367,8 @@ def select_device(device="", newline=False, verbose=True):
         arg = "cpu"
 
     if arg in {"cpu", "mps"}:
-        torch.set_num_threads(cpu_threads(NUM_THREADS))  # reset OMP_NUM_THREADS for cpu training
+        # reset OMP_NUM_THREADS for cpu training; torch<1.9 CPU kernels return wrong batch-1 outputs at 8+ threads
+        torch.set_num_threads(cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7)))
     if arg == "cpu" and MACOS and ARM64 and TORCH_2_3:
         torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower than im2col on Apple silicon
     if verbose:
@@ -1037,7 +1043,7 @@ def cuda_memory_usage(device=None):
         yield info
 
 
-def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
+def profile_ops(input, ops, n=10, device=None, max_num_obj=0, max_memory=None):
     """Ultralytics speed, memory and FLOPs profiler.
 
     Args:
@@ -1047,6 +1053,8 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
         device (str | torch.device, optional): Device to profile on.
         max_num_obj (int, optional): Maximum number of objects per image used to simulate training-loss memory for
             AutoBatch. Requires `ops` to have `stride` and `names` attributes. 0 disables the simulation.
+        max_memory (float, optional): Skip the remaining inputs, for every op, once a result uses more than this many
+            GiB. Assumes inputs ascend in size, so later ones need more.
 
     Returns:
         (list): Profile results for each input and operation pair, each either a list of [parameters, GFLOPs, memory
@@ -1075,6 +1083,8 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0):
     if accelerator is not None:
         accelerator.empty_cache()
     for x in input if isinstance(input, list) else [input]:
+        if max_memory is not None and any(r and r[2] > max_memory for r in results):
+            break  # inputs ascend in size, so the rest need more
         x = x.to(device)
         x.requires_grad = True
         for m in ops if isinstance(ops, list) else [ops]:

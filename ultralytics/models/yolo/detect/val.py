@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ import torch.distributed as dist
 from ultralytics.data import build_dataloader, build_yolo_dataset, converter
 from ultralytics.data.utils import get_split_fraction
 from ultralytics.engine.validator import BaseValidator
-from ultralytics.utils import DEFAULT_CFG, LOCAL_RANK, LOGGER, RANK, nms, ops
+from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, nms, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.metrics import ConfusionMatrix, DetMetrics, _box_intersection, _match_iou, box_iou
 from ultralytics.utils.plotting import plot_images
@@ -65,7 +66,9 @@ class DetectionValidator(BaseValidator):
 
     @staticmethod
     def _check_max_det(args, datasets: dict[str, torch.utils.data.Dataset]) -> None:
-        """Warn when dataset object counts exceed max_det and raise the default limit to the observed maximum."""
+        """Validate with 300 detections by default, raised to the dataset's largest object count, and warn if over."""
+        if default := args.max_det is None:  # validation fills the limit on nearly every image, unlike predict
+            args.max_det = 300
         maxima = {
             split: max(
                 (
@@ -89,7 +92,7 @@ class DetectionValidator(BaseValidator):
             "This mismatch can cap recall and produce invalid validation metrics."
             " Raising it may increase validation cost but cannot increase model or export capacity, which may cap recall."
         )
-        if args.max_det == DEFAULT_CFG.max_det:
+        if default:
             args.max_det = observed
             message += f" Setting max_det={observed} to match the observed maximum."
         else:
@@ -108,7 +111,7 @@ class DetectionValidator(BaseValidator):
         """
         batch = self.preprocess_targets(batch)
         batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
-        batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()) / 255
+        batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 
     def init_metrics(self, model: torch.nn.Module) -> None:
@@ -134,8 +137,8 @@ class DetectionValidator(BaseValidator):
         self.is_lvis = isinstance(val, str) and "lvis" in Path(val).parts and not self.is_coco  # is LVIS
         self.class_map = converter.coco80_to_coco91_class() if self.is_coco else list(range(1, len(model.names) + 1))
         self.args.save_json |= self.args.val and (self.is_coco or self.is_lvis) and not self.training  # run final val
-        self.names = model.names
-        self.nc = len(model.names)
+        self.nc = len(model.names)  # NMS needs the model's class count before single_cls merges predictions
+        self.names = {0: "item"} if self.args.single_cls and self.nc > 1 else model.names
         self.end2end = getattr(model, "end2end", False)
         native_model = model.model if getattr(model, "format", None) == "pt" else model
         if self.end2end and hasattr(native_model, "set_head_attr"):
@@ -181,11 +184,11 @@ class DetectionValidator(BaseValidator):
                                 labels[a["image_id"]].append(a)
                     self._coco_cache = {key: labels}
             self.coco_labels = self._coco_cache.get(key)
-        self.metrics.names = model.names
+        self.metrics.names = self.names
         self.metrics.clear_stats()
         self.metrics.clear_image_metrics()
         self.metrics.area_ap = {}
-        self.confusion_matrix = ConfusionMatrix(names=model.names, save_matches=self.args.plots and self.args.visualize)
+        self.confusion_matrix = ConfusionMatrix(names=self.names, save_matches=self.args.plots and self.args.visualize)
 
     def get_desc(self) -> str:
         """Return a formatted string summarizing class metrics of YOLO model."""
@@ -218,32 +221,30 @@ class DetectionValidator(BaseValidator):
         )
         return [{"bboxes": x[:, :4], "conf": x[:, 4], "cls": x[:, 5], "extra": x[:, 6:]} for x in outputs]
 
-    def _prepare_batch(self, si: int, batch: dict[str, Any]) -> dict[str, Any]:
-        """Prepare a batch of images and annotations for validation.
+    def _prepare_batch(self, batch: dict[str, Any], **targets: torch.Tensor) -> Iterator[dict[str, Any]]:
+        """Yield each image's annotations for validation, grouping the batch's target rows once.
 
         Args:
-            si (int): Sample index within the batch.
             batch (dict[str, Any]): Batch data containing images and annotations.
+            **targets (torch.Tensor): Per-target tensors in model input pixels that subclasses add or replace, such as
+                rotated `bboxes`, `keypoints` or `masks`, with rows in the order of `batch["cls"]`.
 
-        Returns:
-            (dict[str, Any]): Prepared batch with processed annotations.
+        Yields:
+            (dict[str, Any]): Prepared annotations of the next image in the batch.
         """
-        idx = batch["batch_idx"] == si
-        cls = batch["cls"][idx].squeeze(-1)
-        bbox = batch["bboxes"][idx]
-        ori_shape = batch["ori_shape"][si]
         imgsz = batch["img"].shape[2:]
-        ratio_pad = batch["ratio_pad"][si]
-        if cls.shape[0]:
-            bbox = ops.xywh2xyxy(bbox) * torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]]  # target boxes
-        return {
-            "cls": cls,
-            "bboxes": bbox,
-            "ori_shape": ori_shape,
-            "imgsz": imgsz,
-            "ratio_pad": ratio_pad,
-            "im_file": batch["im_file"][si],
-        }
+        if "bboxes" not in targets:
+            targets["bboxes"] = ops.xywh2xyxy(batch["bboxes"]) * torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]]
+        counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()  # rows per image
+        targets = {k: v.split(counts) for k, v in {"cls": batch["cls"].squeeze(-1), **targets}.items()}
+        for si in range(len(counts)):
+            yield {
+                **{k: v[si] for k, v in targets.items()},
+                "ori_shape": batch["ori_shape"][si],
+                "imgsz": imgsz,
+                "ratio_pad": batch["ratio_pad"][si],
+                "im_file": batch["im_file"][si],
+            }
 
     def _prepare_pred(self, pred: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """Prepare predictions for evaluation against ground truth.
@@ -265,9 +266,8 @@ class DetectionValidator(BaseValidator):
             preds (list[dict[str, torch.Tensor]]): List of predictions from the model.
             batch (dict[str, Any]): Batch data containing ground truth.
         """
-        for si, pred in enumerate(preds):
+        for si, (pred, pbatch) in enumerate(zip(preds, self._prepare_batch(batch))):
             self.seen += 1
-            pbatch = self._prepare_batch(si, batch)
             cls = pbatch["cls"].cpu().numpy()
             im_idx = self.eval_ids[self.seen - 1] if self.is_custom_json else None
             if self.build_gdict:
@@ -321,7 +321,7 @@ class DetectionValidator(BaseValidator):
                 if self.args.visualize:
                     self.confusion_matrix.plot_matches(
                         batch["img"][si],
-                        pbatch["im_file"],
+                        Path(pbatch["im_file"]).absolute().relative_to(self.label_root),
                         self.save_dir,
                         self.args.show_labels,
                         self.args.show_conf,
@@ -412,7 +412,7 @@ class DetectionValidator(BaseValidator):
             LOGGER.warning(f"no labels found in {self.args.task} set, cannot compute metrics without labels")
 
         # Print results per class
-        if self.args.verbose and not self.training and self.nc > 1:
+        if self.args.verbose and not self.training and len(self.names) > 1:
             for i, c in enumerate(self.metrics.ap_class_index):
                 LOGGER.info(
                     pf
@@ -614,7 +614,7 @@ class DetectionValidator(BaseValidator):
                         inter = _box_intersection(ops.ltwh2xyxy(g), ops.ltwh2xyxy(d))
                         iou = self._coco_iou(inter, g[:, 2:].prod(1), d[:, 2:].prod(1), crowd[gt])
                     else:
-                        iou = self._coco_task_overlap(anns, predn, idx, crowd[gt])
+                        iou = self._coco_task_overlap(anns, predn, idx, crowd[gt], records)
                     matches[idx] = _match_iou(iou, thresholds, ignore[gt], crowd[gt])
                 else:
                     matches[idx] = 0
@@ -668,7 +668,7 @@ class DetectionValidator(BaseValidator):
                 for _ in range(count)
             ]
         else:
-            pred_json = self.jdict if self.training else self.save_dir / "predictions.json"
+            pred_json = [dict(x) for x in self.jdict]  # faster-coco-eval adds keys to the records it loads
         suffix = [prefix for prefix, _, _ in self.metrics._ap_metrics()]
         iou_types = [{"Box": "bbox", "Mask": "segm", "Pose": "keypoints"}[name] for name in suffix]
         return self.coco_evaluate(stats, pred_json, self.gdict or self._annotation_file, iou_types, suffix)

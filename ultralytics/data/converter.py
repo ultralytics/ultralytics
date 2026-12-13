@@ -22,10 +22,10 @@ from PIL import Image
 from ultralytics.data.utils import get_split_fraction, read_mask
 from ultralytics.utils import (
     ASSETS_URL,
-    DATASETS_DIR,
     LOGGER,
     NUM_THREADS,
     PLATFORM_URL,
+    SETTINGS,
     TQDM,
     WINDOWS,
     YAML,
@@ -320,8 +320,8 @@ def convert_coco(
                 # The COCO box format is [top left x, top left y, width, height]
                 box = np.array(ann["bbox"], dtype=np.float64)
                 box[:2] += box[2:] / 2  # xy top-left corner to center
-                box[[0, 2]] /= w  # normalize x
-                box[[1, 3]] /= h  # normalize y
+                box[0:4:2] /= w  # normalize x
+                box[1:4:2] /= h  # normalize y
                 if box[2] <= 0 or box[3] <= 0:  # if w <= 0 or h <= 0
                     continue
 
@@ -677,8 +677,8 @@ def yolo_bbox2segment(
         boxes = label["bboxes"]
         if len(boxes) == 0:  # skip empty labels
             continue
-        boxes[:, [0, 2]] *= w
-        boxes[:, [1, 3]] *= h
+        boxes[:, 0:4:2] *= w
+        boxes[:, 1:4:2] *= h
         res = sam_model(label["im_file"], bboxes=xywh2xyxy(boxes), verbose=False, save=False, device=device)[0]
         label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]  # kept masks
 
@@ -727,7 +727,7 @@ def create_synthetic_coco_dataset():
             ).save(image_file)
 
     # Download labels
-    dir = DATASETS_DIR / "coco"
+    dir = Path(SETTINGS["datasets_dir"]) / "coco"
     download([f"{ASSETS_URL}/coco2017labels-segments.zip"], dir=dir.parent)
 
     # Create synthetic images
@@ -879,7 +879,7 @@ async def convert_ndjson_to_yolo(
     Args:
         ndjson_path (str | Path): Path to the input NDJSON file containing dataset information.
         output_path (str | Path | None, optional): Directory where the converted YOLO dataset will be saved. If None,
-            uses the DATASETS_DIR directory. Defaults to None.
+            uses the `datasets_dir` setting. Defaults to None.
         fraction (float | int | list[float | int]): Train ratio/count or [train, val, test] ratios/counts to download.
         split (str, optional): Dataset split requested by the caller. When 'train' or 'val', unused test images are
             skipped.
@@ -903,7 +903,7 @@ async def convert_ndjson_to_yolo(
         >>> model.train(data="https://github.com/ultralytics/assets/releases/download/v0.0.0/coco8-ndjson.ndjson")
     """
     source = str(ndjson_path)
-    output_path = Path(output_path or DATASETS_DIR)
+    output_path = Path(output_path or SETTINGS["datasets_dir"])
     output_path.mkdir(parents=True, exist_ok=True)
     if isinstance(fraction, list):
         fraction = [get_split_fraction(fraction, split) for split in ("train", "val", "test")[: len(fraction)]]
@@ -1152,6 +1152,7 @@ async def _convert_ndjson_to_yolo(
                 pass  # not pooled yet, or links unsupported here: download it
         for attempt in range(3):
             error = None
+            delay = 2**attempt
             try:
                 async with session.get(url, timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30)) as response:
                     response.raise_for_status()
@@ -1172,6 +1173,9 @@ async def _convert_ndjson_to_yolo(
                 return True
             except aiohttp.ClientResponseError as e:
                 error = e
+                retry_after = (e.headers or {}).get("Retry-After", "")
+                if retry_after.isdecimal():
+                    delay = max(delay, min(60, int(retry_after)))
                 if e.status not in {408, 429} and e.status < 500:
                     LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")
                     return False
@@ -1181,7 +1185,7 @@ async def _convert_ndjson_to_yolo(
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
             if attempt < 2:
-                await asyncio.sleep(2**attempt)
+                await asyncio.sleep(delay)
             else:
                 LOGGER.warning(
                     f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"

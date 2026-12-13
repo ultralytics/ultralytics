@@ -57,13 +57,13 @@ class RTDETRPredictor(BasePredictor):
 
         results = []
         for bbox, score, label, orig_img, img_path in zip(bboxes, scores, labels, orig_imgs, self.batch[0]):
-            bbox = ops.xywh2xyxy(bbox)
+            bbox = ops.xywh2xyxy(bbox).clamp_(0, 1)  # clip normalized boxes to the image
             idx = score.squeeze(-1) > self.args.conf
             if self.args.classes is not None:
                 idx = (label == torch.tensor(self.args.classes, device=label.device)).any(1) & idx
             pred = torch.cat([bbox, score, label], dim=-1)[idx][: self.args.max_det]
             oh, ow = orig_img.shape[:2]
-            pred[..., [0, 2]] *= ow  # scale x coordinates to original width
-            pred[..., [1, 3]] *= oh  # scale y coordinates to original height
+            pred[..., 0:4:2].mul_(ow)  # scale x coordinates to original width
+            pred[..., 1:4:2].mul_(oh)  # scale y coordinates to original height
             results.append(Results(orig_img, path=img_path, names=self.model.names, boxes=pred))
         return results

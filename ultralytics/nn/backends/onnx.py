@@ -240,7 +240,12 @@ class ONNXBackend(BaseBackend):
                 # Select execution provider
                 available = onnxruntime.get_available_providers()
                 if cuda and "CUDAExecutionProvider" in available:
-                    options = {**self.cuda_options, "device_id": self.device.index}
+                    # Record the GPU run once and replay it: static float exports without embedded NMS keep every shape
+                    # fixed and every node on the GPU. Caller-supplied cuda_options are used as given.
+                    args = self.metadata.get("args", {})
+                    graph = args.get("dynamic") is False and not args.get("nms") and args.get("quantize") != 8
+                    options = self.cuda_options or ({"enable_cuda_graph": "1"} if graph else {})
+                    options = {**options, "device_id": self.device.index}
                     providers = [("CUDAExecutionProvider", options), "CPUExecutionProvider"]
                 elif self.device.type == "mps" and "CoreMLExecutionProvider" in available:
                     # Dynamic-shape nodes run on CPU: the default NeuralNetwork format returns wrong outputs for them
@@ -305,6 +310,10 @@ class ONNXBackend(BaseBackend):
                             buffer_ptr=y_tensor.data_ptr(),
                         )
                     self.bindings.append(y_tensor)
+                if self.session.get_provider_options().get("CUDAExecutionProvider", {}).get("enable_cuda_graph") == "1":
+                    # graph replays read the input from a fixed address
+                    shape, dtype = self.session.get_inputs()[0].shape, torch.float16 if self.fp16 else torch.float32
+                    self.im = torch.empty(shape, dtype=dtype, device=self.device)
 
     def forward(
         self, im: torch.Tensor | dict[str, torch.Tensor | np.ndarray]
@@ -331,7 +340,8 @@ class ONNXBackend(BaseBackend):
             return self.session.run(self.output_names, im)
 
         if self.use_io_binding:
-            im = im.contiguous()  # binding reads raw memory, so strided views need a dense copy
+            # binding reads raw memory, so strided views need a dense copy
+            im = self.im.copy_(im) if hasattr(self, "im") else im.contiguous()
             if torch.version.hip:  # the MIGraphX plugin EP binds GPU tensors through DLPack
                 from onnxruntime import OrtValue
 

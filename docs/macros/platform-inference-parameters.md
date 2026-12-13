@@ -1,10 +1,11 @@
-| Parameter   | Type   | Default | Range      | Description                                        |
-| ----------- | ------ | ------- | ---------- | -------------------------------------------------- |
-| `file`      | file   | -       | -          | Image or video file (required unless `source` set) |
-| `conf`      | float  | 0.25    | 0.01 – 1.0 | Minimum confidence threshold                       |
-| `iou`       | float  | 0.7     | 0.0 – 0.95 | NMS IoU threshold                                  |
-| `imgsz`     | int    | 640     | 32 – 1280  | Input image size in pixels                         |
-| `normalize` | bool   | false   | -          | Return bounding box coordinates as 0 – 1           |
-| `decimals`  | int    | 5       | 0 – 10     | Decimal precision for coordinate values            |
-| `bits`      | int    | 8       | 8, 12, 16  | Depth map quantization, depth models only          |
-| `source`    | string | -       | -          | Image URL or base64 string (alternative to `file`) |
+| Parameter    | Type     | Default       | Range           | Description                                                                                                                                |
+| ------------ | -------- | ------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `file`       | `file`   | —             | —               | Upload an image or video as multipart form data. Required unless you provide `source`.                                                     |
+| `source`     | `string` | —             | —               | Send an image URL or a base64 image instead of `file`. Base64 can be plain text or a `data:` URL and counts toward the request size limit. |
+| `conf`       | `float`  | `0.25`        | 0.01–1          | Discard detections below this confidence score.                                                                                            |
+| `iou`        | `float`  | `0.5`         | 0–0.95          | IoU threshold for non-maximum suppression. Lower values suppress more overlapping boxes.                                                   |
+| `imgsz`      | `int`    | Training size | 32–1280         | Inference size in pixels. Defaults to `640` if the training size is unavailable.                                                           |
+| `normalize`  | `bool`   | `false`       | —               | Return box coordinates relative to image width and height, from `0` to `1`.                                                                |
+| `decimals`   | `int`    | `5`           | 0–10            | Number of decimal places for coordinates.                                                                                                  |
+| `vid_stride` | `int`    | `1`           | ≥1              | Process every Nth video frame. Use `2` to skip alternate frames. Ignored for images.                                                       |
+| `bits`       | `int`    | `8`           | `8`, `12`, `16` | Depth models only. Choose `8` for an 8-bit PNG or `12` or `16` for a 16-bit PNG.                                                           |

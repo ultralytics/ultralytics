@@ -252,12 +252,16 @@ class PromptEncoder(nn.Module):
         boxes = boxes + 0.5  # Shift to center of pixel
         coords = boxes.reshape(-1, 2, 2)
         corner_embedding = self.pe_layer.forward_with_coords(coords, self.input_image_size)
-        corner_embedding[:, 0, :] += self.point_embeddings[2].weight
-        corner_embedding[:, 1, :] += self.point_embeddings[3].weight
+        corner_embedding[:, 0, :].add_(self.point_embeddings[2].weight)
+        corner_embedding[:, 1, :].add_(self.point_embeddings[3].weight)
         return corner_embedding
 
     def _embed_masks(self, masks: torch.Tensor) -> torch.Tensor:
         """Embed mask inputs by downscaling and processing through convolutional layers."""
+        if masks.shape[-2:] != tuple(self.mask_input_size):
+            masks = F.interpolate(masks.float(), size=self.mask_input_size, mode="bilinear", align_corners=False).to(
+                self.mask_downscaling[0].weight.dtype
+            )
         return self.mask_downscaling(masks)
 
     @staticmethod

@@ -1,78 +1,54 @@
 ---
-title: Export YOLO26 to TensorFlow.js (TF.js)
+title: TensorFlow.js (TF.js) Export (Deprecated)
 comments: true
-description: Convert your Ultralytics YOLO26 models to TensorFlow.js for high-speed, local object detection. Learn how to optimize ML models for browser and Node.js apps.
-keywords: YOLO26, TensorFlow.js, TF.js, model export, machine learning, object detection, browser ML, Node.js, Ultralytics, YOLO, export models
+description: Ultralytics YOLO26 TensorFlow.js (TF.js) export is deprecated. Since 8.4.83, format="tfjs" writes a LiteRT yolo26n.tflite instead of yolo26n_web_model/. Covers the changes, LiteRT.js, and earlier TF.js files.
+keywords: YOLO26, TensorFlow.js, TF.js, TF.js export, format=tfjs, yolo26n_web_model, LiteRT, LiteRT.js, browser inference, model export, Ultralytics
 ---
 
-# Export to TF.js Model Format From a YOLO26 Model Format
+# Export to TF.js Model Format From a YOLO26 Model Format (Deprecated)
 
-!!! warning "Deprecated — replaced by LiteRT"
+[TensorFlow.js](https://www.tensorflow.org/js) (TF.js) runs machine learning models in JavaScript, in the browser and in Node.js. Since Ultralytics 8.4.83, `format="tfjs"` is a deprecated name for `format="litert"`: an [Ultralytics YOLO26](../models/yolo26.md) export with `format="tfjs"` logs a warning and writes a single [LiteRT](litert.md) `.tflite` file, such as `yolo26n.tflite`, instead of a `yolo26n_web_model/` directory. In the browser, [LiteRT.js](https://developers.google.com/edge/litert/web) runs that file. To migrate, export with `format="litert"` and update the code that runs the model: at the default size, the FP32 file takes a channels-first `(1, 3, 640, 640)` input and returns raw predictions unless you pass `nms=False`. For a TF.js model, use Ultralytics 8.4.82 as the [FAQ](#can-i-still-export-a-yolo26-model-to-tensorflowjs) shows. The [LiteRT page](litert.md) documents the current export in full.
 
-    As of **Ultralytics 8.4.83**, the `tfjs` (TensorFlow.js) export format has been removed and replaced by the unified **[Google LiteRT](litert.md)** format. LiteRT runs in the browser via [LiteRT.js](https://developers.google.com/edge/litert/web) (with WebGPU acceleration) — covering the in-browser and Node.js use cases TF.js handled, alongside mobile, embedded, and edge, from a single `.tflite` model.
+## What Changed
 
-    `format="tfjs"` still works but emits a deprecation warning and exports a LiteRT model instead. **Use [`format="litert"`](litert.md)** going forward; for current export instructions and the browser deployment path, see the **[LiteRT export guide](litert.md)**.
+The table compares the export of the official YOLO26n checkpoint in Ultralytics 8.4.82, the last release with the TF.js export, and in Ultralytics 8.4.223. Both exports ran on Linux x86-64 with Python 3.12.
 
-Deploying [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) models directly in the browser or on Node.js can be tricky. You'll need to make sure your model format is optimized for faster performance so that the model can be used to run interactive applications locally on the user's device. The TensorFlow.js, or TF.js, model format is designed to use minimal power while delivering fast performance.
+| Property                                                       | Ultralytics 8.4.82: `format="tfjs"`                                                                                                                                     | Ultralytics 8.4.223: `format="tfjs"` or `"litert"`                                                        |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Converter                                                      | `tensorflowjs_converter` (4.22.0 in these runs), from a frozen TensorFlow graph that the export builds through ONNX and `onnx2tf`                                       | `litert-torch`, directly from the PyTorch model                                                           |
+| Packages the first export installs after a plain `pip install` | TensorFlow, `tensorflowjs`, `onnx2tf`, `tf_keras`, ONNX, ONNX Runtime, JAX, and more                                                                                    | `litert-torch`, `ai-edge-litert`, `ai-edge-quantizer`, and their dependencies, such as JAX; no TensorFlow |
+| Returned path                                                  | `yolo26n_web_model/`                                                                                                                                                    | `yolo26n.tflite`, next to the checkpoint                                                                  |
+| Model files                                                    | `model.json`, the weight files `group1-shard1of3.bin` to `group1-shard3of3.bin`, and `metadata.yaml`: 10.6 MB                                                           | One 10.0 MB file                                                                                          |
+| Other files written                                            | `yolo26n.onnx`, `yolo26n.pb`, and `yolo26n_saved_model/` next to the checkpoint, plus `calibration_image_sample_data_20x128x128x3_float32.npy` in the working directory | None                                                                                                      |
+| `quantize=16`                                                  | FP16 weights in two weight files, 5.7 MB in total                                                                                                                       | Stops with an error                                                                                       |
+| `quantize=8`                                                   | UINT8 weights in one weight file, 3.3 MB in total, computed in `float32`                                                                                                | `yolo26n_int8.tflite`, 3.1 MB, with INT8 weights and activations calibrated on `data`                     |
+| Input                                                          | `(1, 640, 640, 3)`, channels last (NHWC), named `x`                                                                                                                     | `(1, 3, 640, 640)`, channels first (NCHW)                                                                 |
+| Default output                                                 | `(1, 300, 6)`: NMS-free rows with box coordinates in input pixels, plus a second `(1, 300)` output                                                                      | `(1, 84, 8400)`: raw predictions that need NMS                                                            |
+| Output with `nms=False`                                        | Same as the default                                                                                                                                                     | `(1, 1000, 6)`: NMS-free rows with box coordinates in input pixels                                        |
+| Output with `nms=True`                                         | Same as the default, with the warning `'nms=True' is not available for end2end models. Forcing 'nms=False'.`                                                            | The raw output, with a warning that `format=litert` does not support embedded NMS                         |
+| Metadata                                                       | `metadata.yaml` in the directory                                                                                                                                        | A `metadata.json` entry inside the `.tflite` file                                                         |
+| Runs with `YOLO()`                                             | No                                                                                                                                                                      | Yes, for `predict` and `val`                                                                              |
 
-The 'export to TF.js model format' feature allows you to optimize your [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) models for high-speed and locally-run [object detection](https://www.ultralytics.com/glossary/object-detection) inference. In this guide, we'll walk you through converting your models to the TF.js format, making it easier for your models to perform well on various local browsers and Node.js applications.
+## Behavior Since 8.4.83
 
-## Why Should You Export to TF.js?
+A Python or CLI export with `format="tfjs"`, such as `yolo export model=yolo26n.pt format=tfjs`, first logs this warning:
 
-Exporting your machine learning models to TensorFlow.js, developed by the TensorFlow team as part of the broader TensorFlow ecosystem, offers numerous advantages for deploying machine learning applications. It helps enhance user privacy and security by keeping sensitive data on the device. The image below shows the TensorFlow.js architecture, and how machine learning models are converted and deployed on both web browsers and Node.js.
+```text
+WARNING ⚠️ format='tfjs' is deprecated as of 8.4.83 and has been replaced by the unified Google LiteRT format. Exporting format='litert' instead. See https://docs.ultralytics.com/integrations/litert
+```
 
-<p align="center">
-  <img width="100%" src="https://cdn.ul.run/i/deb6049be0dd044a4eb34b7c680977f0.avif" alt="TensorFlow.js browser ML inference architecture">
-</p>
+It then runs the LiteRT export and writes `yolo26n.tflite` next to the checkpoint. Releases 8.4.83 to 8.4.141 had an `end2end` argument and defaulted to `nms=False`, so their YOLO26 exports kept the NMS-free `(1, 300, 6)` output by default.
 
-Running models locally also reduces latency and provides a more responsive user experience. [TensorFlow.js](https://www.tensorflow.org/js) also comes with offline capabilities, allowing users to use your application even without an internet connection. TF.js is designed for efficient execution of complex models on devices with limited resources as it is engineered for scalability, with GPU acceleration support.
+- **Same model**: for FP32, `quantize="w8a32"`, and `nms=False`, the model data in the file is byte-identical to the one `format="litert"` writes, and the two files differ only in the export time stored in the metadata. In `YOLO()`, the FP32 `format="tfjs"` and `format="litert"` files gave the same detections on `bus.jpg` and the same mAP<sub>50-95</sub> of 0.675 on [COCO8](../datasets/detect/coco8.md) on the x86-64 export host.
+- **Arguments and errors**: the arguments, checks, and messages are those of [LiteRT](litert.md#export-arguments): `batch`, `quantize`, `data`, and `fraction`, plus the arguments of every format, such as `imgsz`. The messages name `litert`, for example `argument 'dynamic' is not supported for format='litert'` for `dynamic=True`. `imgsz=320` and `batch=2` change the input to `(1, 3, 320, 320)` and `(2, 3, 640, 640)`, as they changed the TF.js input before.
+- **Precision**: `quantize=16`, and the earlier `half=True`, stop with `quantize=16 (FP16) is not supported; format='litert' supports quantize=8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 'w8a32' (dynamic INT8), 32 or None (FP32).` `quantize=8`, and the earlier `int8=True`, write `yolo26n_int8.tflite`, calibrated on the task's default dataset, `coco8.yaml` for detection, when `data` is not set.
+- **`nms`**: `nms` was a TF.js export argument and is not a LiteRT one, so `nms=True` logs `format=litert does not support embedded NMS; using nms=None.`
+- **Export host**: the export runs on Linux x86-64 and on macOS with Apple silicon, with Python 3.10 or newer. On Windows and on Linux ARM64 it stops with `LiteRT export only supported on Linux x86 and macOS`.
+- **Packages**: the first export installs `litert-torch`, `ai-edge-litert`, and `ai-edge-quantizer` in place of TensorFlow. After a plain `pip install ultralytics`, that install can replace PyTorch and [stop the first export](litert.md#limitations-and-troubleshooting); installing `ultralytics[export-litert]` beforehand avoids it.
 
-## Key Features of TF.js
+## Migrate to LiteRT
 
-Here are the key features that make TF.js a powerful tool for developers:
-
-- **Cross-Platform Support:** TensorFlow.js can be used in both browser and Node.js environments, providing flexibility in deployment across different platforms. It lets developers build and deploy applications more easily.
-
-- **Support for Multiple Backends:** TensorFlow.js supports various backends for computation including CPU, WebGL for GPU acceleration, WebAssembly (WASM) for near-native execution speed, and WebGPU for advanced browser-based machine learning capabilities.
-
-- **Offline Capabilities:** With TensorFlow.js, models can run in the browser without the need for an internet connection, making it possible to develop applications that are functional offline.
-
-## Deployment Options with TensorFlow.js
-
-Before we dive into the process of exporting YOLO26 models to the TF.js format, let's explore some typical deployment scenarios where this format is used.
-
-TF.js provides a range of options to deploy your machine learning models:
-
-- **In-Browser ML Applications:** You can build web applications that run machine learning models directly in the browser. The need for server-side computation is eliminated and the server load is reduced.
-
-- **Node.js Applications:** TensorFlow.js also supports deployment in Node.js environments, enabling the development of server-side machine learning applications. It is particularly useful for applications that require the processing power of a server or access to server-side data.
-
-- **Chrome Extensions:** An interesting deployment scenario is the creation of Chrome extensions with TensorFlow.js. For instance, you can develop an extension that allows users to right-click on an image within any webpage to classify it using a pretrained ML model. TensorFlow.js can be integrated into everyday web browsing experiences to provide immediate insights or augmentations based on machine learning.
-
-## Exporting YOLO26 Models to TensorFlow.js
-
-You can expand model compatibility and deployment flexibility by converting YOLO26 models to TF.js.
-
-### Installation
-
-To install the required package, run:
-
-!!! tip "Installation"
-
-    === "CLI"
-
-        ```bash
-        # Install the required package for YOLO26
-        pip install ultralytics
-        ```
-
-For detailed instructions and best practices related to the installation process, check our [Ultralytics Installation guide](../quickstart.md). While installing the required packages for YOLO26, if you encounter any difficulties, consult our [Common Issues guide](../guides/yolo-common-issues.md) for solutions and tips.
-
-### Usage
-
-All [Ultralytics YOLO26 models](../models/index.md) are designed to support export out of the box, making it easy to integrate them into your preferred deployment workflow. You can [view the full list of supported export formats and configuration options](../modes/export.md) to choose the best setup for your application.
-
-The `tfjs` argument now exports a [LiteRT](litert.md) `.tflite` model, which supports the [Export](../modes/export.md), [Predict](../modes/predict.md), and [Validate](../modes/val.md) modes locally and runs in the browser via [LiteRT.js](https://developers.google.com/edge/litert/web). See the [LiteRT export guide](litert.md) for the current browser and on-device deployment path.
+Install the LiteRT export packages with `pip install "ultralytics[export-litert]"`, then replace the `format` value in the Ultralytics YOLO26 export:
 
 !!! example "Export"
 
@@ -84,120 +60,58 @@ The `tfjs` argument now exports a [LiteRT](litert.md) `.tflite` model, which sup
         # Load a YOLO26 model
         model = YOLO("yolo26n.pt")
 
-        # Export the model to LiteRT format (replaces TF.js)
-        model.export(format="litert", imgsz=640)  # use imgsz=224 for classification
+        # Export the model to LiteRT format
+        model.export(format="litert")  # creates 'yolo26n.tflite'
         ```
 
     === "CLI"
 
         ```bash
-        # Export a YOLO26n PyTorch model to LiteRT format (replaces TF.js)
-        yolo export model=yolo26n.pt format=litert imgsz=640 # use imgsz=224 for classification
+        # Export a YOLO26n PyTorch model to LiteRT format
+        yolo export model=yolo26n.pt format=litert # creates 'yolo26n.tflite'
         ```
 
-!!! note "Predict and Validate"
+For prediction, validation, and the version requirements, see the [LiteRT quickstart](litert.md#quickstart). JavaScript code that ran the TF.js model needs these changes:
 
-    The exported LiteRT `.tflite` model loads directly with `yolo predict` and `yolo val`, and runs in the browser via [LiteRT.js](https://developers.google.com/edge/litert/web). See the [LiteRT export guide](litert.md).
+- **Runtime**: load `yolo26n.tflite` with [LiteRT.js](https://developers.google.com/edge/litert/web) (`npm install @litertjs/core`) instead of loading `yolo26n_web_model/model.json` with TF.js. In Chrome, LiteRT.js with its `wasm` accelerator ran the FP32 YOLO26n exports, and the `nms=False` export returned the same five detections on `bus.jpg` as `YOLO()`.
+- **Input**: pass the image as `(1, 3, 640, 640)`, channels first, instead of `(1, 640, 640, 3)`. The values stay RGB `float32` scaled to 0-1. LiteRT.js needs fixed input and output shapes and `float32` or `int32` tensors; the FP32 and all three INT8 exports of YOLO26n have fixed `float32` inputs and outputs. The INT8 files were not run in LiteRT.js.
+- **Output**: export with `nms=False` and `max_det=300` to keep the `(1, 300, 6)` rows of `x1, y1, x2, y2, score, class` in input pixels that the first output of the YOLO26 TF.js model returned; there is no second `(1, 300)` output. Without `nms=False`, and for `quantize=8` and `"w8a16"` exports also with it, the file returns raw `(1, 84, 8400)` predictions that need NMS. The other tasks have other shapes, see [Output Format](litert.md#output-format).
+- **Node.js**: LiteRT.js did not load in Node.js, see the [FAQ](#does-litertjs-run-ultralytics-yolo26-models-in-nodejs). In Node.js, keep TensorFlow.js with a TF.js model from Ultralytics 8.4.82.
 
-### Export Arguments
+## Load Earlier TF.js Files
 
-| Argument   | Type                      | Default    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------- | ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`   | `str`                     | `'litert'` | Target format for the exported model; the deprecated `'tfjs'` value exports LiteRT.                                                                                                                                                                                                                                                                                                                                                                           |
-| `imgsz`    | `int` or `tuple`          | `640`      | Desired image size for the model input. Can be an integer for square images or a tuple `(height, width)` for specific dimensions.                                                                                                                                                                                                                                                                                                                             |
-| `quantize` | `int` or `str`            | `None`     | Quantization precision: `8` (static INT8, int8 weights + int8 activations; needs calibration `data`/`fraction`), `'w8a16'` (static, int8 weights + int16 activations; needs calibration `data`/`fraction`), `'w8a32'` (dynamic INT8, int8 weights + FP32 activations; no calibration needed), or `32`/unset (FP32). FP16 is not exported separately — an FP32 model runs in FP16 automatically on GPU delegates. Replaces the deprecated `half`/`int8` flags. |
-| `batch`    | `int`                     | `1`        | Specifies export model batch inference size or the max number of images the exported model will process concurrently in `predict` mode.                                                                                                                                                                                                                                                                                                                       |
-| `data`     | `str`                     | `None`     | Path to the [dataset](../datasets/index.md) YAML, essential for quantization; classification instead takes a dataset directory or a built-in dataset name. If omitted with `quantize=8` or `'w8a16'`, Ultralytics selects the default calibration dataset for the model task.                                                                                                                                                                                 |
-| `fraction` | `float`, `int`, or `list` | `1.0`      | Calibration subset as a ratio, image count, or `[train, val, test]` ratios/counts. Two-item lists leave `test` full, while `0` skips it.                                                                                                                                                                                                                                                                                                                      |
-| `device`   | `str`                     | `None`     | Specifies the device for exporting: CPU (`device=cpu`), MPS for Apple silicon (`device=mps`).                                                                                                                                                                                                                                                                                                                                                                 |
+`YOLO()` accepts the path of a `yolo26n_web_model/` directory or its `model.json`, but the first prediction stops with `TypeError: model='yolo26n_web_model' is not a supported model format`, followed by the list of supported formats. Ultralytics 8.4.82 did not run TF.js models either: the first prediction on the directory that it had just exported stopped with `NotImplementedError: Ultralytics TF.js inference is not currently supported.`
 
-For more details about the export process, visit the [Ultralytics documentation page on exporting](../modes/export.md).
+To run the model with Ultralytics, export it again from the `.pt` checkpoint with `format="litert"`, or with any other [export format](../modes/export.md#export-formats).
 
-## Deploying Exported YOLO26 TensorFlow.js Models
+The files still run in TensorFlow.js. On an Apple M4 Mac, TF.js 4.22.0 on Node.js 26.5.0 with its CPU backend ran the FP32 `yolo26n_web_model/` that Ultralytics 8.4.82 exported. For `bus.jpg` it returned a `(1, 300, 6)` and a `(1, 300)` output, and the rows of the first output matched the five detections of the current `nms=False` LiteRT export.
 
-Now that you have exported your YOLO26 model, the next step is to deploy it. The export produces a [LiteRT](litert.md) `.tflite` model that runs on-device and in the browser via [LiteRT.js](https://developers.google.com/edge/litert/web) — see the [LiteRT export guide](litert.md) for the current path.
+## Next Steps
 
-For reference, the legacy TensorFlow.js runtime resources are below:
+- **[LiteRT](litert.md)**: the current export, with its [quantization schemes](litert.md#quantization), [output format](litert.md#output-format), and [browser, Android, and iOS deployment guides](litert.md#deployment-guides).
+- **[TFLite](tflite.md)**: `format="tflite"`, deprecated in the same release, and how to load the `.tflite` files of the earlier export.
 
-- **[Chrome Extension](https://www.tensorflow.org/js/tutorials/deployment/web_ml_in_chrome)**: Here's the developer documentation for how to deploy your TF.js models to a Chrome extension.
+The diagram shows how TensorFlow.js converts models and runs them in the browser and in Node.js:
 
-- **[Run TensorFlow.js in Node.js](https://www.tensorflow.org/js/guide/nodejs)**: A TensorFlow blog post on running TensorFlow.js in Node.js directly.
+<p align="center">
+  <img width="100%" src="https://cdn.ul.run/i/deb6049be0dd044a4eb34b7c680977f0.avif" alt="TensorFlow.js browser ML inference architecture">
+</p>
 
-- **[Deploying TensorFlow.js - Node Project on Cloud Platform](https://www.tensorflow.org/js/guide/node_in_cloud)**: A TensorFlow blog post on deploying a TensorFlow.js model on a Cloud Platform.
-
-## Summary
-
-In this guide, we learned how to export Ultralytics YOLO26 models to the TensorFlow.js format. By exporting to TF.js, you gain the flexibility to optimize, deploy, and scale your YOLO26 models on a wide range of platforms.
-
-For further details on usage, visit the [TensorFlow.js official documentation](https://www.tensorflow.org/js/guide).
-
-For more information on integrating Ultralytics YOLO26 with other platforms and frameworks, don't forget to check out our [integration guide page](index.md). It's packed with great resources to help you make the most of YOLO26 in your projects.
+The TensorFlow.js guides cover the [Chrome extension](https://www.tensorflow.org/js/tutorials/deployment/web_ml_in_chrome), [Node.js](https://www.tensorflow.org/js/guide/nodejs), and [Node.js on a cloud platform](https://www.tensorflow.org/js/guide/node_in_cloud) deployments. For everything else, see the [TensorFlow.js guide](https://www.tensorflow.org/js/guide).
 
 ## FAQ
 
-### How do I export Ultralytics YOLO26 models to TensorFlow.js format?
+### Can I still export a YOLO26 model to TensorFlow.js?
 
-Exporting Ultralytics YOLO26 models to TensorFlow.js (TF.js) format is straightforward. You can follow these steps:
+Not with Ultralytics 8.4.83 or newer, where `format="tfjs"` writes a LiteRT file. Ultralytics 8.4.82, the last release with the TF.js export, still exported YOLO26n to a TF.js graph model when it was installed with its TensorFlow extra in a new virtual environment, here with Python 3.12 on Linux x86-64:
 
-!!! example "Usage"
+```bash
+pip install "ultralytics[export-tensorflow]==8.4.82"
+yolo export model=yolo26n.pt format=tfjs
+```
 
-    === "Python"
+The export writes the `yolo26n_web_model/` directory described in [What Changed](#what-changed). According to the 8.4.82 code, it stops on Linux ARM64 and with Python 3.13 or newer. A plain `pip install ultralytics==8.4.82` is not enough: its first TF.js export installed `tensorflowjs` and stopped with `ModuleNotFoundError: No module named 'pkg_resources'`, and the next one with a `Detected incompatible Protobuf Gencode/Runtime versions` error. A TF.js model converted with `tensorflowjs_converter` from the `yolo26n.pb` of the current [`format="pb"` export](tf-graphdef.md) did not run in TF.js 4.22.0: it stopped with `Error in conv2d: depth of input (128) must match input depth for filter 1.`
 
-        ```python
-        from ultralytics import YOLO
+### Does LiteRT.js run Ultralytics YOLO26 models in Node.js?
 
-        # Load a YOLO26 model
-        model = YOLO("yolo26n.pt")
-
-        # Export the model to LiteRT format (replaces TF.js)
-        model.export(format="litert", imgsz=640)  # use imgsz=224 for classification
-
-        # The exported '.tflite' model runs in the browser via LiteRT.js or locally with yolo predict/val.
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Export a YOLO26n PyTorch model to LiteRT format (replaces TF.js)
-        yolo export model=yolo26n.pt format=litert imgsz=640 # use imgsz=224 for classification
-
-        # The exported '.tflite' model runs in the browser via LiteRT.js or locally with yolo predict/val.
-        ```
-
-For more details about supported export options, visit the [Ultralytics documentation page on deployment options](../guides/model-deployment-options.md).
-
-### Why should I export my YOLO26 models to TensorFlow.js?
-
-Exporting YOLO26 models to TensorFlow.js offers several advantages, including:
-
-1. **Local Execution:** Models can run directly in the browser or Node.js, reducing latency and enhancing user experience.
-2. **Cross-Platform Support:** TF.js supports multiple environments, allowing flexibility in deployment.
-3. **Offline Capabilities:** Enables applications to function without an internet connection, ensuring reliability and privacy.
-4. **GPU Acceleration:** Leverages WebGL for GPU acceleration, optimizing performance on devices with limited resources.
-
-### How does TensorFlow.js benefit browser-based machine learning applications?
-
-TensorFlow.js is specifically designed for efficient execution of ML models in browsers and Node.js environments. Here's how it benefits browser-based applications:
-
-- **Reduces Latency:** Runs machine learning models locally, providing immediate results without relying on server-side computations.
-- **Improves Privacy:** Keeps sensitive data on the user's device, minimizing security risks.
-- **Enables Offline Use:** Models can operate without an internet connection, ensuring consistent functionality.
-- **Supports Multiple Backends:** Offers flexibility with backends like CPU, WebGL, WebAssembly (WASM), and WebGPU for varying computational needs.
-
-Interested in learning more about TF.js? Check out the [official TensorFlow.js guide](https://www.tensorflow.org/js/guide).
-
-### What are the key features of TensorFlow.js for deploying YOLO26 models?
-
-Key features of TensorFlow.js include:
-
-- **Cross-Platform Support:** TF.js can be used in both web browsers and Node.js, providing extensive deployment flexibility.
-- **Multiple Backends:** Supports CPU, WebGL for GPU acceleration, WebAssembly (WASM), and WebGPU for advanced operations.
-- **Offline Capabilities:** Models can run directly in the browser without internet connectivity, making it ideal for developing responsive web applications.
-
-For deployment scenarios and more in-depth information, see our section on [Deployment Options with TensorFlow.js](#deployment-options-with-tensorflowjs).
-
-### Can I deploy a YOLO26 model on server-side Node.js applications using TensorFlow.js?
-
-Yes, TensorFlow.js allows the deployment of YOLO26 models on Node.js environments. This enables server-side machine learning applications that benefit from the processing power of a server and access to server-side data. Typical use cases include real-time data processing and machine learning pipelines on backend servers.
-
-To get started with Node.js deployment, refer to the [Run TensorFlow.js in Node.js](https://www.tensorflow.org/js/guide/nodejs) guide from TensorFlow.
+No: in Node.js 26.5.0, `@litertjs/core` 2.6.0 stopped with `ReferenceError: document is not defined` before it loaded a model, so the Ultralytics YOLO26n export ran only in a browser. `@litertjs/core` 2.6.0 loads its WebAssembly runtime through a `<script>` element or a web worker. For Node.js, a TF.js model from Ultralytics 8.4.82 ran with TF.js 4.22.0, as described above.

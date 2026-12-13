@@ -38,6 +38,7 @@ class ObjectBlurrer(BaseSolution):
             **kwargs (Any): Keyword arguments passed to the parent class and for configuration including:
                 - blur_ratio (float): Intensity of the blur effect, default 0.5. Values below 0.1 reset to 0.5.
         """
+        kwargs.setdefault("tracker", None)  # use every per-frame detection unless a tracker is requested
         super().__init__(**kwargs)
         blur_ratio = self.CFG["blur_ratio"]
         if blur_ratio < 0.1:
@@ -55,9 +56,9 @@ class ObjectBlurrer(BaseSolution):
             im0 (np.ndarray): The input image containing detected objects.
 
         Returns:
-            (SolutionResults): Object containing the processed image and number of tracked objects.
+            (SolutionResults): Object containing the processed image and number of detected objects.
                 - plot_im (np.ndarray): The annotated output image with blurred objects.
-                - total_tracks (int): The total number of tracked objects in the frame.
+                - total_tracks (int): The total number of detected objects in the frame.
 
         Examples:
             >>> blurrer = ObjectBlurrer()
@@ -87,4 +88,4 @@ class ObjectBlurrer(BaseSolution):
         self.display_output(plot_im)  # Display the output using the base class function
 
         # Return a SolutionResults
-        return SolutionResults(plot_im=plot_im, total_tracks=len(self.track_ids))
+        return SolutionResults(plot_im=plot_im, total_tracks=len(self.boxes))

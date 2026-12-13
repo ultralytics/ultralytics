@@ -8,10 +8,9 @@ import math
 import os
 import time
 import urllib
-from codecs import BOM_UTF8
 from dataclasses import dataclass
 from functools import partial
-from io import BytesIO, TextIOWrapper
+from io import BytesIO
 from multiprocessing.pool import ThreadPool
 from pathlib import Path
 from threading import Thread
@@ -22,8 +21,8 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 
-from ultralytics.data.utils import FORMATS_HELP_MSG, IMG_FORMATS, VID_FORMATS
-from ultralytics.utils import IS_COLAB, IS_KAGGLE, LOGGER, NUM_THREADS, ops
+from ultralytics.data.utils import FORMATS_HELP_MSG, IMG_FORMATS, VID_FORMATS, tile_windows
+from ultralytics.utils import IS_COLAB, IS_KAGGLE, LOGGER, NUM_THREADS, REQUEST_HEADERS, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.patches import PIL_FALLBACK_SUFFIXES, imread
 
@@ -55,6 +54,14 @@ class SourceTypes:
     tensor: bool = False
 
 
+def tile_batches(images: list[np.ndarray], size: int | tuple[int, int], batch: int, overlap: float):
+    """Yield bounded crop batches and their (source index, window) metadata without copying source images."""
+    windows = [(i, w) for i, image in enumerate(images) for w in tile_windows(image.shape[:2], size, overlap)]
+    for start in range(0, len(windows), batch):
+        chunk = windows[start : start + batch]
+        yield [images[i][y1:y2, x1:x2] for i, (x1, y1, x2, y2) in chunk], chunk, start + batch >= len(windows)
+
+
 class LoadStreams:
     """Stream Loader for various types of video streams.
 
@@ -67,7 +74,8 @@ class LoadStreams:
         buffer (bool): Whether to buffer input streams.
         running (bool): Flag to indicate if the streaming thread is running.
         mode (str): Set to 'stream' indicating real-time capture.
-        imgs (list[list[np.ndarray]]): List of image frames for each stream.
+        imgs (list[list[tuple[np.ndarray, int]]]): Buffered images paired with source frame indices.
+        frame_steps (list[int]): Source frame distance between delivered images for each stream.
         fps (list[float]): List of FPS for each stream.
         frames (list[int]): List of total frames for each stream.
         threads (list[Thread]): List of threads for each stream.
@@ -94,6 +102,7 @@ class LoadStreams:
         - The class uses threading to efficiently load frames from multiple streams simultaneously.
         - It automatically handles YouTube links, converting them to the best available stream URL.
         - The class implements a buffer system to manage frame storage and retrieval.
+        - A streams file such as `list.streams` is read as UTF-8. Re-save a list written in a legacy encoding as UTF-8.
     """
 
     def __init__(self, sources: str = "file.streams", vid_stride: int = 1, buffer: bool = False, channels: int = 3):
@@ -113,10 +122,8 @@ class LoadStreams:
         self.cv2_flag = cv2.IMREAD_GRAYSCALE if channels == 1 else cv2.IMREAD_COLOR  # grayscale or color (BGR)
 
         if os.path.isfile(sources):
-            with open(sources, "rb") as f:
-                encoding = "utf-8-sig" if f.peek(3).startswith(BOM_UTF8) else None
-                with TextIOWrapper(f, encoding=encoding) as reader:
-                    sources = reader.read().rsplit()
+            with open(sources, encoding="utf-8") as f:
+                sources = [s for s in map(str.strip, f) if s]  # one source per line, paths may contain spaces
             if not sources:
                 raise FileNotFoundError(f"No streams found in {f.name}. {FORMATS_HELP_MSG}")
         else:
@@ -127,7 +134,9 @@ class LoadStreams:
         self.frames = [0] * n
         self.threads = [None] * n
         self.caps = [None] * n  # video capture objects
-        self.imgs = [[] for _ in range(n)]  # images
+        self.imgs = [[] for _ in range(n)]  # images paired with their source frame indices
+        self.frame_indices = [0] * n
+        self.frame_steps = [vid_stride] * n
         self.shape = [[] for _ in range(n)]  # image shapes
         self.sources = [ops.clean_str(x).replace(os.sep, "_") for x in sources]  # clean source names for later
         try:
@@ -145,7 +154,9 @@ class LoadStreams:
                     )
                 self.caps[i] = cv2.VideoCapture(s)  # store video capture object
                 if not self.caps[i].isOpened():
-                    raise ConnectionError(f"{st}Failed to open {s}")
+                    raise ConnectionError(
+                        f"{st}Failed to open {s}. Pass a stream or a direct link to an image or video file, not a web page."
+                    )
                 w = int(self.caps[i].get(cv2.CAP_PROP_FRAME_WIDTH))
                 h = int(self.caps[i].get(cv2.CAP_PROP_FRAME_HEIGHT))
                 fps = self.caps[i].get(cv2.CAP_PROP_FPS)  # warning: may return 0, nan or a 90 kHz RTP clock rate
@@ -158,7 +169,7 @@ class LoadStreams:
                 if not success or im is None:
                     raise ConnectionError(f"{st}Failed to read images from {s}")
                 im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None] if self.cv2_flag == cv2.IMREAD_GRAYSCALE else im
-                self.imgs[i].append(im)
+                self.imgs[i].append((im, 0))
                 self.shape[i] = im.shape
                 self.threads[i] = Thread(target=self.update, args=([i, self.caps[i], s]), daemon=True)
                 LOGGER.info(f"{st}Success ✅ ({self.frames[i]} frames of shape {w}x{h} at {self.fps[i]:.2f} FPS)")
@@ -190,9 +201,9 @@ class LoadStreams:
                     elif self.cv2_flag == cv2.IMREAD_GRAYSCALE:
                         im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None]
                     if self.buffer:
-                        self.imgs[i].append(im)
+                        self.imgs[i].append((im, n))
                     else:
-                        self.imgs[i] = [im]
+                        self.imgs[i] = [(im, n)]
             else:
                 time.sleep(0.01)  # wait until the buffer has room
 
@@ -231,14 +242,12 @@ class LoadStreams:
                 if not x:
                     LOGGER.warning(f"Waiting for stream {i}")
 
-            # Get and remove the first frame from imgs buffer
-            if self.buffer:
-                images.append(x.pop(0))
-
-            # Get the last frame, and clear the rest from the imgs buffer
-            else:
-                images.append(x.pop(-1) if x else np.zeros(self.shape[i], dtype=np.uint8))
+            image, frame_index = x.pop(0 if self.buffer else -1)
+            if not self.buffer:
                 x.clear()
+            images.append(image)
+            self.frame_steps[i] = max(self.vid_stride, frame_index - self.frame_indices[i])
+            self.frame_indices[i] = frame_index
 
         return self.sources, images, [""] * self.bs
 
@@ -366,6 +375,7 @@ class LoadImagesAndVideos:
         - Supports various image formats including HEIC.
         - Handles both local files and directories.
         - Can read from a *.txt or *.csv file containing paths to images and videos.
+        - A *.txt or *.csv source list is read as UTF-8. Re-save a list written in a legacy encoding as UTF-8.
     """
 
     def __init__(self, path: str | Path | list | tuple, batch: int = 1, vid_stride: int = 1, channels: int = 3):
@@ -381,11 +391,7 @@ class LoadImagesAndVideos:
         source_path = path
         parent = None
         if isinstance(path, (str, Path)) and Path(path).suffix.lower() in {".txt", ".csv"}:  # txt/csv file with sources
-            parent = Path(path).parent
-            with open(path, "rb") as f:
-                encoding = "utf-8-sig" if f.peek(3).startswith(BOM_UTF8) else None
-                with TextIOWrapper(f, encoding=encoding) as reader:
-                    content = reader.read()
+            parent, content = Path(path).parent, Path(path).read_text(encoding="utf-8")
             if Path(path).suffix.lower() == ".txt":
                 path = content.splitlines()
             else:
@@ -425,8 +431,8 @@ class LoadImagesAndVideos:
         self.vid_stride = vid_stride  # video frame-rate stride
         self.bs = batch
         self.cv2_flag = {1: cv2.IMREAD_GRAYSCALE, 3: cv2.IMREAD_COLOR}.get(channels, cv2.IMREAD_UNCHANGED)
-        if any(videos):
-            self._new_video(videos[0])  # new video
+        if videos and not images:  # mixed sources open the first video after the images
+            self._new_video(videos[0])
         else:
             self.cap = None
         if self.nf == 0:
@@ -458,14 +464,10 @@ class LoadImagesAndVideos:
                 if not self.cap or not self.cap.isOpened():
                     self._new_video(path)
 
-                success = False
-                for _ in range(self.vid_stride):
-                    success = self.cap.grab()
-                    if not success:
-                        break  # end of video or failure
-
-                if success:
+                if self.cap.grab():
                     success, im0 = self.cap.retrieve()
+                    for _ in range(self.vid_stride - 1):  # read frames 0, vid_stride, 2 * vid_stride, ...
+                        self.cap.grab()
                     if success and im0 is not None:
                         if self.cv2_flag == cv2.IMREAD_GRAYSCALE:
                             im0 = cv2.cvtColor(im0, cv2.COLOR_BGR2GRAY)[..., None]
@@ -473,10 +475,6 @@ class LoadImagesAndVideos:
                         paths.append(path)
                         imgs.append(im0)
                         info.append(f"video {self.count + 1}/{self.nf} (frame {self.frame}/{self.frames}) {path}: ")
-                        if self.frame == self.frames:  # end of video, flush so a batch never spans two videos
-                            self.count += 1
-                            self.cap.release()
-                            break
                 else:
                     # Move to the next file if the current video ended or failed to open
                     self.count += 1
@@ -524,7 +522,7 @@ class LoadImagesAndVideos:
         self.fps = self.cap.get(cv2.CAP_PROP_FPS)  # keep the float, int() turns 29.97 into 29 and stretches the video
         if not self.cap.isOpened():
             raise FileNotFoundError(f"Failed to open video {path}")
-        self.frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.vid_stride)
+        self.frames = math.ceil(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.vid_stride)
 
     def __len__(self) -> int:
         """Return the number of batches in the dataset."""
@@ -541,7 +539,9 @@ class LoadPilAndNumpy:
         paths (list[str]): List of image paths or autogenerated filenames.
         im0 (list[np.ndarray]): List of images stored as Numpy arrays.
         mode (str): Type of data being processed, set to 'image'.
-        bs (int): Batch size, equivalent to the length of `im0`.
+        bs (int): Batch size, the length of `im0` unless a predictor that runs one image at a time lowers it to 1.
+        frame (int): 1-based index of the last image yielded, the frame a SAM video predictor tracks.
+        frames (int): Number of images, the frame count when a SAM video predictor tracks them as one sequence.
 
     Methods:
         _single_check: Validate and format a single image to a Numpy array.
@@ -572,7 +572,7 @@ class LoadPilAndNumpy:
         self.paths = [getattr(im, "filename", "") or f"image{i}.jpg" for i, im in enumerate(im0)]
         self.im0 = [self._single_check(im, channels) for im in im0]
         self.mode = "image"
-        self.bs = len(self.im0)
+        self.bs = self.frames = len(self.im0)
         self.count = 0
 
     @staticmethod
@@ -587,13 +587,15 @@ class LoadPilAndNumpy:
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)
         if pil:
-            im = ImageOps.exif_transpose(im)
+            im = ImageOps.exif_transpose(im) if im.getexif().get(274, 1) in range(2, 9) else im  # skip the upright copy
             if im.mode.startswith("I;16"):  # convert() clips 16-bit values at 255, scale them like cv2 does
                 im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))
             flag = "L" if channels == 1 else "RGB"
             im = np.asarray(im if im.mode == flag else im.convert(flag))  # convert() copies even when mode matches
         elif im.dtype == np.uint16:  # e.g. cv2.IMREAD_UNCHANGED frames, scaled to 8 bits like imread and PIL I;16
             im = (im >> 8).astype(np.uint8)
+        elif im.dtype.kind == "f":  # 0-255 floats as uint8: cv2, PIL (classify) and MPS reject some float dtypes
+            im = im.astype(np.uint8)
         im = np.atleast_3d(im)
         # Both routes validate here: a zero dimension divides by zero in LetterBox, and a batched array reads
         # shape[2] as a channel count it is not. Raised rather than asserted so `python -O` keeps the check, and
@@ -613,7 +615,6 @@ class LoadPilAndNumpy:
                 return cv2.cvtColor(im[..., 0], cv2.COLOR_GRAY2BGR)
             return np.repeat(im, channels, axis=2)
         if channels == 1:
-            im = im.astype(np.float32, copy=False) if im.dtype.kind == "f" else im
             return cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)[..., None]
         return cv2.cvtColor(im, cv2.COLOR_BGRA2BGR) if u8 and c == 4 else np.ascontiguousarray(im[..., :3])
 
@@ -622,11 +623,12 @@ class LoadPilAndNumpy:
         return len(self.im0)
 
     def __next__(self) -> tuple[list[str], list[np.ndarray], list[str]]:
-        """Return the next batch of images, paths, and metadata for processing."""
-        if self.count == 1:  # loop only once as it's batch inference
+        """Return the next `bs` images with their paths and metadata, all images in one batch by default."""
+        if self.count >= len(self.im0):
             raise StopIteration
-        self.count += 1
-        return self.paths, self.im0, [""] * self.bs
+        i = self.count
+        self.count = self.frame = i + self.bs
+        return self.paths[i : self.count], self.im0[i : self.count], [""] * self.bs
 
     def __iter__(self):
         """Iterate through PIL/numpy images, yielding paths, raw images, and metadata for processing."""
@@ -727,7 +729,7 @@ def autocast_list(source: list[Any]) -> list[Image.Image | np.ndarray]:
             if str(im).lower().startswith(("https://", "http://")):  # requests: urllib pre-3.11 lacks 308 redirects
                 import requests  # scoped as slow import
 
-                im = BytesIO(requests.get(im, timeout=30).content)
+                im = BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content)
             im = Image.open(im)
             filename = im.filename
             im = ImageOps.exif_transpose(im)

@@ -1773,16 +1773,13 @@ def test_cost_volume_builds_with_the_level_count_its_yaml_declares():
 
 def _s3d_yaml_with(tmp_path, **training):
     """Write a yolo26n-s3d YAML whose `training:` block carries the given overrides."""
-    import yaml
+    from ultralytics.utils import ROOT, YAML
 
-    from ultralytics.utils import ROOT
-
-    with open(ROOT / "cfg/models/26/yolo26-s3d.yaml") as f:
-        cfg = yaml.safe_load(f)
+    cfg = YAML.load(ROOT / "cfg/models/26/yolo26-s3d.yaml")
     cfg["training"] = {**cfg.get("training", {}), **training}
     cfg["scale"] = "n"
     p = tmp_path / "arm-s3d.yaml"
-    p.write_text(yaml.safe_dump(cfg))
+    YAML.save(p, cfg)
     return str(p)
 
 
@@ -1825,27 +1822,24 @@ def test_bin_count_default_is_64_and_overridable(tmp_path):
     bins — inherits the measured optimum. The override path still has to work, because it is what the bin sweep itself
     used and what any future per-dataset tuning needs.
     """
-    import yaml
-
     from ultralytics.models.yolo.s3d.head import AUX_SPECS, DEPTH_BINS
-    from ultralytics.utils import ROOT
+    from ultralytics.utils import ROOT, YAML
 
     assert DEPTH_BINS == 64, "the shipped default is the measured optimum of the bin curve"
     assert AUX_SPECS["depth"] == 64, "AUX_SPECS must track DEPTH_BINS or the branch is sized wrong"
 
-    with open(ROOT / "cfg/models/26/yolo26-s3d.yaml") as f:
-        cfg = yaml.safe_load(f)
+    cfg = YAML.load(ROOT / "cfg/models/26/yolo26-s3d.yaml")
     cfg["training"] = {k: v for k, v in cfg.get("training", {}).items() if k != "depth_bins"}
     cfg["scale"] = "n"
     silent = tmp_path / "silent-s3d.yaml"
-    silent.write_text(yaml.safe_dump(cfg))
+    YAML.save(silent, cfg)
     head = YOLO(str(silent)).model.model[-1]
     assert head.depth_dfl.n_bins == 64
     assert head.aux["depth"][0][-1].out_channels == 64
 
     cfg["training"]["depth_bins"] = 16  # the override must still win
     override = tmp_path / "override-s3d.yaml"
-    override.write_text(yaml.safe_dump(cfg))
+    YAML.save(override, cfg)
     head = YOLO(str(override)).model.model[-1]
     assert head.depth_dfl.n_bins == 16
     assert head.aux["depth"][0][-1].out_channels == 16

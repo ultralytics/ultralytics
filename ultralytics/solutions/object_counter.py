@@ -79,20 +79,14 @@ class ObjectCounter(BaseSolution):
 
         if len(self.region) == 2:  # Linear region (defined as a line segment)
             if self.r_s.intersects(self.LineString([prev_position, current_centroid])):
-                # Determine orientation of the region (vertical or horizontal)
-                if abs(self.region[0][0] - self.region[1][0]) < abs(self.region[0][1] - self.region[1][1]):
-                    # Vertical region: Compare x-coordinates to determine direction
-                    if current_centroid[0] > prev_position[0]:  # Moving right
-                        self.in_count += 1
-                        self.classwise_count[self.names[cls]]["IN"] += 1
-                    else:  # Moving left
-                        self.out_count += 1
-                        self.classwise_count[self.names[cls]]["OUT"] += 1
-                # Horizontal region: Compare y-coordinates to determine direction
-                elif current_centroid[1] > prev_position[1]:  # Moving downward
+                # Direction is the side of the line the object moves toward: down for wide lines, right for tall lines
+                (x0, y0), (x1, y1) = self.region
+                dx, dy = x1 - x0, y1 - y0
+                moved = (current_centroid[0] - prev_position[0]) * -dy + (current_centroid[1] - prev_position[1]) * dx
+                if moved * (dx if abs(dx) >= abs(dy) else -dy) > 0:  # Moving down or right
                     self.in_count += 1
                     self.classwise_count[self.names[cls]]["IN"] += 1
-                else:  # Moving upward
+                else:  # Moving up or left
                     self.out_count += 1
                     self.classwise_count[self.names[cls]]["OUT"] += 1
                 self.counted_ids.add(track_id)

@@ -17,7 +17,7 @@ def torch2openvino(
     dynamic: bool = False,
     quantize: int | str | None = None,
     calibration_dataset: Any | None = None,
-    int8_detect: bool = False,
+    device: str | None = None,
     prefix: str = "",
 ) -> Any:
     """Export a PyTorch model to OpenVINO format with optional INT8 quantization.
@@ -29,7 +29,7 @@ def torch2openvino(
         dynamic (bool): Whether to use dynamic input shapes.
         quantize (int | str | None): Precision scheme, e.g. 16 for FP16 or 8 for INT8.
         calibration_dataset (nncf.Dataset | None): Dataset for INT8 calibration (required when ``quantize=8``).
-        int8_detect (bool): Whether to keep the detection head in floating-point precision during INT8 quantization.
+        device (str | None): Inference device; ``npu`` selects symmetric INT8 activations for CNN detection heads.
         prefix (str): Prefix for log messages.
 
     Returns:
@@ -44,33 +44,40 @@ def torch2openvino(
     # nn.Module, so it doesn't re-trace internally with check_trace=True - that re-trace-and-diff sanity check is
     # non-deterministic on NMS models and fails with "Graphs differed across invocations!". check_trace=False skips
     # the same check on our own trace.
-    ts = torch.jit.trace(model, im, strict=False, check_trace=False)
+    ts = torch.jit._trace.trace(model, im, strict=False, check_trace=False)
     ov_model = ov.convert_model(ts, input=None if dynamic else input_shape, example_input=im)
     if quantize == 8:
         import nncf
 
-        from ultralytics.nn.modules import RTDETRDecoder
+        from ultralytics.nn.modules import Depth, Detect, RTDETRDecoder
 
+        name, head = next(
+            ((n, m) for n, m in model.named_modules() if isinstance(m, (Depth, Detect, RTDETRDecoder))), ("", None)
+        )
         ignored_scope = None
-        if int8_detect:
-            operations = ov_model.get_ordered_ops()
-            sigmoid_names = [op.get_friendly_name() for op in operations if op.get_type_name() == "Sigmoid"]
-            head_scope = sigmoid_names[-1].split("/", 1)[0]
+        # Keep the head decode float: one INT8 scale over boxes and scores, or over the exp of depth, clips it
+        if head is not None:
             ignored_scope = nncf.IgnoredScope(
                 names=[
                     op.get_friendly_name()
-                    for op in operations
+                    for op in ov_model.get_ordered_ops()
                     if op.get_type_name() == "Sigmoid"
-                    or op.get_friendly_name().startswith((f"{head_scope}/", f"{head_scope}.dfl"))
+                    or op.get_friendly_name().startswith((f"__module.{name}/", f"__module.{name}.dfl"))
+                    # Unscoped ops stay float: NMSModel's IoU math (quantizing it drops boxes) and stray frontend ops
+                    or (
+                        not op.get_friendly_name().startswith("__module.")
+                        and op.get_type_name() not in {"Parameter", "Constant", "Result"}
+                    )
                 ]
             )
         ov_model = nncf.quantize(
             model=ov_model,
             calibration_dataset=calibration_dataset,
-            preset=nncf.QuantizationPreset.MIXED,
-            model_type=nncf.ModelType.TRANSFORMER
-            if any(isinstance(m, RTDETRDecoder) for m in model.modules())
-            else None,
+            # NPU runs CNN detection heads about 2x faster with symmetric activations; CPU and GPU gain little
+            preset=nncf.QuantizationPreset.PERFORMANCE
+            if isinstance(head, Detect) and str(device).lower().startswith("npu")
+            else nncf.QuantizationPreset.MIXED,
+            model_type=nncf.ModelType.TRANSFORMER if isinstance(head, RTDETRDecoder) else None,
             # Calibrate on the full dataset like other INT8 backends, not nncf's 300-batch default
             subset_size=calibration_dataset.get_length() or 300,
             ignored_scope=ignored_scope,

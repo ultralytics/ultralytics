@@ -47,7 +47,10 @@ Four summary cards at the top of the page show:
 | **HTTP P95 Latency (24h)** | Average of the hourly 95th-percentile latencies, weighted by volume                   |
 
 P95 rather than median latency is reported because health checks return in a couple of milliseconds and would otherwise
-dominate the picture of real inference latency.
+dominate the picture of real [inference latency](https://www.ultralytics.com/glossary/inference-latency).
+
+The three HTTP cards include the last 24 hours of stopped deployments, and a stopped deployment's card in the
+deployments list still shows its request count.
 
 !!! warning "Error Rate Alert"
 
@@ -92,9 +95,9 @@ Each deployment page shows real-time metrics above its `Overview`, `Monitoring`,
 | **HTTP Error Rate (24h)**  | Share of 4xx and 5xx responses                                       |
 | **HTTP P95 Latency (24h)** | 95th percentile of the 15-minute P95 latencies                       |
 
-Each card shows a sparkline and refreshes every minute, next to a card linking to the deployed model. Metrics are
-collected only for deployments in the **Ready** state. On the Deployments tab, metrics are fetched for the 20 most
-recent deployments.
+Each card shows a sparkline and refreshes every minute, next to a card linking to the deployed model. A stopped
+deployment serves no requests, so it records no new metrics, but its page still shows its last 24 hours. On the
+Deployments tab, metrics are fetched for the 20 most recent deployments.
 
 ### Health Check
 
@@ -110,7 +113,7 @@ Health checks auto-retry while unhealthy and stop once the endpoint responds. Op
 health check, and the re-ping button triggers another one, which doubles as a way to warm a scaled-to-zero endpoint before
 sending traffic.
 
-![Ultralytics Platform Deployment Card Health Check Healthy With Latency](https://cdn.ul.run/i/38a6788a1948765e4e3120de79812717.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Card Health Check Healthy With Latency](https://cdn.ul.run/i/ef3a490679273ff494de3b05c897e81e.avif)<!-- screenshot -->
 
 !!! info "Cold Start Tolerance"
 
@@ -124,7 +127,7 @@ Open the deployment page of a **Ready** dedicated endpoint and select the **Moni
 
     Monitoring is available on every **Ready** dedicated endpoint, including default-size endpoints on the Free plan. Existing endpoints are not automatically updated with every runtime release, so an older endpoint may show **Monitoring unavailable** until its runtime is updated.
 
-![Ultralytics Platform Deployment Monitoring Temporary Examples And Statistics](https://cdn.ul.run/i/a8466113958764047eb0b1ad9fc6989a.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Temporary Examples And Statistics](https://cdn.ul.run/i/b0d35e30ba6add4ad53218a36c7529e9.avif)<!-- screenshot -->
 
 !!! warning "Temporary Data"
 
@@ -139,7 +142,7 @@ The gallery contains recent processed images with prediction overlays. Open an i
 - **Replacement:** Older examples are replaced when either limit is reached. An example may become unavailable while you are viewing it.
 - **Storage:** Temporary examples remain in endpoint memory. Saving them to a dataset uses normal workspace storage and processing limits.
 
-![Ultralytics Platform Deployment Monitoring Prediction Viewer](https://cdn.ul.run/i/0792c980f50b10ef67a09a4fd7e3bbc3.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Prediction Viewer](https://cdn.ul.run/i/765a0405e10e171b6560874bfdb15cd5.avif)<!-- screenshot -->
 
 ### Save Examples to a Dataset
 
@@ -150,7 +153,7 @@ Workspace members with content editing permission can save examples to a dataset
 3. Choose an existing dataset with the same task as the deployed model. Connected-source datasets are excluded; create a compatible dataset first if none is available.
 4. Click the **Save** button, which shows the selected image count, then open the dataset to follow processing.
 
-Selected images and predictions are copied through the standard dataset upload and ingestion workflow. Normal quota, class mapping, and duplicate handling apply. Saving leaves the temporary examples in the gallery; successfully ingested dataset images survive endpoint restarts and deletion. Review predicted labels before using them for training. Each saved image records `deploymentId`, `deploymentName`, `deploymentRegion`, and `deploymentRegionName` in its [custom metadata](../data/datasets.md#fullscreen-viewer), which dataset search matches; names are recorded as they were at save time, and an image skipped as a duplicate keeps its existing metadata.
+Selected images and predictions are copied through the standard dataset upload and ingestion workflow. Normal quota, class mapping, and duplicate handling apply. Saving leaves the temporary examples in the gallery; successfully ingested dataset images survive endpoint restarts and deletion. Review predicted labels before using them for training. Each saved image records `deploymentId`, `deploymentName`, `deploymentRegion`, `deploymentRegionName`, and `capturedAt` (when the endpoint captured the example) in its [custom metadata](../data/datasets.md#fullscreen-viewer), which dataset search matches; names are recorded as they were at save time, and an image skipped as a duplicate keeps its existing metadata. Endpoints on a current runtime also record `modelId`, the ID of the model that made the prediction, so saved images still show which model labeled them after you replace the endpoint's model.
 
 ![Ultralytics Platform Deployment Monitoring Save Examples To Dataset](https://cdn.ul.run/i/6206b03431d60b029528150ddbdaba58.avif)<!-- screenshot -->
 
@@ -160,7 +163,7 @@ To remove temporary examples, use an image's hover trash control or select examp
 
 Statistics aggregate processed images independently of the gallery. Deleting or replacing an example does not subtract its contribution. The summary shows images, predictions, and images without predictions for the selected period; depth models show image counts.
 
-The date picker defaults to the last **30 days** and accepts ranges up to **365 days**. Selected dates use **UTC** boundaries; chart timestamps display in local time. Recent ranges of up to three days use hourly history when the full range falls within the last 72 hours; other ranges use daily history. The date range filters statistics, while the gallery continues to show the current temporary examples.
+The date picker defaults to the last **30 days** and accepts ranges up to **365 days**. Selected dates are your local days: hourly history follows them exactly, daily totals cover whole **UTC** days, and chart times display in local time. Recent ranges of up to three days use hourly history when the full range falls within the last 72 hours; other ranges use daily history. The date range filters statistics, while the gallery continues to show the current temporary examples.
 
 History is bounded to **72 hourly buckets** and **365 daily buckets**, and is available only since the current instance started. A selected period with no processed images shows **No images processed in this period**.
 
@@ -177,9 +180,9 @@ Available charts depend on the task and collected predictions:
 | **Prediction Dimensions** | Prediction width and height relative to the input image, when box dimensions are available                      |
 | **Prediction Locations**  | Spatial heatmap of predictions, when location data is available                                                 |
 
-![Ultralytics Platform Deployment Monitoring Prediction Statistics](https://cdn.ul.run/i/dd749ddde22b94239967d3dce40ad1c1.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Prediction Statistics](https://cdn.ul.run/i/8e9d5dd5c93505e96cbb524694b69cc2.avif)<!-- screenshot -->
 
-![Ultralytics Platform Deployment Monitoring Confidence And Spatial Statistics](https://cdn.ul.run/i/a0c947af96b544fd7bc478323c12422b.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Confidence And Spatial Statistics](https://cdn.ul.run/i/aa6ad619255bb1a784ab78a54803fb52.avif)<!-- screenshot -->
 
 !!! tip "Interpreting Statistics"
 
@@ -191,7 +194,7 @@ Monitoring refreshes automatically while its panel is open and visible, and paus
 
 Each deployment page includes a `Logs` tab for viewing recent log entries:
 
-![Ultralytics Platform Deployment Card Logs Tab With Severity Filter](https://cdn.ul.run/i/ad6dfa8794a177c51b61e489df5dc1db.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Card Logs Tab With Severity Filter](https://cdn.ul.run/i/87037aefcf97a0fcde61bdb431b411cc.avif)<!-- screenshot -->
 
 ### Log Entries
 
@@ -252,7 +255,7 @@ placeholder:
     headers = {"Authorization": "Bearer YOUR_API_KEY"}
 
     # Inference parameters
-    data = {"conf": 0.25, "iou": 0.7, "imgsz": 640}
+    data = {"conf": 0.25, "iou": 0.5, "imgsz": 640}
 
     # Send image for inference
     with open("image.jpg", "rb") as f:
@@ -268,7 +271,7 @@ placeholder:
     const formData = new FormData();
     formData.append("file", fileInput.files[0]);
     formData.append("conf", "0.25");
-    formData.append("iou", "0.7");
+    formData.append("iou", "0.5");
     formData.append("imgsz", "640");
 
     // Send image for inference
@@ -293,7 +296,7 @@ placeholder:
       -H "Authorization: Bearer YOUR_API_KEY" \
       -F "file=@image.jpg" \
       -F "conf=0.25" \
-      -F "iou=0.7" \
+      -F "iou=0.5" \
       -F "imgsz=640"
     ```
 
@@ -313,7 +316,7 @@ Every deployment is addressed by its owner and deployment name, and each route r
 ### Deployment Metrics
 
 ```http
-GET /api/deployments/{owner}/{deployment}/metrics?range=24h
+GET /v1/deployments/{owner}/{deployment}/metrics?range=24h
 ```
 
 **Python SDK:** `client.deployments.metrics(owner, deployment, range="24h")`
@@ -336,7 +339,7 @@ requests are omitted) plus total requests, error rate, and `avgLatencyMs`, the a
 ### Deployment Logs
 
 ```http
-GET /api/deployments/{owner}/{deployment}/logs?limit=50&severity=ERROR,WARNING
+GET /v1/deployments/{owner}/{deployment}/logs?limit=50&severity=ERROR,WARNING
 ```
 
 **Python SDK:** `client.deployments.logs(owner, deployment, limit=50, severity="ERROR,WARNING")`
@@ -352,7 +355,7 @@ Returns recent log entries with optional severity filter and pagination.
 ### Deployment Health
 
 ```http
-GET /api/deployments/{owner}/{deployment}/health
+GET /v1/deployments/{owner}/{deployment}/health
 ```
 
 **Python SDK:** `client.deployments.health(owner, deployment)`
@@ -371,7 +374,7 @@ An unhealthy response omits `status` when the endpoint could not be reached at a
 
 !!! note "Dashboard Overview"
 
-    The aggregated numbers on the Deployments tab are not available as a single REST endpoint. Reproduce them by calling the metrics route for each deployment returned by `GET /api/deployments/{owner}` (`client.deployments.list(owner)`).
+    The aggregated numbers on the Deployments tab are not available as a single REST endpoint. Reproduce them by calling the metrics route for each deployment returned by `GET /v1/deployments/{owner}` (`client.deployments.list(owner)`).
 
 ## Performance Optimization
 
@@ -428,5 +431,6 @@ Yes, the **Deployments** tab on your profile shows all endpoints with aggregated
 
 ### Do stopped deployments still report metrics?
 
-No. Metrics and health checks are collected only for deployments in the **Ready** state. A stopped endpoint keeps its
-deployment page and history window but shows no live numbers until you start it again.
+A stopped deployment records no new metrics, since it serves no requests, but its deployment page and the Deployments
+tab cards still show its HTTP metrics from the last 24 hours. Health checks run only in the **Ready** state, so they
+resume when you start the endpoint again.

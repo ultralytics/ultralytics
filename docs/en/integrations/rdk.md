@@ -103,7 +103,7 @@ The shapes below are for the official YOLO26n checkpoints at their default expor
 - **Head tensors**: a detection model returns two tensors for each of the three detection scales, one with box values and one with class scores, named `out0` to `out5`. Segmentation, pose, and OBB models return one more tensor per scale with their extra values. Feed them to the inputs of `tail.onnx` that have the same names; a segmentation model also passes its mask prototypes through `tail.onnx` unchanged.
 - **Raw predictions**: `tail.onnx` returns the same prediction layout as a default ONNX export: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task. Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
 - **Why `tail.onnx`**: the box decoding works with pixel-range values that a single INT8 scale cannot hold. A YOLO26n model compiled in one piece scored 0.262 mAP<sup>val</sup> 50-95 on the images of the [Accuracy](#accuracy) section, against 0.418 with `tail.onnx` and FP32 attention Softmax on the CPU.
-- **NMS-free output**: with `nms=False`, `tail.onnx` of a YOLO26 detection model returns `(1, 300, 6)`: `max_det` rows of `x1, y1, x2, y2, score, class`.
+- **NMS-free output**: with `nms=False`, `tail.onnx` of a YOLO26 detection model returns `(1, 1000, 6)`: `max_det` rows (1,000 by default) of `x1, y1, x2, y2, score, class`.
 
 ### Run with the x86 Simulator
 

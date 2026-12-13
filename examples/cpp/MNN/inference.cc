@@ -47,7 +47,7 @@ Predictor::Predictor(const Config& config) : config_(config) {
             std::unique_ptr<MNN::Tensor> h(new MNN::Tensor(kv.second, MNN::Tensor::CAFFE));
             shapes.push_back(TensorShape(h.get()));
         }
-        task_ = InferTask(shapes, static_cast<int>(names_.size()));
+        task_ = InferTask(shapes, static_cast<int>(names_.size()), imgsz_);
     }
 }
 
@@ -82,6 +82,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
     // Copy every output to a host NCHW tensor and collect a float pointer + shape.
     std::vector<std::shared_ptr<MNN::Tensor>> hosts;
     std::vector<std::vector<int64_t>> shapes;
+    std::vector<std::vector<float>> storage;  // integer outputs (semantic class map) converted to float
     std::vector<const float*> ptrs;
     int main_idx = 0, aux_idx = -1, i = 0;
     for (const auto& kv : interpreter_->getSessionOutputAll(session_)) {
@@ -90,7 +91,15 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
         const std::vector<int64_t> shape = TensorShape(h.get());
         hosts.push_back(h);
         shapes.push_back(shape);
-        ptrs.push_back(h->host<float>());
+        if (h->getType() == halide_type_of<uint8_t>()) {
+            storage.emplace_back(h->host<uint8_t>(), h->host<uint8_t>() + h->elementSize());
+            ptrs.push_back(storage.back().data());
+        } else if (h->getType() == halide_type_of<int32_t>()) {
+            storage.emplace_back(h->host<int32_t>(), h->host<int32_t>() + h->elementSize());
+            ptrs.push_back(storage.back().data());
+        } else {
+            ptrs.push_back(h->host<float>());
+        }
         if (shape.size() == 4) aux_idx = i;
         else main_idx = i;
         ++i;

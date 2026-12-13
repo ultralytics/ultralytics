@@ -37,7 +37,7 @@ Predictor::Predictor(const Config& config) : config_(config) {
         std::vector<cv::Mat> outputs = forward(zeros);
         std::vector<std::vector<int64_t>> shapes;
         for (const auto& m : outputs) shapes.push_back(MatShape(m));
-        task_ = InferTask(shapes, 0);  // label count unknown, so a grid 3D output defaults to detect
+        task_ = InferTask(shapes, 0, config_.imgsz);  // label count unknown, so a grid head output defaults to detect
     }
 }
 

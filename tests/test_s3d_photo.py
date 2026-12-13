@@ -56,17 +56,15 @@ def test_photometric_loss_finite_at_extremes():
 
 def test_photometric_gated_in_loss(tmp_path):
     """training.photometric_loss adds a live 'photo' loss item; zero when off (the default)."""
-    import yaml as _yaml
-
     from ultralytics import YOLO
     from ultralytics.cfg import get_cfg
     from ultralytics.models.yolo.s3d.orientation import ORIENT_CHANNELS
-    from ultralytics.utils import ROOT
+    from ultralytics.utils import ROOT, YAML
 
-    cfg = _yaml.safe_load((ROOT / "cfg/models/26/yolo26-s3d.yaml").read_text())
+    cfg = YAML.load(ROOT / "cfg/models/26/yolo26-s3d.yaml")
     cfg.setdefault("training", {})["photometric_loss"] = True
     p = tmp_path / "yolo26n-s3d-photo.yaml"
-    p.write_text(_yaml.safe_dump(cfg))
+    YAML.save(p, cfg)
 
     batch = {
         "img": torch.rand(1, 6, 64, 64),

@@ -54,7 +54,7 @@ The dataset annotates 10 object classes: pedestrian, people, bicycle, car, van, 
 
 ## Applications
 
-VisDrone's dense scenes and tiny targets make it a standard benchmark for [small-object detection](https://www.ultralytics.com/glossary/object-detection) from aerial viewpoints. Common applications include:
+VisDrone's dense scenes and tiny targets make it a standard benchmark for [small-object detection](https://www.ultralytics.com/blog/exploring-small-object-detection-with-ultralytics-yolo11) from aerial viewpoints. Common [drone computer vision applications](https://www.ultralytics.com/blog/computer-vision-applications-ai-drone-uav-operations) include:
 
 - Traffic monitoring and vehicle counting from UAVs
 - Crowd analysis and public-safety surveillance
@@ -79,7 +79,7 @@ The `VisDrone.yaml` file defines the dataset configuration — the dataset paths
 
     VisDrone downloads automatically the first time you train — three archives totaling about 2 GB — and needs roughly 4 GB of free disk space during extraction and conversion.
 
-To train a YOLO26n model on the VisDrone dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) with an image size of 640, you can use the following code snippets. For a comprehensive list of available arguments, refer to the model [Training](../../modes/train.md) page.
+To [train](../../modes/train.md) a [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model on the VisDrone dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) with an image size of 640, you can use the following code snippets.
 
 !!! example "Train Example"
 
@@ -176,7 +176,7 @@ For detailed configurations, see the [Training](../../modes/train.md) page and [
 
 ### Why is VisDrone difficult for object detectors, and how can I improve accuracy?
 
-Objects in VisDrone are tiny relative to the frame — often only a few dozen pixels — and appear in dense, heavily occluded groups, which strains detectors tuned on ground-level photos. Training and predicting at a higher resolution (for example `imgsz=1280` with a smaller batch) recovers small targets, and [SAHI tiled inference](../../guides/sahi-tiled-inference.md) slices large images so small objects occupy more of each inference window.
+Objects in VisDrone are tiny relative to the frame — often only a few dozen pixels — and appear in dense, heavily occluded groups, which strains detectors tuned on ground-level photos. Training and predicting at a higher resolution (for example `imgsz=1280` with a smaller batch) recovers small targets, and [high resolution tiling](../../guides/high-resolution-tiling.md) slices large images so small objects occupy more of each inference window.
 
 ### What is the difference between VisDrone-DET and the full VisDrone benchmark?
 
@@ -185,3 +185,7 @@ The full VisDrone benchmark spans five tasks — object detection in images, obj
 ### How do I cite VisDrone in my research?
 
 Cite the paper "Detection and Tracking Meet Drones Challenge" (IEEE TPAMI, vol. 44, no. 11, 2022, DOI 10.1109/TPAMI.2021.3119563); the full BibTeX entry is in the [Citations and Acknowledgments](#citations-and-acknowledgments) section above.
+
+### Can I use the VisDrone dataset commercially?
+
+The [VisDrone GitHub repository](https://github.com/VisDrone/VisDrone-Dataset) doesn't list license terms for VisDrone2019-DET. Ask the VisDrone team which terms apply before using the images or annotations commercially. Models you train on VisDrone with Ultralytics YOLO are licensed separately: they are AGPL-3.0 by default, and if you use them in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for VisDrone-trained models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

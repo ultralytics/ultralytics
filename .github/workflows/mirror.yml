@@ -131,7 +131,7 @@ jobs:
                               time.sleep(2 ** (attempt + 1))
                           result.check_returncode()
 
-                      git("init", "--bare")
+                      git("init", "--bare", "-b", "main")  # naming the branch skips git's default-branch hint
                       git("remote", "add", "origin", repo["clone_url"])
                       git("fetch", "origin", "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
                       git("remote", "add", "gitlab", f"https://gitlab.com/ultralytics/{slug}.git")

@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import copy
 from typing import Any
 
+import numpy as np
 import torch
 
 from ultralytics.data import ClassificationDataset, build_dataloader
@@ -66,6 +67,11 @@ class ClassificationTrainer(BaseTrainer):
     def set_model_attributes(self):
         """Set the YOLO model's class names from the loaded dataset."""
         self.model.names = self.data["names"]
+
+    def get_class_counts(self):
+        """Return per-class image counts from the training dataset."""
+        classes = {s[0]: s[1] for s in self.train_loader.dataset.samples}  # count each tiled source once
+        return np.bincount(list(classes.values()), minlength=self.data["nc"]).astype(np.float32)
 
     def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
         """Return a modified PyTorch model configured for training YOLO classification.
@@ -141,9 +147,10 @@ class ClassificationTrainer(BaseTrainer):
                 f"See https://docs.ultralytics.com/datasets/classify for cls dataset format."
             )
 
-        drop_last = self.args.compile and mode == "train"
+        shuffle = mode == "train"
+        drop_last = self.args.compile and shuffle
         loader = build_dataloader(
-            dataset, batch_size, self.args.workers, rank=rank, drop_last=drop_last, device=self.device
+            dataset, batch_size, self.args.workers, shuffle=shuffle, rank=rank, drop_last=drop_last, device=self.device
         )
         # Attach inference transforms
         if mode != "train":
@@ -187,4 +194,4 @@ class ClassificationTrainer(BaseTrainer):
             labels=batch,
             fname=self.save_dir / f"train_batch{ni}.jpg",
             on_plot=self.on_plot,
-        )
+        ).join()  # complete before epoch-end callbacks read trainer.plots

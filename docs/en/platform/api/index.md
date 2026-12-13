@@ -1970,7 +1970,8 @@ While an export of the same format is in flight for the model, a new request ret
 
 **Supported Formats:**
 
-Use the `format` argument in the table below. PyTorch is the source format. [D-Robotics RDK](../../integrations/rdk.md) requires local export on Linux x86-64.
+Use the `format` argument from any row of the shared export table below. PyTorch is the source format
+and is not an API export target.
 
 {% include "macros/export-table.md" %}
 

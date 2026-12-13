@@ -55,6 +55,12 @@ Install the Ultralytics package in your usual environment with `pip install ultr
 
 Exporting YOLO26n at `imgsz=640` with the four validation images in `coco8.yaml` took about 2.5 minutes on a Linux server. Most of that time is compilation inside `hb_mapper`.
 
+### Platform
+
+In [Ultralytics Platform](../platform/train/models.md), open a model's **Export** tab and select **D-Robotics**. Choose the image size and download the zipped `_rdk_model/` directory when the export completes. Platform runs `hb_mapper` on its CPU workers, so you need neither the toolchain nor an x86-64 Linux machine; an RDK X5 is needed only for deployment and latency measurements.
+
+Platform displays INT8 as a fixed setting and calibrates on the exporter's default dataset for the model's task. It does not expose calibration `data` or `fraction` controls. Use the Python or CLI export above to calibrate with your own representative images.
+
 ## Supported Tasks
 
 RDK export works for all seven Ultralytics tasks with [YOLO26](../models/yolo26.md) models: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). A [YOLO11](../models/yolo11.md) detection model was also exported. The [output shapes](#output-format) cover all seven tasks. The [accuracy comparison](#accuracy) covers YOLO26n detection.
@@ -160,7 +166,7 @@ Copy the `yolo26n_rdk_model/` directory to the RDK X5 and run `yolo26n.bin` with
 
 ## Limitations and Troubleshooting
 
-- **Export host**: export on an x86-64 Linux machine. `rdkx5-yolo-mapper` has builds only for x86-64 Linux with Python 3.10, and they need glibc 2.35 or newer.
+- **Export host**: export on an x86-64 Linux machine or with [Ultralytics Platform](#platform). `rdkx5-yolo-mapper` has builds only for x86-64 Linux with Python 3.10, and they need glibc 2.35 or newer.
 - **`hb_mapper` not found**: without the compiler on `PATH`, the export fails with `RDK export requires the D-Robotics 'hb_mapper' compiler, which was not found on PATH.` Add the `bin` directory of the toolchain environment to the end of `PATH`, as in the [Quickstart](#quickstart).
 - **Executable stack error**: on a system with glibc 2.41, such as Debian 13, `hb_mapper` fails with `cannot enable executable stack as shared object requires: Invalid argument`. The export was tested on Debian 12, which has glibc 2.36; Ubuntu 24.04 also works.
 - **RDK models do not load in Ultralytics**: predicting or validating with `YOLO("yolo26n_rdk_model")` fails with `model='yolo26n_rdk_model' is not a supported model format.` Use the [simulator](#run-with-the-x86-simulator) on a PC or the D-Robotics runtime on the board.
@@ -181,7 +187,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ### How do I export a YOLO26 model for the D-Robotics RDK X5?
 
-Install `rdkx5-yolo-mapper` in a separate Python 3.10 environment on an x86-64 Linux PC, add it to the end of `PATH`, and run `yolo export model=yolo26n.pt format=rdk data=coco8.yaml` with your own dataset in `data`. The export writes `yolo26n_rdk_model/`, which you copy to the board. See the [Quickstart](#quickstart).
+Install `rdkx5-yolo-mapper` in a separate Python 3.10 environment on an x86-64 Linux PC, add it to the end of `PATH`, and run `yolo export model=yolo26n.pt format=rdk data=coco8.yaml` with your own dataset in `data`. The export writes `yolo26n_rdk_model/`, which you copy to the board. See the [Quickstart](#quickstart). Without a Linux PC, export from the model's **Export** tab in [Ultralytics Platform](#platform).
 
 ### Why does the export need calibration data?
 

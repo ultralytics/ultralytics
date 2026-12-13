@@ -57,7 +57,7 @@ class RTDETRPredictor(BasePredictor):
 
         results = []
         for bbox, score, label, orig_img, img_path in zip(bboxes, scores, labels, orig_imgs, self.batch[0]):
-            bbox = ops.xywh2xyxy(bbox)
+            bbox = ops.xywh2xyxy(bbox).clamp_(0, 1)  # clip normalized boxes to the image
             idx = score.squeeze(-1) > self.args.conf
             if self.args.classes is not None:
                 idx = (label == torch.tensor(self.args.classes, device=label.device)).any(1) & idx

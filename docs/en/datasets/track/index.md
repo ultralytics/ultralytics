@@ -1,13 +1,13 @@
 ---
 comments: true
-description: Multi-object tracking with Ultralytics YOLO needs no tracker dataset. Train a detect, segment, pose, or OBB model, then track it with TrackTrack, ByteTrack, and more.
-keywords: YOLO, Multi-Object Tracking, Tracking Datasets, Python Tracking Example, CLI Tracking Example, Object Detection, Ultralytics, BoT-SORT, ByteTrack, OC-SORT, Deep OC-SORT, FastTracker, TrackTrack
-title: Multi-Object Tracking Datasets
+description: Train a detect, segment, pose, or OBB model and track objects with the default Ultralytics Tracker. Track mode requires no tracker-specific dataset.
+keywords: YOLO, Multi-Object Tracking, Tracking Datasets, Python Tracking Example, CLI Tracking Example, Object Detection, Ultralytics Tracker
+title: "Multi-Object Tracking with YOLO Video Datasets"
 ---
 
 # Multi-object Tracking Datasets Overview
 
-[Multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) is a core part of video analytics that identifies objects and maintains a unique ID for each detected object across video frames. Ultralytics YOLO can [track moving objects in videos](https://www.ultralytics.com/blog/a-guide-on-tracking-moving-objects-in-videos-with-ultralytics-yolo-models) across domains such as surveillance, sports analytics, and traffic monitoring.
+To [track objects in video](https://www.ultralytics.com/blog/a-guide-on-tracking-moving-objects-in-videos-with-ultralytics-yolo-models), start with a pretrained model and a [video source](#usage). If your application passes frames one at a time, [persist tracks](#persisting-tracks-between-frames) to keep IDs between calls.
 
 ## Dataset Format
 
@@ -15,14 +15,7 @@ title: Multi-Object Tracking Datasets
 
 ## Available Trackers
 
-Ultralytics YOLO supports the following tracking algorithms:
-
-- [BoT-SORT](https://github.com/NirAharon/BoT-SORT) - Use `botsort.yaml` to enable this tracker
-- [ByteTrack](https://github.com/FoundationVision/ByteTrack) - Use `bytetrack.yaml` to enable this tracker
-- [OC-SORT](https://arxiv.org/abs/2203.14360) - Use `ocsort.yaml` to enable this tracker
-- [Deep OC-SORT](https://arxiv.org/abs/2302.11813) - Use `deepocsort.yaml` to enable this tracker
-- [FastTracker](https://arxiv.org/abs/2508.14370) - Use `fasttrack.yaml` to enable this tracker
-- [TrackTrack](https://openaccess.thecvf.com/content/CVPR2025/papers/Shim_Focusing_on_Tracks_for_Online_Multi-Object_Tracking_CVPR_2025_paper.pdf) - Use `tracktrack.yaml` to enable this tracker (default)
+[Ultralytics Tracker](../../modes/track.md#ultralytics-tracker) is the default for `model.track()` and `yolo track`. See the [supported trackers](../../modes/track.md#supported-trackers) for other presets.
 
 ## Usage
 
@@ -85,7 +78,7 @@ For continuous tracking across video frames, you can use the `persist=True` para
 
 ### How do I use Multi-Object Tracking with Ultralytics YOLO?
 
-To use multi-object tracking with Ultralytics YOLO, start with the Python or CLI examples below:
+To use [multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) with Ultralytics YOLO, start with the Python or CLI examples below:
 
 !!! example
 

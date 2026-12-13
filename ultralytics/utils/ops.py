@@ -686,9 +686,8 @@ def process_mask_native(protos, masks_in, bboxes, shape):
     # Upsampling all N masks at once allocates an N*H*W float intermediate (~9 GB on a large image with many
     # detections), which OOMs the worker. Upsample in chunks bounded by a pixel budget, thresholding each chunk to
     # uint8 immediately so the float intermediate stays small, then crop the assembled uint8 stack.
-    gain = min(4 * mh / h, 4 * mw / w)
-    pad = (4 * mh - max(round(h * gain), 1)) | (4 * mw - max(round(w * gain), 1))  # input-size letterbox padding
-    f = 4 // math.gcd(4, pad | pad // 2)  # smallest upsample (1, 2 or 4) that crops the padding on whole pixels
+    top, left, ch, cw = letterbox_span((4 * mh, 4 * mw), shape)  # the frame inside the model input
+    f = 4 // math.gcd(4, top | left | (4 * mh - ch) | (4 * mw - cw))  # smallest upsample (1, 2 or 4) cropping it whole
     n, masks = max(1, 16_000_000 // (h * w + f * f * mh * mw)), coeffs.new_empty((len(coeffs), h, w), dtype=torch.uint8)
     for i, c in zip(range(0, len(masks), n), coeffs.view(1, -1, mh, mw).split(n, 1)):  # fill one preallocated stack
         c = scale_masks(F.interpolate(c, scale_factor=f, mode="bilinear") if f > 1 else c, shape)[0]
@@ -719,10 +718,11 @@ def process_mask_local(protos, masks_in, bboxes, shape):
     h, w = shape
     dev = bboxes.device
     top, left, ch, cw = letterbox_span((4 * mh, 4 * mw), shape)  # the frame inside the model input
+    e = math.gcd(4, top | left | (4 * mh - ch) | (4 * mw - cw)) / 2  # half the pixel process_mask_native upsamples to
     # Prototype coordinate of every frame column and row, as bilinear interpolation with align_corners=False samples
-    # it, clamped to the prototypes centered on the frame so that letterbox padding never bleeds into a mask edge
-    fx = ((torch.arange(w, device=dev) + 0.5) * (cw / w) + left).clamp_(left + 2, left + cw - 2) / 4 - 0.5
-    fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(top + 2, top + ch - 2) / 4 - 0.5
+    # it, clamped as process_mask_native samples it: inside the frame by e and on the prototypes (ix + 1 clamps the end)
+    fx = ((torch.arange(w, device=dev) + 0.5) * (cw / w) + left).clamp_(max(left + e, 2), left + cw - e) / 4 - 0.5
+    fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(max(top + e, 2), top + ch - e) / 4 - 0.5
     ix, iy = fx.long(), fy.long()
     fx, fy = fx - ix, fy - iy  # interpolation weights
     x1, y1, x2, y2 = clip_boxes(bboxes.ceil().long(), shape).unbind(1)  # x1 <= column < x2
@@ -932,14 +932,13 @@ def empty_like(x):
 _assignment_solver = None  # resolved once on first call: SciPy's solver if installed, else the NumPy fallback
 
 
-def linear_sum_assignment(cost_matrix):
+def linear_sum_assignment(cost_matrix, *, fallback=None):
     """Solve the rectangular linear sum assignment problem (minimum-cost one-to-one matching).
 
-    Uses `scipy.optimize.linear_sum_assignment` when SciPy is installed (faster compiled C++ solver), and otherwise
-    falls back to an equivalent pure-NumPy implementation of the same modified Jonker-Volgenant shortest augmenting path
-    algorithm (Crouse 2016). This keeps SciPy out of Ultralytics' required dependencies while preserving its speed when
-    present. SciPy is imported lazily so it never slows `import ultralytics`. For a rectangular matrix only min(rows,
-    columns) entries are matched.
+    Uses `scipy.optimize.linear_sum_assignment` when SciPy is installed, otherwise uses the supplied fallback or an
+    equivalent pure-NumPy implementation of the modified Jonker-Volgenant shortest augmenting path algorithm (Crouse
+    2016). SciPy is imported lazily and is optional. For a rectangular matrix only min(rows, columns) entries are
+    matched.
 
     The NumPy fallback supports `+inf` as a forbidden assignment and raises `ValueError("cost matrix is infeasible")`
     when no assignment exists; callers must sanitize `NaN` and `-inf`. The two backends may return a different
@@ -957,6 +956,7 @@ def linear_sum_assignment(cost_matrix):
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
+        fallback (Callable | None): Solver to use when SciPy is unavailable. Defaults to the NumPy solver.
 
     Returns:
         row_ind (np.ndarray): Row indices of the optimal assignment, sorted ascending, with length min(N, M).
@@ -976,7 +976,10 @@ def linear_sum_assignment(cost_matrix):
             _assignment_solver = solver
         except ImportError:
             _assignment_solver = _linear_sum_assignment_numpy
-    return _assignment_solver(np.asarray(cost_matrix, dtype=np.float64))
+    cost = np.asarray(cost_matrix, dtype=np.float64)
+    if _assignment_solver is _linear_sum_assignment_numpy and fallback is not None:
+        return fallback(cost)
+    return _assignment_solver(cost)
 
 
 def _linear_sum_assignment_numpy(a):

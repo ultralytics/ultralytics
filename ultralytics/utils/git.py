@@ -111,7 +111,7 @@ class GitRepo:
         kind, body = data.split(b"\0", 1)
         if not kind.startswith(b"commit ") or b"\n\n" not in body:
             return None
-        subject = body.split(b"\n\n", 1)[1].splitlines()[0].decode(errors="replace").strip()
+        subject = body.split(b"\n\n", 1)[1].partition(b"\n")[0].decode(errors="replace").strip()
         return subject or None
 
     @property

@@ -116,7 +116,7 @@ best settings are candidates to validate on your own images:
 | Tested scenario            | Setting                                                                  | Measured                                                                                                      |
 | -------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
 | Default settings           | Defaults: `yolo26x-text.pt` and `recognizer="paddleocr"` at `imgsz=1280` | 77.4 word F1 in 106.3 ms per image                                                                            |
-| TensorRT recognizer        | `recognizer="tensorrt"` on an NVIDIA GPU                                 | 106.3 ms to 57.7 ms per image at the same 77.4 word F1, after a 31-second engine build                        |
+| TensorRT recognizer        | `recognizer="tensorrt"` on an NVIDIA GPU                                 | 106.3 ms to 57.7 ms per image at the same word F1 within 0.01 points, after a 31-second engine build          |
 | Smallest detector          | `model="yolo26n-text.pt"`                                                | Word F1 from 77.4 to 73.6 and latency from 106.3 ms to 93.6 ms, with a checkpoint of 5.7 MB instead of 126 MB |
 | English recognizer on CPU  | `recognizer="en_PP-OCRv5_mobile_rec"`                                    | 1540 ms to 835 ms per image on CPU with YOLO26x-Text; on the GPU run, word F1 from 77.4 to 73.1               |
 | Higher detector resolution | `imgsz=1920`                                                             | Word F1 from 77.4 to 78.0 over all 300 photos, 223 of which exceed 1280 pixels                                |
@@ -208,8 +208,8 @@ print([text["text"] for text in result.texts])
 ```
 
 The
-[number plate recognition notebook](https://github.com/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb)
-runs this setup on a video.
+[number plate recognition notebook in Colab](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb)
+runs this setup on a video. You can also [view the source on GitHub](https://github.com/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb).
 
 ## Read Pre-Cropped Text Lines in Batches
 
@@ -237,8 +237,10 @@ earlier on the same TensorRT version and GPU, such as `TextRecognizer("PP-OCRv6_
 
 !!! warning "Turn crops upright first"
 
-    `TextRecognizer` does not check orientation as `OCR` does. It reads a crop at least 1.5 times taller than wide turned
-    90° counterclockwise, which suits text that runs top to bottom, and an upside-down crop returns wrong text.
+    `TextRecognizer` does not check orientation as `OCR` does. It reads a crop at least 1.5 times taller than wide
+    turned 90° counterclockwise, and reads it again upright when that gives one character or none, keeping a non-empty
+    upright read, so a narrow word such as `I` and a word of two or more characters that runs top to bottom both read.
+    An upside-down crop returns wrong text.
 
 ## Use a Custom Recognizer
 
@@ -294,13 +296,13 @@ print(json.dumps(words))
 ```
 
 On the [benchmark](#benchmarks) photos, keeping words with a recognition confidence of at least 0.8 raised word
-precision from 77.7% to 86.8% and lowered recall from 77.2% to 76.1% with the default settings. Lines are ordered by
+precision from 77.6% to 86.8% and lowered recall from 77.3% to 76.2% with the default settings. Lines are ordered by
 baseline across the whole page, so a multi-column page is returned row by row rather than column by column.
 
 ## Benchmarks
 
-The benchmarks ran Ultralytics 8.4.216 on one **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU with ONNX Runtime
-1.32 and TensorRT 11.5, on 300 photos sampled evenly from the
+Accuracy was measured with Ultralytics 8.4.234 and latency with 8.4.216 on one **NVIDIA RTX PRO 6000 Blackwell Server
+Edition** GPU with ONNX Runtime 1.32 and TensorRT 11.5, on 300 photos sampled evenly from the
 [HierText](https://github.com/google-research-datasets/hiertext) validation split, whose training split is part of the
 [Scene Text OBB dataset](../datasets/obb/scene-text.md) that the YOLO26-Text detectors were trained on. The photos have
 a long side of 480 to 1600 pixels and return 107 words each on average with the default settings. Accuracy is word F1 in
@@ -328,11 +330,11 @@ milliseconds of the full `ocr(im0)` call for one already decoded image, includin
 
     | Model        | `paddleocr` | `tensorrt` | `en_PP-OCRv5_mobile_rec` | `latin_PP-OCRv5_mobile_rec` |
     | ------------ | ----------- | ---------- | ------------------------ | --------------------------- |
-    | YOLO26n-Text | **73.6**    | **73.6**   | 69.8                     | 69.9                        |
-    | YOLO26s-Text | **75.2**    | **75.2**   | 71.5                     | 71.5                        |
-    | YOLO26m-Text | **76.5**    | **76.5**   | 72.9                     | 72.4                        |
-    | YOLO26l-Text | **76.6**    | **76.6**   | 72.5                     | 72.2                        |
-    | YOLO26x-Text | **77.4**    | **77.4**   | 73.1                     | 73.0                        |
+    | YOLO26n-Text | **73.6**    | **73.6**   | 69.8                     | 70.0                        |
+    | YOLO26s-Text | **75.2**    | **75.2**   | 71.5                     | 71.6                        |
+    | YOLO26m-Text | **76.5**    | **76.5**   | 72.9                     | 72.5                        |
+    | YOLO26l-Text | **76.6**    | **76.6**   | 72.6                     | 72.2                        |
+    | YOLO26x-Text | 77.4        | **77.5**   | 73.1                     | 73.0                        |
 
 === "Latency by recognizer"
 
@@ -377,20 +379,20 @@ milliseconds of the full `ocr(im0)` call for one already decoded image, includin
 
 - **Word count** set the latency more than the model did: YOLO26x-Text took 64.7 ms on photos with 50 or fewer words and
   171.6 ms on photos with more than 150, while the detector alone took 6.9 to 16.4 ms.
-- **`recognizer="tensorrt"`** matched ONNX Runtime's word F1 to one decimal for all five models. With YOLO26x-Text it
-  read 322 of 32,022 words differently from ONNX Runtime, and 160 of 32,019 differently between two runs with separately
-  built engines; ONNX Runtime repeated all 32,022.
+- **`recognizer="tensorrt"`** matched ONNX Runtime's word F1 within 0.02 points for all five models. With YOLO26x-Text
+  it read 330 of 32,045 words differently from ONNX Runtime, and 168 of 32,046 differently between two runs with
+  separately built engines; ONNX Runtime repeated all 32,045.
 
 ## Dependencies and Licenses
 
-| Component       | Required                                              | Role                                                         | License                |
-| --------------- | ----------------------------------------------------- | ------------------------------------------------------------ | ---------------------- |
-| Ultralytics     | Yes                                                   | YOLO detection, crop geometry, and result orchestration      | AGPL-3.0               |
-| ONNX Runtime    | For all but callables and `"tensorrt"` on NVIDIA GPUs | Recognition runtime, 1.26+ on Python 3.11+                   | MIT                    |
-| PP-OCRv6 medium | For `"paddleocr"` and `"tensorrt"`                    | Recognition weights from the Ultralytics assets release      | Apache-2.0             |
-| PP-OCRv5 mobile | For a PP-OCRv5 language model name                    | Language recognition weights from the Ultralytics assets     | Apache-2.0             |
-| TensorRT        | Only for `recognizer="tensorrt"`                      | FP16 PP-OCRv6 engine on NVIDIA GPUs, instead of ONNX Runtime | NVIDIA proprietary     |
-| Custom callable | No                                                    | User-owned recognition integration                           | Defined by the backend |
+| Component       | Required                                              | Role                                                         | License                                                       |
+| --------------- | ----------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |
+| Ultralytics     | Yes                                                   | YOLO detection, crop geometry, and result orchestration      | AGPL-3.0 or [Enterprise](https://www.ultralytics.com/license) |
+| ONNX Runtime    | For all but callables and `"tensorrt"` on NVIDIA GPUs | Recognition runtime, 1.26+ on Python 3.11+                   | MIT                                                           |
+| PP-OCRv6 medium | For `"paddleocr"` and `"tensorrt"`                    | Recognition weights from the Ultralytics assets release      | Apache-2.0                                                    |
+| PP-OCRv5 mobile | For a PP-OCRv5 language model name                    | Language recognition weights from the Ultralytics assets     | Apache-2.0                                                    |
+| TensorRT        | Only for `recognizer="tensorrt"`                      | FP16 PP-OCRv6 engine on NVIDIA GPUs, instead of ONNX Runtime | NVIDIA proprietary                                            |
+| Custom callable | No                                                    | User-owned recognition integration                           | Defined by the backend                                        |
 
 PP-OCRv6 and PP-OCRv5 weights download on first use. Review the model card, such as
 [PP-OCRv6 medium](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec) or
@@ -425,10 +427,10 @@ separate input when frame-by-frame OCR is required.
 ### Can I run PP-OCRv6 recognition with TensorRT?
 
 Yes, on NVIDIA GPUs: `solutions.OCR(recognizer="tensorrt")` lowered the full call from 106.3 ms to 57.7 ms per image
-with YOLO26x-Text in the [benchmarks](#benchmarks), at the same word F1 to one decimal and with 322 of 32,022 words read
-differently from ONNX Runtime. The first run builds an FP16 TensorRT engine (about 30 seconds) and caches it next to the
-PP-OCRv6 model for each TensorRT version and GPU architecture. The default `recognizer="paddleocr"` builds nothing and
-starts in about a second. Without an NVIDIA GPU, `"tensorrt"` runs PP-OCRv6 on ONNX Runtime.
+with YOLO26x-Text in the [benchmarks](#benchmarks), at the same word F1 within 0.01 points and with 330 of 32,045
+words read differently from ONNX Runtime. The first run builds an FP16 TensorRT engine (about 30 seconds) and caches it
+next to the PP-OCRv6 model for each TensorRT version and GPU architecture. The default `recognizer="paddleocr"` builds
+nothing and starts in about a second. Without an NVIDIA GPU, `"tensorrt"` runs PP-OCRv6 on ONNX Runtime.
 
 ### Which YOLO26-Text model and recognizer should I use for OCR?
 
@@ -447,3 +449,7 @@ inside every detected box and returns it in `result.texts`, with no manual cropp
 You can export the YOLO detector with the normal [Export mode](../modes/export.md), but the PP-OCRv6 or custom
 recognizer is **not** embedded in the ONNX, TensorRT, or other detector artifact. Deploy the exported detector and recognition
 runtime as separate components, or keep this Python composition layer.
+
+### Can I use YOLO26 OCR in a commercial product?
+
+The Ultralytics part of the OCR pipeline, including the YOLO26-Text detector, is available under AGPL-3.0 and the Ultralytics Enterprise License. If you use it in a product you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The recognition weights and runtimes have their own licenses, listed in the [dependencies and licenses table](#dependencies-and-licenses). The [license checker for OCR products](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

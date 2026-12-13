@@ -147,10 +147,13 @@ The dialog shows your current **balance** and a **Top Up** button. The cost card
 
 !!! tip "Live Capacity and Automatic Failover"
 
-    The GPU picker reflects live cloud stock, so options that are out of capacity are marked. If a job still cannot be
-    placed on the GPU you picked, the Platform reports the shortage and switches your selection to the closest
-    available GPU — matching VRAM first, then speed, then price — and tells you the new VRAM and hourly rate so you
-    can start immediately or choose differently.
+    The GPU picker reflects live cloud stock and refreshes it every 30 seconds while the **Cloud Training** tab is
+    open, without changing your selection. GPUs with no stock can't be selected and show **Unavailable** (on the
+    Free plan, Pro-only GPUs show their Pro badge instead); others may show **Low availability** or **Availability
+    unknown**. If your selected GPU runs out, pick another to start. If a job still cannot be placed on the GPU you
+    picked, the Platform reports the shortage and switches your selection to the closest available GPU — matching
+    VRAM first, then speed, then price — and tells you the new VRAM and hourly rate so you can start immediately or
+    choose differently.
 
 !!! tip "Free GPU Upgrades"
 
@@ -248,7 +251,7 @@ Train on your own hardware while streaming metrics to the platform.
 
 !!! warning "Package Version Requirement"
 
-    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.120**. Lower versions will not work with Platform.
+    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.233**. Lower versions will not work with Platform.
 
     ```bash
     pip install -U ultralytics
@@ -606,7 +609,7 @@ To manage costs:
 
 ### Can I use custom training arguments?
 
-Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands.
+Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands. The editor also passes other training arguments it doesn't list, such as `distill_model` for [knowledge distillation from a teacher model](../../guides/knowledge-distillation.md#distill-on-ultralytics-platform-cloud-training).
 
 The YAML editor also supports **importing configurations from previous training runs**:
 

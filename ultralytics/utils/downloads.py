@@ -566,7 +566,7 @@ def attempt_download_asset(
     from ultralytics.utils import SETTINGS  # scoped for circular import
 
     # YOLOv3/5u updates
-    file = Path(checks.check_yolov5u_filename(str(file).strip().replace("'", "")))
+    file = Path(checks.check_yolov5u_filename(str(file).strip()))
     if file.exists():
         return str(file)
     elif (SETTINGS["weights_dir"] / file).exists():
@@ -622,7 +622,7 @@ def download(
         exist_ok (bool, optional): Whether to overwrite existing contents during unzipping.
 
     Examples:
-        >>> download("https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg", dir="path/to/dir")
+        >>> download("https://ultralytics.com/images/bus.jpg", dir="path/to/dir")
     """
     dir = Path(dir or Path.cwd())
     dir.mkdir(parents=True, exist_ok=True)  # make directory

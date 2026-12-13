@@ -56,7 +56,7 @@ t=ultralytics/ultralytics:latest-nvidia-arm64
 sudo docker pull $t && sudo docker run -it --ipc=host --device nvidia.com/gpu=all $t
 ```
 
-This image uses NVIDIA PyTorch 26.10, CUDA 13.4, and TensorRT 11.4. Update the DGX OS host driver to a version supported by [NVIDIA PyTorch 26.10](https://docs.nvidia.com/deeplearning/frameworks/pytorch-release-notes/rel-26-10.html), and rebuild TensorRT engines after changing the image or target GPU.
+This image uses NVIDIA PyTorch 26.11, CUDA 13.5, and TensorRT 11.5. Update the DGX OS host driver to a version supported by [NVIDIA PyTorch 26.11](https://docs.nvidia.com/deeplearning/frameworks/pytorch-release-notes/rel-26-11.html), and rebuild TensorRT engines after changing the image or target GPU.
 
 After this is done, skip to [Use TensorRT on NVIDIA DGX Spark](#use-tensorrt-on-nvidia-dgx-spark).
 

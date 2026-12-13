@@ -7,6 +7,8 @@ from typing import Any
 
 import cv2
 
+from ultralytics.utils import DEFAULT_CFG
+
 
 @dataclass
 class SolutionConfig:
@@ -52,7 +54,8 @@ class SolutionConfig:
             it, and only off CPU; elsewhere the artifact and runtime decide, though 16 rounds OpenVINO inputs. Replaces
             the deprecated half flag.
         imgsz (int): Input image size for inference.
-        tracker (str | None): Path to tracking configuration YAML file; OCR and ObjectCropper set None to predict.
+        tracker (str | None): Path to tracking configuration YAML file, or None to predict without tracking, the default
+            for solutions that read no track IDs.
         verbose (bool): Enable verbose logging output for debugging or diagnostics.
         data (str): Path to image directory used for similarity search.
         recognizer (str | Callable): 'paddleocr' for PP-OCRv6 on ONNX Runtime, 'tensorrt' for PP-OCRv6 as an FP16
@@ -101,7 +104,7 @@ class SolutionConfig:
     max_det: int | None = None
     quantize: int | str | None = None
     imgsz: int = 640
-    tracker: str | None = "tracktrack.yaml"
+    tracker: str | None = DEFAULT_CFG.tracker
     verbose: bool = True
     data: str = "images"
     recognizer: Any = "paddleocr"

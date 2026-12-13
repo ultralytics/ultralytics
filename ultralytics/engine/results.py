@@ -614,12 +614,14 @@ class Results(SimpleClass, DataExportMixin):
             custom = self.colors if pred_boxes and color_mode == "class" else None
             annotator.masks(pred_mask_data, colors=[colors(x, True, custom) for x in idx])
 
+        ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None  # drawn newest first
+
         # Plot Detect results
         if pred_boxes is not None and show_boxes:
-            coords = pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy
-            for i, (d, box) in enumerate(zip(reversed(pred_boxes), reversed(coords))):
-                c = int(d.cls.item())  # .item() works for torch and numpy alike; int()/float() need 0-d since numpy 2.4
-                d_conf, id = float(d.conf.item()) if conf else None, int(d.id.item()) if d.is_track else None
+            coords = (pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy).tolist()[::-1]
+            classes, confs = pred_boxes.cls.tolist()[::-1], pred_boxes.conf.tolist()[::-1]
+            for i, box in enumerate(coords):
+                c, d_conf, id = int(classes[i]), confs[i], int(ids[i]) if ids is not None else None
                 name = ("" if id is None else f"id:{id} ") + names[c]
                 label = (f"{name} {d_conf:.2f}" if conf else name) if labels else (f"{d_conf:.2f}" if conf else None)
                 color = colors(c, True, self.colors) if color_mode == "class" else colors(i if id is None else id, True)
@@ -647,7 +649,6 @@ class Results(SimpleClass, DataExportMixin):
 
         # Plot Pose results
         if self.keypoints is not None:
-            ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None
             for i, k in enumerate(reversed(self.keypoints.cpu().numpy().data)):  # one host transfer, no per-kpt syncs
                 annotator.kpts(
                     k,
@@ -801,14 +802,16 @@ class Results(SimpleClass, DataExportMixin):
                     keypoints = torch.cat((torch.as_tensor(keypoints), torch.as_tensor(kpts.conf)[..., None]), 2)
                 keypoints = keypoints.reshape(len(kpts), -1).tolist()
             segments = masks.xyn if masks else None
-            for j, d in enumerate(boxes):
-                c, conf, id = int(d.cls.item()), float(d.conf.item()), int(d.id.item()) if d.is_track else None
+            classes, confs = boxes.cls.tolist(), boxes.conf.tolist()
+            ids = boxes.id.tolist() if boxes.is_track else None
+            for j in range(len(coords)):
+                c, conf, id = int(classes[j]), confs[j], int(ids[j]) if ids is not None else None
                 line = (c, *coords[j])
                 if segments is not None:
                     seg = segments[j]
                     if len(seg) < 3:  # fewer than 3 points is not a polygon, and writes a row no loader accepts
                         continue
-                    line = (c, *seg.copy().reshape(-1))  # reversed mask.xyn, (n,2) to (n*2)
+                    line = (c, *seg.reshape(-1))  # mask.xyn is (n, 2); flatten to match the other row formats
                 if kpts is not None:
                     line += (*keypoints[j],)
                 line += (conf,) * save_conf + (() if id is None else (id,))

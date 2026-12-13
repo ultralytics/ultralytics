@@ -2,7 +2,7 @@
 plans: [free, pro, enterprise]
 comments: true
 description: AutoTrain on Ultralytics Platform uses Ask AI or your own coding agent to train YOLO models, compare experiments, and export or deploy the best one.
-keywords: Ultralytics Platform, AutoTrain, Ask AI, Platform CLI, ul cloud, agent skills, Claude Code, Codex
+keywords: Ultralytics Platform, AutoTrain, Ask AI, Platform CLI, ul cloud, agent skills, Claude Code, Codex, Antigravity CLI
 ---
 
 # AutoTrain with Ask AI
@@ -11,7 +11,7 @@ keywords: Ultralytics Platform, AutoTrain, Ask AI, Platform CLI, ul cloud, agent
 
 Sign in to [Ultralytics Platform](https://platform.ultralytics.com), open your dataset or project, and click **Ask AI**.
 
-To use Platform actions, first create an [Ultralytics API key](../account/api-keys.md) in your personal workspace's **Settings > API Keys**. Ask AI uses your existing personal key automatically; you do not need to paste it into the conversation. Include the project or dataset link when working with a team workspace.
+Ask AI acts with your signed-in account, so Platform actions need no API key. Include the project or dataset link when working with a team workspace.
 
 ![Ultralytics Platform PPE detection dataset with Ask AI reviewing classes, annotations, and training readiness](https://cdn.ul.run/i/94b13a80c2fb15e32ca6044d0ebe1d37.avif)
 
@@ -35,40 +35,39 @@ Open the relevant dataset or project and ask:
 
 ![Ultralytics Platform logistics project with Ask AI comparing completed detection models and explaining validation differences](https://cdn.ul.run/i/33d99ff9fa815aa7ac82af74cdef637f.avif)
 
+## Connect an Assistant with MCP
+
+To use the prompts above in Claude, ChatGPT, or another MCP client, [connect the Ultralytics MCP server](../mcp.md#connect). Sign in with Ultralytics and grant **View** to compare runs. Starting cloud training also requires **Train and deploy**.
+
 ## Use Your Own Coding Agent
 
-Ask AI uses the [Platform CLI](https://github.com/ultralytics/sdk), `ul cloud`, and its companion [platform-cli skill](https://github.com/ultralytics/skills). You can use the same commands from Claude Code, Codex, or another compatible [coding agent](https://www.ultralytics.com/glossary/agentic-coding).
+Ask AI uses the [Platform CLI](https://github.com/ultralytics/sdk), `ul cloud`, and its companion [platform-cli skill](https://github.com/ultralytics/skills). You can use the same commands from Claude Code, Codex, Antigravity CLI, or another compatible [coding agent](https://www.ultralytics.com/glossary/agentic-coding).
 
-### Install and Connect
+### Sign in to the Platform CLI
 
-The setup below is for using the Platform CLI with your own coding agent outside Platform.
-
-The `ul` CLI comes with the Ultralytics package on **Python 3.11+**. Install or update it:
+Install the CLI in your agent’s Python 3.11+ environment. In that terminal, replace `YOUR_API_KEY` with a [Platform API key](../account/api-keys.md) and verify the account. Keep the key out of chat.
 
 ```bash
 pip install -U ultralytics
-```
-
-Create a [Platform API key](../account/api-keys.md) and set it in the terminal used by your agent. Check the connection with:
-
-```bash
-export ULTRALYTICS_API_KEY="YOUR_API_KEY"
+ul login YOUR_API_KEY
 ul cloud account summary
 ```
 
+For the standalone SDK or a session-only key, see [Connect the Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli).
+
 ### Add the Skill
 
-Follow the [Agent Skills installation guide](../../integrations/agent-skills.md#installation) for Claude Code and Codex plugins. For agents supported by the skills CLI, install the Platform skill with:
+Follow the [Agent Skills installation guide](../../integrations/agent-skills.md#installation) for Claude Code, Codex, or Antigravity CLI. To install only the Platform skill with the skills CLI, run:
 
 ```bash
 npx skills add ultralytics/skills --skill platform-cli
 ```
 
-Then use prompts like the examples above, including the project or dataset link for context.
+Ask your agent to list the models in a project you specify by URL and compare their validation metrics before starting another run.
 
 ### Run Commands Directly
 
-Use your project and model URL slugs in commands. These examples target your personal workspace; add `owner=TEAM` to target a team workspace you belong to:
+Use the project and model slugs from their URLs. The commands below target your personal workspace. Add `owner=TEAM` for a team workspace you belong to.
 
 ```bash
 ul cloud datasets list

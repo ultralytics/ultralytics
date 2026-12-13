@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, API keys, ULTRALYTICS_API_KEY, yolo login, set e
 
 # API Keys
 
-[Ultralytics Platform](https://platform.ultralytics.com) API keys enable secure programmatic access for remote training, inference, and automation. Create named keys with AES-256-GCM encryption for different use cases. AI assistants such as Claude, ChatGPT, and Cursor need no key: they sign in to the [MCP server](../mcp.md) with your account.
+[Ultralytics Platform](https://platform.ultralytics.com) API keys enable secure programmatic access for remote training, inference, and automation. Create named keys with AES-256-GCM encryption for different use cases. An assistant running [`ul cloud`](../../integrations/agent-skills.md#connect-the-platform-cli) uses the CLI’s API key. Assistants connected through the [MCP server](../mcp.md) use OAuth instead. Manage their access under [Settings > Integrations](settings.md#integrations-tab).
 
 ![Ultralytics Platform Settings API Keys Tab Key List](https://cdn.ul.run/i/c1abcc5fad50796fdf1a5bd67fd29c67.avif)<!-- screenshot -->
 
@@ -49,13 +49,17 @@ After creation, the key is displayed in a confirmation dialog:
 
 ## Provider Keys for Agents and Annotation
 
-The same **Settings > API Keys** tab also stores keys for external model providers used by [Agents](../agents.md) and by the paid models in [class-prompted annotation](../data/annotation.md#class-prompted-smart-annotation) and [Generate Similar Images](../data/datasets.md#paid-image-generation-models); annotation and image generation read the key saved in the dataset's workspace. Only the workspace owner can add, replace, or remove these keys; team members can see which providers are connected. Ask the owner to connect a missing provider. To connect a provider as the owner:
+[Agents](../agents.md), [class-prompted annotation](../data/annotation.md#class-prompted-smart-annotation) and [Generate Similar Images](../data/datasets.md#paid-image-generation-models) can use external providers. Annotation and image generation use the key saved in the dataset's workspace. Only the workspace owner can add, replace or remove keys. Team members can see which providers are connected.
+
+To connect a provider while annotating, select its model in the picker. For example, choose **Gemma 4 26B** under **Google**, enter a **Google Gemini** API key and click **Save Key**. You return to the same screen with Gemma selected.
+
+You can also add a key in **Settings > API Keys**.
 
 1. Click **Add Key**.
 2. Select the provider matching your workflow's language or vision-language model, or the annotation or image generation model you want to run.
 3. Paste that provider's API key into **API Key**, then click **Save Key**. The dialog's **Get an API key** link opens the provider's key page.
 
-An Ultralytics key does not authenticate external model providers. Provider usage is billed through the provider account associated with the saved key. Use the key row's edit control to replace a provider key.
+An Ultralytics key does not authenticate external model providers. The provider account associated with the saved key determines your quota and any token charges. Use the key row's edit control to replace a provider key.
 
 The tab also holds the keys for [Roboflow](../integrations/roboflow.md), [Label Studio](../integrations/label-studio.md), [CVAT](../integrations/cvat.md), and [Weights & Biases](../integrations/weights-biases.md) imports. When the workspace owner connects one of these imports with a key, Platform saves that key here, replacing any key saved before, and later imports in the workspace connect with it automatically. A Roboflow or W&B key that any other team member enters is used for that import only; Label Studio and CVAT imports always run with the workspace's saved token. Delete the key row to stop using a saved key.
 
@@ -244,7 +248,7 @@ Solutions:
 1. Verify the key is copied correctly (including the `ul_` prefix)
 2. Check that the key hasn't been revoked
 3. Confirm the environment variable is set
-4. Ensure you're using Python>=3.11 and `ultralytics>=8.4.120`
+4. Ensure you're using Python>=3.11 and `ultralytics>=8.4.233`
 
 ### Permission Denied
 

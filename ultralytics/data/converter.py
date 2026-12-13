@@ -1152,6 +1152,7 @@ async def _convert_ndjson_to_yolo(
                 pass  # not pooled yet, or links unsupported here: download it
         for attempt in range(3):
             error = None
+            delay = 2**attempt
             try:
                 async with session.get(url, timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30)) as response:
                     response.raise_for_status()
@@ -1172,6 +1173,9 @@ async def _convert_ndjson_to_yolo(
                 return True
             except aiohttp.ClientResponseError as e:
                 error = e
+                retry_after = (e.headers or {}).get("Retry-After", "")
+                if retry_after.isdecimal():
+                    delay = max(delay, min(60, int(retry_after)))
                 if e.status not in {408, 429} and e.status < 500:
                     LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")
                     return False
@@ -1181,7 +1185,7 @@ async def _convert_ndjson_to_yolo(
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
             if attempt < 2:
-                await asyncio.sleep(2**attempt)
+                await asyncio.sleep(delay)
             else:
                 LOGGER.warning(
                     f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"

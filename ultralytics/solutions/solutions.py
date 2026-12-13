@@ -828,7 +828,8 @@ class SolutionResults:
         available_slots (int): The number of available slots in a monitored area.
         filled_slots (int): The number of filled slots in a monitored area.
         email_sent (bool): A flag indicating whether an email notification was sent.
-        total_tracks (int): The total number of tracked objects.
+        total_tracks (int): Number of objects in the current frame: tracked objects when a tracker is set, otherwise
+            detections.
         region_counts (dict[str, int]): The count of objects within a specific region.
         speed_dict (dict[int, int]): Estimated speed in km/h per track ID from SpeedEstimator.
         total_crop_objects (int): Total number of cropped objects using ObjectCropper class.

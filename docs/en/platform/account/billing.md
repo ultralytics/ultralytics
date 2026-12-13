@@ -41,9 +41,9 @@ Get started at no cost:
 
 !!! tip "Company Email Bonus"
 
-    Sign up with a company email address (not gmail.com, outlook.com, and similar consumer domains), or later change your
-    account email to one and confirm it, to top your signup credit up from $5 to $25. The bonus is granted once per
-    account — change the address in [`Settings > Profile`](settings.md#email).
+    Verify a company email at signup or change your email in [`Settings > Profile`](settings.md#email) and confirm it.
+    The one-time $20 bonus increases your signup credit from $5 to $25. Signup credit does not expire.
+    Consumer email domains such as gmail.com and outlook.com do not qualify for the bonus.
 
 ### Pro Plan
 
@@ -111,9 +111,8 @@ Credits are consumed by:
 
 !!! note "Monthly Credits Don't Roll Over"
 
-    Pro monthly grants are use-it-or-lose-it. At each billing cycle boundary — and when a Pro plan ends — any unused
-    portion of the grants issued that cycle is removed with a **Credits Expired** transaction. Credits you purchased
-    yourself are never expired.
+    At the end of each billing cycle or when your Pro plan ends, unused monthly grants appear as a
+    **Credits Expired** transaction. Purchased credits do not expire.
 
 ## Add Credits
 
@@ -224,9 +223,7 @@ Cloud training costs depend on [GPU selection](https://www.ultralytics.com/blog/
 
 {% include "macros/platform-gpu-table.md" %}
 
-B200 and B300 GPUs require a [Pro or Enterprise plan](#plans). All other GPUs are available on all plans.
-
-See [Cloud Training](../train/cloud-training.md) for complete GPU options.
+Compare [plans](#plans) or see [Cloud Training](../train/cloud-training.md) for GPU selection and availability.
 
 ### Cost Calculation
 
@@ -349,9 +346,9 @@ supports free-text search across every field, and exports to CSV or JSON from th
 
 ### How much does an Ultralytics Enterprise License cost?
 
-Enterprise License pricing is custom, so no list price is published. Request a quote through the form on
-[Ultralytics Licensing](https://www.ultralytics.com/license). On Platform, the license is included in the
-[Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
+Enterprise License pricing is custom, so no list price is published.
+[Request a quote](https://www.ultralytics.com/license#license-form) for your deployment. On Platform, the license is
+included in the [Enterprise plan](#enterprise); Free and Pro use AGPL-3.0. See
 [YOLO Licenses](../../index.md#yolo-licenses-how-is-ultralytics-yolo-licensed) for what each license allows.
 
 ### What happens when I run out of credits?
@@ -378,9 +375,8 @@ Validation or launch failures before cloud compute starts have no GPU usage char
 
 ### Do my monthly Pro credits roll over?
 
-No. Each billing cycle boundary expires whatever is left of that cycle's $30/seat grants before issuing the next one,
-recorded as a **Credits Expired** transaction. Credits you bought with a top-up are never expired, so a balance made up
-of purchased credits carries over indefinitely.
+No. Unused Pro grants expire at the end of each billing cycle or when your Pro plan ends. You keep your
+[signup credit](#free-plan) and purchased credits.
 
 ### What happens when I add a team member mid-cycle?
 

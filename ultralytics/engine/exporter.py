@@ -768,7 +768,7 @@ class Exporter:
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
-        if fmt in {"axelera", "hailo", "xilinx", "nxp"} and not self.args.data:
+        if fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "hailo":
             assert LINUX and not ARM64, "Hailo export is only supported on Linux x86_64."

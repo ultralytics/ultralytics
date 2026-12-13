@@ -239,11 +239,12 @@ class ONNXBackend(BaseBackend):
                     onnxruntime.preload_dlls()  # load pip-installed CUDA libraries that torch does not load itself
                 # Select execution provider
                 available = onnxruntime.get_available_providers()
+                graph = False
                 if cuda and "CUDAExecutionProvider" in available:
-                    # Record the GPU run once and replay it: static float exports without embedded NMS keep every shape
-                    # fixed and every node on the GPU. Caller-supplied cuda_options are used as given.
+                    # Record the GPU run once and replay it: static exports without embedded NMS keep every shape fixed.
+                    # Caller-supplied cuda_options are used as given.
                     args = self.metadata.get("args", {})
-                    graph = args.get("dynamic") is False and not args.get("nms") and args.get("quantize") != 8
+                    graph = not self.cuda_options and args.get("dynamic") is False and not args.get("nms")
                     options = self.cuda_options or ({"enable_cuda_graph": "1"} if graph else {})
                     options = {**options, "device_id": self.device.index}
                     providers = [("CUDAExecutionProvider", options), "CPUExecutionProvider"]
@@ -277,6 +278,12 @@ class ONNXBackend(BaseBackend):
                         f"({type(e).__name__}: {e}).\nRecommended fixes are to re-export it with "
                         f"'yolo export model=yolo26n.pt format=onnx', or to re-download the file."
                     ) from e
+                except onnxruntime.capi.onnxruntime_pybind11_state.Fail:
+                    if not graph:
+                        raise
+                    # ONNX Runtime refuses graph capture when any node runs on CPU, e.g. INT8 exports
+                    del options["enable_cuda_graph"]
+                    self.session = onnxruntime.InferenceSession(weight, self.session_options, providers=providers)
                 LOGGER.info(f"Using ONNX Runtime {onnxruntime.__version__} with {self.session.get_providers()[0]}")
                 if cuda and "CUDAExecutionProvider" not in self.session.get_providers():
                     fix = f" Try 'pip install \"{ONNXRUNTIME_CUDA}\"'."  # e.g. CUDA 13 build next to CUDA 12 torch

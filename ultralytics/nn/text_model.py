@@ -9,7 +9,7 @@ import torch
 from PIL import Image
 from torch import nn
 
-from ultralytics.utils import WEIGHTS_DIR, checks
+from ultralytics.utils import SETTINGS, checks
 from ultralytics.utils.torch_utils import smart_inference_mode
 
 try:
@@ -78,7 +78,9 @@ class CLIP(TextModel):
             device (torch.device): Device to load the model on.
         """
         super().__init__()
-        self.model, self.image_preprocess = clip.load(size, device=device, download_root=str(WEIGHTS_DIR / "clip"))
+        self.model, self.image_preprocess = clip.load(
+            size, device=device, download_root=str(Path(SETTINGS["weights_dir"]) / "clip")
+        )
         self.to(device)
         self.device = device
         self.eval()

@@ -2,7 +2,7 @@
 plans: [pro, enterprise]
 comments: true
 description: Connect Google Cloud Storage buckets to Ultralytics Platform to browse, annotate, and train YOLO models on your images in place, without uploading a copy.
-keywords: Ultralytics Platform, Google Cloud Storage, GCS, GCS bucket, service account, dataset import, YOLO, computer vision, cloud storage
+keywords: Ultralytics Platform, Google Cloud Storage, GCS, GCS bucket, service account, HMAC key, dataset import, YOLO, computer vision, cloud storage
 title: Google Cloud Storage Datasets - Ultralytics Platform
 ---
 
@@ -23,6 +23,9 @@ Read access covers everything except [image generation](#image-generation), whic
    [image generation](#image-generation), also grant **Storage Object Creator** (`roles/storage.objectCreator`), which
    creates objects but cannot overwrite or delete them.
 3. Open the service account, choose **Keys > Add key > Create new key**, select **JSON**, and download the key file.
+4. Optional, recommended for datasets above 100,000 images: in **Cloud Storage > Settings > Interoperability**, create
+   an HMAC key for the same service account. Platform signs training image links with it much faster than with the
+   private key, so training starts sooner.
 
 !!! note "Bucket discovery needs one more permission"
 
@@ -33,13 +36,15 @@ Read access covers everything except [image generation](#image-generation), whic
 ## Connect to Platform
 
 1. Go to **Settings > [Integrations](index.md)** and select **Google Cloud Storage** from the integration list.
-2. Paste the contents of the service account JSON key.
+2. Paste the contents of the service account JSON key. If you created an HMAC key, enter its access ID and secret in
+   **HMAC access key (optional)** and **HMAC secret (optional)**.
 3. Click **Find available buckets**, then select the buckets to connect. If the service account can't list buckets,
    enter a known bucket name manually.
-4. Click **Connect**. Platform verifies it can list and read each selected bucket before saving anything, and asks
-   Google Cloud whether the service account can also create objects. Nothing is written.
+4. Click **Connect**. Platform verifies it can list and read each selected bucket before saving anything, checks that
+   an HMAC key you entered can read each bucket's first object, and asks Google Cloud whether the service account can also create
+   objects. Nothing is written.
 
-![Ultralytics Platform Google Cloud Storage Integration Settings](https://cdn.ul.run/i/5565a1e22d1771d86e9f30f3c0e684c3.avif)<!-- screenshot -->
+![Ultralytics Platform Google Cloud Storage Integration Settings](https://cdn.ul.run/i/8a4cc954896cd5c24f2061d196cd87d7.avif)<!-- screenshot -->
 
 Each connected credential has an [AI features](#ai-features) switch. After you change its roles, connect the same service account again to recheck write access.
 
@@ -53,7 +58,7 @@ Reconnecting the same service account later adds new buckets to the existing int
 
 !!! note "Credential security"
 
-    Credentials are encrypted at rest with AES-256-GCM, are never returned to the browser, and are never exposed to training workloads. To revoke access, delete the service account key in Google Cloud.
+    Credentials are encrypted at rest with AES-256-GCM, are never returned to the browser, and are never exposed to training workloads. To revoke access, delete the service account key in Google Cloud, and the HMAC key if you added one.
 
 ## AI Features
 
@@ -64,18 +69,18 @@ Each connected credential has an **AI features** switch in **Settings > Integrat
 - [Cloud training](../train/cloud-training.md)
 - [Image generation](#image-generation), on buckets with write access
 
-AI model providers are involved only for image generation, whose prompts Google Gemini plans from the source image, and for paid annotation models, which run on your workspace's own provider key. Platform keeps no copy of your images: features read them on demand, cloud training uses temporary copies for the duration of a run, and similar-image search keeps an [embedding](https://www.ultralytics.com/glossary/embeddings) of each image, which is deleted when the image leaves Platform.
+For image generation, Google Gemini uses the source image to plan prompts. For [annotation models that require a provider key](../data/annotation.md#class-prompted-smart-annotation), the provider receives the image and prompt. Platform reads images on demand without storing a permanent copy. Cloud training uses temporary copies for the duration of a run, and similar-image search keeps an [embedding](https://www.ultralytics.com/glossary/embeddings) of each image, which is deleted when the image leaves Platform.
 
 Turn the switch off to keep images off Ultralytics GPUs and AI model providers. Turning it off stops new AI work; work already running finishes. Datasets on that credential then show **AI features off** with a link back to these settings, and each unavailable feature explains why. Manual annotation, sharing, and local training keep working, and the labels, models, and search results you already created are kept.
 
-You need the workspace admin or owner [role](../account/teams.md#roles-and-permissions) to change the switch. You can also set it with the [REST API](../api/index.md#set-ai-features), using the integration ID returned by `GET /api/integrations/buckets`:
+You need the workspace admin or owner [role](../account/teams.md#roles-and-permissions) to change the switch. You can also set it with the [REST API](../api/index.md#set-ai-features), using the integration ID returned by `GET /v1/integrations/buckets`:
 
 ```bash
 curl -X PATCH \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"processing": false}' \
-  https://platform.ultralytics.com/api/integrations/buckets/INTEGRATION_ID
+  https://api.ultralytics.com/v1/integrations/buckets/INTEGRATION_ID
 ```
 
 ## Image Generation
@@ -115,20 +120,20 @@ A retry re-lists the folder rather than resuming: objects added since the first 
 
 ## Training
 
-Managed training works through the normal training flow while [AI features](#ai-features) are on. Training uses Platform's own copies of the pinned images for the duration of the run, and your Google Cloud credentials are never exposed to training workloads. With AI features off, the training dialog explains why cloud training is unavailable and offers local training instead.
+Managed training works through the normal training flow while [AI features](#ai-features) are on. The training machine downloads each image straight from your bucket through a read-only signed link, pinned to the indexed object generation, that expires after 7 days, and keeps temporary copies for the duration of the run. Your Google Cloud credentials are never exposed to training workloads. Links already issued keep working until they expire unless you delete the key that signed them in Google Cloud: the HMAC key if you added one, otherwise the service account key. With AI features off, the training dialog explains why cloud training is unavailable and offers local training instead.
 
 ## Disconnect a Connection
 
-Disconnecting deletes the stored credentials without touching anything in Google Cloud. Datasets built from those buckets stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same service account is connected again. You can still rename them, edit their labels, or delete them while disconnected.
+Disconnecting deletes the stored credentials without touching anything in Google Cloud. Datasets built from those buckets stay in your workspace with their classes, labels, and annotations, but their images cannot be loaded, previewed, or trained on until the same service account is connected again. You can still rename them, edit their labels, or delete them while disconnected. Image links Platform already issued, to a training run in progress or in a dataset export, keep working until they expire after 7 days; to stop them sooner, delete the service account key, and any HMAC key, in Google Cloud.
 
 To disconnect, go to **Settings > Integrations**, select **Google Cloud Storage**, click **Disconnect** next to the credential, and confirm. Opening one of its datasets then shows **Google Cloud Storage Disconnected** with a link back to these settings, and the dataset returns automatically once you reconnect.
 
-You can also disconnect with the [REST API](../api/index.md), using the integration ID returned by `GET /api/integrations/buckets`:
+You can also disconnect with the [REST API](../api/index.md), using the integration ID returned by `GET /v1/integrations/buckets`:
 
 ```bash
 curl -X DELETE \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  https://platform.ultralytics.com/api/integrations/buckets/INTEGRATION_ID
+  https://api.ultralytics.com/v1/integrations/buckets/INTEGRATION_ID
 ```
 
 ```python

@@ -356,7 +356,7 @@ through the Platform predict proxy in the browser.
 ### Direct Endpoint Requests
 
 Send production requests directly to the URL shown on the deployment page. These requests do not pass through the
-Platform API rate limiter, so the 20 requests/minute predict limit does not apply. The endpoint still has its own
+Platform API rate limiter, so the 300 requests/minute predict limit does not apply. The endpoint still has its own
 capacity ceiling:
 
 - A single instance serves each endpoint, processing a limited number of requests at once
@@ -429,7 +429,7 @@ capacity ceiling:
 {% include "macros/platform-inference-parameters.md" %}
 
 An endpoint keeps the inference runtime from its last rollout, so newer behavior such as the training-size `imgsz`
-default or `vid_stride` above reaches it when a new revision rolls out, for example after you
+default, `vid_stride`, or a `data:` URL or larger base64 `source` above reaches it when a new revision rolls out, for example after you
 [replace its model](#replace-a-model) or [change its CPU or memory](#update-cpu-and-memory). Pass `imgsz` explicitly
 for a fixed input size.
 

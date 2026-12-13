@@ -126,14 +126,18 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### INT8 Quantization
 
-For checkpoints not trained with [quantization-aware training](../modes/export.md#quantization-aware-training), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
+For checkpoints not trained with [quantization-aware training](../modes/export.md#quantization-aware-training), `quantize=8` applies ONNX Runtime static [quantization](https://www.ultralytics.com/glossary/model-quantization) to `Conv`, `Gemm`, and `MatMul` nodes only. All other nodes stay in float, including the ops that assemble `output0`: box coordinates (pixels) and class scores (0 to 1) share that tensor, so a single INT8 scale for it would round every class score to zero. The head's output layers, the bare `Conv` nodes outside its `Conv` blocks such as `/model.23/cv3.0/cv3.0.2/Conv` and DFL, also stay in float, as in TensorRT and QAT exports. Weights are quantized per channel at opset 13 and above. Exclude the same nodes and set `per_channel=True` if you run `quantize_static` on an exported FP32 model yourself:
 
 ```python
 import onnx
 from onnxruntime.quantization import quantize_static
 
+from ultralytics.utils.export.engine import head_output_pattern
+
 model = "yolo26n.onnx"
-exclude = [n.name for n in onnx.load(model).graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"}]
+graph = onnx.load(model).graph
+head = head_output_pattern(graph)
+exclude = [n.name for n in graph.node if n.op_type not in {"Conv", "Gemm", "MatMul"} or head.match(n.name)]
 quantize_static(model, "yolo26n_int8.onnx", calibration_reader, nodes_to_exclude=exclude, per_channel=True)
 ```
 
@@ -148,24 +152,24 @@ The exported model takes one input named `images` with shape `(batch, 3, height,
 | `nms`            | `output0` shape | Contents                                                                                                                       |
 | ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `None` (default) | `(1, 84, 8400)` | For each of the 8400 anchors: box center x, center y, width, height in input pixels, then 80 class scores. Apply NMS yourself. |
-| `True`           | `(1, 300, 6)`   | NMS runs inside the model. Each row is `x1, y1, x2, y2, score, class`; rows past the last detection are zeros.                 |
-| `False`          | `(1, 300, 6)`   | NMS-free head. Each row is `x1, y1, x2, y2, score, class`, with no NMS step. Filter rows by score yourself.                    |
+| `True`           | `(1, 1000, 6)`  | NMS runs inside the model. Each row is `x1, y1, x2, y2, score, class`; rows past the last detection are zeros.                 |
+| `False`          | `(1, 1000, 6)`  | NMS-free head. Each row is `x1, y1, x2, y2, score, class`, with no NMS step. Filter rows by score yourself.                    |
 
 The other tasks use the same input and these outputs. The shapes are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | Output with `nms=None`                                          | Output with `nms=False` or `nms=True`                                                       |
-| -------- | --------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Detect   | `640`           | `output0` `(1, 84, 8400)`                                       | `output0` `(1, 300, 6)`                                                                     |
-| Segment  | `640`           | `output0` `(1, 116, 8400)`, `output1` `(1, 32, 160, 160)`       | `output0` `(1, 300, 38)`, `output1` `(1, 32, 160, 160)`                                     |
-| Semantic | `1024`          | `output0` `(1, 1024, 1024)`, `uint8` class index for each pixel | Same as `nms=None`                                                                          |
-| Depth    | `768`           | `output0` `(1, 1, 768, 768)`, depth map                         | Same as `nms=None`                                                                          |
-| Classify | `224`           | `output0` `(1, 1000)`, class probabilities after softmax        | Same as `nms=None` for `nms=False`; `nms=True` raises an error                              |
-| Pose     | `640`           | `output0` `(1, 56, 8400)`                                       | `output0` `(1, 300, 57)`: 6 box values, then 17 keypoints x 3                               |
-| OBB      | `1024`          | `output0` `(1, 20, 21504)`                                      | `output0` `(1, 300, 7)`: `center x, center y, width, height, score, class, angle` (radians) |
+| Task     | Default `imgsz` | Output with `nms=None`                                          | Output with `nms=False` or `nms=True`                                                        |
+| -------- | --------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Detect   | `640`           | `output0` `(1, 84, 8400)`                                       | `output0` `(1, 1000, 6)`                                                                     |
+| Segment  | `640`           | `output0` `(1, 116, 8400)`, `output1` `(1, 32, 160, 160)`       | `output0` `(1, 1000, 38)`, `output1` `(1, 32, 160, 160)`                                     |
+| Semantic | `1024`          | `output0` `(1, 1024, 1024)`, `uint8` class index for each pixel | Same as `nms=None`                                                                           |
+| Depth    | `768`           | `output0` `(1, 1, 768, 768)`, depth map                         | Same as `nms=None`                                                                           |
+| Classify | `224`           | `output0` `(1, 1000)`, class probabilities after softmax        | Same as `nms=None` for `nms=False`; `nms=True` raises an error                               |
+| Pose     | `640`           | `output0` `(1, 56, 8400)`                                       | `output0` `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3                               |
+| OBB      | `1024`          | `output0` `(1, 20, 21504)`                                      | `output0` `(1, 1000, 7)`: `center x, center y, width, height, score, class, angle` (radians) |
 
 Segmentation rows carry 32 mask coefficients after the box values, and `output1` holds the mask prototypes. In FP32 and INT8 models all outputs are `float32` except the semantic class map.
 
-With `nms=True`, the confidence threshold `conf` (default `0.25`), the IoU threshold `iou` (default `0.5`), `agnostic_nms`, and `max_det` (default `300`) are fixed in the graph at export. A lower `conf` at prediction time cannot bring back detections the graph already removed, so export again to change these values. `max_det` and `agnostic_nms` also apply to `nms=False`: `max_det=100` gives `output0` shape `(1, 100, 6)`.
+With `nms=True`, the confidence threshold `conf` (default `0.25`), the IoU threshold `iou` (default `0.5`), `agnostic_nms`, and `max_det` (default `1000`) are fixed in the graph at export. A lower `conf` at prediction time cannot bring back detections the graph already removed, so export again to change these values. `max_det` and `agnostic_nms` also apply to `nms=False`: `max_det=100` gives `output0` shape `(1, 100, 6)`.
 
 `YOLO("yolo26n.onnx")` reads the layout from the file metadata, so you only need these shapes when you run the model in your own code. The metadata is also available to your code as strings: `names`, `task`, `imgsz`, `stride`, `batch`, `end2end`, and `args`.
 
@@ -203,7 +207,7 @@ To run the model outside the Ultralytics package, see these resources:
 
 - **[ONNX Runtime Python API](https://onnxruntime.ai/docs/api/python/api_summary.html)**: load and run an ONNX model in Python.
 - **[ONNX Runtime execution providers](https://onnxruntime.ai/docs/execution-providers/)**: hardware backends such as CUDA, TensorRT, OpenVINO, Core ML, and DirectML.
-- **[Ultralytics examples](https://github.com/ultralytics/ultralytics/tree/main/examples)**: ONNX Runtime inference in [Python](https://github.com/ultralytics/ultralytics/tree/main/examples/python/ONNXRuntime), [C++](https://github.com/ultralytics/ultralytics/tree/main/examples/cpp/ONNXRuntime), and [Rust](https://github.com/ultralytics/ultralytics/tree/main/examples/YOLO-Series-ONNXRuntime-Rust), and OpenCV DNN inference in [Python](https://github.com/ultralytics/ultralytics/tree/main/examples/python/OpenCV-DNN).
+- **[Ultralytics examples](https://github.com/ultralytics/ultralytics/tree/main/examples)**: ONNX Runtime inference in [Python](https://github.com/ultralytics/ultralytics/tree/main/examples/python/ONNXRuntime), [C++](https://github.com/ultralytics/ultralytics/tree/main/examples/cpp/ONNXRuntime), and [Rust](https://github.com/ultralytics/ultralytics/tree/main/examples/YOLOv8-ONNXRuntime-Rust), and OpenCV DNN inference in [Python](https://github.com/ultralytics/ultralytics/tree/main/examples/python/OpenCV-DNN).
 - **[Ultralytics Inference for Rust](../inference/index.md)**: the official Rust library and CLI for running the exported model without Python.
 - **[Triton Inference Server](../guides/triton-inference-server.md)**: serve the ONNX model over HTTP or gRPC with NVIDIA Triton.
 - **[Deploying on edge devices](https://onnxruntime.ai/docs/tutorials/iot-edge/)**: ONNX Runtime tutorials for IoT and edge hardware.
@@ -268,11 +272,11 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 
     | Model   | `imgsz` | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | ------- | --------- | --------- | --------- |
-    | YOLO26n | 640     | 2.85    | 1.96      | **1.88**  | 3.73      |
-    | YOLO26s | 640     | 2.98    | 2.14      | **1.73**  | 4.31      |
-    | YOLO26m | 640     | 3.29    | 3.01      | **2.14**  | 5.37      |
-    | YOLO26l | 640     | 4.70    | 4.09      | **3.08**  | 7.51      |
-    | YOLO26x | 640     | 5.93    | 5.56      | **3.90**  | 9.38      |
+    | YOLO26n | 640     | 2.69    | **1.39**  | 1.46      | 3.09      |
+    | YOLO26s | 640     | 2.93    | 1.90      | **1.52**  | 3.64      |
+    | YOLO26m | 640     | 3.29    | 2.78      | **1.93**  | 4.81      |
+    | YOLO26l | 640     | 4.45    | 3.73      | **2.77**  | 6.69      |
+    | YOLO26x | 640     | 5.82    | 5.20      | **3.55**  | 8.57      |
 
 === "Accuracy"
 
@@ -280,11 +284,11 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
 
     | Model   | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | --------- | --------- | --------- |
-    | YOLO26n | 40.8    | 40.9      | 40.9      | 38.7      |
-    | YOLO26s | 48.6    | 48.5      | 48.4      | 45.6      |
-    | YOLO26m | 53.1    | 53.2      | 53.2      | 50.4      |
-    | YOLO26l | 55.0    | 54.9      | 54.8      | 52.4      |
-    | YOLO26x | 57.5    | 57.5      | 57.4      | 54.5      |
+    | YOLO26n | 40.8    | 40.9      | 40.9      | 39.1      |
+    | YOLO26s | 48.6    | 48.5      | 48.5      | 46.0      |
+    | YOLO26m | 53.1    | 53.2      | 53.2      | 51.4      |
+    | YOLO26l | 55.0    | 54.9      | 54.8      | 53.0      |
+    | YOLO26x | 57.5    | 57.5      | 57.4      | 56.0      |
 
 === "Size"
 
@@ -293,22 +297,22 @@ The tables below compare PyTorch with FP32, FP16, and INT8 ONNX models of every 
     | Model   | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
     | ------- | ------- | --------- | --------- | --------- |
     | YOLO26n | 5.5     | 9.9       | 5.0       | **3.1**   |
-    | YOLO26s | 20.4    | 38.3      | 19.2      | **10.3**  |
-    | YOLO26m | 44.3    | 82.0      | 41.0      | **21.4**  |
-    | YOLO26l | 53.2    | 99.6      | 49.9      | **26.0**  |
-    | YOLO26x | 118.7   | 223.3     | 111.7     | **57.2**  |
+    | YOLO26s | 20.4    | 38.3      | 19.2      | **10.4**  |
+    | YOLO26m | 44.3    | 82.0      | 41.0      | **21.5**  |
+    | YOLO26l | 53.2    | 99.6      | 49.9      | **26.2**  |
+    | YOLO26x | 118.7   | 223.3     | 111.7     | **57.5**  |
 
-**YOLO26n on CPU** (AMD EPYC 9655, PyTorch and ONNX Runtime on 8 threads each; a different CPU from the one used for the YOLO26 model tables):
+**YOLO26n on CPU** (AMD EPYC 9655, PyTorch and ONNX Runtime on 8 threads each, pinned to 8 cores with `workers=0`; a different CPU from the one used for the YOLO26 model tables):
 
 | Metric                  | PyTorch | ONNX FP32 | ONNX FP16 | ONNX INT8 |
 | ----------------------- | ------- | --------- | --------- | --------- |
-| Latency (ms/image)      | 13.2    | 13.4      | 13.2      | 56.5      |
-| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 38.7      |
+| Latency (ms/image)      | 8.7     | 15.6      | 16.4      | 27.5      |
+| mAP<sup>val</sup> 50-95 | 40.8    | 40.9      | 40.9      | 39.1      |
 
-- **FP16** halved the file size within 0.1 mAP of FP32 and ran up to 1.4 times faster than FP32 on the GPU, with no speedup on the CPU.
-- **INT8** gave the smallest file but lost 2.2 to 3.0 mAP and ran slower than FP32 on both the GPU and the CPU.
+- **FP16** halved the file size within 0.1 mAP of FP32 and ran up to 1.5 times faster than FP32 on the GPU (slightly slower for YOLO26n), with no speedup on the CPU.
+- **INT8** gave the smallest file but lost 1.5 to 2.5 mAP and ran slower than FP32 on both the GPU and the CPU.
 
-Measured with `ultralytics` 8.4.211, ONNX Runtime 1.30.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1` on November 13, 2026. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing.
+Measured with `ultralytics` 8.4.224, ONNX Runtime 1.32.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. INT8 models were calibrated on the first 512 COCO train2017 images (`data=coco.yaml split=train fraction=512`).
 
 ## About ONNX
 
@@ -324,7 +328,7 @@ ONNX is a community project that Facebook and Microsoft started, now developed w
   <img width="100%" src="https://cdn.ul.run/i/f669dc67507d4abd9928fcda9dee73b1.avif" alt="ONNX Runtime cross-platform inference acceleration">
 </p>
 
-ONNX is also the intermediate step for other Ultralytics export formats, including [TensorRT](tensorrt.md), and the input for vendor NPU toolchains such as [Huawei Ascend](ascend.md), [Qualcomm QNN](qnn.md), and [Rockchip RKNN](rockchip-rknn.md). For the specification, see the [ONNX documentation](https://onnx.ai/onnx/intro/).
+ONNX is also the intermediate step for other Ultralytics export formats, including [TensorRT](tensorrt.md), and the input for vendor NPU toolchains such as [D-Robotics RDK](rdk.md), [Huawei Ascend](ascend.md), [Qualcomm QNN](qnn.md), and [Rockchip RKNN](rockchip-rknn.md). For the specification, see the [ONNX documentation](https://onnx.ai/onnx/intro/).
 
 ## FAQ
 
@@ -334,7 +338,7 @@ Leave `opset` unset unless your runtime needs a specific version. The exporter t
 
 ### How do I read the output of a YOLO26 ONNX model in my own code?
 
-It depends on the `nms` argument you exported with. A default export returns raw predictions that need confidence filtering and NMS. An export with `nms=False` or `nms=True` returns up to `max_det` (default 300) final detections per image as `x1, y1, x2, y2, score, class` in input-image pixels, so you only filter by score and scale the boxes back to the original image. OBB rows hold `center x, center y, width, height` in place of the corners, plus the angle. See [Output Format](#output-format) for the shapes.
+It depends on the `nms` argument you exported with. A default export returns raw predictions that need confidence filtering and NMS. An export with `nms=False` or `nms=True` returns up to `max_det` (default 1000) final detections per image as `x1, y1, x2, y2, score, class` in input-image pixels, so you only filter by score and scale the boxes back to the original image. OBB rows hold `center x, center y, width, height` in place of the corners, plus the angle. See [Output Format](#output-format) for the shapes.
 
 !!! example "Read NMS-free output with ONNX Runtime"
 
@@ -345,7 +349,7 @@ It depends on the `nms` argument you exported with. A default export returns raw
 
     session = ort.InferenceSession("yolo26n.onnx")  # exported with nms=False
     image = np.zeros((1, 3, 640, 640), dtype=np.float32)  # your preprocessed image
-    detections = session.run(None, {"images": image})[0][0]  # shape (300, 6)
+    detections = session.run(None, {"images": image})[0][0]  # shape (1000, 6)
     detections = detections[detections[:, 4] > 0.25]  # keep rows above the confidence threshold
     ```
 
@@ -377,3 +381,7 @@ Use ONNX when one file must run on different hardware, or when the deployment ma
 ### Can I run a YOLO26 ONNX model in a web browser or on a mobile device?
 
 Yes. ONNX Runtime has [web](https://onnxruntime.ai/docs/tutorials/web/) and [mobile](https://onnxruntime.ai/docs/tutorials/mobile/) builds that load the same `.onnx` file. Export with `nms=False` to keep post-processing out of your application code. For phones, [Core ML](coreml.md) on iOS and [LiteRT](litert.md) on Android are the native formats.
+
+### Do I need a license to run YOLO26 ONNX models on my own servers?
+
+Self-hosting doesn't change the licensing options. If your closed-source application, internal tool or API loads a YOLO26 `.onnx` file with [ONNX Runtime](#deploy) on your own servers, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for self-hosted ONNX models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

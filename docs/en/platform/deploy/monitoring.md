@@ -153,7 +153,7 @@ Workspace members with content editing permission can save examples to a dataset
 3. Choose an existing dataset with the same task as the deployed model. Connected-source datasets are excluded; create a compatible dataset first if none is available.
 4. Click the **Save** button, which shows the selected image count, then open the dataset to follow processing.
 
-Selected images and predictions are copied through the standard dataset upload and ingestion workflow. Normal quota, class mapping, and duplicate handling apply. Saving leaves the temporary examples in the gallery; successfully ingested dataset images survive endpoint restarts and deletion. Review predicted labels before using them for training. Each saved image records `deploymentId`, `deploymentName`, `deploymentRegion`, and `deploymentRegionName` in its [custom metadata](../data/datasets.md#fullscreen-viewer), which dataset search matches; names are recorded as they were at save time, and an image skipped as a duplicate keeps its existing metadata.
+Selected images and predictions are copied through the standard dataset upload and ingestion workflow. Normal quota, class mapping, and duplicate handling apply. Saving leaves the temporary examples in the gallery; successfully ingested dataset images survive endpoint restarts and deletion. Review predicted labels before using them for training. Each saved image records `deploymentId`, `deploymentName`, `deploymentRegion`, `deploymentRegionName`, and `capturedAt` (when the endpoint captured the example) in its [custom metadata](../data/datasets.md#fullscreen-viewer), which dataset search matches; names are recorded as they were at save time, and an image skipped as a duplicate keeps its existing metadata. Endpoints on a current runtime also record `modelId`, the ID of the model that made the prediction, so saved images still show which model labeled them after you replace the endpoint's model.
 
 ![Ultralytics Platform Deployment Monitoring Save Examples To Dataset](https://cdn.ul.run/i/6206b03431d60b029528150ddbdaba58.avif)<!-- screenshot -->
 
@@ -316,7 +316,7 @@ Every deployment is addressed by its owner and deployment name, and each route r
 ### Deployment Metrics
 
 ```http
-GET /api/deployments/{owner}/{deployment}/metrics?range=24h
+GET /v1/deployments/{owner}/{deployment}/metrics?range=24h
 ```
 
 **Python SDK:** `client.deployments.metrics(owner, deployment, range="24h")`
@@ -339,7 +339,7 @@ requests are omitted) plus total requests, error rate, and `avgLatencyMs`, the a
 ### Deployment Logs
 
 ```http
-GET /api/deployments/{owner}/{deployment}/logs?limit=50&severity=ERROR,WARNING
+GET /v1/deployments/{owner}/{deployment}/logs?limit=50&severity=ERROR,WARNING
 ```
 
 **Python SDK:** `client.deployments.logs(owner, deployment, limit=50, severity="ERROR,WARNING")`
@@ -355,7 +355,7 @@ Returns recent log entries with optional severity filter and pagination.
 ### Deployment Health
 
 ```http
-GET /api/deployments/{owner}/{deployment}/health
+GET /v1/deployments/{owner}/{deployment}/health
 ```
 
 **Python SDK:** `client.deployments.health(owner, deployment)`
@@ -374,7 +374,7 @@ An unhealthy response omits `status` when the endpoint could not be reached at a
 
 !!! note "Dashboard Overview"
 
-    The aggregated numbers on the Deployments tab are not available as a single REST endpoint. Reproduce them by calling the metrics route for each deployment returned by `GET /api/deployments/{owner}` (`client.deployments.list(owner)`).
+    The aggregated numbers on the Deployments tab are not available as a single REST endpoint. Reproduce them by calling the metrics route for each deployment returned by `GET /v1/deployments/{owner}` (`client.deployments.list(owner)`).
 
 ## Performance Optimization
 

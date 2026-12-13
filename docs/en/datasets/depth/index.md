@@ -1,5 +1,5 @@
 ---
-title: Depth Estimation Datasets for YOLO
+title: "YOLO Depth Estimation Dataset Format"
 comments: true
 description: Learn how to prepare depth estimation datasets for Ultralytics YOLO, including PNG and NPY depth maps, dataset YAML fields, directory layout, and supported datasets.
 keywords: Ultralytics, YOLO, depth estimation, depth dataset format, PNG depth maps, NPY depth maps, NYU Depth V2, monocular depth, per-pixel depth
@@ -7,9 +7,7 @@ keywords: Ultralytics, YOLO, depth estimation, depth dataset format, PNG depth m
 
 # Depth Estimation Datasets Overview
 
-Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimation) assigns a depth value in meters to every pixel in an image. Depth targets use either scaled 16-bit grayscale PNGs or floating-point NPY arrays in meters.
-
-This guide explains the dataset format used by Ultralytics YOLO depth estimation models and lists the built-in dataset configurations available for training and validation.
+Pair each RGB image with a [depth map](#depth-map-format). Use a 16-bit grayscale PNG with a scale factor or a floating-point NPY array in meters. Check the units before [training](#usage) on your own data.
 
 ## Supported Dataset Format
 
@@ -50,7 +48,7 @@ For example, an image at `images/train/scene_001.jpg` is paired with a depth map
 
 ### Dataset YAML format
 
-Depth estimation datasets are configured with YAML files. The main fields are:
+[Depth estimation](https://www.ultralytics.com/glossary/depth-estimation) datasets are configured with YAML files. The main fields are:
 
 | Key           | Description                                                    |
 | ------------- | -------------------------------------------------------------- |

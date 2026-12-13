@@ -11,13 +11,13 @@ The [RegionCounter solution](../reference/solutions/region_counter.md) in [Ultra
 
 <p align="center">
   <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/mzLfC13ISF4"
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/nAlJHAFtojQ"
     title="YouTube video player" frameborder="0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> Object Counting in Different Regions using Ultralytics YOLO | Ultralytics Solutions
+  <strong>Watch:</strong> How to Count Vehicles in Different Traffic Lanes Using Ultralytics YOLO26 | Counting in Zone 🚀
 </p>
 
 ## Why Use Region Counting?

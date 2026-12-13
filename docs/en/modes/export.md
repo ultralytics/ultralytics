@@ -1,18 +1,49 @@
 ---
+title: Export YOLO Models to ONNX, TensorRT and Other Runtimes
 comments: true
-description: Export Ultralytics YOLO26 models to ONNX, TensorRT, CoreML, OpenVINO, LiteRT, and more, with export arguments, INT8/FP16 quantization, and QAT.
-keywords: YOLO26, Model Export, ONNX, TensorRT, CoreML, OpenVINO, Ultralytics, quantization, INT8, Inference, Deployment
+description: Export Ultralytics YOLO26 models to ONNX, TensorRT, CoreML, OpenVINO, LiteRT, and more, with export arguments, INT8/FP16 quantization, QAT, and where exported files are saved.
+keywords: YOLO26, Model Export, export path, ONNX, TensorRT, CoreML, OpenVINO, Ultralytics, quantization, INT8, Inference, Deployment
 ---
 
 # Model Export with Ultralytics YOLO
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
-
 ## Introduction
 
-The goal of training a model is usually to [deploy](https://www.ultralytics.com/glossary/model-deployment) it in real-world applications. Export mode in Ultralytics YOLO26 converts your trained model to different formats so it can run across various platforms and devices. This guide covers export usage, arguments, supported formats, and quantization options.
+Export a trained checkpoint to the format your application can load. Start with the target hardware and runtime, then choose the input size and precision. Keep the original `.pt` file for training and accuracy checks.
 
-See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-modes) for planned export support.
+## Choose a runtime
+
+| Target           | Format                                  | What to check                                                    |
+| ---------------- | --------------------------------------- | ---------------------------------------------------------------- |
+| ONNX Runtime     | [ONNX](../integrations/onnx.md)         | Check the supported opset and whether input dimensions can vary. |
+| NVIDIA GPU       | [TensorRT](../integrations/tensorrt.md) | Build and test the engine on compatible hardware.                |
+| Intel CPU or GPU | [OpenVINO](../integrations/openvino.md) | Compare latency at the batch size used by your application.      |
+| Apple devices    | [Core ML](../integrations/coreml.md)    | Test on the target device with its available compute units.      |
+
+For additional runtimes, see [export formats](#export-formats). [Benchmark](benchmark.md) the exported model with the same inputs as the PyTorch checkpoint. The [YOLO27 export matrix](../models/yolo27.md#supported-tasks-and-modes) lists planned support for unreleased checkpoints.
+
+## Usage Examples
+
+Export [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) to ONNX. Replace `yolo26n.pt` with your own `best.pt` to export a fine-tuned model.
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+
+        # Export the model
+        model.export(format="onnx")
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo export model=yolo26n.pt format=onnx
+        ```
 
 <p align="center">
   <br>
@@ -24,39 +55,6 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-mode
   <br>
   <strong>Watch:</strong> How to Export Ultralytics YOLO26 in different formats for Deployment | ONNX, TensorRT, CoreML 🚀
 </p>
-
-## Why Choose YOLO26's Export Mode?
-
-- **Versatility:** Export to multiple formats including [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [CoreML](../integrations/coreml.md), and more.
-- **Performance:** Gain up to 5x GPU speedup with TensorRT and 3x CPU speedup with ONNX or [OpenVINO](../integrations/openvino.md).
-- **Compatibility:** Deploy your model across a wide range of hardware and software environments.
-- **Ease of Use:** Export with a single CLI command or Python call.
-
-## Usage Examples
-
-Export a [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model to a different format like ONNX or TensorRT.
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom-trained model
-
-        # Export the model
-        model.export(format="onnx")
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=onnx      # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom-trained model
-        ```
 
 ## Arguments
 
@@ -80,6 +78,64 @@ Available YOLO26 export formats are in the table below. You can export to any fo
     export YOLO_AUTOINSTALL=False
     ```
 
+In [Ultralytics Platform](../platform/train/models.md#export-model), open a model’s **Export** tab to see which formats it supports and download completed exports.
+
+[![Ultralytics Platform Export tab showing available formats and completed exports](https://cdn.ul.run/i/d5716199766bea7ab5ee097b0cc343e6.avif)](https://platform.ultralytics.com)
+
+## Where Exported Models Are Saved
+
+Export saves the model next to the weights it starts from, under the same name, with the file or folder shown in the **Model** column above; some formats add a precision suffix or a subfolder. For example, `runs/detect/train/weights/best.pt` exports to `runs/detect/train/weights/best.onnx` or `best_openvino_model/` in the same folder. A bare name such as `yolo26n.pt` usually resolves to the current working directory, where it is downloaded if missing (see [how bare model names are found](../usage/settings.md#settings-reference)), so its exports land there too. A model built from a YAML file such as `yolo26n.yaml` also exports to the current working directory. The export log prints the exact path (`saved as '...'`), and `model.export()` returns it.
+
+Export has no argument for an output folder. To save elsewhere, move the exported file after export, or copy the weights into the target folder and export from there:
+
+!!! example
+
+    === "Python"
+
+        ```python
+        import shutil
+        from pathlib import Path
+
+        from ultralytics import YOLO
+
+        model = YOLO("path/to/best.pt")
+        path = model.export(format="onnx")  # returns 'path/to/best.onnx'
+        Path("deploy").mkdir(exist_ok=True)
+        shutil.move(path, "deploy/best.onnx")
+        ```
+
+    === "CLI"
+
+        ```bash
+        mkdir -p deploy && cp path/to/best.pt deploy/
+        yolo export model=deploy/best.pt format=onnx # saves deploy/best.onnx
+        ```
+
+## Feature Map Outputs
+
+Set `embed=n` to add the first `n` Detect feature maps, finest first, as the last `n` outputs of the exported model. `embed=1` adds the input of the Detect head at its finest scale, which is stride 8 on standard models and shaped `(batch, channels, height/8, width/8)`. These are the tensors a PyTorch forward pass feeds the head, so tracking or re-identification code can reuse them without a second backbone pass. Exports without `embed` are unchanged.
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        model.export(format="onnx", embed=1)  # outputs: output0, then the feature map as output1
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo export model=yolo26n.pt format=onnx embed=1
+        ```
+
+- **Output order:** the maps follow the head outputs by position, after `output0` on detect, pose and OBB models and after `output0` and `output1` on segment models. The `embed` value is stored in the export metadata under `args`.
+- **Formats:** see the `embed` entries of the [export formats table](#export-formats). `embed` needs a Detect head, so classification, semantic segmentation, depth and RT-DETR models do not take it, and CoreML does not combine it with `nms=True`.
+- **Tracking:** `model.track()` with the [Ultralytics Tracker](track.md#ultralytics-tracker) samples the first map of an exported model for appearance matching, as it does on a PyTorch model. Exports without `embed` track with motion only.
+
 ## Quantization Options
 
 Use the `quantize` argument to request the export precision. String values are case-insensitive, and Ultralytics canonicalizes accepted aliases before export:
@@ -99,7 +155,7 @@ Not every export format supports every precision. Explicit `quantize` requests e
 | Format        | FP32 (`32`/unset) | FP16 (`16`)       | INT8 (`8`) | W8A16 (`"w8a16"`) | Notes                                                                                                                                                                                                                                                   |
 | ------------- | ----------------- | ----------------- | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PyTorch       | ✅                | N/A               | N/A        | N/A               | Native training/checkpoint format.                                                                                                                                                                                                                      |
-| TorchScript   | ✅                | ✅ GPU only       | ❌         | ❌                | FP16 TorchScript export requires `device=0`; CPU export is FP32.                                                                                                                                                                                        |
+| TorchScript   | ✅                | ✅ GPU only       | ❌         | ❌                | FP16 TorchScript export requires `device=0` or `device=mps`; CPU export is FP32.                                                                                                                                                                        |
 | ONNX          | ✅                | ✅                | ✅         | ❌                | INT8 uses ONNX Runtime static quantization and calibration data.                                                                                                                                                                                        |
 | OpenVINO      | ✅                | ✅                | ✅         | ❌                | INT8 uses NNCF post-training quantization.                                                                                                                                                                                                              |
 | TensorRT      | ✅                | ✅                | ✅         | ❌                | INT8 needs representative calibration data.                                                                                                                                                                                                             |
@@ -114,10 +170,11 @@ Not every export format supports every precision. Explicit `quantize` requests e
 | NCNN          | ✅                | ✅                | ❌         | ❌                | Mobile/embedded runtime format.                                                                                                                                                                                                                         |
 | IMX500        | ❌                | ❌                | ✅ auto    | ❌                | IMX500 requires quantization; INT8 is auto-enabled when unset.                                                                                                                                                                                          |
 | RKNN          | ❌                | ✅ chip-dependent | ✅         | ❌                | RK3588/RK3576/RK3566/RK3568/RK3562/RK2118/RV1126B support FP16 or INT8; RV1103/RV1106 variants are INT8-only.                                                                                                                                           |
-| ExecuTorch    | ✅                | ❌                | ✅         | ❌                | Static INT8 (`8`) uses calibration data and keeps the detect, segment, pose, and OBB head in FP32.                                                                                                                                                      |
+| RDK           | ❌                | ❌                | ✅ auto    | ❌                | RDK X5 export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                             |
+| ExecuTorch    | ✅                | ✅                | ✅         | ❌                | Static INT8 (`8`) uses calibration data and keeps the detect, segment, pose, and OBB head in FP32. FP16 (`16`) and INT8 need `executorch>=1.6.0`.                                                                                                       |
 | Axelera       | ❌                | ❌                | ✅ auto    | ❌                | Axelera export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                            |
 | DEEPX         | ❌                | ❌                | ✅ auto    | ❌                | DEEPX export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                              |
-| Qualcomm QNN  | ❌                | ❌                | ❌         | ✅ auto           | QNN HTP export is fixed to INT8 weights with 16-bit activations.                                                                                                                                                                                        |
+| Qualcomm QNN  | ❌                | ✅                | ❌         | ✅ auto           | FP16 (`16`) keeps the float graph and the HTP runs it at FP16 precision; unset auto-enables the default W8A16 export (INT8 weights, 16-bit activations).                                                                                                |
 | Hailo         | ❌                | ❌                | ✅ auto    | ❌                | Hailo export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                              |
 | Huawei Ascend | ❌                | ✅ auto           | ❌         | ❌                | Ascend AI Core convolutions accept only FP16/INT8 inputs, so ATC compiles FP16; it is auto-enabled when unset.                                                                                                                                          |
 | AMD Xilinx    | ❌                | ❌                | ✅ auto    | ❌                | AMD Xilinx export requires Vitis AI INT8 (`VINT8`); it is auto-enabled when unset.                                                                                                                                                                      |
@@ -184,43 +241,13 @@ Find your deployment target's integration guide — [ONNX](../integrations/onnx.
 
 ## FAQ
 
-### How do I export a YOLO26 model to ONNX format?
+### How do I verify an ONNX export?
 
-Export a YOLO26 model to ONNX with either the Python API or the CLI:
+Load the file from the [export directory](#where-exported-models-are-saved) with `YOLO("yolo26n.onnx")`. Run the same image through the original and exported models using matching `imgsz`, `rect=False`, and confidence thresholds. Compare class scores and coordinates, then validate both models on the same split. See the [ONNX guide](../integrations/onnx.md).
 
-!!! example
+### When should I use TensorRT?
 
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a model
-        model = YOLO("yolo26n.pt")  # load an official model
-        model = YOLO("path/to/best.pt")  # load a custom-trained model
-
-        # Export the model
-        model.export(format="onnx")
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=onnx      # export official model
-        yolo export model=path/to/best.pt format=onnx # export custom-trained model
-        ```
-
-For more details on the process, including advanced options like handling different input sizes, refer to the [ONNX integration guide](../integrations/onnx.md).
-
-### What are the benefits of using TensorRT for model export?
-
-Using TensorRT for model export offers significant performance improvements on NVIDIA GPUs. YOLO26 models exported to TensorRT can achieve up to a 5x GPU speedup, making TensorRT well suited to [real-time inference](https://www.ultralytics.com/glossary/real-time-inference) applications.
-
-- **Versatility:** Optimize models for a specific hardware setup.
-- **Speed:** Achieve faster inference through advanced optimizations.
-- **Compatibility:** Integrate smoothly with NVIDIA hardware.
-
-To learn more about integrating TensorRT, see the [TensorRT integration guide](../integrations/tensorrt.md).
+Consider [TensorRT](../integrations/tensorrt.md) for an NVIDIA deployment. Measure latency and memory usage after warmup, and compare the engine's validation metrics with the original checkpoint before choosing a precision.
 
 ### How do I enable INT8 quantization when exporting my YOLO26 model?
 
@@ -243,13 +270,11 @@ INT8 quantization compresses the model and speeds up inference, especially on ed
         yolo export model=yolo26n.pt format=onnx quantize=8 data=coco8.yaml # export ONNX model with INT8 quantization
         ```
 
-INT8 quantization can be applied to formats such as [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [OpenVINO](../integrations/openvino.md), [CoreML](../integrations/coreml.md), [Rockchip RKNN](../integrations/rockchip-rknn.md), and [AMD Xilinx](../integrations/xilinx.md). For optimal quantization results, provide a representative [dataset](../datasets/index.md) using the `data` parameter. See [Quantization Options](#quantization-options) for accepted `quantize` values and supported formats.
+INT8 quantization can be applied to formats such as [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [OpenVINO](../integrations/openvino.md), [CoreML](../integrations/coreml.md), [Rockchip RKNN](../integrations/rockchip-rknn.md), [D-Robotics RDK](../integrations/rdk.md), and [AMD Xilinx](../integrations/xilinx.md). For optimal quantization results, provide a representative [dataset](../datasets/index.md) using the `data` parameter. See [Quantization Options](#quantization-options) for accepted `quantize` values and supported formats.
 
 ### Why is dynamic input size important when exporting models?
 
-Dynamic input size allows the exported model to handle varying image dimensions, providing flexibility and optimizing processing efficiency for different use cases. When exporting to formats like [ONNX](../integrations/onnx.md) or [TensorRT](../integrations/tensorrt.md), enabling dynamic input size lets the model accept different input shapes.
-
-To enable this feature, use the `dynamic=True` flag during export:
+Use `dynamic=True` if the [ONNX](../integrations/onnx.md) or [TensorRT](../integrations/tensorrt.md) model must accept several input shapes. For a fixed camera pipeline, start with a fixed input size and benchmark both options on the target device.
 
 !!! example
 
@@ -293,7 +318,7 @@ For deployment on specific hardware platforms, consider using specialized export
 
 When you export a YOLO model to formats like ONNX or TensorRT, the output tensor structure depends on the model task. Understanding these outputs is important for custom inference implementations.
 
-For **YOLO26 detection models** (e.g., `yolo26n.pt`) exported with `nms=False`, supported formats produce NMS-free output shaped like `(batch_size, max_detections, 6)` with `[x1, y1, x2, y2, confidence, class_id]` values. With the default `max_det=300`, this is commonly `(batch_size, 300, 6)`. Some constrained formats automatically fall back to the traditional output layout when end-to-end operators are unsupported.
+For **YOLO26 detection models** (e.g., `yolo26n.pt`) exported with `nms=False`, supported formats produce NMS-free output shaped like `(batch_size, max_detections, 6)` with `[x1, y1, x2, y2, confidence, class_id]` values. With the default `max_det=1000`, this is commonly `(batch_size, 1000, 6)`. Some constrained formats automatically fall back to the traditional output layout when end-to-end operators are unsupported.
 
 By default (`nms=None`), detection models including YOLO26 export raw one-to-many predictions (YOLO26 keeps its NMS-free head on [Axelera](../integrations/axelera.md#supported-tasks)). The output is typically a single tensor shaped like `(batch_size, 4 + num_classes, num_predictions)` where the channels represent box coordinates plus per-class scores, and `num_predictions` depends on the export input resolution (and can be dynamic). The [End-to-End Detection guide](../guides/end2end-detection.md) covers which formats keep the end-to-end output.
 
@@ -323,3 +348,7 @@ When exporting with `quantize=16` (FP16) or `quantize=8` (INT8), most tensors ar
 The `output0` tensor contains class indices, which are internally represented as floating-point values. FP16 cannot reliably represent integer values above 2048 due to its limited mantissa precision. To avoid potential precision loss or incorrect class IDs, `output0` is intentionally kept in FP32.
 
 If full FP16 outputs are required, export with `nms=None` on a GPU and perform post-processing externally. FP16 ONNX exports on CPU keep FP32 inputs and outputs regardless, converting only the internal graph.
+
+### What license do I need to ship an exported Ultralytics YOLO model?
+
+If you ship an exported YOLO26 model in a closed-source product, such as a [LiteRT export in an Android app](../integrations/litert.md) or an [NCNN export on an edge device](../integrations/ncnn.md), you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Request an Enterprise License](https://www.ultralytics.com/license#license-form) or use the [license checker for exported models](https://www.ultralytics.com/license#license-qualification-survey) to confirm which license you need.

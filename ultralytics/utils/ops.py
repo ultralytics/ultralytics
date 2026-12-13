@@ -108,18 +108,20 @@ def merge_tiles(
                 output[y1:y2, x1:x2] = torch.where(weight > current, pred[key], output[y1:y2, x1:x2])
                 weights[y1:y2, x1:x2] = torch.maximum(weight, current)
             else:
-                output[y1:y2, x1:x2] += pred[key] * weight
-                weights[y1:y2, x1:x2] += weight
+                output[y1:y2, x1:x2].add_(pred[key] * weight)
+                weights[y1:y2, x1:x2].add_(weight)
         return {key: output if discrete else output / weights}
+
+    import torchvision  # noqa (import here triggers torchvision NMS use in nms.py, every tiled image runs it)
 
     boxes = torch.cat([p["bboxes"] for p in predictions]).float()
     rotated = boxes.shape[1] == 5
     regions = boxes.new_tensor(windows)
     own = torch.cat([r.expand(len(p["bboxes"]), 4) for r, p in zip(regions, predictions)])  # MPS-safe when empty
     offsets = own[:, :2]
-    boxes[:, :2] += offsets
+    boxes[:, :2].add_(offsets)
     if not rotated:
-        boxes[:, 2:4] += offsets
+        boxes[:, 2:4].add_(offsets)
     corners = xywhr2xyxyxyxy(boxes) if rotated else boxes.reshape(-1, 2, 2)
     extent = torch.cat((corners.amin(1), corners.amax(1)), 1)
     # A box touching an interior window edge is a cut fragment when another window sees it clear of its own interior
@@ -144,8 +146,8 @@ def merge_tiles(
         keep = keep[nms_boxes(candidates[keep], output["conf"][keep].float(), iou, rotated=rotated)][:max_det]
     output = {"bboxes": boxes[keep], **{k: v[keep] for k, v in output.items()}}
     if "keypoints" in first:
-        keypoints = torch.cat([p["keypoints"] for p in predictions])[keep].clone()
-        keypoints[..., :2] += offsets[keep, None]
+        keypoints = torch.cat([p["keypoints"] for p in predictions])[keep]
+        keypoints[..., :2].add_(offsets[keep, None])
         output["keypoints"] = keypoints
     if tiles := [(p["masks"], window) for p, window in zip(predictions, windows) if "masks" in p]:
         template, (x1, y1, x2, y2) = tiles[0]
@@ -193,22 +195,22 @@ def segment2box(segment: np.ndarray, width: int = 640, height: int = 640) -> np.
     start, delta = segment, np.roll(segment, -1, axis=0) - segment
     with np.errstate(divide="ignore", invalid="ignore"):
         t = (bounds - start[:, axes]) / delta[:, axes]
-        inter = start[:, None, :] + t[:, :, None] * delta[:, None, :]
-    other = inter[:, np.arange(4), 1 - axes]
+        i, j = ((t >= 0) & (t <= 1)).nonzero()  # only edges i that reach boundary line j can intersect it
+        inter = start[i] + t[i, j, None] * delta[i]
+    other = inter[np.arange(len(j)), 1 - axes[j]]
     corners = np.array(((0, 0), (width, 0), (0, height), (width, height)), dtype=segment.dtype)
     contour = segment.astype(np.float32)
     points = np.concatenate(
         (
             segment[(x >= 0) & (y >= 0) & (x <= width) & (y <= height)],
-            inter[(t >= 0) & (t <= 1) & (other >= 0) & (other <= lims)],
+            inter[(other >= 0) & (other <= lims[j])],
             corners[[cv2.pointPolygonTest(contour, tuple(map(float, p)), False) >= 0 for p in corners]],
         )
     )
-    return (
-        np.array([*points.min(0), *points.max(0)], dtype=segment.dtype)
-        if len(points)
-        else np.zeros(4, dtype=segment.dtype)
-    )
+    if not len(points):
+        return np.zeros(4, dtype=segment.dtype)
+    x, y = points[:, 0], points[:, 1]  # per-column reductions are much faster than points.min(0) on (N, 2)
+    return np.array([x.min(), y.min(), x.max(), y.max()], dtype=segment.dtype)
 
 
 def scale_boxes(
@@ -236,6 +238,8 @@ def scale_boxes(
         (torch.Tensor | np.ndarray): Rescaled bounding boxes in the same format as input, clipped to img0_shape for xyxy
             boxes.
     """
+    if not len(boxes):
+        return boxes
     if ratio_pad is None:  # calculate from img0_shape
         gain = min(img1_shape[0] / img0_shape[0], img1_shape[1] / img0_shape[1])  # gain  = old / new
         new_h, new_w = (max(round(x * gain), 1) for x in img0_shape[:2])  # LetterBox rounds each side
@@ -245,16 +249,20 @@ def scale_boxes(
         gain_y, gain_x = ratio_pad[0]
         pad_x, pad_y = ratio_pad[1]
 
-    if padding:
-        boxes[..., 0] -= pad_x  # x padding
-        boxes[..., 1] -= pad_y  # y padding
-        if not xywh:
-            boxes[..., 2] -= pad_x  # x padding
-            boxes[..., 3] -= pad_y  # y padding
-    boxes[..., 0] /= gain_x
-    boxes[..., 1] /= gain_y
-    boxes[..., 2] /= gain_x
-    boxes[..., 3] /= gain_y
+    for axis, pad, gain in ((0, pad_x, gain_x), (1, pad_y, gain_y)):
+        if isinstance(boxes, torch.Tensor):
+            coords = boxes[..., axis:4:2]
+            if padding and pad:
+                (coords[..., :1] if xywh else coords).sub_(pad)
+            if gain != 1:
+                coords.div_(gain)
+        else:  # Individual NumPy columns preserve scalar precision and scale efficiently on strided arrays.
+            for i in (axis, axis + 2):
+                coord = boxes[..., i]
+                if padding and pad and (not xywh or i < 2):
+                    coord -= pad
+                if gain != 1:
+                    coord /= gain
     return boxes if xywh else clip_boxes(boxes, img0_shape)
 
 
@@ -284,20 +292,19 @@ def clip_boxes(boxes, shape):
         (torch.Tensor | np.ndarray): Clipped bounding boxes.
     """
     h, w = shape[:2]  # supports both HWC or HW shapes
-    if isinstance(boxes, torch.Tensor):  # faster individually
+    if isinstance(boxes, torch.Tensor):
         if NOT_MACOS14 and not (boxes.device.type == "mps" and check_version(TORCH_VERSION, "<2.5.0")):
-            boxes[..., 0].clamp_(0, w)  # x1
-            boxes[..., 1].clamp_(0, h)  # y1
-            boxes[..., 2].clamp_(0, w)  # x2
-            boxes[..., 3].clamp_(0, h)  # y2
+            boxes[..., 0:4:2].clamp_(0, w)  # x1, x2
+            boxes[..., 1:4:2].clamp_(0, h)  # y1, y2
         else:  # MPS strided in-place bug on macOS 14 or torch<2.5
             boxes[..., 0] = boxes[..., 0].clamp(0, w)
             boxes[..., 1] = boxes[..., 1].clamp(0, h)
             boxes[..., 2] = boxes[..., 2].clamp(0, w)
             boxes[..., 3] = boxes[..., 3].clamp(0, h)
-    else:  # np.array (faster grouped)
-        boxes[..., [0, 2]] = boxes[..., [0, 2]].clip(0, w)  # x1, x2
-        boxes[..., [1, 3]] = boxes[..., [1, 3]].clip(0, h)  # y1, y2
+    else:  # np.ndarray
+        for i, limit in enumerate((w, h, w, h)):
+            col = boxes[..., i]
+            col.clip(0, limit, out=col, casting="unsafe")  # fractional limits may clip integer boxes
     return boxes
 
 
@@ -679,9 +686,8 @@ def process_mask_native(protos, masks_in, bboxes, shape):
     # Upsampling all N masks at once allocates an N*H*W float intermediate (~9 GB on a large image with many
     # detections), which OOMs the worker. Upsample in chunks bounded by a pixel budget, thresholding each chunk to
     # uint8 immediately so the float intermediate stays small, then crop the assembled uint8 stack.
-    gain = min(4 * mh / h, 4 * mw / w)
-    pad = (4 * mh - max(round(h * gain), 1)) | (4 * mw - max(round(w * gain), 1))  # input-size letterbox padding
-    f = 4 // math.gcd(4, pad | pad // 2)  # smallest upsample (1, 2 or 4) that crops the padding on whole pixels
+    top, left, ch, cw = letterbox_span((4 * mh, 4 * mw), shape)  # the frame inside the model input
+    f = 4 // math.gcd(4, top | left | (4 * mh - ch) | (4 * mw - cw))  # smallest upsample (1, 2 or 4) cropping it whole
     n, masks = max(1, 16_000_000 // (h * w + f * f * mh * mw)), coeffs.new_empty((len(coeffs), h, w), dtype=torch.uint8)
     for i, c in zip(range(0, len(masks), n), coeffs.view(1, -1, mh, mw).split(n, 1)):  # fill one preallocated stack
         c = scale_masks(F.interpolate(c, scale_factor=f, mode="bilinear") if f > 1 else c, shape)[0]
@@ -712,14 +718,14 @@ def process_mask_local(protos, masks_in, bboxes, shape):
     h, w = shape
     dev = bboxes.device
     top, left, ch, cw = letterbox_span((4 * mh, 4 * mw), shape)  # the frame inside the model input
+    e = math.gcd(4, top | left | (4 * mh - ch) | (4 * mw - cw)) / 2  # half the pixel process_mask_native upsamples to
     # Prototype coordinate of every frame column and row, as bilinear interpolation with align_corners=False samples
-    # it, clamped to the prototypes centered on the frame so that letterbox padding never bleeds into a mask edge
-    fx = ((torch.arange(w, device=dev) + 0.5) * (cw / w) + left).clamp_(left + 2, left + cw - 2) / 4 - 0.5
-    fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(top + 2, top + ch - 2) / 4 - 0.5
+    # it, clamped as process_mask_native samples it: inside the frame by e and on the prototypes (ix + 1 clamps the end)
+    fx = ((torch.arange(w, device=dev) + 0.5) * (cw / w) + left).clamp_(max(left + e, 2), left + cw - e) / 4 - 0.5
+    fy = ((torch.arange(h, device=dev) + 0.5) * (ch / h) + top).clamp_(max(top + e, 2), top + ch - e) / 4 - 0.5
     ix, iy = fx.long(), fy.long()
     fx, fy = fx - ix, fy - iy  # interpolation weights
-    x1, y1, x2, y2 = bboxes.ceil().long().unbind(1)  # the pixels crop_mask keeps: x1 <= column < x2
-    x1, y1, x2, y2 = x1.clamp_(0, w), y1.clamp_(0, h), x2.clamp_(0, w), y2.clamp_(0, h)
+    x1, y1, x2, y2 = clip_boxes(bboxes.ceil().long(), shape).unbind(1)  # x1 <= column < x2
     bw, bh = (x2 - x1).clamp_(min=0), (y2 - y1).clamp_(min=0)
     area = bw * bh
     order = area.argsort()  # similar boxes share a padded batch
@@ -794,7 +800,14 @@ def scale_masks(
         theta = masks.new_tensor([[[sw, 0, sw - 1], [0, sh, sh - 1]]])
         grid = F.affine_grid(theta, (1, 1, im0_h, im0_w), align_corners=False).expand(len(masks), -1, -1, -1)
         return F.grid_sample(masks, grid, mode=mode, padding_mode="border", align_corners=False)
-    return F.interpolate(masks[..., top:bottom, left:right].float(), shape, mode=mode)  # NCHW masks
+    masks = masks[..., top:bottom, left:right]
+    if masks.shape[-2:] == (im0_h, im0_w):
+        return masks.to(torch.float32, copy=True)
+    masks = masks.float()
+    if mode == "bilinear" and masks.is_cuda and not torch.is_grad_enabled():
+        # CUDA bilinear forward is deterministic. F.interpolate decomposes it to provide a deterministic backward.
+        return torch.ops.aten.upsample_bilinear2d(masks, (im0_h, im0_w), False)
+    return F.interpolate(masks, shape, mode=mode)
 
 
 def scale_coords(img1_shape, coords, img0_shape, ratio_pad=None, normalize: bool = False, padding: bool = True):
@@ -823,15 +836,16 @@ def scale_coords(img1_shape, coords, img0_shape, ratio_pad=None, normalize: bool
         gain_y, gain_x = ratio_pad[0]
         pad = ratio_pad[1]
 
+    x, y = coords[..., 0], coords[..., 1]
     if padding:
-        coords[..., 0] -= pad[0]  # x padding
-        coords[..., 1] -= pad[1]  # y padding
-    coords[..., 0] /= gain_x
-    coords[..., 1] /= gain_y
-    coords = clip_coords(coords, img0_shape)
+        x -= pad[0]
+        y -= pad[1]
+    x /= gain_x
+    y /= gain_y
+    clip_coords(coords, img0_shape)
     if normalize:
-        coords[..., 0] /= img0_w  # width
-        coords[..., 1] /= img0_h  # height
+        x /= img0_w
+        y /= img0_h
     return coords
 
 
@@ -918,14 +932,13 @@ def empty_like(x):
 _assignment_solver = None  # resolved once on first call: SciPy's solver if installed, else the NumPy fallback
 
 
-def linear_sum_assignment(cost_matrix):
+def linear_sum_assignment(cost_matrix, *, fallback=None):
     """Solve the rectangular linear sum assignment problem (minimum-cost one-to-one matching).
 
-    Uses `scipy.optimize.linear_sum_assignment` when SciPy is installed (faster compiled C++ solver), and otherwise
-    falls back to an equivalent pure-NumPy implementation of the same modified Jonker-Volgenant shortest augmenting path
-    algorithm (Crouse 2016). This keeps SciPy out of Ultralytics' required dependencies while preserving its speed when
-    present. SciPy is imported lazily so it never slows `import ultralytics`. For a rectangular matrix only min(rows,
-    columns) entries are matched.
+    Uses `scipy.optimize.linear_sum_assignment` when SciPy is installed, otherwise uses the supplied fallback or an
+    equivalent pure-NumPy implementation of the modified Jonker-Volgenant shortest augmenting path algorithm (Crouse
+    2016). SciPy is imported lazily and is optional. For a rectangular matrix only min(rows, columns) entries are
+    matched.
 
     The NumPy fallback supports `+inf` as a forbidden assignment and raises `ValueError("cost matrix is infeasible")`
     when no assignment exists; callers must sanitize `NaN` and `-inf`. The two backends may return a different
@@ -943,6 +956,7 @@ def linear_sum_assignment(cost_matrix):
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
+        fallback (Callable | None): Solver to use when SciPy is unavailable. Defaults to the NumPy solver.
 
     Returns:
         row_ind (np.ndarray): Row indices of the optimal assignment, sorted ascending, with length min(N, M).
@@ -962,7 +976,10 @@ def linear_sum_assignment(cost_matrix):
             _assignment_solver = solver
         except ImportError:
             _assignment_solver = _linear_sum_assignment_numpy
-    return _assignment_solver(np.asarray(cost_matrix, dtype=np.float64))
+    cost = np.asarray(cost_matrix, dtype=np.float64)
+    if _assignment_solver is _linear_sum_assignment_numpy and fallback is not None:
+        return fallback(cost)
+    return _assignment_solver(cost)
 
 
 def _linear_sum_assignment_numpy(a):

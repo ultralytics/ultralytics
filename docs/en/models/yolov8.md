@@ -1,10 +1,13 @@
 ---
+title: "YOLOv8 Models, Benchmarks and Usage Examples"
 comments: true
 description: "Ultralytics YOLOv8 for detection, segmentation, classification, pose, and OBB: anchor-free head, pretrained weights, COCO benchmarks, and usage."
 keywords: YOLOv8, real-time object detection, YOLO series, Ultralytics, computer vision, instance segmentation, pose estimation, machine learning, deep learning
 ---
 
 # Explore Ultralytics YOLOv8
+
+Use `yolov8n.pt` for a first detection run. [Choose task-specific weights](#supported-tasks-and-modes), [compare model sizes](#performance-metrics), or [run the Python and CLI examples](#yolov8-usage-examples).
 
 ## Overview
 
@@ -156,7 +159,7 @@ Note the below example is for YOLOv8 [Detect](../tasks/detect.md) models for obj
         results = model.train(data="coco8.yaml", epochs=100, imgsz=640)
 
         # Run inference with the YOLOv8n model on the 'bus.jpg' image
-        results = model("path/to/bus.jpg")
+        results = model("https://ultralytics.com/images/bus.jpg")
         ```
 
     === "CLI"
@@ -168,7 +171,7 @@ Note the below example is for YOLOv8 [Detect](../tasks/detect.md) models for obj
         yolo train model=yolov8n.pt data=coco8.yaml epochs=100 imgsz=640
 
         # Load a COCO-pretrained YOLOv8n model and run inference on the 'bus.jpg' image
-        yolo predict model=yolov8n.pt source=path/to/bus.jpg
+        yolo predict model=yolov8n.pt source=https://ultralytics.com/images/bus.jpg
         ```
 
 ## Citations and Acknowledgments
@@ -198,6 +201,10 @@ If you use the YOLOv8 model or any other software from this repository in your w
 YOLOv8 models are provided under [AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/main/LICENSE) and [Enterprise](https://www.ultralytics.com/license) licenses.
 
 ## FAQ
+
+### Which YOLOv8 weights should I use for segmentation?
+
+Load `yolov8n-seg.pt` for [instance segmentation](../tasks/segment.md). The detection checkpoint `yolov8n.pt` returns boxes. See [supported tasks and modes](#supported-tasks-and-modes) for other sizes.
 
 ### What is YOLOv8 and how does it differ from previous YOLO versions?
 
@@ -259,3 +266,7 @@ Yes, YOLOv8 models can be [benchmarked](../modes/benchmark.md) for speed and acc
         ```
 
 For additional information, check the [Performance Metrics](#performance-metrics) section.
+
+### What license does YOLOv8 use?
+
+YOLOv8 is released under AGPL-3.0, and models you train from the [pretrained YOLOv8 checkpoints](#yolov8-usage-examples) are AGPL-3.0 by default. If your project uses YOLOv8 and you plan to keep it closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for YOLOv8 projects](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

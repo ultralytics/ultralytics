@@ -51,7 +51,7 @@ ULTRALYTICS_ISOLATED_VENVS="$PWD/.venvs" python .github/scripts/create-export-en
 
 !!! warning "Runtime compatibility"
 
-    DX-COM 2.5.0 produces `.dxnn` file format v9, which only loads on DX-RT 3.5.0 or newer. Install the matching DEEPX runtime described in [Runtime Installation](#runtime-installation), and check the [DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/docs/source/04_Version_Compatibility.md) before upgrading individual components.
+    DX-COM 2.5.0 produces `.dxnn` file format v9, which only loads on DX-RT 3.5.0 or newer. Install the matching DEEPX runtime described in [Runtime Installation](#runtime-installation), and check the [DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/version_compat.json) before upgrading individual components.
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export your model:
 
@@ -133,8 +133,8 @@ DEEPX export supports all seven Ultralytics tasks: [detection](../tasks/detect.m
 | `format`   | `str`            | `'deepx'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `imgsz`    | `int` or `tuple` | `640`     | Image size of the model input, fixed in the `.dxnn` file. The export needs a square input, because Ultralytics passes DX-COM a single resize size: pass an integer, or a tuple with equal height and width. When not passed, the export uses the size the checkpoint was trained at. The official YOLO26 checkpoints use `640` for detect, segment, and pose models and for semantic models pretrained on ADE20K, `1024` for OBB models and for semantic models pretrained on Cityscapes, `768` for depth, and `224` for classify. |
 | `quantize` | `int` or `str`   | `None`    | Precision. Unset and `8` build INT8, the only precision; any other value, such as `16`, `32`, or `'w8a16'`, raises an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags.                                                                                                                                                                                                                                                                                                                             |
-| `data`     | `str`            | `None`    | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. Calibration reads the image directory of the `val` split unless `split` is set. If omitted, Ultralytics uses the small default dataset of the task, such as `coco8.yaml`. See [Calibration](#calibration).                                                                                                                                                                                                  |
-| `split`    | `str`            | `'val'`   | Dataset split whose image directory DX-COM calibrates on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `data`     | `str`            | `None`    | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. Calibration reads the images of the `val` split unless `split` is set. If omitted, Ultralytics uses the small default dataset of the task, such as `coco8.yaml`. See [Calibration](#calibration).                                                                                                                                                                                                           |
+| `split`    | `str`            | `'val'`   | Dataset split whose images DX-COM calibrates on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `optimize` | `bool`           | `False`   | `True` compiles with `opt_level=1`, the default of DX-COM itself, which DEEPX describes as lower latency and higher accuracy for a longer compilation. See [Compiler Optimization](#compiler-optimization).                                                                                                                                                                                                                                                                                                                        |
 | `nms`      | `bool`, optional | `None`    | Select raw output (`None`, default) or the NMS-free head (`False`). Embedded NMS (`True`) is not available, see [Output Format](#output-format).                                                                                                                                                                                                                                                                                                                                                                                   |
 | `opset`    | `int`            | `None`    | ONNX opset version of the intermediate ONNX graph. When unset, `18` with PyTorch 2.4 or newer and `17` with PyTorch 2.3 (the oldest PyTorch that `dx_com` accepts). Exports with `opset=13` and `opset=21` compiled too.                                                                                                                                                                                                                                                                                                           |
@@ -147,18 +147,18 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 DX-COM quantizes every model to 8-bit weights and 8-bit activations with post-training quantization. There is no FP32 or FP16 export:
 
-| `quantize`   | Result                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `8` | INT8 `.dxnn` file. YOLO26n is 3.5 MB. Without `quantize`, the export logs `deepx export requires INT8 quantization, enabling it.` |
-| `16`         | Fails with `quantize=16 (FP16) is not supported; format='deepx' supports quantize=8 (INT8).`                                      |
-| `32`         | Fails with `quantize=32 (FP32) is not supported; format='deepx' supports quantize=8 (INT8).`                                      |
-| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='deepx' supports quantize=8 (INT8).`                                        |
+| `quantize`   | Result                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| unset or `8` | INT8 `.dxnn` file. YOLO26n is 3.5 MB.                                                        |
+| `16`         | Fails with `quantize=16 (FP16) is not supported; format='deepx' supports quantize=8 (INT8).` |
+| `32`         | Fails with `quantize=32 (FP32) is not supported; format='deepx' supports quantize=8 (INT8).` |
+| `'w8a16'`    | Fails with `quantize='w8a16' is not supported; format='deepx' supports quantize=8 (INT8).`   |
 
 The division of the pixel values by 255 is compiled into the model, and the `.dxnn` file takes `uint8` images, see [Output Format](#output-format).
 
 ### Calibration
 
-DX-COM calibrates the activation ranges itself. Ultralytics passes it the image directory of the `val` split of `data`, or of the split you set with `split`, and a configuration with at most 100 calibration images (`calibration_num`) and the `ema` method, which the export saves as `config.json`. DX-COM reads `.jpg`, `.jpeg`, and `.png` files from that directory and its subdirectories and, as that configuration tells it, resizes them with gray padding to the export size, scales them to 0-1, and converts them to RGB. Pass `data` with images that look like your deployment data:
+DX-COM calibrates the activation ranges itself. Ultralytics passes it the image directory of the `val` split of `data`, or of the split you set with `split`, or, for a text file or list split, a temporary directory of links to its images, and a configuration with at most 100 calibration images (`calibration_num`) and the `ema` method, which the export saves as `config.json`. DX-COM reads `.jpg`, `.jpeg`, and `.png` files from that directory and its subdirectories and, as that configuration tells it, resizes them with gray padding to the export size, scales them to 0-1, and converts them to RGB. Pass `data` with images that look like your deployment data:
 
 !!! example
 
@@ -180,8 +180,7 @@ DX-COM calibrates the activation ranges itself. Ultralytics passes it the image 
         yolo export model=yolo26n.pt format=deepx data=coco128.yaml # creates 'yolo26n_deepx_model/'
         ```
 
-- **Image directory required**: the split must be a directory of images. A dataset whose split is a text file with image paths, such as `coco.yaml`, fails in DX-COM, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
-- **No `fraction`**: the argument that limits the calibration images of other formats is not available for DEEPX. To calibrate on a subset, point `data` at a dataset whose split directory holds only those images.
+- **No `fraction`**: the argument that limits the calibration images of other formats is not available for DEEPX. To calibrate on a subset, point `data` at a dataset whose split holds only those images.
 - **Calibration size warning**: the export warns `>300 images recommended for INT8 calibration, found 4 images.` below 300 images, but DX-COM reads at most 100: it read 100 of the 128 images of `coco128.yaml`, and all 4 images of `coco8.yaml`.
 - **Accuracy**: the accuracy of the exports on this page was not measured, because no DEEPX device was available. Validate the exported model on your device and your own data before you deploy it.
 
@@ -223,18 +222,18 @@ The intermediate `yolo26n.onnx` file stays next to the directory. DX-COM compile
 
 The outputs below are those of the intermediate ONNX graph that DX-COM compiles, for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation. The outputs of the `.dxnn` files were not read on a DEEPX device for this page:
 
-| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                             |
-| -------- | --------------- | ------------------------------------------------------- | --------------------------------------------------- |
-| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 300, 6)`                                       |
-| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 300, 38)` and `(1, 32, 160, 160)`              |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                  |
-| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                  |
-| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                  |
-| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 300, 57)`: 6 box values, then 17 keypoints x 3 |
-| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 300, 7)`: 4 box values, score, class, angle    |
+| Task     | Default `imgsz` | Output with `nms=None`                                  | Output with `nms=False`                              |
+| -------- | --------------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                         | `(1, 1000, 6)`                                       |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 32, 160, 160)`                | `(1, 1000, 38)` and `(1, 32, 160, 160)`              |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`, a score for each class and pixel | Same as `nms=None`                                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`, depth map                           | Same as `nms=None`                                   |
+| Classify | `224`           | `(1, 1000)`, class probabilities                        | Same as `nms=None`                                   |
+| Pose     | `640`           | `(1, 56, 8400)`                                         | `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3 |
+| OBB      | `1024`          | `(1, 20, 21504)`                                        | `(1, 1000, 7)`: 4 box values, score, class, angle    |
 
 - **Raw output (`nms=None`)**: for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS yourself. See the [ONNX output format](onnx.md#output-format) for the layout of each task.
-- **NMS-free output (`nms=False`)**: `max_det` (default 300) rows of `x1, y1, x2, y2, score, class` in input pixels, followed by the mask coefficients or keypoints. OBB rows are `center x, center y, width, height, score, class, angle`. Filter the rows by score. Available for models with an NMS-free head, such as YOLO26. For the detection, segmentation, and pose exports with `nms=False`, DX-COM warned that the output of the graph it had modified differed from the original graph, with a cosine similarity of 0.84 to 0.94, and named resize approximation or TopK/NMS as the possible cause: `After surgeon, cosine similarity for output index 0 is below 0.99: 0.9314. This may be due to NPU constraints requiring resize approximation, which can cause slight variations in outputs.` for detection. It did not warn in the exports with the raw output. Compare the detections of such a model with the PyTorch model on your device.
+- **NMS-free output (`nms=False`)**: `max_det` (default 1000) rows of `x1, y1, x2, y2, score, class` in input pixels, followed by the mask coefficients or keypoints. OBB rows are `center x, center y, width, height, score, class, angle`. Filter the rows by score. Available for models with an NMS-free head, such as YOLO26. For the detection, segmentation, and pose exports with `nms=False`, DX-COM warned that the output of the graph it had modified differed from the original graph, with a cosine similarity of 0.84 to 0.94, and named resize approximation or TopK/NMS as the possible cause: `After surgeon, cosine similarity for output index 0 is below 0.99: 0.9314. This may be due to NPU constraints requiring resize approximation, which can cause slight variations in outputs.` for detection. It did not warn in the exports with the raw output. Compare the detections of such a model with the PyTorch model on your device.
 - **Embedded NMS**: `nms=True` logs `format=deepx does not support embedded NMS; using nms=None.` and writes the raw output.
 - **Semantic segmentation**: the output holds a score for each class and pixel, not the class map of the [ONNX export](onnx.md#output-format), so take the argmax over the class axis in your own code.
 - **Segmentation**: the second output holds the mask prototypes.
@@ -244,7 +243,7 @@ The outputs below are those of the intermediate ONNX graph that DX-COM compiles,
 
 ### Inspecting the Compiled Model
 
-DX-COM 2.5.0 replaces the DX-TRON graph visualizer with an interactive HTML Compilation Summary Report that shows the compiled model structure and the CPU/NPU workload split. If needed, generate it by recompiling the intermediate ONNX model written by the export with the `dxcom` CLI on the x86-64 export host:
+DX-COM 2.5.0 replaces the DX-TRON graph visualizer with an interactive HTML Compilation Summary Report that shows the compiled model structure and the CPU/NPU workload split. If needed, generate it by recompiling the intermediate ONNX model written by the export with the `dxcom` CLI on the x86-64 export host. When the calibration split is not a directory, `config.json` names the temporary directory that the export deleted, so first set its `dataset_path` to a directory of calibration images:
 
 ```bash
 dxcom -m yolo26n.onnx -c yolo26n_deepx_model/config.json -o yolo26n_deepx_report --export_html
@@ -352,7 +351,7 @@ sudo lspci -vvv | grep -iA 33 accelerators | grep -E "LnkCap|LnkSta"
 
 ### Deployment Guides
 
-- **[DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/docs/source/04_Version_Compatibility.md)**: the DX-COM, DX-RT, driver, and firmware versions that DEEPX releases together.
+- **[DEEPX version compatibility matrix](https://github.com/DEEPX-AI/dx-all-suite/blob/main/version_compat.json)**: the DX-COM, DX-RT, driver, and firmware versions that DEEPX releases together.
 - **[DX-RT on GitHub](https://github.com/DEEPX-AI/dx_rt)**: the runtime, its release packages and release notes, and the `dxcli` tool.
 - **[DEEPX troubleshooting guide](https://developer.deepx.ai/tech-docs/2.4.0/DX-AllSuite/FAQ_Troubleshooting_Guide/)**: DEEPX's answers to installation and firmware problems.
 - **[Ultralytics and DEEPX](https://www.ultralytics.com/blog/ultralytics-yolo-partners-with-deepx-edge-ai-inference-for-physical-ai)**: an overview of the partnership on the Ultralytics blog.
@@ -362,7 +361,6 @@ sudo lspci -vvv | grep -iA 33 accelerators | grep -E "LnkCap|LnkSta"
 
 - **Export host**: `dx_com` has packages only for x86-64 Linux. On macOS the export stops with `DEEPX export only supported on non-aarch64 Linux` before it installs anything, and the same check stops it on Windows and on ARM64 Linux, where it was not run for this page. Export on an x86-64 Linux computer or with [Ultralytics Platform](../platform/train/models.md#export-model).
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['onnx>=1.12.0,<2.0.0', 'onnxruntime', 'onnxslim>=0.1.82'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `No module named 'onnx'`. Install the packages first with `pip install "ultralytics[export-deepx]" onnxslim`; the export then needs no installation.
-- **Datasets listed in a text file**: DX-COM reads the calibration images from a directory. With `data="coco.yaml"`, whose `val` split is the file `val2017.txt`, the export fails with `Given extensions ['jpeg', 'JPEG', 'jpg', 'JPG', 'png', 'PNG'] do not exist in .../coco/val2017.txt.` Use a dataset whose split is a directory of `.jpg`, `.jpeg`, or `.png` images.
 - **`fraction`, `batch`, and `dynamic`**: setting these arguments fails with `argument 'fraction' is not supported for format='deepx'`, and the same message for `batch` and `dynamic`. The model has a batch size of 1 and a fixed input size; export again to change the image size.
 - **Rectangular `imgsz`**: `imgsz=(480, 640)` fails in DX-COM with `Invalid JSON Configuration for input 'images': The config specifies (1, 3, 480, 480), but model requires (1, 3, 480, 640).` Export with a square size.
 - **Calibration without `data`**: the export logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` and calibrates on the small default dataset of the task. Pass `data` with images that represent your deployment data.
@@ -438,7 +436,7 @@ Not with `YOLO()` on a computer without the DX-RT runtime and `dx_engine`: loadi
 
 ### How many calibration images does a DEEPX export need?
 
-DX-COM reads at most 100 calibration images, the limit that Ultralytics sets in its configuration, so put about 100 images that represent your deployment scene into the calibration split; further images are not read. The 4 images of the default `coco8.yaml` are only enough to test the export. See [Calibration](#calibration) for the dataset layout that DX-COM accepts.
+DX-COM reads at most 100 calibration images, the limit that Ultralytics sets in its configuration, so put about 100 images that represent your deployment scene into the calibration split; further images are not read. The 4 images of the default `coco8.yaml` are only enough to test the export. See [Calibration](#calibration).
 
 ### Can I export a DEEPX model on a Raspberry Pi 5?
 

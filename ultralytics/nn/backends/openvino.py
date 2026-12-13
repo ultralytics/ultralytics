@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ultralytics.utils import LINUX, LOGGER, WINDOWS
+from ultralytics.utils import ARM64, LINUX, LOGGER, WINDOWS, cpu_threads
 from ultralytics.utils.checks import check_requirements
 
 from .base import BaseBackend
@@ -76,6 +76,10 @@ class OpenVINOBackend(BaseBackend):
         # Force sync inference because AsyncInferQueue can hang indefinitely on Intel and AMD CPUs, see
         # https://github.com/ultralytics/ultralytics/issues/25923.
         config = {"PERFORMANCE_HINT": "LATENCY"}
+        # ARM CPUs default to FP16, which collapses embedded NMS class-offset boxes into duplicates
+        if ARM64 and device_name == "CPU" and self.metadata.get("args", {}).get("nms"):
+            config["EXECUTION_MODE_HINT"] = ov.properties.hint.ExecutionMode.ACCURACY
+            config["INFERENCE_PRECISION_HINT"] = ov.Type.f32
         if device_name.startswith("NPU"):  # NPU is wrong at batch>1, so compile batch 1 and AutoBackend splits batches
             shape = list(ov_model.input().partial_shape)
             if self.metadata.get("dynamic"):  # NPU needs static shapes, so pin dynamic exports to imgsz
@@ -91,6 +95,11 @@ class OpenVINOBackend(BaseBackend):
 
         self.compile_model = partial(core.compile_model, device_name=device_name, config=config)
         self.ov_compiled_model = self.compile_model(ov_model)
+        if LINUX and device_name == "CPU":  # CPU plugin ignores cgroup quotas, openvinotoolkit/openvino#37838
+            native = self.ov_compiled_model.get_property("INFERENCE_NUM_THREADS")
+            if (threads := cpu_threads(native)) < native:  # recompile only when the quota is tighter than the pool
+                config["INFERENCE_NUM_THREADS"] = threads  # partial holds this dict, so reshape recompiles keep it
+                self.ov_compiled_model = self.compile_model(ov_model)
         LOGGER.info(
             f"Using OpenVINO LATENCY mode for batch={self.batch} inference on "
             f"{', '.join(np.atleast_1d(self.ov_compiled_model.get_property('EXECUTION_DEVICES')))}..."  # NPU is a str

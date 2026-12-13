@@ -48,6 +48,8 @@ The inspiration to build this extension came from the Ultralytics Community. Que
 
 To share which tools you use for developing code, vote in the Discourse [community poll](https://community.ultralytics.com/t/what-do-you-use-to-write-code/89/1).
 
+Using an AI assistant in VS Code? [Agent Skills](agent-skills.md) can help it adapt a snippet to your own dataset. To let it inspect training runs in your Platform account, [configure the Ultralytics MCP server in VS Code](../platform/mcp.md#other-apps).
+
 ## Installing the Extension
 
 !!! note
@@ -197,7 +199,7 @@ There are over 100 keyword arguments for all the various Ultralytics [tasks](../
         augment=False,  # (bool) apply image augmentation to prediction sources
         agnostic_nms=False,  # (bool) class-agnostic NMS
         classes=None,  # (int | list[int], optional) filter results by class, i.e. classes=0, or classes=[0,2,3]
-        retina_masks=False,  # (bool) use high-resolution segmentation masks
+        retina_masks=True,  # (bool) return segmentation masks at the original image size
         embed=None,  # (list[int], optional) return feature vectors/embeddings from given layers
         show=False,  # (bool) show predicted images and videos if environment allows
         save=True,  # (bool) save prediction results

@@ -5,9 +5,10 @@ import time
 
 import torch
 
-from ultralytics.utils import LOGGER, PREDICT_IOU
+from ultralytics.utils import LOGGER, PREDICT_IOU, PREDICT_MAX_DET
 from ultralytics.utils.metrics import batch_probiou, box_iou
 from ultralytics.utils.ops import xywh2xyxy
+from ultralytics.utils.torch_utils import TORCH_1_13
 
 
 def non_max_suppression(
@@ -17,7 +18,7 @@ def non_max_suppression(
     classes=None,
     agnostic: bool = False,
     multi_label: bool = False,
-    max_det: int = 300,
+    max_det: int = PREDICT_MAX_DET,
     nc: int = 0,  # number of classes (optional)
     max_time_img: float = 0.05,
     max_nms: int = 30000,
@@ -68,78 +69,70 @@ def non_max_suppression(
         classes = torch.tensor(classes, device=prediction.device)
 
     if prediction.shape[-1] == 6 or end2end:  # end-to-end model (BNC, i.e. 1,300,6)
-        output, keepi = [], []
-        for pred in prediction:
-            mask = pred[:, 4] > conf_thres
-            if classes is not None:
-                mask &= (pred[:, 5:6] == classes).any(1)
-            idx = mask.nonzero(as_tuple=False).view(-1)[:max_det]
-            output.append(pred[idx].float())  # half backend outputs: match the float32 rows the NMS branch returns
-            keepi.append(idx)
-        return (output, keepi) if return_idxs else output
+        mask = prediction[..., 4] > conf_thres
+        if classes is not None:
+            mask &= (prediction[..., 5:6] == classes).any(-1)
+        mask &= mask.cumsum(1) <= max_det  # limit before gathering, so results retain only the rows they return
+        b, idx = mask.nonzero(as_tuple=True)  # one device sync for the whole batch
+        counts = [len(b)] if len(mask) == 1 else mask.sum(1).tolist()
+        # half backend outputs: match the float32 rows the NMS branch returns
+        output = list(prediction[b, idx].float().split(counts))
+        return (output, list(idx.split(counts))) if return_idxs else output
 
     bs = prediction.shape[0]  # batch size (BCN, i.e. 1,84,6300)
     nc = nc or (prediction.shape[1] - 4)  # number of classes
     extra = prediction.shape[1] - nc - 4  # number of extra info
     mi = 4 + nc  # mask start index
-    xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
-    xinds = torch.arange(prediction.shape[-1], device=prediction.device).expand(bs, -1)[..., None]  # to track idxs
 
     # Settings
     # min_wh = 2  # (pixels) minimum box width and height
     time_limit = 2.0 + max_time_img * bs  # seconds to quit after
     multi_label &= nc > 1  # multiple labels per box (adds 0.5ms/img)
 
+    # Gather the candidates of every image at once: one device sync per batch instead of one or two per image
+    xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
     prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
+    b, a = xc.nonzero(as_tuple=True)  # image and anchor index of every candidate in the batch
+    # One NMS call for the whole batch, bounded by its suppression-mask memory
+    batched = bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and "torchvision" in sys.modules
+    batched &= len(b) <= min(max_nms, 8192)
+    box, cls, mask = prediction[b, a].split((4, nc, extra), 1)
+    if multi_label:
+        i, j = torch.where(cls > conf_thres)
+        box, conf, mask, b, a = box[i], cls[i, j], mask[i], b[i], a[i]
+    else:  # best class only
+        # Every row already passed `xc`, the same best-class threshold; older torch cannot reduce an empty tensor
+        conf, j = cls.max(1) if len(cls) else (cls[:, 0], cls[:, 0].long())
+    # Detections matrix nx6 (xyxy, conf, cls) plus extra channels
+    det = torch.cat((box if rotated else xywh2xyxy(box), conf[:, None], j[:, None].float(), mask), 1)
+    if classes is not None:  # filter by class
+        filt = (det[:, 5:6] == classes).any(1)
+        det, b, a = det[filt], b[filt], a[filt]
+
+    if batched:
+        import torchvision
+
+        # The class offsets of the loop below, then one row offset per image that float64 adds without rounding
+        boxes = (det[:, :4] + det[:, 5:6] * (0 if agnostic else max_wh)).double()
+        boxes[:, 1::2] += (b * ((nc + 1) * max_wh))[:, None]
+        i = torchvision.ops.nms(boxes, det[:, 4].double(), iou_thres)
+        i = i[b[i].argsort(stable=True)]  # group by image, each still in descending confidence order
+        counts = torch.bincount(b[i], minlength=bs).tolist()
+        output = [v[:max_det] for v in det[i].split(counts)]
+        return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
 
     t = time.time()
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
     keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * bs  # to store the kept idxs
-    for xi, (x, xk) in enumerate(zip(prediction, xinds)):  # image index, (preds, preds indices)
-        # Apply constraints
-        # x[((x[:, 2:4] < min_wh) | (x[:, 2:4] > max_wh)).any(1), 4] = 0  # width-height
-        filt = xc[xi]  # confidence
-        x = x[filt]
-        if not rotated:
-            x[:, :4] = xywh2xyxy(x[:, :4])
-        if return_idxs:
-            xk = xk[filt]
-
-        # If none remain process next image
-        if not x.shape[0]:
-            continue
-
-        # Detections matrix nx6 (xyxy, conf, cls)
-        box, cls, mask = x.split((4, nc, extra), 1)
-
-        if multi_label:
-            i, j = torch.where(cls > conf_thres)
-            x = torch.cat((box[i], x[i, 4 + j, None], j[:, None].float(), mask[i]), 1)
-            if return_idxs:
-                xk = xk[i]
-        else:  # best class only
-            conf, j = cls.max(1, keepdim=True)
-            filt = conf.view(-1) > conf_thres
-            x = torch.cat((box, conf, j.float(), mask), 1)[filt]
-            if return_idxs:
-                xk = xk[filt]
-
-        # Filter by class
-        if classes is not None:
-            filt = (x[:, 5:6] == classes).any(1)
-            x = x[filt]
-            if return_idxs:
-                xk = xk[filt]
-
+    counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
+    for xi, (x, xk) in enumerate(zip(det.split(counts), a.split(counts))):  # image index, (preds, preds indices)
         # Check shape
         n = x.shape[0]  # number of boxes
         if not n:  # no boxes
             continue
         if n > max_nms:  # excess boxes
             filt = x[:, 4].argsort(descending=True)[:max_nms]  # sort by confidence and remove excess boxes
-            x = x[filt]
-            if return_idxs:
-                xk = xk[filt]
+            x, xk = x[filt], xk[filt]
 
         c = x[:, 5:6] * (0 if agnostic else max_wh)  # classes
         scores = x[:, 4]  # scores
@@ -147,9 +140,7 @@ def non_max_suppression(
         i = nms_boxes(boxes, scores, iou_thres, rotated=rotated)
         i = i[:max_det]  # limit detections
 
-        output[xi] = x[i]
-        if return_idxs:
-            keepi[xi] = xk[i].view(-1)
+        output[xi], keepi[xi] = x[i], xk[i]
         if (time.time() - t) > time_limit:
             LOGGER.warning(f"NMS time limit {time_limit:.3f}s exceeded")
             break  # time limit exceeded
@@ -202,8 +193,8 @@ class TorchNMS:
                 iou_func is batch_probiou.
             scores (torch.Tensor): Confidence scores with shape (N,).
             iou_threshold (float): IoU threshold for suppression.
-            use_triu (bool): Whether to use torch.triu operator for upper triangular matrix operations. If False, an
-                export-friendly path zeroes suppressed scores in place and returns all N indices sorted by score.
+            use_triu (bool): Whether to use torch.triu operator for upper triangular matrix operations. If False, the
+                lower triangle is masked by index instead, which exports without Trilu and traces device-agnostically.
             iou_func (callable): Function to compute IoU between boxes.
             exit_early (bool): Whether to return early if there are no boxes.
 
@@ -224,20 +215,11 @@ class TorchNMS:
         ious = iou_func(boxes, boxes)
         if use_triu:
             ious = ious.triu_(diagonal=1)
-            # NOTE: no if-else on len(boxes), keeping this path exportable
-            pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
         else:
-            n = boxes.shape[0]
-            row_idx = torch.arange(n, device=boxes.device).view(-1, 1).expand(-1, n)
-            col_idx = torch.arange(n, device=boxes.device).view(1, -1).expand(n, -1)
-            upper_mask = row_idx < col_idx
-            ious = ious * upper_mask
-            # Zeroing these scores ensures the additional indices would not affect the final results
-            scores_ = scores[sorted_idx]
-            scores_[~((ious > iou_threshold).sum(0) <= 0)] = 0
-            scores[sorted_idx] = scores_  # update original tensor for NMSModel
-            # NOTE: return indices with fixed length to avoid TFLite reshape error
-            pick = torch.topk(scores_, scores_.shape[0]).indices
+            i = torch.ones_like(sorted_idx).cumsum(0)
+            ious = ious * (i.view(-1, 1) < i.view(1, -1))
+        # NOTE: no if-else on len(boxes), keeping this path exportable
+        pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
         return sorted_idx[pick]
 
     @staticmethod

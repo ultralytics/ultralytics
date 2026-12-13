@@ -102,6 +102,8 @@ Expand **Advanced Settings** to access the YAML-based parameter editor with 50+ 
 
 Parameters are task-aware (e.g., `copy_paste` only shows for segment, semantic, and OBB tasks, `pose`/`kobj` only for pose tasks, `auto_augment`/`erasing` only for classify). The editor omits `device`, `cache`, `workers`, `iou`, `dropout`, `val`, and `time`, and ignores them in pasted or dropped configurations; set them in your own `yolo train` command when training locally. A **Modified** badge appears when values differ from defaults, and you can reset all to defaults with the reset button. Only non-default advanced values are sent to the training job (the basic epochs, batch, and image size parameters are always included), so the resulting command stays readable.
 
+Training augmentation is on by default: every run applies the **Image Augmentations** defaults, such as mosaic, horizontal flips, scaling, translation and HSV color jitter, so change those values only to make augmentation stronger or weaker. The `augment: false` shown in a model's arguments is [test-time augmentation](../../modes/predict.md#inference-arguments) for prediction and validation, not training augmentation.
+
 ??? example "Example: Tuning Augmentation for Small Datasets"
 
     For small datasets (<1000 images), increase [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) to reduce [overfitting](https://www.ultralytics.com/glossary/overfitting):
@@ -141,14 +143,17 @@ This preserves the data used for the run even if you later add or remove images,
     - **H200 NVL / H200 SXM**: 141–143 GB Hopper for high-memory workloads (available on all plans)
     - **B200 / B300**: 180–288 GB NVIDIA Blackwell for the largest workloads — requires [Pro or Enterprise](../account/billing.md#plans)
 
-The dialog shows your current **balance** and a **Top Up** button. The cost card estimates the total duration and price for your configuration (model size, dataset images, epochs, image size, batch size, optimizer, and GPU speed) and also reports the estimated seconds per epoch and the dataset image count.
+The dialog shows your current **balance** and a **Top Up** button. The cost card estimates the total duration and price for your configuration (model size, dataset images, epochs, image size, batch size, optimizer, and GPU speed) and also reports the estimated time per epoch and the dataset image count. Durations roll up into hours and days, such as `~5d 19h` total and `~1h 23m` per epoch, and appear once a GPU is selected.
 
 !!! tip "Live Capacity and Automatic Failover"
 
-    The GPU picker reflects live cloud stock, so options that are out of capacity are marked. If a job still cannot be
-    placed on the GPU you picked, the Platform reports the shortage and switches your selection to the closest
-    available GPU — matching VRAM first, then speed, then price — and tells you the new VRAM and hourly rate so you
-    can start immediately or choose differently.
+    The GPU picker reflects live cloud stock and refreshes it every 30 seconds while the **Cloud Training** tab is
+    open, without changing your selection. GPUs with no stock can't be selected and show **Unavailable** (on the
+    Free plan, Pro-only GPUs show their Pro badge instead); others may show **Low availability** or **Availability
+    unknown**. If your selected GPU runs out, pick another to start. If a job still cannot be placed on the GPU you
+    picked, the Platform reports the shortage and switches your selection to the closest available GPU — matching
+    VRAM first, then speed, then price — and tells you the new VRAM and hourly rate so you can start immediately or
+    choose differently.
 
 !!! tip "Free GPU Upgrades"
 
@@ -182,6 +187,8 @@ Training jobs progress through the following statuses:
 | **Cancelled** | Training was cancelled by the user                             |
 
 A fatal Python error in the console stream — a traceback, a CUDA out-of-memory error, or a failed CUDA initialization — ends the run immediately rather than waiting for a timeout, and the extracted message appears in an error banner on the model page with a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher). Runs that stop reporting activity for 4 hours are automatically marked failed, and their compute is released.
+
+**Retry Training** appears only on failed runs. To run a cancelled training again, open **New Model**, choose the same base model and dataset, then [copy the cancelled model's Training Configuration](#can-i-use-custom-training-arguments) into the **Advanced Settings** editor.
 
 To receive the completed and failed results without keeping this page open, connect [Slack alerts](../integrations/slack.md).
 
@@ -244,7 +251,7 @@ Train on your own hardware while streaming metrics to the platform.
 
 !!! warning "Package Version Requirement"
 
-    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.120**. Lower versions will not work with Platform.
+    Platform integration requires **Python>=3.11** and **ultralytics>=8.4.233**. Lower versions will not work with Platform.
 
     ```bash
     pip install -U ultralytics
@@ -602,11 +609,11 @@ To manage costs:
 
 ### Can I use custom training arguments?
 
-Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands.
+Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands. The editor also passes other training arguments it doesn't list, such as `distill_model` for [knowledge distillation from a teacher model](../../guides/knowledge-distillation.md#distill-on-ultralytics-platform-cloud-training).
 
 The YAML editor also supports **importing configurations from previous training runs**:
 
-- **Copy from existing model**: On any completed model's page, the Training Configuration card has an **Export data** menu with **Copy JSON**. Paste the JSON directly into the YAML editor — it auto-detects JSON format and imports all parameters. The same menu downloads the configuration as CSV or JSON.
+- **Copy from existing model**: On a model's page, the Training Configuration card has an **Export data** menu with **Copy JSON**. Paste the JSON directly into the YAML editor — it auto-detects JSON format and imports all parameters. The same menu downloads the configuration as CSV or JSON.
 - **Paste YAML or JSON**: Paste any valid YAML or JSON training configuration into the editor. Parameters are validated automatically, with out-of-range values clamped and warnings displayed.
 - **Drag and drop files**: Drag a `.yaml` or `.json` file directly into the editor to import its parameters.
 

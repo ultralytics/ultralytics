@@ -1,4 +1,5 @@
 ---
+title: "YOLOv5 Training, Inference and Export Tutorials"
 comments: true
 description: Ultralytics YOLOv5 documentation with tutorials on custom training, multi-GPU, export to ONNX, TensorRT and CoreML, pruning, hyperparameter evolution and cloud setup.
 keywords: YOLOv5, Ultralytics, object detection, computer vision, deep learning, AI, tutorials, PyTorch, model optimization, machine learning, neural networks, YOLOv5 tutorial
@@ -10,23 +11,21 @@ keywords: YOLOv5, Ultralytics, object detection, computer vision, deep learning,
       <img width="100%" src="https://cdn.ul.run/i/76b943ef63f00f48350f0afddcbd15f9.avif" alt="Ultralytics YOLOv5 v7.0 banner">
     </a>
   </p>
-    <a href="https://github.com/ultralytics/ultralytics/actions/workflows/ci.yml"><img src="https://github.com/ultralytics/ultralytics/actions/workflows/ci.yml/badge.svg" alt="Ultralytics CI"></a>
-    <a href="https://clickpy.clickhouse.com/dashboard/ultralytics"><img src="https://static.pepy.tech/badge/ultralytics" alt="Ultralytics Downloads"></a>
+    <a href="https://github.com/ultralytics/yolov5/actions/workflows/ci-testing.yml"><img src="https://github.com/ultralytics/yolov5/actions/workflows/ci-testing.yml/badge.svg" alt="YOLOv5 CI"></a>
+    <a href="https://clickpy.clickhouse.com/dashboard/ultralytics"><img src="https://img.shields.io/pypi/dm/ultralytics?logo=pypi&logoColor=white" alt="Ultralytics monthly downloads"></a>
     <a href="https://discord.com/invite/ultralytics"><img alt="Ultralytics Discord" src="https://img.shields.io/discord/1089800235347353640?logo=discord&logoColor=white&label=Discord&color=blue"></a>
     <a href="https://community.ultralytics.com"><img alt="Ultralytics Forums" src="https://img.shields.io/discourse/users?server=https%3A%2F%2Fcommunity.ultralytics.com&logo=discourse&label=Forums&color=blue"></a>
     <a href="https://www.reddit.com/r/ultralytics/"><img alt="Ultralytics Reddit" src="https://img.shields.io/reddit/subreddit-subscribers/ultralytics?style=flat&logo=reddit&logoColor=white&label=Reddit&color=blue"></a>
     <br>
-    <a href="https://console.paperspace.com/github/ultralytics/ultralytics"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run Ultralytics on Gradient"></a>
-    <a href="https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Ultralytics In Colab"></a>
-    <a href="https://www.kaggle.com/models/ultralytics/yolo26"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open Ultralytics In Kaggle"></a>
-    <a href="https://mybinder.org/v2/gh/ultralytics/ultralytics/HEAD?labpath=examples%2Ftutorial.ipynb"><img src="https://mybinder.org/badge_logo.svg" alt="Open Ultralytics In Binder"></a>
+    <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run YOLOv5 on Gradient"></a>
+    <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a>
+    <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
+    <a href="https://mybinder.org/v2/gh/ultralytics/yolov5/HEAD?labpath=tutorial.ipynb"><img src="https://mybinder.org/badge_logo.svg" alt="Open YOLOv5 in Binder"></a>
 </div>
 
 # Comprehensive Guide to Ultralytics YOLOv5
 
-Ultralytics [YOLOv5](https://github.com/ultralytics/yolov5), the fifth iteration of the "You Only Look Once" [object detection](https://www.ultralytics.com/glossary/object-detection) model, is designed to deliver fast, accurate results in real time. YOLOv5 remains widely used, but its successors [Ultralytics YOLOv8](../models/yolov8.md), [YOLO11](../models/yolo11.md), and [YOLO26](../models/yolo26.md) offer the latest advancements, and YOLO26 is the recommended model for new projects.
-
-YOLOv5 is built on [PyTorch](https://pytorch.org/), a popular [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) framework, and is known for its versatility, ease of use, and performance. This documentation covers installation, the model architecture, common use cases, and a series of detailed tutorials to help you apply YOLOv5 to your [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) projects.
+These tutorials use the original [YOLOv5 repository](https://github.com/ultralytics/yolov5). Start with [custom training](tutorials/train-custom-data.md), [PyTorch Hub inference](tutorials/pytorch-hub-model-loading.md), or [model export](tutorials/model-export.md). For YOLOv5u in the current Python package, see the [YOLOv5 model guide](../models/yolov5.md). We recommend [YOLO26](../models/yolo26.md) for new projects. The same Python API supports [YOLO11](../models/yolo11.md) and [YOLOv8](../models/yolov8.md).
 
 ## Explore and Learn
 
@@ -50,7 +49,7 @@ These tutorials guide you through different aspects of YOLOv5:
 
 Ultralytics provides a range of ready-to-use environments, each pre-installed with essential dependencies such as [CUDA](https://developer.nvidia.com/cuda), [cuDNN](https://developer.nvidia.com/cuda/cuda-x-libraries/cudnn), [Python](https://www.python.org/), and [PyTorch](https://pytorch.org/), so you can start projects quickly. You can also manage your models and datasets using [Ultralytics Platform](https://platform.ultralytics.com).
 
-- **Free GPU Notebooks**: <a href="https://bit.ly/yolov5-paperspace-notebook"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run on Gradient"></a> <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a> <a href="https://www.kaggle.com/models/ultralytics/yolov5"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open In Kaggle"></a>
+- **GPU Notebooks**: <a href="https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://assets.paperspace.io/img/gradient-badge.svg" alt="Run YOLOv5 on Gradient"></a> <a href="https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open YOLOv5 in Colab"></a> <a href="https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb"><img src="https://kaggle.com/static/images/open-in-kaggle.svg" alt="Open YOLOv5 in Kaggle"></a>
 - **Google Cloud**: [GCP Quickstart Guide](environments/google-cloud-quickstart-tutorial.md)
 - **Amazon**: [AWS Quickstart Guide](environments/aws-quickstart-tutorial.md)
 - **Azure**: [AzureML Quickstart Guide](environments/azureml-quickstart-tutorial.md)
@@ -62,23 +61,6 @@ Ultralytics provides a range of ready-to-use environments, each pre-installed wi
 
 This badge indicates that all [YOLOv5 GitHub Actions](https://github.com/ultralytics/yolov5/actions) Continuous Integration (CI) tests are successfully passing. These CI tests rigorously check the functionality and performance of YOLOv5 across various key aspects: [training](https://github.com/ultralytics/yolov5/blob/master/train.py), [validation](https://github.com/ultralytics/yolov5/blob/master/val.py), [inference](https://github.com/ultralytics/yolov5/blob/master/detect.py), [export](https://github.com/ultralytics/yolov5/blob/master/export.py), and [benchmarks](https://github.com/ultralytics/yolov5/blob/master/benchmarks.py). They ensure consistent and reliable operation on macOS, Windows, and Ubuntu, with tests conducted every 24 hours and upon each new commit.
 
-<br>
-<div align="center">
-  <a href="https://github.com/ultralytics"><img src="https://github.com/ultralytics/assets/raw/main/social/logo-social-github.png" width="3%" alt="Ultralytics GitHub"></a>
-  <img width="3%" src="https://github.com/ultralytics/assets/raw/main/social/logo-transparent.png" alt="">
-  <a href="https://www.linkedin.com/company/ultralytics/"><img src="https://github.com/ultralytics/assets/raw/main/social/logo-social-linkedin.png" width="3%" alt="Ultralytics LinkedIn"></a>
-  <img width="3%" src="https://github.com/ultralytics/assets/raw/main/social/logo-transparent.png" alt="">
-  <a href="https://twitter.com/ultralytics"><img src="https://github.com/ultralytics/assets/raw/main/social/logo-social-twitter.png" width="3%" alt="Ultralytics Twitter"></a>
-  <img width="3%" src="https://github.com/ultralytics/assets/raw/main/social/logo-transparent.png" alt="">
-  <a href="https://www.youtube.com/ultralytics?sub_confirmation=1"><img src="https://github.com/ultralytics/assets/raw/main/social/logo-social-youtube.png" width="3%" alt="Ultralytics YouTube"></a>
-  <img width="3%" src="https://github.com/ultralytics/assets/raw/main/social/logo-transparent.png" alt="">
-  <a href="https://www.tiktok.com/@ultralytics"><img src="https://github.com/ultralytics/assets/raw/main/social/logo-social-tiktok.png" width="3%" alt="Ultralytics TikTok"></a>
-  <img width="3%" src="https://github.com/ultralytics/assets/raw/main/social/logo-transparent.png" alt="">
-  <a href="https://www.ultralytics.com/bilibili"><img src="https://github.com/ultralytics/assets/raw/main/social/logo-social-bilibili.png" width="3%" alt="Ultralytics BiliBili"></a>
-  <img width="3%" src="https://github.com/ultralytics/assets/raw/main/social/logo-transparent.png" alt="">
-  <a href="https://discord.com/invite/ultralytics"><img src="https://github.com/ultralytics/assets/raw/main/social/logo-social-discord.png" width="3%" alt="Ultralytics Discord"></a>
-</div>
-
 ## Connect and Contribute
 
 Join the Ultralytics community on [GitHub](https://github.com/ultralytics/yolov5), connect with professionals on [LinkedIn](https://www.linkedin.com/company/ultralytics/), share your results on [Twitter](https://twitter.com/ultralytics), and find educational resources on [YouTube](https://www.youtube.com/ultralytics?sub_confirmation=1). Follow us on [TikTok](https://www.tiktok.com/@ultralytics) and [BiliBili](https://www.ultralytics.com/bilibili) for more content.
@@ -89,7 +71,7 @@ Interested in contributing? We welcome contributions of all forms, from code imp
 
 ### What are the key features of Ultralytics YOLOv5?
 
-Ultralytics YOLOv5 is known for fast, high-[accuracy](https://www.ultralytics.com/glossary/accuracy) object detection. Built on [PyTorch](https://www.ultralytics.com/glossary/pytorch), it is versatile and user-friendly, making it suitable for various computer vision projects. Key features include real-time inference, support for inference techniques like Test-Time Augmentation (TTA) and Model Ensembling, and compatibility with [export formats](tutorials/model-export.md) such as TFLite, ONNX, CoreML, and TensorRT.
+Ultralytics YOLOv5 is known for fast, high-[accuracy](https://www.ultralytics.com/glossary/accuracy) [object detection](https://www.ultralytics.com/glossary/object-detection). Built on [PyTorch](https://www.ultralytics.com/glossary/pytorch), it is versatile and user-friendly, making it suitable for various computer vision projects. Key features include real-time inference, support for inference techniques like Test-Time Augmentation (TTA) and Model Ensembling, and compatibility with [export formats](tutorials/model-export.md) such as TFLite, ONNX, CoreML, and TensorRT.
 
 ### How can I train a custom YOLOv5 model on my dataset?
 
@@ -105,4 +87,4 @@ Optimizing YOLOv5 model performance involves tuning various hyperparameters and 
 
 ### What environments are supported for running YOLOv5 applications?
 
-Ultralytics YOLOv5 supports a variety of environments, including free GPU notebooks on [Gradient](https://bit.ly/yolov5-paperspace-notebook), [Google Colab](https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb), and [Kaggle](https://www.kaggle.com/models/ultralytics/yolov5), as well as major cloud platforms like [Google Cloud](environments/google-cloud-quickstart-tutorial.md), [Amazon AWS](environments/aws-quickstart-tutorial.md), and [Azure](environments/azureml-quickstart-tutorial.md). [Docker images](https://hub.docker.com/r/ultralytics/yolov5) are also available for convenient setup. For a detailed guide on setting up these environments, check our [Supported Environments](#supported-environments) section, which includes step-by-step instructions for each platform.
+Ultralytics YOLOv5 runs in hosted notebooks on [Gradient](https://console.paperspace.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb), [Google Colab](https://colab.research.google.com/github/ultralytics/yolov5/blob/master/tutorial.ipynb), and [Kaggle](https://kaggle.com/kernels/welcome?src=https://github.com/ultralytics/yolov5/blob/master/tutorial.ipynb), and on cloud platforms including [Google Cloud](environments/google-cloud-quickstart-tutorial.md), [Amazon AWS](environments/aws-quickstart-tutorial.md), and [Azure](environments/azureml-quickstart-tutorial.md). Free GPU availability depends on the provider and your plan. You can also download [YOLOv5 weights on Kaggle](https://www.kaggle.com/models/ultralytics/yolov5) or use a [Docker image](https://hub.docker.com/r/ultralytics/yolov5). For a detailed guide on setting up these environments, check our [Supported Environments](#supported-environments) section, which includes step-by-step instructions for each platform.

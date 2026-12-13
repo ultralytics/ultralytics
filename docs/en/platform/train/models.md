@@ -344,17 +344,17 @@ QR codes expire after 24 hours; click **Refresh code** to create a new one. Anyo
 
 Some export formats have architecture or task restrictions:
 
-| Format         | Restriction                                                                                                                                                                            |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **IMX500**     | Available only for `YOLOv8n` and `YOLO11n` detect, segment, classify, and pose models; INT8 only                                                                                       |
-| **Axelera**    | INT8 only                                                                                                                                                                              |
-| **DEEPX**      | INT8 only; runs on [DX-RT 3.5.0 or newer](../../integrations/deepx.md#runtime-installation)                                                                                            |
-| **Hailo**      | INT8 HEF output; select Hailo-8, Hailo-8L, Hailo-10H, Hailo-15H, or Hailo-15L. YOLOv8, YOLO11, and YOLO26 only; for YOLO26, detect, semantic, depth, and classify                      |
-| **Huawei**     | FP16 .om output; Ascend310P1, Ascend310P3, Ascend310B1, and Ascend310B4 targets                                                                                                        |
-| **Xilinx**     | INT8 Vitis AI output; select a [Versal AI Edge Series Gen 2 device](../../integrations/xilinx.md) and compile it to `.rai` with AMD Vitis AI                                           |
-| **Qualcomm**   | Fixed W8A16 quantization; select a [supported HTP target](../../integrations/qnn.md#supported-htp-targets). Dragonwing IQ-8275 is supported with `name=iq-8275`; IQ-615 is unsupported |
+| Format         | Restriction                                                                                                                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **IMX500**     | Available only for `YOLOv8n` and `YOLO11n` detect, segment, classify, and pose models; INT8 only                                                                                                                |
+| **Axelera**    | INT8 only                                                                                                                                                                                                       |
+| **DEEPX**      | INT8 only; runs on [DX-RT 3.5.0 or newer](../../integrations/deepx.md#runtime-installation)                                                                                                                     |
+| **Hailo**      | INT8 HEF output; select Hailo-8, Hailo-8L, Hailo-10H, Hailo-15H, or Hailo-15L. YOLOv8, YOLO11, and YOLO26 only; for YOLO26, detect, semantic, depth, and classify                                               |
+| **Huawei**     | FP16 .om output; Ascend310P1, Ascend310P3, Ascend310B1, and Ascend310B4 targets                                                                                                                                 |
+| **Xilinx**     | INT8 Vitis AI output; select a [Versal AI Edge Series Gen 2 device](../../integrations/xilinx.md) and compile it to `.rai` with AMD Vitis AI                                                                    |
+| **Qualcomm**   | Fixed W8A16 quantization; select a [supported HTP target](../../integrations/qnn.md#supported-htp-targets). Dragonwing IQ-8275 is supported with `name=iq-8275`; IQ-615 is unsupported                          |
 | **D-Robotics** | INT8 `.bin` for the RDK X5 BPU, zipped with `tail.onnx` and `metadata.yaml`; run [`tail.onnx` on the CPU](../../integrations/rdk.md#output-format) for detect, segment, pose, and OBB; no batch or embedded NMS |
-| **ST Edge AI** | FP32 (default) or whole-graph INT8 `.onnx` output to [compile with ST Edge AI Core](../../integrations/stedgeai.md#deploy-to-stm32); no batch, dynamic, or NMS options                 |
+| **ST Edge AI** | FP32 (default) or whole-graph INT8 `.onnx` output to [compile with ST Edge AI Core](../../integrations/stedgeai.md#deploy-to-stm32); no batch, dynamic, or NMS options                                          |
 
 !!! note "Additional Export Rules"
 

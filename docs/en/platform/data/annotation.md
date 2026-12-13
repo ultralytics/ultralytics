@@ -401,7 +401,7 @@ When Smart mode is active, a model picker appears in the toolbar. Six SAM models
 | **SAM 3**         | 0.86B      | Slowest  |                            |
 | **SAM 3.1**       | 0.87B      | Slowest  | Default, latest generation |
 
-![Ultralytics Platform Annotate Sam Model Selector](https://cdn.ul.run/i/37106623751a1068f2d76de30f40046f.avif)<!-- screenshot -->
+![Ultralytics Platform annotation editor in Smart mode with the model picker open on the Meta project, listing SAM 2.1 Tiny, Small, Base and Large, SAM 3 and SAM 3.1 with their sizes](https://cdn.ul.run/i/d7fc2016b897850ddcf3bd96aef1aaaf.avif)<!-- screenshot -->
 
 Switching models while Smart mode is active re-initializes the predictor for the current image automatically.
 
@@ -478,7 +478,7 @@ Batch Annotation runs one model — a YOLO model, on datasets with 1–200 class
 3. Turn on **Include annotated images** to also run over images that already have labels; the run keeps the labels they have and adds only what an image does not already have. Samples of annotated images preview their labels plus what the run adds
 4. Review the **Estimated Cost**, which reads **Free for a limited time** with Ultralytics VLM1 2B or Ultralytics VLM1 4B, and click **Start**
 
-![Ultralytics Platform Datasets Batch Annotation Dialog Sample Previews](https://cdn.ul.run/i/70bf6646833b2117ffafb8e57eecd9f5.avif)<!-- screenshot -->
+![Ultralytics Platform Batch Annotation dialog with Ultralytics VLM1 2B selected, Save version before annotating and Include annotated images switches, sample predictions on six site photos, and an estimated cost that reads Free](https://cdn.ul.run/i/243e03c6c516e9508b81f22a8e6d1fe4.avif)<!-- screenshot -->
 
 By default only unlabeled images are annotated, and existing labels are never changed. A run needs dataset classes. For a YOLO model, if the model's classes differ from the dataset's, a **Map classes** step maps each model class to a dataset class or skips it, and on a dataset without classes it creates them — the run starts only after the classes exist. On a Platform-hosted dataset, turn on **Save version before annotating** to keep a restorable [dataset version](datasets.md#versions-tab). The switch is off by default.
 

@@ -183,18 +183,18 @@ The sizes of the whole directory for the official YOLO26n checkpoints at their d
 
 The model has one input, `images`, with shape `(batch, height, width, 3)`: RGB, channels last (NHWC), `float32`, scaled to 0-1. This is the layout of the ONNX input `(batch, 3, height, width)` transposed, so code that feeds the [ONNX export](onnx.md) must transpose the image before it calls the SavedModel. Ultralytics resizes each image to that size with gray padding (letterbox; classification models are resized and center-cropped instead), and the box coordinates in the output refer to the padded image. The signature is `serving_default`, and the outputs are named `output_0` and, for segmentation, `output_1`. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | `nms=None` (default)                                                | `nms=False`                            | `nms=True`                                                 |
-| -------- | --------------- | ------------------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------- |
-| Detect   | `640`           | `(1, 84, 8400)`                                                     | `(1, 300, 6)`                          | `(1, 300, 6)`                                              |
-| Segment  | `640`           | `(1, 116, 8400)` and `(1, 160, 160, 32)`                            | `(1, 300, 38)` and `(1, 160, 160, 32)` | `(1, 300, 38)` and `(1, 160, 160, 32)`                     |
-| Semantic | `1024`          | `(1, 1024, 1024, 19)`, `float32` score for each class               | Same as `nms=None`                     | Same as `nms=None`                                         |
-| Depth    | `768`           | `(1, 768, 768, 1)`, depth map                                       | Same as `nms=None`                     | Same as `nms=None`                                         |
-| Classify | `224`           | `(1, 1000)`, class probabilities                                    | Same as `nms=None`                     | Fails, see [Limitations](#limitations-and-troubleshooting) |
-| Pose     | `640`           | `(1, 56, 8400)`: 4 box values, 1 class score, then 17 keypoints x 3 | `(1, 300, 57)`                         | `(1, 300, 57)`                                             |
-| OBB      | `1024`          | `(1, 20, 21504)`: 4 box values, 15 class scores, then the angle     | `(1, 300, 7)`                          | `(1, 300, 7)`                                              |
+| Task     | Default `imgsz` | `nms=None` (default)                                                | `nms=False`                             | `nms=True`                                                 |
+| -------- | --------------- | ------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------- |
+| Detect   | `640`           | `(1, 84, 8400)`                                                     | `(1, 1000, 6)`                          | `(1, 1000, 6)`                                             |
+| Segment  | `640`           | `(1, 116, 8400)` and `(1, 160, 160, 32)`                            | `(1, 1000, 38)` and `(1, 160, 160, 32)` | `(1, 1000, 38)` and `(1, 160, 160, 32)`                    |
+| Semantic | `1024`          | `(1, 1024, 1024, 19)`, `float32` score for each class               | Same as `nms=None`                      | Same as `nms=None`                                         |
+| Depth    | `768`           | `(1, 768, 768, 1)`, depth map                                       | Same as `nms=None`                      | Same as `nms=None`                                         |
+| Classify | `224`           | `(1, 1000)`, class probabilities                                    | Same as `nms=None`                      | Fails, see [Limitations](#limitations-and-troubleshooting) |
+| Pose     | `640`           | `(1, 56, 8400)`: 4 box values, 1 class score, then 17 keypoints x 3 | `(1, 1000, 57)`                         | `(1, 1000, 57)`                                            |
+| OBB      | `1024`          | `(1, 20, 21504)`: 4 box values, 15 class scores, then the angle     | `(1, 1000, 7)`                          | `(1, 1000, 7)`                                             |
 
 - **Raw output (`nms=None`)**: detection, segmentation, pose, and OBB models write shape `(batch, values, anchors)`, the same layout as the [ONNX output](onnx.md#output-format): for each anchor the box center x, center y, width, and height in input pixels, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). Apply NMS to this output yourself.
-- **NMS-free head (`nms=False`)**: YOLO26 detection, segmentation, pose, and OBB models write up to 300 detections per image, each with the box corners x1, y1, x2, y2 in input pixels, the score, the class index, and then the values of the task, so no NMS is needed. OBB rows hold the rotated box center x, center y, width, and height, the score, the class index, and the angle in radians. Keep the rows whose score is above your confidence threshold.
+- **NMS-free head (`nms=False`)**: YOLO26 detection, segmentation, pose, and OBB models write up to 1000 detections per image, each with the box corners x1, y1, x2, y2 in input pixels, the score, the class index, and then the values of the task, so no NMS is needed. OBB rows hold the rotated box center x, center y, width, and height, the score, the class index, and the angle in radians. Keep the rows whose score is above your confidence threshold.
 - **Embedded NMS (`nms=True`)**: detection, segmentation, pose, and OBB models write the same layout as `nms=False` after NMS inside the model, with the default `conf=0.25` of the export. Semantic segmentation and depth models log a warning such as `'nms=True' is not valid for semantic models. Forcing 'nms=None'.` and export as with `nms=None`, and classification models fail with this setting.
 - **Segmentation**: the mask prototypes `output_1` are channels last, `(1, 160, 160, 32)`; `YOLO()` transposes them to `(1, 32, 160, 160)`, the ONNX layout.
 - **Semantic segmentation and depth**: the semantic output is a `float32` score for each class and pixel, channels last, `(1, 1024, 1024, 19)` for the Cityscapes model, where the [ONNX export](onnx.md#output-format) writes a `uint8` class map; take the argmax over the last axis for the class of each pixel. The depth output is a `float32` depth map, `(1, 768, 768, 1)`. Both are the same for every value of `nms`.
@@ -217,7 +217,7 @@ The depth output differs more than the others: on the 4 images of `depth8.yaml`,
 
 ### Run with TensorFlow
 
-The following Python example loads an Ultralytics YOLO26 SavedModel with TensorFlow alone, without PyTorch or the Ultralytics package. It reads the output of an export with `nms=False`, `(1, 300, 6)` for YOLO26n, which needs no NMS, letterboxes the image to 640x640 as Ultralytics does, and maps the boxes back to the original image. Download [`bus.jpg`](https://ultralytics.com/images/bus.jpg) into the working directory first. It ran for this page with TensorFlow 2.19.0 and found the same 5 objects in `bus.jpg` as `YOLO("yolo26n_saved_model")`, with the same classes, scores, and boxes.
+The following Python example loads an Ultralytics YOLO26 SavedModel with TensorFlow alone, without PyTorch or the Ultralytics package. It reads the output of an export with `nms=False`, `(1, 1000, 6)` for YOLO26n, which needs no NMS, letterboxes the image to 640x640 as Ultralytics does, and maps the boxes back to the original image. Download [`bus.jpg`](https://ultralytics.com/images/bus.jpg) into the working directory first. It ran for this page with TensorFlow 2.19.0 and found the same 5 objects in `bus.jpg` as `YOLO("yolo26n_saved_model")`, with the same classes, scores, and boxes.
 
 ```python
 import cv2
@@ -238,7 +238,7 @@ x = np.full((640, 640, 3), 114, np.uint8)
 x[top : top + nh, left : left + nw] = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
 x = x[..., ::-1].astype(np.float32)[None] / 255  # BGR to RGB, NHWC, 0-1
 
-y = infer(images=tf.constant(x))["output_0"].numpy()[0]  # (300, 6): x1, y1, x2, y2, score, class
+y = infer(images=tf.constant(x))["output_0"].numpy()[0]  # (1000, 6): x1, y1, x2, y2, score, class
 for x1, y1, x2, y2, score, cls in y[y[:, 4] > 0.25]:
     box = (np.array([x1, y1, x2, y2]) - [left, top, left, top]) / r  # undo the letterbox
     box = box.clip(0, [w, h, w, h])  # clip to the image, as Ultralytics does
@@ -273,7 +273,7 @@ x[top : top + nh, left : left + nw] = cv2.resize(img, (nw, nh), interpolation=cv
 x = x[..., ::-1].astype(np.float32) / 255  # BGR to RGB, HWC, 0-1
 
 resp = requests.post("http://localhost:8501/v1/models/yolo26n:predict", json={"instances": [x.tolist()]})
-y = np.array(resp.json()["predictions"][0])  # (300, 6): x1, y1, x2, y2, score, class
+y = np.array(resp.json()["predictions"][0])  # (1000, 6): x1, y1, x2, y2, score, class
 for x1, y1, x2, y2, score, cls in y[y[:, 4] > 0.25]:
     box = (np.array([x1, y1, x2, y2]) - [left, top, left, top]) / r  # undo the letterbox
     box = box.clip(0, [w, h, w, h])  # clip to the image, as Ultralytics does

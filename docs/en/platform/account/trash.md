@@ -180,7 +180,7 @@ client = Platform()  # reads ULTRALYTICS_API_KEY
     trash = client.lifecycle.trash(type="all", page=1, limit=50)
     ```
 
-    `type` accepts `all`, `project`, `dataset`, or `model`. `limit` defaults to 50 and caps at 200. Listing needs
+    `type` accepts `all`, `project`, `dataset`, or `model`. `limit` defaults to 50 and caps at 200; `limit=0` returns every item on one page. Listing needs
     Viewer access or higher.
 
 === "Restore Item"

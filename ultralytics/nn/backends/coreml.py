@@ -45,6 +45,7 @@ class CoreMLBackend(BaseBackend):
             self.model = ct.models.MLModel(weight, compute_units=ct.ComputeUnit.CPU_ONLY)
         spec = self.model.get_spec()
         self.input_name = spec.description.input[0].name
+        self.output_names = [x.name for x in spec.description.output]  # export order; predict() dicts are unordered
         self.dynamic = spec.description.input[0].type.HasField("multiArrayType")
 
         self.apply_metadata(meta)
@@ -64,10 +65,10 @@ class CoreMLBackend(BaseBackend):
         if self.dynamic:  # the batch dim is capped at the export batch, so predict larger batches in chunks
             im = im.transpose(0, 3, 1, 2)
             y = [self.model.predict({self.input_name: im[i : i + self.batch]}) for i in range(0, len(im), self.batch)]
-            y = [np.concatenate([d[k] for d in y]) for k in y[0]]
+            y = [np.concatenate([d[k] for d in y]) for k in self.output_names]
         else:  # static exports take one image per request: predict the batch as a list and stack the outputs
             y = self.model.predict([{self.input_name: Image.fromarray(np.uint8(x.squeeze() * 255))} for x in im])
-            if "confidence" in y[0]:  # NMS included: zero-pad per image, return (B, n, 6) before the swap below
+            if "confidence" in y[0]:  # NMS included: zero-pad per image, return (B, n, 6)
                 from ultralytics.utils.ops import xywh2xyxy
 
                 y = [(xywh2xyxy(d["coordinates"] * [[w, h, w, h]]), d["confidence"]) for d in y]
@@ -77,12 +78,10 @@ class CoreMLBackend(BaseBackend):
                 ]
                 n = max(map(len, y))
                 return np.stack([np.pad(d, ((0, n - len(d)), (0, 0))) for d in y]).astype(np.float32)  # MPS has no fp64
-            arrays = [k for k, v in y[0].items() if isinstance(v, np.ndarray)]
+            arrays = [k for k in self.output_names if isinstance(y[0][k], np.ndarray)]
             if arrays:
                 y = [np.concatenate([d[k] for d in y]) for k in arrays]
             else:  # neuralnetwork classifiers emit only the label and a name-to-probability dict
                 probs = next(k for k, v in y[0].items() if isinstance(v, dict))
                 y = [np.array([[d[probs][n] for n in self.names.values()] for d in y], dtype=np.float32)]
-        if len(y) == 2 and len(y[1].shape) != 4:  # segmentation model
-            y = list(reversed(y))
         return y

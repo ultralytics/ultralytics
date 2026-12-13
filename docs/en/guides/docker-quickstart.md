@@ -1,7 +1,8 @@
 ---
 comments: true
-description: Run Ultralytics YOLO in Docker. Choose an image from Docker Hub, enable NVIDIA GPUs with CDI, mount local data, persist training runs, and display GUI output.
-keywords: Ultralytics, Docker, Quickstart Guide, CPU support, GPU support, NVIDIA Docker, NVIDIA Container Toolkit, container setup, Docker environment, Docker Hub, Ultralytics projects
+title: YOLO Docker Quickstart for CPU and NVIDIA or AMD GPUs
+description: Run Ultralytics YOLO in Docker on CPU or NVIDIA and AMD GPUs, mount local data, persist training runs, and serve a local REST API.
+keywords: Ultralytics, Docker, Quickstart Guide, YOLO Docker GPU, CPU support, GPU support, NVIDIA Docker, NVIDIA Container Toolkit, container setup, Docker environment, Docker Hub, YOLO inference server, REST API, FastAPI, Ultralytics projects
 ---
 
 # Docker Quickstart Guide for Ultralytics
@@ -22,6 +23,7 @@ This guide shows how to set up a Docker environment for your Ultralytics project
 - Running Ultralytics in a Docker container with CPU or GPU support
 - Using a display server with Docker to show Ultralytics detection results
 - Mounting local directories into the container
+- Serving YOLO predictions as a local REST API from the container
 
 <p align="center">
   <br>
@@ -115,7 +117,7 @@ Ultralytics publishes the following images to [Docker Hub](https://hub.docker.co
 | [`latest-cpu`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-cpu)                         | Linux AMD64 CPU image with Bash as the default command                                                                               | [`Dockerfile-cpu`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-cpu)                         |
 | [`latest-jupyter`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-jupyter)                 | Linux AMD64 CPU image with JupyterLab and Ultralytics tutorial notebooks                                                             | [`Dockerfile-jupyter`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-jupyter)                 |
 | [`latest-arm64`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-arm64)                     | Linux ARM64 Python 3.13 CPU image for Apple silicon, [Raspberry Pi](raspberry-pi.md), and other ARM64 systems                        | [`Dockerfile-arm64`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-arm64)                     |
-| [`latest-nvidia-arm64`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-nvidia-arm64)       | Linux ARM64 for DGX Spark (DGX OS) and PyTorch on Thor (JetPack 7.1); bundled TensorRT does not support JetPack                      | [`Dockerfile-nvidia-arm64`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-nvidia-arm64)       |
+| [`latest-nvidia-arm64`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-nvidia-arm64)       | Linux ARM64 for [DGX Spark](nvidia-dgx-spark.md) and PyTorch on Thor (JetPack 7.1); bundled TensorRT lacks JetPack support           | [`Dockerfile-nvidia-arm64`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-nvidia-arm64)       |
 | [`latest-jetson-jetpack6`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-jetson-jetpack6) | Linux ARM64 for [NVIDIA Jetson](nvidia-jetson.md) devices running [JetPack 6](https://developer.nvidia.com/embedded/jetpack-sdk-61)  | [`Dockerfile-jetson-jetpack6`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-jetson-jetpack6) |
 | [`latest-jetson-jetpack5`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-jetson-jetpack5) | Linux ARM64 for [NVIDIA Jetson](nvidia-jetson.md) devices running [JetPack 5](https://developer.nvidia.com/embedded/jetpack-sdk-512) | [`Dockerfile-jetson-jetpack5`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-jetson-jetpack5) |
 | [`latest-jetson-jetpack4`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-jetson-jetpack4) | Linux ARM64 for [NVIDIA Jetson](nvidia-jetson.md) devices running [JetPack 4](https://developer.nvidia.com/embedded/jetpack-sdk-461) | [`Dockerfile-jetson-jetpack4`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-jetson-jetpack4) |
@@ -123,8 +125,6 @@ Ultralytics publishes the following images to [Docker Hub](https://hub.docker.co
 | [`latest-runner-cpu`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-runner-cpu)           | Linux AMD64 image for a self-hosted GitHub Actions CPU runner                                                                        | [`Dockerfile-runner-cpu`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-runner-cpu)           |
 
 The AMD64 GPU images (`latest`, `latest-export`, and `latest-runner`) use PyTorch 2.15 and CUDA 13.2. Check the [host driver's CUDA support](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html) with `nvidia-smi` before launching them; installing a newer container does not upgrade the host driver. [CUDA 13 removes support](https://docs.nvidia.com/cuda/archive/13.0.0/cuda-toolkit-release-notes/index.html#deprecated-architectures) for Maxwell, Pascal, and Volta GPUs, including Tesla P100 and V100.
-
-The NVIDIA ARM64 image uses NVIDIA PyTorch 26.10 with CUDA 13.4 and TensorRT 11.4. Its PyTorch support for Thor does not extend to TensorRT: NVIDIA does not support TensorRT 11.4 on JetPack. For Jetson TensorRT exports, use the supported TensorRT 10.x runtime for your JetPack release. Follow the platform requirements in the [Jetson guide](nvidia-jetson.md#quick-start-with-docker) or [DGX Spark guide](nvidia-dgx-spark.md#quick-start-with-docker). The JetPack 4, 5, and 6 images retain their separate device-specific stacks.
 
 The Conda Dockerfile is available for [local builds](conda-quickstart.md#ultralytics-conda-docker-image); automated publishing of `latest-conda` is disabled, so that registry tag does not contain these updates.
 
@@ -212,6 +212,54 @@ sudo docker run --rm -it -v "$(pwd)":/w -w /w ultralytics/ultralytics:latest \
 ```
 
 This saves all training outputs to `./runs` on your host machine.
+
+## Serve YOLO as a Local REST API from the Container
+
+Ultralytics images don't start an inference server on their own, but they include everything a small HTTP server needs except FastAPI, its Uvicorn server, and `python-multipart` for uploads. Save this [FastAPI](https://fastapi.tiangolo.com/) app as `app.py` in your working directory. It loads the model once at startup and returns each image's detections as JSON:
+
+```python
+# app.py
+import io
+
+from fastapi import FastAPI, UploadFile
+from PIL import Image
+
+from ultralytics import YOLO
+
+app = FastAPI()
+model = YOLO("yolo26n.pt")  # or the path to your own trained weights
+
+
+@app.post("/predict")
+async def predict(file: UploadFile):  # async, so requests run one at a time on the shared model
+    """Run YOLO on one uploaded image and return its detections."""
+    image = Image.open(io.BytesIO(await file.read()))
+    results = model.predict(image, verbose=False)
+    return results[0].summary()
+```
+
+Start a container that mounts the directory, installs those packages, and serves the app on port 8000. On Apple silicon and other ARM64 hosts, use the `latest-arm64` image; add `--device nvidia.com/gpu=all` and use the `latest` image to [run on NVIDIA GPUs](#using-gpus):
+
+```bash
+sudo docker run -d --name yolo-api --ipc=host -p 127.0.0.1:8000:8000 -v "$(pwd)":/w -w /w ultralytics/ultralytics:latest-cpu \
+  bash -c "pip install fastapi uvicorn python-multipart && uvicorn app:app --host 0.0.0.0 --port 8000"
+```
+
+The first start installs the packages and downloads `yolo26n.pt` into the mounted directory. Follow it with `sudo docker logs -f yolo-api`, and once it shows `Uvicorn running on http://0.0.0.0:8000`, send an image from the host:
+
+```bash
+curl -F "file=@image.jpg" http://localhost:8000/predict
+```
+
+For a detection model, the response lists one object per detection with its `name`, `class`, `confidence`, and `box` coordinates in pixels. Other tasks add or replace fields, while `summary()` returns an empty list for depth models, so return their depth maps yourself, as described in [Working with Results](../modes/predict.md#working-with-results). FastAPI also serves interactive API docs at `http://localhost:8000/docs`.
+
+`-p 127.0.0.1:8000:8000` publishes the port on the host's loopback interface only, because the server has no authentication or upload size limit. Publish it on other interfaces only behind a reverse proxy or gateway that adds them.
+
+This server suits local testing. For production, choose the option that fits your traffic:
+
+- **Your own container image**: the [Vertex AI deployment guide](vertex-ai-deployment-with-docker.md) extends the Ultralytics image with a FastAPI server that adds a health check and base64 image input, and the image runs on any container host.
+- **Dedicated model serving**: [NVIDIA Triton Inference Server](triton-inference-server.md) serves an ONNX export on GPU or CPU, optionally accelerated with TensorRT on the GPU, with dynamic batching.
+- **No servers to manage**: [Ultralytics Platform dedicated endpoints](../platform/deploy/endpoints.md) host your model behind an HTTPS API with scale-to-zero and monitoring.
 
 ## Run graphical user interface (GUI) applications in a Docker Container
 

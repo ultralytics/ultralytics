@@ -171,6 +171,8 @@ YOLO26 is specifically designed to run on hardware-constrained devices such as t
 
 YOLO26 [benchmarks](../modes/benchmark.md) were run by the Ultralytics team on eight different model formats measuring speed and accuracy: PyTorch, TorchScript, ONNX, OpenVINO, LiteRT, MNN, NCNN, ExecuTorch. Benchmarks were run on a Raspberry Pi 5 at FP32 precision with the default input image size of 640.
 
+For a separate YOLOv8l study on Raspberry Pi 5, see [measured power and energy per frame](../modes/benchmark.md#how-do-i-measure-energy-per-frame).
+
 ### Comparison Chart
 
 Only YOLO26n and YOLO26s are included because larger model sizes run too slowly on Raspberry Pi to be practical.
@@ -519,3 +521,7 @@ There are two methods to set up a Raspberry Pi Camera for YOLO26 inference:
     ```
 
 For detailed setup instructions, visit the [Inference with Camera](#inference-with-camera) section.
+
+### What license do I need to sell a Raspberry Pi product that runs Ultralytics YOLO?
+
+If you turn a [Raspberry Pi camera setup](#inference-with-camera) into a product that runs YOLO26 and keep the project closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for Raspberry Pi products](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

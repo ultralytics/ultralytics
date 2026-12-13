@@ -1,27 +1,29 @@
 ---
 plans: [free, pro, enterprise]
-title: Platform Integrations
+title: "Connect Storage and Tools to Ultralytics Platform"
 comments: true
-description: Connect Ultralytics Platform to Slack, import W&B models and Roboflow, Label Studio, and other datasets, and use cloud storage or Enterprise On Premise compute.
-keywords: Ultralytics Platform, integrations, Weights & Biases, W&B, model import, Slack, alerts, data import, Roboflow, Labelbox, LabelMe, CVAT, Label Studio, cloud storage, GCS, Amazon S3, Azure Blob Storage, On Premise, dataset migration, YOLO, computer vision
+description: Connect AI assistants and Slack to Ultralytics Platform, import W&B models and Roboflow, Label Studio, and other datasets, and use cloud storage or Enterprise On Premise compute.
+keywords: Ultralytics Platform, integrations, MCP, AI assistants, Weights & Biases, W&B, model import, Slack, alerts, data import, Roboflow, Labelbox, LabelMe, CVAT, Label Studio, cloud storage, GCS, Amazon S3, Azure Blob Storage, On Premise, dataset migration, YOLO, computer vision
 ---
 
 # Integrations
 
-[Ultralytics Platform](https://platform.ultralytics.com) integrations connect your workspace to other tools and services you already use. Send job results to Slack, import existing models and datasets with an API key, or connect your cloud storage and use the data where it lives.
+[Browse integrations](#available-integrations) in [Ultralytics Platform](https://platform.ultralytics.com) to import data, connect cloud storage, or send job updates to [Slack](slack.md). To give an assistant workspace access, [connect with MCP](../mcp.md). Check [plans and permissions](#plans-and-permissions) before setup.
 
-![Ultralytics Platform Settings Integrations Tab](https://cdn.ul.run/i/1384c1cf51578679a5b5fe042bdf9979.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Integrations Tab](https://cdn.ul.run/i/45d7627792e9d8c5c40a34769510a762.avif)<!-- screenshot -->
 
 ## Accessing Integrations
 
-All integrations are managed from your account settings:
+For [AI assistants](../mcp.md#connect), start the connection in the app you want to use. Review or revoke its access in **Settings > Integrations > AI assistants**.
+
+For other services, start in Platform.
 
 1. Go to **Settings > Integrations**
-2. Pick a service from the list on the left — grouped into **Infrastructure**, **Notifications**, and **Imports** — or type its name in the search box
+2. Pick a service from the list on the left or type its name in the search box
 3. Follow the connection prompts
 
-W&B, Roboflow, and Label Studio imports start with a preview so you can select what will be transferred and check your
-[storage](../account/billing.md). Labelbox, LabelMe, and CVAT need no connection at all — upload the
+W&B, Roboflow, Label Studio, and CVAT imports start with a preview so you can select what will be transferred and check your
+[storage](../account/billing.md). Labelbox and LabelMe need no connection at all — upload the
 exported dataset and Platform reads it directly. Cloud storage connections verify list and read access on every
 selected bucket, and check whether each one can also be written to, before anything is saved.
 
@@ -33,17 +35,18 @@ selected bucket, and check whether each one can also be written to, before anyth
 | [**Amazon S3**](amazon-s3.md)                       | Infrastructure | Indexes datasets in place from your S3 buckets                                                |
 | [**Google Cloud Storage**](google-cloud-storage.md) | Infrastructure | Indexes datasets in place from your GCS buckets                                               |
 | [**Azure Blob Storage**](azure-blob-storage.md)     | Infrastructure | Indexes datasets in place from your blob containers                                           |
+| [**AI assistants**](../mcp.md)                      | Access         | Review permissions or disconnect an app that uses your account through MCP                    |
 | [**Slack**](slack.md)                               | Notifications  | Posts selected training, auto-annotation, export, and deployment results to one Slack channel |
 | [**Weights & Biases**](weights-biases.md)           | Imports        | Imports YOLO checkpoints and available training results from selected W&B projects            |
 | [**Roboflow**](roboflow.md)                         | Imports        | Imports the datasets you select from a Roboflow workspace using an API key                    |
 | [**Labelbox**](labelbox.md)                         | Imports        | Reads Labelbox NDJSON exports as datasets                                                     |
 | [**LabelMe**](labelme.md)                           | Imports        | Reads zipped LabelMe JSON annotations as detection or segmentation datasets                   |
-| [**CVAT**](cvat.md)                                 | Imports        | Imports CVAT Ultralytics YOLO and COCO exports — direct import coming soon                    |
+| [**CVAT**](cvat.md)                                 | Imports        | Imports the projects and tasks you select from CVAT Online using an access token              |
 | [**Label Studio**](label-studio.md)                 | Imports        | Imports the projects you select from hosted Label Studio using an access token                |
 
 ## Plans and Permissions
 
-Import integrations and Slack alerts are available on all plans. Google Cloud Storage, Amazon S3, and Azure Blob Storage
+AI assistants, imports, and Slack alerts are available on all plans. Google Cloud Storage, Amazon S3, and Azure Blob Storage
 connections require a [Pro or Enterprise plan](../account/billing.md#plans), and On Premise requires an active
 Enterprise plan.
 
@@ -59,7 +62,7 @@ Each cloud storage connection has an **AI features** switch, on by default. Whil
 
 ### Which integrations need a connection and which work from an upload?
 
-On Premise, Amazon S3, Google Cloud Storage, Azure Blob Storage, and Slack are live connections managed from **Settings > Integrations**. W&B and Roboflow imports use an API key and Label Studio imports an access token, which is saved in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation) when the workspace owner connects with it. Labelbox, LabelMe, and CVAT need no connection at all: export from the tool and upload the file as a new dataset, as you can with an export from [self-hosted Label Studio](label-studio.md#import-from-self-hosted-label-studio).
+On Premise, Amazon S3, Google Cloud Storage, Azure Blob Storage, and Slack are live connections managed from **Settings > Integrations**. W&B and Roboflow imports use an API key and Label Studio and CVAT imports an access token, which is saved in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation) when the workspace owner connects with it. Labelbox and LabelMe need no connection at all: export from the tool and upload the file as a new dataset, as you can with an export from [self-hosted Label Studio](label-studio.md#import-from-self-hosted-label-studio) or [self-hosted CVAT](cvat.md#import-from-self-hosted-cvat).
 
 ### Do cloud storage datasets count against my Platform storage?
 
@@ -67,7 +70,7 @@ No. Cloud storage and On Premise datasets are indexed in place, so the images ar
 
 ### Which plan do I need?
 
-Import integrations and Slack alerts are available on all plans. Cloud storage connections require a [Pro or Enterprise plan](../account/billing.md#plans), and On Premise requires an active Enterprise plan.
+All plans support AI assistants, imports, and Slack alerts. [Paid actions](../mcp.md#permissions) such as training use workspace credits. Cloud storage requires Pro or Enterprise. On Premise requires Enterprise. See [Plans and Permissions](#plans-and-permissions) for the required workspace roles.
 
 ### Can I disconnect an integration without losing my datasets?
 

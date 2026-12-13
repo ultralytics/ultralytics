@@ -148,8 +148,6 @@ class TensorFlowBackend(BaseBackend):
                 y = list(reversed(y))  # should be y = (1, 116, 8400), (1, 160, 160, 32)
             if y[1].shape[-1] == 6:  # end-to-end model
                 y = [y[1]]
-            else:
-                y[1] = np.transpose(y[1], (0, 3, 1, 2))  # should be y = (1, 116, 8400), (1, 32, 160, 160)
-        elif self.task in {"semantic", "depth"} and len(y) == 1 and y[0].ndim == 4:
-            y[0] = np.transpose(y[0], (0, 3, 1, 2))  # NHWC → NCHW for semantic segmentation and depth anything logits
-        return [x if isinstance(x, np.ndarray) else x.numpy() for x in y]
+        y = [x if isinstance(x, np.ndarray) else x.numpy() for x in y]
+        # NHWC → NCHW for segment protos, semantic and depth maps and `embed` feature maps: (1, 32, 160, 160)
+        return [x.transpose(0, 3, 1, 2) if x.ndim == 4 else x for x in y]

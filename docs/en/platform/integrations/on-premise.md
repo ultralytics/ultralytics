@@ -167,7 +167,7 @@ Platform automatically recognizes common dataset layouts, classes, labels, and t
 
 ## Preview and Annotate
 
-When you open an image, your browser loads it directly from the connected computer. There is no certificate, hostname, VPN, or preview configuration.
+Open Platform in a browser on the connected computer to see images: the browser loads each one directly from that computer, with no certificate, hostname, VPN, or preview configuration.
 
 Annotations and dataset organization are saved in your Platform workspace, but edits in Platform never change your source image or label files.
 

@@ -185,3 +185,7 @@ The full VisDrone benchmark spans five tasks — object detection in images, obj
 ### How do I cite VisDrone in my research?
 
 Cite the paper "Detection and Tracking Meet Drones Challenge" (IEEE TPAMI, vol. 44, no. 11, 2022, DOI 10.1109/TPAMI.2021.3119563); the full BibTeX entry is in the [Citations and Acknowledgments](#citations-and-acknowledgments) section above.
+
+### Can I use the VisDrone dataset commercially?
+
+The [VisDrone GitHub repository](https://github.com/VisDrone/VisDrone-Dataset) doesn't list license terms for VisDrone2019-DET. Ask the VisDrone team which terms apply before using the images or annotations commercially. Models you train on VisDrone with Ultralytics YOLO are licensed separately: they are AGPL-3.0 by default, and if you use them in a project you keep closed-source, you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The [license checker for VisDrone-trained models](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

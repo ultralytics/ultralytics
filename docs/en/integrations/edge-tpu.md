@@ -164,7 +164,7 @@ The Edge TPU runs only models whose tensors are 8-bit integers, so the export al
 
 | `quantize`      | Result                                                                                         |
 | --------------- | ---------------------------------------------------------------------------------------------- |
-| unset           | INT8. The export logs `edgetpu export requires INT8 quantization, enabling it.`                |
+| unset           | INT8.                                                                                          |
 | `8` or `'int8'` | INT8, the same model. YOLO26n is 4.1 MB                                                        |
 | `16`            | Fails with `quantize=16 (FP16) is not supported; format='edgetpu' supports quantize=8 (INT8).` |
 | `32`            | Fails with `quantize=32 (FP32) is not supported; format='edgetpu' supports quantize=8 (INT8).` |
@@ -277,7 +277,7 @@ The model takes one input with shape `(1, height, width, 3)`: one RGB image, cha
 - **Raw output**: shape `(batch, values, anchors)`. For each anchor: the box center x, center y, width, and height, then the class scores, then the values of the task (32 mask coefficients, 17 x 3 keypoint values, or the OBB angle in radians). The box values and the keypoint x and y are normalized to 0-1, like the scores, so multiply them by the input width and height. Apply NMS yourself.
 - **`nms`**: there is no NMS inside the model, and the NMS-free head of YOLO26 is not available. Both `nms=True` and `nms=False` write the raw output with a warning, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 - **Dequantization**: convert each `int8` output to floats with the scale and zero point that the interpreter reports for it, `(value - zero_point) * scale`, as Ultralytics does.
-- **Segmentation**: the 32 mask coefficients are the last 32 values of each anchor, divided by 16 by the export, and the prototypes are multiplied by 16, so their product is the mask as in the PyTorch model; the [ST Edge AI export](stedgeai.md#supported-tasks) uses the same convention. The interpreter lists the mask prototypes `(1, 160, 160, 32)`, channels last, as the first output and the `(1, 116, 8400)` output second; tell them apart by shape, as Ultralytics does.
+- **Segmentation**: the 32 mask coefficients are the last 32 values of each anchor, divided by 16 by the export, and the prototypes are multiplied by 16, so their product is the mask as in the PyTorch model; the [ST Edge AI export](stedgeai.md#output-format) uses the same convention. The interpreter lists the mask prototypes `(1, 160, 160, 32)`, channels last, as the first output and the `(1, 116, 8400)` output second; tell them apart by shape, as Ultralytics does.
 - **Semantic segmentation**: the output holds class scores, not the class map of the [ONNX export](onnx.md#output-format), so take the argmax over the class axis in your own code.
 
 `YOLO()` reads the layout from the file metadata and scales the coordinates, so you only need these details when you run the model in your own code. The metadata is a `metadata.json` entry that the export appends to each `.tflite` file as a ZIP archive, readable with any ZIP library; its keys include `names`, `task`, `imgsz`, `stride`, `batch`, `end2end`, and `args`. The same metadata is in `metadata.yaml`.

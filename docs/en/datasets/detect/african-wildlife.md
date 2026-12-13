@@ -6,14 +6,15 @@ creator:
     type: Person
     url: https://www.kaggle.com/datasets/biancaferreira/african-wildlife
 license:
-    name: None
-description: Train YOLO object detection models on the African Wildlife Dataset — 1,504 images across 4 classes (buffalo, elephant, rhino, zebra) with automatic download.
+    name: CC-BY-4.0
+    url: https://www.ultralytics.com/license
+description: Train YOLO object detection models on the African Wildlife Dataset — 1,463 images across 4 classes (buffalo, elephant, rhino, zebra) with automatic download.
 keywords: African Wildlife Dataset, object detection, computer vision, YOLO26, buffalo, elephant, rhino, zebra, wildlife conservation, animal detection
 ---
 
 # African Wildlife Dataset
 
-The Ultralytics African Wildlife Dataset is an [object detection](../../tasks/detect.md) dataset of 1,504 images across 4 animal classes — buffalo, elephant, rhino, and zebra — commonly found in South African nature reserves. The images are pre-split into 1,052 training, 225 validation, and 227 test images, and the dataset downloads automatically (~100 MB) the first time you train. It is a compact, ready-to-use benchmark for training [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models for wildlife monitoring, conservation, and ecological research.
+The Ultralytics African Wildlife Dataset is an [object detection](../../tasks/detect.md) dataset of 1,463 images across 4 animal classes — buffalo, elephant, rhino, and zebra — commonly found in South African nature reserves. The images are pre-split into 1,027 training, 220 validation, and 216 test images, and the dataset downloads automatically (~100 MB) the first time you train. It is a compact, ready-to-use benchmark for training [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models for wildlife monitoring, conservation, and ecological research.
 
 <p align="center">
   <br>
@@ -28,11 +29,13 @@ The Ultralytics African Wildlife Dataset is an [object detection](../../tasks/de
 
 ## Dataset Structure
 
-The Ultralytics African Wildlife Dataset contains **1,504 images** across **4 classes** (buffalo, elephant, rhino, and zebra), pre-split into three subsets:
+The dataset keeps one copy of each identical image and groups close crops of the same wildlife photograph in one split. If you previously downloaded this dataset, rename the local `african-wildlife` folder under `datasets_dir` (see `yolo settings`). The next training run with `data=african-wildlife.yaml` downloads the updated splits and annotations.
 
-- **Training set**: 1,052 images, each with corresponding annotations.
-- **Validation set**: 225 images, each with paired annotations.
-- **Testing set**: 227 images, each with paired annotations.
+The Ultralytics African Wildlife Dataset contains **1,463 images** across **4 classes** (buffalo, elephant, rhino, and zebra), pre-split into three subsets:
+
+- **Training set**: 1,027 images, each with corresponding annotations.
+- **Validation set**: 220 images, each with paired annotations.
+- **Testing set**: 216 images, each with paired annotations.
 
 !!! tip "Automatic download"
 
@@ -117,7 +120,7 @@ The African Wildlife Dataset comprises a wide variety of images showing diverse 
 
 ## Citations, License and Acknowledgments
 
-We'd like to thank the original dataset author, [Bianca Ferreira](https://www.kaggle.com/datasets/biancaferreira/african-wildlife), for releasing this dataset to the community. The Ultralytics team has updated and adapted it internally for use with [Ultralytics YOLO](https://www.ultralytics.com/yolo) models. The source dataset does not specify a license.
+We'd like to thank the original dataset author, [Bianca Ferreira](https://www.kaggle.com/datasets/biancaferreira/african-wildlife), for releasing this dataset to the community. The Ultralytics team has updated and adapted it internally for use with [Ultralytics YOLO](https://www.ultralytics.com/yolo) models. The updated Ultralytics release is available under CC BY 4.0.
 
 If you use this dataset in your research, please cite it using the mentioned details:
 
@@ -131,7 +134,7 @@ If you use this dataset in your research, please cite it using the mentioned det
             title   = {African Wildlife Detection Dataset (Ultralytics YOLO Adaptation)},
             url     = {https://docs.ultralytics.com/datasets/detect/african-wildlife},
             note    = {Original dataset by Bianca Ferreira; adapted for Ultralytics YOLO by Glenn Jocher and Muhammad Rizwan Munawar},
-            license = {Not specified},
+            license = {CC BY 4.0},
             version = {1.0.0},
             year    = {2024}
         }
@@ -141,11 +144,11 @@ If you use this dataset in your research, please cite it using the mentioned det
 
 ### What is the African Wildlife Dataset, and how can it be used in computer vision projects?
 
-The African Wildlife Dataset is an [object detection](../../tasks/detect.md) dataset of 1,504 images across 4 animal classes — buffalo, elephant, rhino, and zebra — found in South African nature reserves. It is used to train and evaluate models for identifying African wildlife in images, which supports wildlife conservation, ecological research, and monitoring in natural reserves. It also serves as an accessible resource for students and researchers studying computer vision.
+The African Wildlife Dataset is an [object detection](../../tasks/detect.md) dataset of 1,463 images across 4 animal classes — buffalo, elephant, rhino, and zebra — found in South African nature reserves. It is used to train and evaluate models for identifying African wildlife in images, which supports wildlife conservation, ecological research, and monitoring in natural reserves. It also serves as an accessible resource for students and researchers studying computer vision.
 
 ### How many images and classes are in the African Wildlife Dataset?
 
-The Ultralytics African Wildlife Dataset contains 1,504 images across 4 classes: buffalo, elephant, rhino, and zebra. The images are pre-split into 1,052 training, 225 validation, and 227 test images, and the dataset downloads automatically (~100 MB) the first time you train.
+The Ultralytics African Wildlife Dataset contains 1,463 images across 4 classes: buffalo, elephant, rhino, and zebra. The images are pre-split into 1,027 training, 220 validation, and 216 test images, and the dataset downloads automatically (~100 MB) the first time you train.
 
 ### How do I train a YOLO26 model using the African Wildlife Dataset?
 
@@ -180,4 +183,4 @@ The African Wildlife Dataset's YAML configuration file, [`african-wildlife.yaml`
 
 ### What license is the African Wildlife Dataset released under?
 
-The [source dataset](https://www.kaggle.com/datasets/biancaferreira/african-wildlife) does not specify a license. It was originally published on Kaggle by Bianca Ferreira and adapted by Ultralytics for use with Ultralytics YOLO models. If you use the dataset in your research, please cite it using the BibTeX entry in the [Citations](#citations-license-and-acknowledgments) section.
+The Ultralytics release is available under CC BY 4.0. It was originally published on Kaggle by Bianca Ferreira and adapted by Ultralytics for use with Ultralytics YOLO models. If you use the dataset in your research, please cite it using the BibTeX entry in the [Citations](#citations-license-and-acknowledgments) section.

@@ -98,7 +98,7 @@ Here's a table with the `ObjectBlurrer` arguments:
 {% from "macros/solutions-args.md" import param_table %}
 {{ param_table(["model", "blur_ratio", "line_width", "verbose"]) }}
 
-The `ObjectBlurrer` solution also supports a range of `track` arguments:
+The `ObjectBlurrer` solution runs `predict` unless you set `tracker` (default `None`), and supports these arguments:
 
 {% include "macros/solutions-track-args.md" %}
 

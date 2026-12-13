@@ -291,7 +291,7 @@ If your model trains but detects wrong object classes, you're likely using `cls9
 
 ### No Labels Found During Training
 
-If the label scan reports `0 images, N backgrounds` and training then aborts with `ValueError: train: No labels found in .../labels/train.cache`, your label files are not in the expected directory. `convert_coco()` saves labels to a separate output directory (e.g., `save_dir/labels/train/`), but YOLO expects `labels/` parallel to `images/` inside your dataset directory.
+If the label scan reports `0 images, N backgrounds` and training then aborts with `ValueError: train: No labels found in '.../labels/train' for N images`, your label files are not in the expected directory. `convert_coco()` saves labels to a separate output directory (e.g., `save_dir/labels/train/`), but YOLO expects `labels/` parallel to `images/` inside your dataset directory.
 
 **Solution**: Move label files to match the expected [directory structure](#3-organize-directory-structure). Make sure `labels/train/` is a sibling of `images/train/`.
 

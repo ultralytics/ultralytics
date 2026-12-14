@@ -102,6 +102,7 @@ def torch2litert(
     if static_int8 or static_int16 or dynamic_int8:
         from litert_quantizer import calibrator, qtyping, quantizer, recipe
 
+        tflite_file.parent.mkdir(parents=True, exist_ok=True)  # litert-quantizer, unlike export(), creates no folders
         qt = quantizer.Quantizer(edge_model.model_content())  # quantize in memory, no FP32 file to overwrite
         if static_int8 or static_int16:  # static schemes calibrate over representative images
             act = "int8" if static_int8 else "int16"

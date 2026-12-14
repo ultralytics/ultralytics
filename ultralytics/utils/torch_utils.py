@@ -7,7 +7,6 @@ import gc
 import math
 import os
 import random
-import threading
 import time
 from contextlib import contextmanager
 from copy import deepcopy
@@ -87,72 +86,6 @@ def torch_distributed_zero_first(local_rank: int):
     yield
     if initialized and local_rank == 0:
         dist.barrier(device_ids=[torch.cuda.current_device()]) if use_ids else dist.barrier()
-
-
-class CUDAGraphLock:
-    """Keep CUDA graph captures from overlapping CUDA work in other threads.
-
-    While a stream captures, a device synchronize from any thread fails both that call and the capture, and predictors
-    synchronize every batch to time and postprocess it. Predictors hold this lock shared around their CUDA work and a
-    capture holds it exclusively, so predictors still run concurrently with each other but never with a capture.
-
-    Examples:
-        >>> with CUDA_GRAPH_LOCK.shared():  # predictor CUDA work
-        ...     pass
-        >>> if not CUDA_GRAPH_LOCK.held():  # a capture waiting on this thread's own shared hold would never start
-        ...     with CUDA_GRAPH_LOCK.exclusive():
-        ...         pass
-    """
-
-    def __init__(self):
-        """Initialize an unheld lock."""
-        self._cond = threading.Condition()
-        self._shared = 0  # threads holding the lock shared
-        self._capturing = False
-        self._waiting = 0  # captures waiting for shared holders to finish
-        self._local = threading.local()  # this thread's shared hold depth, so nested holds never wait
-
-    def held(self) -> bool:
-        """Return whether the calling thread holds the lock shared."""
-        return getattr(self._local, "depth", 0) > 0
-
-    @contextmanager
-    def shared(self):
-        """Hold the lock shared, waiting for any running or waiting capture first."""
-        depth = getattr(self._local, "depth", 0)
-        if not depth:
-            with self._cond:
-                while self._capturing or self._waiting:  # waiting captures go first, or busy streams starve them
-                    self._cond.wait()
-                self._shared += 1
-        self._local.depth = depth + 1
-        try:
-            yield
-        finally:
-            self._local.depth = depth
-            if not depth:
-                with self._cond:
-                    self._shared -= 1
-                    self._cond.notify_all()
-
-    @contextmanager
-    def exclusive(self):
-        """Hold the lock exclusively, waiting for shared holders and other captures to finish."""
-        with self._cond:
-            self._waiting += 1
-            while self._capturing or self._shared:
-                self._cond.wait()
-            self._waiting -= 1
-            self._capturing = True
-        try:
-            yield
-        finally:
-            with self._cond:
-                self._capturing = False
-                self._cond.notify_all()
-
-
-CUDA_GRAPH_LOCK = CUDAGraphLock()
 
 
 def smart_inference_mode(mode=True):

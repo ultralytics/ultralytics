@@ -228,43 +228,6 @@ def test_track_exported_model(tile):
 
 
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
-def test_engine_load_while_predicting():
-    """Loading a TensorRT engine captures a CUDA graph, which must not break predictions or loads in other threads."""
-    import threading
-
-    check_tensorrt()
-    file = YOLO(MODEL).export(format="engine", imgsz=32, workspace=1, device=DEVICES[0])
-    model, errors, stop = YOLO(file), [], threading.Event()
-    model(SOURCE, imgsz=32, device=DEVICES[0])
-
-    def predict():
-        while not stop.is_set():
-            try:
-                model(SOURCE, imgsz=32, device=DEVICES[0], verbose=False)
-            except Exception as e:
-                errors.append(e)
-
-    def load():
-        for _ in range(3):
-            try:
-                YOLO(file)(SOURCE, imgsz=32, device=DEVICES[0], verbose=False)  # each load captures a CUDA graph
-            except Exception as e:
-                errors.append(e)
-
-    thread = threading.Thread(target=predict)
-    thread.start()
-    loaders = [threading.Thread(target=load) for _ in range(2)]
-    for t in loaders:
-        t.start()
-    for t in loaders:
-        t.join()
-    stop.set()
-    thread.join()
-    assert not errors, errors[0]
-    Path(file).unlink()  # cleanup
-
-
-@pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
 def test_autobatch():
     """Check optimal batch size for YOLO model training using autobatch utility."""
     from ultralytics.utils.autobatch import check_train_batch_size

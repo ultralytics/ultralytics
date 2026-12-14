@@ -226,7 +226,7 @@ CFG_FLOAT_KEYS = frozenset(
     }
 )
 CFG_FRACTION_KEYS = frozenset(
-    {  # fractional floats use [0.0, 1.0]; dataset fraction also accepts positive counts and split pairs
+    {  # fractional floats use [0.0, 1.0] (tile_overlap <1.0); dataset fraction also accepts counts and split pairs
         "dropout",
         "lr0",
         "lrf",
@@ -435,7 +435,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
         - None values are skipped for optional arguments, but raise TypeError for typed arguments whose default is not
           None (and for `amp`).
         - `quantize` aliases such as 'int8' or 'fp16' are canonicalized to their scheme (e.g. 8 or 16).
-        - Fraction keys use [0.0, 1.0]; dataset fraction also accepts counts and [train, val, test] lists.
+        - Fraction keys use [0.0, 1.0] and tile_overlap [0.0, 1.0); dataset fraction also accepts counts and
+          [train, val, test] lists.
     """
     typed_keys = CFG_FLOAT_KEYS | CFG_FRACTION_KEYS | CFG_INT_KEYS | CFG_BOOL_KEYS | CFG_STR_KEYS | {"scale", "compile"}
     for k, v in cfg.items():
@@ -496,8 +497,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                         raise ValueError(f"'{k}={v}' invalid. Use integer count >1 or ratio (0, 1] for fraction.")
                     if v == 1:
                         cfg[k] = 1.0
-                elif not (0.0 <= v <= 1.0):
-                    raise ValueError(f"'{k}={v}' is an invalid value. Valid '{k}' values are between 0.0 and 1.0.")
+                elif not (0.0 <= v <= 1.0) or (k == "tile_overlap" and v == 1):  # overlap 1.0 never advances a tile
+                    raise ValueError(f"'{k}={v}' is invalid. Valid values are 0.0 to {'<' * (k == 'tile_overlap')}1.0.")
             elif k in CFG_INT_KEYS:
                 if not isinstance(v, int):
                     if hard and not (isinstance(v, float) and v.is_integer()):  # integral floats, i.e. 'epochs=1e2'

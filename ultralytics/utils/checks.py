@@ -1120,7 +1120,7 @@ def print_args(args: dict | None = None, show_file=True, show_func=False):
         return clean_url(v) if (isinstance(v, str) and v.startswith("http") and len(v) > 100) else v
 
     x = inspect.currentframe().f_back  # previous frame
-    file, _, func, _, _ = inspect.getframeinfo(x)
+    file, func = x.f_code.co_filename, x.f_code.co_name
     if args is None:  # get args automatically
         args, _, _, frm = inspect.getargvalues(x)
         args = {k: v for k, v in frm.items() if k in args}

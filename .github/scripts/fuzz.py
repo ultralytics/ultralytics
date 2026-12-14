@@ -412,7 +412,7 @@ def strip_defaults(pairs, defaults):
 
 def build_corpus(uni):
     """Build the known-good seed corpus: every task x mode with clamped fast knobs and explicit local source."""
-    from ultralytics.trackers.track import TRACK_TASKS
+    from ultralytics.cfg import TRACK_TASKS
 
     corpus = []
     for task in uni["tasks"]:

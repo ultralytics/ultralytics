@@ -9,7 +9,7 @@ import cv2
 import torch
 
 from ultralytics import YOLO
-from ultralytics.trackers.track import TRACK_TASKS
+from ultralytics.cfg import TRACK_TASKS
 from ultralytics.utils import LOGGER, PREDICT_IOU
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.downloads import GITHUB_ASSETS_STEMS

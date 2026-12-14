@@ -6,7 +6,7 @@ from functools import partial
 
 import torch
 
-from ultralytics.cfg import TASKS
+from ultralytics.cfg import TASKS, TRACK_TASKS
 from ultralytics.engine.results import Boxes
 from ultralytics.utils import MACOS_VERSION, YAML, IterableSimpleNamespace
 from ultralytics.utils.checks import check_version, check_yaml
@@ -20,8 +20,6 @@ from .fast_tracker import FASTTracker
 from .oc_sort import OCSORT
 from .track_tracker import TRACKTRACK
 from .ultralytics_tracker import UltralyticsTracker
-
-TRACK_TASKS = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, in canonical order
 
 # A mapping of tracker types to corresponding tracker classes
 TRACKER_MAP = {

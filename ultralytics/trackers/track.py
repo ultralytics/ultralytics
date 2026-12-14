@@ -21,6 +21,8 @@ from .oc_sort import OCSORT
 from .track_tracker import TRACKTRACK
 from .ultralytics_tracker import UltralyticsTracker
 
+TRACK_TASKS = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, in canonical order
+
 # A mapping of tracker types to corresponding tracker classes
 TRACKER_MAP = {
     "ultralytics-tracker": UltralyticsTracker,
@@ -53,9 +55,8 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     predictor._prepared_tracker_motion = None
     if predictor.args.mode != "track":
         return
-    trackable = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, in canonical order
-    if (task := predictor.args.task) in TASKS and task not in trackable:  # unknown third-party tasks are left alone
-        raise ValueError(f"❌ Task '{task}' doesn't support 'mode=track', valid tasks are {', '.join(trackable)}")
+    if (task := predictor.args.task) in TASKS and task not in TRACK_TASKS:  # unknown third-party tasks are left alone
+        raise ValueError(f"❌ Task '{task}' doesn't support 'mode=track', valid tasks are {', '.join(TRACK_TASKS)}")
 
     needed = predictor.dataset.bs if predictor.dataset.mode == "stream" else 1  # non-stream reuses one tracker
     if persist and len(getattr(predictor, "trackers", ())) >= needed:

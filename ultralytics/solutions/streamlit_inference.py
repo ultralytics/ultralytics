@@ -9,6 +9,7 @@ import cv2
 import torch
 
 from ultralytics import YOLO
+from ultralytics.trackers.track import TRACK_TASKS
 from ultralytics.utils import LOGGER, PREDICT_IOU
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.downloads import GITHUB_ASSETS_STEMS
@@ -118,8 +119,6 @@ class Inference:
             "Source",
             ("webcam", "video", "image"),
         )  # Add source selection dropdown
-        if self.source in ["webcam", "video"]:
-            self.enable_trk = self.st.sidebar.radio("Enable Tracking", ("Yes", "No")) == "Yes"  # Enable object tracking
         self.conf = float(
             self.st.sidebar.slider("Confidence Threshold", 0.0, 1.0, self.conf, 0.01)
         )  # Slider for confidence
@@ -178,6 +177,8 @@ class Inference:
             self.model = YOLO(model_path)  # Load the YOLO model
             class_names = list(self.model.names.values())  # Convert dictionary to list of class names
         self.st.success("Model loaded successfully!")
+        if self.source in ["webcam", "video"] and self.model.task in TRACK_TASKS:
+            self.enable_trk = self.st.sidebar.radio("Enable Tracking", ("Yes", "No")) == "Yes"  # Enable object tracking
 
         # Multiselect box with class names and get indices of selected classes
         selected_classes = self.st.sidebar.multiselect("Classes", class_names, default=class_names[:3])

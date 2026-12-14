@@ -412,12 +412,14 @@ def strip_defaults(pairs, defaults):
 
 def build_corpus(uni):
     """Build the known-good seed corpus: every task x mode with clamped fast knobs and explicit local source."""
+    from ultralytics.trackers.track import TRACK_TASKS
+
     corpus = []
     for task in uni["tasks"]:
         # Bare weight names keep issue repro commands portable; they resolve against the precached weights_dir
         model, data = uni["task2model"][task], uni["task2data"][task]
         for mode in MODES:
-            if mode == "track" and task not in {"detect", "segment", "pose", "obb"}:
+            if mode == "track" and task not in TRACK_TASKS:
                 continue
             argv = [mode, task, f"model={model}", *strip_defaults(CLAMPS[mode].split(), uni["defaults"])]
             if mode in {"train", "val"}:

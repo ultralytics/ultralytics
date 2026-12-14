@@ -42,7 +42,7 @@ It then runs the LiteRT export and writes `yolo26n.tflite` next to the checkpoin
 - **Arguments and errors**: the arguments, checks, and messages are those of [LiteRT](litert.md#export-arguments), and the messages name `litert`: `quantize=16`, for example, stops with `quantize=16 (FP16) is not supported; format='litert' supports quantize=8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 'w8a32' (dynamic INT8), 32 or None (FP32).`
 - **Earlier precision flags**: `int8=True` still selects `quantize=8` and writes `yolo26n_int8.tflite`; `half=True` selects `quantize=16` and stops with the same message.
 - **Export host**: the export runs on Linux x86-64 and on macOS with Apple silicon, with Python 3.10 or newer. On Windows and on Linux ARM64, such as a Raspberry Pi, it stops with `LiteRT export only supported on Linux x86 and macOS`.
-- **Packages**: the first export installs `litert-torch`, `ai-edge-litert`, and `ai-edge-quantizer`. After a plain `pip install ultralytics`, that install can replace PyTorch and [stop the first export](litert.md#limitations-and-troubleshooting); installing `ultralytics[export-litert]` beforehand avoids it.
+- **Packages**: the first export installs `litert-torch`, `ai-edge-litert`, and `litert-quantizer`. After a plain `pip install ultralytics`, that install can replace PyTorch and [stop the first export](litert.md#limitations-and-troubleshooting); installing `ultralytics[export-litert]` beforehand avoids it.
 - **TF.js**: `format="tfjs"` is deprecated in the same way and writes the same `yolo26n.tflite` instead of a `yolo26n_web_model/` directory. See the [TF.js page](tfjs.md).
 
 ## Migrate to LiteRT

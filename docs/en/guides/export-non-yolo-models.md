@@ -45,7 +45,7 @@ The `torch2*` functions take a standard `torch.nn.Module` and an example input t
 | Core AI         | [`torch2coreai()`](../reference/utils/export/coreai.md)           | `pip install coreai-torch` (Apple silicon macOS 26+, x86_64 Linux glibc 2.34+; Python 3.11-3.15) | `.aimodel` directory           |
 | TF SavedModel   | [`onnx2saved_model()`](../reference/utils/export/tensorflow.md)   | [see detailed requirements below](#export-to-tensorflow-savedmodel)                              | `_saved_model/` directory      |
 | TF Frozen Graph | [`keras2pb()`](../reference/utils/export/tensorflow.md)           | [see detailed requirements below](#export-to-tensorflow-savedmodel)                              | `.pb` file                     |
-| PaddlePaddle    | [`torch2paddle()`](../reference/utils/export/paddle.md)           | `pip install paddlepaddle x2paddle six`                                                          | `_paddle_model/` directory     |
+| PaddlePaddle    | [`torch2paddle()`](../reference/utils/export/paddle.md)           | [see detailed requirements below](#export-to-paddlepaddle)                                       | `_paddle_model/` directory     |
 | MNN             | [`onnx2mnn()`](../reference/utils/export/mnn.md)                  | `pip install MNN`                                                                                | `.mnn` file                    |
 | NCNN            | [`torch2ncnn()`](../reference/utils/export/ncnn.md)               | `pip install ncnn pnnx`                                                                          | `_ncnn_model/` directory       |
 | ExecuTorch      | [`torch2executorch()`](../reference/utils/export/executorch.md)   | `pip install executorch`                                                                         | `_executorch_model/` directory |
@@ -160,7 +160,9 @@ TF SavedModel export goes through ONNX as an intermediate step:
 
 ```python
 from ultralytics.utils.export import onnx2saved_model, torch2onnx
+from ultralytics.utils.export.tensorflow import check_tf_requirements
 
+check_tf_requirements()  # before torch2onnx imports onnx, so protobuf is installed only once
 torch2onnx(model, im, output_file="resnet18.onnx")
 keras_model = onnx2saved_model("resnet18.onnx", output_dir="resnet18_saved_model")
 ```
@@ -181,17 +183,17 @@ Pass `quantize=8` to add an INT8 `.tflite` alongside them.
 
 TensorFlow export does not run on macOS with Python 3.13 or newer; use Python 3.12 or earlier on macOS, or Linux.
 
-Requirements on Python 3.12 or earlier (on Python 3.13 or newer the export requires `tensorflow>2.19.0`, `tf_keras>2.19.0`, and `protobuf>=6.31.1,<7.0.0` instead):
+Requirements on Python 3.10 to 3.12 (on Python 3.13 or newer the export requires `tensorflow>2.19.0` and `tf_keras>2.19.0` instead), all in the `export-base` and `export-tensorflow` extras:
 
 - `tensorflow>=2.0.0,<=2.19.0`
 - `onnx2tf>=1.26.3,<1.29.0`
 - `tf_keras<=2.19.0`
 - `sng4onnx>=1.0.1`
 - `onnx_graphsurgeon>=0.3.26`
-- `ai-edge-litert>=1.2.0,<1.4.0` on macOS (`ai-edge-litert>=1.2.0` on other platforms)
+- `ai-edge-litert>=1.2.0`
 - `onnxslim>=0.1.82`
 - `onnx>=1.12.0,<2.0.0`
-- `protobuf>=5`
+- `onnxruntime`, or another ONNX Runtime build; the extras leave it out on Linux ARM64 with Python 3.10, such as NVIDIA Jetson, where the build for the device is installed separately
 
 ### Export to TensorFlow Frozen Graph
 

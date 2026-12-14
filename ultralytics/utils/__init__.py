@@ -196,8 +196,13 @@ warnings.filterwarnings("ignore", message="TRITON_DEFAULT_FP_FUSION is unset")  
 warnings.filterwarnings("ignore", message="The figure layout has changed to tight")  # matplotlib>=3.7.2
 warnings.filterwarnings("ignore", category=FutureWarning, module="timm")  # mobileclip timm.layers deprecation
 warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)  # ONNX/TorchScript export tracer warnings
+warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit")  # TorchScript export/inference
 warnings.filterwarnings("ignore", category=UserWarning, message=".*prim::Constant.*")  # ONNX shape warning
 warnings.filterwarnings("ignore", category=DeprecationWarning, module="coremltools")  # CoreML np.bool deprecation
+warnings.filterwarnings("ignore", category=UserWarning, message="Output, .* has been renamed")  # CoreML output names
+warnings.filterwarnings("ignore", message="Number of distinct clusters")  # CoreML INT8 k-means palettization
+warnings.filterwarnings("ignore", category=UserWarning, message="No ccache found")  # PaddlePaddle import
+warnings.filterwarnings("ignore", category=UserWarning, message="Warning: Enabling `experimental")  # LiteRT calibration
 logging.getLogger("coremltools").setLevel(logging.ERROR)  # Suppress native binary load failures on non-macOS
 
 # Precompiled type tuples for faster isinstance() checks

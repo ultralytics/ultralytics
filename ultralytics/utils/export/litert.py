@@ -63,10 +63,7 @@ def torch2litert(
     """
     from ultralytics.utils.checks import check_requirements
 
-    # typer<0.29 on Python 3.14: see the export-litert extra in pyproject.toml
-    check_requirements(
-        ("litert-torch>=0.10.0", "ai-edge-litert>=2.3.0"), constrain=("typer<0.29.0; python_version >= '3.14'",)
-    )
+    check_requirements("litert-torch>=0.11.0")  # brings matching ai-edge-litert and litert-quantizer versions
     import litert_torch
 
     static_int8 = quantize == 8
@@ -102,13 +99,11 @@ def torch2litert(
     )
     edge_model = litert_torch.convert(model.eval(), (im,))  # export wrappers default to training mode
     tflite_file = file.with_name(f"{file.stem}{quant_tag}.tflite")
-    edge_model.export(tflite_file)
-
     if static_int8 or static_int16 or dynamic_int8:
-        check_requirements("ai-edge-quantizer>=0.10.0")
-        from ai_edge_quantizer import calibrator, qtyping, quantizer, recipe
+        from litert_quantizer import calibrator, qtyping, quantizer, recipe
 
-        qt = quantizer.Quantizer(str(tflite_file))
+        tflite_file.parent.mkdir(parents=True, exist_ok=True)  # litert-quantizer, unlike export(), creates no folders
+        qt = quantizer.Quantizer(edge_model.model_content())  # quantize in memory, no FP32 file to overwrite
         if static_int8 or static_int16:  # static schemes calibrate over representative images
             act = "int8" if static_int8 else "int16"
             LOGGER.info(f"{prefix} applying static quantization (int8 weights + {act} activations)...")
@@ -145,6 +140,8 @@ def torch2litert(
             LOGGER.info(f"{prefix} applying dynamic INT8 quantization (int8 weights + FP32 activations)...")
             qt.load_quantization_recipe(recipe.dynamic_wi8_afp32())
             qt.quantize().export_model(str(tflite_file), overwrite=True)
+    else:
+        edge_model.export(tflite_file)
 
     # Embed metadata as a JSON entry appended to the .tflite (zip-tolerant flatbuffer), so the model is a single
     # self-contained file that LiteRTBackend reads back at load time.

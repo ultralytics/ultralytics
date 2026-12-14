@@ -346,15 +346,7 @@ EXPORT_ENVS = {
         "python": "3.12",
         "extras": ["export-base", "export-tensorflow"],
         "torch": None,
-        "requirements": [
-            "onnx2tf>=1.26.3,<1.29.0",
-            "tf_keras<=2.19.0",
-            "sng4onnx>=1.0.1",
-            "onnx_graphsurgeon>=0.3.26",
-            "ai-edge-litert>=1.2.0",
-            "onnxruntime",
-            "protobuf>=5",
-        ],
+        "requirements": [],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=saved_model model=yolo26n.pt imgsz=32"],
@@ -799,7 +791,8 @@ class Exporter:
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
             if not self.args.nms and model.task in {"detect", "pose", "segment"}:
-                LOGGER.warning("IMX export requires nms=True, setting nms=True.")
+                if self.args.nms is False:  # only an explicit nms=False is overridden, unset nms just defaults to True
+                    LOGGER.warning("IMX export requires nms=True, setting nms=True.")
                 self.args.nms = True
             self.args.max_det = min(self.args.max_det, 500)  # IMX500 converter limit for NMS output detections
             if model.task not in {"detect", "pose", "classify", "segment"}:
@@ -1146,12 +1139,11 @@ class Exporter:
         if f:
             square = self.imgsz[0] == self.imgsz[1]
             imgsz = self.imgsz[0] if square else str(self.imgsz)[1:-1].replace(" ", "")
-            q = "quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
-            d = f"data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
+            q = " quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
+            d = f" data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
             inference_commands = (
-                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz} {q}"
-                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz} "
-                f"{d} {q}"
+                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz}{q}"
+                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz}{d}{q}"
                 if fmt in AutoBackend._BACKEND_MAP
                 else ""
             )
@@ -1204,7 +1196,7 @@ class Exporter:
             raise ValueError(f"The calibration dataset must have at least 1 image, but found {n} images.")
         if self.args.format == "axelera" and n < 100:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
-        elif self.args.format != "axelera" and n < 300:
+        elif self.args.format not in {"axelera", "hailo"} and n < 300:  # Hailo warns against its own 1,024 minimum
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
         # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
         # fewer than `batch`: static graphs and TensorRT calibrators need it
@@ -1608,16 +1600,18 @@ class Exporter:
             "TensorFlow exports not supported on macOS with Python>=3.13: the ai-edge-litert macOS wheel fails to load "
             "(missing libpywrap_litert_common.dylib). TensorFlow export works on Linux Python 3.13."
         )
-        from ultralytics.utils.export.tensorflow import onnx2saved_model
+        from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
+        if self.metadata["head"] == "RTDETRDecoder":
+            self.args.opset = self.args.opset or 19
+            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
+        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
+        check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder
 
         # Export to ONNX
-        if self.metadata["head"] == "RTDETRDecoder":
-            self.args.opset = self.args.opset or 19
-            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
         self.args.simplify = True
         f_onnx = self.export_onnx()  # ensure ONNX is available
         try:
@@ -1628,8 +1622,7 @@ class Exporter:
                 # built inline as a temporary so onnx2saved_model's `del images` frees it before the conversion phase
                 images=self._int8_calibration_images(prefix) if self.args.quantize == 8 and self.args.data else None,
                 disable_group_convolution=self.args.format == "edgetpu",
-                # TensorFlow and onnxruntime-gpu are CUDA-only
-                cuda=self.device.type == "cuda" and not rocm_is_available(),
+                cuda=cuda,
                 prefix=prefix,
             )
         finally:
@@ -1722,12 +1715,13 @@ class Exporter:
     @try_export
     def export_rknn(self, prefix=colorstr("RKNN:")):  # noqa: B008
         """Export YOLO model to RKNN format with optional INT8 quantization."""
-        from ultralytics.utils.export.rknn import onnx2rknn
+        from ultralytics.utils.export.rknn import check_rknn_requirements, onnx2rknn
 
         if self.args.opset and self.args.opset > 19:
             LOGGER.warning(f"{prefix} rknn-toolkit2 requires opset<=19, setting opset=19.")
         self.args.opset = min(self.args.opset or 19, 19)  # rknn-toolkit expects opset<=19
         self.im = self.im[:1]  # RKNN Toolkit expands the batch after calibrating the batch-1 ONNX model
+        check_rknn_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
         f_onnx = self.export_onnx()
         output_dir = Path(str(self.file).replace(self.file.suffix, f"_rknn_model{os.sep}"))
         rknn_dataset = None
@@ -1897,12 +1891,13 @@ class Exporter:
 
         calibration_images = self._int8_calibration_images(prefix)  # fixed set, every DFC pass must see the same images
         calibration_size = len(calibration_images)
-        LOGGER.warning(
-            f"\nHailo level-2 optimization will use {calibration_size} calibration images. "
-            "Hailo recommends at least 1,024 representative images for best accuracy. "
-            'Pass data="path/to/dataset.yaml". '
-            "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
-        )
+        if calibration_size < 1024:
+            LOGGER.warning(
+                f"{prefix} level-2 optimization will use {calibration_size} calibration images. "
+                "Hailo recommends at least 1,024 representative images for best accuracy. "
+                'Pass data="path/to/dataset.yaml". '
+                "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
+            )
         head_index = len(self.model.model) - 1
         head = self.model.model[head_index]
         one2one = getattr(self.model, "end2end", False)

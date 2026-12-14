@@ -192,16 +192,21 @@ class BasePredictor:
         self.transforms = None
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
         self.txt_path = None
+        self._writer, self._writing = None, None  # video writer thread and its pending frame
         self._lock = threading.Lock()  # for automatic thread-safe inference
         callbacks.add_integration_callbacks(self)
 
     def _normalize_batch(self, im: torch.Tensor) -> torch.Tensor:
         """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
-        im = im.to(self.device)  # transfer as uint8, then reorder on device
-        im = im.permute(0, 3, 1, 2).contiguous()  # BHWC to BCHW, (n, 3, h, w), dense first for a faster flip
+        im = im.to(self.device).permute(0, 3, 1, 2)  # transfer as uint8, then reorder on device, (n, 3, h, w)
+        dtype = torch.half if self.model.fp16 else torch.float
+        if self.device.type == "cuda":  # flip the strided view, then one kernel writes the dense fp16/32 batch
+            im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
+            return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))
+        im = im.contiguous()  # dense first for a faster flip on CPU
         if im.shape[1] == 3:
             im = im.flip(1)  # BGR to RGB
-        return (im.half() if self.model.fp16 else im.float()).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
+        return im.to(dtype).div_(255)  # uint8 to fp16/32, 0 - 255 to 0.0 - 1.0
 
     def preprocess(self, im: torch.Tensor | list[np.ndarray]) -> torch.Tensor:
         """Prepare input image before inference.
@@ -352,11 +357,8 @@ class BasePredictor:
             or self.source_type.screenshot
             or len(self.dataset) > 1000  # many images
             or any(getattr(self.dataset, "video_flag", [False]))
-        ):  # long sequence
-            import torchvision  # noqa (import here triggers torchvision NMS use in nms.py)
-
-            if not getattr(self, "stream", True):  # videos
-                LOGGER.warning(STREAM_WARNING)
+        ) and not getattr(self, "stream", True):  # long sequence
+            LOGGER.warning(STREAM_WARNING)
         self.vid_writer = {}
 
     def _batches(self, batches):
@@ -434,6 +436,7 @@ class BasePredictor:
 
             self.seen, self.speed, self.pixels, self.windows, self.batch, self._bases = 0, None, None, [], None, set()
             self._sources = {}  # output base of each video path, stream slot, or batch image
+            self._writer, self._writing = ThreadPoolExecutor(max_workers=1), None
             px = 0  # inference pixels summed per image, so a mixed-shape source averages rather than reports its last
             profilers = (
                 ops.Profile(device=self.device),
@@ -534,6 +537,7 @@ class BasePredictor:
                     self.run_callbacks("on_predict_batch_end")
                     yield from self.results
             finally:  # also runs when a stream=True consumer abandons the generator or an error aborts the loop
+                self._writer.shutdown()  # finish the last frame before releasing its video writer
                 for v in self.vid_writer.values():
                     if isinstance(v, cv2.VideoWriter):
                         v.release()
@@ -681,8 +685,10 @@ class BasePredictor:
                     frameSize=(im.shape[1], im.shape[0]),  # (width, height)
                 )
 
-            if self.args.save:  # save video
-                self.vid_writer[save_path].write(im)
+            if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
+                if self._writing:
+                    self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
+                self._writing = self._writer.submit(self.vid_writer[save_path].write, im)
 
         # Save images
         else:

@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import ast
+import atexit
+import gc
 import os
 import re
 import shutil
@@ -1209,6 +1211,8 @@ def entrypoint(debug: str = "") -> None:
         LOGGER.warning(f"'format' argument is missing. Using default 'format={overrides['format']}'.")
 
     # Run command in python
+    if mode in {"predict", "track"}:  # exit without collecting the ~1M objects torch creates on import, 0.15s faster
+        atexit.register(gc.freeze)
     getattr(model, mode)(**overrides)  # default args from model
 
     # Show help

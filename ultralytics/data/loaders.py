@@ -13,7 +13,7 @@ from functools import partial
 from io import BytesIO
 from multiprocessing.pool import ThreadPool
 from pathlib import Path
-from threading import Thread
+from threading import Condition, Thread
 from typing import Any
 
 import cv2
@@ -73,6 +73,7 @@ class LoadStreams:
         vid_stride (int): Video frame-rate stride.
         buffer (bool): Whether to buffer input streams.
         running (bool): Flag to indicate if the streaming thread is running.
+        new_frame (Condition): Signaled by reader threads after storing a frame, waking a waiting consumer at once.
         mode (str): Set to 'stream' indicating real-time capture.
         imgs (list[list[tuple[np.ndarray, int]]]): Buffered images paired with source frame indices.
         frame_steps (list[int]): Source frame distance between delivered images for each stream.
@@ -117,6 +118,7 @@ class LoadStreams:
         torch.backends.cudnn.benchmark = True  # faster for fixed-size inference
         self.buffer = buffer  # buffer input streams
         self.running = True  # running flag for Thread
+        self.new_frame = Condition()
         self.mode = "stream"
         self.vid_stride = vid_stride  # video frame-rate stride
         self.cv2_flag = cv2.IMREAD_GRAYSCALE if channels == 1 else cv2.IMREAD_COLOR  # grayscale or color (BGR)
@@ -200,10 +202,12 @@ class LoadStreams:
                         cap.open(stream)  # re-open stream if signal was lost
                     elif self.cv2_flag == cv2.IMREAD_GRAYSCALE:
                         im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None]
-                    if self.buffer:
-                        self.imgs[i].append((im, n))
-                    else:
-                        self.imgs[i] = [(im, n)]
+                    with self.new_frame:
+                        if self.buffer:
+                            self.imgs[i].append((im, n))
+                        else:
+                            self.imgs[i] = [(im, n)]
+                        self.new_frame.notify()
             else:
                 time.sleep(0.01)  # wait until the buffer has room
 
@@ -231,20 +235,16 @@ class LoadStreams:
         self.count += 1
 
         images = []
-        for i, x in enumerate(self.imgs):
-            # Wait until a frame is available in each buffer
-            while not x:
-                if not self.threads[i].is_alive():
-                    self.close()
-                    raise StopIteration
-                time.sleep(1 / min(self.fps))
-                x = self.imgs[i]
-                if not x:
-                    LOGGER.warning(f"Waiting for stream {i}")
-
-            image, frame_index = x.pop(0 if self.buffer else -1)
-            if not self.buffer:
-                x.clear()
+        for i in range(self.bs):
+            with self.new_frame:  # wait until a frame is available in each buffer, waking as soon as one is stored
+                while not self.imgs[i] and self.threads[i].is_alive():
+                    if not self.new_frame.wait(1 / min(self.fps)):
+                        LOGGER.warning(f"Waiting for stream {i}")
+                frame = self.imgs[i].pop(0) if self.imgs[i] else None  # unbuffered readers store only the latest
+            if frame is None:  # the reader stopped
+                self.close()  # outside the lock, which the reader threads being joined may need
+                raise StopIteration
+            image, frame_index = frame
             images.append(image)
             self.frame_steps[i] = max(self.vid_stride, frame_index - self.frame_indices[i])
             self.frame_indices[i] = frame_index

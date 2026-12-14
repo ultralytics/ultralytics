@@ -477,6 +477,17 @@ def test_predict_csv_single_row(tmp_path):
     assert len(results) == 7, f"Expected 7 results from single-row CSV, got {len(results)}"
 
 
+def test_predict_video_path_list(tmp_path):
+    """Test YOLO predictions with video file paths passed as a list, like the equivalent bare video path."""
+    video = tmp_path / "video.avi"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 64))
+    for i in range(3):
+        writer.write(np.full((64, 64, 3), i * 80, dtype=np.uint8))
+    writer.release()
+    results = YOLO(MODEL)(source=[str(video)], imgsz=32)
+    assert len(results) == 3, f"Expected 3 results from 3-frame video list, got {len(results)}"
+
+
 @pytest.mark.parametrize("model_name", MODELS)
 def test_predict_img(model_name):
     """Test YOLO model predictions on various image input types."""

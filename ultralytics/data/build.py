@@ -39,7 +39,7 @@ from ultralytics.data.loaders import (
 )
 from ultralytics.data.utils import IMG_FORMATS, VID_FORMATS, add_polygon_background, get_split_fraction
 from ultralytics.utils import RANK, REQUEST_HEADERS, WORLD_SIZE, colorstr
-from ultralytics.utils.checks import check_file
+from ultralytics.utils.checks import REMOTE_FILE_PREFIXES, check_file
 from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_0, TORCH_2_7, get_torch_device_backend
 
 
@@ -475,8 +475,14 @@ def check_source(
     elif isinstance(source, LOADERS):
         in_memory = True
     elif isinstance(source, (list, tuple)):
-        source = autocast_list(source)  # convert all list elements to PIL or np arrays
-        from_img = True
+        is_local_video = all(isinstance(s, (str, Path)) for s in source) and any(
+            str(s).lower().rpartition(".")[-1] in VID_FORMATS - {"gif"}  # PIL reads GIF lists itself
+            and not str(s).lower().startswith(REMOTE_FILE_PREFIXES)
+            for s in source
+        )
+        if not is_local_video:  # a video path list flows to LoadImagesAndVideos; PIL cannot open other video formats
+            source = autocast_list(source)  # convert all list elements to PIL or np arrays
+            from_img = True
     elif isinstance(source, (Image.Image, np.ndarray)):
         from_img = True
     elif isinstance(source, torch.Tensor):

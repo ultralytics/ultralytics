@@ -889,6 +889,7 @@ class Classify(nn.Module):
 
     Attributes:
         export (bool): Export mode flag.
+        multi_label (bool): Return independent sigmoid scores per class instead of softmax probabilities.
         conv (Conv): Convolutional layer for feature transformation.
         pool (nn.AdaptiveAvgPool2d): Global average pooling layer.
         drop (nn.Dropout): Dropout layer for regularization.
@@ -905,6 +906,7 @@ class Classify(nn.Module):
     """
 
     export = False  # export mode
+    multi_label = False  # set by training on multi-label data, saved with the model
 
     def __init__(self, c1: int, c2: int, k: int = 1, s: int = 1, p: int | None = None, g: int = 1):
         """Initialize YOLO classification head to transform input tensor from (b,c1,20,20) to (b,c2) shape.
@@ -932,15 +934,15 @@ class Classify(nn.Module):
                 channel dimension.
 
         Returns:
-            (torch.Tensor | tuple): Logits of shape (B, c2) in training; softmax probabilities in export mode; otherwise
-                a (probabilities, logits) tuple.
+            (torch.Tensor | tuple): Logits of shape (B, c2) in training; softmax probabilities (sigmoid scores if
+                multi_label) in export mode; otherwise a (probabilities, logits) tuple.
         """
         if isinstance(x, list):
             x = torch.cat(x, 1)
         x = self.linear(self.drop(self.pool(self.conv(x)).flatten(1)))
         if self.training:
             return x
-        y = x.softmax(1)  # get final output
+        y = x.sigmoid() if self.multi_label else x.softmax(1)  # get final output
         return y if self.export else (y, x)
 
 

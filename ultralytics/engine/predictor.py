@@ -544,6 +544,8 @@ class BasePredictor:
                 batches.close()  # stop the prefetch worker before releasing the capture it reads
                 if hasattr(dataset, "close"):  # stop LoadStreams threads and release source captures
                     dataset.close()
+            if self._writing:
+                self._writing.result()  # surface a failed final video write
 
             # Final results, under the lock: seen is reset by every run, so reading it outside could divide this run's
             # profilers by a concurrent run's count. px and profilers are locals and are already private to this run.
@@ -688,7 +690,7 @@ class BasePredictor:
             if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
                 if self._writing:
                     self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
-                self._writing = self._writer.submit(self.vid_writer[save_path].write, im)
+                self._writing = self._writer.submit(self.vid_writer[save_path].write, im.copy())  # callbacks may draw
 
         # Save images
         else:

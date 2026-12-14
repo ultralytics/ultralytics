@@ -248,6 +248,8 @@ class TorchNMS:
         x = torch.cat((boxes.to(dtype), scores[:, None].to(dtype)), 1).detach().cpu().numpy()
         order = np.argsort(-x[:, 4], kind="stable")
         x1, y1, x2, y2 = x[order, :4].T
+        # torchvision compares IoUs in float64 on CPU and against a float32 threshold on accelerators
+        thr = np.float64(iou_threshold if boxes.device.type == "cpu" else np.float32(iou_threshold))
         keep = np.ones(len(order), dtype=bool)
         with np.errstate(invalid="ignore", divide="ignore"):  # degenerate boxes give NaN IoUs that suppress nothing
             area = (x2 - x1) * (y2 - y1)
@@ -255,7 +257,7 @@ class TorchNMS:
                 r, c = np.arange(s, min(s + 256, len(order)))[:, None], np.flatnonzero(keep[s:]) + s
                 w = (np.minimum(x2[r], x2[c]) - np.maximum(x1[r], x1[c])).clip(0)
                 inter = w * (np.minimum(y2[r], y2[c]) - np.maximum(y1[r], y1[c])).clip(0)
-                over = (inter / (area[r] + area[c] - inter) > iou_threshold) & (c > r)
+                over = (inter / (area[r] + area[c] - inter) > thr) & (c > r)
                 for i, row in zip(r[:, 0].tolist(), over):
                     if keep[i]:
                         keep[c[row]] = False

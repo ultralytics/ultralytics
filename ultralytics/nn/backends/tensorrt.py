@@ -10,7 +10,7 @@ import torch
 
 from ultralytics.utils import IS_JETSON, LOGGER, PYTHON_VERSION
 from ultralytics.utils.checks import check_requirements, check_tensorrt, check_version
-from ultralytics.utils.torch_utils import TORCH_1_10
+from ultralytics.utils.torch_utils import CUDA_GRAPH_LOCK, TORCH_1_10
 
 from .base import BaseBackend
 
@@ -111,18 +111,23 @@ class TensorRTBackend(BaseBackend):
 
         # Replay the engine from one captured CUDA graph instead of relaunching every kernel, worth ~50 us per call.
         # A dynamic engine would recapture on every shape change, and DLA or an embedded NMS does host work mid-stream
-        # that cannot be captured, so both keep `execute_v2`.
+        # that cannot be captured, so both keep `execute_v2`. The capture holds CUDA_GRAPH_LOCK so predictors in other
+        # threads pause their CUDA work meanwhile; a thread that holds the lock itself skips the capture instead.
         host = dla is not None or metadata.get("args", {}).get("nms", False)
         self.graph = None
-        if TORCH_1_10 and self.is_trt10 and not self.dynamic and not host:
+        if TORCH_1_10 and self.is_trt10 and not self.dynamic and not host and not CUDA_GRAPH_LOCK.held():
             for name, binding in self.bindings.items():
                 self.context.set_tensor_address(name, binding.data.data_ptr())
             stream, graph = torch.cuda.Stream(self.device), torch.cuda.CUDAGraph()
-            with torch.cuda.stream(stream):  # selects the engine's device as well, which the capture records on
+            with CUDA_GRAPH_LOCK.exclusive(), torch.cuda.stream(stream):  # selects the engine's device, as captured
                 ok = self.context.execute_async_v3(stream.cuda_stream)  # TensorRT allocates on its first run
                 stream.synchronize()
-                with torch.cuda.graph(graph, stream=stream):
-                    ok &= self.context.execute_async_v3(stream.cuda_stream)
+                try:
+                    with torch.cuda.graph(graph, stream=stream):
+                        ok &= self.context.execute_async_v3(stream.cuda_stream)
+                except RuntimeError as e:  # CUDA work outside Ultralytics predictors can still invalidate the capture
+                    LOGGER.warning(f"TensorRT CUDA graph capture failed, running without it: {e}")
+                    ok = False
             self.graph = graph if ok else None  # a refused enqueue records nothing and would replay stale outputs
 
         self.model = engine

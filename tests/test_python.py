@@ -284,6 +284,32 @@ def test_restricted_load_threaded():
     assert pathlib.WindowsPath is windows_path
 
 
+def test_cuda_graph_lock():
+    """A capture waits for shared holders, and shared holds wait for a waiting capture but nest in their own thread."""
+    import threading
+    import time
+
+    from ultralytics.utils.torch_utils import CUDAGraphLock
+
+    lock, order = CUDAGraphLock(), []
+
+    def capture():
+        with lock.exclusive():
+            order.append("capture")
+
+    with lock.shared():
+        assert lock.held()
+        thread = threading.Thread(target=capture)
+        thread.start()
+        time.sleep(0.1)
+        with lock.shared():  # nested hold in this thread does not wait for the waiting capture
+            order.append("nested")
+        order.append("shared")
+    thread.join()
+    assert not lock.held()
+    assert order == ["nested", "shared", "capture"]
+
+
 def test_temporary_modules_restores_preexisting_alias():
     """Temporary checkpoint aliases restore a module that was already registered."""
     import sys

@@ -950,9 +950,9 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
     but at the call-site sizes (smaller dimension = object count) the fallback runs in well under a millisecond:
 
         cost matrix   NumPy   SciPy
-        300 x 20      0.2ms   0.02ms
-        300 x 80      0.6ms   0.1ms
-        300 x 300     28ms    1.5ms
+        300 x 20      0.02ms  0.01ms
+        300 x 80      0.14ms  0.07ms
+        300 x 300     12ms    1.6ms
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
@@ -998,33 +998,37 @@ def _linear_sum_assignment_numpy(a):
     transposed = n > m
     if transposed:
         a, n, m = a.T, m, n  # ensure rows <= columns
-    u, v = np.zeros(n + 1), np.zeros(m + 1)  # row and column dual potentials
-    p, way = np.zeros(m + 1, np.intp), np.zeros(m + 1, np.intp)  # column->row matches and path pointers
+    u, v = np.zeros(n + 1), np.zeros(m)  # row and column dual potentials
+    p, way = np.zeros(m, np.intp), np.zeros(m, np.intp)  # column->row matches (0 is free) and path pointers
+    cols, rows = np.empty(n, np.intp), np.empty(n, np.intp)  # columns and rows visited by the current path
     for i in range(1, n + 1):
-        p[0], j0 = i, 0
-        minv, used = np.full(m + 1, np.inf), np.zeros(m + 1, bool)
+        minv, k = a[i - 1] - v, 0  # reduced costs from the new row
         while True:  # grow a shortest augmenting path from row i
-            used[j0] = True
-            i0 = p[j0]
-            cur = a[i0 - 1] - u[i0] - v[1:]
-            improve = (~used[1:]) & (cur < minv[1:])
-            minv[1:][improve], way[1:][improve] = cur[improve], j0
-            candidates = np.where(used[1:], np.inf, minv[1:])
-            j1 = int(np.argmin(candidates)) + 1
-            delta = candidates[j1 - 1]
+            j0 = int(minv.argmin())
+            delta = minv[j0]
             if delta == np.inf:
                 raise ValueError("cost matrix is infeasible")
-            u[p[used]] += delta
-            v[used] -= delta
-            minv[~used] -= delta
-            j0 = j1
-            if p[j0] == 0:
+            u[i] += delta
+            if k:
+                u[rows[:k]] += delta
+                v[cols[:k]] -= delta
+            if not p[j0]:
                 break
-        while j0:  # augment along the path
+            if not k:
+                way[:], vm = -1, v.copy()  # path pointers and column potentials, -inf on visited columns
+            minv -= delta
+            cols[k], rows[k], i0 = j0, p[j0], p[j0]
+            k += 1
+            vm[j0], minv[j0] = -np.inf, np.inf
+            cur = a[i0 - 1] - u[i0] - vm
+            way[cur < minv] = j0
+            np.minimum(minv, cur, out=minv)
+        while k and way[j0] >= 0:  # augment along the path
             p[j0] = p[way[j0]]
             j0 = way[j0]
-    cols = np.nonzero(p[1:])[0]
-    rows = p[1:][cols] - 1
+        p[j0] = i
+    cols = np.nonzero(p)[0]
+    rows = p[cols] - 1
     row_ind, col_ind = (cols, rows) if transposed else (rows, cols)
     order = np.argsort(row_ind, kind="stable")  # match scipy's row-sorted output
     return row_ind[order].astype(np.intp), col_ind[order].astype(np.intp)

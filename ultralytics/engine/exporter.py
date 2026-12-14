@@ -1082,7 +1082,8 @@ class Exporter:
             # predict/val accept both forms.
             model = ClassMapModel(model)
 
-        y = NMSModel(model, self.args)(im) if self.args.nms and fmt not in {"coreml", "imx"} else model(im)  # dry run
+        # Dry run on one image: it caches the head anchors, which depend only on imgsz, and gives the output shapes
+        y = (NMSModel(model, self.args) if self.args.nms and fmt not in {"coreml", "imx"} else model)(im[:1])
         if self.args.quantize == 16 and fmt in {"onnx", "torchscript"} and self.device.type != "cpu":
             im, model = im.half(), model.half()  # to FP16
 
@@ -1090,10 +1091,11 @@ class Exporter:
         self.im = im
         self.model = model
         self.file = file
+        b = im.shape[0]  # every output leads with the batch dimension
         self.output_shape = (
-            tuple(y.shape)
+            (b, *y.shape[1:])
             if isinstance(y, torch.Tensor)
-            else tuple(tuple(x.shape if isinstance(x, torch.Tensor) else []) for x in y)
+            else tuple((b, *x.shape[1:]) if isinstance(x, torch.Tensor) else () for x in y)
         )
         self.pretty_name = Path(self.model.yaml.get("yaml_file", self.file)).stem.replace("yolo", "YOLO")
         data = model.args["data"] if hasattr(model, "args") and isinstance(model.args, dict) else ""
@@ -2145,7 +2147,8 @@ class NMSModel(torch.nn.Module):
             (torch.Tensor | tuple): Tensor of shape (B, max_det, 4 + 2 + extra_shape) where B is the batch size, or a
                 tuple of (detections, proto) for segmentation models, followed by any `embed` feature maps.
         """
-        from torchvision.ops import nms
+        if not self.obb:  # OBB runs its own rotated NMS, so it skips the slow torchvision import
+            from torchvision.ops import nms
 
         preds = self.model(x)
         pred = preds[0] if isinstance(preds, tuple) else preds

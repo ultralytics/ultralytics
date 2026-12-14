@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import contextlib
 import math
-import multiprocessing
 import os
 import random
 from collections.abc import Iterator
 from itertools import count
+from multiprocessing import get_start_method
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -407,8 +407,6 @@ def build_dataloader(
     nw = min(os.cpu_count() // max(min(nd, WORLD_SIZE), 1), workers, 0 if batches <= 1 else batches)
     generator = torch.Generator()
     generator.manual_seed((6148914691236517205 + RANK + seed) % (1 << 64))
-    # Python 3.14 moved Linux to forkserver, which takes ~1 s to start and re-runs scripts that lack a main guard
-    context = "fork" if nw > 0 and LINUX and multiprocessing.get_start_method(allow_none=True) is None else None
     pin_memory = nd > 0 and pin_memory
     pin_memory_device = (
         device_type if pin_memory and device_type in {"npu", "xpu"} and TORCH_1_13 and not TORCH_2_7 else None
@@ -420,7 +418,8 @@ def build_dataloader(
         num_workers=nw,
         sampler=sampler,
         prefetch_factor=(4 if shuffle else 2) if nw > 0 else None,  # validation holds fewer batches between passes
-        multiprocessing_context=context,
+        # Python 3.14 moved Linux to forkserver, which takes ~1 s to start and re-runs scripts that lack a main guard
+        multiprocessing_context="fork" if nw and LINUX and get_start_method(allow_none=True) is None else None,
         pin_memory=pin_memory,
         collate_fn=getattr(dataset, "collate_fn", None),
         worker_init_fn=seed_worker,

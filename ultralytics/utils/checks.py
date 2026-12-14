@@ -452,13 +452,13 @@ def check_font(font=FONT):
     Returns:
         (Path | str | None): Resolved font file path, or None if the font is not found locally and cannot be downloaded.
     """
-    from matplotlib import font_manager  # scope for faster 'import ultralytics'
-
     # Check USER_CONFIG_DIR
     name = Path(font).name
     file = USER_CONFIG_DIR / name
     if file.exists():
         return file
+
+    from matplotlib import font_manager  # scoped after the cache check, importing it costs ~200 ms
 
     # Check system fonts in matplotlib's cached list only: findSystemFonts() rescans the OS (8s on macOS), and a miss
     # is routine (e.g. Arial.Unicode.ttf on macOS) until the download below lands in USER_CONFIG_DIR
@@ -1089,30 +1089,21 @@ def check_amp(model):
 
 def check_multiple_install():
     """Check if there are multiple Ultralytics installations."""
-    import sys
-
-    try:
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "show", "ultralytics"], capture_output=True, text=True, check=False
-        )
-        install_msg = (
-            f"Install your local copy in editable mode with 'pip install -e {ROOT.parent}' to avoid "
-            "issues. See https://docs.ultralytics.com/quickstart"
-        )
-        if result.returncode != 0:
-            if "not found" in result.stderr.lower():  # Package not pip-installed but locally imported
-                LOGGER.warning(f"Ultralytics not found via pip but importing from: {ROOT}. {install_msg}")
-            return
-        yolo_path = (
-            Path(re.findall(r"location:\s+(.+)", result.stdout, flags=re.IGNORECASE)[-1]) / "ultralytics"
-        ).resolve()
+    install_msg = (
+        f"Install your local copy in editable mode with 'pip install -e {ROOT.parent}' to avoid "
+        "issues. See https://docs.ultralytics.com/quickstart"
+    )
+    try:  # read package metadata in-process, since spawning 'pip show' costs 200-500 ms
+        yolo_path = Path(metadata.distribution("ultralytics").locate_file("ultralytics")).resolve()
         if not yolo_path.samefile(ROOT.resolve()):
             LOGGER.warning(
                 f"Multiple Ultralytics installations detected. The `yolo` command uses: {yolo_path}, "
                 f"but current session imports from: {ROOT}. This may cause version conflicts. {install_msg}"
             )
+    except metadata.PackageNotFoundError:  # Package not pip-installed but locally imported
+        LOGGER.warning(f"Ultralytics not found via pip but importing from: {ROOT}. {install_msg}")
     except Exception:
-        return
+        pass
 
 
 def print_args(args: dict | None = None, show_file=True, show_func=False):
@@ -1197,7 +1188,9 @@ def is_intel():
     if "intel" in get_cpu_info().lower():
         return True
 
-    # Check GPU via xpu-smi
+    # Check GPU via xpu-smi, skipping the ~15 ms spawn attempt when it is not installed
+    if not shutil.which("xpu-smi"):
+        return False
     try:
         result = subprocess.run(["xpu-smi", "discovery"], capture_output=True, text=True, timeout=5, check=False)
         return "intel" in result.stdout.lower()

@@ -203,6 +203,9 @@ def onnx2saved_model(
         except OSError as e:  # read-only install: continue unpatched, only TopK-containing models are affected
             LOGGER.warning(f"{prefix} unable to apply onnx2tf TopK patch: {e}")
     import onnx2tf  # scoped for after ONNX export for reduced conflict during import
+    import tf_keras
+
+    tf_keras.utils.disable_interactive_logging()  # else onnx2tf's SavedModel save prints every captured tensor
 
     LOGGER.info(f"{prefix} starting TFLite export with onnx2tf {onnx2tf.__version__}...")
     keras_model = onnx2tf.convert(

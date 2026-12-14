@@ -1240,10 +1240,7 @@ class Exporter:
         int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
         # ONNX Runtime INT8 quantization reads onnx.TensorProto.INT4, added in onnx 1.16
         onnx_min = "1.16.0" if int8 else "1.12.0"
-        # rknn-toolkit2 builds fail with onnx>=1.19 and protobuf>=7, so install protobuf before onnx imports it
-        requirements = (
-            ["onnx>=1.16.1,<1.19.0", "protobuf<7"] if self.args.format == "rknn" else [f"onnx>={onnx_min},<2.0.0"]
-        )
+        requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else f"onnx>={onnx_min},<2.0.0"]
         if self.args.simplify or int8:
             # Pass onnxruntime variants as interchangeable candidates so AutoUpdate keeps an installed build
             # (e.g. onnxruntime-qnn for QNN export) instead of reinstalling stable onnxruntime and breaking its ABI.
@@ -1714,12 +1711,13 @@ class Exporter:
     @try_export
     def export_rknn(self, prefix=colorstr("RKNN:")):  # noqa: B008
         """Export YOLO model to RKNN format with optional INT8 quantization."""
-        from ultralytics.utils.export.rknn import onnx2rknn
+        from ultralytics.utils.export.rknn import check_rknn_requirements, onnx2rknn
 
         if self.args.opset and self.args.opset > 19:
             LOGGER.warning(f"{prefix} rknn-toolkit2 requires opset<=19, setting opset=19.")
         self.args.opset = min(self.args.opset or 19, 19)  # rknn-toolkit expects opset<=19
         self.im = self.im[:1]  # RKNN Toolkit expands the batch after calibrating the batch-1 ONNX model
+        check_rknn_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
         f_onnx = self.export_onnx()
         output_dir = Path(str(self.file).replace(self.file.suffix, f"_rknn_model{os.sep}"))
         rknn_dataset = None

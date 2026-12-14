@@ -259,19 +259,21 @@ def torch2imx(
         - Only supports YOLOv8n and YOLO11n models (detection, segmentation, pose, and classification tasks)
         - Output includes quantized ONNX model, IMX binary, and labels.txt file
     """
-    # Install Java>=17
-    try:
-        java_output = subprocess.run(["java", "--version"], check=True, capture_output=True).stdout.decode()
-        version_match = re.search(r"(?:openjdk|java) (\d+)", java_output)
-        java_version = int(version_match.group(1)) if version_match else 0
-        assert java_version >= 17, "Java version too old"
-    except (FileNotFoundError, subprocess.CalledProcessError, AssertionError):
-        if IS_UBUNTU or (IS_DEBIAN and not IS_DEBIAN_BOOKWORM):  # trixie and newer Debian releases
-            check_apt_requirements(["openjdk-21-jre"])
-        elif IS_RASPBERRYPI or IS_DEBIAN_BOOKWORM:
-            check_apt_requirements(["openjdk-17-jre"])
-        if not which("java"):  # fail now, not after the packages install and the model quantizes
-            raise OSError("IMX export requires Java>=17, install it with e.g. 'sudo apt install openjdk-21-jre'.")
+    # Install Java>=17, checked again after the install so a missing Java fails before the packages and quantization
+    for attempt in range(2):
+        try:
+            java_output = subprocess.run(["java", "--version"], check=True, capture_output=True).stdout.decode()
+            version_match = re.search(r"(?:openjdk|java) (\d+)", java_output)
+            java_version = int(version_match.group(1)) if version_match else 0
+            assert java_version >= 17, "Java version too old"
+            break
+        except (FileNotFoundError, subprocess.CalledProcessError, AssertionError):
+            if attempt:
+                raise OSError("IMX export requires Java>=17, install it with e.g. 'sudo apt install openjdk-21-jre'.")
+            if IS_UBUNTU or (IS_DEBIAN and not IS_DEBIAN_BOOKWORM):  # trixie and newer Debian releases
+                check_apt_requirements(["openjdk-21-jre"])
+            elif IS_RASPBERRYPI or IS_DEBIAN_BOOKWORM:
+                check_apt_requirements(["openjdk-17-jre"])
 
     check_requirements(
         (

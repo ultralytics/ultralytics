@@ -12,7 +12,13 @@ import torch
 
 from ultralytics.nn.modules import Detect, Pose, Pose26, Segment, YOLOESegment
 from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, USER_CONFIG_DIR
-from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, ONNXRUNTIME_BUILDS, check_requirements, check_version
+from ultralytics.utils.checks import (
+    IS_PYTHON_MINIMUM_3_13,
+    ONNXRUNTIME_BUILDS,
+    ONNXRUNTIME_CUDA,
+    check_requirements,
+    check_version,
+)
 from ultralytics.utils.downloads import attempt_download_asset, safe_download
 from ultralytics.utils.tal import make_anchors
 
@@ -87,7 +93,7 @@ def check_tf_requirements(cuda: bool = False):
         "onnx>=1.12.0,<2.0.0",
         "onnxslim>=0.1.82",
         # Interchangeable candidates so an installed variant is never dual-installed over
-        ("onnxruntime-gpu[cuda]" if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
+        (ONNXRUNTIME_CUDA if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
     ]
     if not importlib.util.find_spec("tensorflow"):  # any installed TensorFlow build is accepted
         requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")

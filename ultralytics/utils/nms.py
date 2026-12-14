@@ -120,7 +120,7 @@ def non_max_suppression(
         output = [v[:max_det] for v in det[i].split(counts)]
         return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
 
-    if len(b) > TORCHVISION_NMS_MIN and not rotated:
+    if len(b) > TORCHVISION_NMS_MIN and not rotated and prediction.device.type != "xpu":
         import torchvision  # noqa: F401, before the time limit starts: large candidate sets use its NMS kernel
 
     t = time.time()
@@ -248,8 +248,9 @@ class TorchNMS:
         x = torch.cat((boxes.to(dtype), scores[:, None].to(dtype)), 1).detach().cpu().numpy()
         order = np.argsort(-x[:, 4], kind="stable")
         x1, y1, x2, y2 = x[order, :4].T
-        # torchvision compares IoUs in float64 on CPU and against a float32 threshold on accelerators
-        thr = np.float64(iou_threshold if boxes.device.type == "cpu" else np.float32(iou_threshold))
+        # torchvision compares IoUs in float64 on CPU and against a float32 threshold on accelerators; an array, as
+        # NumPy 1.x would cast a float64 scalar down to the float32 IoUs
+        thr = np.array([iou_threshold if boxes.device.type == "cpu" else np.float32(iou_threshold)], np.float64)
         keep = np.ones(len(order), dtype=bool)
         with np.errstate(invalid="ignore", divide="ignore"):  # degenerate boxes give NaN IoUs that suppress nothing
             area = (x2 - x1) * (y2 - y1)

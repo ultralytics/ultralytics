@@ -79,7 +79,7 @@ class FastSAMPredictor(SegmentationPredictor):
 
             # bboxes prompt
             idx = torch.zeros(len(result), dtype=torch.bool, device=self.device)
-            if bboxes is not None:
+            if bboxes is not None and len(bboxes):
                 boxes = torch.as_tensor(bboxes, dtype=torch.int32, device=self.device).clone()
                 boxes = boxes[None] if boxes.ndim == 1 else boxes
                 boxes = clip_boxes(boxes, result.orig_shape)
@@ -89,7 +89,7 @@ class FastSAMPredictor(SegmentationPredictor):
 
                 union = bbox_areas[:, None] + full_mask_areas - mask_areas
                 idx[torch.argmax(mask_areas / union, dim=1)[mask_areas.any(dim=1)]] = True
-            if points is not None:
+            if points is not None and len(points):
                 coords = torch.as_tensor(points, dtype=torch.int64, device=self.device).clone()
                 coords = coords[None] if coords.ndim == 1 else coords
                 coords = clip_coords(coords, tuple(x - 1 for x in result.orig_shape))

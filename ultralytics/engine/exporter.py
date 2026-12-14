@@ -1208,9 +1208,12 @@ class Exporter:
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
         # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
         # fewer than `batch`: static graphs and TensorRT calibrators need it
-        b, order = self.args.batch, torch.randperm(n, generator=torch.Generator().manual_seed(0)).tolist()
+        b, g = self.args.batch, torch.Generator().manual_seed(0)  # a private generator leaves the global RNG untouched
+        order = torch.randperm(n, generator=g).tolist()
         sampler = [order[i % n] for i in range(max(n - n % b, b))]
-        return InfiniteDataLoader(dataset, b, sampler=sampler, collate_fn=getattr(dataset, "collate_fn", None))
+        return InfiniteDataLoader(
+            dataset, b, sampler=sampler, generator=g, collate_fn=getattr(dataset, "collate_fn", None)
+        )
 
     def _int8_calibration_images(self, prefix=""):
         """Collect calibration batches directly into one BHWC float32 array."""

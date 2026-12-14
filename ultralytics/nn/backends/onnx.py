@@ -221,6 +221,7 @@ class ONNXBackend(BaseBackend):
             )
             import onnxruntime
 
+            graph = False
             if rocm:
                 try:
                     self.session = _load_migraphx_session(onnxruntime, weight, self.device.index or 0)
@@ -239,12 +240,13 @@ class ONNXBackend(BaseBackend):
                     onnxruntime.preload_dlls()  # load pip-installed CUDA libraries that torch does not load itself
                 # Select execution provider
                 available = onnxruntime.get_available_providers()
-                graph = False
                 if cuda and "CUDAExecutionProvider" in available:
-                    # Record the GPU run once and replay it: static exports without embedded NMS keep every shape fixed.
-                    # Caller-supplied cuda_options are used as given.
+                    # Record the GPU run once and replay it: static exports without embedded NMS keep every shape fixed,
+                    # and INT8 exports run some nodes on CPU. Caller-supplied cuda_options are used as given.
                     args = self.metadata.get("args", {})
-                    graph = not self.cuda_options and args.get("dynamic") is False and not args.get("nms")
+                    graph = args.get("dynamic") is False and not (
+                        self.cuda_options or args.get("nms") or args.get("quantize") == 8
+                    )
                     options = self.cuda_options or ({"enable_cuda_graph": "1"} if graph else {})
                     options = {**options, "device_id": self.device.index}
                     providers = [("CUDAExecutionProvider", options), "CPUExecutionProvider"]
@@ -281,8 +283,9 @@ class ONNXBackend(BaseBackend):
                 except onnxruntime.capi.onnxruntime_pybind11_state.Fail:
                     if not graph:
                         raise
-                    # ONNX Runtime refuses graph capture when any node runs on CPU, e.g. INT8 exports
+                    # ONNX Runtime refuses graph capture when any node runs on CPU, e.g. models quantized after export
                     del options["enable_cuda_graph"]
+                    graph = False
                     self.session = onnxruntime.InferenceSession(weight, self.session_options, providers=providers)
                 LOGGER.info(f"Using ONNX Runtime {onnxruntime.__version__} with {self.session.get_providers()[0]}")
                 if cuda and "CUDAExecutionProvider" not in self.session.get_providers():
@@ -317,7 +320,7 @@ class ONNXBackend(BaseBackend):
                             buffer_ptr=y_tensor.data_ptr(),
                         )
                     self.bindings.append(y_tensor)
-                if self.session.get_provider_options().get("CUDAExecutionProvider", {}).get("enable_cuda_graph") == "1":
+                if graph:
                     # graph replays read the input from a fixed address
                     shape, dtype = self.session.get_inputs()[0].shape, torch.float16 if self.fp16 else torch.float32
                     self.im = torch.empty(shape, dtype=dtype, device=self.device)

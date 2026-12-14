@@ -43,7 +43,7 @@ mkdir -p ~/.config/Ultralytics/edgetpu-compiler
 curl -sSL https://github.com/ultralytics/assets/releases/download/v0.0.0/edgetpu-compiler_16.0_amd64.tar.gz | tar -xz -C ~/.config/Ultralytics/edgetpu-compiler
 ```
 
-With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13. If you set `YOLO_CONFIG_DIR` or `XDG_CONFIG_HOME`, unpack the compiler into the `Ultralytics/edgetpu-compiler` folder under that directory. If the home directory is not writable, Ultralytics falls back to a folder in `/tmp` and logs its path; set `YOLO_CONFIG_DIR` to a writable directory instead and unpack the compiler there. The export has these version requirements:
+With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13. On Linux ARM64 with Python 3.10, such as NVIDIA Jetson, the extras leave out ONNX Runtime, so also install the ONNX Runtime build for the device. If you set `YOLO_CONFIG_DIR` or `XDG_CONFIG_HOME`, unpack the compiler into the `Ultralytics/edgetpu-compiler` folder under that directory. If the home directory is not writable, Ultralytics falls back to a folder in `/tmp` and logs its path; set `YOLO_CONFIG_DIR` to a writable directory instead and unpack the compiler there. The export has these version requirements:
 
 | Requirement       | Version                                                                                                                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

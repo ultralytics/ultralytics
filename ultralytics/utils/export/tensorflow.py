@@ -19,6 +19,7 @@ from ultralytics.utils.checks import (
     check_python,
     check_requirements,
     check_version,
+    parse_requirements,
 )
 from ultralytics.utils.downloads import attempt_download_asset, safe_download
 from ultralytics.utils.tal import make_anchors
@@ -99,6 +100,8 @@ def check_tf_requirements(cuda: bool = False):
         "onnxslim>=0.1.82",
         # Interchangeable candidates so an installed variant is never dual-installed over
         (ONNXRUNTIME_CUDA if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
+        # protobuf as an installed TensorFlow requires it, so an environment out of step with it is repaired
+        *(f"protobuf{r.specifier}" for b in builds for r in parse_requirements(package=b) if r.name == "protobuf"),
     ]
     if not builds:
         requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")

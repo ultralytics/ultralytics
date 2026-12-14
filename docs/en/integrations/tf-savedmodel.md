@@ -41,7 +41,7 @@ To install all of this before the first Ultralytics export, for example in a con
 pip install "ultralytics[export-base,export-tensorflow]"
 ```
 
-With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13. The export has these version requirements:
+With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13. On Linux ARM64 with Python 3.10, such as NVIDIA Jetson, the extras leave out ONNX Runtime, so also install the ONNX Runtime build for the device. The export has these version requirements:
 
 | Requirement      | Version                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

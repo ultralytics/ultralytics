@@ -193,7 +193,7 @@ Requirements on Python 3.10 to 3.12 (on Python 3.13 or newer the export requires
 - `ai-edge-litert>=1.2.0`
 - `onnxslim>=0.1.82`
 - `onnx>=1.12.0,<2.0.0`
-- `onnxruntime`, or another ONNX Runtime build
+- `onnxruntime`, or another ONNX Runtime build; the extras leave it out on Linux ARM64 with Python 3.10, such as NVIDIA Jetson, where the build for the device is installed separately
 
 ### Export to TensorFlow Frozen Graph
 

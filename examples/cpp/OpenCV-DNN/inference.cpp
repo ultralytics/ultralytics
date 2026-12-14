@@ -47,6 +47,7 @@ std::vector<cv::Mat> Predictor::forward(const std::vector<float>& blob) {
     net_.setInput(input);
     std::vector<cv::Mat> outputs;
     net_.forward(outputs, net_.getUnconnectedOutLayersNames());
+    for (cv::Mat& m : outputs) m.convertTo(m, CV_32F);  // OpenCV 5 returns the semantic class map as uint8/int32
     return outputs;
 }
 

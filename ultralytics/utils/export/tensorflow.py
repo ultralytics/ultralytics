@@ -207,7 +207,7 @@ def onnx2saved_model(
 
     LOGGER.info(f"{prefix} starting TFLite export with onnx2tf {onnx2tf.__version__}...")
     interactive = tf_keras.utils.is_interactive_logging_enabled()
-    tf_keras.utils.disable_interactive_logging()  # else onnx2tf's SavedModel save prints every captured tensor
+    tf_keras.utils.disable_interactive_logging()  # onnx2tf<2.1 prints every captured tensor when saving the SavedModel
     try:
         keras_model = onnx2tf.convert(
             input_onnx_file_path=onnx_file,

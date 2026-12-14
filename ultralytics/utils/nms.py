@@ -244,10 +244,11 @@ class TorchNMS:
             >>> scores = torch.tensor([0.9, 0.8])
             >>> keep = TorchNMS.nms(boxes, scores, 0.5)
         """
-        dtype = torch.float64 if boxes.dtype == torch.float64 else torch.float32  # torchvision's accumulation type
+        f64 = boxes.dtype == torch.float64  # torchvision accumulates in float64 for float64 boxes, otherwise float32
+        dtype = torch.float64 if f64 or scores.dtype == torch.float64 else torch.float32  # sort at score precision
         x = torch.cat((boxes.to(dtype), scores[:, None].to(dtype)), 1).detach().cpu().numpy()
         order = np.argsort(-x[:, 4], kind="stable")
-        x1, y1, x2, y2 = x[order, :4].T
+        x1, y1, x2, y2 = x[order, :4].astype(np.float64 if f64 else np.float32, copy=False).T
         # torchvision compares IoUs in float64 on CPU and against a float32 threshold on accelerators; an array, as
         # NumPy 1.x would cast a float64 scalar down to the float32 IoUs
         thr = np.array([iou_threshold if boxes.device.type == "cpu" else np.float32(iou_threshold)], np.float64)

@@ -967,7 +967,7 @@ def plot_images(
         images = np.concatenate((images, zero), axis=1)  # pad 2-ch with a black channel
     elif c > 3:
         images = images[:, :3]  # crop multispectral images to first 3 channels
-    images = images[:, ::-1]  # RGB to BGR, the Annotator buffer order
+    images = images[:, ::-1].astype(np.uint8, copy=False)  # RGB to BGR uint8, the Annotator buffer order
 
     bs, _, h, w = images.shape  # batch size, _, height, width
     bs = min(bs, max_subplots)  # limit plot images

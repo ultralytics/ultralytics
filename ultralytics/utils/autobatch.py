@@ -43,7 +43,7 @@ def check_train_batch_size(
     """
     with autocast(enabled=amp, device=next(model.parameters()).device.type):
         return autobatch(
-            model,
+            deepcopy(model).train(),
             imgsz,
             fraction=batch if 0.0 < batch < 1.0 else 0.6,
             max_num_obj=max_num_obj,
@@ -85,7 +85,6 @@ def autobatch(
     if device.type == "cuda" and torch.backends.cudnn.benchmark:
         LOGGER.warning(f"{prefix}Requires torch.backends.cudnn.benchmark=False, using default batch-size {batch_size}")
         return batch_size
-    model = deepcopy(model).train()  # profile a training copy, made only once profiling will run
 
     # Inspect GPU memory
     accelerator = get_torch_device_backend(device)

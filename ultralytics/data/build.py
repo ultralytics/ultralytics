@@ -456,7 +456,9 @@ def check_source(
     if isinstance(source, (str, int, Path)):  # int for local usb camera
         source = str(source)
         source_lower = source.lower()
-        is_stream = source_lower.startswith(("rtsp://", "rtmp://", "tcp://"))  # streams even with a video suffix
+        is_stream = source_lower.startswith(
+            ("rtsp://", "rtsps://", "rtmp://", "rtmps://", "tcp://", "udp://", "rtp://")
+        )  # streams even with a video suffix
         is_url = source_lower.startswith(("https://", "http://"))
         is_file = is_url and urlsplit(source_lower).path.rpartition(".")[-1] in (IMG_FORMATS | VID_FORMATS)
         webcam = source.isnumeric() or source_lower.endswith(".streams") or is_stream or (is_url and not is_file)

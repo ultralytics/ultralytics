@@ -435,7 +435,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
         - None values are skipped for optional arguments, but raise TypeError for typed arguments whose default is not
           None (and for `amp`).
         - `quantize` aliases such as 'int8' or 'fp16' are canonicalized to their scheme (e.g. 8 or 16).
-        - Fraction keys use [0.0, 1.0]; dataset fraction also accepts counts and [train, val, test] lists.
+        - Fraction keys use [0.0, 1.0] and tile_overlap [0.0, 1.0); dataset fraction also accepts counts and
+          [train, val, test] lists.
     """
     typed_keys = CFG_FLOAT_KEYS | CFG_FRACTION_KEYS | CFG_INT_KEYS | CFG_BOOL_KEYS | CFG_STR_KEYS | {"scale", "compile"}
     for k, v in cfg.items():

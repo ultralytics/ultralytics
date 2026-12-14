@@ -10,7 +10,7 @@ import torch
 
 from ultralytics.utils import IS_JETSON, LOGGER, PYTHON_VERSION
 from ultralytics.utils.checks import check_requirements, check_tensorrt, check_version
-from ultralytics.utils.torch_utils import TORCH_1_10
+from ultralytics.utils.torch_utils import CUDA_GRAPH_LOCK, TORCH_1_10
 
 from .base import BaseBackend
 
@@ -22,6 +22,7 @@ class TensorRTBackend(BaseBackend):
     TensorRT 10/11 APIs, dynamic input shapes, FP16 precision, and DLA core offloading.
     """
 
+    @CUDA_GRAPH_LOCK.exclusive()  # capturing a CUDA graph beside CUDA work in another thread fails both
     def load_model(self, weight: str | Path) -> None:
         """Load an NVIDIA TensorRT engine from a serialized .engine file.
 

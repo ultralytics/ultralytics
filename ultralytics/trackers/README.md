@@ -37,7 +37,7 @@ Ultralytics YOLO supports the following tracking algorithms. Enable them by pass
 - **Deep OC-SORT:** Use [`deepocsort.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/deepocsort.yaml) to enable this tracker. Based on the [Deep OC-SORT paper](https://arxiv.org/abs/2302.11813), adding optional adaptive ReID appearance fusion (`with_reid`) and camera motion compensation (`gmc_method`) on top of OC-SORT; both are off by default.
 - **FastTracker:** Use [`fasttrack.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/fasttrack.yaml) to enable this tracker. Based on the [FastTracker paper](https://arxiv.org/abs/2508.14370): occlusion-aware ByteTrack variant with Kalman rollback and init-IoU suppression.
 - **TrackTrack:** Use [`tracktrack.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/tracktrack.yaml) to enable this tracker. Based on the [TrackTrack paper](https://openaccess.thecvf.com/content/CVPR2025/papers/Shim_Focusing_on_Tracks_for_Online_Multi-Object_Tracking_CVPR_2025_paper.pdf) (CVPR 2025) — multi-cue iterative association with Track-Aware Initialization.
-- **Ultralytics Tracker:** [`ultralytics-tracker.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/ultralytics-tracker.yaml) is the default tracker. It models motion and four-point YOLO appearance covariance online.
+- **[Ultralytics Tracker](https://arxiv.org/abs/2612.14102):** [`ultralytics-tracker.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/ultralytics-tracker.yaml) is the default tracker. It models motion and four-point YOLO appearance covariance online.
 
 ## ⚙️ Usage
 

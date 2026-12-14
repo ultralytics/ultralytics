@@ -11,7 +11,7 @@ keywords: multi-object tracking, Ultralytics Tracker, Ultralytics YOLO, video an
 
 ## Quick Start
 
-Run the default Ultralytics Tracker on a short clip or [track instance masks in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/object_tracking.ipynb). The CLI saves an annotated video. Python yields one result per frame and prints the IDs assigned in that frame.
+Run the default [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) on a short clip or [track instance masks in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/object_tracking.ipynb). The CLI saves an annotated video. Python yields one result per frame and prints the IDs assigned in that frame.
 
 === "Python"
 
@@ -135,6 +135,8 @@ Tracking configuration shares [inference arguments](predict.md#inference-argumen
 ### Custom Tracker Configuration
 
 To use a modified tracker configuration, copy a tracker config file (for example, as `custom_tracker.yaml`) from [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers) and modify any settings except `tracker_type`.
+
+For Ultralytics Tracker, lower `new_track_thresh` from `0.55` to `0.30` if objects are consistently detected at low confidence but never get an ID. This lowers the score needed to start and confirm a track. Keep `conf` and `track_low_thresh` below the scores you want to track. Lower thresholds can increase false positives and ID switches.
 
 !!! example
 
@@ -391,7 +393,7 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 ### Ultralytics Tracker
 
-On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), Ultralytics Tracker samples the center of each box quadrant from the detector's finest feature map. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
+On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) samples the center of each box quadrant from the detector's finest feature map. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
 
 Ultralytics Tracker compares each observation with existing identities and the option of starting a new track. Longer gaps require corroboration from multiple observations before the ID is restored. Lost identities expire after ten seconds by default. Ultralytics Tracker assigns IDs after confirmation. Independent still images return detections. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
 
@@ -400,6 +402,23 @@ Video and stream inputs use the reported frame rate and source frame spacing, in
 The Ultralytics Tracker config exposes `with_reid`, `track_low_thresh` for trusted detections, `new_track_thresh` for the calibrated birth score, and `max_age` in seconds. PyTorch detection models can retain weaker observations internally to recover existing tracks. Higher detector confidence settings still apply.
 
 For a model dedicated to a NumPy or PIL frame loop, set the rate of the frames you pass to `model.track()` with an [`on_predict_start` callback](../usage/callbacks.md). For example, if you pass every fifth frame from a 30 FPS camera, register `model.add_callback("on_predict_start", lambda p: setattr(p.dataset, "fps", 6))` once before the loop.
+
+!!! quote "Citation"
+
+    === "BibTeX"
+
+        ```bibtex
+        @misc{jocher2026ultralyticstracker,
+          title = {Ultralytics Tracker: Online Multi-Object Tracking with Detector-Native Appearance and Motion Uncertainty},
+          author = {Glenn Jocher and Jing Qiu and Fatih Cagatay Akyon and Muhammet Esat Kalfaoglu and Mengyu Liu and Bowei Hou and Onuralp Sezer},
+          year = {2026},
+          eprint = {2612.14102},
+          archivePrefix = {arXiv},
+          primaryClass = {cs.CV},
+          doi = {10.48550/arXiv.2612.14102},
+          url = {https://arxiv.org/abs/2612.14102},
+        }
+        ```
 
 ### TrackTrack
 

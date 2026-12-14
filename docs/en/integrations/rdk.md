@@ -167,7 +167,7 @@ These are compiled model timings from `hrt_model_exec perf` after 20 warmup fram
 
 ## Deploy
 
-Copy the `yolo26n_rdk_model/` directory to the RDK X5 and run `yolo26n.bin` with the D-Robotics runtime of the board; see the [RDK documentation](https://developer.d-robotics.cc/rdk_doc/en/RDK) and the [RDK Model Zoo](https://github.com/D-Robotics/rdk_model_zoo) for the runtime APIs and examples. For a detect, segment, pose, or OBB model, pass the outputs to `tail.onnx` with [ONNX Runtime](https://onnxruntime.ai/) as in the simulator example above, then apply NMS unless you exported an NMS-free head with `nms=False`.
+Copy the `yolo26n_rdk_model/` directory to the RDK X5 and run `yolo26n.bin` with the D-Robotics runtime of the board; see the [RDK documentation](https://developer.d-robotics.cc/rdk_x_doc/en/RDK) and the [RDK Model Zoo](https://github.com/D-Robotics/rdk_model_zoo) for the runtime APIs and examples. For a detect, segment, pose, or OBB model, pass the outputs to `tail.onnx` with [ONNX Runtime](https://onnxruntime.ai/) as in the simulator example above, then apply NMS unless you exported an NMS-free head with `nms=False`.
 
 - **Ultralytics does not load RDK models**: `YOLO("yolo26n_rdk_model")` fails, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). Run the model in your own code, and read the class names and image size from `metadata.yaml`.
 - **Fixed input shape**: the model always runs at its export `imgsz` with a batch size of 1. Export again to change the image size.

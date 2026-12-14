@@ -363,6 +363,9 @@ user-defined `metadata` object. While an import of 10,000 or more images is proc
 `processingProgress` with `stage`, `percent`, and, when known, `processed`, `total`, and `objects` (cloud objects
 scanned).
 
+A cloned dataset also returns `clonedFrom`, the source dataset's ID, and, when you can view the source,
+`cloneSource` with its current `owner` and `dataset` for building the next request.
+
 ### Create Dataset
 
 ```http

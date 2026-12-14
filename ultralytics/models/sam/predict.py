@@ -723,17 +723,14 @@ class Predictor(BasePredictor):
         dst_shape = dst_shape or check_imgsz(self.args.imgsz, stride=self.stride, min_dim=2)
         prompts = self._prepare_prompts(dst_shape, src_shape, bboxes, points, labels, masks)
         pred_masks, pred_scores = self._inference_features(features, *prompts, multimask_output)
-        if pred_masks.shape[0] == 0:
-            pred_masks, pred_bboxes = None, torch.zeros((0, 6), device=pred_masks.device)
-        else:
-            gain = min(i / o for i, o in zip(dst_shape, src_shape))  # letterbox gain at the input
-            ratio = [round(o * gain) * m / i / o for o, m, i in zip(src_shape, pred_masks.shape[1:], dst_shape)]
-            pred_masks = ops.scale_masks(pred_masks[None].float(), src_shape, (ratio, (0, 0)), padding=False)[0]
-            pred_masks = pred_masks > self.model.mask_threshold  # to bool
-            pred_bboxes = batched_mask_to_box(pred_masks)
-            # NOTE: SAM models do not return cls info. This `cls` here is just a placeholder for consistency.
-            cls = torch.arange(pred_masks.shape[0], dtype=torch.int32, device=pred_masks.device)
-            pred_bboxes = torch.cat([pred_bboxes, pred_scores[:, None], cls[:, None]], dim=-1)
+        gain = min(i / o for i, o in zip(dst_shape, src_shape))  # letterbox gain at the input
+        ratio = [round(o * gain) * m / i / o for o, m, i in zip(src_shape, pred_masks.shape[1:], dst_shape)]
+        pred_masks = ops.scale_masks(pred_masks[None].float(), src_shape, (ratio, (0, 0)), padding=False)[0]
+        pred_masks = pred_masks > self.model.mask_threshold  # to bool
+        pred_bboxes = batched_mask_to_box(pred_masks)
+        # NOTE: SAM models do not return cls info. This `cls` here is just a placeholder for consistency.
+        cls = torch.arange(pred_masks.shape[0], dtype=torch.int32, device=pred_masks.device)
+        pred_bboxes = torch.cat([pred_bboxes, pred_scores[:, None], cls[:, None]], dim=-1)
         return pred_masks, pred_bboxes
 
 

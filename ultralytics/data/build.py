@@ -38,7 +38,7 @@ from ultralytics.data.loaders import (
     autocast_list,
 )
 from ultralytics.data.utils import IMG_FORMATS, VID_FORMATS, add_polygon_background, get_split_fraction
-from ultralytics.utils import RANK, REQUEST_HEADERS, WORLD_SIZE, colorstr
+from ultralytics.utils import LINUX, RANK, REQUEST_HEADERS, WORLD_SIZE, colorstr
 from ultralytics.utils.checks import check_file
 from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_0, TORCH_2_7, get_torch_device_backend
 
@@ -417,6 +417,7 @@ def build_dataloader(
         num_workers=nw,
         sampler=sampler,
         prefetch_factor=(4 if shuffle else 2) if nw > 0 else None,  # validation holds fewer batches between passes
+        multiprocessing_context="fork" if nw > 0 and LINUX else None,  # Python 3.14's forkserver re-imports per process
         pin_memory=pin_memory,
         collate_fn=getattr(dataset, "collate_fn", None),
         worker_init_fn=seed_worker,

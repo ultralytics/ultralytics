@@ -84,6 +84,9 @@ def torch2executorch(
     from executorch.exir import to_edge_transform_and_lower
 
     LOGGER.info(f"\n{prefix} starting export with ExecuTorch {executorch_version.__version__}...")
+    for m in model.modules():
+        if isinstance(m, Detect):  # ExecuTorch warns on constants that are neither contiguous nor channels-last
+            m.anchors = m.anchors.contiguous()
 
     if calibration_dataset is not None or fp16:
         # Earlier releases quantize the head concat despite the INT8 exclusion below, which zeroes the scores, and

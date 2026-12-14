@@ -582,13 +582,16 @@ def resample_segments(segments, n: int = 1000):
     Returns:
         (list): Resampled segments, each an (n, 2) array (segments already of length n are left unchanged).
     """
+    grids = {}  # sample points per closed segment length, shared by all segments of that length
     for i, s in enumerate(segments):
         if len(s) == n:
             continue
         s = np.concatenate((s, s[0:1, :]), axis=0)
-        x = np.linspace(0, len(s) - 1, n - len(s) if len(s) < n else n)
-        xp = np.arange(len(s))
-        x = np.insert(x, np.searchsorted(x, xp), xp) if len(s) < n else x
+        if len(s) not in grids:
+            x = np.linspace(0, len(s) - 1, n - len(s) if len(s) < n else n)
+            xp = np.arange(len(s))
+            grids[len(s)] = (np.insert(x, np.searchsorted(x, xp), xp) if len(s) < n else x), xp
+        x, xp = grids[len(s)]
         segments[i] = (
             np.concatenate([np.interp(x, xp, s[:, i]) for i in range(2)], dtype=np.float32).reshape(2, -1).T
         )  # segment xy
@@ -613,8 +616,12 @@ def crop_mask(masks: torch.Tensor, boxes: torch.Tensor) -> torch.Tensor:
     c = torch.arange(h, device=masks.device, dtype=x1.dtype)[None, :, None]  # rows (1,h,1)
     # Apply the column and row masks separately and in place: the box region is separable, so this avoids ever
     # materializing the full (n, h, w) boolean grid the combined product would build, and has no per-mask Python loop.
-    masks *= (r >= x1) * (r < x2)  # zero columns outside the box
-    masks *= (c >= y1) * (c < y2)  # zero rows outside the box
+    cols, rows = (r >= x1) * (r < x2), (c >= y1) * (c < y2)  # columns and rows inside the box
+    if masks.device.type == "cpu" and masks.dtype in {torch.uint8, torch.bool}:  # byte AND is ~10x faster than * on CPU
+        masks.view(torch.uint8).bitwise_and_(-cols.byte()).bitwise_and_(-rows.byte())
+    else:
+        masks *= cols
+        masks *= rows
     return masks
 
 

@@ -1600,6 +1600,9 @@ class Exporter:
         )
         from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
+        if self.metadata["head"] == "RTDETRDecoder":
+            self.args.opset = self.args.opset or 19
+            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
         cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
         check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
@@ -1607,9 +1610,6 @@ class Exporter:
             shutil.rmtree(f)  # delete output folder
 
         # Export to ONNX
-        if self.metadata["head"] == "RTDETRDecoder":
-            self.args.opset = self.args.opset or 19
-            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
         self.args.simplify = True
         f_onnx = self.export_onnx()  # ensure ONNX is available
         try:

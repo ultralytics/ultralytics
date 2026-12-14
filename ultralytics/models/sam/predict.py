@@ -929,7 +929,11 @@ class SAM2VideoPredictor(SAM2Predictor):
     def setup_source(self, source):
         """Set up the source and build the video inference state before any prediction callback runs."""
         super().setup_source(source)
-        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
+        if self.dataset is not None:
+            if self.dataset.mode != "video" and not self.source_type.from_img:
+                if self.source_type.stream:
+                    self.dataset.close()  # stream_inference cleanup has not started yet
+                raise ValueError("Pass a video file or a list of frames, e.g. source=sorted(glob.glob('dir/*.jpg'))")
             self.init_state(self)
 
     def get_model(self):
@@ -2642,7 +2646,11 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         self.tracker.model.set_imgsz(self.imgsz)
         self.tracker._bb_feat_sizes = [[int(x / (self.stride * i)) for x in self.imgsz] for i in [1 / 4, 1 / 2, 1]]
         self.interpol_size = self.tracker.model.memory_encoder.mask_downsampler.interpol_size
-        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
+        if self.dataset is not None:
+            if self.dataset.mode != "video" and not self.source_type.from_img:
+                if self.source_type.stream:
+                    self.dataset.close()  # stream_inference cleanup has not started yet
+                raise ValueError("Pass a video file or a list of frames, e.g. source=sorted(glob.glob('dir/*.jpg'))")
             self.init_state(self)
 
     @staticmethod

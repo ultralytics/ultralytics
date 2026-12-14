@@ -88,7 +88,7 @@ import torch
 
 from ultralytics import __version__
 from ultralytics.cfg import QUANTIZE_DOCS_URL, TASK2CALIBRATIONDATA, TASK2DATA, get_cfg
-from ultralytics.data.build import InfiniteDataLoader, build_dataloader, build_yolo_dataset
+from ultralytics.data.build import InfiniteDataLoader, build_yolo_dataset
 from ultralytics.data.dataset import ClassificationDataset
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.autobackend import AutoBackend, check_class_names, default_class_names
@@ -1206,12 +1206,11 @@ class Exporter:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
         elif self.args.format != "axelera" and n < 300:
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
-        if n < self.args.batch:  # repeat images to fill one batch, static graphs and TensorRT calibrators need it
-            sampler = [i % n for i in range(self.args.batch)]
-            return InfiniteDataLoader(
-                dataset, self.args.batch, sampler=sampler, collate_fn=getattr(dataset, "collate_fn", None)
-            )
-        return build_dataloader(dataset, batch=self.args.batch, workers=0, drop_last=True)  # required for batch loading
+        # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
+        # fewer than `batch`: static graphs and TensorRT calibrators need it
+        b, order = self.args.batch, torch.randperm(n, generator=torch.Generator().manual_seed(0)).tolist()
+        sampler = [order[i % n] for i in range(max(n - n % b, b))]
+        return InfiniteDataLoader(dataset, b, sampler=sampler, collate_fn=getattr(dataset, "collate_fn", None))
 
     def _int8_calibration_images(self, prefix=""):
         """Collect calibration batches directly into one BHWC float32 array."""

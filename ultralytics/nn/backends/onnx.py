@@ -345,6 +345,7 @@ class ONNXBackend(BaseBackend):
                     shape=tuple(im.shape),
                     buffer_ptr=im.data_ptr(),
                 )
+            torch.cuda.current_stream(self.device).synchronize()  # ONNX Runtime streams do not wait for torch's writes
             self.session.run_with_iobinding(self.io)
             return self.bindings
         else:

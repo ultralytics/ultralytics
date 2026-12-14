@@ -575,7 +575,7 @@ class Annotator:
         """
         self._to_numpy()
         mask = np.asarray(mask)
-        mask = mask if mask.dtype.kind in "iu" else mask.astype(int)  # class IDs index the palette directly
+        mask = mask if mask.dtype.kind in "iu" and np.can_cast(mask.dtype, np.intp) else mask.astype(int)  # palette ids
         overlay = np.array([colors(i, True, custom) for i in range(int(mask.max(initial=0)) + 1)], self.im.dtype)
         overlay = overlay.take(mask, 0)  # take is ~3x faster than fancy indexing
         cv2.copyTo(self.im, (mask == ignore_index).view(np.uint8), overlay)  # ignored pixels keep the image

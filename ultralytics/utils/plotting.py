@@ -576,8 +576,9 @@ class Annotator:
         self._to_numpy()
         mask = np.asarray(mask)
         mask = mask if mask.dtype.kind in "iu" else mask.astype(int)  # class IDs index the palette directly
-        overlay = np.array([colors(i, True, custom) for i in range(int(mask.max(initial=0)) + 1)], self.im.dtype)[mask]
-        overlay[mask == ignore_index] = self.im[mask == ignore_index]
+        overlay = np.array([colors(i, True, custom) for i in range(int(mask.max(initial=0)) + 1)], self.im.dtype)
+        overlay = overlay.take(mask, 0)  # take is ~3x faster than fancy indexing
+        cv2.copyTo(self.im, (mask == ignore_index).view(np.uint8), overlay)  # ignored pixels keep the image
         self.im = cv2.addWeighted(self.im, 1 - alpha, overlay, alpha, 0)
 
     def depth_map(
@@ -976,7 +977,7 @@ def plot_images(
     mosaic = np.full((int(ns * h), int(ns * w), 3), 255, dtype=np.uint8)  # init
     for i in range(bs):
         x, y = int(w * (i // ns)), int(h * (i % ns))  # block origin
-        mosaic[y : y + h, x : x + w, :] = images[i].transpose(1, 2, 0)
+        mosaic[y : y + h, x : x + w, :] = cv2.merge(list(images[i])).reshape(h, w, -1)  # CHW to HWC
 
     # Resize (optional)
     scale = max_size / ns / max(h, w)
@@ -1054,7 +1055,7 @@ def plot_images(
                 index = cv2.resize(index.astype(np.uint16), (w, h), interpolation=cv2.INTER_NEAREST)
                 lut = np.array([(0, 0, 0)] + [colors(c, True, custom) for c in classes], np.uint8)
                 patch = annotator.im[y : y + h, x : x + w]
-                np.copyto(patch, cv2.addWeighted(patch, 0.4, lut[index], 0.6, 0), where=(index > 0)[..., None])
+                cv2.copyTo(cv2.addWeighted(patch, 0.4, lut.take(index, 0), 0.6, 0), (index > 0).view(np.uint8), patch)
 
         # Plot semantic masks
         if len(semantic_masks) and i < len(semantic_masks):

@@ -746,7 +746,7 @@ class Results(SimpleClass, DataExportMixin):
             return "".join(f"{n} {self.names[i]}{'s' * (n > 1)}, " for i, n in enumerate(counts.tolist()) if n > 0)
         if self.depth is not None:
             d = self.depth.data
-            d = d[d > 0]
+            d = d if d.min() > 0 else d[d > 0]  # skip the masked copy when every pixel is valid
             return f"depth {float(d.min()):.2f}-{float(d.max()):.2f}m, " if len(d) else "depth (no valid pixels), "
         return ""
 
@@ -905,12 +905,10 @@ class Results(SimpleClass, DataExportMixin):
 
         if self.semantic_mask is not None:
             # Return per-class pixel coverage for semantic segmentation
-            mask = self.semantic_mask.data
-            if isinstance(mask, torch.Tensor):
-                mask = mask.cpu().numpy()
-            unique, counts = np.unique(mask, return_counts=True)
-            total = mask.size
-            for class_id, count in zip(unique.tolist(), counts.tolist()):
+            mask = torch.as_tensor(self.semantic_mask.data).cpu().flatten().long()
+            counts = mask.bincount()  # per-class pixel counts, faster than unique() for class ids
+            unique, total = counts.nonzero().flatten(), mask.numel()
+            for class_id, count in zip(unique.tolist(), counts[unique].tolist()):
                 if len(self.names) == 1:
                     if class_id != 1:  # skip binary background and ignore label
                         continue

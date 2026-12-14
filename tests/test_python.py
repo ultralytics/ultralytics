@@ -2587,3 +2587,43 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
     )
     annos = load_yolo_dota(str(tmp_path), split="train")
     assert len(annos) == 1 and annos[0]["label"].shape == (2, 9)  # both rows parsed
+
+
+def test_xpu_torchvision_nms_missing_kernel_is_tried_once(monkeypatch):
+    """Test a torchvision build without an XPU NMS kernel is tried on the first call only, then skipped."""
+    import torchvision
+
+    from ultralytics.utils import nms
+
+    calls = []
+
+    def missing_kernel(*args):
+        calls.append(args)
+        raise NotImplementedError("Could not run 'torchvision::nms' with arguments from the 'XPU' backend")
+
+    monkeypatch.setattr(nms, "_XPU_TORCHVISION_NMS", None)
+    monkeypatch.setattr(torchvision.ops, "nms", missing_kernel)
+    boxes, scores = torch.tensor([[0.0, 0.0, 10.0, 10.0]]), torch.tensor([0.9])
+    results = [nms.xpu_torchvision_nms(boxes, scores, 0.7) for _ in range(2)]
+    assert results == [None, None] and len(calls) == 1
+
+
+def test_xpu_torchvision_nms_falls_back_for_one_call_after_a_success(monkeypatch):
+    """Test a RuntimeError after a successful XPU NMS call falls back for that call and keeps torchvision."""
+    import torchvision
+
+    from ultralytics.utils import nms
+
+    outcomes = [torch.tensor([0]), RuntimeError("XPU out of memory"), torch.tensor([0])]
+
+    def kernel(*args):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(nms, "_XPU_TORCHVISION_NMS", None)
+    monkeypatch.setattr(torchvision.ops, "nms", kernel)
+    boxes, scores = torch.tensor([[0.0, 0.0, 10.0, 10.0]]), torch.tensor([0.9])
+    results = [nms.xpu_torchvision_nms(boxes, scores, 0.7) for _ in range(3)]
+    assert [r if r is None else r.tolist() for r in results] == [[0], None, [0]]

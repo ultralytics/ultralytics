@@ -205,21 +205,25 @@ def onnx2saved_model(
     import onnx2tf  # scoped for after ONNX export for reduced conflict during import
     import tf_keras
 
-    tf_keras.utils.disable_interactive_logging()  # else onnx2tf's SavedModel save prints every captured tensor
-
     LOGGER.info(f"{prefix} starting TFLite export with onnx2tf {onnx2tf.__version__}...")
-    keras_model = onnx2tf.convert(
-        input_onnx_file_path=onnx_file,
-        output_folder_path=str(output_dir),
-        not_use_onnxsim=True,
-        verbosity="error",  # note INT8-FP16 activation bug https://github.com/ultralytics/ultralytics/issues/15873
-        output_integer_quantized_tflite=use_int8,
-        custom_input_op_name_np_data_path=np_data,
-        enable_batchmatmul_unfold=not use_int8,  # fix lower no. of detected objects on GPU delegate
-        output_signaturedefs=True,  # fix error with Attention block group convolution
-        output_nms_with_dynamic_tensor=True,  # fix repeated top box when NMS keeps fewer than max_det boxes
-        disable_group_convolution=disable_group_convolution,  # fix error with group convolution
-    )
+    interactive = tf_keras.utils.is_interactive_logging_enabled()
+    tf_keras.utils.disable_interactive_logging()  # else onnx2tf's SavedModel save prints every captured tensor
+    try:
+        keras_model = onnx2tf.convert(
+            input_onnx_file_path=onnx_file,
+            output_folder_path=str(output_dir),
+            not_use_onnxsim=True,
+            verbosity="error",  # note INT8-FP16 activation bug https://github.com/ultralytics/ultralytics/issues/15873
+            output_integer_quantized_tflite=use_int8,
+            custom_input_op_name_np_data_path=np_data,
+            enable_batchmatmul_unfold=not use_int8,  # fix lower no. of detected objects on GPU delegate
+            output_signaturedefs=True,  # fix error with Attention block group convolution
+            output_nms_with_dynamic_tensor=True,  # fix repeated top box when NMS keeps fewer than max_det boxes
+            disable_group_convolution=disable_group_convolution,  # fix error with group convolution
+        )
+    finally:
+        if interactive:
+            tf_keras.utils.enable_interactive_logging()
 
     # Remove/rename TFLite models
     if use_int8:

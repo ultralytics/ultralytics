@@ -613,8 +613,12 @@ def crop_mask(masks: torch.Tensor, boxes: torch.Tensor) -> torch.Tensor:
     c = torch.arange(h, device=masks.device, dtype=x1.dtype)[None, :, None]  # rows (1,h,1)
     # Apply the column and row masks separately and in place: the box region is separable, so this avoids ever
     # materializing the full (n, h, w) boolean grid the combined product would build, and has no per-mask Python loop.
-    masks *= (r >= x1) * (r < x2)  # zero columns outside the box
-    masks *= (c >= y1) * (c < y2)  # zero rows outside the box
+    cols, rows = (r >= x1) & (r < x2), (c >= y1) & (c < y2)  # columns and rows inside the box
+    if masks.dtype in {torch.uint8, torch.bool}:  # AND with 0x00/0xFF bytes is ~10x faster than * on CPU
+        masks.view(torch.uint8).bitwise_and_(-cols.byte()).bitwise_and_(-rows.byte())
+    else:
+        masks *= cols
+        masks *= rows
     return masks
 
 

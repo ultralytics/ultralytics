@@ -25,9 +25,21 @@ class TensorRTBackend(BaseBackend):
     def load_model(self, weight: str | Path) -> None:
         """Load an NVIDIA TensorRT engine from a serialized .engine file.
 
+        The whole load holds CUDA_GRAPH_LOCK exclusively, so no other thread runs predictor CUDA work or another
+        engine's GPU setup while this engine captures its CUDA graph. A thread that already holds the lock shared loads
+        without it and skips the capture, since waiting on its own hold would never return.
+
         Args:
             weight (str | Path): Path to the .engine file with optional embedded metadata.
         """
+        if CUDA_GRAPH_LOCK.held():
+            self._load(weight, capture=False)
+        else:
+            with CUDA_GRAPH_LOCK.exclusive():
+                self._load(weight, capture=True)
+
+    def _load(self, weight: str | Path, capture: bool) -> None:
+        """Deserialize the engine, allocate its bindings, and capture a CUDA graph when `capture` allows it."""
         LOGGER.info(f"Loading {weight} for TensorRT inference...")
 
         if IS_JETSON and check_version(PYTHON_VERSION, "<=3.8.10"):
@@ -111,15 +123,14 @@ class TensorRTBackend(BaseBackend):
 
         # Replay the engine from one captured CUDA graph instead of relaunching every kernel, worth ~50 us per call.
         # A dynamic engine would recapture on every shape change, and DLA or an embedded NMS does host work mid-stream
-        # that cannot be captured, so both keep `execute_v2`. The capture holds CUDA_GRAPH_LOCK so predictors in other
-        # threads pause their CUDA work meanwhile; a thread that holds the lock itself skips the capture instead.
+        # that cannot be captured, so both keep `execute_v2`.
         host = dla is not None or metadata.get("args", {}).get("nms", False)
         self.graph = None
-        if TORCH_1_10 and self.is_trt10 and not self.dynamic and not host and not CUDA_GRAPH_LOCK.held():
+        if TORCH_1_10 and self.is_trt10 and not self.dynamic and not host and capture:
             for name, binding in self.bindings.items():
                 self.context.set_tensor_address(name, binding.data.data_ptr())
             stream, graph = torch.cuda.Stream(self.device), torch.cuda.CUDAGraph()
-            with CUDA_GRAPH_LOCK.exclusive(), torch.cuda.stream(stream):  # selects the engine's device, as captured
+            with torch.cuda.stream(stream):  # selects the engine's device as well, which the capture records on
                 ok = self.context.execute_async_v3(stream.cuda_stream)  # TensorRT allocates on its first run
                 stream.synchronize()
                 try:

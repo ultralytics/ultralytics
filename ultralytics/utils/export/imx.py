@@ -270,6 +270,8 @@ def torch2imx(
             check_apt_requirements(["openjdk-21-jre"])
         elif IS_RASPBERRYPI or IS_DEBIAN_BOOKWORM:
             check_apt_requirements(["openjdk-17-jre"])
+        if not which("java"):  # fail now, not after the packages install and the model quantizes
+            raise OSError("IMX export requires Java>=17, install it with e.g. 'sudo apt install openjdk-21-jre'.")
 
     check_requirements(
         (

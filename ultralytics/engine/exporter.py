@@ -791,7 +791,8 @@ class Exporter:
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
             if not self.args.nms and model.task in {"detect", "pose", "segment"}:
-                LOGGER.warning("IMX export requires nms=True, setting nms=True.")
+                if self.args.nms is False:  # only an explicit nms=False is overridden, unset nms just defaults to True
+                    LOGGER.warning("IMX export requires nms=True, setting nms=True.")
                 self.args.nms = True
             self.args.max_det = min(self.args.max_det, 500)  # IMX500 converter limit for NMS output detections
             if model.task not in {"detect", "pose", "classify", "segment"}:
@@ -1136,12 +1137,11 @@ class Exporter:
         if f:
             square = self.imgsz[0] == self.imgsz[1]
             imgsz = self.imgsz[0] if square else str(self.imgsz)[1:-1].replace(" ", "")
-            q = "quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
-            d = f"data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
+            q = " quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
+            d = f" data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
             inference_commands = (
-                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz} {q}"
-                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz} "
-                f"{d} {q}"
+                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz}{q}"
+                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz}{d}{q}"
                 if fmt in AutoBackend._BACKEND_MAP
                 else ""
             )
@@ -1194,7 +1194,7 @@ class Exporter:
             raise ValueError(f"The calibration dataset must have at least 1 image, but found {n} images.")
         if self.args.format == "axelera" and n < 100:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
-        elif self.args.format != "axelera" and n < 300:
+        elif self.args.format not in {"axelera", "hailo"} and n < 300:  # Hailo warns against its own 1,024 minimum
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
         if n < self.args.batch:  # repeat images to fill one batch, static graphs and TensorRT calibrators need it
             sampler = [i % n for i in range(self.args.batch)]
@@ -1240,7 +1240,10 @@ class Exporter:
         int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
         # ONNX Runtime INT8 quantization reads onnx.TensorProto.INT4, added in onnx 1.16
         onnx_min = "1.16.0" if int8 else "1.12.0"
-        requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else f"onnx>={onnx_min},<2.0.0"]
+        # rknn-toolkit2 builds fail with onnx>=1.19 and protobuf>=7, so install protobuf before onnx imports it
+        requirements = (
+            ["onnx>=1.16.1,<1.19.0", "protobuf<7"] if self.args.format == "rknn" else [f"onnx>={onnx_min},<2.0.0"]
+        )
         if self.args.simplify or int8:
             # Pass onnxruntime variants as interchangeable candidates so AutoUpdate keeps an installed build
             # (e.g. onnxruntime-qnn for QNN export) instead of reinstalling stable onnxruntime and breaking its ABI.
@@ -1596,8 +1599,10 @@ class Exporter:
             "TensorFlow exports not supported on macOS with Python>=3.13: the ai-edge-litert macOS wheel fails to load "
             "(missing libpywrap_litert_common.dylib). TensorFlow export works on Linux Python 3.13."
         )
-        from ultralytics.utils.export.tensorflow import onnx2saved_model
+        from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
+        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
+        check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder
@@ -1616,8 +1621,7 @@ class Exporter:
                 # built inline as a temporary so onnx2saved_model's `del images` frees it before the conversion phase
                 images=self._int8_calibration_images(prefix) if self.args.quantize == 8 and self.args.data else None,
                 disable_group_convolution=self.args.format == "edgetpu",
-                # TensorFlow and onnxruntime-gpu are CUDA-only
-                cuda=self.device.type == "cuda" and not rocm_is_available(),
+                cuda=cuda,
                 prefix=prefix,
             )
         finally:
@@ -1885,12 +1889,13 @@ class Exporter:
 
         calibration_images = self._int8_calibration_images(prefix)  # fixed set, every DFC pass must see the same images
         calibration_size = len(calibration_images)
-        LOGGER.warning(
-            f"\nHailo level-2 optimization will use {calibration_size} calibration images. "
-            "Hailo recommends at least 1,024 representative images for best accuracy. "
-            'Pass data="path/to/dataset.yaml". '
-            "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
-        )
+        if calibration_size < 1024:
+            LOGGER.warning(
+                f"{prefix} level-2 optimization will use {calibration_size} calibration images. "
+                "Hailo recommends at least 1,024 representative images for best accuracy. "
+                'Pass data="path/to/dataset.yaml". '
+                "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
+            )
         head_index = len(self.model.model) - 1
         head = self.model.model[head_index]
         one2one = getattr(self.model, "end2end", False)

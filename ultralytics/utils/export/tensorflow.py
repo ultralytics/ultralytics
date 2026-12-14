@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 from functools import partial
 from pathlib import Path
 
@@ -71,6 +72,28 @@ def _tf_kpts_decode(self, kpts: torch.Tensor, is_pose26: bool = False) -> torch.
     return a.view(bs, self.nk, -1)
 
 
+def check_tf_requirements(cuda: bool = False):
+    """Install the TensorFlow export requirements in one step, before an ONNX export imports onnx and protobuf.
+
+    Args:
+        cuda (bool, optional): True to require GPU onnxruntime. Defaults to False.
+    """
+    requirements = [
+        "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
+        f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",  # required by 'onnx2tf' package
+        "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
+        "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
+        "ai-edge-litert>=1.2.0",  # required by 'onnx2tf' package
+        "onnx>=1.12.0,<2.0.0",
+        "onnxslim>=0.1.82",
+        # Interchangeable candidates so an installed variant is never dual-installed over
+        ("onnxruntime-gpu[cuda]" if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
+    ]
+    if not importlib.util.find_spec("tensorflow"):  # any installed TensorFlow build is accepted
+        requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
+    check_requirements(requirements)  # one install, which keeps TensorFlow's own protobuf and numpy pins
+
+
 def onnx2saved_model(
     onnx_file: str,
     output_dir: Path | str,
@@ -100,24 +123,8 @@ def onnx2saved_model(
         - Downloads the onnx2tf calibration sample data file if not already present.
         - Removes temporary files and renames quantized models after conversion.
     """
+    check_tf_requirements(cuda)
     import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
-
-    requirements = [
-        "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
-        f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",  # required by 'onnx2tf' package
-        "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
-        "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
-        "ai-edge-litert>=1.2.0",  # required by 'onnx2tf' package
-        "onnx>=1.12.0,<2.0.0",
-        "onnxslim>=0.1.82",
-        # Interchangeable candidates so an installed variant is never dual-installed over
-        ("onnxruntime-gpu[cuda]" if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
-    ]
-    try:
-        import tensorflow  # noqa: F401, any installed TensorFlow build is accepted
-    except ImportError:
-        requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
-    check_requirements(requirements)  # one install, which keeps TensorFlow's own protobuf and numpy pins
     import tensorflow as tf
 
     if not cuda:

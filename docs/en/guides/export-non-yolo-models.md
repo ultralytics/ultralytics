@@ -160,7 +160,9 @@ TF SavedModel export goes through ONNX as an intermediate step:
 
 ```python
 from ultralytics.utils.export import onnx2saved_model, torch2onnx
+from ultralytics.utils.export.tensorflow import check_tf_requirements
 
+check_tf_requirements()  # before torch2onnx imports onnx, so protobuf is installed only once
 torch2onnx(model, im, output_file="resnet18.onnx")
 keras_model = onnx2saved_model("resnet18.onnx", output_dir="resnet18_saved_model")
 ```

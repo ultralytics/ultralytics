@@ -87,6 +87,7 @@ def check_tf_requirements(cuda: bool = False):
     """
     check_python(">=3.10")  # onnx2tf requires Python>=3.10
     builds = metadata.packages_distributions().get("tensorflow", [])  # any installed TensorFlow build is accepted
+    onnx = "onnx>=1.12.0,<2.0.0"
     requirements = [
         "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
         # required by 'onnx2tf'; with TensorFlow pinned below, the resolver picks its matching tf_keras release
@@ -94,15 +95,15 @@ def check_tf_requirements(cuda: bool = False):
         "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
         "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
         "ai-edge-litert>=1.2.0",  # required by 'onnx2tf' package
-        "onnx>=1.12.0,<2.0.0",
+        onnx,
         "onnxslim>=0.1.82",
         # Interchangeable candidates so an installed variant is never dual-installed over
         (ONNXRUNTIME_CUDA if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
     ]
     if not builds:
         requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
-    # One install, with any installed TensorFlow pinned into it so its own protobuf and numpy pins hold
-    check_requirements(requirements, constrain=[f"{b}=={metadata.version(b)}" for b in builds])
+    # One install that re-resolves onnx against TensorFlow's protobuf pin, with any installed TensorFlow pinned into it
+    check_requirements(requirements, constrain=[onnx, *(f"{b}=={metadata.version(b)}" for b in builds)])
 
 
 def onnx2saved_model(

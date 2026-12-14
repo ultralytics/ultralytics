@@ -12,6 +12,10 @@ keywords: Ultralytics, torch utils, model optimization, device selection, infere
 
 <br>
 
+## ::: ultralytics.utils.torch_utils.CUDAGraphLock
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.torch_utils.ModelEMA
 
 <br><br><hr><br>

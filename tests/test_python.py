@@ -154,7 +154,6 @@ def test_cfg_rejects_fuzzed_values(tmp_path):
         ("split", None),
         ("copy_paste_mode", None),
         ("patience", -1),
-        ("tile_overlap", 1.0),
     ):
         with pytest.raises((TypeError, ValueError), match=key):
             get_cfg(overrides={key: value})

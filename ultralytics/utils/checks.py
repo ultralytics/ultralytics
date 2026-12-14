@@ -710,7 +710,7 @@ def check_torchvision():
         )
 
 
-def check_paddle(version: str = ">=3.0.0,<3.3.0", gpu: str = ">=3.0.0"):
+def check_paddle(version: str = "==3.0.0" if ARM64 else ">=3.0.0,<3.3.0", gpu: str = ">=3.0.0"):
     """Ensure a PaddlePaddle build is installed, installing the CPU build if none is.
 
     PaddlePaddle 3.x GPU builds are published only on PaddlePaddle's own package index, not PyPI, so an installed

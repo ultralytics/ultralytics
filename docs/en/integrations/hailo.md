@@ -191,9 +191,7 @@ The export reads the images of the `val` split of `data`, letterboxes them to `i
 
 ```text
 Hailo: collecting INT8 calibration images from 'data=coco128.yaml'
-WARNING ⚠️ Hailo: >300 images recommended for INT8 calibration, found 128 images.
-WARNING ⚠️
-Hailo level-2 optimization will use 128 calibration images. Hailo recommends at least 1,024 representative images for best accuracy. Pass data="path/to/dataset.yaml". See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model
+WARNING ⚠️ Hailo: level-2 optimization will use 128 calibration images. Hailo recommends at least 1,024 representative images for best accuracy. Pass data="path/to/dataset.yaml". See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model
 ```
 
 DFC 3.34.0 then computed its activation statistics on 64 of those images (`Using dataset with 64 entries for calibration`) and fine-tuned on all of them (`Using dataset with 128 entries for finetune`). For an Ultralytics YOLO26 model you deploy, pass a dataset of images from the deployment scene:

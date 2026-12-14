@@ -1053,11 +1053,12 @@ class BaseTrainer:
 
     def final_eval(self):
         """Perform final evaluation and validation for the YOLO model."""
-        model = self.best if self.best.exists() else None
+        # last.pt holds the final weights when no epoch beat a resumed best_fitness or best.pt was never saved (save=False)
+        model = self.best if self.best.exists() else self.last if self.last.exists() else None
         with torch_distributed_zero_first(LOCAL_RANK):  # strip only on GPU 0; other GPUs should wait
             if RANK in {-1, 0}:
                 ckpt = strip_optimizer(self.last) if self.last.exists() else {}
-                if model:
+                if self.best.exists():
                     # update best.pt train_metrics from last.pt
                     strip_optimizer(self.best, updates={"train_results": ckpt.get("train_results")})
         if model:

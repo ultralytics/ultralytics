@@ -236,6 +236,8 @@ class Predictor(BasePredictor):
             >>> bboxes = [[100, 100, 200, 200]]
             >>> masks, scores = predictor.prompt_inference(im, bboxes=bboxes)
         """
+        if any(x is not None and len(x) == 0 for x in (bboxes, points, masks)):  # e.g. a detector found no boxes
+            return im.new_zeros((0, *im.shape[2:])), im.new_zeros(0)
         features = self.get_im_features(im) if self.features is None else self.features
         prompts = self._prepare_prompts(im.shape[2:], self.src_shape, bboxes, points, labels, masks)
         return self._inference_features(features, *prompts, multimask_output)
@@ -716,20 +718,19 @@ class Predictor(BasePredictor):
         Notes:
             - The input features is a torch.Tensor of shape (B, C, H, W) for SAM, or a dict[str, Any] for SAM2.
         """
+        if any(x is not None and len(x) == 0 for x in (bboxes, points, masks)):
+            return None, torch.zeros((0, 6), device=self.device)
         dst_shape = dst_shape or check_imgsz(self.args.imgsz, stride=self.stride, min_dim=2)
         prompts = self._prepare_prompts(dst_shape, src_shape, bboxes, points, labels, masks)
         pred_masks, pred_scores = self._inference_features(features, *prompts, multimask_output)
-        if pred_masks.shape[0] == 0:
-            pred_masks, pred_bboxes = None, torch.zeros((0, 6), device=pred_masks.device)
-        else:
-            gain = min(i / o for i, o in zip(dst_shape, src_shape))  # letterbox gain at the input
-            ratio = [round(o * gain) * m / i / o for o, m, i in zip(src_shape, pred_masks.shape[1:], dst_shape)]
-            pred_masks = ops.scale_masks(pred_masks[None].float(), src_shape, (ratio, (0, 0)), padding=False)[0]
-            pred_masks = pred_masks > self.model.mask_threshold  # to bool
-            pred_bboxes = batched_mask_to_box(pred_masks)
-            # NOTE: SAM models do not return cls info. This `cls` here is just a placeholder for consistency.
-            cls = torch.arange(pred_masks.shape[0], dtype=torch.int32, device=pred_masks.device)
-            pred_bboxes = torch.cat([pred_bboxes, pred_scores[:, None], cls[:, None]], dim=-1)
+        gain = min(i / o for i, o in zip(dst_shape, src_shape))  # letterbox gain at the input
+        ratio = [round(o * gain) * m / i / o for o, m, i in zip(src_shape, pred_masks.shape[1:], dst_shape)]
+        pred_masks = ops.scale_masks(pred_masks[None].float(), src_shape, (ratio, (0, 0)), padding=False)[0]
+        pred_masks = pred_masks > self.model.mask_threshold  # to bool
+        pred_bboxes = batched_mask_to_box(pred_masks)
+        # NOTE: SAM models do not return cls info. This `cls` here is just a placeholder for consistency.
+        cls = torch.arange(pred_masks.shape[0], dtype=torch.int32, device=pred_masks.device)
+        pred_bboxes = torch.cat([pred_bboxes, pred_scores[:, None], cls[:, None]], dim=-1)
         return pred_masks, pred_bboxes
 
 
@@ -928,7 +929,7 @@ class SAM2VideoPredictor(SAM2Predictor):
     def setup_source(self, source):
         """Set up the source and build the video inference state before any prediction callback runs."""
         super().setup_source(source)
-        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
+        if self.dataset is not None:
             self.init_state(self)
 
     def get_model(self):
@@ -1204,7 +1205,10 @@ class SAM2VideoPredictor(SAM2Predictor):
         Args:
             predictor (SAM2VideoPredictor): The predictor object for which to initialize the state.
         """
-        assert predictor.dataset is not None
+        if predictor.dataset.mode != "video" and not predictor.source_type.from_img:
+            if predictor.source_type.stream:
+                predictor.dataset.close()  # stream_inference cleanup has not started yet
+            raise ValueError("Pass a video file or a list of frames, e.g. source=sorted(glob.glob('dir/*.jpg'))")
         predictor.inference_state = predictor._init_state(predictor.dataset.frames)
 
     @staticmethod
@@ -2641,7 +2645,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         self.tracker.model.set_imgsz(self.imgsz)
         self.tracker._bb_feat_sizes = [[int(x / (self.stride * i)) for x in self.imgsz] for i in [1 / 4, 1 / 2, 1]]
         self.interpol_size = self.tracker.model.memory_encoder.mask_downsampler.interpol_size
-        if self.dataset is not None and (self.dataset.mode == "video" or self.source_type.from_img):
+        if self.dataset is not None:
             self.init_state(self)
 
     @staticmethod
@@ -2655,7 +2659,10 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         Args:
             predictor (SAM3VideoSemanticPredictor): The predictor object for which to initialize the state.
         """
-        assert predictor.dataset is not None
+        if predictor.dataset.mode != "video" and not predictor.source_type.from_img:
+            if predictor.source_type.stream:
+                predictor.dataset.close()  # stream_inference cleanup has not started yet
+            raise ValueError("Pass a video file or a list of frames, e.g. source=sorted(glob.glob('dir/*.jpg'))")
         num_frames = predictor.dataset.frames
         inference_state = {
             "num_frames": num_frames,

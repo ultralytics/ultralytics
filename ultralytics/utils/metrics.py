@@ -497,23 +497,20 @@ class ConfusionMatrix(DataExportMixin):
             self.matches = {k: defaultdict(list) for k in ("TP", "FP", "FN", "GT")}
             for i in range(gt_cls.shape[0]):
                 self._append_matches("GT", batch, i)  # store GT
-        no_pred = detections["cls"].shape[0] == 0
+        keep = detections["conf"] > conf  # copy masks and keypoints only when matches are saved
+        detections = {k: v[keep] for k, v in detections.items() if k in {"bboxes", "conf", "cls"} or self.matches}
         if gt_cls.shape[0] == 0:  # Check if labels is empty
-            if not no_pred:
-                detections = {k: detections[k][detections["conf"] > conf] for k in detections}
-                detection_classes = detections["cls"].int().tolist()
-                for i, dc in enumerate(detection_classes):
-                    self.matrix[dc, self.nc] += 1  # FP
-                    self._append_matches("FP", detections, i)
+            for i, dc in enumerate(detections["cls"].int().tolist()):
+                self.matrix[dc, self.nc] += 1  # FP
+                self._append_matches("FP", detections, i)
             return
-        if no_pred:
+        if detections["cls"].shape[0] == 0:
             gt_classes = gt_cls.int().tolist()
             for i, gc in enumerate(gt_classes):
                 self.matrix[self.nc, gc] += 1  # FN
                 self._append_matches("FN", batch, i)
             return
 
-        detections = {k: detections[k][detections["conf"] > conf] for k in detections}
         gt_classes = gt_cls.int().tolist()
         detection_classes = detections["cls"].int().tolist()
         bboxes = detections["bboxes"]
@@ -1583,14 +1580,15 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
             self.matrix = torch.zeros((self.cm_nc, self.cm_nc), device=preds.device, dtype=torch.float32)
 
         valid = (targets != 255) & (preds >= 0) & (preds < self.cm_nc) & (targets >= 0) & (targets < self.cm_nc)
-        idx = self.cm_nc * targets[valid].long() + preds[valid]
+        t = targets[valid].long()
+        idx = self.cm_nc * t + preds[valid]
         for i in idx.split(1 << 24):  # float32 counts are exact up to 2**24 per chunk; bincount is very slow on MPS
             hist = torch.zeros(self.cm_nc**2, device=i.device, dtype=self.matrix.dtype)
             self.matrix += hist.scatter_add_(0, i, torch.ones_like(i, dtype=hist.dtype)).view_as(self.matrix)
 
         present = torch.zeros((targets.shape[0], self.cm_nc), dtype=torch.bool, device=targets.device)
         batch_idx = torch.arange(targets.shape[0], device=targets.device).view(-1, 1, 1).expand_as(targets)
-        present.view(-1).index_fill_(0, batch_idx[valid] * self.cm_nc + targets[valid].long(), True)
+        present.view(-1).index_fill_(0, batch_idx[valid] * self.cm_nc + t, True)
         if self.nc == 1:
             self.nt_per_image[0] += int(present[:, 1].sum())
         else:

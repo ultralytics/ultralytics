@@ -452,13 +452,13 @@ def check_font(font=FONT):
     Returns:
         (Path | str | None): Resolved font file path, or None if the font is not found locally and cannot be downloaded.
     """
-    from matplotlib import font_manager  # scope for faster 'import ultralytics'
-
     # Check USER_CONFIG_DIR
     name = Path(font).name
     file = USER_CONFIG_DIR / name
     if file.exists():
         return file
+
+    from matplotlib import font_manager  # scoped after the cache check, importing it costs ~200 ms
 
     # Check system fonts in matplotlib's cached list only: findSystemFonts() rescans the OS (8s on macOS), and a miss
     # is routine (e.g. Arial.Unicode.ttf on macOS) until the download below lands in USER_CONFIG_DIR
@@ -1129,7 +1129,7 @@ def print_args(args: dict | None = None, show_file=True, show_func=False):
         return clean_url(v) if (isinstance(v, str) and v.startswith("http") and len(v) > 100) else v
 
     x = inspect.currentframe().f_back  # previous frame
-    file, _, func, _, _ = inspect.getframeinfo(x)
+    file, func = x.f_code.co_filename, x.f_code.co_name
     if args is None:  # get args automatically
         args, _, _, frm = inspect.getargvalues(x)
         args = {k: v for k, v in frm.items() if k in args}
@@ -1197,7 +1197,9 @@ def is_intel():
     if "intel" in get_cpu_info().lower():
         return True
 
-    # Check GPU via xpu-smi
+    # Check GPU via xpu-smi, skipping the ~15 ms spawn attempt when it is not installed
+    if not shutil.which("xpu-smi"):
+        return False
     try:
         result = subprocess.run(["xpu-smi", "discovery"], capture_output=True, text=True, timeout=5, check=False)
         return "intel" in result.stdout.lower()

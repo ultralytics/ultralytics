@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ast
+import gc
 import os
 import re
 import shutil
@@ -62,6 +63,7 @@ SOLUTION_MAP = {
 # Define valid tasks and modes, ordered as they appear across the docs and Ultralytics Platform
 MODES = ("train", "val", "predict", "export", "track", "benchmark")
 TASKS = ("detect", "segment", "semantic", "depth", "classify", "pose", "obb")
+TRACK_TASKS = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, so mode=track accepts them
 TASK2DATA = {
     "detect": "coco8.yaml",
     "segment": "coco8-seg.yaml",
@@ -1209,6 +1211,8 @@ def entrypoint(debug: str = "") -> None:
         LOGGER.warning(f"'format' argument is missing. Using default 'format={overrides['format']}'.")
 
     # Run command in python
+    if not debug:  # the console process ends with this command: keep its import-time objects out of every collection
+        gc.freeze()
     getattr(model, mode)(**overrides)  # default args from model
 
     # Show help

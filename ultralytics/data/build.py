@@ -8,6 +8,7 @@ import os
 import random
 from collections.abc import Iterator
 from itertools import count
+from multiprocessing import get_start_method
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -38,7 +39,7 @@ from ultralytics.data.loaders import (
     autocast_list,
 )
 from ultralytics.data.utils import IMG_FORMATS, VID_FORMATS, add_polygon_background, get_split_fraction
-from ultralytics.utils import RANK, REQUEST_HEADERS, WORLD_SIZE, colorstr
+from ultralytics.utils import LINUX, RANK, REQUEST_HEADERS, WORLD_SIZE, colorstr
 from ultralytics.utils.checks import REMOTE_FILE_PREFIXES, check_file
 from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_0, TORCH_2_7, get_torch_device_backend
 
@@ -417,6 +418,8 @@ def build_dataloader(
         num_workers=nw,
         sampler=sampler,
         prefetch_factor=(4 if shuffle else 2) if nw > 0 else None,  # validation holds fewer batches between passes
+        # Python 3.14 moved Linux to forkserver, which takes ~1 s to start and re-runs scripts that lack a main guard
+        multiprocessing_context="fork" if nw and LINUX and get_start_method(allow_none=True) is None else None,
         pin_memory=pin_memory,
         collate_fn=getattr(dataset, "collate_fn", None),
         worker_init_fn=seed_worker,
@@ -456,7 +459,9 @@ def check_source(
     if isinstance(source, (str, int, Path)):  # int for local usb camera
         source = str(source)
         source_lower = source.lower()
-        is_stream = source_lower.startswith(("rtsp://", "rtmp://", "tcp://"))  # streams even with a video suffix
+        is_stream = source_lower.startswith(
+            ("rtsp://", "rtsps://", "rtmp://", "rtmps://", "tcp://", "udp://", "rtp://")
+        )  # streams even with a video suffix
         is_url = source_lower.startswith(("https://", "http://"))
         is_file = is_url and urlsplit(source_lower).path.rpartition(".")[-1] in (IMG_FORMATS | VID_FORMATS)
         webcam = source.isnumeric() or source_lower.endswith(".streams") or is_stream or (is_url and not is_file)
@@ -477,7 +482,7 @@ def check_source(
     elif isinstance(source, (list, tuple)):
         is_local_video = all(isinstance(s, (str, Path)) for s in source) and any(
             str(s).lower().rpartition(".")[-1] in VID_FORMATS - {"gif"}  # PIL reads GIF lists itself
-            and not str(s).lower().startswith(REMOTE_FILE_PREFIXES)
+            and not str(s).lower().startswith((*REMOTE_FILE_PREFIXES, "rtsps://", "rtmps://", "udp://", "rtp://"))
             for s in source
         )
         if not is_local_video:  # a video path list flows to LoadImagesAndVideos; PIL cannot open other video formats

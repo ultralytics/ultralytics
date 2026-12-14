@@ -4,14 +4,23 @@ from __future__ import annotations
 
 import contextlib
 from functools import partial
+from importlib import metadata
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from ultralytics.nn.modules import Detect, Pose, Pose26, Segment, YOLOESegment
-from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, MACOS, USER_CONFIG_DIR
-from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, ONNXRUNTIME_BUILDS, check_requirements, check_version
+from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, USER_CONFIG_DIR
+from ultralytics.utils.checks import (
+    IS_PYTHON_MINIMUM_3_13,
+    ONNXRUNTIME_BUILDS,
+    ONNXRUNTIME_CUDA,
+    check_python,
+    check_requirements,
+    check_version,
+    parse_requirements,
+)
 from ultralytics.utils.downloads import attempt_download_asset, safe_download
 from ultralytics.utils.tal import make_anchors
 
@@ -44,12 +53,12 @@ def tf_wrapper(model: torch.nn.Module) -> torch.nn.Module:
 
 def _tf_decode_boxes(self, x: dict[str, torch.Tensor]) -> torch.Tensor:
     """Decode bounding boxes for TensorFlow export."""
-    shape = x["feats"][0].shape  # BCHW
+    shape = x["feats"][0].shape[2:]  # HW
     boxes = x["boxes"]
     if self.format != "imx" and (self.dynamic or self.shape != shape):
         self.anchors, self.strides = (a.transpose(0, 1) for a in make_anchors(x["feats"], self.stride, 0.5))
         self.shape = shape
-    grid_h, grid_w = shape[2:4]
+    grid_h, grid_w = shape
     grid_size = torch.tensor([grid_w, grid_h, grid_w, grid_h], device=boxes.device).reshape(1, 4, 1)
     norm = self.strides / (self.stride[0] * grid_size)
     dbox = self.decode_bboxes(self.dfl(boxes) * norm, self.anchors.unsqueeze(0) * norm[:, :2], x.get("angle"))
@@ -62,13 +71,42 @@ def _tf_kpts_decode(self, kpts: torch.Tensor, is_pose26: bool = False) -> torch.
     bs = kpts.shape[0]
     # Precompute normalization factor to increase numerical stability
     y = kpts.view(bs, *self.kpt_shape, -1)
-    grid_h, grid_w = self.shape[2:4]
+    grid_h, grid_w = self.shape
     grid_size = torch.tensor([grid_w, grid_h], device=y.device).reshape(1, 2, 1)
     norm = self.strides / (self.stride[0] * grid_size)
     a = ((y[:, :, :2] + self.anchors) if is_pose26 else (y[:, :, :2] * 2.0 + (self.anchors - 0.5))) * norm
     if ndim == 3:
         a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
     return a.view(bs, self.nk, -1)
+
+
+def check_tf_requirements(cuda: bool = False):
+    """Install the TensorFlow export requirements in one step, before an ONNX export imports onnx and protobuf.
+
+    Args:
+        cuda (bool, optional): True to require GPU onnxruntime. Defaults to False.
+    """
+    check_python(">=3.10")  # onnx2tf requires Python>=3.10
+    builds = metadata.packages_distributions().get("tensorflow", [])  # any installed TensorFlow build is accepted
+    onnx = "onnx>=1.12.0,<2.0.0"
+    requirements = [
+        "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
+        # required by 'onnx2tf'; with TensorFlow pinned below, the resolver picks its matching tf_keras release
+        "tf_keras" if builds else f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",
+        "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
+        "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
+        "ai-edge-litert>=1.2.0",  # required by 'onnx2tf' package
+        onnx,
+        "onnxslim>=0.1.82",
+        # Interchangeable candidates so an installed variant is never dual-installed over
+        (ONNXRUNTIME_CUDA if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
+        # protobuf as an installed TensorFlow requires it, so an environment out of step with it is repaired
+        *(f"protobuf{r.specifier}" for b in builds for r in parse_requirements(package=b) if r.name == "protobuf"),
+    ]
+    if not builds:
+        requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
+    # One install that re-resolves onnx against TensorFlow's protobuf pin, with any installed TensorFlow pinned into it
+    check_requirements(requirements, constrain=[onnx, *(f"{b}=={metadata.version(b)}" for b in builds)])
 
 
 def onnx2saved_model(
@@ -100,31 +138,8 @@ def onnx2saved_model(
         - Downloads the onnx2tf calibration sample data file if not already present.
         - Removes temporary files and renames quantized models after conversion.
     """
+    check_tf_requirements(cuda)
     import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
-
-    try:
-        import tensorflow as tf
-    except ImportError:
-        check_requirements("tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
-    check_requirements(
-        "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
-        cmds="--no-deps",
-    )
-    ort = "onnxruntime-gpu[cuda]" if cuda else "onnxruntime"
-    check_requirements(
-        (
-            f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",  # required by 'onnx2tf' package
-            "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
-            "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
-            "ai-edge-litert>=1.2.0" + (",<1.4.0" if MACOS else ""),  # required by 'onnx2tf' package
-            "onnx>=1.12.0,<2.0.0",
-            "onnxslim>=0.1.82",
-            # Interchangeable candidates so an installed variant is never dual-installed over
-            (ort, *ONNXRUNTIME_BUILDS),
-        )
-    )
-    # Checked last as TF<=2.19 installs downgrade protobuf below the ONNX gencode; cap <7 to avoid PaddlePaddle segfault
-    check_requirements("protobuf>=6.31.1,<7.0.0")
     import tensorflow as tf
 
     if not cuda:

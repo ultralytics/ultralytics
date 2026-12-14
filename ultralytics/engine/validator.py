@@ -247,7 +247,7 @@ class BaseValidator:
             self.args.quantize = 16 if (self.device.type != "cpu" and trainer.amp) else None
             model = model.float()
             self.loss = {k: torch.zeros_like(v) for k, v in trainer.loss_items.items()}
-            self.args.plots &= trainer.stopper.possible_stop or (trainer.epoch == trainer.epochs - 1)
+            self.args.plots = False  # final_eval plots best.pt into the same files once training ends
             model.eval()
         else:
             if str(self.args.model).endswith(".yaml") and model is None:

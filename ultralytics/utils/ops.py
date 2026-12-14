@@ -112,8 +112,6 @@ def merge_tiles(
                 weights[y1:y2, x1:x2].add_(weight)
         return {key: output if discrete else output / weights}
 
-    import torchvision  # noqa (import here triggers torchvision NMS use in nms.py, every tiled image runs it)
-
     boxes = torch.cat([p["bboxes"] for p in predictions]).float()
     rotated = boxes.shape[1] == 5
     regions = boxes.new_tensor(windows)
@@ -909,7 +907,7 @@ def convert_torch2numpy_batch(batch: torch.Tensor) -> np.ndarray:
     Returns:
         (np.ndarray): Output NumPy array batch with shape (Batch, Height, Width, Channels) and dtype uint8.
     """
-    return (batch.permute(0, 2, 3, 1).contiguous() * 255).clamp(0, 255).byte().cpu().numpy()
+    return (batch.permute(0, 2, 3, 1) * 255).clamp_(0, 255).byte().contiguous().cpu().numpy()  # copy only uint8
 
 
 def clean_str(s):

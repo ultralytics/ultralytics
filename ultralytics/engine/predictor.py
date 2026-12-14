@@ -73,7 +73,7 @@ from ultralytics.utils import (
 )
 from ultralytics.utils.checks import check_imgsz, check_imshow
 from ultralytics.utils.plotting import class_activation_map
-from ultralytics.utils.torch_utils import CUDA_GRAPH_LOCK, attempt_compile, smart_inference_mode
+from ultralytics.utils.torch_utils import attempt_compile, smart_inference_mode
 
 STREAM_WARNING = """
 Inference results will accumulate in RAM unless `stream=True` is passed, which can cause out-of-memory errors for large
@@ -462,23 +462,24 @@ class BasePredictor:
                         pixels = 0
                     paths, im0s, s = self.batch
 
-                    # Preprocess, warmup and inference, holding CUDA_GRAPH_LOCK with postprocess so that no TensorRT
-                    # engine loading in another thread captures its CUDA graph while this batch uses the GPU
-                    with CUDA_GRAPH_LOCK.shared():
-                        with profilers[0]:
-                            im = self._preprocess_tiles(im0s, *tile_context) if tile_context else self.preprocess(im0s)
-                        if not self.done_warmup:
-                            self.model.warmup(im=im)
-                            self.done_warmup = True
-                        with profilers[1]:
-                            preds = self.inference(im, *args, **kwargs)
-                    if self.args.embed and not isinstance(self.args.embed, int):  # an int keeps the predictions
-                        yield from [preds] if isinstance(preds, torch.Tensor) else preds  # yield embed tensors
-                        continue
+                    # Preprocess
+                    with profilers[0]:
+                        im = self._preprocess_tiles(im0s, *tile_context) if tile_context else self.preprocess(im0s)
+
+                    if not self.done_warmup:
+                        self.model.warmup(im=im)
+                        self.done_warmup = True
+
+                    # Inference
+                    with profilers[1]:
+                        preds = self.inference(im, *args, **kwargs)
+                        if self.args.embed and not isinstance(self.args.embed, int):  # an int keeps the predictions
+                            yield from [preds] if isinstance(preds, torch.Tensor) else preds  # yield embed tensors
+                            continue
 
                     # Postprocess
                     pixels += im.shape[0] * im.shape[2] * im.shape[3]
-                    with CUDA_GRAPH_LOCK.shared(), profilers[2]:
+                    with profilers[2]:
                         self.results = self.postprocess(preds, im, im0s)
                         if tile_context is not None:
                             from ultralytics.engine.results import Results

@@ -71,7 +71,7 @@ class Profile(contextlib.ContextDecorator):
     def time(self):
         """Return the current time with accelerator synchronization if applicable."""
         if self.accelerator is not None:
-            self.accelerator.synchronize(self.device)
+            self.accelerator.current_stream(self.device).synchronize()  # a device sync breaks CUDA graph captures
         return time.perf_counter()
 
 

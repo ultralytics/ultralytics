@@ -7,7 +7,6 @@ import gc
 import math
 import os
 import random
-import threading
 import time
 from contextlib import contextmanager
 from copy import deepcopy
@@ -87,44 +86,6 @@ def torch_distributed_zero_first(local_rank: int):
     yield
     if initialized and local_rank == 0:
         dist.barrier(device_ids=[torch.cuda.current_device()]) if use_ids else dist.barrier()
-
-
-class CUDAGraphLock:
-    """Keep a CUDA graph capture from overlapping CUDA work in other threads, which fails both the work and the capture.
-
-    Predictor batches hold the lock shared and so run concurrently with each other. A TensorRT engine load holds it
-    exclusively, waiting for running batches while new batches wait behind it, so busy predictors cannot starve a load.
-    """
-
-    def __init__(self):
-        """Initialize an unheld lock."""
-        self._turnstile, self._count, self._idle, self._shared = threading.Lock(), threading.Lock(), threading.Lock(), 0
-
-    @contextmanager
-    def shared(self):
-        """Hold the lock shared, after any exclusive holder that is running or waiting."""
-        with self._turnstile:
-            pass
-        with self._count:
-            self._shared += 1
-            if self._shared == 1:
-                self._idle.acquire()
-        try:
-            yield
-        finally:
-            with self._count:
-                self._shared -= 1
-                if not self._shared:
-                    self._idle.release()  # threading.Lock may be released by another shared holder's thread
-
-    @contextmanager
-    def exclusive(self):
-        """Hold the lock exclusively once shared holders finish, one exclusive holder at a time."""
-        with self._turnstile, self._idle:
-            yield
-
-
-CUDA_GRAPH_LOCK = CUDAGraphLock()
 
 
 def smart_inference_mode(mode=True):

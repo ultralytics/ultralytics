@@ -1039,6 +1039,8 @@ When viewing a public dataset you do not own, click `Clone Dataset` to open the 
 
 For a new dataset, the clone dialog keeps **Clone Dataset** disabled while the URL is already used in the target workspace. Cloning requires enough remaining storage quota to hold the copy.
 
+A dataset created by cloning shows **Forked from** under its name and stats, linking to the source dataset's current owner and URL. The link appears only to viewers who can still open the source, so it is hidden when the source is deleted or private to a workspace they are not in.
+
 !!! note "Connected Datasets"
 
     Datasets backed by [cloud storage](../integrations/index.md) or [On Premise](../integrations/on-premise.md) sources cannot be cloned, because Platform does not hold their image bytes.

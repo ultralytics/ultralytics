@@ -1211,7 +1211,8 @@ def entrypoint(debug: str = "") -> None:
         LOGGER.warning(f"'format' argument is missing. Using default 'format={overrides['format']}'.")
 
     # Run command in python
-    gc.freeze()  # keep the ~1M objects torch creates on import out of every later collection, the one at exit included
+    if not debug:  # the console process ends with this command: keep its import-time objects out of every collection
+        gc.freeze()
     getattr(model, mode)(**overrides)  # default args from model
 
     # Show help

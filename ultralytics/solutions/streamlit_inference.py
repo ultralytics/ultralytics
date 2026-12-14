@@ -9,7 +9,7 @@ import cv2
 import torch
 
 from ultralytics import YOLO
-from ultralytics.cfg import TRACK_TASKS
+from ultralytics.cfg import TRACK_TASKS, parse_key_value_pair
 from ultralytics.utils import LOGGER, PREDICT_IOU
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.downloads import GITHUB_ASSETS_STEMS
@@ -259,8 +259,6 @@ class Inference:
 
 if __name__ == "__main__":
     import sys  # Import the sys module for accessing command-line arguments
-
-    from ultralytics.cfg import parse_key_value_pair
 
     # Create an Inference instance from 'key=value' command-line arguments, i.e. model=yolo26n.pt conf=0.5
     Inference(**dict(parse_key_value_pair(arg) for arg in sys.argv[1:])).inference()

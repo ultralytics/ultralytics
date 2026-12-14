@@ -101,6 +101,42 @@ The `model.val()` function, apart from producing numeric metrics, also yields vi
 
 For the [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [pose](../tasks/pose.md), and [OBB](../tasks/obb.md) tasks, the curve plots are prefixed by metric type: detection writes `Box*` curves, segmentation writes both `Box*` and `Mask*` curves, pose writes both `Box*` and `Pose*` curves, and OBB writes `Box*` curves.
 
+##### Save PR and F1 Curve Data to CSV
+
+To draw the curves yourself, read the arrays behind the plots from the object `model.val()` returns; they are filled even with `plots=False`. `metrics.box.curves_results` holds four `[x, y, x_label, y_label]` entries in the order of the PR, F1, precision and recall plots. `x` has 1,000 points from 0 to 1 (recall for the PR curve, confidence for the others), and `y` has one row per class with labels in the validation set, in the order of `metrics.box.ap_class_index`. All four curves are computed at an IoU of 0.50 (an OKS of 0.50 for pose keypoints).
+
+!!! example "Save curves to CSV and replot the F1 curve"
+
+    === "Python"
+
+        ```python
+        import csv
+
+        import matplotlib.pyplot as plt
+
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n.pt")
+        metrics = model.val(data="coco8.yaml")
+
+        # One CSV per curve: an x column, then one column per class
+        classes = [model.names[i] for i in metrics.box.ap_class_index]
+        for name, (x, y, x_label, y_label) in zip(["PR", "F1", "P", "R"], metrics.box.curves_results):
+            with open(f"Box{name}_curve.csv", "w", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow([x_label, *classes])
+                writer.writerows(zip(x, *y))
+
+        # Replot the F1-confidence curve averaged over classes
+        x, f1, x_label, y_label = metrics.box.curves_results[1]
+        plt.plot(x, f1.mean(0))
+        plt.xlabel(x_label)
+        plt.ylabel(y_label)
+        plt.savefig("my_F1_curve.png")
+        ```
+
+`BoxF1_curve.png` smooths its class-averaged line, so this unsmoothed mean is more jagged and can peak higher. Segmentation results hold the same arrays for masks in `metrics.seg.curves_results`, and pose results hold them for keypoints in `metrics.pose.curves_results`, each with its own `ap_class_index`. `metrics.curves` names every entry of `metrics.curves_results`, such as `F1-Confidence(B)` and `F1-Confidence(M)`.
+
 #### Results Storage
 
 For future reference, the results are saved to a directory, typically named `runs/detect/val`.

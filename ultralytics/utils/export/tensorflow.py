@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 from ultralytics.nn.modules import Detect, Pose, Pose26, Segment, YOLOESegment
-from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, MACOS, USER_CONFIG_DIR
+from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, USER_CONFIG_DIR
 from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, ONNXRUNTIME_BUILDS, check_requirements, check_version
 from ultralytics.utils.downloads import attempt_download_asset, safe_download
 from ultralytics.utils.tal import make_anchors
@@ -102,29 +102,22 @@ def onnx2saved_model(
     """
     import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
 
-    try:
-        import tensorflow as tf
-    except ImportError:
-        check_requirements("tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
-    check_requirements(
+    requirements = [
         "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
-        cmds="--no-deps",
-    )
-    ort = "onnxruntime-gpu[cuda]" if cuda else "onnxruntime"
-    check_requirements(
-        (
-            f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",  # required by 'onnx2tf' package
-            "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
-            "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
-            "ai-edge-litert>=1.2.0" + (",<1.4.0" if MACOS else ""),  # required by 'onnx2tf' package
-            "onnx>=1.12.0,<2.0.0",
-            "onnxslim>=0.1.82",
-            # Interchangeable candidates so an installed variant is never dual-installed over
-            (ort, *ONNXRUNTIME_BUILDS),
-        )
-    )
-    # Checked last as TF<=2.19 installs downgrade protobuf below the ONNX gencode; cap <7 to avoid PaddlePaddle segfault
-    check_requirements("protobuf>=6.31.1,<7.0.0")
+        f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",  # required by 'onnx2tf' package
+        "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
+        "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
+        "ai-edge-litert>=1.2.0",  # required by 'onnx2tf' package
+        "onnx>=1.12.0,<2.0.0",
+        "onnxslim>=0.1.82",
+        # Interchangeable candidates so an installed variant is never dual-installed over
+        ("onnxruntime-gpu[cuda]" if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
+    ]
+    try:
+        import tensorflow  # noqa: F401, any installed TensorFlow build is accepted
+    except ImportError:
+        requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
+    check_requirements(requirements)  # one install, which keeps TensorFlow's own protobuf and numpy pins
     import tensorflow as tf
 
     if not cuda:

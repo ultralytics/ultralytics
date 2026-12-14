@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 from functools import partial
+from importlib import metadata
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +16,7 @@ from ultralytics.utils.checks import (
     IS_PYTHON_MINIMUM_3_13,
     ONNXRUNTIME_BUILDS,
     ONNXRUNTIME_CUDA,
+    check_python,
     check_requirements,
     check_version,
 )
@@ -84,6 +85,7 @@ def check_tf_requirements(cuda: bool = False):
     Args:
         cuda (bool, optional): True to require GPU onnxruntime. Defaults to False.
     """
+    check_python(">=3.10")  # onnx2tf requires Python>=3.10
     requirements = [
         "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
         f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",  # required by 'onnx2tf' package
@@ -95,9 +97,11 @@ def check_tf_requirements(cuda: bool = False):
         # Interchangeable candidates so an installed variant is never dual-installed over
         (ONNXRUNTIME_CUDA if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
     ]
-    if not importlib.util.find_spec("tensorflow"):  # any installed TensorFlow build is accepted
+    builds = metadata.packages_distributions().get("tensorflow", [])  # any installed TensorFlow build is accepted
+    if not builds:
         requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
-    check_requirements(requirements)  # one install, which keeps TensorFlow's own protobuf and numpy pins
+    # One install, with any installed TensorFlow pinned into it so its own protobuf and numpy pins hold
+    check_requirements(requirements, constrain=[f"{b}=={metadata.version(b)}" for b in builds])
 
 
 def onnx2saved_model(

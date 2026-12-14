@@ -181,7 +181,7 @@ Pass `quantize=8` to add an INT8 `.tflite` alongside them.
 
 TensorFlow export does not run on macOS with Python 3.13 or newer; use Python 3.12 or earlier on macOS, or Linux.
 
-Requirements on Python 3.12 or earlier (on Python 3.13 or newer the export requires `tensorflow>2.19.0` and `tf_keras>2.19.0` instead), all in the `export-base` and `export-tensorflow` extras:
+Requirements on Python 3.10 to 3.12 (on Python 3.13 or newer the export requires `tensorflow>2.19.0` and `tf_keras>2.19.0` instead), all in the `export-base` and `export-tensorflow` extras:
 
 - `tensorflow>=2.0.0,<=2.19.0`
 - `onnx2tf>=1.26.3,<1.29.0`
@@ -256,8 +256,7 @@ resnet18_paddle_model/
 
 Requires `x2paddle`, `six`, and a PaddlePaddle build, which is installed automatically if missing:
 
-- `paddlepaddle==3.0.0` on ARM64
-- `paddlepaddle>=3.0.0,<3.3.0` on other platforms, including CUDA machines; conversion does not need a GPU build
+- `paddlepaddle>=3.0.0,<3.3.0`, also on CUDA machines; conversion does not need a GPU build
 - An installed `paddlepaddle-gpu>=3.0.0` from [PaddlePaddle's package index](https://www.paddlepaddle.org.cn/en/install/quick) is used instead. GPU builds are not on PyPI, so a GPU build older than 3.0.0 raises an error rather than being replaced by the CPU build.
 
 Not supported on NVIDIA Jetson.

@@ -543,7 +543,10 @@ def visualize_image_annotations(image_path: str, txt_path: str, label_map: dict[
     annotations = []
     with open(txt_path, encoding="utf-8") as file:
         for line in file:
-            class_id, x_center, y_center, width, height = map(float, line.split())
+            fields = line.split()
+            if not fields:
+                continue
+            class_id, x_center, y_center, width, height = map(float, fields)
             x = (x_center - width / 2) * img_width
             y = (y_center - height / 2) * img_height
             w = width * img_width

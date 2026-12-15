@@ -83,11 +83,13 @@ class DetectionPredictor(BasePredictor):
         spatial = isinstance(feats, torch.Tensor)
         save_feats = feats is not None and not spatial
         confidence, classes = self.args.conf, self.args.classes
-        if spatial and self.args.task == "detect" and (trackers := getattr(self, "trackers", ())):
-            tracker = trackers[0]
+        candidates = None
+        trackers = getattr(self, "trackers", ()) if self.args.mode == "track" and self.args.task == "detect" else ()
+        if trackers and hasattr(tracker := trackers[0], "recovery_floor"):
             # The tracker reads its scene from every class and applies `classes` itself, unless NMS is class-agnostic or
             # tiles are merged under one max_det.
-            classes = classes if self.args.agnostic_nms or self.args.tile else None
+            if not (self.args.agnostic_nms or self.args.tile):
+                classes, candidates = None, []
             # Retain low-score recovery candidates while respecting stricter detector confidence cutoffs.
             if confidence <= tracker.args.track_low_thresh:
                 confidence = min(confidence, tracker.recovery_floor)
@@ -103,6 +105,7 @@ class DetectionPredictor(BasePredictor):
             end2end=getattr(self.model, "end2end", False),
             rotated=self.args.task == "obb",
             return_idxs=save_feats,
+            candidates=candidates,
         )
         if classes is not self.args.classes and max(map(len, preds)) > self.args.max_det:  # cap as filtered NMS does
             for i, p in enumerate(preds):
@@ -118,6 +121,11 @@ class DetectionPredictor(BasePredictor):
 
         results = self.construct_results(preds, img, orig_imgs, **kwargs)
 
+        if candidates:
+            for r, raw in zip(results, candidates):
+                if 0 < len(r) < min(len(raw), self.args.max_det):
+                    ops.scale_boxes(img.shape[-2:], raw[:, :4], r.orig_shape)
+                    r._candidates = raw
         if spatial:  # Consume this batch before tile merging.
             self._feats = None
             obj_feats = [

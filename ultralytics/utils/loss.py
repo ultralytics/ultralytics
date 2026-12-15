@@ -140,13 +140,14 @@ class BboxLoss(nn.Module):
         fg = fg_mask.nonzero(as_tuple=True)  # gather once before computing distances for the selected anchors
         weight = target_scores[fg].sum(-1, keepdim=True)
         pred_dist = pred_dist[fg]
-        iou, target_ltrb = self._iou_and_dist(pred_bboxes[fg], target_bboxes[fg], anchor_points[fg[1]])
+        anchors = anchor_points.expand(*fg_mask.shape, 2)[fg]
+        iou, target_ltrb = self._iou_and_dist(pred_bboxes[fg], target_bboxes[fg], anchors)
         loss_iou = ((1.0 - iou) * weight).sum() / target_scores_sum
 
         if self.dfl_loss:  # DFLoss clamps the target distances to the bin range
             dist = self.dfl_loss(pred_dist.view(-1, self.dfl_loss.reg_max), target_ltrb)
         else:
-            stride = stride[fg[1]]
+            stride = stride.expand(*fg_mask.shape, 4)[fg]
             pred_dist, target_ltrb = pred_dist * stride, target_ltrb * stride
             for x in (pred_dist, target_ltrb):
                 x[..., 0::2].div_(imgsz[1])

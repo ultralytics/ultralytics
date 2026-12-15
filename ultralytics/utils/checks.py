@@ -480,7 +480,8 @@ def check_font(font=FONT):
     family = (family or name).casefold()
     for f in font_manager.fontManager.ttflist:
         regular = f.name.casefold() == family and f.style == "normal" and f.weight in (400, "normal")
-        if (regular or os.path.basename(f.fname).casefold() == key) and os.path.isfile(f.fname):
+        filename = os.path.basename(f.fname).casefold()
+        if (regular or key in (filename, os.path.splitext(filename)[0])) and os.path.isfile(f.fname):
             return f.fname
 
     # Download to USER_CONFIG_DIR if missing

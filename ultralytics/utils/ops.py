@@ -952,12 +952,12 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
     The NumPy fallback is validated against SciPy with exact optimal-cost parity across ~6.9k randomized cases (every
     shape including empty/tall/wide, ties, negatives, IoU- and RT-DETR-style matrices, `maximize` via negation,
     torch-tensor input) plus ~2k independent brute-force global-optimum checks. SciPy's compiled inner loop is faster,
-    but at the call-site sizes (smaller dimension = object count) the fallback runs in well under a millisecond:
+    but with up to about 100 objects (the smaller dimension) the fallback runs in well under a millisecond:
 
         cost matrix   NumPy   SciPy
         300 x 20      0.02ms  0.01ms
-        300 x 80      0.14ms  0.07ms
-        300 x 300     12ms    1.6ms
+        300 x 80      0.11ms  0.06ms
+        300 x 300     6.2ms   1.6ms
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
@@ -1003,34 +1003,30 @@ def _linear_sum_assignment_numpy(a):
     transposed = n > m
     if transposed:
         a, n, m = a.T, m, n  # ensure rows <= columns
-    u, v = np.zeros(n + 1), np.zeros(m)  # row and column dual potentials
-    p, way = np.zeros(m, np.intp), np.zeros(m, np.intp)  # column->row matches (0 is free) and path pointers
-    cols, rows = np.empty(n, np.intp), np.empty(n, np.intp)  # columns and rows visited by the current path
+    v, p = np.zeros(m), np.zeros(m, np.intp)  # column dual potentials and column->row matches (0 is free)
     for i in range(1, n + 1):
-        minv, k = a[i - 1] - v, 0  # reduced costs from the new row
-        while True:  # grow a shortest augmenting path from row i
+        minv, cols = a[i - 1] - v, []  # path costs from the new row and columns visited by its path
+        for _ in range(i):  # grow a shortest augmenting path from row i
             j0 = int(minv.argmin())
             delta = minv[j0]
             if delta == np.inf:
                 raise ValueError("cost matrix is infeasible")
-            u[i] += delta
-            if k:
-                u[rows[:k]] += delta
-                v[cols[:k]] -= delta
             if not p[j0]:
                 break
-            if not k:
-                way[:], vm = -1, v.copy()  # path pointers and column potentials, -inf on visited columns
-            minv -= delta
-            cols[k], rows[k], i0 = j0, p[j0], p[j0]
-            k += 1
+            if not cols:
+                vm, dist, costs = v.copy(), [], [minv.copy()]  # vm: column potentials, -inf on visited columns
+            cols.append(j0)
+            dist.append(delta)
             vm[j0], minv[j0] = -np.inf, np.inf
-            cur = a[i0 - 1] - u[i0] - vm
-            way[cur < minv] = j0
+            row = a[p[j0] - 1]
+            cur = row - vm
+            cur -= row[j0] - v[j0] - delta
+            costs.append(cur)
             np.minimum(minv, cur, out=minv)
-        while k and way[j0] >= 0:  # augment along the path
-            p[j0] = p[way[j0]]
-            j0 = way[j0]
+        if cols:
+            v[cols] += np.subtract(dist, delta)
+            while k := next(k for k, c in enumerate(costs) if c[j0] == delta):  # augment along the path
+                p[j0], j0, delta = p[cols[k - 1]], cols[k - 1], dist[k - 1]
         p[j0] = i
     cols = np.nonzero(p)[0]
     rows = p[cols] - 1

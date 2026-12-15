@@ -179,7 +179,7 @@ class BasePredictor:
         self.imgsz = None
         self.device = None
         self.dataset = None
-        self.vid_writer = {}  # dict of {save_path: video_writer, ...}
+        self.vid_writer, self._writer, self._writing = {}, None, None  # writers by save path, loop's encoder
         self.plotted_img = None
         self.source_type = None
         self.seen = 0
@@ -538,8 +538,7 @@ class BasePredictor:
             finally:  # also runs when a stream=True consumer abandons the generator or an error aborts the loop
                 self._writer.shutdown()  # finish the last frame before releasing its video writer
                 for v in self.vid_writer.values():
-                    if isinstance(v, cv2.VideoWriter):
-                        v.release()
+                    v.release()
                 batches.close()  # stop the prefetch worker before releasing the capture it reads
                 if hasattr(dataset, "close"):  # stop LoadStreams threads and release source captures
                     dataset.close()
@@ -689,7 +688,8 @@ class BasePredictor:
             if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
                 if self._writing:
                     self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
-                self._writing = self._writer.submit(self.vid_writer[save_path].write, im.copy())  # callbacks may draw
+                write = self.vid_writer[save_path].write  # copy for the thread (callbacks draw); no future when inline
+                self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im) and None
 
         # Save images
         else:

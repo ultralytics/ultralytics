@@ -1067,7 +1067,8 @@ def is_colab():
     Returns:
         (bool): True if running inside a Colab notebook, False otherwise.
     """
-    return "COLAB_RELEASE_TAG" in os.environ or "COLAB_BACKEND_VERSION" in os.environ
+    # Kaggle images also set COLAB_RELEASE_TAG
+    return not is_kaggle() and ("COLAB_RELEASE_TAG" in os.environ or "COLAB_BACKEND_VERSION" in os.environ)
 
 
 def is_kaggle():
@@ -1076,7 +1077,7 @@ def is_kaggle():
     Returns:
         (bool): True if running inside a Kaggle kernel, False otherwise.
     """
-    return os.environ.get("PWD") == "/kaggle/working" and os.environ.get("KAGGLE_URL_BASE") == "https://www.kaggle.com"
+    return "KAGGLE_KERNEL_RUN_TYPE" in os.environ
 
 
 def is_jupyter():

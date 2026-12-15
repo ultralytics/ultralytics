@@ -148,7 +148,7 @@ When the version finishes, open its **Output** tab to download the weights. If a
 ## Limitations and Troubleshooting
 
 - **`No matching distribution found for ultralytics`**: the notebook has no internet access. Turn it on under **Settings** and run the install cell again.
-- **`Invalid CUDA 'device=0,1' requested`**, or training that runs on `CPU`: no GPU is attached. Select **Accelerator > GPU T4 x2** and run the install cell again in the new session. The error text suggests a Colab menu, which Kaggle does not have.
+- **`Invalid CUDA 'device=0,1' requested`**, or training that runs on `CPU`: no GPU is attached. Select **Accelerator > GPU T4 x2** and run the install cell again in the new session.
 - **`pip's dependency resolver does not currently take into account all the packages that are installed`**: appears after `pip install --upgrade --force-reinstall ultralytics`, which upgrades Kaggle's PyTorch, NumPy and other packages. Some preinstalled packages, such as `numba`, do not support the new NumPy. Start a new session and use `%pip install ultralytics`, which keeps Kaggle's versions.
 - **TPU**: Ultralytics YOLO26 trains on Kaggle's GPUs or CPU, not on `TPU v5e-8`.
 

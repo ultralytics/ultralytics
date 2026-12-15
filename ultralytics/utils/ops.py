@@ -1006,7 +1006,7 @@ def _linear_sum_assignment_numpy(a):
     v, p = np.zeros(m), np.zeros(m, np.intp)  # column dual potentials and column->row matches (0 is free)
     for i in range(1, n + 1):
         minv, cols = a[i - 1] - v, []  # path costs from the new row and columns visited by its path
-        while True:  # grow a shortest augmenting path from row i
+        for _ in range(i):  # grow a shortest augmenting path from row i
             j0 = int(minv.argmin())
             delta = minv[j0]
             if delta == np.inf:

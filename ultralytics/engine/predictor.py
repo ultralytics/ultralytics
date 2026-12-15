@@ -180,6 +180,7 @@ class BasePredictor:
         self.device = None
         self.dataset = None
         self.vid_writer = {}  # dict of {save_path: video_writer, ...}
+        self._writer = self._writing = None  # the inference loop's encoding thread; other callers write inline
         self.plotted_img = None
         self.source_type = None
         self.seen = 0
@@ -689,7 +690,10 @@ class BasePredictor:
             if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
                 if self._writing:
                     self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
-                self._writing = self._writer.submit(self.vid_writer[save_path].write, im.copy())  # callbacks may draw
+                if self._writer:
+                    self._writing = self._writer.submit(self.vid_writer[save_path].write, im.copy())  # callbacks may draw
+                else:  # called outside stream_inference(), which owns the thread and waits on its last frame
+                    self.vid_writer[save_path].write(im)
 
         # Save images
         else:

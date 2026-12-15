@@ -2162,7 +2162,11 @@ class NMSModel(torch.nn.Module):
         for i in range(bs):
             box, cls, score, extra = boxes[i], classes[i], scores[i], extras[i]
             mask = score > self.args.conf
-            if self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
+            if self.args.format == "onnx" and rocm_is_available():
+                # MIGraphX needs a fixed candidate count: zero the scores below conf and keep the top `max_det * 5`
+                score *= mask
+                mask = score.topk(min(self.args.max_det * 5, score.shape[0])).indices
+            elif self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
                 # Keep one anchor with its score zeroed: CoreML aborts on an empty gather and ONNX Runtime CUDA on an
                 # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()

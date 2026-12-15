@@ -21,7 +21,7 @@ Agents is available in personal and team workspaces.
 
 The same workflow can check a construction photo for people. Select the Gate to inspect or change the condition.
 
-![Ultralytics Platform Agents Person detection workflow with True and False Gate branches](https://cdn.ul.run/i/816dcd98e7c212ef0a1997bd0f31c964.avif)<!-- screenshot -->
+![Ultralytics Platform Agents Person detection workflow with True and False Gate branches](https://cdn.ul.run/i/b5bbad1b567d3103d20f7ef1174d1522.avif)<!-- screenshot -->
 
 You can run a draft before saving it. Click **Save** to name the workflow, or choose **⋯ > Python** to view the generated code.
 
@@ -37,7 +37,7 @@ Click **Add block > Templates**, choose a workflow, then click **Load Template**
 | **Find Missing Annotations**     | Checks unannotated training images for people and collects matches for review. |
 | **Capture and Alert**            | Saves a matching image to a dataset and sends a Slack message.                 |
 
-![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/51ba04acbb164c69f6c6d0316c59b150.avif)<!-- screenshot -->
+![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/6aed30a4bb3d1b9903aac5eb503a0db0.avif)<!-- screenshot -->
 
 For **YOLO → VLM Monitor**, open **Describe the scene** to change the model or prompt. The workspace owner must [add the provider key](account/api-keys.md#provider-keys-for-agents-and-annotation) for the selected model. The monitor analyzes the input each time you click **Run**.
 
@@ -81,7 +81,7 @@ A **Deployment** block selects the endpoint used for a prediction step. The exec
 | **Export**                                 | Export a model using Platform's existing export workflow                                                         |
 | **Output**                                 | Display the upstream result                                                                                      |
 
-Select a block to edit its settings. A Gate routes each input through **True** when the condition matches and **False** otherwise. Click **+** beside either output to add a block. You can connect multiple actions to the same output, such as collecting an image and sending a Slack alert. An unconnected output ends that path.
+Select a block to edit its settings. A Gate routes each input through **True** when the condition matches and **False** otherwise. Click **+** beside an unconnected output to add a block. To send a Slack alert and collect the same image, drag a second connection from the same output to the other action. An unconnected output ends that path.
 
 ### Filter Detections with a Condition
 
@@ -104,9 +104,9 @@ To find images that might need a person annotation, load **Find Missing Annotati
 3. Select **Review dataset** and choose a different dataset you can edit. [Create a dataset](data/datasets.md) first if needed. Leave **Copy** set to **Images only**.
 4. Click **Run**, then open the destination in the [annotation editor](data/annotation.md) to review and label the matches. YOLO predictions help select images but do not become annotations.
 
-![Ultralytics Platform Agents Dataset block filtering Construction PPE images by annotation](https://cdn.ul.run/i/7922c37f9c719c1cd5a6c5faa18258c1.avif)<!-- screenshot -->
+![Ultralytics Platform Agents Dataset block filtering Construction PPE images by annotation](https://cdn.ul.run/i/ce27fbacb3c5450a3070db78b408611d.avif)<!-- screenshot -->
 
-**Include images** filters the source split before **Maximum images** applies. Choose all images, annotated or unannotated images, or a specific class. Depth datasets use **Paired** and **Unpaired**. A class filter checks existing annotations, while a Gate checks model predictions.
+**Include images** filters the source split before **Maximum images** applies. Set the limit to `0` to process all matches within the execution limits. Choose all images, annotated or unannotated images, or a specific class. Depth datasets use **Paired** and **Unpaired**. A class filter checks existing annotations, while a Gate checks model predictions.
 
 For example, to find missed detections, select validation images annotated as `person` and set a Gate for a person count of `0`. Connect **True** to a review dataset and choose **Selected class only** to keep the person annotations for comparison.
 
@@ -116,7 +116,7 @@ For example, to find missed detections, select validation images annotated as `p
 | **All annotations**       | Images with their existing annotations and original split.                                           |
 | **Selected class only**   | Images with annotations for the class selected on the source Dataset block and their original split. |
 
-To copy annotations, use compatible workspace datasets you can edit. Official examples support **Images only**. Existing images are skipped, and storage quotas apply. Local uploads and connected cloud or on-premise datasets cannot supply images for collection.
+Collection requires hosted datasets. Local uploads and connected cloud or on-premise datasets are ineligible. To copy annotations, use compatible workspace datasets you can edit. Official examples support **Images only**. Existing images are skipped, and storage quotas apply.
 
 ### Send Conditional Slack Alerts
 

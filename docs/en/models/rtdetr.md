@@ -119,9 +119,9 @@ This table presents the model types, the specific pretrained weights, the tasks 
 
     [`rtdetr-resnet50.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/rt-detr/rtdetr-resnet50.yaml) and [`rtdetr-resnet101.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/rt-detr/rtdetr-resnet101.yaml) are shipped as YAML architectures only. Ultralytics releases pretrained weights only for `rtdetr-l` and `rtdetr-x`. Instantiate the ResNet variants from YAML (for example, `RTDETR("rtdetr-resnet50.yaml")`) and train or fine-tune them as needed.
 
-## Ideal Use Cases
+## Use Cases
 
-RT-DETR is particularly well-suited for applications requiring both high accuracy and real-time performance:
+When evaluating RT-DETR, measure accuracy and latency on the hardware and image sizes your application uses.
 
 - **Autonomous Driving**: For reliable environmental perception in [self-driving systems](https://www.ultralytics.com/solutions/computer-vision-in-automotive) where both speed and accuracy are critical.
 - **Advanced Robotics**: Enabling [robots](https://www.ultralytics.com/blog/from-algorithms-to-automation-ais-role-in-robotics) to perform complex tasks requiring accurate object recognition and interaction in dynamic environments.
@@ -207,9 +207,9 @@ Use the Ultralytics Python API to load the pretrained PaddlePaddle RT-DETR model
         yolo predict model=rtdetr-l.pt source=path/to/bus.jpg
         ```
 
-### Why should I choose Baidu's RT-DETR over other real-time object detectors?
+### How does RT-DETR select object queries?
 
-Baidu's RT-DETR combines an efficient hybrid encoder with IoU-aware query selection, which reduces computational cost while maintaining high accuracy. Its ability to adjust inference speed by using different decoder layers without retraining adds flexibility, which is useful for real-time applications on accelerated backends such as CUDA with TensorRT. The transformer architecture also captures more global context than traditional CNN-based detectors.
+RT-DETR uses an efficient hybrid encoder to combine features at different scales. Its IoU-aware query selection gives the decoder initial candidates based on both classification confidence and localization quality.
 
 ### How does RT-DETR support adaptable inference speed for different real-time applications?
 

@@ -76,9 +76,9 @@ The original YOLOv4 paper can be found on [arXiv](https://arxiv.org/abs/2004.109
 
 ## FAQ
 
-### What is YOLOv4 and why should I use it for object detection?
+### What is YOLOv4?
 
-YOLOv4, which stands for "You Only Look Once version 4," is a real-time object detection model developed by Alexey Bochkovskiy and colleagues in 2020. It balances speed and accuracy, making it suitable for real-time applications. YOLOv4's architecture incorporates techniques such as Weighted-Residual-Connections (WRC), Cross-Stage-Partial-connections (CSP), and Self-adversarial-training (SAT), which together achieved state-of-the-art results at release. YOLOv4 runs efficiently on a single conventional GPU; for native training and deployment with the Ultralytics package, use YOLO26.
+YOLOv4 is a real-time object detector introduced by Alexey Bochkovskiy and colleagues in 2020. It combines a CSPDarknet53 backbone with a PANet neck and a YOLOv3 detection head.
 
 ### How does the architecture of YOLOv4 enhance its performance?
 
@@ -92,6 +92,6 @@ The architecture of YOLOv4 includes several key components: the backbone, the ne
 
 YOLOv4 is designed to optimize both speed and accuracy for real-time object detection. It runs on a single conventional GPU for both training and inference, which reduces hardware cost and makes it practical for applications ranging from [recommendation systems](https://www.ultralytics.com/glossary/recommendation-system) to standalone process management.
 
-### How can I get started with YOLOv4 if Ultralytics does not currently support it?
+### Does Ultralytics support YOLOv4?
 
-To get started with YOLOv4, you should visit the official [YOLOv4 GitHub repository](https://github.com/AlexeyAB/darknet). Follow the installation instructions provided in the README file, which typically include cloning the repository, installing dependencies, and setting up environment variables. Once installed, you can train the model by preparing your dataset, configuring the model parameters, and following the usage instructions provided. Since Ultralytics does not currently support YOLOv4, it is recommended to refer directly to the YOLOv4 GitHub for the most up-to-date and detailed guidance.
+The Ultralytics package does not support YOLOv4 weights. For a new object detection project, follow the [Ultralytics quickstart](../quickstart.md) to run a supported model such as [Ultralytics YOLO26](yolo26.md).

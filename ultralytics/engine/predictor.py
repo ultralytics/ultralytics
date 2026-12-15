@@ -691,7 +691,9 @@ class BasePredictor:
                 if self._writing:
                     self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
                 if self._writer:
-                    self._writing = self._writer.submit(self.vid_writer[save_path].write, im.copy())  # callbacks may draw
+                    self._writing = self._writer.submit(
+                        self.vid_writer[save_path].write, im.copy()
+                    )  # callbacks may draw
                 else:  # called outside stream_inference(), which owns the thread and waits on its last frame
                     self.vid_writer[save_path].write(im)
 

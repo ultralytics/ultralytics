@@ -210,7 +210,7 @@ When contributing code to Ultralytics projects, keep these best practices in min
 - **Consider compatibility:** Before making changes, consider whether they might break existing code using Ultralytics.
 - **Use consistent formatting:** Tools like [Ruff Formatter](https://github.com/astral-sh/ruff) can help maintain stylistic consistency.
 
-If you are adding a **new hardware export format or runtime backend** (compilation toolkit, accelerator runtime, edge AI platform), follow the dedicated [Contribute a Hardware Integration](../integrations/hardware-integration.md) guide. It covers the `Exporter` and `AutoBackend` patterns, dependency standards, documentation expectations, and the QA checklist used to review new integration PRs.
+To add an export format or runtime backend for new hardware, read [Contribute a Hardware Integration](../integrations/hardware-integration.md) first.
 
 ## Reviewing Pull Requests
 

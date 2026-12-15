@@ -25,6 +25,17 @@ boxes and labels are drawn from `result.texts`.
 Detection and recognition remain separate components, so you can pair any text detector with PP-OCRv6 or your own
 recognition model.
 
+<p align="center">
+  <br>
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/9icGUXrlcMs"
+    title="YouTube video player" frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+  <br>
+  <strong>Watch:</strong> How to Extract Text from Images with Ultralytics YOLO-OCR | Python Tutorial | New OCR 🚀
+</p>
+
 ## Why Use Scene Text OCR?
 
 - **Any rotation:** Pages turned 90° or upside down read in the right order without preprocessing.

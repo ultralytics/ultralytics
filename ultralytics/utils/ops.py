@@ -1002,35 +1002,31 @@ def _linear_sum_assignment_numpy(a):
         return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
     transposed = n > m
     if transposed:
-        a, n, m = a.T, m, n  # ensure rows <= columns
-    u, v = np.zeros(n + 1), np.zeros(m)  # row and column dual potentials
-    p, way = np.zeros(m, np.intp), np.zeros(m, np.intp)  # column->row matches (0 is free) and path pointers
-    cols, rows = np.empty(n, np.intp), np.empty(n, np.intp)  # columns and rows visited by the current path
+        a, n, m = np.ascontiguousarray(a.T), m, n  # ensure rows <= columns
+    v, p = np.zeros(m), np.zeros(m, np.intp)  # column dual potentials and column->row matches (0 is free)
+    cols, dist, cur = np.empty(n, np.intp), np.empty(n), np.empty((n, m))  # visited columns, their costs, path costs
     for i in range(1, n + 1):
-        minv, k = a[i - 1] - v, 0  # reduced costs from the new row
+        minv, k = a[i - 1] - v, 0  # path costs from the new row
         while True:  # grow a shortest augmenting path from row i
             j0 = int(minv.argmin())
             delta = minv[j0]
             if delta == np.inf:
                 raise ValueError("cost matrix is infeasible")
-            u[i] += delta
-            if k:
-                u[rows[:k]] += delta
-                v[cols[:k]] -= delta
             if not p[j0]:
                 break
             if not k:
-                way[:], vm = -1, v.copy()  # path pointers and column potentials, -inf on visited columns
-            minv -= delta
-            cols[k], rows[k], i0 = j0, p[j0], p[j0]
+                cur[0], vm = minv, v.copy()  # column potentials, -inf on visited columns
             k += 1
+            cols[k], dist[k] = j0, delta
             vm[j0], minv[j0] = -np.inf, np.inf
-            cur = a[i0 - 1] - u[i0] - vm
-            way[cur < minv] = j0
-            np.minimum(minv, cur, out=minv)
-        while k and way[j0] >= 0:  # augment along the path
-            p[j0] = p[way[j0]]
-            j0 = way[j0]
+            row, c = a[p[j0] - 1], cur[k]
+            np.subtract(row, vm, out=c)
+            c -= row[j0] - v[j0] - delta
+            np.minimum(minv, c, out=minv)
+        if k:
+            v[cols[1 : k + 1]] += dist[1 : k + 1] - delta
+        while k and (way := cur[: k + 1, j0].argmin()):  # augment along the path
+            p[j0], j0 = p[cols[way]], cols[way]
         p[j0] = i
     cols = np.nonzero(p)[0]
     rows = p[cols] - 1

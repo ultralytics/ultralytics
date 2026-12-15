@@ -179,8 +179,7 @@ class BasePredictor:
         self.imgsz = None
         self.device = None
         self.dataset = None
-        self.vid_writer = {}  # dict of {save_path: video_writer, ...}
-        self._writer = self._writing = None  # the inference loop's encoding thread; other callers write inline
+        self.vid_writer, self._writer, self._writing = {}, None, None  # writers by save path, loop's encoder
         self.plotted_img = None
         self.source_type = None
         self.seen = 0
@@ -538,10 +537,8 @@ class BasePredictor:
                     yield from self.results
             finally:  # also runs when a stream=True consumer abandons the generator or an error aborts the loop
                 self._writer.shutdown()  # finish the last frame before releasing its video writer
-                self._writer = None  # later calls outside the loop write inline
                 for v in self.vid_writer.values():
-                    if isinstance(v, cv2.VideoWriter):
-                        v.release()
+                    v.release()
                 batches.close()  # stop the prefetch worker before releasing the capture it reads
                 if hasattr(dataset, "close"):  # stop LoadStreams threads and release source captures
                     dataset.close()
@@ -691,10 +688,8 @@ class BasePredictor:
             if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
                 if self._writing:
                     self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
-                if self._writer:  # copied, since callbacks may draw on the image
-                    self._writing = self._writer.submit(self.vid_writer[save_path].write, im.copy())
-                else:  # called outside stream_inference(), which owns the thread and waits on its last frame
-                    self.vid_writer[save_path].write(im)
+                write = self.vid_writer[save_path].write  # inline outside stream_inference(), which owns the thread
+                self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im)  # copy: callbacks draw
 
         # Save images
         else:

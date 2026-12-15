@@ -956,8 +956,8 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
 
         cost matrix   NumPy   SciPy
         300 x 20      0.02ms  0.01ms
-        300 x 80      0.14ms  0.07ms
-        300 x 300     12ms    1.6ms
+        300 x 80      0.11ms  0.05ms
+        300 x 300     5.4ms   1.5ms
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.

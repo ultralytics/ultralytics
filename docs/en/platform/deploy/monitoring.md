@@ -180,9 +180,9 @@ Available charts depend on the task and collected predictions:
 | **Prediction Dimensions** | Prediction width and height relative to the input image, when box dimensions are available                      |
 | **Prediction Locations**  | Spatial heatmap of predictions, when location data is available                                                 |
 
-![Ultralytics Platform Deployment Monitoring Prediction Statistics](https://cdn.ul.run/i/8e9d5dd5c93505e96cbb524694b69cc2.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Prediction Statistics](https://cdn.ul.run/i/eaeeb78b84796810565f58105ea06fe6.avif)<!-- screenshot -->
 
-![Ultralytics Platform Deployment Monitoring Confidence And Spatial Statistics](https://cdn.ul.run/i/aa6ad619255bb1a784ab78a54803fb52.avif)<!-- screenshot -->
+![Ultralytics Platform Deployment Monitoring Confidence And Spatial Statistics](https://cdn.ul.run/i/7e334ac35cfc12dd48cafc7f7c5aa6d1.avif)<!-- screenshot -->
 
 !!! tip "Interpreting Statistics"
 

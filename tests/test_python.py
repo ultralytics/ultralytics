@@ -794,6 +794,15 @@ def test_track_reid_auto_user_detections(tracker_type):
         tracker.update(overlap, img)
         assert len(tracker.update(overlap, img)) == 1
 
+        # A weak observation at the old location must not take a fast-moving track's ID, even with a duplicate.
+        tracker.reset()
+        box = [200, 175, 328, 431]
+        for _ in range(10):
+            previous = tracker.update(Boxes(torch.tensor([[*box, 0.9, 0]]), img.shape[:2]))
+        detections = [[295, 175, 423, 431, 0.9, 0], [318, 175, 446, 431, 0.8, 0], [*box, 0.08, 0]]
+        tracks = tracker.update(Boxes(torch.tensor(detections), img.shape[:2]))
+        assert tracks[:, [4, -1]].tolist() == [[previous[0, 4], 0]]
+
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 @pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # seg/pose add no lines

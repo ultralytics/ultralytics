@@ -317,11 +317,17 @@ class UltralyticsTracker:
         if weak.any():
             # A faint observation can update motion for an established identity, but cannot start or report a track.
             known = mature & (self.time - d["trusted"] <= 0.25) & (d["peak"] >= 0.75)
-            reward[:, weak] *= 0.01 * (known[:, None] & (iou[:, weak] >= 0.30))
-        if reward.any():
-            a, b = linear_sum_assignment(-reward, fallback=_lap_assignment)
-            use = reward[a, b] > 0.0
-            match[b[use]] = a[use]
+            reward[:, weak] *= known[:, None] & (iou[:, weak] >= 0.30)
+        # Match trusted detections first. Only the remaining tracks can use weaker observations for motion.
+        for group in (~weak, weak):
+            detections = np.flatnonzero(group)
+            if len(detections):
+                cost = -reward[:, detections]
+                if cost.any():
+                    a, b = linear_sum_assignment(cost, fallback=_lap_assignment)
+                    use = cost[a, b] < 0
+                    match[detections[b[use]]] = a[use]
+                    reward[a[use]] = 0
         return match
 
     def _finalize_scores(self, score, gate, age, missed, extent, conf, shape):
@@ -637,6 +643,10 @@ class UltralyticsTracker:
         floor = seed - min(max(0.0, seed - 0.2), 0.85 * (1.0 - seed))
         admission = np.minimum(seed, prior) - 0.32 * min(1.0, weak_mass / 60.0)
         birth = ((match == -1) & trusted & (conf >= np.maximum(floor, admission).astype(conf.dtype))).nonzero()[0]
+        if len(birth):
+            overlap = bbox_ioa(boxes[birth], boxes, iou=True)
+            rivals = ((match >= 0) | (conf[None] > conf[birth, None])) & (label[birth, None] == label)
+            birth = birth[~((overlap > 0.5) & rivals).any(1)]
         if len(birth):
             n, initial = len(birth), state[birth]
             new = {

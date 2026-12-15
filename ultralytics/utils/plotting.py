@@ -413,7 +413,7 @@ class Annotator:
         if self.pil:  # TrueType text on a BGR copy of the image, all other drawing uses cv2/NumPy
             self.im = np.array(im, order="C")
             size = font_size or max(round(sum(im.shape[:2]) / 2 * 0.035), 12)
-            self.font = _font(FONT_UNICODE if non_ascii else font, size)
+            self.font = _font(FONT_UNICODE if non_ascii and font == FONT else font, size)
         else:  # draw in place on the caller's BGR image
             assert im.is_contiguous() if input_is_tensor else im.data.contiguous, (
                 "Image not contiguous. Apply contiguous() or np.ascontiguousarray(im) to Annotator input images."

@@ -124,7 +124,6 @@ The updated release is available under CC BY 4.0. Ultralytics revised the instan
             title = { factory_package Dataset },
             type = { Open Source Dataset },
             author = { factorypackage },
-            url = { https://universe.roboflow.com/factorypackage/factory_package },
             year = { 2024 },
             month = { jan },
             note = { visited on 2024-01-24 },

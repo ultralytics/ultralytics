@@ -127,7 +127,6 @@ The dataset is available under CC BY 4.0. Ultralytics revised the masks and grou
               title = { car-seg Dataset },
               type = { Open Source Dataset },
               author = { Gianmarco Russo },
-              url = { https://universe.roboflow.com/gianmarco-russo-vt9xr/car-seg-un1pm },
               year = { 2023 },
               month = { nov },
               note = { visited on 2024-01-24 },

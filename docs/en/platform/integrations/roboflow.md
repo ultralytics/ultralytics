@@ -44,7 +44,7 @@ Roboflow projects are mapped to the matching [YOLO task type](../data/index.md#s
 
 !!! note "Where to find your Roboflow API key"
 
-    Follow Roboflow's guide to [find your API key](https://docs.roboflow.com/reference/authentication/authentication/find-your-roboflow-api-key).
+    See Roboflow's documentation for how to find your API key.
 
 !!! note "Unsupported projects are skipped"
 

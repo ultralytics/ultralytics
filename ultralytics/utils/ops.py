@@ -956,8 +956,8 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
 
         cost matrix   NumPy   SciPy
         300 x 20      0.02ms  0.01ms
-        300 x 80      0.11ms  0.05ms
-        300 x 300     5.4ms   1.5ms
+        300 x 80      0.11ms  0.06ms
+        300 x 300     6.2ms   1.6ms
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
@@ -1002,11 +1002,10 @@ def _linear_sum_assignment_numpy(a):
         return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
     transposed = n > m
     if transposed:
-        a, n, m = np.ascontiguousarray(a.T), m, n  # ensure rows <= columns
+        a, n, m = a.T, m, n  # ensure rows <= columns
     v, p = np.zeros(m), np.zeros(m, np.intp)  # column dual potentials and column->row matches (0 is free)
-    cols, dist, cur = np.empty(n, np.intp), np.empty(n), np.empty((n, m))  # visited columns, their costs, path costs
     for i in range(1, n + 1):
-        minv, k = a[i - 1] - v, 0  # path costs from the new row
+        minv, cols = a[i - 1] - v, []  # path costs from the new row and columns visited by its path
         while True:  # grow a shortest augmenting path from row i
             j0 = int(minv.argmin())
             delta = minv[j0]
@@ -1014,19 +1013,20 @@ def _linear_sum_assignment_numpy(a):
                 raise ValueError("cost matrix is infeasible")
             if not p[j0]:
                 break
-            if not k:
-                cur[0], vm = minv, v.copy()  # column potentials, -inf on visited columns
-            k += 1
-            cols[k], dist[k] = j0, delta
+            if not cols:
+                vm, dist, costs = v.copy(), [], [minv.copy()]  # vm: column potentials, -inf on visited columns
+            cols.append(j0)
+            dist.append(delta)
             vm[j0], minv[j0] = -np.inf, np.inf
-            row, c = a[p[j0] - 1], cur[k]
-            np.subtract(row, vm, out=c)
-            c -= row[j0] - v[j0] - delta
-            np.minimum(minv, c, out=minv)
-        if k:
-            v[cols[1 : k + 1]] += dist[1 : k + 1] - delta
-        while k and (way := cur[: k + 1, j0].argmin()):  # augment along the path
-            p[j0], j0 = p[cols[way]], cols[way]
+            row = a[p[j0] - 1]
+            cur = row - vm
+            cur -= row[j0] - v[j0] - delta
+            costs.append(cur)
+            np.minimum(minv, cur, out=minv)
+        if cols:
+            v[cols] += np.subtract(dist, delta)
+        while cols and (k := next(k for k, c in enumerate(costs) if c[j0] == delta)):  # augment along the path
+            p[j0], j0, delta = p[cols[k - 1]], cols[k - 1], dist[k - 1]
         p[j0] = i
     cols = np.nonzero(p)[0]
     rows = p[cols] - 1

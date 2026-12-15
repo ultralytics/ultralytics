@@ -310,13 +310,14 @@ class TaskAlignedAssigner(nn.Module):
         # Assigned target scores
         target_labels.clamp_(0)
 
-        # 10x faster than F.one_hot()
-        target_scores = torch.zeros(
-            (target_labels.shape[0], target_labels.shape[1], self.num_classes),
-            dtype=torch.int8,
-            device=target_labels.device,
-        )  # (b, h*w, 80)
-        target_scores.scatter_(2, target_labels.unsqueeze(-1), (fg_mask > 0).to(torch.int8).unsqueeze(-1))
+        target_scores = target_labels.new_zeros((*target_labels.shape, self.num_classes), dtype=torch.int8)
+        index = target_labels.unsqueeze(-1)
+        if target_scores.is_cuda and torch.are_deterministic_algorithms_enabled():
+            # A tensor source triggers a costly deterministic sort on CUDA.
+            target_scores.scatter_(2, index, 1)
+            target_scores.masked_fill_((fg_mask <= 0).unsqueeze(-1), 0)
+        else:
+            target_scores.scatter_(2, index, (fg_mask > 0).to(torch.int8).unsqueeze(-1))
 
         return target_labels, target_bboxes, target_scores
 

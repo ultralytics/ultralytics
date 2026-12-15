@@ -122,7 +122,7 @@ In an interactive session, download `best.pt` before the session ends: open **Ou
 
 To keep a run or resume it later, train with **Save & Run All**, as shown [below](#run-in-the-background). It does not save what you already trained interactively. It runs the whole notebook again in a new session and stores everything in `/kaggle/working` as the notebook's output. Datasets that Ultralytics downloads, such as COCO8, also land in `/kaggle/working/datasets` and count toward the 20 GB.
 
-To [resume an interrupted run](../modes/train.md#resuming-interrupted-trainings) in a new session, turn on the GPU and install Ultralytics again. Then click **Add Input**, attach the output of the notebook that holds the checkpoint, and load its `last.pt` from the copied path:
+To [resume an interrupted run](../modes/train.md#resuming-interrupted-trainings) in a new session, turn on the GPU and install Ultralytics again. Then click **Add Input**, attach the output of the notebook that holds the checkpoint, and load its `last.pt`. Replace `<username>` and `<notebook>` in the path with your own:
 
 ```python
 from ultralytics import YOLO

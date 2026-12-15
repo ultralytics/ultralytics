@@ -538,6 +538,7 @@ class BasePredictor:
                     yield from self.results
             finally:  # also runs when a stream=True consumer abandons the generator or an error aborts the loop
                 self._writer.shutdown()  # finish the last frame before releasing its video writer
+                self._writer = None  # later calls outside the loop write inline
                 for v in self.vid_writer.values():
                     if isinstance(v, cv2.VideoWriter):
                         v.release()
@@ -690,10 +691,8 @@ class BasePredictor:
             if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
                 if self._writing:
                     self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
-                if self._writer:
-                    self._writing = self._writer.submit(
-                        self.vid_writer[save_path].write, im.copy()
-                    )  # callbacks may draw
+                if self._writer:  # copied, since callbacks may draw on the image
+                    self._writing = self._writer.submit(self.vid_writer[save_path].write, im.copy())
                 else:  # called outside stream_inference(), which owns the thread and waits on its last frame
                     self.vid_writer[save_path].write(im)
 

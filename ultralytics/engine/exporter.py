@@ -2200,6 +2200,7 @@ class NMSModel(torch.nn.Module):
             dets = torch.cat(
                 [box[keep], score[keep].view(-1, 1), cls[keep].view(-1, 1).to(out.dtype), extra[keep]], dim=-1
             )
-            # Zero-pad to max_det size with a fixed-length slice, since MIGraphX needs constant `Pad` lengths
-            out[i] = torch.cat((dets, dets.new_zeros(self.args.max_det, dets.shape[-1])))[: self.args.max_det]
+            # Zero-pad to max_det size with a fixed-length gather, since MIGraphX needs static shapes
+            dets = torch.cat((dets, dets.new_zeros(self.args.max_det, dets.shape[-1])))
+            out[i] = dets.index_select(0, torch.arange(self.args.max_det, device=dets.device))
         return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

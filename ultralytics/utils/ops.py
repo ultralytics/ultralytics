@@ -952,7 +952,7 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
     The NumPy fallback is validated against SciPy with exact optimal-cost parity across ~6.9k randomized cases (every
     shape including empty/tall/wide, ties, negatives, IoU- and RT-DETR-style matrices, `maximize` via negation,
     torch-tensor input) plus ~2k independent brute-force global-optimum checks. SciPy's compiled inner loop is faster,
-    but at the call-site sizes (smaller dimension = object count) the fallback runs in well under a millisecond:
+    but with up to about 100 objects (the smaller dimension) the fallback runs in well under a millisecond:
 
         cost matrix   NumPy   SciPy
         300 x 20      0.02ms  0.01ms
@@ -1025,8 +1025,8 @@ def _linear_sum_assignment_numpy(a):
             np.minimum(minv, cur, out=minv)
         if cols:
             v[cols] += np.subtract(dist, delta)
-        while cols and (k := next(k for k, c in enumerate(costs) if c[j0] == delta)):  # augment along the path
-            p[j0], j0, delta = p[cols[k - 1]], cols[k - 1], dist[k - 1]
+            while k := next(k for k, c in enumerate(costs) if c[j0] == delta):  # augment along the path
+                p[j0], j0, delta = p[cols[k - 1]], cols[k - 1], dist[k - 1]
         p[j0] = i
     cols = np.nonzero(p)[0]
     rows = p[cols] - 1

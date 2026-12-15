@@ -688,8 +688,8 @@ class BasePredictor:
             if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
                 if self._writing:
                     self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
-                write = self.vid_writer[save_path].write  # inline outside stream_inference(), which owns the thread
-                self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im)  # copy: callbacks draw
+                write = self.vid_writer[save_path].write  # thread gets a copy (callbacks draw); inline outside the loop
+                self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im)
 
         # Save images
         else:

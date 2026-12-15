@@ -1837,17 +1837,7 @@ SETTINGS = SettingsManager()  # initialize settings
 DATASETS_DIR = Path(SETTINGS["datasets_dir"])  # global datasets directory
 WEIGHTS_DIR = Path(SETTINGS["weights_dir"])  # global weights directory
 RUNS_DIR = Path(SETTINGS["runs_dir"])  # global runs directory
-ENVIRONMENT = (
-    "Colab"
-    if IS_COLAB
-    else "Kaggle"
-    if IS_KAGGLE
-    else "Jupyter"
-    if IS_JUPYTER
-    else "Docker"
-    if IS_DOCKER
-    else platform.system()
-)
+ENVIRONMENT = "Colab" if IS_COLAB else "Kaggle" if IS_KAGGLE else "Docker" if IS_DOCKER else platform.system()
 TESTS_RUNNING = is_pytest_running() or is_github_action_running()
 set_sentry()
 

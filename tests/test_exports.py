@@ -100,6 +100,17 @@ def test_export_onnx_nms_conf(isolated_model):
     assert 0.0 in thresholds
 
 
+@pytest.mark.skipif(not TORCH_1_13, reason="ONNX export with NMS requires torch>=1.13")
+def test_export_onnx_nms_obb(tmp_path, solution_assets):
+    """Test OBB ONNX export with NMS keeps every PyTorch box on a dense image, see #21862 and #22487."""
+    import cv2
+
+    im = cv2.imread(str(solution_assets("boats")))[:, :1080]  # square, so PyTorch and the static export see one input
+    model = isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL["obb"])
+    file = YOLO(model).export(format="onnx", imgsz=640, nms=True)
+    assert len(YOLO(file)(im, imgsz=640)[0]) == len(YOLO(model)(im, imgsz=640)[0])
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("precision", [{"int8": True}, {"quantize": 8}])
 def test_export_onnx_int8(isolated_model, precision):

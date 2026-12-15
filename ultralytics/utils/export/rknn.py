@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from ultralytics.utils import IS_COLAB, LOGGER, YAML
+from ultralytics.utils import IS_JUPYTER, LOGGER, YAML
 
 
 def _check_rknn_return(ret, name: str):
@@ -90,7 +90,7 @@ def onnx2rknn(
     LOGGER.info(f"\n{prefix} starting export with rknn-toolkit2...")
     check_rknn_requirements()
 
-    if IS_COLAB:
+    if IS_JUPYTER:
         # Prevent 'exit' from closing the notebook https://github.com/airockchip/rknn-toolkit2/issues/259
         import builtins
 

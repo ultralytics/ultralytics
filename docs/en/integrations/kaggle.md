@@ -92,9 +92,9 @@ model.train(data="coco8.yaml", epochs=3, imgsz=320, batch=4, device=[0, 1])
 
 ### Use Your Own Dataset
 
-Click **Add Input** in the right panel to attach a Kaggle dataset, or **Upload** to add your own. Check the license of a public dataset before you train on it. A dataset appears under `/kaggle/input/datasets/<owner>/<dataset>`, often with the images one or more folders deeper.
+Click **Add Input** in the right panel to attach a Kaggle dataset, or **Upload** to add your own. Check the license of a public dataset before you train on it. Under **Input**, expand the dataset to the folder that contains `images` and `labels`, and click **Copy file path** next to it.
 
-The images and labels must follow the [YOLO dataset format](../datasets/detect/index.md). `/kaggle/input` is read-only, so write the dataset YAML to `/kaggle/working` and set `path` to the folder that contains `images` and `labels`, and list your own classes under `names`:
+The images and labels must follow the [YOLO dataset format](../datasets/detect/index.md). `/kaggle/input` is read-only, so write the dataset YAML to `/kaggle/working`, set `path` to the copied path, and list your own classes under `names`:
 
 ```python
 from pathlib import Path
@@ -102,7 +102,7 @@ from pathlib import Path
 from ultralytics import YOLO
 
 Path("/kaggle/working/data.yaml").write_text("""
-path: /kaggle/input/datasets/<owner>/<dataset>
+path: /kaggle/input/datasets/<owner>/<dataset> # replace with the copied path
 train: images/train
 val: images/val
 names:
@@ -122,7 +122,7 @@ In an interactive session, download `best.pt` before the session ends: open **Ou
 
 To keep a run or resume it later, train with **Save & Run All**, as shown [below](#run-in-the-background). It does not save what you already trained interactively. It runs the whole notebook again in a new session and stores everything in `/kaggle/working` as the notebook's output. Datasets that Ultralytics downloads, such as COCO8, also land in `/kaggle/working/datasets` and count toward the 20 GB.
 
-To [resume an interrupted run](../modes/train.md#resuming-interrupted-trainings) in a new session, turn on the GPU and install Ultralytics again. Then click **Add Input**, attach the output of the notebook that holds the checkpoint, and load its `last.pt`:
+To [resume an interrupted run](../modes/train.md#resuming-interrupted-trainings) in a new session, turn on the GPU and install Ultralytics again. Then click **Add Input**, attach the output of the notebook that holds the checkpoint, and load its `last.pt` from the copied path:
 
 ```python
 from ultralytics import YOLO

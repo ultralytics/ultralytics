@@ -729,23 +729,17 @@ def copy_attr(a, b, include=(), exclude=()):
             setattr(a, k, v)
 
 
-def intersect_dicts(da, db, exclude=()):
-    """Return da values for keys in both dictionaries, excluding 'exclude' keys, whose shapes match apart from size-1
-    dimensions, shaped as in db.
+def intersect_dicts(da, db):
+    """Return da values for keys in both dictionaries whose shapes match apart from size-1 dimensions, shaped as in db.
 
     Args:
         da (dict): First dictionary.
         db (dict): Second dictionary.
-        exclude (tuple, optional): Keys to exclude.
 
     Returns:
         (dict): Dictionary of intersecting keys with matching shapes.
     """
-    return {
-        k: v.reshape_as(db[k])
-        for k, v in da.items()
-        if k in db and all(x not in k for x in exclude) and v.squeeze().shape == db[k].squeeze().shape
-    }
+    return {k: v.reshape_as(db[k]) for k, v in da.items() if k in db and v.squeeze().shape == db[k].squeeze().shape}
 
 
 def is_parallel(model):

@@ -157,15 +157,9 @@ results = model("path/to/bus.jpg")
 
 For more information, refer to the [Inference and Validation Examples](#inference-and-validation-examples).
 
-### What are the key features of YOLO-NAS and why should I consider using it?
+### How does YOLO-NAS handle quantization?
 
-YOLO-NAS introduces several key features that make it a strong choice for quantized object detection:
-
-- **Quantization-Friendly Basic Block:** Enhanced architecture that preserves accuracy after quantization.
-- **Advanced Training and Quantization:** Uses advanced training schemes and post-training quantization techniques.
-- **AutoNAC Optimization and Pre-training:** Uses AutoNAC optimization and is pretrained on datasets like COCO, Objects365, and Roboflow 100.
-
-These features contribute to its high accuracy, efficient performance, and suitability for deployment in production environments. Learn more in the [Key Features](#key-features) section.
+YOLO-NAS uses [quantization-friendly blocks](#key-features) and post-training quantization. Its pretraining data includes COCO, Objects365, and Roboflow 100. To measure how quantization affects your application, compare accuracy and latency on the same validation images and target device.
 
 ### Which tasks and modes are supported by YOLO-NAS models?
 

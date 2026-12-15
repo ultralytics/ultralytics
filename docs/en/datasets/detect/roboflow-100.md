@@ -135,42 +135,18 @@ If you use the Roboflow 100 dataset in your research or development work, please
         }
         ```
 
-We extend our gratitude to the Roboflow team and all contributors for their significant efforts in creating and maintaining the Roboflow 100 dataset as a valuable resource for the computer vision community.
+The Roboflow team and dataset contributors created and maintain RF100.
 
 ## FAQ
 
 ### What is the Roboflow 100 dataset, and why is it significant for object detection?
 
-The **Roboflow 100** dataset is a benchmark for [object detection](../../tasks/detect.md) models. It comprises 100 diverse datasets covering domains like healthcare, aerial imagery, and video games. Its significance lies in providing a standardized way to test model adaptability and robustness across a wide range of real-world scenarios, moving beyond traditional, often domain-limited, benchmarks.
+Roboflow 100 (RF100) combines 100 [object detection](../../tasks/detect.md) datasets. Comparing results across domains can reveal where a model loses accuracy, even when its average score is high.
 
 ### Which domains are covered by the Roboflow 100 dataset?
 
-The **Roboflow 100** dataset spans seven diverse domains, offering unique challenges for object detection models:
-
-1.  **Aerial**: 7 datasets (e.g., satellite imagery, drone views).
-2.  **Video Games**: 7 datasets (e.g., objects from various game environments).
-3.  **Microscopic**: 11 datasets (e.g., cells, particles).
-4.  **Underwater**: 5 datasets (e.g., marine life, submerged objects).
-5.  **Documents**: 8 datasets (e.g., text regions, form elements).
-6.  **Electromagnetic**: 12 datasets (e.g., radar signatures, spectral data visualizations).
-7.  **Real World**: 50 datasets (a broad category including everyday objects, scenes, retail, etc.).
-
-This variety makes RF100 an excellent resource for assessing the [generalizability](<https://en.wikipedia.org/wiki/Generalization_(learning)>) of computer vision models.
+RF100 covers aerial images, video games, microscopy, underwater scenes, documents, electromagnetic imagery, and real-world scenes. See the [dataset breakdown](#dataset-structure) for image and class counts.
 
 ### What should I include when citing the Roboflow 100 dataset in my research?
 
-When using the Roboflow 100 dataset, please cite the original paper to give credit to the creators. Here is the recommended BibTeX citation:
-
-!!! quote "Citation"
-
-    === "BibTeX"
-
-        ```bibtex
-        @misc{rf100benchmark,
-            Author = {Floriana Ciaglia and Francesco Saverio Zuppichini and Paul Guerrie and Mark McQuade and Jacob Solawetz},
-            Title = {Roboflow 100: A Rich, Multi-Domain Object Detection Benchmark},
-            Year = {2022},
-            Eprint = {arXiv:2211.13523},
-            url = {https://arxiv.org/abs/2211.13523}
-        }
-        ```
+Cite the [original RF100 paper](#citations-and-acknowledgments) using the BibTeX entry above. If you evaluate only a subset, identify the datasets you used so others can reproduce the comparison.

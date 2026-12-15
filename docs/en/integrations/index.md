@@ -152,7 +152,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Ray Tune](ray-tune.md): Run [hyperparameter tuning](https://www.ultralytics.com/glossary/hyperparameter-tuning) for your Ultralytics models at any scale.
 
-- [Roboflow](roboflow.md): Facilitate dataset labeling and management for Ultralytics models, offering annotation tools to label images.
+- [Roboflow](roboflow.md): Import existing datasets into Ultralytics Platform or train locally from a YOLO export.
 
 - [TensorBoard](tensorboard.md): Visualize your Ultralytics training runs and monitor model metrics.
 

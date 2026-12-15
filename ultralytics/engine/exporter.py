@@ -2162,7 +2162,11 @@ class NMSModel(torch.nn.Module):
         for i in range(bs):
             box, cls, score, extra = boxes[i], classes[i], scores[i], extras[i]
             mask = score > self.args.conf
-            if self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
+            exp = int(os.environ.get("NMS_EXP", "0"))  # TEMP experiment switch, not for merge
+            if exp >= 2:
+                score *= mask
+                mask = score.topk(min(self.args.max_det * 5, score.shape[0])).indices
+            elif self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
                 # Keep one anchor with its score zeroed: CoreML aborts on an empty gather and ONNX Runtime CUDA on an
                 # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
@@ -2176,7 +2180,7 @@ class NMSModel(torch.nn.Module):
             if not self.args.agnostic_nms:  # class-wise NMS
                 end = 2 if self.obb else 4
                 # fully explicit expansion otherwise reshape error
-                cls_offset = cls.view(cls.shape[0], 1).expand(cls.shape[0], end)
+                cls_offset = cls.view(-1, 1) if exp >= 1 else cls.view(cls.shape[0], 1).expand(cls.shape[0], end)
                 offbox = nmsbox[:, :end] + cls_offset * multiplier
                 nmsbox = torch.cat((offbox, nmsbox[:, end:]), dim=-1)
             nms_fn = (

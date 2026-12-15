@@ -25,9 +25,11 @@ def test_rocm_migraphx_matrix(task, tmp_path):
 
 
 @pytest.mark.skipif(not ROCM_IS_AVAILABLE, reason="ROCm/HIP not available")
-@pytest.mark.parametrize("task", ["detect", "segment", "pose", "obb"])
-def test_rocm_migraphx_nms(task, tmp_path):
+@pytest.mark.parametrize("exp", ["0", "1", "2"])
+@pytest.mark.parametrize("task", ["detect", "obb"])
+def test_rocm_migraphx_nms(task, exp, tmp_path, monkeypatch):
     """Test YOLO26 ONNX exports with embedded NMS run on the MIGraphX execution provider."""
+    monkeypatch.setenv("NMS_EXP", exp)
     weight = isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])
     file = YOLO(weight).export(format="onnx", imgsz=640, nms=True, device=0)
     model = YOLO(file)

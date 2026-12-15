@@ -2162,11 +2162,7 @@ class NMSModel(torch.nn.Module):
         for i in range(bs):
             box, cls, score, extra = boxes[i], classes[i], scores[i], extras[i]
             mask = score > self.args.conf
-            if self.args.format == "onnx" and rocm_is_available():
-                # MIGraphX needs a fixed candidate count: zero the scores below conf and keep the top `max_det * 5`
-                score *= mask
-                mask = score.topk(min(self.args.max_det * 5, score.shape[0])).indices
-            elif self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
+            if self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
                 # Keep one anchor with its score zeroed: CoreML aborts on an empty gather and ONNX Runtime CUDA on an
                 # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
@@ -2204,9 +2200,6 @@ class NMSModel(torch.nn.Module):
             dets = torch.cat(
                 [box[keep], score[keep].view(-1, 1), cls[keep].view(-1, 1).to(out.dtype), extra[keep]], dim=-1
             )
-            # Zero-pad to max_det size to avoid reshape error. Padded on a flattened 1D view (rather than
-            # dim 0 of the 2D tensor) since CoreML's MIL conversion only supports dynamic padding on rank-1 tensors.
-            c = dets.shape[-1]
-            pad = (0, (self.args.max_det - dets.shape[0]) * c)
-            out[i] = torch.nn.functional.pad(dets.reshape(-1), pad).reshape(self.args.max_det, c)
+            # Zero-pad to max_det size with a fixed-length slice, since MIGraphX needs constant `Pad` lengths
+            out[i] = torch.cat((dets, dets.new_zeros(self.args.max_det, dets.shape[-1])))[: self.args.max_det]
         return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

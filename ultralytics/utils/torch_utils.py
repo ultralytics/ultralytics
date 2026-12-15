@@ -729,24 +729,17 @@ def copy_attr(a, b, include=(), exclude=()):
             setattr(a, k, v)
 
 
-def intersect_dicts(da, db, exclude=()):
-    """Return a dictionary of intersecting keys with matching shapes, excluding 'exclude' keys, using da values.
-
-    Single-element tensors match across shapes such as `()` and `(1,)` and are reshaped to the db shape.
+def intersect_dicts(da, db):
+    """Return da values for keys in both dictionaries whose shapes match apart from size-1 dimensions, shaped as in db.
 
     Args:
         da (dict): First dictionary.
         db (dict): Second dictionary.
-        exclude (tuple, optional): Keys to exclude.
 
     Returns:
         (dict): Dictionary of intersecting keys with matching shapes.
     """
-    return {
-        k: v.reshape(db[k].shape)
-        for k, v in da.items()
-        if k in db and all(x not in k for x in exclude) and (v.shape == db[k].shape or v.numel() == db[k].numel() == 1)
-    }
+    return {k: v.reshape_as(db[k]) for k, v in da.items() if k in db and v.squeeze().shape == db[k].squeeze().shape}
 
 
 def is_parallel(model):

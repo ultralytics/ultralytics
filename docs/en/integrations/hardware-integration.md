@@ -75,6 +75,9 @@ Your SDK must not change what other users install. Put it in its own `export-<fo
 A backend lets `predict`, `val`, `track` and `benchmark` run the exported model. Implement it in `ultralytics/nn/backends/<format>.py` as a subclass of `BaseBackend` with `load_model()` and `forward()`, export it from `ultralytics/nn/backends/__init__.py` and add it to `AutoBackend._BACKEND_MAP` under the `Argument` value:
 
 ```python
+from __future__ import annotations
+
+
 class PartnerBackend(BaseBackend):
     """Partner runtime inference backend."""
 

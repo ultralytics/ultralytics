@@ -55,7 +55,7 @@ datasets/
 
 Each label row contains class `0` followed by normalized polygon coordinates. Images are hard-linked when the filesystem supports it and copied otherwise.
 
-Explore [Scene Text on Ultralytics Platform](https://platform.ultralytics.com/ultralytics-yolo/datasets/scene-text-obb) to browse the images with oriented-box overlays and view class distributions and annotation heatmaps in the **Charts** tab.
+Explore [Scene Text on Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/scene-text-obb) to browse the images with oriented-box overlays and view class distributions and annotation heatmaps in the **Charts** tab.
 
 ## Dataset YAML
 

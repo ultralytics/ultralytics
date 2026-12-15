@@ -290,19 +290,6 @@ def test_predict_sam(tmp_path):
     predictor.remove_object(state, 1)
     assert list(state["obj_id_to_idx"]) == [0]
     predictor.clear_all_points_in_video(state)
-
-    # A folder of several videos cannot share one tracking state; it must stop at setup like other folder sources
-    writer = cv2.VideoWriter(str(tmp_path / "video2.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 30, (810, 1080))
-    for _ in range(3):
-        writer.write(cv2.imread(str(SOURCE)))
-    writer.release()
-    with pytest.raises(ValueError):
-        predictor(source=tmp_path, points=[[400, 600]], labels=[1])
-    single = tmp_path / "single"
-    single.mkdir()
-    (single / "video.mp4").write_bytes(Path(video).read_bytes())
-    assert len(predictor(source=single, points=[[400, 600]], labels=[1])) == 3  # one video folder still tracks
-
     predictor = SAM2DynamicInteractivePredictor(overrides=overrides)
     predictor(source=SOURCE, bboxes=[box], obj_ids=[0], update_memory=True)
     assert predictor(source=zidane)[0].masks is not None

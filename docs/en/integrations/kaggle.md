@@ -18,9 +18,9 @@ keywords: YOLO26, Kaggle, Ultralytics, Kaggle Notebooks, free GPU, T4 x2, model 
 | Session limit         | 12 hours for CPU and GPU sessions; an interactive session stops after 20 idle minutes |
 | Storage that persists | Up to 20 GB in `/kaggle/working`, kept as the output of a **Save & Run All** version  |
 | Datasets              | Mounted read-only under `/kaggle/input`                                               |
-| Ran with              | Ultralytics 8.4.239, Python 3.13, PyTorch 2.11                                        |
+| Tested with           | Ultralytics 8.4.239, Python 3.13, PyTorch 2.11                                        |
 
-Kaggle sets the [session and storage limits](https://www.kaggle.com/docs/notebooks) and can change them. Your remaining GPU hours appear when you turn the GPU on.
+Kaggle sets the [session and storage limits](https://www.kaggle.com/docs/notebooks) and can change them. The weekly GPU limit appears when you turn the GPU on.
 
 !!! tip "Train on Ultralytics Platform"
 
@@ -94,7 +94,7 @@ model.train(data="coco8.yaml", epochs=3, imgsz=320, batch=4, device=[0, 1])
 
 Click **Add Input** in the right panel to attach a Kaggle dataset, or **Upload** to add your own. Check the license of a public dataset before you train on it. A dataset appears under `/kaggle/input/datasets/<owner>/<dataset>`, often with the images one or more folders deeper.
 
-The images and labels must follow the [YOLO dataset format](../datasets/detect/index.md). `/kaggle/input` is read-only, so write the dataset YAML to `/kaggle/working` and set `path` to the folder that contains `images` and `labels`:
+The images and labels must follow the [YOLO dataset format](../datasets/detect/index.md). `/kaggle/input` is read-only, so write the dataset YAML to `/kaggle/working` and set `path` to the folder that contains `images` and `labels`, and list your own classes under `names`:
 
 ```python
 from pathlib import Path
@@ -122,7 +122,7 @@ In an interactive session, download `best.pt` before the session ends: open **Ou
 
 To keep a run or resume it later, train with **Save & Run All**, as shown [below](#run-in-the-background). It does not save what you already trained interactively. It runs the whole notebook again in a new session and stores everything in `/kaggle/working` as the notebook's output. Datasets that Ultralytics downloads, such as COCO8, also land in `/kaggle/working/datasets` and count toward the 20 GB.
 
-To [resume an interrupted run](../modes/train.md#resuming-interrupted-trainings) in a new session, click **Add Input**, attach the output of the notebook that holds the checkpoint, and load its `last.pt`:
+To [resume an interrupted run](../modes/train.md#resuming-interrupted-trainings) in a new session, turn on the GPU and install Ultralytics again. Then click **Add Input**, attach the output of the notebook that holds the checkpoint, and load its `last.pt`:
 
 ```python
 from ultralytics import YOLO
@@ -133,7 +133,9 @@ model.train(resume=True)
 
 The checkpoint can stay in `/kaggle/input`. Training continues from the next epoch and writes to `/kaggle/working`, where the new `results.csv` holds only the resumed epochs. If none of them beats the earlier best, the new folder has no `best.pt`, so use the one from the first run.
 
-For a run on your own dataset, attach that dataset too and write `/kaggle/working/data.yaml` again before you resume. The checkpoint stores this path, and training stops with `data.yaml' does not exist` without the file.
+For a run on your own dataset, attach that dataset too and write `/kaggle/working/data.yaml` again before you resume. The checkpoint stores this path, and without the file training stops with `'/kaggle/working/data.yaml' does not exist`.
+
+Only an interrupted run can resume. If training finished, `resume=True` starts a new run on COCO8 instead, so [start a new run from `best.pt`](../modes/train.md#continue-training-after-early-stopping) with your own `data` and `epochs`.
 
 ## Run in the Background
 
@@ -160,7 +162,7 @@ For errors that are not specific to Kaggle, see the [Common Issues guide](../gui
 
 ### Is Kaggle free for training YOLO26?
 
-Yes, Ultralytics YOLO26 trains on Kaggle's free T4 GPUs within Kaggle's weekly GPU quota. Split a longer training across sessions by [resuming from `last.pt`](#save-results-and-resume).
+Yes, Ultralytics YOLO26 trains on Kaggle's free T4 GPUs within Kaggle's weekly GPU quota. If a training needs more than one session, set `epochs` to the full number from the start and [resume from `last.pt`](#save-results-and-resume) after a session is cut off.
 
 ### Should I train YOLO26 on Kaggle or Google Colab?
 

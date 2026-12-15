@@ -2200,9 +2200,7 @@ class NMSModel(torch.nn.Module):
             dets = torch.cat(
                 [box[keep], score[keep].view(-1, 1), cls[keep].view(-1, 1).to(out.dtype), extra[keep]], dim=-1
             )
-            # Zero-pad to max_det size to avoid reshape error. Padded on a flattened 1D view (rather than
-            # dim 0 of the 2D tensor) since CoreML's MIL conversion only supports dynamic padding on rank-1 tensors.
-            c = dets.shape[-1]
-            pad = (0, (self.args.max_det - dets.shape[0]) * c)
-            out[i] = torch.nn.functional.pad(dets.reshape(-1), pad).reshape(self.args.max_det, c)
+            # Zero-pad to max_det size with a fixed-length gather, since MIGraphX rejects Pad with a dynamic length
+            dets = torch.cat((dets, dets.new_zeros(self.args.max_det, dets.shape[-1])))
+            out[i] = dets.index_select(0, torch.arange(self.args.max_det, device=dets.device))
         return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

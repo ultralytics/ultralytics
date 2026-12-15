@@ -204,6 +204,7 @@ The INT8 exports above are [post-training quantization](https://www.ultralytics.
             lr0=0.00001,
             lrf=0.1,
             warmup_epochs=0.5,
+            warmup_bias_lr=0.0,
             cos_lr=True,
             mosaic=0.0,
         )
@@ -213,13 +214,13 @@ The INT8 exports above are [post-training quantization](https://www.ultralytics.
     === "CLI"
 
         ```bash
-        yolo train model=yolo26n.pt data=coco.yaml quantize=8 epochs=5 batch=64 optimizer=AdamW lr0=0.00001 lrf=0.1 warmup_epochs=0.5 cos_lr=True mosaic=0
+        yolo train model=yolo26n.pt data=coco.yaml quantize=8 epochs=5 batch=64 optimizer=AdamW lr0=0.00001 lrf=0.1 warmup_epochs=0.5 warmup_bias_lr=0.0 cos_lr=True mosaic=0
         yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8
         ```
 
 Use a small learning rate when fine-tuning a pretrained checkpoint. QAT can initially reduce accuracy, and its benefit over post-training quantization depends on the model, dataset, and training budget. Validate the exported model against both the original checkpoint and a post-training quantized export; fake-quantization scores during training do not establish deployment accuracy.
 
-How much QAT is worth depends on how well the export backend's own calibration handles the model. The values below are mAP<sub>50-95</sub> on COCO val2017, measured with TensorRT 10.16 engines at `imgsz=640` and batch 1, where each QAT checkpoint was trained with `epochs=20 patience=3`:
+How much QAT is worth depends on how well the export backend's own calibration handles the model. The values below are mAP<sub>50-95</sub> on COCO val2017, measured with TensorRT 10.16 engines at `imgsz=640` and batch 1, where each QAT checkpoint was trained with `epochs=20 patience=3` and the default `warmup_bias_lr=0.1`:
 
 | Model     | FP32 engine | PTQ INT8 engine | QAT INT8 engine |
 | --------- | ----------- | --------------- | --------------- |

@@ -121,8 +121,6 @@ This table presents the model types, the specific pretrained weights, the tasks 
 
 ## Use Cases
 
-When evaluating RT-DETR, measure accuracy and latency on the hardware and image sizes your application uses.
-
 - **Autonomous Driving**: For reliable environmental perception in [self-driving systems](https://www.ultralytics.com/solutions/computer-vision-in-automotive) where both speed and accuracy are critical.
 - **Advanced Robotics**: Enabling [robots](https://www.ultralytics.com/blog/from-algorithms-to-automation-ais-role-in-robotics) to perform complex tasks requiring accurate object recognition and interaction in dynamic environments.
 - **Medical Imaging**: For applications in [healthcare](https://www.ultralytics.com/solutions/computer-vision-in-healthcare) where precision in object detection can be crucial for diagnostics.

@@ -178,6 +178,8 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
         └── dogs/
     ```
 
+    Each image takes its split from a folder above its class folder whose name starts with `train`, `val` or `test` (so `train2017/` counts as `train`), or, in the `class/split/image.jpg` layout, from the split folder inside the class folder. A class folder is never read as a split, so classes such as `valve`, `test_tube` or `train_station` stay in the split their parent folder names. A flat `class/image.jpg` archive puts every image in `train` and creates no `val` split, so before training move some images with [bulk move-to-split](#bulk-move-to-split) or [split redistribution](#split-redistribution).
+
 === "Depth"
 
     Depth archives keep RGB images and paired targets in parallel `images/` and `depth/` folders. Targets may be

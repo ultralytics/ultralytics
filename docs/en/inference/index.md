@@ -57,7 +57,7 @@ Install [Rust](https://rust-lang.org/) 1.92 or newer to build from source. The [
     ```toml
     # Or add it manually to Cargo.toml
     [dependencies]
-    ultralytics-inference = "0.0.69"
+    ultralytics-inference = "0.0.70"
     ```
 
 ## CLI quickstart
@@ -570,7 +570,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ```toml
 [dependencies]
-ultralytics-inference = { version = "0.0.69", features = ["video"] }
+ultralytics-inference = { version = "0.0.70", features = ["video"] }
 ```
 
 ## Output and saving

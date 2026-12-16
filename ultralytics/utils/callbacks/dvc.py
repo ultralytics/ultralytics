@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from ultralytics.utils import LOGGER, TESTS_RUNNING, checks
+from ultralytics.utils.callbacks.base import _plot_image
 
 try:
     assert not TESTS_RUNNING  # do not log pytest
@@ -62,7 +63,7 @@ def _log_plots(plots: dict, prefix: str = "") -> None:
     for name, params in plots.items():
         timestamp = params["timestamp"]
         if _processed_plots.get(name) != timestamp:
-            _log_images(name, prefix)
+            _log_images(_plot_image(name), prefix)
             _processed_plots[name] = timestamp
 
 

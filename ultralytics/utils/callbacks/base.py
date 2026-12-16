@@ -156,6 +156,11 @@ default_callbacks = {
 }
 
 
+def _plot_image(path):
+    """Return the shared PNG preview for SVG charts and the original path for raster images."""
+    return path.with_suffix(".png") if path.suffix == ".svg" else path
+
+
 def get_default_callbacks():
     """Get the default callbacks for Ultralytics training, validation, prediction, and export processes.
 
@@ -201,7 +206,10 @@ def add_integration_callbacks(instance):
         # Read settings per trainer so settings.update() between trainings in one process takes effect
         for key in ("clearml", "comet", "dvc", "mlflow", "raytune", "tensorboard", "wandb"):
             if SETTINGS[key] is True:
-                callbacks_list.append(import_module(f".{'wb' if key == 'wandb' else key}", __package__).callbacks)
+                callbacks = import_module(f".{'wb' if key == 'wandb' else key}", __package__).callbacks
+                callbacks_list.append(callbacks)
+                if callbacks and key in {"clearml", "comet", "dvc", "wandb"}:
+                    instance.plot_png = True
 
     # Add the callbacks to the callbacks dictionary
     for callbacks in callbacks_list:

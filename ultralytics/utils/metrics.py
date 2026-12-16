@@ -602,7 +602,9 @@ class ConfusionMatrix(DataExportMixin):
     @TryExcept(msg="ConfusionMatrix plot failure")
     @plt_settings()
     def plot(self, normalize: bool | tuple[bool, ...] = True, save_dir: str | Path = "", on_plot=None):
-        """Plot the confusion matrix and save the requested PNGs.
+        """Save confusion matrix SVGs. Above 30 classes, omit classes with neither predictions nor labels.
+
+        Both axes use the same class order. The underlying counts, callback data and normalization totals stay complete.
 
         Args:
             normalize (bool | tuple[bool, ...], optional): Normalize columns if True. Pass (True, False) for both plots.
@@ -611,13 +613,19 @@ class ConfusionMatrix(DataExportMixin):
         """
         import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
 
-        # Share the axes and class ticks across normalized and raw plots. Keep the background when downsampling.
-        step = max(2, self.nc // 60) if self.nc >= 100 else 1
-        idx = np.r_[0 : self.nc : step, self.nc : len(self.matrix)]
-        matrix = self.matrix[np.ix_(idx, idx)]
-        names = list(self.names.values())[::step]
+        # Select the same classes on both axes before sampling large matrices. Keep the background and empty plots.
+        totals = self.matrix.sum(0)
+        idx = np.arange(self.nc)
+        if self.nc > 30 and totals.any():
+            idx = np.flatnonzero((self.matrix.any(1) | (totals > 0))[: self.nc])
+        if len(idx) >= 100:
+            idx = idx[:: max(2, len(idx) // 60)]
+        names = list(self.names.values())
+        names = [names[i] for i in idx]
         if len(self.matrix) > self.nc:
+            idx = np.append(idx, self.nc)
             names.append("background")
+        matrix = self.matrix[np.ix_(idx, idx)]
         nc = len(matrix)
         fig, ax = plt.subplots(figsize=(12, 9))
         im = ax.imshow(matrix, cmap="Blues", vmin=0.0, interpolation="none")
@@ -631,7 +639,7 @@ class ConfusionMatrix(DataExportMixin):
         ax.set_yticks(ticks)
         ax.tick_params(axis="x", bottom=True, top=False, labelbottom=True, labeltop=False)
         ax.tick_params(axis="y", left=True, right=False, labelleft=True, labelright=False)
-        if 0 < nc < 99:
+        if nc:
             tick_fontsize = max(6, 15 - 0.1 * nc)
             ax.set_xticklabels(names, fontsize=tick_fontsize, rotation=90, ha="center")
             ax.set_yticklabels(names, fontsize=tick_fontsize)
@@ -640,8 +648,9 @@ class ConfusionMatrix(DataExportMixin):
                 spine.set_visible(False)
         fig.subplots_adjust(left=0, right=0.84, top=0.94, bottom=max(0.1, 0.25 - 0.001 * nc))
 
+        counts = self.matrix.tolist() if on_plot else None
         for norm in normalize if isinstance(normalize, tuple) else (normalize,):
-            array = matrix / (self.matrix.sum(0)[idx] + 1e-9 if norm else 1)  # full column totals
+            array = matrix / (totals[idx] + 1e-9 if norm else 1)  # full column totals
             array[array < 0.005] = np.nan  # don't annotate cells that would appear as 0.00
             vmax = np.nanmax(array, initial=0.0)
             im.set_data(array)
@@ -663,11 +672,11 @@ class ConfusionMatrix(DataExportMixin):
                     )
             title = "Confusion Matrix" + " Normalized" * norm
             ax.set_title(title, fontsize=fontsize, pad=20)
-            plot_fname = Path(save_dir) / f"{title.lower().replace(' ', '_')}.png"
+            plot_fname = Path(save_dir) / f"{title.lower().replace(' ', '_')}.svg"
             with TryExcept(msg=f"Failed to save {plot_fname}"):  # one failed output must not skip the other
-                fig.savefig(plot_fname, dpi=250)
+                _save_plot(fig, plot_fname, on_plot, close=False)
                 if on_plot:
-                    on_plot(plot_fname, {"type": "confusion_matrix", "matrix": self.matrix.tolist()})
+                    on_plot(plot_fname, {"type": "confusion_matrix", "matrix": counts})
         plt.close(fig)
 
     def print(self):
@@ -733,7 +742,7 @@ def plot_pr_curve(
     px: np.ndarray,
     py: np.ndarray,
     ap: np.ndarray,
-    save_dir: Path = Path("pr_curve.png"),
+    save_dir: Path = Path("pr_curve.svg"),
     names: dict[int, str] | None = None,
     on_plot=None,
 ):
@@ -766,7 +775,7 @@ def plot_pr_curve(
     ax.set_ylim(0, 1)
     ax.legend(bbox_to_anchor=(1.04, 1), loc="upper left")
     ax.set_title("Precision-Recall Curve")
-    _save_plot(fig, save_dir)
+    _save_plot(fig, save_dir, on_plot)
     if on_plot:
         # Pass PR curve data for interactive plotting (class names stored at model level)
         # Transpose py to match other curves: y[class][point] format
@@ -777,7 +786,7 @@ def plot_pr_curve(
 def plot_mc_curve(
     px: np.ndarray,
     py: np.ndarray,
-    save_dir: Path = Path("mc_curve.png"),
+    save_dir: Path = Path("mc_curve.svg"),
     names: dict[int, str] | None = None,
     xlabel: str = "Confidence",
     ylabel: str = "Metric",
@@ -813,7 +822,7 @@ def plot_mc_curve(
     ax.set_ylim(0, 1)
     ax.legend(bbox_to_anchor=(1.04, 1), loc="upper left")
     ax.set_title(f"{ylabel}-Confidence Curve")
-    _save_plot(fig, save_dir)
+    _save_plot(fig, save_dir, on_plot)
     if on_plot:
         # Pass metric-confidence curve data for interactive plotting (class names stored at model level)
         on_plot(save_dir, {"type": f"{ylabel.lower()}_curve", "x": px.tolist(), "y": py.tolist()})
@@ -931,10 +940,10 @@ def ap_per_class(
     f1_curve = 2 * p_curve * r_curve / (p_curve + r_curve + eps)
     names = {i: names[k] for i, k in enumerate(unique_classes) if k in names}  # dict: only classes that have data
     if plot and nc:
-        plot_pr_curve(x, prec_values, ap, save_dir / f"{prefix}PR_curve.png", names, on_plot=on_plot)
-        plot_mc_curve(x, f1_curve, save_dir / f"{prefix}F1_curve.png", names, ylabel="F1", on_plot=on_plot)
-        plot_mc_curve(x, p_curve, save_dir / f"{prefix}P_curve.png", names, ylabel="Precision", on_plot=on_plot)
-        plot_mc_curve(x, r_curve, save_dir / f"{prefix}R_curve.png", names, ylabel="Recall", on_plot=on_plot)
+        plot_pr_curve(x, prec_values, ap, save_dir / f"{prefix}PR_curve.svg", names, on_plot=on_plot)
+        plot_mc_curve(x, f1_curve, save_dir / f"{prefix}F1_curve.svg", names, ylabel="F1", on_plot=on_plot)
+        plot_mc_curve(x, p_curve, save_dir / f"{prefix}P_curve.svg", names, ylabel="Precision", on_plot=on_plot)
+        plot_mc_curve(x, r_curve, save_dir / f"{prefix}R_curve.svg", names, ylabel="Recall", on_plot=on_plot)
 
     i = smooth(f1_curve.mean(0), 0.1).argmax() if nc else 0  # max F1 index
     p, r, f1 = p_curve[:, i], r_curve[:, i], f1_curve[:, i]  # max-F1 precision, recall, F1 values
@@ -1655,8 +1664,8 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
         for bar in bars:
             height = bar.get_height()
             ax.text(bar.get_x() + bar.get_width() / 2.0, height, f"{height:.3f}", ha="center", va="bottom", fontsize=8)
-        fname = Path(save_dir) / "iou_bar_chart.png"
-        _save_plot(fig, fname)
+        fname = Path(save_dir) / "iou_bar_chart.svg"
+        _save_plot(fig, fname, on_plot)
         if on_plot:
             on_plot(fname)
 

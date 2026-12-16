@@ -160,6 +160,7 @@ class BaseTrainer:
         self.validator = None
         self.metrics = None
         self.plots = {}
+        self.plot_png = False
         init_seeds(self.args.seed + 1 + RANK, deterministic=self.args.deterministic)
 
         # Dirs
@@ -462,6 +463,7 @@ class BaseTrainer:
             self.args.batch = self.batch_size = self.auto_batch()
         self._build_train_pipeline()
         self.validator = self.get_validator()
+        self.validator.plot_png = self.plot_png
         self.set_class_weights()  # compute class weights after dataloader is ready
         self.ema = ModelEMA(self.model)  # after set_class_weights, so the copy carries them at any nesting depth
         if RANK in {-1, 0}:
@@ -1044,7 +1046,7 @@ class BaseTrainer:
 
     def plot_metrics(self):
         """Plot metrics from a CSV file."""
-        plot_results(file=self.csv, on_plot=self.on_plot)  # save results.png
+        plot_results(file=self.csv, on_plot=self.on_plot)
 
     def on_plot(self, name, data=None):
         """Register plots (e.g. to be consumed in callbacks)."""
@@ -1304,7 +1306,7 @@ class MultiTrainer:
     many datasets (such as the RF100 collection) in a single call. The datasets are fine-tuned in series and the same
     base weights seed each run, so every run starts from an identical model. All output is grouped under one sweep
     directory (e.g. runs/detect/multitrain): each dataset gets its own run subdirectory, and the per-dataset and mean
-    metrics are written to multitrain_results.json (for post-processing) alongside a multitrain_results.png bar
+    metrics are written to multitrain_results.json (for post-processing) alongside a multitrain_results.svg bar
     chart. The base model object is left unchanged; each dataset's fine-tuned weights live in its own run directory.
 
     Attributes:

@@ -1,6 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
 from ultralytics.utils import TESTS_RUNNING
+from ultralytics.utils.callbacks.base import _plot_image
 from ultralytics.utils.torch_utils import model_info_for_loggers
 
 try:
@@ -111,7 +112,7 @@ def _log_plots(plots):
     for name, params in plots.copy().items():  # shallow copy to prevent plots dict changing during iteration
         timestamp = params["timestamp"]
         if _processed_plots.get(name) != timestamp:
-            wb.run.log({name.stem: wb.Image(str(name))}, commit=False)
+            wb.run.log({name.stem: wb.Image(str(_plot_image(name)))}, commit=False)
             _processed_plots[name] = timestamp
 
 

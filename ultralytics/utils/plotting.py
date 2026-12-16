@@ -761,13 +761,20 @@ class Annotator:
         return width, height, width * height
 
 
-def _save_plot(fig, file):
+def _save_plot(fig, file, on_plot=None, close=True):
     """Lay out once at the output DPI, avoiding the extra draws from automatic layout and pyplot.savefig()."""
     import matplotlib.pyplot as plt
 
-    fig.tight_layout()
-    fig.savefig(file, dpi=fig.dpi)
-    plt.close(fig)
+    try:
+        if close:  # confusion matrices share a manually positioned figure
+            fig.tight_layout()
+        fig.savefig(file, dpi=fig.dpi)
+        # Raster-only loggers share a single preview rendered directly from the live figure.
+        if getattr(getattr(on_plot, "__self__", None), "plot_png", False) and Path(file).suffix == ".svg":
+            fig.savefig(Path(file).with_suffix(".png"), dpi=150)
+    finally:
+        if close:
+            plt.close(fig)
 
 
 @TryExcept()
@@ -1102,7 +1109,7 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
 
     The function supports various types of data including detection, instance segmentation, semantic segmentation, depth
     estimation, classification, and pose estimation. All 'results*.csv' files in the CSV's directory are plotted and
-    saved as 'results.png' in that directory.
+    saved as 'results.svg' in that directory.
 
     Args:
         file (str | Path, optional): Path to the CSV file containing the training results.
@@ -1148,8 +1155,8 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
             LOGGER.error(f"Plotting error for {f}: {e}")
     if ax is not None:
         ax[1].legend()
-        fname = save_dir / "results.png"
-        _save_plot(fig, fname)
+        fname = save_dir / "results.svg"
+        _save_plot(fig, fname, on_plot)
         if on_plot:
             on_plot(fname)
 
@@ -1161,7 +1168,7 @@ def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path())
     Args:
         scores (dict): Mapping of dataset name to its scalar metric value.
         key (str): Name of the plotted metric, used as the y-axis label.
-        save_dir (str | Path): Directory to save the 'multitrain_results.png' figure.
+        save_dir (str | Path): Directory to save the 'multitrain_results.svg' figure.
 
     Returns:
         (Path): Path to the saved figure.
@@ -1181,7 +1188,7 @@ def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path())
     ax.set_ylabel(key)
     ax.set_title(f"MultiTrainer results across {len(scores)} datasets")
     ax.legend()
-    fname = Path(save_dir) / "multitrain_results.png"
+    fname = Path(save_dir) / "multitrain_results.svg"
     _save_plot(fig, fname)
     return fname
 

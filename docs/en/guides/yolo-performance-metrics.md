@@ -81,19 +81,15 @@ Instance-mask evaluation uses the existing `faster-coco-eval` decoder for the of
 
 #### Visual Outputs
 
-The `model.val()` function, apart from producing numeric metrics, also yields visual outputs that can provide a more intuitive understanding of the model's performance. Here's a breakdown of the visual outputs you can expect:
+With `plots=True`, `model.val()` saves the following detection charts as SVGs. Older versions use the same names with a `.png` extension.
 
-- **F1 Score Curve (`BoxF1_curve.png`)**: This curve represents the F1 score across various thresholds. Interpreting this curve can offer insights into the model's balance between false positives and false negatives over different thresholds.
+- **F1 score (`BoxF1_curve.svg`)** shows how the balance between precision and recall changes with the confidence threshold.
+- **Precision-recall (`BoxPR_curve.svg`)** shows how much precision you retain as recall increases.
+- **Precision (`BoxP_curve.svg`)** and **recall (`BoxR_curve.svg`)** show each metric across confidence thresholds.
+- **[Confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) (`confusion_matrix.svg`)** shows correct predictions on the diagonal and class mix-ups off it. The `background` column counts unmatched detections and the `background` row counts missed objects. Object detection has no true negatives. The counts reflect postprocessed detections above the validation `conf`, subject to `max_det` (default 300).
+- **Normalized confusion matrix (`confusion_matrix_normalized.svg`)** divides each cell by its true class's full column total.
 
-- **Precision-Recall Curve (`BoxPR_curve.png`)**: An integral visualization for any classification problem, this curve showcases the trade-offs between precision and recall at varied thresholds. It becomes especially significant when dealing with imbalanced classes.
-
-- **Precision Curve (`BoxP_curve.png`)**: A graphical representation of precision values at different thresholds. This curve helps in understanding how precision varies as the threshold changes.
-
-- **Recall Curve (`BoxR_curve.png`)**: Correspondingly, this graph illustrates how the recall values change across different thresholds.
-
-- **[Confusion Matrix](https://www.ultralytics.com/glossary/confusion-matrix) (`confusion_matrix.png`)**: The confusion matrix provides a detailed view of the outcomes, showcasing correct detections on the diagonal and confusions between classes off the diagonal. The `background` column counts detections that match no object and the `background` row counts missed objects; object detection has no true negatives. The matrix counts postprocessed detections above the validation `conf`, subject to the `max_det` limit (default 300).
-
-- **Normalized Confusion Matrix (`confusion_matrix_normalized.png`)**: This visualization is a normalized version of the confusion matrix. It represents the data in proportions rather than raw counts, with each column (true class) divided by its total. This format makes it simpler to compare the performance across classes.
+Both matrices show every class for models with up to 30 classes. Above 30, the plot omits a class only when its row and column are both empty. Detection keeps the background. If 100 or more classes remain, the plot samples the axes for readability. Use `results.confusion_matrix.to_df()` for the full table.
 
 - **Validation Batch Labels (`val_batchX_labels.jpg`)**: These images depict the ground truth labels for distinct batches from the validation dataset. They provide a clear picture of what the objects are and their respective locations as per the dataset.
 
@@ -135,7 +131,7 @@ To draw the curves yourself, read the arrays behind the plots from the object `m
         plt.savefig("my_F1_curve.png")
         ```
 
-`BoxF1_curve.png` smooths its class-averaged line, so this unsmoothed mean is more jagged and can peak higher. Segmentation results hold the same arrays for masks in `metrics.seg.curves_results`, and pose results hold them for keypoints in `metrics.pose.curves_results`, each with its own `ap_class_index`. `metrics.curves` names every entry of `metrics.curves_results`, such as `F1-Confidence(B)` and `F1-Confidence(M)`.
+`BoxF1_curve.svg` smooths its class-averaged line, so this unsmoothed mean is more jagged and can peak higher. Segmentation results hold the same arrays for masks in `metrics.seg.curves_results`, and pose results hold them for keypoints in `metrics.pose.curves_results`, each with its own `ap_class_index`. `metrics.curves` names every entry of `metrics.curves_results`, such as `F1-Confidence(B)` and `F1-Confidence(M)`.
 
 #### Results Storage
 

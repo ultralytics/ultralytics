@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ultralytics.utils import LOGGER, TESTS_RUNNING
+from ultralytics.utils.callbacks.base import _plot_image
 
 try:
     assert not TESTS_RUNNING  # do not log pytest
@@ -130,7 +131,7 @@ def on_train_end(trainer) -> None:
         # Log final results, confusion matrix and PR plots
         for f in [*trainer.plots.keys(), *trainer.validator.plots.keys()]:
             if "batch" not in f.name:
-                _log_plot(title=f.stem, plot_path=f)
+                _log_plot(title=f.stem, plot_path=_plot_image(f))
         # Report final metrics
         for k, v in trainer.validator.metrics.results_dict.items():
             task.get_logger().report_single_value(k, v)

@@ -46,7 +46,7 @@ Dataset [benchmarking](../../modes/benchmark.md) involves evaluating the perform
 
 !!! tip "Benchmarking Results"
 
-    Every output is grouped under a single `runs/<task>/multitrain/` directory: each dataset is fine-tuned in its own subdirectory (with its own `results.png`), and the per-dataset and mean metrics are written to `multitrain_results.json` alongside a `multitrain_results.png` bar chart. The `model.train()` call also returns a `{dataset: metrics}` dictionary for programmatic access.
+    Every output is grouped under a single `runs/<task>/multitrain/` directory: each dataset is fine-tuned in its own subdirectory (with its own `results.svg`), and the per-dataset and mean metrics are written to `multitrain_results.json` alongside a `multitrain_results.svg` bar chart. The `model.train()` call also returns a `{dataset: metrics}` dictionary for programmatic access.
 
 !!! example "Benchmarking Example"
 
@@ -86,7 +86,7 @@ Dataset [benchmarking](../../modes/benchmark.md) involves evaluating the perform
         model = YOLO("yolo26n.pt")
         results = model.train(data=datasets, epochs=100, imgsz=640)  # {dataset: metrics}
 
-        # Per-dataset runs, multitrain_results.json (per-dataset + mean), and multitrain_results.png are saved
+        # Per-dataset runs, multitrain_results.json (per-dataset + mean), and multitrain_results.svg are saved
         # together under runs/detect/multitrain. Read results in-memory or from the JSON for custom post-processing.
         for dataset, metrics in results.items():
             if metrics:  # None if that dataset failed to train

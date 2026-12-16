@@ -1,207 +1,169 @@
 ---
 title: Train YOLO26 Models with JupyterLab
 comments: true
-description: Learn how to use JupyterLab to train and experiment with Ultralytics YOLO26 models. Discover key features, setup instructions, and solutions to common issues.
-keywords: JupyterLab, YOLO26, Ultralytics, Model Training, Deep Learning, Interactive Coding, Data Science, Machine Learning, Jupyter Notebook, Model Development
+description: Train Ultralytics YOLO26 in JupyterLab on your own computer or a GPU server. Install in one venv, pick the right kernel, use device=mps on a Mac, resume from last.pt, and connect over an SSH tunnel.
+keywords: YOLO26, JupyterLab, Ultralytics, Jupyter Notebook, ipykernel, model training, Apple silicon MPS, remote server, SSH tunnel, resume training
 ---
 
 # A Guide on How to Use JupyterLab to Train Your YOLO26 Models
 
-Building [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) models is easier in an interactive environment where code, data, and results live side by side. JupyterLab is a web-based platform that makes coding flexible and interactive. You can use it to handle large datasets, build complex models, and collaborate with others, all in one place.
+[JupyterLab](https://jupyter.org) is Project Jupyter's web editor for notebooks, terminals and files. It runs on your own computer or on a server you connect to, and the notebook's kernel uses that machine's CPU and GPU. [Ultralytics YOLO26](../models/yolo26.md) trains in a JupyterLab notebook with the same Python code as in a script. Download the [YOLO26 tutorial notebook](https://github.com/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) into the folder you start JupyterLab from and open it, or follow the steps below in a new notebook.
 
-You can use JupyterLab to [work on projects](../guides/steps-of-a-cv-project.md) related to [Ultralytics YOLO26 models](../models/yolo26.md). It lets you start experimenting with and [training YOLO26 models](../modes/train.md) right from your computer. This guide covers JupyterLab, its key features, and how you can use it to train YOLO26 models.
+## At a Glance
 
-## What is JupyterLab?
+| Property              | Details                                                                                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account               | None: JupyterLab runs on your computer or on a server you reach over SSH                                                                                                          |
+| GPU                   | The GPU of the machine that runs the kernel: an NVIDIA GPU with CUDA, or an Apple silicon GPU with `device="mps"`                                                                 |
+| Session limit         | None: a kernel runs until you shut it down or stop JupyterLab                                                                                                                     |
+| Storage that persists | The disk of that machine: runs go to `runs_dir`, downloaded weights to the notebook's folder                                                                                      |
+| Datasets              | Any local path; datasets that Ultralytics downloads go to `datasets_dir` in the [Ultralytics settings](../usage/settings.md); `yolo settings` shows it                            |
+| Tested with           | Ultralytics 8.4.240, JupyterLab 4.7.0 and 4.6.7, PyTorch 2.15.0 and 2.14.1, Python 3.10, 3.12 and 3.13 on macOS (Apple M4) and Ubuntu 24.04, on the CPU and NVIDIA RTX 6000D GPUs |
 
-JupyterLab is an open-source web-based platform designed for working with Jupyter notebooks, code, and data. It is the next-generation interface of Project Jupyter and extends the classic Jupyter Notebook with a more flexible workspace.
+## Quickstart
 
-JupyterLab allows you to work with notebooks, text editors, terminals, and other tools all in one place. Its flexible design lets you organize your workspace to fit your needs and makes it easier to perform tasks like data analysis, visualization, and [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml). JupyterLab also supports real-time collaboration, which is useful for team projects in research and data science.
+### Set Up the Runtime
 
-## Key Features of JupyterLab
+Install JupyterLab and Ultralytics into one virtual environment and start JupyterLab from it, so the notebook kernel, `%pip` and `!` commands all use that environment:
 
-Here are some of the key features that make JupyterLab useful for model development and experimentation:
+```bash
+python3 -m venv yolo-env
+source yolo-env/bin/activate
+pip install jupyterlab ultralytics
+jupyter lab
+```
 
-- **All-in-One Workspace**: Unlike the classic Jupyter Notebook, which had separate interfaces for text editing, terminal access, and notebooks, JupyterLab integrates all these features into a single, cohesive environment. You can view and edit various file formats, including JPEG, PDF, and CSV, directly within JupyterLab, so everything you need stays in one workspace.
-- **Flexible Layouts**: You can drag, drop, and resize tabs to create a personalized layout that helps you work more efficiently. The collapsible left sidebar keeps essential tabs like the file browser, running kernels, and command palette within easy reach. You can have multiple windows open at once, allowing you to multitask and manage your projects more effectively.
-- **Interactive Code Consoles**: Code consoles in JupyterLab provide an interactive space to test out snippets of code or functions. They also serve as a log of computations made within a notebook. Creating a new console for a notebook and viewing all kernel activity is straightforward. This feature is especially useful when you're experimenting with new ideas or troubleshooting issues in your code.
-- **Markdown Preview**: Working with Markdown files is more efficient in JupyterLab, thanks to its simultaneous preview feature. As you write or edit your Markdown file, you can see the formatted output in real-time. This makes it easier to check that your documentation renders correctly without switching between editing and preview modes.
-- **Run Code from Text Files**: If you're sharing a text file with code, JupyterLab makes it easy to run it directly within the platform. You can highlight the code and press Shift + Enter to execute it. This is useful for quickly verifying code snippets and confirming that the code you share runs as expected.
+| Requirement  | Version                                                    |
+| ------------ | ---------------------------------------------------------- |
+| Python       | 3.8 or newer for `ultralytics`                             |
+| `jupyterlab` | 4.7.0 needs Python 3.11 or newer; 4.6.7 ran on Python 3.10 |
+| `torch`      | 1.8 or newer                                               |
 
-## Why Should You Use JupyterLab for Your YOLO26 Projects?
+These commands were run on macOS and Linux, not on Windows, where the environment is activated with a different command listed in the [venv documentation](https://docs.python.org/3/library/venv.html#how-venvs-work). JupyterLab opens in your browser. Choose **File > New > Notebook** with the **Python 3 (ipykernel)** kernel, then check which Python the kernel runs and what Ultralytics sees:
 
-There are multiple platforms for developing and evaluating machine learning models. Here are some aspects of JupyterLab that help with machine learning projects:
+```python
+import sys
 
-- **Easy Cell Management**: Instead of cutting and pasting cells, you can drag and drop them to rearrange a notebook.
-- **Cross-Notebook Cell Copying**: JupyterLab makes it simple to copy cells between different notebooks. You can drag and drop cells from one notebook to another.
-- **Easy Switch to Classic Notebook View**: For those who miss the classic Jupyter Notebook interface, JupyterLab offers an easy switch back. Simply replace `/lab` in the URL with `/tree` to return to the familiar notebook view.
-- **Multiple Views**: JupyterLab supports multiple views of the same notebook, which is particularly useful for long notebooks. You can open different sections side-by-side for comparison or exploration, and any changes made in one view are reflected in the other.
-- **Customizable Themes**: JupyterLab includes a built-in Dark theme for the notebook. There are also themes available for the text editor and terminal, allowing you to customize the appearance of your entire workspace.
+import ultralytics
 
-## Common Issues While Working with JupyterLab
+print(sys.executable)
+ultralytics.checks()
+```
 
-When working with JupyterLab, you might come across some common issues. Here are some tips to help you navigate the platform smoothly:
+`print(sys.executable)` prints a path inside `yolo-env/bin`, and `ultralytics.checks()` names the device, for example `CPU (Apple M4)` or `CUDA:0 (NVIDIA RTX 6000D, 85042MiB)`. The first time Ultralytics runs, it also prints that it created its settings file.
 
-- **Managing Kernels**: Kernels are crucial because they manage the connection between the code you write in JupyterLab and the environment where it runs. When you close a Jupyter Notebook, the kernel keeps running on the server so you can return to long-running work later. If you want to completely shut down a kernel, you can select it, right-click, and choose "Shut Down Kernel" from the pop-up menu.
-- **Installing Python Packages**: Sometimes, you might need additional Python packages that aren't pre-installed on the server. You can install these packages in your home directory or a virtual environment by using the command `python -m pip install package-name`. To see all installed packages, use `python -m pip list`.
-- **Deploying Flask/FastAPI API to Posit Connect**: You can deploy your Flask and FastAPI APIs to Posit Connect using the [rsconnect-python](https://docs.posit.co/rsconnect-python/) package from the terminal. Doing so makes it easier to integrate your web applications with JupyterLab and share them with others.
-- **Installing JupyterLab Extensions**: JupyterLab supports various [extensions](https://jupyterlab.readthedocs.io/en/latest/user/extensions.html) to enhance functionality. You can install and customize these extensions to suit your needs.
-- **Using Multiple Versions of Python**: If you need to work with different versions of Python, you can use Jupyter kernels configured with different Python versions.
+### Run a First Prediction
 
-## How to Use JupyterLab to Try Out YOLO26
+Ultralytics YOLO26 detects objects in an image in one cell:
 
-JupyterLab makes it easy to experiment with YOLO26. To get started, follow these steps.
+```python
+from ultralytics import YOLO
 
-### Step 1: Install JupyterLab
+model = YOLO("yolo26n.pt")
+result = model("https://ultralytics.com/images/bus.jpg")[0]
+print(result.boxes.xyxy)
+result.plot(pil=True)
+```
 
-First, you need to install JupyterLab. Open your terminal and run the command:
+The last line shows the annotated image under the cell. Ultralytics YOLO26 downloads `yolo26n.pt` and `bus.jpg` into the notebook's folder. See [prediction results](../modes/predict.md) for classes and confidence scores.
 
-!!! tip "Installation"
+![Ultralytics YOLO26 detections on bus.jpg shown under a JupyterLab notebook cell](https://cdn.ul.run/i/19a2ce9d8afbb94f39f8703e7b74450c.avif)
 
-    === "CLI"
+## Train a Model
 
-        ```bash
-        # Install the required package for JupyterLab
-        pip install jupyterlab
-        ```
+Train Ultralytics YOLO26 on [COCO8](../datasets/detect/coco8.md) first, an eight-image dataset for checking that the whole [training](../modes/train.md) pipeline runs. It is too small to judge accuracy.
 
-### Step 2: Download the YOLO26 Tutorial Notebook
+```python
+from ultralytics import YOLO
 
-Next, download the [tutorial.ipynb](https://github.com/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb) file from the Ultralytics GitHub repository. Save this file to any directory on your local machine.
+model = YOLO("yolo26n.pt")
+results = model.train(data="coco8.yaml", epochs=3, imgsz=320, batch=4)
+print(model.trainer.save_dir)
+```
 
-### Step 3: Launch JupyterLab
+Assigning the result to a variable keeps the cell from printing the whole metrics object. The first run saves to `runs/detect/train`, the next one to `train-2`, and `print(model.trainer.save_dir)` shows the full path; [where training results are saved](../modes/train.md#where-training-results-are-saved) explains where the `runs` folder is.
 
-Navigate to the directory where you saved the notebook file using your terminal. Then, run the following command to launch JupyterLab:
+Ultralytics trains on the first NVIDIA GPU when PyTorch sees one, and on the CPU otherwise, including on a Mac. Pass `device="mps"` to train on an [Apple silicon GPU](../modes/train.md#apple-silicon-mps-training). To train on several GPUs of one machine, pass `device=[0, 1]`: the cell runs [multi-GPU training](../modes/train.md#multi-gpu-training) in separate processes and returns the final metrics as a `dict`, so read the run folder from `model.trainer.save_dir`.
 
-!!! example "Usage"
+### Use Your Own Dataset
 
-    === "CLI"
+To train Ultralytics YOLO26 on your own images, the images and labels must follow the [YOLO dataset format](../datasets/detect/index.md). Write a dataset YAML whose `path` is the absolute path of the folder that holds `images` and `labels`, and list your classes under `names`:
 
-        ```bash
-        jupyter lab
-        ```
+```python
+from pathlib import Path
 
-Once you've run this command, it will open JupyterLab in your default web browser, as shown below.
+from ultralytics import YOLO
 
-![JupyterLab interface open in a web browser](https://cdn.ul.run/i/bc28af7bd2f339462f3c526c5882a5cc.avif)
+Path("data.yaml").write_text("""
+path: /path/to/my-dataset # replace with your dataset folder
+train: images/train
+val: images/val
+names:
+  0: person
+  1: helmet
+""")
 
-### Step 4: Start Experimenting
+model = YOLO("yolo26n.pt")
+results = model.train(data="data.yaml", epochs=100, imgsz=640)
+```
 
-In JupyterLab, open the tutorial.ipynb notebook. You can now start running the cells to explore and experiment with YOLO26.
+## Save Results and Resume
 
-![Ultralytics YOLO26 tutorial notebook open in JupyterLab](https://cdn.ul.run/i/a67ca8a43c4988537d071b40ec70fd3f.avif)
+A run's files stay on the disk after the kernel stops. To copy `best.pt` to another computer, right-click it in the file browser and choose **Download**.
 
-JupyterLab's interactive environment allows you to modify code, visualize outputs, and document your findings all in one place. You can try out different configurations and understand how YOLO26 works.
+To stop training, choose **Kernel > Interrupt Kernel** or press `I` twice in command mode. `weights/last.pt` holds the last finished epoch. [Resume](../modes/train.md#resuming-interrupted-trainings) Ultralytics YOLO26 training in the same kernel or after **Kernel > Restart Kernel**. Replace `train` with the folder of the interrupted run, such as `train-2`:
 
-For a detailed understanding of the model training process and best practices, refer to the [YOLO26 Model Training guide](../modes/train.md). This guide will help you get the most out of your experiments and ensure you're using YOLO26 effectively.
+```python
+from ultralytics import YOLO
 
-## Keep Learning about JupyterLab
+model = YOLO("runs/detect/train/weights/last.pt")
+results = model.train(resume=True)
+```
 
-If you want to learn more about JupyterLab, here are resources to get you started:
+Training prints a line such as `Resuming training runs/detect/train/weights/last.pt from epoch 2 to 3 total epochs` and continues in the same folder. Only an interrupted run can resume: on a finished run, `resume=True` [starts a new training](../modes/train.md#continue-training-after-early-stopping) in a new folder.
 
-- [**JupyterLab Documentation**](https://jupyterlab.readthedocs.io/en/stable/getting_started/starting.html): Explore the features and capabilities of JupyterLab in its official documentation.
-- [**Try It With Binder**](https://mybinder.org/v2/gh/jupyterlab/jupyterlab-demo/HEAD?urlpath=lab/tree/demo): Experiment with JupyterLab without installing anything by using Binder, which lets you launch a live JupyterLab instance directly in your browser.
-- [**Installation Guide**](https://jupyterlab.readthedocs.io/en/stable/getting_started/installation.html): For a step-by-step guide on installing JupyterLab on your local machine, check out the installation guide.
-- [**Train Ultralytics YOLO11 using JupyterLab**](https://www.ultralytics.com/blog/train-ultralytics-yolo11-using-the-jupyterlab-integration): Learn more about the practical applications of using JupyterLab with Ultralytics YOLO models in this blog post.
+## Run on a Remote Server
 
-## Summary
+To train on a GPU server, run JupyterLab there and open it through an SSH tunnel. Start it inside [tmux](https://github.com/tmux/tmux/wiki), because JupyterLab, its kernels and any training in them stop when the interactive SSH session that started JupyterLab closes:
 
-This guide showed how to use JupyterLab to experiment with Ultralytics YOLO26 models. You can set up JupyterLab on your local machine and start working with YOLO26 in minutes. JupyterLab makes it simple to [train](../guides/model-training-tips.md) and [evaluate](../guides/model-evaluation-insights.md) your models, visualize outputs, and document your findings all in one place.
+```bash
+ssh -L 8888:localhost:8888 user@server
+tmux new -s jupyter
+source yolo-env/bin/activate
+jupyter lab --no-browser --port 8888
+```
 
-Unlike cloud platforms such as [Google Colab](google-colab.md), JupyterLab runs locally on your machine, giving you more control over your computing environment while still providing an interactive notebook experience. This makes it particularly valuable for developers who need consistent access to their development environment without relying on cloud resources.
+Open the `http://localhost:8888/lab?token=...` address that JupyterLab prints in the browser on your computer. If port 8888 is taken on the server, JupyterLab logs `The port 8888 is already in use, trying another port.` and prints a different port: reconnect with that port in `-L`. If JupyterLab already runs on port 8888 on your computer, ssh prints `bind [127.0.0.1]:8888: Address already in use` and logs in without the tunnel: stop the local JupyterLab, or forward another local port such as `-L 8889:localhost:8888` and open `http://localhost:8889`. Press `Ctrl+B`, then `D`, to leave tmux running, and `tmux attach -t jupyter` to return to it.
 
-For more details, visit the [JupyterLab FAQ Page](https://jupyterlab.readthedocs.io/en/stable/getting_started/faq.html).
+Closing the browser tab does not stop training. The reopened notebook does not show output printed while it was closed, so follow the run in its `results.csv`. To view [TensorBoard](tensorboard.md#view-tensorboard-on-a-remote-machine) from a remote server, forward its port as well.
+
+The [`latest-jupyter` Docker image](../guides/docker-quickstart.md), a Linux AMD64 CPU image, starts JupyterLab with Ultralytics and the tutorial notebook installed. It saves runs to `/data/runs` inside the container, and they are deleted when the container is removed unless you mount a folder there with `-v`:
+
+```bash
+docker run -it --ipc=host -p 8888:8888 ultralytics/ultralytics:latest-jupyter
+```
+
+## Limitations and Troubleshooting
+
+- **`ModuleNotFoundError: No module named 'ultralytics'`**: the kernel runs a different Python from the one you installed into, as `print(sys.executable)` shows. Start JupyterLab from the activated environment, or, in that environment, run `pip install ipykernel` and `python -m ipykernel install --user --name yolo26`, then select **yolo26** under **Kernel > Change Kernel**. `jupyter kernelspec list` shows each kernel's folder, and the `kernel.json` in it names the Python that kernel runs; `python` there means the Python that runs JupyterLab itself.
+- **`yolo: command not found` in a `!yolo` cell**, or `!pip` installing into another Python: `!` commands use the `PATH` of the JupyterLab server, not the kernel's environment. `%pip install` installs into the kernel's Python.
+- **`result.show()` shows nothing in the cell**: outside Google Colab and Kaggle, Ultralytics opens the image in the default viewer of the machine that runs the kernel, such as Preview on macOS. On a Linux server without a display nothing opens; with `xdg-utils` installed, `xdg-open: no method available for opening` appears in the output of a later cell. Put `result.plot(pil=True)` on the last line of a cell instead.
+- **`ensurepip is not available`** when creating `yolo-env` on Debian or Ubuntu: install the venv module with `sudo apt install python3-venv`, then create the environment again.
+- **`WARNING ⚠️ Environment does not support cv2.imshow() or PIL Image.show()`**: `show=True` on a server without a display. Prediction still runs; use `save=True` or `result.plot(pil=True)`.
+- **GPU memory stays in use after training ends**: the kernel keeps its CUDA context and cached memory, 0.8 to 1.0 GB after training YOLO26n on an RTX 6000D, and `torch.cuda.empty_cache()` freed less than 0.1 GB of it. Choose **Kernel > Shut Down Kernel** to release it before training in another notebook.
+
+For errors that are not specific to JupyterLab, see the [Common Issues guide](../guides/yolo-common-issues.md).
+
+## About JupyterLab
+
+[JupyterLab](https://jupyterlab.readthedocs.io/en/stable/getting_started/starting.html) is developed by Project Jupyter. Its [installation guide](https://jupyterlab.readthedocs.io/en/stable/getting_started/installation.html), [FAQ](https://jupyterlab.readthedocs.io/en/stable/getting_started/faq.html) and [extensions](https://jupyterlab.readthedocs.io/en/latest/user/extensions.html) pages cover the editor itself, and [Binder](https://mybinder.org/v2/gh/jupyterlab/jupyterlab-demo/HEAD?urlpath=lab/tree/demo) runs a JupyterLab demo without installing anything. For a walkthrough with Ultralytics YOLO models, read [Train Ultralytics YOLO11 using JupyterLab](https://www.ultralytics.com/blog/train-ultralytics-yolo11-using-the-jupyterlab-integration).
 
 ## FAQ
 
-### How do I use JupyterLab to train a YOLO26 model?
+### Should I train YOLO26 in JupyterLab, Google Colab or Kaggle?
 
-To train a YOLO26 model using JupyterLab:
+Ultralytics YOLO26 runs the same training code in all three. JupyterLab uses your own computer or server, with no session limit, while [Google Colab](google-colab.md) and [Kaggle](kaggle.md) give free cloud GPUs for sessions of limited length.
 
-1. Install JupyterLab and the Ultralytics package:
+### Can I use the Jupyter Notebook interface instead of JupyterLab?
 
-    ```bash
-    pip install jupyterlab ultralytics
-    ```
-
-2. Launch JupyterLab and open a new notebook.
-
-3. Import the YOLO class and load a pretrained [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model:
-
-    ```python
-    from ultralytics import YOLO
-
-    model = YOLO("yolo26n.pt")
-    ```
-
-4. Train the model on your custom dataset:
-
-    ```python
-    results = model.train(data="path/to/your/data.yaml", epochs=100, imgsz=640)
-    ```
-
-5. Visualize training results using JupyterLab's built-in plotting capabilities:
-
-    ```python
-    from ultralytics.utils.plotting import plot_results
-
-    plot_results("runs/detect/train/results.csv")  # saves results.png next to results.csv
-    ```
-
-JupyterLab's interactive environment allows you to modify parameters, visualize results, and iterate on your model training process.
-
-### What are the key features of JupyterLab that make it suitable for YOLO26 projects?
-
-JupyterLab offers several features that suit YOLO26 projects:
-
-1. Interactive code execution: Test and debug YOLO26 code snippets in real-time.
-2. Integrated file browser: Easily manage datasets, model weights, and configuration files.
-3. Flexible layout: Arrange multiple notebooks, terminals, and output windows side-by-side for an efficient workflow.
-4. Rich output display: Visualize YOLO26 detection results, training curves, and model performance metrics inline.
-5. Markdown support: Document your YOLO26 experiments and findings with rich text and images.
-6. Extension ecosystem: Enhance functionality with extensions for version control, [remote computing](google-colab.md), and more.
-
-These features support a smooth workflow when working with YOLO26 models, from data preparation to [model deployment](https://www.ultralytics.com/glossary/model-deployment).
-
-### How can I optimize YOLO26 model performance using JupyterLab?
-
-To optimize YOLO26 model performance in JupyterLab:
-
-1. Use AutoBatch to pick the largest batch size that fits in GPU memory:
-
-    ```python
-    results = model.train(data="path/to/data.yaml", batch=-1)
-    ```
-
-2. Implement [hyperparameter tuning](../guides/hyperparameter-tuning.md) using libraries like Ray Tune:
-
-    ```python
-    result_grid = model.tune(data="path/to/data.yaml", use_ray=True)
-    ```
-
-3. Visualize and analyze model metrics using JupyterLab's plotting capabilities:
-
-    ```python
-    from ultralytics.utils.plotting import plot_results
-
-    plot_results("runs/detect/train/results.csv")  # saves results.png next to results.csv
-    ```
-
-4. Experiment with different model architectures and [export formats](../modes/export.md) to find the best balance of speed and [accuracy](https://www.ultralytics.com/glossary/accuracy) for your specific use case.
-
-JupyterLab's interactive environment allows for quick iterations and real-time feedback, making it easier to optimize your YOLO26 models.
-
-### How do I handle common issues when working with JupyterLab and YOLO26?
-
-When working with JupyterLab and YOLO26, you might encounter some common issues. Here's how to handle them:
-
-1. GPU memory issues:
-    - Use `torch.cuda.empty_cache()` to clear GPU memory between runs.
-    - Adjust [batch size](https://www.ultralytics.com/glossary/batch-size) or image size to fit your GPU memory.
-
-2. Package conflicts:
-    - Create a separate conda environment for your YOLO26 projects to avoid conflicts.
-    - Use `!pip install package_name` in a notebook cell to install missing packages.
-
-3. Kernel crashes:
-    - Restart the kernel and run cells one by one to identify the problematic code.
-    - Check for memory leaks in your code, especially when processing large datasets.
+Yes: Ultralytics YOLO26 runs the same in both, since they share the kernel. Install it with `pip install notebook` in the same environment, then replace `/lab` with `/tree` in the address. Without the `notebook` package, `/tree` returns `404`. Notebook 7.7.0 was run with JupyterLab 4.7.0.

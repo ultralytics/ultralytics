@@ -194,7 +194,6 @@ os.environ["KINETO_LOG_LEVEL"] = "5"  # suppress verbose PyTorch profiler output
 # Centralized warning suppression
 warnings.filterwarnings("ignore", message="torch.distributed.reduce_op is deprecated")  # PyTorch deprecation
 warnings.filterwarnings("ignore", message="TRITON_DEFAULT_FP_FUSION is unset")  # torch 2.15 eager bmm, Triton 3.9
-warnings.filterwarnings("ignore", message="The figure layout has changed to tight")  # matplotlib>=3.7.2
 warnings.filterwarnings("ignore", category=FutureWarning, module="timm")  # mobileclip timm.layers deprecation
 warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)  # ONNX/TorchScript export tracer warnings
 warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit")  # TorchScript export/inference
@@ -432,80 +431,6 @@ class IterableSimpleNamespace(SimpleNamespace):
     def get(self, key, default=None):
         """Return the value of the specified key if it exists; otherwise, return the default value."""
         return getattr(self, key, default)
-
-
-def plt_settings(rcparams=None, backend="Agg"):
-    """Decorator to temporarily set rc parameters and the backend for a plotting function.
-
-    Args:
-        rcparams (dict, optional): Dictionary of rc parameters to set. Defaults to {"font.size": 11}.
-        backend (str, optional): Name of the backend to use.
-
-    Returns:
-        (Callable): Decorator that runs the wrapped function with temporarily set rc parameters and backend.
-
-    Examples:
-        >>> import matplotlib.pyplot as plt
-        >>> from ultralytics.utils import plt_settings
-        >>> @plt_settings({"font.size": 12})
-        ... def plot_function():
-        ...     plt.figure()
-        ...     plt.plot([1, 2, 3])
-        ...     plt.savefig("plot.png")
-    """
-    if rcparams is None:
-        rcparams = {"font.size": 11}
-
-    def decorator(func):
-        """Decorator to apply temporary rc parameters and backend to a function."""
-
-        def wrapper(*args, **kwargs):
-            """Set rc parameters and backend, call the original function, and restore the settings."""
-            import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-
-            # Prepend Arial Unicode for non-Latin text (CJK, Arabic, etc.); matplotlib falls back if missing
-            if "font.sans-serif" not in rcparams and not wrapper._fonts_registered:
-                from matplotlib import font_manager
-
-                # Register any fonts in Ultralytics config dir (e.g. Arial.Unicode.ttf) with matplotlib
-                known = {f.fname for f in font_manager.fontManager.ttflist}
-                for f in USER_CONFIG_DIR.glob("*.ttf"):
-                    if str(f) not in known:
-                        font_manager.fontManager.addfont(str(f))
-                wrapper._fonts_registered = True
-            rc = (
-                rcparams
-                if "font.sans-serif" in rcparams
-                else {**rcparams, "font.sans-serif": ["Arial Unicode MS", *plt.rcParams.get("font.sans-serif", [])]}
-            )
-
-            original_backend = plt.get_backend()
-            switch = backend.lower() != original_backend.lower()
-            if switch:
-                # Resolve configured backends first, as get_backend() may return an unavailable backend name
-                if plt._backend_mod is None:
-                    try:
-                        plt.switch_backend(original_backend)
-                    except ImportError:
-                        original_backend = None
-                plt.close("all")  # auto-close()ing of figures upon backend switching is deprecated since 3.8
-                plt.switch_backend(backend)
-
-            # Plot with backend and always revert to original backend
-            try:
-                with plt.rc_context(rc):
-                    result = func(*args, **kwargs)
-            finally:
-                if switch:
-                    plt.close("all")
-                    if original_backend:
-                        plt.switch_backend(original_backend)
-            return result
-
-        wrapper._fonts_registered = False
-        return wrapper
-
-    return decorator
 
 
 def set_logging(name=LOGGING_NAME, verbose=True):

@@ -40,13 +40,10 @@ def on_pretrain_routine_start(trainer) -> None:
     """Initialize and connect ClearML task at the start of pretraining routine."""
     try:
         if task := Task.current_task():
-            # WARNING: make sure the automatic pytorch and matplotlib bindings are disabled!
-            # We are logging these plots and model files manually in the integration
+            # Model files are logged manually.
             from clearml.binding.frameworks.pytorch_bind import PatchPyTorchModelIO
-            from clearml.binding.matplotlib_bind import PatchedMatplotlib
 
             PatchPyTorchModelIO.update_current_task(None)
-            PatchedMatplotlib.update_current_task(None)
         else:
             task = Task.init(
                 project_name=str(trainer.args.project or "Ultralytics").lstrip("/") or "Ultralytics",
@@ -54,7 +51,7 @@ def on_pretrain_routine_start(trainer) -> None:
                 tags=["Ultralytics"],
                 output_uri=True,
                 reuse_last_task_id=False,
-                auto_connect_frameworks={"pytorch": False, "matplotlib": False},
+                auto_connect_frameworks={"pytorch": False},
             )
             LOGGER.warning(
                 "ClearML Initialized a new task. If you want to run remotely, "
@@ -103,15 +100,10 @@ def on_val_end(validator) -> None:
 
 
 def on_plot_figure(path, figure=None, raster=None):
-    """Report the live chart directly, wrapping only raster plots such as labels.jpg in a figure."""
+    """Send an in-memory chart or an existing image to ClearML."""
     if task := Task.current_task():
-        if figure is None:
-            import matplotlib.pyplot as plt
-
-            figure = plt.figure()
-            ax = figure.add_axes([0, 0, 1, 1], frameon=False, aspect="auto", xticks=[], yticks=[])
-            ax.imshow(plt.imread(path))
-        task.get_logger().report_matplotlib_figure(title=path.stem, series="", figure=figure, report_interactive=False)
+        source = {"image": raster()} if raster else {"local_path": str(path)}
+        task.get_logger().report_image(title=path.stem, series="", iteration=0, **source)
 
 
 def on_train_end(trainer) -> None:

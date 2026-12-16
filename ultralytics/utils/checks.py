@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import functools
 import glob
 import inspect
@@ -52,6 +53,7 @@ from ultralytics.utils import (
     downloads,
     env_bool,
     is_github_action_running,
+    is_pip_package,
     url2file,
 )
 from ultralytics.utils.files import missing_path_hint
@@ -163,13 +165,19 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
         >>> parse_requirements(package="ultralytics")
     """
     if package:
-        from packaging.markers import Marker  # scoped, 'packaging' is a matplotlib dependency
+        if not is_pip_package("packaging"):
+            check_requirements("packaging")
+        if is_pip_package("packaging"):
+            from packaging.markers import Marker
+        else:
+            LOGGER.warning("Install packaging to include conditional dependencies in the report.")
+            Marker = None
 
         requires = [
             x
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
             if ("extra == " in x) == bool(extra)
-            and (";" not in x or Marker(x.partition(";")[2]).evaluate({"extra": extra}))
+            and (";" not in x or (Marker and Marker(x.partition(";")[2]).evaluate({"extra": extra})))
         ]
     else:
         requires = Path(file_path).read_text().splitlines()
@@ -452,7 +460,7 @@ def check_font(font=FONT):
     Returns:
         (Path | str | None): Resolved font file path, or None if the font is not found locally and cannot be downloaded.
     """
-    path = Path(font)
+    path = Path(font).expanduser()
     if path.is_file():
         return path.resolve()
     name = path.name
@@ -460,35 +468,46 @@ def check_font(font=FONT):
     if file.is_file():
         return file
 
-    # Try the standard installations before importing matplotlib or building its font cache.
+    # Pillow searches by exact filename, but Arial Unicode MS ships under several names and cases.
     key = name.casefold()
-    family = {FONT.casefold(): "Arial", FONT_UNICODE.casefold(): "Arial Unicode MS"}.get(key)
-    if family:
-        unicode_font = family == "Arial Unicode MS"
+    unicode_names = {
+        FONT_UNICODE.casefold(),
+        "arial unicode.ttf",
+        "arial unicode ms.ttf",
+        "arialuni.ttf",
+        "arialunicodems.ttf",
+    }
+    if key == FONT.casefold() or key in unicode_names:
+        names = {key} if key == FONT.casefold() else unicode_names
+        home = Path(os.path.expanduser("~"))
         if MACOS:
-            path = Path("/System/Library/Fonts/Supplemental") / ("Arial Unicode.ttf" if unicode_font else FONT)
+            dirs = (Path("/System/Library/Fonts/Supplemental"), home / "Library/Fonts", Path("/Library/Fonts"))
         elif WINDOWS:
-            path = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / ("arialuni.ttf" if unicode_font else FONT)
+            local = Path(os.getenv("LOCALAPPDATA", home / "AppData/Local"))
+            dirs = (local / "Microsoft/Windows/Fonts", Path(os.getenv("WINDIR", "C:/Windows")) / "Fonts")
         else:
-            path = Path("/usr/share/fonts/truetype/msttcorefonts") / name
-        if path.is_file():
-            return path
+            local = Path(os.getenv("XDG_DATA_HOME") or home / ".local/share")
+            system = (os.getenv("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+            dirs = (home / ".fonts", local / "fonts", *(Path(d) / "fonts" for d in system if d))
+            cached = home / ".config/Ultralytics" / name  # Reuse an existing cache when YOLO_CONFIG_DIR changes.
+            if cached.is_file():
+                return cached
+        for directory in (USER_CONFIG_DIR, *dirs):
+            for root, _, files in os.walk(directory):
+                for filename in files:
+                    if filename.casefold() in names and (Path(root) / filename).is_file():
+                        return Path(root) / filename
+                if directory == USER_CONFIG_DIR:
+                    break
+    else:
+        from PIL import ImageFont
 
-    from matplotlib import font_manager
+        with contextlib.suppress(OSError):
+            return ImageFont.truetype(name, 10).path
 
-    # Match the regular family even when the file has a different name, e.g. ARIALUNI.TTF.
-    family = (family or name).casefold()
-    for f in font_manager.fontManager.ttflist:
-        regular = f.name.casefold() == family and f.style == "normal" and f.weight in (400, "normal")
-        filename = os.path.basename(f.fname).casefold()
-        if (regular or key in (filename, os.path.splitext(filename)[0])) and os.path.isfile(f.fname):
-            return f.fname
-
-    # Download to USER_CONFIG_DIR if missing
-    url = f"{ASSETS_URL}/{name}"
-    if downloads.is_url(url, check=True):
-        downloads.safe_download(url=url, file=file)
-        return file
+    if ONLINE:
+        with contextlib.suppress(ConnectionError):  # Optional fonts can fall back to Pillow's default.
+            return downloads.safe_download(url=f"{ASSETS_URL}/{name}", file=file, retry=0)
 
 
 def check_python(minimum: str = "3.8.0", hard: bool = True, verbose: bool = False) -> bool:
@@ -607,7 +626,11 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?([<>!=~]+.*)?", r_stripped)
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
-                if check_version(metadata.version(name), required) and all(
+                if not check_version(metadata.version(name), required):
+                    continue
+                if match[2] and not check_requirements("packaging", install=install):  # extra markers
+                    continue
+                if all(
                     metadata.version(x.name)  # raises PackageNotFoundError while a requested extra is not installed
                     for extra in (match[2].split(",") if match[2] else ())
                     for x in parse_requirements(package=name, extra=extra.strip())

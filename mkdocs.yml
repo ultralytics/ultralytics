@@ -467,7 +467,7 @@ nav:
       - Object Counting: guides/object-counting.md
       - Object Counting in Regions: guides/region-counting.md
       - Object Cropping: guides/object-cropping.md
-      - OCR: guides/ocr.md
+      - YOLO-OCR: guides/ocr.md
       - Parking Management: guides/parking-management.md
       - Queue Management: guides/queue-management.md
       - Security Alarm System: guides/security-alarm-system.md

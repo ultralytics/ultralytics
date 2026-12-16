@@ -1119,7 +1119,10 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
                     raw = project(x, y)
                     trend = project(x, _gaussian_filter1d(y))
                     if len(runs) == 1:
-                        color = Plots.models[2] if k in metrics else color
+                        if k in metrics:
+                            color = Plots.models[2]
+                        elif k.startswith("val/"):
+                            color = Plots.models[4]
                         chart.area(trend, top + h - 76, color)
                     chart.line(raw, Plots.tint(color, 0.45), 2)
                     chart.line(trend, color, 3)

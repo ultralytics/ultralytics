@@ -15,7 +15,7 @@ import torch
 
 from ultralytics.utils import LOGGER, DataExportMixin, SimpleClass, TryExcept, plt_settings
 from ultralytics.utils.ops import xywhr2xyxyxyxy
-from ultralytics.utils.plotting import colors
+from ultralytics.utils.plotting import _save_plot, colors
 from ultralytics.utils.torch_utils import autocast
 
 OKS_SIGMA = (
@@ -755,7 +755,7 @@ def plot_pr_curve(
     import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
 
     names = names if names is not None else {}
-    fig, ax = plt.subplots(1, 1, figsize=(9, 6), tight_layout=True)
+    fig, ax = plt.subplots(1, 1, figsize=(9, 6), dpi=250)
     py = np.stack(py, axis=1)
 
     if 0 < len(names) < 21:  # display per-class legend if < 21 classes
@@ -771,8 +771,7 @@ def plot_pr_curve(
     ax.set_ylim(0, 1)
     ax.legend(bbox_to_anchor=(1.04, 1), loc="upper left")
     ax.set_title("Precision-Recall Curve")
-    fig.savefig(save_dir, dpi=250)
-    plt.close(fig)
+    _save_plot(fig, save_dir)
     if on_plot:
         # Pass PR curve data for interactive plotting (class names stored at model level)
         # Transpose py to match other curves: y[class][point] format
@@ -803,7 +802,7 @@ def plot_mc_curve(
     import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
 
     names = names if names is not None else {}
-    fig, ax = plt.subplots(1, 1, figsize=(9, 6), tight_layout=True)
+    fig, ax = plt.subplots(1, 1, figsize=(9, 6), dpi=250)
 
     if 0 < len(names) < 21:  # display per-class legend if < 21 classes
         for i, y in enumerate(py):
@@ -819,8 +818,7 @@ def plot_mc_curve(
     ax.set_ylim(0, 1)
     ax.legend(bbox_to_anchor=(1.04, 1), loc="upper left")
     ax.set_title(f"{ylabel}-Confidence Curve")
-    fig.savefig(save_dir, dpi=250)
-    plt.close(fig)
+    _save_plot(fig, save_dir)
     if on_plot:
         # Pass metric-confidence curve data for interactive plotting (class names stored at model level)
         on_plot(save_dir, {"type": f"{ylabel.lower()}_curve", "x": px.tolist(), "y": py.tolist()})
@@ -1648,7 +1646,7 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
         """
         import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(1, 1, figsize=(10, 6), tight_layout=True)
+        fig, ax = plt.subplots(1, 1, figsize=(10, 6), dpi=250)
         names = list(self.names.values()) if self.names else [str(i) for i in range(self.nc)]
         x = np.arange(self.nc)
         bars = ax.bar(x, self._per_class_iou, color=[[c / 255.0 for c in colors(i, False)] for i in range(self.nc)])
@@ -1663,8 +1661,7 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
             height = bar.get_height()
             ax.text(bar.get_x() + bar.get_width() / 2.0, height, f"{height:.3f}", ha="center", va="bottom", fontsize=8)
         fname = Path(save_dir) / "iou_bar_chart.png"
-        plt.savefig(fname, dpi=250)
-        plt.close(fig)
+        _save_plot(fig, fname)
         if on_plot:
             on_plot(fname)
 

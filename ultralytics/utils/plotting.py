@@ -761,6 +761,15 @@ class Annotator:
         return width, height, width * height
 
 
+def _save_plot(fig, file):
+    """Lay out once at the output DPI, avoiding the extra draws from automatic layout and pyplot.savefig()."""
+    import matplotlib.pyplot as plt
+
+    fig.tight_layout()
+    fig.savefig(file, dpi=fig.dpi)
+    plt.close(fig)
+
+
 @TryExcept()
 @plt_settings()
 def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path(""), on_plot=None):
@@ -775,18 +784,17 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         on_plot (Callable, optional): Function to call after plot is saved.
     """
     import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-    import polars
     from matplotlib.colors import LinearSegmentedColormap
 
     # Plot dataset labels
     LOGGER.info(f"Plotting labels to {save_dir / 'labels.jpg'}... ")
     nc = int(cls.max() + 1)  # number of classes
     boxes = boxes[:1000000]  # limit to 1M boxes
-    x = polars.DataFrame(boxes, schema=["x", "y", "width", "height"])
 
     # Matplotlib labels
     subplot_3_4_color = LinearSegmentedColormap.from_list("white_blue", ["white", "blue"])
-    ax = plt.subplots(2, 2, figsize=(8, 8), tight_layout=True)[1].ravel()
+    fig, ax = plt.subplots(2, 2, figsize=(8, 8), dpi=200)
+    ax = ax.ravel()
     y = ax[0].hist(cls, bins=np.linspace(0, nc, nc + 1) - 0.5, rwidth=0.8)
     for i in range(nc):
         y[2].patches[i].set_color([x / 255 for x in colors(i)])
@@ -797,17 +805,18 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         ax[0].bar_label(y[2])
     else:
         ax[0].set_xlabel("classes")
-    boxes = np.column_stack([0.5 - boxes[:, 2:4] / 2, 0.5 + boxes[:, 2:4] / 2]) * 1000
-    img = Image.fromarray(np.ones((1000, 1000, 3), dtype=np.uint8) * 255)
-    for class_id, box in zip(cls[:500], boxes[:500]):
-        ImageDraw.Draw(img).rectangle(box.tolist(), width=1, outline=colors(class_id))  # plot
+    half_wh = boxes[:500, 2:4] / 2
+    img = Image.new("RGB", (1000, 1000), "white")
+    draw = ImageDraw.Draw(img)
+    for class_id, box in zip(cls, np.column_stack([0.5 - half_wh, 0.5 + half_wh]) * 1000):
+        draw.rectangle(box.tolist(), width=1, outline=colors(class_id))
     ax[1].imshow(img)
     ax[1].axis("off")
 
-    ax[2].hist2d(x["x"], x["y"], bins=50, cmap=subplot_3_4_color)
+    ax[2].hist2d(boxes[:, 0], boxes[:, 1], bins=50, cmap=subplot_3_4_color)
     ax[2].set_xlabel("x")
     ax[2].set_ylabel("y")
-    ax[3].hist2d(x["width"], x["height"], bins=50, cmap=subplot_3_4_color)
+    ax[3].hist2d(boxes[:, 2], boxes[:, 3], bins=50, cmap=subplot_3_4_color)
     ax[3].set_xlabel("width")
     ax[3].set_ylabel("height")
     for a in (0, 1, 2, 3):
@@ -815,8 +824,7 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
             ax[a].spines[s].set_visible(False)
 
     fname = save_dir / "labels.jpg"
-    plt.savefig(fname, dpi=200)
-    plt.close()
+    _save_plot(fig, fname)
     if on_plot:
         on_plot(fname)
 
@@ -1127,7 +1135,7 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
                 columns = (
                     loss_keys[:loss_mid] + metric_keys[:metric_mid] + loss_keys[loss_mid:] + metric_keys[metric_mid:]
                 )
-                fig, ax = plt.subplots(2, (len(columns) + 1) // 2, figsize=(len(columns) + 2, 6), tight_layout=True)
+                fig, ax = plt.subplots(2, (len(columns) + 1) // 2, figsize=(len(columns) + 2, 6), dpi=200)
                 ax = ax.ravel()
                 ax[-1].set_visible(len(columns) % 2 == 0)
             x = data.select(data.columns[0]).to_numpy().flatten()
@@ -1141,8 +1149,7 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
     if ax is not None:
         ax[1].legend()
         fname = save_dir / "results.png"
-        fig.savefig(fname, dpi=200)
-        plt.close()
+        _save_plot(fig, fname)
         if on_plot:
             on_plot(fname)
 
@@ -1166,7 +1173,7 @@ def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path())
     import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
 
     mean = sum(scores.values()) / len(scores)
-    fig, ax = plt.subplots(figsize=(max(6.0, len(scores) * 0.45), 5), tight_layout=True)
+    fig, ax = plt.subplots(figsize=(max(6.0, len(scores) * 0.45), 5), dpi=200)
     ax.bar(range(len(scores)), list(scores.values()), color="#042AFF")
     ax.axhline(mean, color="orange", linestyle="--", label=f"mean = {mean:.3f}")
     ax.set_xticks(range(len(scores)))
@@ -1175,8 +1182,7 @@ def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path())
     ax.set_title(f"MultiTrainer results across {len(scores)} datasets")
     ax.legend()
     fname = Path(save_dir) / "multitrain_results.png"
-    fig.savefig(fname, dpi=200)
-    plt.close(fig)
+    _save_plot(fig, fname)
     return fname
 
 

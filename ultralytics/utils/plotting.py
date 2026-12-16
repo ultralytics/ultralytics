@@ -745,11 +745,11 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         x = 90 + (i + 0.5) * step
         h = 556 * count / peak
         if count:
-            chart.rect(x - 0.4 * step, 640 - h, 0.8 * step, h, Plots.palette[0], 7)
+            chart.rect(x - 0.4 * step, 640 - h, 0.8 * step, h, colors(i), 7)
             if nc < 30:
                 chart.text(x, 626 - h, count, 17)
         if nc < 30 and names and i in names:
-            chart.text(x, 653, str(names[i])[:18], 16, "end", angle=60)
+            chart.text(x, 653, Plots.shorten(names[i], 11), 16, "end", angle=60)
         elif i % max(1, math.ceil(nc / 12)) == 0:
             chart.text(x, 662, i)
     chart.text(890, 45, "Box shapes", 24, "start", Plots.ink)
@@ -1246,7 +1246,7 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         x, fitness = x[mask], fitness[mask]
     j = np.argmax(fitness)  # max fitness index
     n = max(1, math.ceil(len(keys) ** 0.5))
-    chart = Plots(510 * n, 380 * n)
+    chart = Plots(510 * n, 510 * n)
     dot = Image.new("L", (52, 52))
     ImageDraw.Draw(dot).ellipse((0, 0, 51, 51), fill=204)
     dot = dot.resize((13, 13), Image.LANCZOS)
@@ -1255,11 +1255,11 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         valid = np.isfinite(v)
         if not valid.any():
             continue
-        left, top = i % n * 510, i // n * 380
-        chart.panel(left + 8, top + 8, 494, 364, f"{k} = {v[j]:.3g}" if valid[j] else k)
+        left, top = i % n * 510, i // n * 510
+        chart.panel(left + 8, top + 8, 494, 494, f"{k} = {v[j]:.3g}" if valid[j] else k)
         vx, fy = v[valid], fitness[valid]
         project = chart.axes(
-            (left + 90, top + 84, 362, 232), "", (vx.min(), vx.max()), (fitness.min(), fitness.max()), 3
+            (left + 90, top + 84, 362, 362), "", (vx.min(), vx.max()), (fitness.min(), fitness.max()), 3
         )
         # Match the original 20 x 20 density bins, including the upper edge in the last bin.
         hist, xe, ye = np.histogram2d(vx, fy, bins=20)
@@ -1313,7 +1313,7 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         scale = 520 / (max(initial.max(), best.max(), 0) - low or 1)
         for i, k in enumerate(order):
             y = 100 + (i + 0.5) * (chart.height - 220) / len(order)
-            chart.text(1140, y, datasets[k][:24], 15, "end")
+            chart.text(1140, y, Plots.shorten(datasets[k], 18), 15, "end")
             a, b = 1160 + (np.array([initial[k], best[k]]) - low) * scale
             chart.line([(a, y), (b, y)], "#d1d5db", 3)
             for x, color in zip((a, b), Plots.models[1:3]):

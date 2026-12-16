@@ -105,6 +105,9 @@ class Analytics(BaseSolution):
     ) -> np.ndarray:
         """Update the graph with new data for single or multiple classes.
 
+        For crowded charts, bars show the most frequent classes and areas rank classes by count over the visible
+        frames. The donut combines smaller slices into Other. The underlying counts and histories stay complete.
+
         Args:
             frame_number (int): The current frame number.
             count_dict (dict[str, int], optional): Dictionary with class names as keys and counts as values for multiple
@@ -131,44 +134,38 @@ class Analytics(BaseSolution):
 
         chart = Plots(max(self.size[0], 640), max(self.size[1], 360))
         w, h = chart.width, chart.height
+        # Bound only the rendered series. Keep complete per-frame counts and histories for consumers.
+        labels = self.lines if plot in {"line", "area"} else counts
+        limit = min(len(Plots.palette), (h - 80) // 58 if plot == "pie" else w // 70)
+        title = self.title
+        if len(labels) > limit:
+            if plot != "pie":
+                title += f" · Top {limit} of {len(labels)} classes"
+            labels = sorted(labels, key=lambda k: sum(self.lines[k]) if plot == "area" else counts[k], reverse=True)
+            labels = labels[: limit - 1] if plot == "pie" else labels[:limit]
         entries = []
-        for label in self.lines if plot in {"line", "area"} else counts:
+        for label in labels:
             if label not in self.color_mapping:
                 self.color_mapping[label] = Plots.palette[len(self.color_mapping) % len(Plots.palette)]
             entries.append((label, self.color_mapping[label]))
 
-        side_legend = plot == "pie" and len(entries) * 58 <= h - 80
         if plot == "pie":
-            chart.text(32, 34, self.title, 26, "start", Plots.ink)
-            total = sum(counts.values())
-            r = min(w * 0.28, (h - 100) / 2)
-            x, y = w * (0.32 if side_legend else 0.5), h / 2 + 22
-            angle = -90
-            for i, (label, color) in enumerate(entries):
-                fraction = counts[label] / total if total else 0
-                end = angle + 360 * fraction
-                gap = min(1.5, 90 * fraction) if len(entries) > 1 else 0
-                chart.draw.pieslice((x - r, y - r, x + r, y + r), angle + gap, end - gap, fill=color)
-                angle = end
-                if side_legend:
-                    cy = y + (i - (len(entries) - 1) / 2) * 58
-                    chart.rect(w * 0.65, cy - 9, 18, 18, color, 4)
-                    chart.text(w * 0.65 + 30, cy - 12, label[: int(w * 0.026)], 20, "start", Plots.ink)
-                    chart.text(w * 0.65 + 30, cy + 12, f"{counts[label]:,} · {fraction:.1%}", 18, "start")
-                else:
-                    entries[i] = (f"{label} ({fraction:.1%})", color)
-            r *= 0.65
-            chart.draw.ellipse((x - r, y - r, x + r, y + r), fill="white")
+            chart.text(32, 34, title, 26, "start", Plots.ink)
+            slices = [(label, color, counts[label]) for label, color in entries]
+            if len(entries) < len(counts):
+                other = sum(counts.values()) - sum(counts[k] for k in labels)
+                slices.append((f"Other ({len(counts) - len(entries)})", Plots.muted, other))
+            chart.donut(slices)
         else:
             bottom = h - 118
             box = (90, 84, w - 136, bottom - 84)
             bar = plot == "bar"
             xlim = None if bar else (self.frames[0], self.frames[-1])
-            values = counts.values() if bar else (max(v) for v in self.lines.values())
+            values = counts.values() if bar else (max(self.lines[k]) for k in labels)
             peak = max(values, default=0) or 1
             ticks = min(4, peak)
             peak = (peak + ticks - 1) // ticks * ticks
-            project = chart.axes(box, self.title, xlim, (0, peak), ticks)
+            project = chart.axes(box, title, xlim, (0, peak), ticks)
             chart.text(w / 2, bottom + 54, self.x_label, 18)
             chart.text(25, (84 + bottom) / 2, self.y_label, 18, angle=90)
             for i, (label, color) in enumerate(entries):
@@ -185,7 +182,7 @@ class Analytics(BaseSolution):
                     chart.line(points, color, self.line_width)
         if not entries:
             chart.text(w / 2, h / 2, "No detections")
-        elif not side_legend:
+        elif plot != "pie":
             chart.legend(entries, h - 36)
         image = chart.image if chart.image.size == self.size else ImageOps.pad(chart.image, self.size, color="white")
         im0 = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageOps, features
+from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps, features
 from PIL import __version__ as pil_version
 
 from ultralytics.utils.checks import FONT, FONT_UNICODE, check_font, check_version
@@ -279,15 +279,21 @@ class Plots:
 
         return project
 
+    @staticmethod
+    def shorten(label: str, limit: int = 24) -> str:
+        """Fit a label to a character budget while keeping distinguishing suffixes."""
+        label = str(label)
+        if len(label) <= limit:
+            return label
+        tail = (limit - 3) // 2
+        return label[: limit - 3 - tail] + "..." + label[len(label) - tail :]
+
     def legend(self, entries: list[tuple[str, str]], y: int):
         """Center series swatches below a chart and wrap long legends onto additional rows."""
         rows = [[]]
         widths = [0]
         for label, color in entries:
-            label = str(label)
-            limit = (self.width - 75) // (10 if label.isascii() else 18)
-            if len(label) > limit:
-                label = label[: limit - 12] + "..." + label[-9:]
+            label = self.shorten(label, min(32, max(10, (self.width - 75) // 18)))
             w = 43 + sum(10 if c.isascii() else 18 for c in label)
             if widths[-1] and widths[-1] + w > self.width - 30:
                 rows.append([])
@@ -296,9 +302,13 @@ class Plots:
             widths[-1] += w
         bottom = y + 32 * len(rows)
         if bottom > self.height:
+            pad = (bottom - self.height) // 2 if self.width == self.height else 0
             if self.svg is None:
-                self.image = ImageOps.expand(self.image, (0, 0, 0, bottom - self.height), "white")
+                self.image = ImageOps.expand(self.image, (pad, 0, pad, bottom - self.height), "white")
                 self.draw = ImageDraw.Draw(self.image)
+            elif pad:
+                self.svg = [f'<g transform="translate({pad} 0)">', *self.svg, "</g>"]
+            self.width += 2 * pad
             self.height = bottom
         for row, width in zip(rows, widths):
             x = (self.width - width) / 2 + 8
@@ -307,6 +317,37 @@ class Plots:
                 self.text(x + 20, y, label, 17, "start", self.ink)
                 x += w
             y += 32
+
+    def donut(self, slices: list[tuple[str, str, int]]):
+        """Draw a rounded donut and right-side count legend on an Analytics raster frame."""
+        w, h = self.width, self.height
+        total = sum(value for _, _, value in slices)
+        r = int(min(w * 0.28, (h - 100) / 2))
+        x, y = round(w * 0.32), h // 2 + 22
+        ring = np.full((2 * r + 2, 2 * r + 2, 3), 255, dtype=np.uint8)
+        gap = np.deg2rad(3.5) if len(slices) > 1 else 0
+        angle = -np.pi / 2 + gap / 2
+        for i, (label, color, value) in enumerate(slices):
+            fraction = value / total if total else 0
+            end = angle + (2 * np.pi - len(slices) * gap) * fraction
+            # Offset the two arcs and round all four corners, scaling the radius down on narrow slices.
+            corner = round(r * min(0.05, (end - angle) * 0.275)) if gap else 0
+            arcs = []
+            for radius in (r - corner, 0.65 * r + corner):
+                inset = np.arcsin(corner / radius)
+                t = np.linspace(angle + inset, end - inset, max(2, round((end - angle) * r / 3)))
+                arcs.append(radius * np.column_stack((np.cos(t), np.sin(t))))
+            points = np.rint(np.vstack((arcs[0], arcs[1][::-1])) + r + 1).astype(np.int32)
+            rgb = ImageColor.getrgb(color)
+            cv2.fillPoly(ring, [points], rgb, cv2.LINE_AA)
+            if corner:
+                cv2.polylines(ring, [points], True, rgb, 2 * corner, cv2.LINE_AA)
+            angle = end + gap
+            cy = y + (i - (len(slices) - 1) / 2) * 58
+            self.rect(w * 0.65, cy - 9, 18, 18, color, 4)
+            self.text(w * 0.65 + 30, cy - 12, self.shorten(label, int(w * 0.015)), 20, "start", self.ink)
+            self.text(w * 0.65 + 30, cy + 12, f"{value:,} · {fraction:.1%}", 18, "start")
+        self.image.paste(Image.fromarray(ring), (x - r - 1, y - r - 1))
 
     @staticmethod
     def save(file: str | Path, width: int, height: int, draw: Callable, on_plot: Callable | None = None):
@@ -334,9 +375,9 @@ class Plots:
             return
         chart = Plots(width, height, svg=True)
         draw(chart)
-        height = chart.height
+        w, h = chart.width, chart.height
         Path(file).write_text(
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
             'font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif" dominant-baseline="central" stroke-linejoin="round" stroke-linecap="round">'
             '<rect width="100%" height="100%" fill="white"/>' + "".join(chart.svg) + "</svg>",
             encoding="utf-8",
@@ -355,10 +396,12 @@ class Plots:
         mean: bool = False,
     ):
         """Plot category counts, per-class IoU or per-dataset metrics."""
+        from ultralytics.utils.plotting import colors
+
         n = len(values)
         width = max(900, min(4000, n * 70 + 140))
         step = (width - 125) / max(n, 1)
-        rotate = any(len(str(names[i])) * 10 > step for i in range(n))
+        angle = 90 if step < 26 else 45 if any(len(str(names[i])) * 10 > step for i in range(n)) else 0
         low = min(0, min(values, default=0))
         peak = max(values, default=0)
         peak = 1 if low == 0 and peak <= 1 else max(peak, 0) * 1.08
@@ -370,18 +413,19 @@ class Plots:
             for i, v in enumerate(values):
                 x = 90 + (i + 0.5) * step
                 if v:
-                    chart.rect(
-                        x - 0.38 * step, zero - max(v, 0) * scale, 0.76 * step, abs(v) * scale, Plots.palette[0], 7
-                    )
+                    color = Plots.palette[0] if mean else colors(i)
+                    chart.rect(x - 0.38 * step, zero - max(v, 0) * scale, 0.76 * step, abs(v) * scale, color, 7)
                 if step >= 36 and (v or not isinstance(v, (int, np.integer))):
                     label = f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}"
                     chart.text(x, zero - v * scale - 14, label, min(17, int(1.6 * step / len(label))))
                 if i % max(1, math.ceil(26 / step)) == 0:
-                    chart.text(x, 518, str(names[i])[:20], 16, "end" if rotate else "middle", angle=45 if rotate else 0)
+                    name = str(names[i])
+                    label = Plots.shorten(name, 16 if name.isascii() else 10)
+                    chart.text(x, 518, label, 16, "end" if angle else "middle", angle=angle)
             if mean:
                 avg = np.mean(values)
                 y = zero - avg * scale
                 chart.line([(90, y), (width - 35, y)], Plots.palette[2], 2)
                 chart.text(width - 35, 40, f"Mean {avg:.3f}", 16, "end", Plots.ink)
 
-        Plots.save(path, width, 700 if rotate else 560, draw, on_plot)
+        Plots.save(path, width, 710 if angle else 560, draw, on_plot)

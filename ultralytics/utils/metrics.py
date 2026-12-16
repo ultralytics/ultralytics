@@ -615,10 +615,12 @@ class ConfusionMatrix(DataExportMixin):
         idx = np.arange(self.nc)
         if self.nc > 30 and (len(self.matrix) > self.nc or totals.any()):
             idx = np.flatnonzero((self.matrix.any(1) | (totals > 0))[: self.nc])
-        if len(idx) >= 100:
+        active = len(idx)
+        if active >= 100:
             idx = idx[:: max(2, len(idx) // 60)]
         names = list(self.names.values())
-        names = [str(names[i]) for i in idx]
+        names = [Plots.shorten(names[i]) for i in idx]
+        shown = len(names)
         if len(self.matrix) > self.nc:
             idx = np.append(idx, self.nc)
             names.append("background")
@@ -626,9 +628,9 @@ class ConfusionMatrix(DataExportMixin):
         nc = len(matrix)
         cell = max(17, math.ceil(620 / max(nc, 1)))
         side = nc * cell
-        names = [name if len(name) <= 30 else name[:15] + "..." + name[-12:] for name in names]
         margin = max((sum(10 if c.isascii() else 16 for c in name) for name in names), default=0)
         left = 60 + margin
+        size = left + side + 122
         counts = self.matrix.tolist() if on_plot else None
         for norm in normalize if isinstance(normalize, tuple) else (normalize,):
             array = matrix / (totals[idx] + 1e-9 if norm else 1)
@@ -638,12 +640,14 @@ class ConfusionMatrix(DataExportMixin):
 
             def draw(chart, array=array, vmax=vmax, title=title, norm=norm):
                 chart.text(28, 32, title, 25, "start", Plots.ink)
+                if shown < active:
+                    chart.text(size - 28, 32, f"{shown} of {active} active classes", 17, "end")
                 chart.text(left + side / 2, chart.height - 24, "True", 16)
                 chart.text(25, 70 + side / 2, "Predicted", 16, angle=90)
                 for i, name in enumerate(names):
                     pos = (i + 0.5) * cell
                     chart.text(left - 12, 70 + pos, name, min(16, cell - 3), "end")
-                    chart.text(left + pos, 83 + side, name, min(16, cell - 3), "end", angle=45)
+                    chart.text(left + pos, 83 + side, name, min(16, cell - 3), "end", angle=90 if cell < 26 else 45)
                 for i, j in zip(*np.where(array >= 0.005)):
                     v = array[i, j]
                     x, y = left + j * cell, 70 + i * cell
@@ -665,7 +669,7 @@ class ConfusionMatrix(DataExportMixin):
                     chart.text(x + 24, 70 + side * (1 - i / 4), f"{v:.0%}" if norm else f"{v:.4g}", 13, "start")
 
             with TryExcept(msg=f"Failed to save {plot_fname}"):
-                Plots.save(plot_fname, left + side + 122, side + int(0.72 * margin) + 145, draw, on_plot)
+                Plots.save(plot_fname, size, size, draw, on_plot)
                 if on_plot:
                     on_plot(plot_fname, {"type": "confusion_matrix", "matrix": counts})
 
@@ -746,7 +750,7 @@ def plot_pr_curve(
         on_plot (callable, optional): Function to call after plot is saved.
     """
     py = np.asarray(py)
-    label = f"all ({ap[:, 0].mean():.1%} mAP50)"
+    label = f"{ap[:, 0].mean():.1%} mAP50"
     _plot_curve(
         px, py, py.mean(0), names, label, "Recall", "Precision", "Precision-Recall Curve", save_dir, on_plot, ap
     )
@@ -775,7 +779,7 @@ def plot_mc_curve(
         on_plot (callable, optional): Function to call after plot is saved.
     """
     y = smooth(py.mean(0), 0.1)
-    label = f"all ({y.max():.1%} at {px[y.argmax()]:.3f})"
+    label = f"{y.max():.1%} at {px[y.argmax()]:.3f}"
     _plot_curve(px, py, y, names, label, xlabel, ylabel, f"{ylabel}-Confidence Curve", save_dir, on_plot)
     if on_plot:
         on_plot(save_dir, {"type": f"{ylabel.lower()}_curve", "x": px.tolist(), "y": py.tolist()})
@@ -784,25 +788,23 @@ def plot_mc_curve(
 def _plot_curve(x, ys, mean, names, label, xlabel, ylabel, title, file, on_plot, ap=None):
     """Plot individual validation curves beneath the highlighted aggregate."""
     entries = []
-    if names and len(names) == len(ys) <= 20:
-        entries = [
-            (f"{names[i]} {ap[i, 0]:.3f}" if ap is not None else names[i], Plots.palette[i]) for i in range(len(ys))
-        ]
-
-    height = 660 if ap is not None else 430  # equal units on both precision-recall axes
+    if len(ys) <= len(Plots.palette):
+        for i in range(len(ys)):
+            name = names[i] if names and len(names) == len(ys) else str(i)
+            entries.append((f"{name} {ap[i, 0]:.3f}" if ap is not None else name, Plots.palette[i]))
+    summary = "all" if entries else f"all {len(ys)} classes"
     blue = Plots.models[0]
 
     def draw(chart):
-        left = (chart.width - 660) // 2 + 20
-        project = chart.axes((left, 84, 660, height), title, (0, 1), (0, 1), 5)
-        chart.text(left + 330, height + 141, xlabel, 18)
-        chart.text(left - 64, 84 + height / 2, ylabel, 18, angle=90)
-        for i, y in enumerate(ys):
-            chart.line(project(x, y), entries[i][1] if entries else "#d1d5db", 2 if entries else 1)
+        project = chart.axes((147, 84, 660, 660), title, (0, 1), (0, 1), 5)
+        chart.text(477, 801, xlabel, 18)
+        chart.text(83, 414, ylabel, 18, angle=90)
+        for y, (_, color) in zip(ys, entries):
+            chart.line(project(x, y), color, 2)
         chart.line(project(x, mean), blue, 5)
-        chart.legend([*entries, (label, blue)], height + 190)
+        chart.legend([*entries, (f"{summary} ({label})", blue)], 850)
 
-    Plots.save(file, 914 if ap is not None else 800, height + 254, draw, on_plot)
+    Plots.save(file, 914, 914, draw, on_plot)
 
 
 _AP_X = np.linspace(0, 1, 101)  # COCO recall thresholds

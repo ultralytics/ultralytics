@@ -716,8 +716,7 @@ class Model(torch.nn.Module):
                   the Intel GPU and NPU with format='openvino' or 'litert'.
 
         Returns:
-            (polars.DataFrame): A Polars DataFrame with benchmark results for each format, including file size, metric,
-                and inference time.
+            (Polars): A built-in table with file size, metric, and inference time for each format.
 
         Raises:
             TypeError: If the model is not a PyTorch model.

@@ -222,26 +222,51 @@ def _sanitize_json_value(value):
     return value if value is None or isinstance(value, (bool, int, str)) else str(value)  # e.g. np.int64, Path
 
 
-@lru_cache
-def _get_polars():
-    """Load Polars only for APIs that return a DataFrame."""
-    from ultralytics.utils.checks import check_requirements
+class Polars(list):
+    """Ultralytics table of row dictionaries. Use `polars.DataFrame(table)` for the full third-party API."""
 
-    check_requirements("polars>=0.20.4")  # pl.String and DataFrame.with_row_index
-    import polars
+    @property
+    def columns(self):
+        """Return the column names in display order."""
+        return list(self[0]) if self else []
 
-    return polars
+    def __getitem__(self, key):
+        """Select a column by name or rows by index or slice."""
+        return [row[key] for row in self] if isinstance(key, str) else super().__getitem__(key)
+
+    def __str__(self):
+        """Format the rows as an aligned table."""
+        columns = self.columns
+        rows = [columns] + [[str(row[c]) for c in columns] for row in self]
+        widths = [max(map(len, col)) for col in zip(*rows)]
+        return "\n".join("  ".join(v.ljust(w) for v, w in zip(row, widths)).rstrip() for row in rows)
+
+    def write_csv(self):
+        """Return the table as CSV."""
+        import csv
+        from io import StringIO
+
+        output = StringIO()
+        writer = csv.DictWriter(output, fieldnames=self.columns, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(self)
+        return output.getvalue()
+
+    def write_json(self):
+        """Return the rows as JSON with non-finite numbers encoded as null."""
+        try:
+            return json.dumps(self, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        except ValueError:  # JSON represents non-finite coordinates and metrics as null
+            return json.dumps(_sanitize_json_value(self), ensure_ascii=False, separators=(",", ":"))
 
 
 class DataExportMixin:
     """Mixin class for exporting validation metrics or prediction results in various formats.
 
-    This class provides utilities to export performance metrics (e.g., mAP, precision, recall) or prediction results
-    from detection, segmentation, depth, classification, or pose estimation tasks into various formats: Polars
-    DataFrame, CSV, and JSON. Subclasses must implement a `summary(normalize, decimals)` method.
+    Subclasses provide `summary(normalize, decimals)` as a list of row dictionaries.
 
     Methods:
-        to_df: Convert summary to a Polars DataFrame.
+        to_df: Return the summary as a built-in table.
         to_csv: Export results as a CSV string.
         to_json: Export results as a JSON string.
 
@@ -255,18 +280,16 @@ class DataExportMixin:
     """
 
     def to_df(self, normalize=False, decimals=5):
-        """Create a Polars DataFrame from prediction results or validation metrics.
-
-        Installs Polars on first use if automatic installation is enabled.
+        """Create a built-in table from prediction results or validation metrics.
 
         Args:
             normalize (bool, optional): Normalize numerical values for easier comparison.
             decimals (int, optional): Decimal places to round floats.
 
         Returns:
-            (polars.DataFrame): Polars DataFrame containing the summary data.
+            (Polars): A list of row dictionaries with column access by name.
         """
-        return _get_polars().DataFrame(self.summary(normalize=normalize, decimals=decimals))
+        return Polars(self.summary(normalize=normalize, decimals=decimals))
 
     def to_csv(self, normalize=False, decimals=5):
         """Export results or metrics to CSV string format.
@@ -278,15 +301,7 @@ class DataExportMixin:
         Returns:
             (str): CSV content as string.
         """
-        import csv
-        from io import StringIO
-
-        rows = self.summary(normalize=normalize, decimals=decimals)
-        output = StringIO()
-        writer = csv.DictWriter(output, fieldnames=rows[0] if rows else (), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-        return output.getvalue()
+        return self.to_df(normalize=normalize, decimals=decimals).write_csv()
 
     def to_json(self, normalize=False, decimals=5):
         """Export results to JSON format.
@@ -298,11 +313,7 @@ class DataExportMixin:
         Returns:
             (str): JSON-formatted string of the results.
         """
-        rows = self.summary(normalize=normalize, decimals=decimals)
-        try:
-            return json.dumps(rows, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        except ValueError:  # JSON represents non-finite coordinates and metrics as null
-            return json.dumps(_sanitize_json_value(rows), ensure_ascii=False, separators=(",", ":"))
+        return self.to_df(normalize=normalize, decimals=decimals).write_json()
 
 
 class SimpleClass:

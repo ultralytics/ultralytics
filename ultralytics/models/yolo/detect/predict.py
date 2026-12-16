@@ -123,7 +123,7 @@ class DetectionPredictor(BasePredictor):
 
         if candidates:
             for r, raw in zip(results, candidates):
-                if 0 < len(r) < min(len(raw), self.args.max_det):
+                if 0 < len(r) < len(raw):
                     ops.scale_boxes(img.shape[-2:], raw[:, :4], r.orig_shape)
                     r._candidates = raw
         if spatial:  # Consume this batch before tile merging.

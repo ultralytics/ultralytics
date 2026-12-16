@@ -497,7 +497,7 @@ class UltralyticsTracker:
         matched = d["missed"] == 0
         recent = (self.time - d["reported"] < 1.0) & (d["pending"] == 0) & (d["confidence"] >= 0.25)
         waiting = np.flatnonzero(~matched & recent)
-        if not len(waiting):
+        if not len(waiting) or len(boxes) >= limit:
             return
         raw = raw.detach().cpu().numpy()
         raw = raw[(raw[:, 4] > max(0.25, self.args.track_low_thresh)) & (raw[:, 2:4] > raw[:, :2]).all(1)]
@@ -513,7 +513,7 @@ class UltralyticsTracker:
         other = (bbox_ioa(boxes, choice[:, :4], iou=True) * (label[:, None] == choice[:, 5])).max(0)
         mutual = active[overlap.argmax(0)] == waiting
         use = mutual & (quality > other) & (other > iou) & (other < 0.97)
-        keep = np.flatnonzero(use)[: max(0, limit - reported)]
+        keep = np.flatnonzero(use)[: limit - reported]
         if len(keep):
             return waiting[keep], choice[keep]
 

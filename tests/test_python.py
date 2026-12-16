@@ -746,6 +746,18 @@ def test_tracktrack_new_lifecycle():
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
 
 
+def test_kalman_update_keeps_covariance_symmetric():
+    """The Kalman update returns an exactly symmetric covariance, even if rounding made the input slightly asymmetric."""
+    from ultralytics.trackers.utils.kalman_filter import KalmanFilterXYWH
+
+    kf = KalmanFilterXYWH()
+    box = np.array([320.0, 320.0, 100.0, 200.0])
+    mean, covariance = kf.initiate(box)
+    asymmetry = np.triu(np.full_like(covariance, 1e-6), 1)
+    _, covariance = kf.update(mean, covariance + asymmetry - asymmetry.T, box)
+    assert np.array_equal(covariance, covariance.T), "covariance not symmetric"
+
+
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
     """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""

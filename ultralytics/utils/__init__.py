@@ -18,6 +18,7 @@ import threading
 import time
 import warnings
 from functools import lru_cache
+from math import isfinite
 from pathlib import Path
 from threading import Lock
 from types import SimpleNamespace
@@ -210,6 +211,28 @@ FLOAT_OR_INT = (float, int)
 STR_OR_PATH = (str, Path)
 
 
+def _sanitize_json_value(value):
+    """Make payloads JSON-encodable: non-finite floats become None and other non-JSON values become strings."""
+    if isinstance(value, dict):
+        return {k: _sanitize_json_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json_value(v) for v in value]
+    if isinstance(value, float):
+        return value if isfinite(value) else None  # avoid "Out of range float values are not JSON compliant" warnings
+    return value if value is None or isinstance(value, (bool, int, str)) else str(value)  # e.g. np.int64, Path
+
+
+@lru_cache
+def _get_polars():
+    """Load Polars only for APIs that return a DataFrame."""
+    from ultralytics.utils.checks import check_requirements
+
+    check_requirements("polars>=0.20.4")  # pl.String and DataFrame.with_row_index
+    import polars
+
+    return polars
+
+
 class DataExportMixin:
     """Mixin class for exporting validation metrics or prediction results in various formats.
 
@@ -232,7 +255,9 @@ class DataExportMixin:
     """
 
     def to_df(self, normalize=False, decimals=5):
-        """Create a Polars DataFrame from the prediction results summary or validation metrics.
+        """Create a Polars DataFrame from prediction results or validation metrics.
+
+        Installs Polars on first use if automatic installation is enabled.
 
         Args:
             normalize (bool, optional): Normalize numerical values for easier comparison.
@@ -241,9 +266,7 @@ class DataExportMixin:
         Returns:
             (polars.DataFrame): Polars DataFrame containing the summary data.
         """
-        import polars as pl  # scope for faster 'import ultralytics'
-
-        return pl.DataFrame(self.summary(normalize=normalize, decimals=decimals))
+        return _get_polars().DataFrame(self.summary(normalize=normalize, decimals=decimals))
 
     def to_csv(self, normalize=False, decimals=5):
         """Export results or metrics to CSV string format.
@@ -255,26 +278,15 @@ class DataExportMixin:
         Returns:
             (str): CSV content as string.
         """
-        import polars as pl
+        import csv
+        from io import StringIO
 
-        df = self.to_df(normalize=normalize, decimals=decimals)
-
-        try:
-            return df.write_csv()
-        except Exception:
-            # Minimal string conversion for any remaining complex types
-            def _to_str_simple(v):
-                if v is None:
-                    return ""
-                elif isinstance(v, (dict, list, tuple, set)):
-                    return repr(v)
-                else:
-                    return str(v)
-
-            df_str = df.select(
-                [pl.col(c).map_elements(_to_str_simple, return_dtype=pl.String).alias(c) for c in df.columns]
-            )
-            return df_str.write_csv()
+        rows = self.summary(normalize=normalize, decimals=decimals)
+        output = StringIO()
+        writer = csv.DictWriter(output, fieldnames=rows[0] if rows else (), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        return output.getvalue()
 
     def to_json(self, normalize=False, decimals=5):
         """Export results to JSON format.
@@ -286,7 +298,11 @@ class DataExportMixin:
         Returns:
             (str): JSON-formatted string of the results.
         """
-        return self.to_df(normalize=normalize, decimals=decimals).write_json()
+        rows = self.summary(normalize=normalize, decimals=decimals)
+        try:
+            return json.dumps(rows, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        except ValueError:  # JSON represents non-finite coordinates and metrics as null
+            return json.dumps(_sanitize_json_value(rows), ensure_ascii=False, separators=(",", ":"))
 
 
 class SimpleClass:

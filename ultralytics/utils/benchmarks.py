@@ -65,6 +65,7 @@ from ultralytics.utils import (
     MACOS,
     TQDM,
     WEIGHTS_DIR,
+    _get_polars,
     is_github_action_running,
 )
 from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, check_imgsz, check_yolo, is_rockchip
@@ -84,6 +85,8 @@ def benchmark(
     **kwargs,
 ):
     """Benchmark a YOLO model across different formats for speed and accuracy.
+
+    Installs Polars on first use if automatic installation is enabled.
 
     Args:
         model (str | Path | YOLO): Path to the model file or directory, or a loaded YOLO model instance.
@@ -118,8 +121,7 @@ def benchmark(
     imgsz = check_imgsz(imgsz)
     assert imgsz[0] == imgsz[1] if isinstance(imgsz, list) else True, "benchmark() only supports square imgsz."
 
-    import polars as pl  # scope for faster 'import ultralytics'
-
+    pl = _get_polars()
     pl.Config.set_tbl_cols(-1)  # Show all columns
     pl.Config.set_tbl_rows(-1)  # Show all rows
     pl.Config.set_tbl_width_chars(1000)  # Use a wide cap; older Polars panics on -1

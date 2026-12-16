@@ -775,14 +775,13 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         on_plot (Callable, optional): Function to call after plot is saved.
     """
     import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-    import polars
     from matplotlib.colors import LinearSegmentedColormap
 
     # Plot dataset labels
     LOGGER.info(f"Plotting labels to {save_dir / 'labels.jpg'}... ")
     nc = int(cls.max() + 1)  # number of classes
     boxes = boxes[:1000000]  # limit to 1M boxes
-    x = polars.DataFrame(boxes, schema=["x", "y", "width", "height"])
+    cx, cy, w, h = boxes.T
 
     # Matplotlib labels
     subplot_3_4_color = LinearSegmentedColormap.from_list("white_blue", ["white", "blue"])
@@ -804,10 +803,10 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
     ax[1].imshow(img)
     ax[1].axis("off")
 
-    ax[2].hist2d(x["x"], x["y"], bins=50, cmap=subplot_3_4_color)
+    ax[2].hist2d(cx, cy, bins=50, cmap=subplot_3_4_color)
     ax[2].set_xlabel("x")
     ax[2].set_ylabel("y")
-    ax[3].hist2d(x["width"], x["height"], bins=50, cmap=subplot_3_4_color)
+    ax[3].hist2d(w, h, bins=50, cmap=subplot_3_4_color)
     ax[3].set_xlabel("width")
     ax[3].set_ylabel("height")
     for a in (0, 1, 2, 3):
@@ -1088,6 +1087,14 @@ def plot_images(
         on_plot(fname)
 
 
+def _read_results_csv(file: Path):
+    """Read the numeric columns written by BaseTrainer.save_metrics, including single-epoch runs."""
+    with file.open(encoding="utf-8") as f:
+        keys = f.readline().strip().split(",")
+        values = np.loadtxt(f, delimiter=",", ndmin=2).T
+    return {k: (v.astype(int) if k == "epoch" else v).tolist() for k, v in zip(keys, values)}
+
+
 @plt_settings()
 def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable | None = None):
     """Plot training results from a results CSV file.
@@ -1106,7 +1113,6 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
         >>> plot_results("path/to/results.csv")
     """
     import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-    import polars as pl
 
     save_dir = Path(file).parent if file else Path(dir)
     files = list(save_dir.glob("results*.csv"))
@@ -1116,9 +1122,9 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
     fig, ax = None, None
     for i, f in enumerate(files):
         try:
-            data = pl.read_csv(f.read_bytes(), infer_schema_length=None)
+            data = _read_results_csv(f)
             if i == 0:
-                for c in data.columns:
+                for c in data:
                     if "loss" in c:
                         loss_keys.append(c)
                     elif "metric" in c:
@@ -1130,9 +1136,9 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
                 fig, ax = plt.subplots(2, (len(columns) + 1) // 2, figsize=(len(columns) + 2, 6), tight_layout=True)
                 ax = ax.ravel()
                 ax[-1].set_visible(len(columns) % 2 == 0)
-            x = data.select(data.columns[0]).to_numpy().flatten()
+            x = next(iter(data.values()))
             for i, j in enumerate(columns):
-                y = data.select(j).to_numpy().flatten().astype("float")
+                y = data[j]
                 ax[i].plot(x, y, marker=".", label=f.stem, linewidth=2, markersize=8)  # actual results
                 ax[i].plot(x, _gaussian_filter1d(y, sigma=3), ":", label="smooth", linewidth=2)  # smoothing line
                 ax[i].set_title(j, fontsize=12)

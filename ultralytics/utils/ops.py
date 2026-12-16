@@ -345,7 +345,12 @@ def xyxy2xywh(x):
     if isinstance(x, (list, tuple)):
         x = np.asarray(x, dtype=np.float32)  # float so odd integer boxes keep fractional centers
     assert x.shape[-1] == 4, f"input shape last dimension expected 4 but input shape is {x.shape}"
-    y = empty_like(x)  # faster than clone/copy
+    y = empty_like(x)
+    if isinstance(x, torch.Tensor):
+        lo, hi = x.chunk(2, -1)
+        y[..., :2] = (lo + hi) / 2
+        y[..., 2:] = hi - lo
+        return y
     x1, y1, x2, y2 = x[..., 0], x[..., 1], x[..., 2], x[..., 3]
     y[..., 0] = (x1 + x2) / 2  # x center
     y[..., 1] = (y1 + y2) / 2  # y center
@@ -357,8 +362,7 @@ def xyxy2xywh(x):
 def xywh2xyxy(x):
     """Convert bounding box coordinates from (x, y, width, height) format to (x1, y1, x2, y2) format.
 
-    (x, y) is the box center, (x1, y1) is the top-left corner, and (x2, y2) is the bottom-right corner. Note: ops per 2
-    channels faster than per channel.
+    (x, y) is the box center, (x1, y1) is the top-left corner, and (x2, y2) is the bottom-right corner.
 
     Args:
         x (np.ndarray | torch.Tensor | list | tuple): Input bounding box coordinates in (x, y, width, height) format.
@@ -369,11 +373,14 @@ def xywh2xyxy(x):
     if isinstance(x, (list, tuple)):
         x = np.asarray(x, dtype=np.float32)  # float so odd integer boxes keep fractional centers
     assert x.shape[-1] == 4, f"input shape last dimension expected 4 but input shape is {x.shape}"
-    y = empty_like(x)  # faster than clone/copy
-    xy = x[..., :2]  # centers
-    wh = x[..., 2:] / 2  # half width-height
-    y[..., :2] = xy - wh  # top left xy
-    y[..., 2:] = xy + wh  # bottom right xy
+    y = empty_like(x)
+    if isinstance(x, torch.Tensor):
+        xy, wh = x[..., :2], x[..., 2:] / 2
+        y[..., :2], y[..., 2:] = xy - wh, xy + wh
+    else:
+        for i in range(2):
+            center, half = x[..., i], x[..., i + 2] / 2
+            y[..., i], y[..., i + 2] = center - half, center + half
     return y
 
 
@@ -530,15 +537,11 @@ def xywhr2xyxyxyxy(x):
     ctr = x[..., :2]
     w, h, angle = (x[..., i : i + 1] for i in range(2, 5))
     cos_value, sin_value = cos(angle), sin(angle)
-    vec1 = [w / 2 * cos_value, w / 2 * sin_value]
-    vec2 = [-h / 2 * sin_value, h / 2 * cos_value]
-    vec1 = cat(vec1, -1)
-    vec2 = cat(vec2, -1)
-    pt1 = ctr + vec1 + vec2
-    pt2 = ctr + vec1 - vec2
-    pt3 = ctr - vec1 - vec2
-    pt4 = ctr - vec1 + vec2
-    return stack([pt1, pt2, pt3, pt4], -2)
+    w = w / 2
+    vec1 = cat([w * cos_value, w * sin_value], -1)
+    vec2 = cat([-h / 2 * sin_value, h / 2 * cos_value], -1)
+    right, left = ctr + vec1, ctr - vec1
+    return stack([right + vec2, right - vec2, left - vec2, left + vec2], -2)
 
 
 def ltwh2xyxy(x):

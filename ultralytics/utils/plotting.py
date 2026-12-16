@@ -18,7 +18,7 @@ import torch
 from PIL import Image, ImageDraw, ImageFont, features
 from PIL import __version__ as pil_version
 
-from ultralytics.utils import IS_COLAB, IS_KAGGLE, LOGGER, TryExcept, ops, plt_settings, threaded
+from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, ops, plt_settings, threaded
 from ultralytics.utils.checks import FONT, FONT_UNICODE, check_font, check_version, is_ascii
 from ultralytics.utils.files import increment_path
 from ultralytics.utils.torch_utils import TORCH_1_10
@@ -413,7 +413,7 @@ class Annotator:
         if self.pil:  # TrueType text on a BGR copy of the image, all other drawing uses cv2/NumPy
             self.im = np.array(im, order="C")
             size = font_size or max(round(sum(im.shape[:2]) / 2 * 0.035), 12)
-            self.font = _font(FONT_UNICODE if non_ascii else font, size)
+            self.font = _font(FONT_UNICODE if non_ascii and font == FONT else font, size)
         else:  # draw in place on the caller's BGR image
             assert im.is_contiguous() if input_is_tensor else im.data.contiguous, (
                 "Image not contiguous. Apply contiguous() or np.ascontiguousarray(im) to Annotator input images."
@@ -725,7 +725,7 @@ class Annotator:
     def show(self, title: str | None = None):
         """Show the annotated image."""
         im = self.result(pil=True)
-        if IS_COLAB or IS_KAGGLE:  # cannot use IS_JUPYTER as it runs for all IPython environments
+        if IS_JUPYTER:
             try:
                 display(im)  # noqa - display() function only available in ipython environments
             except ImportError as e:

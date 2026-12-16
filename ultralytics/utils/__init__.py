@@ -703,10 +703,11 @@ class YAML:
     def _dump(cls, v, indent: str = "") -> str:
         """Serialize a dict or list in PyYAML's block layout, with scalars and empty collections inline."""
         out = []
-        for k, x in v.items() if isinstance(v, dict) else enumerate(v):
-            head = f"{indent}{cls._repr(k)}:" if isinstance(v, dict) else f"{indent}-"
+        mapping = isinstance(v, dict)
+        for k, x in v.items() if mapping else enumerate(v):
+            head = f"{indent}{cls._repr(k)}:" if mapping else f"{indent}-"
             if isinstance(x, (dict, list, tuple)) and x:
-                if isinstance(v, dict):  # nested dict indented, nested list at the key's indent like PyYAML
+                if mapping:  # nested dict indented, nested list at the key's indent like PyYAML
                     out.append(f"{head}\n{cls._dump(x, indent + '  ' if isinstance(x, dict) else indent)}")
                 else:  # '- - x' and '- k: v' put the item's first line after its dash
                     out.append(f"{head} {cls._dump(x, indent + '  ')[len(indent) + 2 :]}")
@@ -727,7 +728,12 @@ class YAML:
         if isinstance(v, (dict, list, tuple)):
             return "{}" if isinstance(v, dict) else "[]"
         v = str(v)
-        if v.isprintable() and cls._PLAIN.fullmatch(v) and cls._scalar(v) is v and v.lower() not in cls._YAML11:
+        if (
+            v.isprintable()
+            and (v.isidentifier() or cls._PLAIN.fullmatch(v))
+            and cls._scalar(v) is v
+            and v.lower() not in cls._YAML11
+        ):
             return v
         return re.sub(r"[\x7f-\x9f]", lambda m: f"\\x{ord(m[0]):02x}", json.dumps(v, ensure_ascii=False))
 
@@ -874,8 +880,11 @@ class YAML:
         if rest[0] in "[{\"'":  # flow collection or quoted scalar, possibly spanning lines
             flow, i, k = rest[0] in "[{", self.i, 0
             while True:  # add following lines in doubling chunks so long multi-line values stay linear
-                text = "\n".join([rest, *self.lines[i : i + k]])
-                end = self._flow_end(text) if flow else (m.end() if (m := self._QUOTED.match(text)) else -1)
+                text = "\n".join([rest, *self.lines[i : i + k]]) if k else rest
+                if flow:
+                    end, toks = self._flow_tokens(text)
+                else:
+                    end = m.end() if (m := self._QUOTED.match(text)) else -1
                 if end >= 0:
                     break
                 if i + k >= len(self.lines):
@@ -885,7 +894,7 @@ class YAML:
             tail = text[end:].split("\n", 1)[0].strip(" \t")
             if tail[:1] not in {"", "#"}:
                 self._error(f"unexpected {tail!r}")
-            return self._flow(text[:end]) if flow else self._unquote(text[:end])
+            return self._flow(text[:end], toks) if flow else self._unquote(text[:end])
         if rest[0] in "|>":
             return self._block_scalar(rest, n)
         if rest[0] in "&*!":
@@ -928,18 +937,20 @@ class YAML:
         return (text + "\n" if text else "") + "\n" * (trailing if "+" in h else 0)
 
     @classmethod
-    def _flow_end(cls, text):
-        """Return the index just past the flow collection that opens text, or -1 if it continues on the next line."""
-        depth = 0
+    def _flow_tokens(cls, text):
+        """Tokenize the leading flow collection, returning its end index or -1 if incomplete."""
+        depth, toks = 0, []
         for m in cls._FLOW.finditer(text):
+            if m[3]:  # comment
+                continue
+            toks.append((m[1], m[2], m[4]))
             depth += (m[2] in {"[", "{"}) - (m[2] in {"]", "}"})
             if not depth:
-                return m.end()
-        return -1
+                return m.end(), toks
+        return -1, toks
 
-    def _flow(self, text):
+    def _flow(self, text, toks):
         """Parse a complete flow collection."""
-        toks = [(m[1], m[2], m[4]) for m in self._FLOW.finditer(text) if not m[3]]
         pos = 0
 
         def node():
@@ -949,8 +960,11 @@ class YAML:
             pos += 1
             if plain and plain[0] in "&*!":
                 self._error("anchors, aliases and tags are not supported")
-            if q or plain:
-                return self._unquote(q) if q else self._scalar(re.sub(self._FOLD, self._fold, plain.rstrip(" \t\n")))
+            if q:
+                return self._unquote(q)
+            if plain:
+                plain = plain.rstrip(" \t\n")
+                return self._scalar(re.sub(self._FOLD, self._fold, plain) if "\n" in plain else plain)
             if ind not in {"[", "{"}:
                 self._error(f"unexpected {ind!r} in {text!r}")
             close, out = ("]", []) if ind == "[" else ("}", {})
@@ -1067,7 +1081,8 @@ def is_colab():
     Returns:
         (bool): True if running inside a Colab notebook, False otherwise.
     """
-    return "COLAB_RELEASE_TAG" in os.environ or "COLAB_BACKEND_VERSION" in os.environ
+    # Kaggle images also set COLAB_RELEASE_TAG
+    return not is_kaggle() and ("COLAB_RELEASE_TAG" in os.environ or "COLAB_BACKEND_VERSION" in os.environ)
 
 
 def is_kaggle():
@@ -1076,7 +1091,7 @@ def is_kaggle():
     Returns:
         (bool): True if running inside a Kaggle kernel, False otherwise.
     """
-    return os.environ.get("PWD") == "/kaggle/working" and os.environ.get("KAGGLE_URL_BASE") == "https://www.kaggle.com"
+    return "KAGGLE_KERNEL_RUN_TYPE" in os.environ
 
 
 def is_jupyter():
@@ -1614,10 +1629,9 @@ class JSONDict(dict):
     def _load(self):
         """Load the data from the JSON file into the dictionary."""
         try:
-            if self.file_path.exists():
-                with open(self.file_path) as f:
-                    # Use the base dict update to avoid persisting during reads
-                    super().update(json.load(f))
+            super().update(json.loads(self.file_path.read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            pass
         except json.JSONDecodeError:
             LOGGER.warning(f"Error decoding JSON from {self.file_path}. Starting with an empty dictionary.")
         except Exception as e:
@@ -1627,8 +1641,7 @@ class JSONDict(dict):
         """Save the current state of the dictionary to the JSON file."""
         try:
             self.file_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.file_path, "w", encoding="utf-8") as f:
-                json.dump(dict(self), f, indent=2, default=self._json_default)
+            self.file_path.write_text(json.dumps(self, indent=2, default=self._json_default), encoding="utf-8")
         except Exception as e:
             LOGGER.error(f"Error writing to {self.file_path}: {e}")
 
@@ -1836,17 +1849,7 @@ SETTINGS = SettingsManager()  # initialize settings
 DATASETS_DIR = Path(SETTINGS["datasets_dir"])  # global datasets directory
 WEIGHTS_DIR = Path(SETTINGS["weights_dir"])  # global weights directory
 RUNS_DIR = Path(SETTINGS["runs_dir"])  # global runs directory
-ENVIRONMENT = (
-    "Colab"
-    if IS_COLAB
-    else "Kaggle"
-    if IS_KAGGLE
-    else "Jupyter"
-    if IS_JUPYTER
-    else "Docker"
-    if IS_DOCKER
-    else platform.system()
-)
+ENVIRONMENT = "Colab" if IS_COLAB else "Kaggle" if IS_KAGGLE else "Docker" if IS_DOCKER else platform.system()
 TESTS_RUNNING = is_pytest_running() or is_github_action_running()
 set_sentry()
 

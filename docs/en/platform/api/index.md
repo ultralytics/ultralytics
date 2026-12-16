@@ -2292,6 +2292,13 @@ Send `version: 0` to create an agent. To update one, send its `id` and the `vers
 a stale `version` returns `409`, so list the agent again and retry. A graph whose connections form a cycle or give a
 block more than one input returns `400`.
 
+An edge from a **Gate** follows **True** by default. Set `"sourceHandle": "false"` on the edge to follow **False**.
+
+A source **Dataset** block filters images before applying `maxInputs`. Set `config.labels` to `"all"`, `"labeled"`,
+or `"unlabeled"`. For a class filter, supply the numeric ID and exact name, such as `{"labels": 0, "className": "person"}`.
+On the destination, set `config.copy` to `"images"` (default), `"all"`, or `"selected"` to
+[choose which annotations to keep](../agents.md#collect-images-for-review).
+
 ```python
 from ultralytics_platform import Platform
 

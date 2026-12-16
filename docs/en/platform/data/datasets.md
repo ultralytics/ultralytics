@@ -14,7 +14,9 @@ A dataset is ready to train once processing has completed and it has at least on
 
 ## Collect Images with Agents
 
-Use [Agents](../agents.md#collect-images-for-review) to add images to a dataset when a model detection meets a condition, such as confidence within a chosen range. Connect the condition to a **Dataset** block and select a destination you can edit. Images arrive unlabeled in the `train` split; existing copies are skipped. Review and label them with the existing [annotation editor](annotation.md).
+Use [Agents](../agents.md#collect-images-for-review) to filter a split by annotation status or class, then route images to another dataset based on model predictions. For example, collect unannotated images where YOLO detects a person.
+
+The destination **Dataset** block defaults to **Images only**, which copies unlabeled images into `train`. With compatible datasets you can edit, choose **All annotations** or **Selected class only** to keep existing labels and the original split. Existing copies are skipped. Review the results in the [annotation editor](annotation.md).
 
 ## Upload Dataset
 

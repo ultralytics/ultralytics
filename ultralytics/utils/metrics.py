@@ -1582,15 +1582,16 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
             self.matrix = torch.zeros((self.cm_nc, self.cm_nc), device=preds.device, dtype=torch.float32)
 
         valid = (targets != 255) & (preds >= 0) & (preds < self.cm_nc) & (targets >= 0) & (targets < self.cm_nc)
-        t = targets[valid].long()
-        idx = self.cm_nc * t + preds[valid]
+        nz = torch.nonzero(valid.flatten()).squeeze(1)  # single device sync; every later op gathers
+        t = targets.flatten()[nz].long()
+        idx = self.cm_nc * t + preds.flatten()[nz]
         for i in idx.split(1 << 24):  # float32 counts are exact up to 2**24 per chunk; bincount is very slow on MPS
             hist = torch.zeros(self.cm_nc**2, device=i.device, dtype=self.matrix.dtype)
             self.matrix += hist.scatter_add_(0, i, torch.ones_like(i, dtype=hist.dtype)).view_as(self.matrix)
 
         present = torch.zeros((targets.shape[0], self.cm_nc), dtype=torch.bool, device=targets.device)
-        batch_idx = torch.arange(targets.shape[0], device=targets.device).view(-1, 1, 1).expand_as(targets)
-        present.view(-1).index_fill_(0, batch_idx[valid] * self.cm_nc + t, True)
+        batch_idx = torch.div(nz, targets.numel() // targets.shape[0], rounding_mode="floor")
+        present.view(-1).index_fill_(0, batch_idx * self.cm_nc + t, True)
         if self.nc == 1:
             self.nt_per_image[0] += int(present[:, 1].sum())
         else:

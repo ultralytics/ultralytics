@@ -769,9 +769,19 @@ def _save_plot(fig, file, on_plot=None, close=True):
         if close:  # confusion matrices share a manually positioned figure
             fig.tight_layout()
         fig.savefig(file, dpi=fig.dpi)
-        # Raster-only loggers share a single preview rendered directly from the live figure.
-        if getattr(getattr(on_plot, "__self__", None), "plot_png", False) and Path(file).suffix == ".svg":
-            fig.savefig(Path(file).with_suffix(".png"), dpi=150)
+        # Dispatch while the figure is live, before the next matrix reuses the axes.
+        owner = getattr(on_plot, "__self__", None)
+        consumers = getattr(owner, "callbacks", {}).get("on_plot_figure")
+        if consumers and Path(file).suffix == ".svg":
+
+            @lru_cache(maxsize=1)
+            def raster():
+                """Share the Agg render without encoding and decoding an intermediate PNG."""
+                fig.canvas.draw()
+                return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())).convert("RGB")
+
+            for consumer in consumers:
+                consumer(Path(file), fig, raster)
     finally:
         if close:
             plt.close(fig)

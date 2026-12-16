@@ -10,7 +10,6 @@ import cv2
 import numpy as np
 
 from ultralytics.utils import LOGGER, RANK, TESTS_RUNNING, env_bool, ops
-from ultralytics.utils.callbacks.base import _plot_image
 
 try:
     assert not TESTS_RUNNING  # do not log pytest
@@ -436,7 +435,7 @@ def _log_plots(experiment, trainer) -> None:
         >>> from ultralytics.utils.callbacks.comet import _log_plots
         >>> _log_plots(experiment, trainer)
     """
-    paths = [_plot_image(p) for p in (*trainer.plots, *trainer.validator.plots) if "batch" not in p.name]
+    paths = [p for p in (*trainer.plots, *trainer.validator.plots) if "batch" not in p.name]
     _log_images(experiment, paths, None)
 
 

@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from ultralytics.utils import LOGGER, TESTS_RUNNING, checks
-from ultralytics.utils.callbacks.base import _plot_image
 
 try:
     assert not TESTS_RUNNING  # do not log pytest
@@ -53,6 +52,12 @@ def _log_images(path: Path, prefix: str = "") -> None:
         live.log_image(os.path.join(prefix, name), path)
 
 
+def on_plot_figure(path, figure, raster):
+    """Log the chart as a PNG in DVCLive's validation image group."""
+    if live:
+        live.log_image(os.path.join("val", path.with_suffix(".png").name), raster())
+
+
 def _log_plots(plots: dict, prefix: str = "") -> None:
     """Log plot images for training progress if they have not been previously processed.
 
@@ -62,8 +67,8 @@ def _log_plots(plots: dict, prefix: str = "") -> None:
     """
     for name, params in plots.items():
         timestamp = params["timestamp"]
-        if _processed_plots.get(name) != timestamp:
-            _log_images(_plot_image(name), prefix)
+        if name.suffix != ".svg" and _processed_plots.get(name) != timestamp:
+            _log_images(name, prefix)
             _processed_plots[name] = timestamp
 
 
@@ -189,6 +194,7 @@ callbacks = (
         "on_train_start": on_train_start,
         "on_train_epoch_start": on_train_epoch_start,
         "on_fit_epoch_end": on_fit_epoch_end,
+        "on_plot_figure": on_plot_figure,
         "on_train_end": on_train_end,
     }
     if dvclive

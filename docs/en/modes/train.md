@@ -200,7 +200,7 @@ A detection run writes:
 | `val_batch*_labels.jpg`, `val_batch*_pred.jpg` | Labels and predictions on validation images                                                                       |
 | `confusion_matrix*.svg`, `*_curve.svg`         | Confusion matrices and precision, recall, F1 and precision-recall curves from the final validation with `best.pt` |
 
-Open the SVG charts in a browser to zoom in. Older releases use the same filenames with a `.png` extension. ClearML, Comet, DVCLive and Weights & Biases share one additional PNG preview per chart when their training callbacks are loaded. MLflow logs the SVG files directly.
+Open the SVG charts in a browser to zoom in. Older releases use the same filenames with a `.png` extension. Comet and MLflow log the SVG files directly. ClearML uses the Matplotlib figure. DVCLive and Weights & Biases share an in-memory image on demand, so they add no PNG files to the run folder.
 
 Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.svg`, semantic segmentation writes `iou_bar_chart.svg`, and classification writes no `labels.jpg` or curves. `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
 

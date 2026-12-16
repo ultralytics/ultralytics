@@ -616,7 +616,7 @@ class ConfusionMatrix(DataExportMixin):
         # Select the same classes on both axes before sampling large matrices. Keep the background and empty plots.
         totals = self.matrix.sum(0)
         idx = np.arange(self.nc)
-        if self.nc > 30 and totals.any():
+        if self.nc > 30 and (len(self.matrix) > self.nc or totals.any()):
             idx = np.flatnonzero((self.matrix.any(1) | (totals > 0))[: self.nc])
         if len(idx) >= 100:
             idx = idx[:: max(2, len(idx) // 60)]

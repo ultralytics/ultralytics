@@ -136,6 +136,7 @@ default_callbacks = {
     "on_train_epoch_end": [on_train_epoch_end],
     "on_fit_epoch_end": [on_fit_epoch_end],  # fit = train + val
     "on_model_save": [on_model_save],
+    "on_plot_figure": [],  # live Matplotlib figure and lazy raster preview for image loggers
     "on_train_end": [on_train_end],
     "on_params_update": [on_params_update],
     "teardown": [teardown],
@@ -154,11 +155,6 @@ default_callbacks = {
     "on_export_start": [on_export_start],
     "on_export_end": [on_export_end],
 }
-
-
-def _plot_image(path):
-    """Return the shared PNG preview for SVG charts and the original path for raster images."""
-    return path.with_suffix(".png") if path.suffix == ".svg" else path
 
 
 def get_default_callbacks():
@@ -206,10 +202,7 @@ def add_integration_callbacks(instance):
         # Read settings per trainer so settings.update() between trainings in one process takes effect
         for key in ("clearml", "comet", "dvc", "mlflow", "raytune", "tensorboard", "wandb"):
             if SETTINGS[key] is True:
-                callbacks = import_module(f".{'wb' if key == 'wandb' else key}", __package__).callbacks
-                callbacks_list.append(callbacks)
-                if callbacks and key in {"clearml", "comet", "dvc", "wandb"}:
-                    instance.plot_png = True
+                callbacks_list.append(import_module(f".{'wb' if key == 'wandb' else key}", __package__).callbacks)
 
     # Add the callbacks to the callbacks dictionary
     for callbacks in callbacks_list:

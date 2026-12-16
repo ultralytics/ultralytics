@@ -160,7 +160,6 @@ class BaseTrainer:
         self.validator = None
         self.metrics = None
         self.plots = {}
-        self.plot_png = False
         init_seeds(self.args.seed + 1 + RANK, deterministic=self.args.deterministic)
 
         # Dirs
@@ -463,7 +462,6 @@ class BaseTrainer:
             self.args.batch = self.batch_size = self.auto_batch()
         self._build_train_pipeline()
         self.validator = self.get_validator()
-        self.validator.plot_png = self.plot_png
         self.set_class_weights()  # compute class weights after dataloader is ready
         self.ema = ModelEMA(self.model)  # after set_class_weights, so the copy carries them at any nesting depth
         if RANK in {-1, 0}:

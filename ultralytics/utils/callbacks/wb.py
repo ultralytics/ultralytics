@@ -1,7 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
 from ultralytics.utils import TESTS_RUNNING
-from ultralytics.utils.callbacks.base import _plot_image
 from ultralytics.utils.torch_utils import model_info_for_loggers
 
 try:
@@ -94,6 +93,12 @@ def _plot_curve(
     wb.log({id: _custom_table(x_log, y_log, classes, title, x_title, y_title)}, commit=False)
 
 
+def on_plot_figure(path, figure, raster):
+    """Log the chart in the current W&B step."""
+    if wb.run:
+        wb.run.log({path.stem: wb.Image(raster())}, commit=False)
+
+
 def _log_plots(plots):
     """Log plots to WandB in the current, uncommitted step if they haven't been logged already.
 
@@ -111,8 +116,8 @@ def _log_plots(plots):
     """
     for name, params in plots.copy().items():  # shallow copy to prevent plots dict changing during iteration
         timestamp = params["timestamp"]
-        if _processed_plots.get(name) != timestamp:
-            wb.run.log({name.stem: wb.Image(str(_plot_image(name)))}, commit=False)
+        if name.suffix != ".svg" and _processed_plots.get(name) != timestamp:
+            wb.run.log({name.stem: wb.Image(str(name))}, commit=False)
             _processed_plots[name] = timestamp
 
 
@@ -192,6 +197,7 @@ callbacks = (
         "on_pretrain_routine_end": on_pretrain_routine_end,
         "on_train_epoch_end": on_train_epoch_end,
         "on_fit_epoch_end": on_fit_epoch_end,
+        "on_plot_figure": on_plot_figure,
         "on_train_end": on_train_end,
     }
     if wb

@@ -399,7 +399,7 @@ Ultralytics Tracker matches observations to existing tracks before starting new 
 
 Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata use 30 FPS. Image folders process every image regardless of `vid_stride`. Backends without native features use motion-only tracking. Set `with_reid: False` to use motion-only tracking on a compatible backend.
 
-Set `new_track_thresh` to adjust the confidence needed to start a track and `max_age` to change how long to retain a lost ID in seconds. Detections below `track_low_thresh` can help update motion for an existing track. They cannot start a track or appear in the output. A higher detector `conf` cutoff still applies.
+Set `new_track_thresh` to adjust the confidence needed to start a track and `max_age` to change how long to retain a lost ID in seconds. A box must score above `conf` and at least `track_low_thresh` to start a track or appear in the output. For detection models, lower-scoring boxes can still help estimate scene clutter and update existing tracks. Observations below `track_low_thresh` update motion only.
 
 When two objects overlap, non-maximum suppression (NMS) can remove one of their boxes. For axis-aligned detection with class-aware NMS, the tracker can recover a recently seen ID from a suppressed box that matches the predicted track better than its neighbor. This requires access to boxes before NMS and is disabled for tiled inference. Recovered boxes cannot start new tracks.
 

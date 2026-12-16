@@ -206,6 +206,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         if is_ultralytics:
             kwargs["dt"] = _frame_dt(predictor.dataset, i)
             kwargs["classes"] = predictor.args.classes
+            kwargs["conf_thresh"] = predictor.args.conf
             if (raw := vars(result).pop("_candidates", None)) is not None:
                 kwargs["candidates"] = (*raw, predictor.args.iou, predictor.args.max_det)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:

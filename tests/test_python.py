@@ -788,6 +788,8 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids
         tracker.update(missing)
         assert not tracker.removed_stracks_frame
+        assert not len(tracker.update(boxes, conf_thresh=0.9))
+        assert not tracker.data["id"].size
 
         # A lower-scored detection can precede its foreground occluder in a caller-supplied batch.
         overlap = Boxes(torch.tensor([[130, 100, 150, 160, 0.3, 0], [120, 115, 148, 185, 0.9, 0]]), img.shape[:2])

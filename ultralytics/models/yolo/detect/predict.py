@@ -90,9 +90,8 @@ class DetectionPredictor(BasePredictor):
             # tiles are merged under one max_det.
             if not (self.args.agnostic_nms or self.args.tile):
                 classes, candidates = None, []
-            # Retain low-score recovery candidates while respecting stricter detector confidence cutoffs.
-            if confidence <= tracker.args.track_low_thresh:
-                confidence = min(confidence, tracker.recovery_floor)
+            # Keep the scene statistics independent of the confidence required to start or report a track.
+            confidence = min(confidence, tracker.recovery_floor)
         iou = kwargs.pop("iou", self.args.iou)
         preds = nms.non_max_suppression(
             preds,

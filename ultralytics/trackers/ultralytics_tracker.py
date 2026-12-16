@@ -504,7 +504,7 @@ class UltralyticsTracker:
         threshold = seed - np.minimum(discount, max(0.0, min(seed - 0.2, 0.85 * (1.0 - seed))))
         return calibrated_conf >= threshold.astype(conf.dtype), evidence, dense, cost, pressure, relief
 
-    def _recover(self, pred, boxes, label, candidates, reported, shape):
+    def _recover(self, pred, boxes, label, candidates, reported, shape, conf_thresh):
         """Recover mutual matches between recently missed tracks and proposals suppressed by a neighbor."""
         d = self.data
         raw, input_shape, iou, limit = candidates
@@ -514,7 +514,7 @@ class UltralyticsTracker:
         if not len(waiting) or len(boxes) >= limit:
             return
         raw = raw.detach().cpu().numpy()
-        raw = raw[raw[:, 4] > max(0.25, self.args.track_low_thresh)]
+        raw = raw[raw[:, 4] > max(0.25, self.args.track_low_thresh, conf_thresh)]
         if not len(raw):
             return
         scale_boxes(input_shape, raw[:, :4], shape)
@@ -545,6 +545,7 @@ class UltralyticsTracker:
         motion_prior=None,
         classes=None,
         candidates=None,
+        conf_thresh: float = 0.0,
     ) -> np.ndarray:
         """Advance the posterior and return confirmed observations in Ultralytics tracker format.
 
@@ -557,6 +558,7 @@ class UltralyticsTracker:
             motion_prior (tuple | None): Prepared motion state and predicted extents for this image.
             classes (list[int] | None): Classes to track. Every class still counts as crowd evidence.
             candidates (tuple | None): Boxes before NMS, input shape, IoU threshold and detection limit.
+            conf_thresh (float): Detector confidence cutoff for starting or reporting a track.
         """
         self.time += dt
         self.removed_stracks_frame = []
@@ -672,7 +674,8 @@ class UltralyticsTracker:
             gap = self.time - d["last"][k]
             d["evidence"][k] = np.exp(-gap / 0.5) * d["evidence"][k] + evidence[obs] * reliable
             self._update_matches(obs, k, reliable, geometry, conf, visibility, dt, pred, features, full, quadrants)
-        birth = np.flatnonzero((match == -1) & trusted & start)
+        reportable = trusted & (conf > conf_thresh)
+        birth = np.flatnonzero((match == -1) & reportable & start)
         if len(birth):
             overlap = bbox_ioa(boxes[birth], boxes, iou=True)
             rivals = ((match >= 0) | (conf[None] > conf[birth, None])) & (label[birth, None] == label)
@@ -735,7 +738,7 @@ class UltralyticsTracker:
             supported = integral >= 0.055 * (1.0 - 0.8 * relief)
             retained = recent & (score >= 0.21 - 0.1 * pressure) & (confidence >= 0.46 - 0.38 * relief) & (relief > 0.4)
             credible = fast | sustained | (retained & (noise < 0.20)) | (eligible & (strong | supported))
-            valid = trusted[seen] & (score >= np.float32(min(0.12, seed)))
+            valid = reportable[seen] & (score >= np.float32(min(0.12, seed)))
             seen = seen[valid & ready & credible & (d["pending"][k] == 0)]
             k = match[seen]
             d["reported"][k] = self.time
@@ -746,7 +749,7 @@ class UltralyticsTracker:
             measured = boxes[seen]
             # Only search suppressed proposals in busy frames with an established history.
             if count and len(idx) >= 5 and candidates is not None:
-                recovered = self._recover(pred, boxes, label, candidates, len(k), shape)
+                recovered = self._recover(pred, boxes, label, candidates, len(k), shape, conf_thresh)
                 if recovered is not None:
                     # An overlapping proposal updates motion only. Its appearance can belong to the occluder.
                     ids, extra = recovered

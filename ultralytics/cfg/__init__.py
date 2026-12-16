@@ -933,7 +933,7 @@ def handle_yolo_solutions(args: list[str]) -> None:
             if solution_name == "speed" and "fps" not in overrides:
                 solution.fps = fps
             if solution_name == "analytics":  # output frames are the chart canvas, not the source video
-                w, h = solution.canvas.get_width_height()
+                w, h = solution.size
             save_dir = get_save_dir(SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None))
             save_dir.mkdir(parents=True, exist_ok=True)  # create the output directory i.e. runs/solutions/exp
             vw = cv2.VideoWriter(str(save_dir / f"{solution_name}.avi"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))

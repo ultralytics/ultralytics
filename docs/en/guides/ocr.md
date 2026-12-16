@@ -1,19 +1,22 @@
 ---
-title: YOLO OCR - Scene Text Detection and Recognition with YOLO26
+title: YOLO-OCR - Scene Text Detection and Recognition with YOLO26
 comments: true
-description: Run YOLO OCR to detect, read, and order scene and document text at any rotation with Ultralytics YOLO26-Text detectors and PP-OCRv6, or read pre-cropped text lines in batches.
-keywords: Ultralytics, YOLO OCR, YOLO26, OCR, scene text, document OCR, text detection, text recognition, TextRecognizer, text line recognition, PP-OCRv6, PP-OCRv5, Korean OCR, Cyrillic OCR, Arabic OCR, ONNX Runtime
+description: Run YOLO-OCR to detect, read, and order scene and document text at any rotation with Ultralytics YOLO26-Text detectors and PP-OCRv6, or read pre-cropped text lines in batches.
+keywords: Ultralytics, YOLO-OCR, YOLO26, OCR, scene text, document OCR, text detection, text recognition, TextRecognizer, text line recognition, PP-OCRv6, PP-OCRv5, Korean OCR, Cyrillic OCR, Arabic OCR, ONNX Runtime
 ---
 
-# Scene Text OCR using Ultralytics YOLO26
+# Ultralytics YOLO-OCR for Scene and Document Text
 
 ## What is Scene Text OCR?
 
-Optical character recognition (OCR) detects and reads text in images. The [OCR solution](../reference/solutions/ocr.md)
-combines an Ultralytics YOLO26-Text detector with PaddleOCR's PP-OCRv6 recognizer, run on ONNX Runtime. It reads
-photos, documents, and screenshots at any rotation and returns every word with its line in reading order. See
+[Ultralytics YOLO-OCR](https://www.yolo-ocr.ai/) reads text in photos, screenshots, and scanned pages. The [Python solution](../reference/solutions/ocr.md)
+combines an Ultralytics YOLO26-Text detector with PaddleOCR's PP-OCRv6 recognizer, run on ONNX Runtime. It returns each word with its line in reading order, even when the page is rotated. See
 [Supported Languages](#supported-languages) for the scripts PP-OCRv6 can read, and the PaddleOCR language models for
 Korean, Cyrillic, Arabic, Devanagari, Thai, and other scripts.
+
+Try the [live demo](https://www.ultralytics.com/use-cases/document-processing#inference) with a sample image or upload your own image or PDF. The demo reads the first page of a PDF. To process every page, [render each page as an image in Python](https://www.ultralytics.com/blog/yolo-ocr-python#read-a-pdf).
+
+<yolo-ocr></yolo-ocr>
 
 |                                                         Input                                                          |                                                                        OCR result: 113 words in 23 lines                                                                        |
 | :--------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
@@ -56,7 +59,7 @@ dependencies.
     Recognition on ONNX Runtime, the default, requires Python 3.11 or newer. On Python 3.8 to 3.10, pass a
     [custom recognizer](#use-a-custom-recognizer).
 
-!!! example "Scene Text OCR using Ultralytics YOLO26"
+!!! example "Read text with Ultralytics YOLO-OCR"
 
     === "CLI"
 

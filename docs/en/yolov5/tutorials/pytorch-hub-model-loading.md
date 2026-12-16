@@ -264,7 +264,7 @@ print(results.pandas().xyxy[0])
 
 ### Sorted Results
 
-Results can be sorted by column, e.g. to sort license plate digit detections left-to-right (x-axis):
+To read a whole plate, pass a plate detector to [Ultralytics YOLO-OCR](../../guides/ocr.md#read-text-inside-your-own-detections). If your YOLOv5 model detects individual digits, sort the detections from left to right by column:
 
 ```python
 results = model(im)  # inference

@@ -627,7 +627,7 @@ class ConfusionMatrix(DataExportMixin):
         cell = max(17, math.ceil(620 / max(nc, 1)))
         side = nc * cell
         names = [name if len(name) <= 30 else name[:15] + "..." + name[-12:] for name in names]
-        margin = max((sum(8 if c.isascii() else 13 for c in name) for name in names), default=0)
+        margin = max((sum(10 if c.isascii() else 16 for c in name) for name in names), default=0)
         left = 60 + margin
         counts = self.matrix.tolist() if on_plot else None
         for norm in normalize if isinstance(normalize, tuple) else (normalize,):
@@ -637,24 +637,24 @@ class ConfusionMatrix(DataExportMixin):
             plot_fname = Path(save_dir) / f"{title.lower().replace(' ', '_')}.svg"
 
             def draw(chart, array=array, vmax=vmax, title=title, norm=norm):
-                chart.text(28, 32, title, 21, "start", Plots.ink)
+                chart.text(28, 32, title, 25, "start", Plots.ink)
                 chart.text(left + side / 2, chart.height - 24, "True", 16)
                 chart.text(25, 70 + side / 2, "Predicted", 16, angle=90)
                 for i, name in enumerate(names):
                     pos = (i + 0.5) * cell
-                    chart.text(left - 12, 70 + pos, name, 13, "end")
-                    chart.text(left + pos, 83 + side, name, 13, "end", angle=45)
+                    chart.text(left - 12, 70 + pos, name, min(16, cell - 3), "end")
+                    chart.text(left + pos, 83 + side, name, min(16, cell - 3), "end", angle=45)
                 for i, j in zip(*np.where(array >= 0.005)):
                     v = array[i, j]
                     x, y = left + j * cell, 70 + i * cell
-                    chart.rect(x, y, cell, cell, Plots.tint(Plots.palette[0], v / vmax))
+                    chart.rect(x, y, cell - 1, cell - 1, Plots.tint(Plots.palette[0], v / vmax), min(6, cell // 10))
                     if nc < 30:
                         label = f"{v:.0%}" if norm else str(int(v))
                         chart.text(
                             x + cell / 2,
                             y + cell / 2,
                             label,
-                            min(16, cell // 3, max(6, int(1.5 * cell / len(label)))),
+                            min(20, cell // 3, max(6, int(1.5 * cell / len(label)))),
                             color="white" if v > 0.74 * vmax else Plots.ink,
                         )
                 x = left + side + 26
@@ -789,16 +789,20 @@ def _plot_curve(x, ys, mean, names, label, xlabel, ylabel, title, file, on_plot,
             (f"{names[i]} {ap[i, 0]:.3f}" if ap is not None else names[i], Plots.palette[i]) for i in range(len(ys))
         ]
 
-    def draw(chart):
-        project = chart.axes((87, 72, 775, 418), title, (0, 1), (0, 1), 5)
-        chart.text(475, 544, xlabel, 16)
-        chart.text(24, 281, ylabel, 16, angle=90)
-        for i, y in enumerate(ys):
-            chart.line(project(x, y), entries[i][1] if entries else "#d1d5db", 1)
-        chart.line(project(x, mean), "#3b82f6", 4)
-        chart.legend([*entries, (label, "#3b82f6")], 583)
+    height = 660 if ap is not None else 430  # equal units on both precision-recall axes
+    blue = Plots.models[0]
 
-    Plots.save(file, 900, 615, draw, on_plot)
+    def draw(chart):
+        left = (chart.width - 660) // 2 + 20
+        project = chart.axes((left, 84, 660, height), title, (0, 1), (0, 1), 5)
+        chart.text(left + 330, height + 141, xlabel, 18)
+        chart.text(left - 64, 84 + height / 2, ylabel, 18, angle=90)
+        for i, y in enumerate(ys):
+            chart.line(project(x, y), entries[i][1] if entries else "#d1d5db", 2 if entries else 1)
+        chart.line(project(x, mean), blue, 5)
+        chart.legend([*entries, (label, blue)], height + 190)
+
+    Plots.save(file, 914 if ap is not None else 800, height + 254, draw, on_plot)
 
 
 _AP_X = np.linspace(0, 1, 101)  # COCO recall thresholds

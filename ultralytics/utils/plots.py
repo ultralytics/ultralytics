@@ -114,7 +114,7 @@ class Plots:
         "#1d4ed8",
         "#a16207",
     ]
-    ink, muted, grid = "#1f2937", "#6b7280", "#edeef1"
+    ink, muted, grid = "#171717", "#666666", "#eaeaea"
 
     @staticmethod
     def tint(color: str, strength: float) -> str:
@@ -134,17 +134,19 @@ class Plots:
         x: float,
         y: float,
         value: str | float,
-        size: int = 14,
+        size: int = 17,
         anchor: str = "middle",
         color: str = muted,
         angle: int = 0,
     ):
         """Place text around its vertical center, with an optional counterclockwise rotation."""
         value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(value))
+        heading = size >= 20 and color == self.ink
         if self.svg is not None:
+            weight = ' font-weight="600"' if heading else ""
             rotate = f' transform="rotate({-angle} {x:g} {y:g})"' if angle else ""
             self.svg.append(
-                f'<text x="{x:g}" y="{y:g}" fill="{escape(color)}" font-size="{size:g}" text-anchor="{escape(anchor)}"{rotate}>{escape(value)}</text>'
+                f'<text x="{x:g}" y="{y:g}" fill="{escape(color)}" font-size="{size:g}" text-anchor="{escape(anchor)}"{weight}{rotate}>{escape(value)}</text>'
             )
             return
         font = _font(FONT if value.isascii() else FONT_UNICODE, size)
@@ -160,16 +162,18 @@ class Plots:
             y -= (w / 2 - dx) * math.sin(t) + mask.height / 2
             self.image.paste(color, (round(x), round(y), round(x) + mask.width, round(y) + mask.height), mask)
         else:
-            self.draw.text((round(x - dx), round(y - h / 2)), value, font=font, fill=color)
+            pos = (round(x - dx), round(y - h / 2))
+            self.draw.text(pos, value, font=font, fill=color, stroke_width=int(heading), stroke_fill="#888888")
 
-    def rect(self, x: float, y: float, w: float, h: float, color: str | tuple):
-        """Fill a rectangle."""
+    def rect(self, x: float, y: float, w: float, h: float, color: str | tuple, radius: int = 0):
+        """Fill a rectangle with optional rounded corners."""
         if self.svg is not None:
             if isinstance(color, tuple):
                 color = f"rgb{tuple(map(int, color))}"
-            self.svg.append(
-                f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" fill="{escape(color)}" shape-rendering="crispEdges"/>'
-            )
+            corner = f' rx="{radius}"' if radius else ' shape-rendering="crispEdges"'
+            self.svg.append(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" fill="{escape(color)}"{corner}/>')
+        elif radius and hasattr(self.draw, "rounded_rectangle"):  # Pillow >= 8.2
+            self.draw.rounded_rectangle((x, y, x + w, y + h), radius, fill=color)
         else:
             self.draw.rectangle((x, y, x + w, y + h), fill=color)
 
@@ -179,14 +183,51 @@ class Plots:
             points = cv2.approxPolyDP(np.asarray(points, dtype=np.float32), 0.1, False).reshape(-1, 2)
         if len(points) == 1:
             x, y = points[0]
-            self.rect(x - 2, y - 2, 4, 4, color)
+            self.rect(x - 4, y - 4, 8, 8, color, 4)
         elif self.svg is not None:
             coords = " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
             self.svg.append(
                 f'<polyline points="{coords}" fill="none" stroke="{escape(color)}" stroke-width="{width:g}"/>'
             )
+        elif len(points) > 2:
+            self._paint(points, color, width)
         else:
             self.draw.line([tuple(p) for p in points], fill=color, width=width)
+
+    def panel(self, x: int, y: int, width: int, height: int, title: str):
+        """Group each metric in a dashboard with its own heading and border."""
+        self.rect(x, y, width, height, "#e5e5e5", 16)
+        self.rect(x + 1, y + 1, width - 2, height - 2, "white", 15)
+        self.text(x + 22, y + 32, title, 22, "start", self.ink)
+
+    def area(self, points: np.ndarray, bottom: float, color: str):
+        """Fade the area under a series to its baseline."""
+        if len(points) < 2:
+            return
+        polygon = [(points[0, 0], bottom), *map(tuple, points), (points[-1, 0], bottom)]
+        if self.svg is not None:
+            key = f"area{len(self.svg)}"
+            coords = " ".join(f"{x:.2f},{y:.2f}" for x, y in polygon)
+            self.svg.append(
+                f'<linearGradient id="{key}" x2="0" y2="1">'
+                f'<stop stop-color="{escape(color)}" stop-opacity=".38"/><stop offset="1" stop-color="{escape(color)}" stop-opacity=".035"/></linearGradient>'
+                f'<polygon points="{coords}" fill="url(#{key})"/>'
+            )
+        else:
+            self._paint(polygon, color)
+
+    def _paint(self, points, color, width=0):
+        """Antialias a stroke or gradient fill in the bounding box of the series."""
+        xy = np.rint(points).astype(np.int32)
+        x, y, w, h = cv2.boundingRect(xy)
+        mask = np.zeros((h + 2 * width, w + 2 * width), dtype=np.uint8)
+        xy -= (x - width, y - width)
+        if width:
+            cv2.polylines(mask, [xy], False, 255, max(1, width - 1), cv2.LINE_AA)
+        else:
+            cv2.fillPoly(mask, [xy], 255, cv2.LINE_AA)
+            np.minimum(mask, np.linspace(97, 9, h, dtype=np.uint8)[:, None], out=mask)
+        self.image.paste(color, (x - width, y - width, x + w + width, y + h + width), Image.fromarray(mask))
 
     def axes(self, box: tuple, title: str, xlim: tuple | None, ylim: tuple, ticks: int = 4):
         """Draw a grid at (left, top, width, height) and return a transform from data to pixel coordinates.
@@ -194,7 +235,8 @@ class Plots:
         Pass numeric (minimum, maximum) pairs for the axes or omit x ticks with xlim=None for category charts.
         """
         left, top, w, h = box
-        self.text(left, top - 30, title, 18, "start", self.ink)
+        if title:
+            self.text(left, top - 39, title, 24, "start", self.ink)
         x0, x1 = xlim if xlim is not None else (0, 1)
         y0, y1 = ylim
         if y0 == y1:
@@ -204,26 +246,31 @@ class Plots:
         def tick(value):
             if abs(value) >= 1e6:
                 return f"{value / 1e6:.3g}M"
-            if abs(value) >= 1e4:
+            if abs(value) >= 1e3:
                 return f"{value / 1000:.3g}k"
-            return f"{value:.4g}"
+            return f"{value:.5g}"
 
-        for i in range(ticks + 1):
-            t = i / ticks
-            y = top + h * (1 - t)
+        def marks(lo, hi):
+            if lo == hi:
+                return [lo]
+            step = (hi - lo) / ticks
+            unit = 10 ** math.floor(math.log10(step))
+            step = min((m * unit for m in (1, 2, 2.5, 5, 10)), key=lambda s: abs(s - step))
+            return np.arange(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1) * step
+
+        for value in marks(y0, y1):
+            y = top + h * (y1 - value) / (y1 - y0)
             self.line([(left, y), (left + w, y)])
-            self.text(left - 10, y, tick(y0 + (y1 - y0) * t), 13, "end")
-        if xlim is not None and x1 > x0:
-            xs = np.linspace(x0, x1, ticks + 1)
-            if x1 - x0 >= 1 and int(x0) == x0 and int(x1) == x1 and x1 > 1:
-                xs = np.unique(xs.round())
+            self.text(left - 12, y, tick(value), 17, "end")
+        if xlim is not None:
+            xs = marks(x0, x1)
+            if x0 == x1:
+                x0, x1 = x0 - 0.5, x1 + 0.5
+            elif x1 > 1 and int(x0) == x0 and int(x1) == x1:
+                xs = np.unique(np.round(xs))
             for value in xs:
                 x = left + w * (value - x0) / (x1 - x0)
-                self.line([(x, top), (x, top + h)])
-                self.text(x, top + h + 17, tick(value), 13)
-        elif xlim is not None:
-            self.text(left + w / 2, top + h + 17, f"{x0:.4g}", 13)
-            x0, x1 = x0 - 0.5, x1 + 0.5
+                self.text(x, top + h + 22, tick(value))
 
         def project(x, y):
             return np.column_stack(
@@ -238,16 +285,16 @@ class Plots:
         widths = [0]
         for label, color in entries:
             label = str(label)
-            limit = (self.width - 75) // (9 if label.isascii() else 14)
+            limit = (self.width - 75) // (10 if label.isascii() else 18)
             if len(label) > limit:
                 label = label[: limit - 12] + "..." + label[-9:]
-            w = 38 + sum(9 if c.isascii() else 14 for c in label)
+            w = 43 + sum(10 if c.isascii() else 18 for c in label)
             if widths[-1] and widths[-1] + w > self.width - 30:
                 rows.append([])
                 widths.append(0)
             rows[-1].append((label, color, w))
             widths[-1] += w
-        bottom = y + 24 * len(rows)
+        bottom = y + 32 * len(rows)
         if bottom > self.height:
             if self.svg is None:
                 self.image = ImageOps.expand(self.image, (0, 0, 0, bottom - self.height), "white")
@@ -256,10 +303,10 @@ class Plots:
         for row, width in zip(rows, widths):
             x = (self.width - width) / 2 + 8
             for label, color, w in row:
-                self.rect(x, y - 5, 10, 10, color)
-                self.text(x + 16, y, label, 14, "start")
+                self.rect(x, y - 6, 12, 12, color, 3)
+                self.text(x + 20, y, label, 17, "start", self.ink)
                 x += w
-            y += 24
+            y += 32
 
     @staticmethod
     def save(file: str | Path, width: int, height: int, draw: Callable, on_plot: Callable | None = None):
@@ -290,7 +337,7 @@ class Plots:
         height = chart.height
         Path(file).write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
-            'font-family="Inter, Arial, sans-serif" dominant-baseline="central" stroke-linejoin="round" stroke-linecap="round">'
+            'font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif" dominant-baseline="central" stroke-linejoin="round" stroke-linecap="round">'
             '<rect width="100%" height="100%" fill="white"/>' + "".join(chart.svg) + "</svg>",
             encoding="utf-8",
         )
@@ -310,35 +357,31 @@ class Plots:
         """Plot category counts, per-class IoU or per-dataset metrics."""
         n = len(values)
         width = max(900, min(4000, n * 70 + 140))
+        step = (width - 125) / max(n, 1)
+        rotate = any(len(str(names[i])) * 10 > step for i in range(n))
         low = min(0, min(values, default=0))
         peak = max(values, default=0)
         peak = 1 if low == 0 and peak <= 1 else max(peak, 0) * 1.08
 
         def draw(chart):
             chart.axes((90, 76, width - 125, 420), title, None, (low, peak), 4)
-            step = (width - 125) / max(n, 1)
             scale = 420 / (peak - low)
             zero = 76 + peak * scale
             for i, v in enumerate(values):
                 x = 90 + (i + 0.5) * step
                 if v:
                     chart.rect(
-                        x - 0.35 * step,
-                        zero - max(v, 0) * scale,
-                        0.7 * step,
-                        abs(v) * scale,
-                        Plots.palette[i % len(Plots.palette)],
+                        x - 0.38 * step, zero - max(v, 0) * scale, 0.76 * step, abs(v) * scale, Plots.palette[0], 7
                     )
                 if step >= 36 and (v or not isinstance(v, (int, np.integer))):
-                    chart.text(
-                        x, zero - v * scale - 12, f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}", 13
-                    )
-                if i % max(1, math.ceil(20 / step)) == 0:
-                    chart.text(x, 510, str(names[i])[:24], 13, "end", angle=45)
+                    label = f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}"
+                    chart.text(x, zero - v * scale - 14, label, min(17, int(1.6 * step / len(label))))
+                if i % max(1, math.ceil(26 / step)) == 0:
+                    chart.text(x, 518, str(names[i])[:20], 16, "end" if rotate else "middle", angle=45 if rotate else 0)
             if mean:
                 avg = np.mean(values)
                 y = zero - avg * scale
                 chart.line([(90, y), (width - 35, y)], Plots.palette[2], 2)
                 chart.text(width - 35, 40, f"Mean {avg:.3f}", 16, "end", Plots.ink)
 
-        Plots.save(path, width, 700, draw, on_plot)
+        Plots.save(path, width, 700 if rotate else 560, draw, on_plot)

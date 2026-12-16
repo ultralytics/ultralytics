@@ -99,12 +99,12 @@ class DepthTrainer(DetectionTrainer):
         vmin, vmax = float(values.min()), float(np.percentile(values, 99.5))
         mean, median, std = float(values.mean()), float(np.median(values)), float(values.std())
 
-        counts, edges = np.histogram(values, bins=100, range=(vmin, max(vmax, vmin + 1e-6)))
+        counts, edges = np.histogram(values, bins=np.linspace(vmin, max(vmax, vmin + 1e-6), 101))
         chart = Plots(1200, 820)
         project = chart.axes((104, 90, 1040, 580), "Depth distribution (pixels)", (vmin, edges[-1]), (0, counts.max()))
         for x, y in project(edges[:-1], counts):
             if y < 670:
-                chart.rect(x, y, 10, 670 - y, Plots.palette[0])
+                chart.rect(x, y, 9, 670 - y, Plots.palette[0], 4)
         for value, color in ((mean, Plots.palette[2]), (median, Plots.palette[1])):
             if value <= edges[-1]:
                 x = project([value], [0])[0, 0]

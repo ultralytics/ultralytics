@@ -7,7 +7,7 @@ from typing import Any
 
 import cv2
 import numpy as np
-from PIL import ImageDraw, ImageOps
+from PIL import ImageOps
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionResults  # Import a parent class
 from ultralytics.utils.plots import Plots
@@ -137,21 +137,31 @@ class Analytics(BaseSolution):
                 self.color_mapping[label] = Plots.palette[len(self.color_mapping) % len(Plots.palette)]
             entries.append((label, self.color_mapping[label]))
 
+        side_legend = plot == "pie" and len(entries) * 58 <= h - 80
         if plot == "pie":
-            chart.text(32, 32, self.title, 18, "start", Plots.ink)
+            chart.text(32, 34, self.title, 26, "start", Plots.ink)
             total = sum(counts.values())
-            r = min(w - 60, h - 120) / 2
-            x, y = w / 2, h / 2
+            r = min(w * 0.28, (h - 100) / 2)
+            x, y = w * (0.32 if side_legend else 0.5), h / 2 + 22
             angle = -90
             for i, (label, color) in enumerate(entries):
                 fraction = counts[label] / total if total else 0
                 end = angle + 360 * fraction
-                chart.draw.pieslice((x - r, y - r, x + r, y + r), angle, end, fill=color, outline="white")
-                entries[i] = (f"{label} ({fraction:.1%})", color)
+                gap = min(1.5, 90 * fraction) if len(entries) > 1 else 0
+                chart.draw.pieslice((x - r, y - r, x + r, y + r), angle + gap, end - gap, fill=color)
                 angle = end
+                if side_legend:
+                    cy = y + (i - (len(entries) - 1) / 2) * 58
+                    chart.rect(w * 0.65, cy - 9, 18, 18, color, 4)
+                    chart.text(w * 0.65 + 30, cy - 12, label[: int(w * 0.026)], 20, "start", Plots.ink)
+                    chart.text(w * 0.65 + 30, cy + 12, f"{counts[label]:,} · {fraction:.1%}", 18, "start")
+                else:
+                    entries[i] = (f"{label} ({fraction:.1%})", color)
+            r *= 0.65
+            chart.draw.ellipse((x - r, y - r, x + r, y + r), fill="white")
         else:
-            bottom = h - 96
-            box = (80, 60, w - 115, bottom - 60)
+            bottom = h - 118
+            box = (90, 84, w - 136, bottom - 84)
             bar = plot == "bar"
             xlim = None if bar else (self.frames[0], self.frames[-1])
             values = counts.values() if bar else (max(v) for v in self.lines.values())
@@ -159,25 +169,24 @@ class Analytics(BaseSolution):
             ticks = min(4, peak)
             peak = (peak + ticks - 1) // ticks * ticks
             project = chart.axes(box, self.title, xlim, (0, peak), ticks)
-            chart.text(w / 2, bottom + 42, self.x_label, 16)
-            chart.text(22, (60 + bottom) / 2, self.y_label, 16, angle=90)
+            chart.text(w / 2, bottom + 54, self.x_label, 18)
+            chart.text(25, (84 + bottom) / 2, self.y_label, 18, angle=90)
             for i, (label, color) in enumerate(entries):
                 if bar:
                     step = box[2] / len(entries)
                     x = box[0] + (i + 0.5) * step
                     height = counts[label] * box[3] / peak
-                    chart.rect(x - step * 0.35, bottom - height, step * 0.7, height, color)
-                    chart.text(x, bottom - height - 12, counts[label])
+                    chart.rect(x - step * 0.38, bottom - height, step * 0.76, height, color, 10)
+                    chart.text(x, bottom - height - 16, counts[label], 19)
                 else:
                     points = project(self.frames, self.lines[label])
-                    if plot == "area" and len(points) > 1:
-                        polygon = [(points[0, 0], bottom), *map(tuple, points), (points[-1, 0], bottom)]
-                        ImageDraw.Draw(chart.image, "RGBA").polygon(polygon, fill=color + "40")
+                    if plot == "area":
+                        chart.area(points, bottom, color)
                     chart.line(points, color, self.line_width)
-        if entries:
-            chart.legend(entries, h - 24)
-        else:
+        if not entries:
             chart.text(w / 2, h / 2, "No detections")
+        elif not side_legend:
+            chart.legend(entries, h - 36)
         image = chart.image if chart.image.size == self.size else ImageOps.pad(chart.image, self.size, color="white")
         im0 = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
         self.display_output(im0)

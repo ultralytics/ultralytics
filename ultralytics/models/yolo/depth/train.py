@@ -106,9 +106,10 @@ class DepthTrainer(DetectionTrainer):
             f"{sample_size} images   ·   Min {vmin:.2f} m   ·   Max {values.max():.2f} m   ·   Std {std:.2f} m",
         )
         project = chart.axes((104, 132, 1040, 538), (vmin, edges[-1]), (0, counts.max()))
-        for x, y in project(edges[:-1], counts):
+        bins = project(edges, np.append(counts, 0)).astype(int)
+        for (x, y), (right, _) in zip(bins, bins[1:]):
             if y < 670:
-                chart.rect(x, y, 9, 670 - y, Plots.palette[0], 4)
+                chart.rect(x, y, right - x - 1, 670 - y, Plots.palette[0])  # Pillow includes the right edge
         for value, color in ((mean, Plots.palette[2]), (median, Plots.palette[1])):
             if value <= edges[-1]:
                 x = project([value], [0])[0, 0]

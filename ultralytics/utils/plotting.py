@@ -728,7 +728,7 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         boxes (np.ndarray): Normalized bounding boxes with shape (N, 4) in format [x_center, y_center, width, height].
         cls (np.ndarray): Class indices.
         names (dict[int, str], optional): Dictionary mapping class indices to class names, used for x-axis tick labels
-            when there are fewer than 30 classes.
+            when there are fewer than 30 classes present.
         save_dir (Path, optional): Directory to save the plot.
         on_plot (Callable, optional): Function to call after plot is saved.
     """
@@ -737,31 +737,39 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
     chart = Plots(1600, 1600)
     cls = np.asarray(cls, dtype=int).reshape(-1)
     counts = np.bincount(cls)
-    nc = len(counts)
-    peak = max(counts, default=1)
-    chart.axes((90, 84, 665, 556), "Instances per class", None, (0, peak), 4)
+    ids = np.flatnonzero(counts)
+    nc = len(ids)
+    peak = counts.max(initial=1)
+    chart.panel("Instances per class", f"Instances {len(cls):,}   ·   Classes {nc:,}", (8, 8, 784, 784))
+    chart.axes((90, 152, 665, 488), None, (0, peak), 4)
     step = 665 / max(nc, 1)
-    for i, count in enumerate(counts):
-        x = 90 + (i + 0.5) * step
-        h = 556 * count / peak
-        if count:
-            chart.rect(x - 0.4 * step, 640 - h, 0.8 * step, h, colors(i), 7)
-            if nc < 30:
-                chart.text(x, 626 - h, count, 17)
+    stride = math.ceil(nc / 12)
+    for j, i in enumerate(ids):
+        x = 90 + (j + 0.5) * step
+        h = 488 * counts[i] / peak
+        chart.rect(x - 0.4 * step, 640 - h, 0.8 * step, h, colors(i), min(7, int(step / 4)))
+        if 14 * len(str(counts[i])) < step:
+            chart.text(x, 620 - h, counts[i], 22)
         if nc < 30 and names and i in names:
-            chart.text(x, 653, Plots.shorten(names[i], 11), 16, "end", angle=60)
-        elif i % max(1, math.ceil(nc / 12)) == 0:
-            chart.text(x, 662, i)
-    chart.text(890, 45, "Box shapes", 24, "start", Plots.ink)
-    for i, (w, h) in zip(cls, boxes[:500, 2:4] * 330):
-        chart.draw.rectangle((1210 - w, 410 - h, 1210 + w, 410 + h), outline=colors(i), width=2)
-    for left, title, (x, y) in ((90, "Box centers (x, y)", (0, 1)), (890, "Box sizes (width, height)", (2, 3))):
-        chart.axes((left, 865, 665, 665), title, (0, 1), (0, 1))
+            chart.text(x, 653, Plots.shorten(names[i], 10 if str(names[i]).isascii() else 7), 19, "end", angle=60)
+        elif j % stride == 0:
+            chart.text(x, 662, i, 19)
+    chart.panel("Box shapes", f"Centered sample   ·   {min(len(cls), 500):,} of {len(cls):,}", (808, 8, 784, 784))
+    for i, (w, h) in zip(cls, boxes[:500, 2:4] * 305):
+        chart.draw.rectangle(
+            (1200 - w, 452 - h, 1200 + w, 452 + h), outline=colors(i), width=1 if len(cls) > 100 else 2
+        )
+    for left, title, subtitle, (x, y) in (
+        (110, "Box centers", "Normalized x and y coordinates", (0, 1)),
+        (910, "Box sizes", "Normalized width and height", (2, 3)),
+    ):
+        chart.panel(title, subtitle, (left - 102, 808, 784, 784))
+        chart.axes((left, 936, 610, 610), (0, 1), (0, 1))
         hist = np.histogram2d(*boxes[:1000000, [x, y]].T, bins=50, range=((0, 1), (0, 1)))[0]
         peak = hist.max()
         for i, j in zip(*hist.nonzero()):
             chart.rect(
-                left + i * 13.3, 865 + (49 - j) * 13.3, 13.3, 13.3, Plots.tint(Plots.palette[0], hist[i, j] / peak)
+                left + i * 12.2, 936 + (49 - j) * 12.2, 12.2, 12.2, Plots.tint(Plots.palette[0], hist[i, j] / peak)
             )
     chart.image.save(fname, quality=92)
     if on_plot:
@@ -1094,8 +1102,9 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
                 continue
             left, top = i % n * 530, i // n * 360
             title = k.replace("metrics/", "").replace("train/", "Train · ").replace("val/", "Val · ").replace("_", " ")
-            chart.panel(left + 8, top + 8, 514, 344, title)
-            project = chart.axes((left + 92, top + 102, 390, 184), "", (x.min(), x.max()), (y.min(), y.max()))
+            subtitle = f"Last {y[-1]:.4g}   ·   Mean {y.mean():.4g}" if len(runs) == 1 else f"{len(series)} runs"
+            chart.panel(title, subtitle, (left + 8, top + 8, 514, 344))
+            project = chart.axes((left + 92, top + 102, 390, 184), (x.min(), x.max()), (y.min(), y.max()))
             chart.text(left + 287, top + 332, "Epoch", 15)
             for x, y, color in series:
                 valid = np.isfinite(y)
@@ -1104,7 +1113,6 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
                     raw = project(x, y)
                     trend = project(x, _gaussian_filter1d(y))
                     if len(runs) == 1:
-                        chart.text(left + 30, top + 66, f"Last {y[-1]:.4g}   ·   Mean {y.mean():.4g}", 16, "start")
                         chart.area(trend, top + 286, color)
                     chart.line(raw, Plots.tint(color, 0.45), 2)
                     chart.line(trend, color, 3)
@@ -1256,11 +1264,10 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         if not valid.any():
             continue
         left, top = i % n * 510, i // n * 510
-        chart.panel(left + 8, top + 8, 494, 494, f"{k} = {v[j]:.3g}" if valid[j] else k)
+        subtitle = f"Best {v[j]:.3g}   ·   Fitness {fitness[j]:.4g}" if valid[j] else f"{valid.sum()} trials"
+        chart.panel(k, subtitle, (left + 8, top + 8, 494, 494))
         vx, fy = v[valid], fitness[valid]
-        project = chart.axes(
-            (left + 90, top + 84, 362, 362), "", (vx.min(), vx.max()), (fitness.min(), fitness.max()), 3
-        )
+        project = chart.axes((left + 90, top + 108, 344, 344), (vx.min(), vx.max()), (fitness.min(), fitness.max()), 3)
         # Match the original 20 x 20 density bins, including the upper edge in the last bin.
         hist, xe, ye = np.histogram2d(vx, fy, bins=20)
         density = hist[np.searchsorted(xe[1:-1], vx, "right"), np.searchsorted(ye[1:-1], fy, "right")]
@@ -1280,15 +1287,19 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
     iterations = np.array([r.get("iteration", i) for i, r in enumerate(plot_records, 1)])
     best_idx = int(all_fitness.argmax())
     chart = Plots(1800 if datasets else 900, max(700, 32 * len(datasets) + 180))
-    project = chart.axes(
-        (86, 80, 745, chart.height - 220),
+    chart.panel(
         "Fitness progress",
+        f"{len(iterations):,} trials   ·   Best {all_fitness[best_idx]:.4f} at iteration {iterations[best_idx]}",
+        (8, 8, 884, chart.height - 74) if datasets else None,
+    )
+    project = chart.axes(
+        (104, 142, 727, chart.height - 282),
         (iterations.min(), iterations.max()),
         (all_fitness.min(), all_fitness.max()),
     )
     points = project(iterations, all_fitness)
-    chart.text(455, chart.height - 88, "Iteration", 16)
-    chart.text(22, chart.height / 2, "Fitness", 16, angle=90)
+    chart.text(468, chart.height - 92, "Iteration", 21)
+    chart.text(31, chart.height / 2, "Fitness", 21, angle=90)
     for u, v in points:
         chart.draw.ellipse((u - 4, v - 4, u + 4, v + 4), fill="#9ca3af")
     chart.line(project(iterations, np.maximum.accumulate(all_fitness)), Plots.models[0], 3)
@@ -1300,7 +1311,7 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
             ("Iteration", "#9ca3af"),
             ("Best so far", Plots.models[0]),
             (f"Initial {all_fitness[0]:.4f}", Plots.models[1]),
-            (f"Best {all_fitness[best_idx]:.4f} at {iterations[best_idx]}", Plots.models[2]),
+            ("Best trial", Plots.models[2]),
         ],
         chart.height - 38,
     )
@@ -1308,17 +1319,19 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         initial = np.array([plot_records[0].get("datasets", {}).get(k, {}).get("fitness", 0.0) for k in datasets])
         best = np.array([plot_records[best_idx].get("datasets", {}).get(k, {}).get("fitness", 0.0) for k in datasets])
         order = np.argsort(initial - best)
-        chart.text(942, 41, "Per-dataset fitness", 24, "start", Plots.ink)
+        chart.panel(
+            "Per-dataset fitness", "Change from the initial trial to the best trial", (908, 8, 884, chart.height - 74)
+        )
         low = min(initial.min(), best.min(), 0)
         scale = 520 / (max(initial.max(), best.max(), 0) - low or 1)
         for i, k in enumerate(order):
-            y = 100 + (i + 0.5) * (chart.height - 220) / len(order)
-            chart.text(1140, y, Plots.shorten(datasets[k], 18), 15, "end")
+            y = 130 + (i + 0.5) * (chart.height - 240) / len(order)
+            chart.text(1140, y, Plots.shorten(datasets[k], 16 if datasets[k].isascii() else 10), 20, "end")
             a, b = 1160 + (np.array([initial[k], best[k]]) - low) * scale
             chart.line([(a, y), (b, y)], "#d1d5db", 3)
             for x, color in zip((a, b), Plots.models[1:3]):
                 chart.draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=color)
-            chart.text(1700, y, f"{best[k] - initial[k]:+.4f}", 15, "start")
+            chart.text(1700, y, f"{best[k] - initial[k]:+.4f}", 19, "start")
     chart.image.save(results_file.with_name("tune_fitness.png"))
 
 

@@ -120,6 +120,6 @@ class SemanticSegmentationTrainer(DetectionTrainer):
             return
 
         fname = self.save_dir / "labels.jpg"
-        Plots.bars(pixel_counts.astype(np.int64), names, "Training labels (pixels per class)", fname)
+        Plots.bars(pixel_counts.astype(np.int64), names, "Training pixels per class", fname)
         if self.on_plot:
             self.on_plot(fname)

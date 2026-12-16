@@ -617,7 +617,7 @@ class ConfusionMatrix(DataExportMixin):
             idx = np.flatnonzero((self.matrix.any(1) | (totals > 0))[: self.nc])
         active = len(idx)
         if active >= 100:
-            idx = idx[:: max(2, len(idx) // 60)]
+            idx = idx[np.linspace(0, active - 1, 64, dtype=int)]
         names = list(self.names.values())
         names = [Plots.shorten(names[i]) for i in idx]
         shown = len(names)
@@ -630,27 +630,33 @@ class ConfusionMatrix(DataExportMixin):
         side = nc * cell
         margin = max((sum(10 if c.isascii() else 16 for c in name) for name in names), default=0)
         left = 60 + margin
-        size = left + side + 122
+        top = 128
+        size = left + side + top
         counts = self.matrix.tolist() if on_plot else None
         for norm in normalize if isinstance(normalize, tuple) else (normalize,):
             array = matrix / (totals[idx] + 1e-9 if norm else 1)
-            vmax = array.max(initial=0.0) or 1
-            title = "Confusion Matrix" + " Normalized" * norm
-            plot_fname = Path(save_dir) / f"{title.lower().replace(' ', '_')}.svg"
+            vmax = 1 if norm else array.max(initial=0.0) or 1
+            plot_fname = Path(save_dir) / ("confusion_matrix_normalized.svg" if norm else "confusion_matrix.svg")
 
-            def draw(chart, array=array, vmax=vmax, title=title, norm=norm):
-                chart.text(28, 32, title, 25, "start", Plots.ink)
-                if shown < active:
-                    chart.text(size - 28, 32, f"{shown} of {active} active classes", 17, "end")
+            def draw(chart, array=array, vmax=vmax, norm=norm):
+                title = "Normalized confusion matrix" if norm else "Confusion matrix"
+                subtitle = (
+                    f"{shown} of {active:,} active classes"
+                    if shown < active
+                    else f"{shown} class{'es' if shown != 1 else ''}"
+                )
+                chart.panel(title, subtitle + ("   ·   By true class" if norm else "   ·   Counts"))
                 chart.text(left + side / 2, chart.height - 24, "True", 16)
-                chart.text(25, 70 + side / 2, "Predicted", 16, angle=90)
+                chart.text(25, top + side / 2, "Predicted", 16, angle=90)
                 for i, name in enumerate(names):
                     pos = (i + 0.5) * cell
-                    chart.text(left - 12, 70 + pos, name, min(16, cell - 3), "end")
-                    chart.text(left + pos, 83 + side, name, min(16, cell - 3), "end", angle=90 if cell < 26 else 45)
+                    chart.text(left - 12, top + pos, name, min(16, cell - 3), "end")
+                    chart.text(
+                        left + pos, top + 13 + side, name, min(16, cell - 3), "end", angle=90 if cell < 26 else 45
+                    )
                 for i, j in zip(*np.where(array >= 0.005)):
                     v = array[i, j]
-                    x, y = left + j * cell, 70 + i * cell
+                    x, y = left + j * cell, top + i * cell
                     chart.rect(x, y, cell - 1, cell - 1, Plots.tint(Plots.palette[0], v / vmax), min(6, cell // 10))
                     if nc < 30:
                         label = f"{v:.0%}" if norm else str(int(v))
@@ -663,10 +669,10 @@ class ConfusionMatrix(DataExportMixin):
                         )
                 x = left + side + 26
                 for i in range(100):
-                    chart.rect(x, 70 + i * side / 100, 15, side / 100 + 0.2, Plots.tint(Plots.palette[0], 1 - i / 100))
+                    chart.rect(x, top + i * side / 100, 15, side / 100 + 0.2, Plots.tint(Plots.palette[0], 1 - i / 100))
                 for i in range(5):
                     v = vmax * i / 4
-                    chart.text(x + 24, 70 + side * (1 - i / 4), f"{v:.0%}" if norm else f"{v:.4g}", 13, "start")
+                    chart.text(x + 24, top + side * (1 - i / 4), f"{v:.0%}" if norm else f"{v:.4g}", 13, "start")
 
             with TryExcept(msg=f"Failed to save {plot_fname}"):
                 Plots.save(plot_fname, size, size, draw, on_plot)
@@ -752,7 +758,7 @@ def plot_pr_curve(
     py = np.asarray(py)
     label = f"{ap[:, 0].mean():.1%} mAP50"
     _plot_curve(
-        px, py, py.mean(0), names, label, "Recall", "Precision", "Precision-Recall Curve", save_dir, on_plot, ap
+        px, py, py.mean(0), names, label, "Recall", "Precision", "Precision–recall curve", save_dir, on_plot, ap
     )
     if on_plot:
         on_plot(save_dir, {"type": "pr_curve", "x": px.tolist(), "y": py.tolist(), "ap": ap.tolist()})
@@ -780,7 +786,7 @@ def plot_mc_curve(
     """
     y = smooth(py.mean(0), 0.1)
     label = f"{y.max():.1%} at {px[y.argmax()]:.3f}"
-    _plot_curve(px, py, y, names, label, xlabel, ylabel, f"{ylabel}-Confidence Curve", save_dir, on_plot)
+    _plot_curve(px, py, y, names, label, xlabel, ylabel, f"{ylabel} vs. {xlabel.lower()}", save_dir, on_plot)
     if on_plot:
         on_plot(save_dir, {"type": f"{ylabel.lower()}_curve", "x": px.tolist(), "y": py.tolist()})
 
@@ -792,19 +798,19 @@ def _plot_curve(x, ys, mean, names, label, xlabel, ylabel, title, file, on_plot,
         for i in range(len(ys)):
             name = names[i] if names and len(names) == len(ys) else str(i)
             entries.append((f"{name} {ap[i, 0]:.3f}" if ap is not None else name, Plots.palette[i]))
-    summary = "all" if entries else f"all {len(ys)} classes"
-    blue = Plots.models[0]
+    summary = f"{label}   ·   {len(ys):,} class{'es' if len(ys) != 1 else ''}"
 
     def draw(chart):
-        project = chart.axes((147, 84, 660, 660), title, (0, 1), (0, 1), 5)
-        chart.text(477, 801, xlabel, 18)
-        chart.text(83, 414, ylabel, 18, angle=90)
+        chart.panel(title, summary)
+        project = chart.axes((163, 126, 660, 660), (0, 1), (0, 1), 5)
+        chart.text(493, 843, xlabel, 19)
+        chart.text(99, 456, ylabel, 19, angle=90)
         for y, (_, color) in zip(ys, entries):
-            chart.line(project(x, y), color, 2)
-        chart.line(project(x, mean), blue, 5)
-        chart.legend([*entries, (f"{summary} ({label})", blue)], 850)
+            chart.line(project(x, y), Plots.tint(color, 0.65), 2)
+        chart.line(project(x, mean), Plots.models[0], 5)
+        chart.legend([("Average", Plots.models[0]), *entries], 892)
 
-    Plots.save(file, 914, 914, draw, on_plot)
+    Plots.save(file, 956, 956, draw, on_plot)
 
 
 _AP_X = np.linspace(0, 1, 101)  # COCO recall thresholds
@@ -1628,7 +1634,7 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
         """
         fname = Path(save_dir) / "iou_bar_chart.svg"
         names = list(self.names.values()) if self.names else list(range(self.nc))
-        Plots.bars(self._per_class_iou, names, "Per-Class IoU", fname, on_plot)
+        Plots.bars(self._per_class_iou, names, "IoU per class", fname, on_plot)
         if on_plot:
             on_plot(fname)
 

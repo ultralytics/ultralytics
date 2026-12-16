@@ -53,8 +53,13 @@ class Analytics(BaseSolution):
         self.type = self.CFG["analytics_type"]
         self.size = tuple(round(v * 100) for v in self.CFG["figsize"])
         self.x_label = "Classes" if self.type in {"bar", "pie"} else "Frame"
-        self.y_label = "Total Counts"
-        self.title = "Ultralytics Solutions"
+        self.y_label = "Detections"
+        self.title = {
+            "line": "Detections per frame",
+            "area": "Detections by class over time",
+            "bar": "Detections by class",
+            "pie": "Detection share by class",
+        }.get(self.type)
         self.max_points = 45
         self.frames = []
         self.lines = {}
@@ -136,11 +141,12 @@ class Analytics(BaseSolution):
         w, h = chart.width, chart.height
         # Bound only the rendered series. Keep complete per-frame counts and histories for consumers.
         labels = self.lines if plot in {"line", "area"} else counts
-        limit = min(len(Plots.palette), (h - 80) // 58 if plot == "pie" else w // 70)
-        title = self.title
+        # Allow two legend rows with up to 180 px per name and 43 px for its swatch and spacing.
+        limit = min(len(Plots.palette), (h - 110) // 58 if plot == "pie" else 2 * ((w - 30) // 223))
+        subtitle = f"Frame {frame_number:,}   ·   Detections {sum(counts.values()):,}"
         if len(labels) > limit:
             if plot != "pie":
-                title += f" · Top {limit} of {len(labels)} classes"
+                subtitle += f"   ·   Top {limit} of {len(labels):,} classes"
             labels = sorted(labels, key=lambda k: sum(self.lines[k]) if plot == "area" else counts[k], reverse=True)
             labels = labels[: limit - 1] if plot == "pie" else labels[:limit]
         entries = []
@@ -149,25 +155,26 @@ class Analytics(BaseSolution):
                 self.color_mapping[label] = Plots.palette[len(self.color_mapping) % len(Plots.palette)]
             entries.append((label, self.color_mapping[label]))
 
+        chart.panel(self.title, subtitle)
         if plot == "pie":
-            chart.text(32, 34, title, 26, "start", Plots.ink)
             slices = [(label, color, counts[label]) for label, color in entries]
             if len(entries) < len(counts):
                 other = sum(counts.values()) - sum(counts[k] for k in labels)
                 slices.append((f"Other ({len(counts) - len(entries)})", Plots.muted, other))
             chart.donut(slices)
         else:
-            bottom = h - 118
-            box = (90, 84, w - 136, bottom - 84)
+            legend = [(Plots.shorten(k, 18 if k.isascii() else 10), color) for k, color in entries]
+            bottom = chart.legend(legend) - 84
+            box = (90, 136, w - 136, bottom - 136)
             bar = plot == "bar"
             xlim = None if bar else (self.frames[0], self.frames[-1])
             values = counts.values() if bar else (max(self.lines[k]) for k in labels)
             peak = max(values, default=0) or 1
             ticks = min(4, peak)
             peak = (peak + ticks - 1) // ticks * ticks
-            project = chart.axes(box, title, xlim, (0, peak), ticks)
+            project = chart.axes(box, xlim, (0, peak), ticks)
             chart.text(w / 2, bottom + 54, self.x_label, 18)
-            chart.text(25, (84 + bottom) / 2, self.y_label, 18, angle=90)
+            chart.text(25, (136 + bottom) / 2, self.y_label, 18, angle=90)
             for i, (label, color) in enumerate(entries):
                 if bar:
                     step = box[2] / len(entries)
@@ -177,13 +184,11 @@ class Analytics(BaseSolution):
                     chart.text(x, bottom - height - 16, counts[label], 19)
                 else:
                     points = project(self.frames, self.lines[label])
-                    if plot == "area":
+                    if plot == "area" and (len(entries) <= 3 or i == 0):  # Avoid layering many gradient fills.
                         chart.area(points, bottom, color)
                     chart.line(points, color, self.line_width)
         if not entries:
             chart.text(w / 2, h / 2, "No detections")
-        elif plot != "pie":
-            chart.legend(entries, h - 36)
         image = chart.image if chart.image.size == self.size else ImageOps.pad(chart.image, self.size, color="white")
         im0 = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
         self.display_output(im0)

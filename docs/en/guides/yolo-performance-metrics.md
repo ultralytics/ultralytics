@@ -89,7 +89,9 @@ With `plots=True`, `model.val()` saves the following detection charts as SVGs. O
 - **[Confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) (`confusion_matrix.svg`)** shows correct predictions on the diagonal and class mix-ups off it. The `background` column counts unmatched detections and the `background` row counts missed objects. Object detection has no true negatives. The counts reflect postprocessed detections above the validation `conf`, subject to `max_det` (default 300).
 - **Normalized confusion matrix (`confusion_matrix_normalized.svg`)** divides each cell by its true class's full column total.
 
-Both matrices show every class for models with up to 30 classes. Above 30, the plot omits a class only when its row and column are both empty. Detection keeps the background. If 100 or more classes remain, the plot samples the axes for readability. Use `results.confusion_matrix.to_df()` for the full table.
+The four curves show individual series for up to 20 classes. The thick blue line averages all evaluated classes.
+
+Both matrices show every class for models with up to 30 classes. Above 30, the plot omits a class only when its row and column are both empty. Detection keeps the background. If 100 or more classes remain, the plot shows 64 evenly spaced classes on both axes. Use `results.confusion_matrix.to_df()` for the full table.
 
 - **Validation Batch Labels (`val_batchX_labels.jpg`)**: These images depict the ground truth labels for distinct batches from the validation dataset. They provide a clear picture of what the objects are and their respective locations as per the dataset.
 
@@ -125,7 +127,8 @@ To draw the curves yourself, read the arrays behind the plots from the object `m
         # Replot the F1-confidence curve averaged over classes
         x, f1, x_label, y_label = metrics.box.curves_results[1]
         chart = Plots(900, 600)
-        project = chart.axes((80, 70, 780, 460), f"{y_label} vs {x_label}", (0, 1), (0, 1))
+        chart.panel(f"{y_label} vs {x_label}", "Class average")
+        project = chart.axes((80, 130, 780, 400), (0, 1), (0, 1))
         chart.line(project(x, f1.mean(0)), chart.palette[0], 3)
         chart.image.save("my_F1_curve.png")
         ```

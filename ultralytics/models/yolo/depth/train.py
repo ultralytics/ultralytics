@@ -101,22 +101,20 @@ class DepthTrainer(DetectionTrainer):
 
         counts, edges = np.histogram(values, bins=np.linspace(vmin, max(vmax, vmin + 1e-6), 101))
         chart = Plots(1200, 820)
-        project = chart.axes((104, 90, 1040, 580), "Depth distribution (pixels)", (vmin, edges[-1]), (0, counts.max()))
+        chart.panel(
+            "Depth distribution",
+            f"{sample_size} images   ·   Min {vmin:.2f} m   ·   Max {values.max():.2f} m   ·   Std {std:.2f} m",
+        )
+        project = chart.axes((104, 132, 1040, 538), (vmin, edges[-1]), (0, counts.max()))
         for x, y in project(edges[:-1], counts):
             if y < 670:
                 chart.rect(x, y, 9, 670 - y, Plots.palette[0], 4)
         for value, color in ((mean, Plots.palette[2]), (median, Plots.palette[1])):
             if value <= edges[-1]:
                 x = project([value], [0])[0, 0]
-                chart.line([(x, 90), (x, 670)], color, 3)
+                chart.line([(x, 132), (x, 670)], color, 3)
         chart.text(620, 724, "Depth (m)", 17)
         chart.legend([(f"Mean {mean:.2f} m", Plots.palette[2]), (f"Median {median:.2f} m", Plots.palette[1])], 764)
-        chart.text(
-            620,
-            796,
-            f"{sample_size} images    |    Min {vmin:.2f} m    |    Max {values.max():.2f} m    |    Std {std:.2f} m",
-            16,
-        )
         fname = self.save_dir / "labels.jpg"
         chart.image.save(fname, quality=92)
         if self.on_plot:

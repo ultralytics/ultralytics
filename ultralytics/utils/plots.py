@@ -64,7 +64,8 @@ class Plots:
 
     Examples:
         >>> chart = Plots(640, 480)
-        >>> project = chart.axes((80, 60, 520, 360), "Precision", (0, 1), (0, 1))
+        >>> chart.panel("Precision", "By confidence")
+        >>> project = chart.axes((80, 110, 520, 310), (0, 1), (0, 1))
         >>> chart.line(project([0, 0.5, 1], [1, 0.8, 0]), chart.palette[0], 2)
         >>> chart.image.save("precision.png")
     """
@@ -194,11 +195,15 @@ class Plots:
         else:
             self.draw.line([tuple(p) for p in points], fill=color, width=width)
 
-    def panel(self, x: int, y: int, width: int, height: int, title: str):
-        """Group each metric in a dashboard with its own heading and border."""
-        self.rect(x, y, width, height, "#e5e5e5", 16)
-        self.rect(x + 1, y + 1, width - 2, height - 2, "white", 15)
-        self.text(x + 22, y + 32, title, 22, "start", self.ink)
+    def panel(self, title: str, subtitle: str, box: tuple | None = None):
+        """Draw a chart heading and summary, framing each subplot when given (left, top, width, height)."""
+        x, y, width, height = box or (0, 0, self.width, self.height)
+        if box:
+            self.rect(x, y, width, height, "#e5e5e5", 16)
+            self.rect(x + 1, y + 1, width - 2, height - 2, "white", 15)
+        size = min(34, max(22, round(width / 24)))
+        self.text(x + size, y + round(1.45 * size), title, size, "start", self.ink)
+        self.text(x + size, y + round(2.6 * size), subtitle, round(0.7 * size), "start")
 
     def area(self, points: np.ndarray, bottom: float, color: str):
         """Fade the area under a series to its baseline."""
@@ -229,14 +234,12 @@ class Plots:
             np.minimum(mask, np.linspace(97, 9, h, dtype=np.uint8)[:, None], out=mask)
         self.image.paste(color, (x - width, y - width, x + w + width, y + h + width), Image.fromarray(mask))
 
-    def axes(self, box: tuple, title: str, xlim: tuple | None, ylim: tuple, ticks: int = 4):
+    def axes(self, box: tuple, xlim: tuple | None, ylim: tuple, ticks: int = 4):
         """Draw a grid at (left, top, width, height) and return a transform from data to pixel coordinates.
 
         Pass numeric (minimum, maximum) pairs for the axes or omit x ticks with xlim=None for category charts.
         """
         left, top, w, h = box
-        if title:
-            self.text(left, top - 39, title, 24, "start", self.ink)
         x0, x1 = xlim if xlim is not None else (0, 1)
         y0, y1 = ylim
         if y0 == y1:
@@ -258,10 +261,11 @@ class Plots:
             step = min((m * unit for m in (1, 2, 2.5, 5, 10)), key=lambda s: abs(s - step))
             return np.arange(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1) * step
 
+        size = min(21, max(17, w // 32))
         for value in marks(y0, y1):
             y = top + h * (y1 - value) / (y1 - y0)
             self.line([(left, y), (left + w, y)])
-            self.text(left - 12, y, tick(value), 17, "end")
+            self.text(left - 12, y, tick(value), size, "end")
         if xlim is not None:
             xs = marks(x0, x1)
             if x0 == x1:
@@ -270,7 +274,7 @@ class Plots:
                 xs = np.unique(np.round(xs))
             for value in xs:
                 x = left + w * (value - x0) / (x1 - x0)
-                self.text(x, top + h + 22, tick(value))
+                self.text(x, top + h + 22, tick(value), size)
 
         def project(x, y):
             return np.column_stack(
@@ -288,8 +292,8 @@ class Plots:
         tail = (limit - 3) // 2
         return label[: limit - 3 - tail] + "..." + label[len(label) - tail :]
 
-    def legend(self, entries: list[tuple[str, str]], y: int):
-        """Center series swatches below a chart and wrap long legends onto additional rows."""
+    def legend(self, entries: list[tuple[str, str]], y: int | None = None):
+        """Wrap series swatches and return the first row position. Anchor at the bottom for fixed-size frames."""
         rows = [[]]
         widths = [0]
         for label, color in entries:
@@ -300,6 +304,8 @@ class Plots:
                 widths.append(0)
             rows[-1].append((label, color, w))
             widths[-1] += w
+        if y is None:
+            y = self.height - 32 * len(rows)
         bottom = y + 32 * len(rows)
         if bottom > self.height:
             pad = (bottom - self.height) // 2 if self.width == self.height else 0
@@ -310,22 +316,23 @@ class Plots:
                 self.svg = [f'<g transform="translate({pad} 0)">', *self.svg, "</g>"]
             self.width += 2 * pad
             self.height = bottom
-        for row, width in zip(rows, widths):
+        for i, (row, width) in enumerate(zip(rows, widths)):
+            cy = y + i * 32
             x = (self.width - width) / 2 + 8
             for label, color, w in row:
-                self.rect(x, y - 6, 12, 12, color, 3)
-                self.text(x + 20, y, label, 17, "start", self.ink)
+                self.rect(x, cy - 6, 12, 12, color, 3)
+                self.text(x + 20, cy, label, 17, "start", self.ink)
                 x += w
-            y += 32
+        return y
 
     def donut(self, slices: list[tuple[str, str, int]]):
         """Draw a rounded donut and right-side count legend on an Analytics raster frame."""
         w, h = self.width, self.height
         total = sum(value for _, _, value in slices)
-        r = int(min(w * 0.28, (h - 100) / 2))
-        x, y = round(w * 0.32), h // 2 + 22
+        r = int(min(w * 0.28, (h - 150) / 2))
+        x, y = round(w * 0.32), h // 2 + 48
         ring = np.full((2 * r + 2, 2 * r + 2, 3), 255, dtype=np.uint8)
-        gap = np.deg2rad(3.5) if len(slices) > 1 else 0
+        gap = np.deg2rad(min(3.5, 18 / len(slices))) if len(slices) > 1 else 0
         angle = -np.pi / 2 + gap / 2
         for i, (label, color, value) in enumerate(slices):
             fraction = value / total if total else 0
@@ -399,33 +406,36 @@ class Plots:
         from ultralytics.utils.plotting import colors
 
         n = len(values)
-        width = max(900, min(4000, n * 70 + 140))
+        width = max(900, min(1400, n * 65 + 140))
         step = (width - 125) / max(n, 1)
-        angle = 90 if step < 26 else 45 if any(len(str(names[i])) * 10 > step for i in range(n)) else 0
+        angle = 60 if n > 12 or any(len(str(names[i])) * 12 > step for i in range(n)) else 0
         low = min(0, min(values, default=0))
         peak = max(values, default=0)
         peak = 1 if low == 0 and peak <= 1 else max(peak, 0) * 1.08
 
+        avg = np.mean(values) if mean else None
+        radius = min(7, int(step / 4))
+        stride = math.ceil(52 / step)
+
         def draw(chart):
-            chart.axes((90, 76, width - 125, 420), title, None, (low, peak), 4)
+            chart.panel(title, f"Mean {avg:.3f}" if mean else f"{n:,} class{'es' if n != 1 else ''}")
+            chart.axes((90, 145, width - 125, 420), None, (low, peak))
             scale = 420 / (peak - low)
-            zero = 76 + peak * scale
+            zero = 145 + peak * scale
             for i, v in enumerate(values):
                 x = 90 + (i + 0.5) * step
                 if v:
                     color = Plots.palette[0] if mean else colors(i)
-                    chart.rect(x - 0.38 * step, zero - max(v, 0) * scale, 0.76 * step, abs(v) * scale, color, 7)
-                if step >= 36 and (v or not isinstance(v, (int, np.integer))):
-                    label = f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}"
-                    chart.text(x, zero - v * scale - 14, label, min(17, int(1.6 * step / len(label))))
-                if i % max(1, math.ceil(26 / step)) == 0:
+                    chart.rect(x - 0.38 * step, zero - max(v, 0) * scale, 0.76 * step, abs(v) * scale, color, radius)
+                    if n <= 20:
+                        label = f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}"
+                        chart.text(x, zero - v * scale - 14, label, min(19, int(1.6 * step / len(label))))
+                if i % stride == 0:
                     name = str(names[i])
-                    label = Plots.shorten(name, 16 if name.isascii() else 10)
-                    chart.text(x, 518, label, 16, "end" if angle else "middle", angle=angle)
+                    label = Plots.shorten(name, 13 if name.isascii() else 9)
+                    chart.text(x, 587, label, 18, "end" if angle else "middle", angle=angle)
             if mean:
-                avg = np.mean(values)
                 y = zero - avg * scale
-                chart.line([(90, y), (width - 35, y)], Plots.palette[2], 2)
-                chart.text(width - 35, 40, f"Mean {avg:.3f}", 16, "end", Plots.ink)
+                chart.line([(90, y), (width - 35, y)], Plots.ink, 2)
 
-        Plots.save(path, width, 710 if angle else 560, draw, on_plot)
+        Plots.save(path, width, 740 if angle else 630, draw, on_plot)

@@ -233,7 +233,8 @@ from ultralytics.utils.plots import Plots
 trials = [result.metrics_dataframe for result in result_grid]
 chart = Plots(900, 600)
 epochs = max(df["epoch"].max() for df in trials)
-project = chart.axes((80, 70, 780, 440), "mAP50-95 by epoch", (1, epochs), (0, 1))
+chart.panel("mAP50-95 by epoch", f"{len(trials)} trials")
+project = chart.axes((80, 130, 780, 380), (1, epochs), (0, 1))
 legend = []
 for i, df in enumerate(trials):
     color = chart.palette[i % len(chart.palette)]

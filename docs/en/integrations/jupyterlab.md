@@ -81,7 +81,7 @@ results = model.train(data="coco8.yaml", epochs=3, imgsz=320, batch=4)
 print(model.trainer.save_dir)
 ```
 
-Assigning the result to a variable keeps the cell from printing the whole metrics object. The first run saves to `runs/detect/train`, the next one to `train-2`, and `print(model.trainer.save_dir)` shows the full path; [where training results are saved](../modes/train.md#where-training-results-are-saved) explains where the `runs` folder is.
+The first run saves to `runs/detect/train`, the next one to `train-2`, and `print(model.trainer.save_dir)` shows the full path; [where training results are saved](../modes/train.md#where-training-results-are-saved) explains where the `runs` folder is.
 
 Ultralytics trains on the first GPU that `torch.cuda` reports, NVIDIA or AMD with a ROCm build of PyTorch, and on the CPU otherwise, including on a Mac. Pass `device="mps"` to train on an [Apple silicon GPU](../modes/train.md#apple-silicon-mps-training). To train on several GPUs of one machine, pass `device=[0, 1]`: the cell runs [multi-GPU training](../modes/train.md#multi-gpu-training) in separate processes and returns the final metrics as a `dict`, so read the run folder from `model.trainer.save_dir`.
 

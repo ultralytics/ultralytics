@@ -1146,8 +1146,7 @@ class Model(torch.nn.Module):
             >>> model.reset_callbacks()
             # All callbacks are now reset to their default functions
         """
-        for event in callbacks.default_callbacks:
-            self.callbacks[event] = [callbacks.default_callbacks[event][0]]
+        self.callbacks.update(callbacks.get_default_callbacks())
 
     @staticmethod
     def _reset_ckpt_args(args: dict[str, Any]) -> dict[str, Any]:

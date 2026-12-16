@@ -178,7 +178,9 @@ The **Validation** subtab shows a detailed analysis when validation results are 
 
 ### Confusion Matrix
 
-Interactive [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) heatmap comparing predicted and true classes. Hover a cell for its value, and use the **Normalize** switch to change between each true class's share and raw counts. A model with 100 or more classes shows the first 100 rows and columns.
+The [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) compares predicted classes (rows) with true classes (columns). Hover over a cell to see its value. **Normalize** switches between raw counts and each cell's share of its true class.
+
+For models with more than 30 classes, the default view hides classes with no predictions and no labels. **Show all classes** toggles empty rows and columns together when there are any to hide. Platform displays up to the first 100 rows and columns. It draws the chart from validation counts, so the controls also work on older runs that saved local PNG charts.
 
 ![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)<!-- screenshot -->
 

@@ -19,6 +19,8 @@ Keep the dataset, split, class IDs, image size, and device fixed. Change only th
 - **Low recall** means the model misses labeled objects. Inspect small, distant, or partly hidden objects in the validation previews.
 - **High mAP50 with lower mAP75** suggests a localization problem. Check whether the predicted boxes fit the objects tightly. See [detection metrics](../guides/yolo-performance-metrics.md) for formulas and plots.
 
+With `plots=True`, validation saves charts as SVGs and batch images as JPEGs. Above 30 classes, the confusion matrix hides classes with neither predictions nor labels. Classes with only false positives or only missed objects stay visible. The underlying counts in `results.confusion_matrix.matrix` include all classes.
+
 See [validation plots in Platform](../platform/train/models.md#validation-plots) for a normalized confusion matrix. In this example, the diagonal shows correct predictions. Off-diagonal cells show which classes the model confuses.
 
 [![Confusion matrix for a construction safety equipment detector in Ultralytics Platform](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)](https://platform.ultralytics.com)

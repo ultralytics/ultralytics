@@ -36,7 +36,6 @@ def torch2paddle(
 
     import x2paddle
     from x2paddle.decoder.pytorch_decoder import Decoder
-    from x2paddle.op_mapper.pytorch2paddle import prim2code
     from x2paddle.op_mapper.pytorch2paddle.pytorch_op_mapper import PyTorchOpMapper
     from x2paddle.optimizer.optimizer import GraphOptimizer
 
@@ -48,18 +47,13 @@ def torch2paddle(
     decoder.script = torch.jit._trace.trace(model, im, strict=False)
     decoder.graph = decoder._optimize_graph(decoder.script.inlined_graph)
     graph = PyTorchOpMapper(decoder).paddle_graph
+    # Torch already validated pooling arguments. X2Paddle 1.6.0 cannot emit these asserts on Python 3.13+.
+    for key, layer in list(graph.layers.items()):
+        if layer.kernel == "prim.assert":
+            graph.del_layer(key)
     graph.build()
     GraphOptimizer(source_frame="pytorch").optimize(graph)
-
-    # x2paddle 1.6.0 codegen for pooling asserts reads exec() results from locals(), which PEP 667 broke in Python
-    # 3.13. The assert only re-checks pooling args that torch already validated during tracing, so skip emitting it.
-    prim_assert = prim2code.prim_assert
-    prim2code.prim_assert = lambda layer, **kwargs: None
-
-    try:
-        graph.gen_model(output_dir, jit_type="trace")
-    finally:
-        prim2code.prim_assert = prim_assert
+    graph.gen_model(output_dir, jit_type="trace")
     if metadata:
         YAML.save(Path(output_dir) / "metadata.yaml", metadata)  # add metadata.yaml
     return str(output_dir)

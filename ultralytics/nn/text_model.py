@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from pathlib import Path
+from zipfile import is_zipfile
 
 import torch
 from PIL import Image
@@ -14,10 +15,10 @@ from ultralytics.utils.patches import torch_load
 from ultralytics.utils.torch_utils import smart_inference_mode
 
 try:
-    import clip
+    from clip import clip
 except ImportError:
     checks.check_requirements("git+https://github.com/ultralytics/CLIP.git")
-    import clip
+    from clip import clip
 
 
 class TextModel(nn.Module):
@@ -79,18 +80,18 @@ class CLIP(TextModel):
             device (torch.device): Device to load the model on.
         """
         super().__init__()
-        # CLIP's loader calls torch.jit.load, removed in torch 2.16. Keep its verified download and preprocessing.
-        path = size
-        if size in clip.available_models():
-            path = clip.clip._download(clip.clip._MODELS[size], str(Path(SETTINGS["weights_dir"]) / "clip"))
-        try:
+        # CLIP weights are TorchScript archives or local state dicts. Torch 2.16 removed clip.load's JIT alias.
+        path = str(size)
+        if url := clip._MODELS.get(size):
+            path = clip._download(url, str(Path(SETTINGS["weights_dir"]) / "clip"))
+        if is_zipfile(path) and torch.serialization._is_torchscript_zip(torch._C.PyTorchFileReader(path)):
             state = torch.jit._serialization.load(path, map_location="cpu").state_dict()
-        except RuntimeError:  # local checkpoint saved as a state dict
+        else:
             state = torch_load(path, map_location="cpu", weights_only=True)
-        self.model = clip.clip.build_model(state)
+        self.model = clip.build_model(state)
         if str(device) == "cpu":
             self.model.float()
-        self.image_preprocess = clip.clip._transform(self.model.visual.input_resolution)
+        self.image_preprocess = clip._transform(self.model.visual.input_resolution)
         self.to(device)
         self.device = device
         self.eval()
@@ -307,7 +308,7 @@ class MobileCLIPTS(TextModel):
 
             self.image_preprocess = T.Compose([T.Resize((224, 224)), T.ToTensor()])
             self.encoder.half() if torch.device(device).type == "cuda" else self.encoder.float()
-        self.tokenizer = clip.clip.tokenize
+        self.tokenizer = clip.tokenize
         self.device = device
 
     def tokenize(self, texts: list[str], truncate: bool = True) -> torch.Tensor:

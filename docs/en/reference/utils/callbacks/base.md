@@ -112,10 +112,6 @@ keywords: Ultralytics, base callbacks, training, validation, prediction, model e
 
 <br><br><hr><br>
 
-## ::: ultralytics.utils.callbacks.base._plot_image
-
-<br><br><hr><br>
-
 ## ::: ultralytics.utils.callbacks.base.get_default_callbacks
 
 <br><br><hr><br>

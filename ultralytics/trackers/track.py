@@ -207,7 +207,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             kwargs["dt"] = _frame_dt(predictor.dataset, i)
             kwargs["classes"] = predictor.args.classes
             if (raw := vars(result).pop("_candidates", None)) is not None:
-                kwargs["candidates"] = raw, predictor.args.iou, predictor.args.max_det
+                kwargs["candidates"] = (*raw, predictor.args.iou, predictor.args.max_det)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
                 kwargs["camera_warp"] = prepared_camera[1]
                 if kwargs["dt"] == prepared_camera[3]:

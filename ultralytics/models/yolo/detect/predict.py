@@ -123,9 +123,8 @@ class DetectionPredictor(BasePredictor):
 
         if candidates:
             for r, raw in zip(results, candidates):
-                if 0 < len(r) < len(raw):
-                    ops.scale_boxes(img.shape[-2:], raw[:, :4], r.orig_shape)
-                    r._candidates = raw
+                if len(r) and (iou > 0.5 or len(r) < len(raw)):
+                    r._candidates = raw, img.shape[-2:]
         if spatial:  # Consume this batch before tile merging.
             self._feats = None
             obj_feats = [
@@ -167,7 +166,7 @@ class DetectionPredictor(BasePredictor):
             fmap = fmap.float()
         samples = F.grid_sample(fmap[None], grid[None].to(fmap.dtype), align_corners=False)
         points = F.normalize(samples[0].permute(1, 2, 0).float(), dim=-1)
-        features = F.normalize(points.flatten(1), dim=-1)
+        features = points.flatten(1) * 0.5  # Four unit vectors have a combined norm of two.
         return features.reshape(len(boxes), 256, -1).mean(2) if features.shape[1] % 256 == 0 else features
 
     @staticmethod

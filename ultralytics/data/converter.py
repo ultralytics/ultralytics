@@ -805,10 +805,20 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         multispectral = img[..., seg] * (1 - w) + img[..., seg + 1] * w
         pages = [Image.fromarray(page) for page in np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1)]
         # LZW with a horizontal predictor (TIFF tag 317), as OpenCV writes TIFFs
-        with output_path.open("x+b") as output:  # Pillow reads TIFF directory entries while saving.
-            pages[0].save(
-                output, format="TIFF", save_all=True, append_images=pages[1:], compression="tiff_lzw", tiffinfo={317: 2}
-            )
+        output = output_path.open("x+b")  # Pillow reads TIFF directory entries while saving.
+        try:
+            with output:
+                pages[0].save(
+                    output,
+                    format="TIFF",
+                    save_all=True,
+                    append_images=pages[1:],
+                    compression="tiff_lzw",
+                    tiffinfo={317: 2},
+                )
+        except BaseException:
+            output_path.unlink(missing_ok=True)  # Only clean up a file created by this attempt.
+            raise
         LOGGER.info(f"Converted {output_path}")
 
 

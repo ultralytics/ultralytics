@@ -14,7 +14,7 @@ keywords: YOLO26, JupyterLab, Ultralytics, Jupyter Notebook, ipykernel, model tr
 | Property              | Details                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Account               | None: JupyterLab runs on your computer or on a server you reach over SSH                                                                                                          |
-| GPU                   | The GPU of the machine that runs the kernel: an NVIDIA GPU with CUDA, or an Apple silicon GPU with `device="mps"`                                                                 |
+| GPU                   | The GPU of the machine that runs the kernel: an NVIDIA GPU with CUDA, an AMD GPU with a [ROCm build of PyTorch](amd.md), or an Apple silicon GPU with `device="mps"`              |
 | Session limit         | None: a kernel runs until you shut it down or stop JupyterLab                                                                                                                     |
 | Storage that persists | The disk of that machine: runs go to `runs_dir`, downloaded weights to the notebook's folder                                                                                      |
 | Datasets              | Any local path; datasets that Ultralytics downloads go to `datasets_dir` in the [Ultralytics settings](../usage/settings.md); `yolo settings` shows it                            |
@@ -83,7 +83,7 @@ print(model.trainer.save_dir)
 
 Assigning the result to a variable keeps the cell from printing the whole metrics object. The first run saves to `runs/detect/train`, the next one to `train-2`, and `print(model.trainer.save_dir)` shows the full path; [where training results are saved](../modes/train.md#where-training-results-are-saved) explains where the `runs` folder is.
 
-Ultralytics trains on the first NVIDIA GPU when PyTorch sees one, and on the CPU otherwise, including on a Mac. Pass `device="mps"` to train on an [Apple silicon GPU](../modes/train.md#apple-silicon-mps-training). To train on several GPUs of one machine, pass `device=[0, 1]`: the cell runs [multi-GPU training](../modes/train.md#multi-gpu-training) in separate processes and returns the final metrics as a `dict`, so read the run folder from `model.trainer.save_dir`.
+Ultralytics trains on the first GPU that `torch.cuda` reports, NVIDIA or AMD with a ROCm build of PyTorch, and on the CPU otherwise, including on a Mac. Pass `device="mps"` to train on an [Apple silicon GPU](../modes/train.md#apple-silicon-mps-training). To train on several GPUs of one machine, pass `device=[0, 1]`: the cell runs [multi-GPU training](../modes/train.md#multi-gpu-training) in separate processes and returns the final metrics as a `dict`, so read the run folder from `model.trainer.save_dir`.
 
 ### Use Your Own Dataset
 

@@ -460,7 +460,7 @@ def check_font(font=FONT):
     Returns:
         (Path | str | None): Resolved font file path, or None if the font is not found locally and cannot be downloaded.
     """
-    path = Path(font)
+    path = Path(font).expanduser()
     if path.is_file():
         return path.resolve()
     name = path.name
@@ -468,28 +468,46 @@ def check_font(font=FONT):
     if file.is_file():
         return file
 
-    # Standard system font locations and alternate Arial Unicode filenames.
-    if name.casefold() in {FONT.casefold(), FONT_UNICODE.casefold()}:
-        unicode_font = name.casefold() == FONT_UNICODE.casefold()
+    # Pillow searches by exact filename, but Arial Unicode MS ships under several names and cases.
+    key = name.casefold()
+    unicode_names = {
+        FONT_UNICODE.casefold(),
+        "arial unicode.ttf",
+        "arial unicode ms.ttf",
+        "arialuni.ttf",
+        "arialunicodems.ttf",
+    }
+    if key == FONT.casefold() or key in unicode_names:
+        names = {key} if key == FONT.casefold() else unicode_names
+        home = Path(os.path.expanduser("~"))
         if MACOS:
-            path = Path("/System/Library/Fonts/Supplemental") / ("Arial Unicode.ttf" if unicode_font else FONT)
+            dirs = (Path("/System/Library/Fonts/Supplemental"), home / "Library/Fonts", Path("/Library/Fonts"))
         elif WINDOWS:
-            path = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / ("arialuni.ttf" if unicode_font else FONT)
+            local = Path(os.getenv("LOCALAPPDATA", home / "AppData/Local"))
+            dirs = (local / "Microsoft/Windows/Fonts", Path(os.getenv("WINDIR", "C:/Windows")) / "Fonts")
         else:
-            path = Path("/usr/share/fonts/truetype/msttcorefonts") / name
-        if path.is_file():
-            return path
+            local = Path(os.getenv("XDG_DATA_HOME") or home / ".local/share")
+            system = (os.getenv("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+            dirs = (home / ".fonts", local / "fonts", *(Path(d) / "fonts" for d in system if d))
+            cached = home / ".config/Ultralytics" / name  # Reuse an existing cache when YOLO_CONFIG_DIR changes.
+            if cached.is_file():
+                return cached
+        for directory in (USER_CONFIG_DIR, *dirs):
+            for root, _, files in os.walk(directory):
+                for filename in files:
+                    if filename.casefold() in names and (Path(root) / filename).is_file():
+                        return Path(root) / filename
+                if directory == USER_CONFIG_DIR:
+                    break
+    else:
+        from PIL import ImageFont
 
-    from PIL import ImageFont
+        with contextlib.suppress(OSError):
+            return ImageFont.truetype(name, 10).path
 
-    with contextlib.suppress(OSError):
-        return ImageFont.truetype(name, 10).path
-
-    # Download to USER_CONFIG_DIR if missing
-    url = f"{ASSETS_URL}/{name}"
-    if downloads.is_url(url, check=True):
-        downloads.safe_download(url=url, file=file)
-        return file
+    if ONLINE:
+        with contextlib.suppress(ConnectionError):  # Optional fonts can fall back to Pillow's default.
+            return downloads.safe_download(url=f"{ASSETS_URL}/{name}", file=file, retry=0)
 
 
 def check_python(minimum: str = "3.8.0", hard: bool = True, verbose: bool = False) -> bool:

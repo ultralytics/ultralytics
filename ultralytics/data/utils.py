@@ -29,7 +29,7 @@ from ultralytics.utils import (
     emojis,
     is_dir_writeable,
 )
-from ultralytics.utils.checks import FONT, FONT_UNICODE, check_file, check_font, is_ascii, normalize_platform_uri
+from ultralytics.utils.checks import check_file, normalize_platform_uri
 from ultralytics.utils.downloads import download, safe_download
 from ultralytics.utils.files import missing_path_hint
 from ultralytics.utils.ops import segments2boxes, xywhn2xyxy
@@ -824,7 +824,6 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
             LOGGER.info(f"Dataset download {s}\n")
     if data.get("masks_dir") is None and (path / "masks").is_dir():  # after download so scripts can create it
         data["masks_dir"] = "masks"  # PNG semantic masks in the default folder select SemanticDataset
-    check_font(FONT if is_ascii(data["names"]) else FONT_UNICODE)  # download fonts
 
     return data  # dictionary
 

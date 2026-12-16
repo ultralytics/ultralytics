@@ -9,10 +9,10 @@ FROM nvcr.io/nvidia/l4t-cuda:10.2.460-runtime
 # Set environment variables
 ENV PYTHONUNBUFFERED=1
 
-# Downloads to user config dir
-ADD https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
+# Share fonts across users and config directories
+ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.Unicode.ttf \
-    /root/.config/Ultralytics/
+    /usr/local/share/fonts/
 
 # Replace the base image's internal CUDA mirror with public NVIDIA repositories for TensorRT dependencies
 RUN wget -q -O - https://repo.download.nvidia.com/jetson/jetson-ota-public.asc | apt-key add - && \

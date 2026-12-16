@@ -24,6 +24,10 @@ keywords: Ultralytics, ultralytics.utils.plots, API reference, YOLO, Python
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.plots._font_name
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.plots._font
 
 <br><br>

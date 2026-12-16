@@ -47,11 +47,17 @@ def _rtl(text: str) -> str:
     return re.sub(r"[0-9A-Za-z\u0660-\u0669\u06f0-\u06f9.,:%+-]+", lambda m: m[0][::-1], "".join(units)[::-1])
 
 
+def _font_name(text: str) -> str:
+    """Use regular Arial for Latin labels and built-in chart punctuation and depth metrics."""
+    return FONT if text.isascii() or re.fullmatch(r"[\x00-\u024f–δ]*", text) else FONT_UNICODE
+
+
 @lru_cache(maxsize=8)
 def _font(name: str, size: int, layout_engine: int | None = None):
     """Load a TrueType font once per name, size and layout engine, falling back to PIL's default font."""
     try:
-        font = ImageFont.truetype(str(check_font(name)), size, layout_engine=layout_engine)
+        path = check_font(name)
+        font = ImageFont.truetype(str(path), size, layout_engine=layout_engine) if path else ImageFont.load_default()
     except Exception:
         font = ImageFont.load_default()
     if check_version(pil_version, "9.2.0"):  # Pillow 10 removed getsize
@@ -162,7 +168,7 @@ class Plots:
             )
             return
         # Pillow BASIC (0) keeps ASCII ticks fast. Let Pillow select Raqm for Unicode text.
-        name, layout = (FONT, 0) if value.isascii() else (FONT_UNICODE, None)
+        name, layout = _font_name(value), 0 if value.isascii() else None
         base = _font(name, size, layout)
         runs = []
         w = h = 0

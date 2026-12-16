@@ -1931,6 +1931,8 @@ GET /v1/models/{owner}/{project}/{model}/exports
 | `status`  | string | Filter by `queued`, `starting`, `running`, `completed`, `failed`, or `cancelled` |
 | `limit`   | int    | Maximum exports to return (default: 20, max: 100)                                |
 
+**Response:** `exports` (newest first, up to `limit`), `statusCounts`, and `region`. `statusCounts` maps each status to the number of the model's exports that match the `status` filter, counted before `limit` applies, for example `{"completed": 12, "failed": 1}`. Statuses with no matching exports are omitted.
+
 ### Create Export
 
 ```http
@@ -2054,6 +2056,8 @@ GET /v1/deployments/{owner}
 | `limit`   | int    | Maximum deployments to return (default: 20, max: 100)                |
 
 Anonymous callers must filter by one public model; listing a whole workspace requires authentication.
+
+**Response:** `deployments` (newest first, up to `limit`), `total`, `statusCounts`, and `region`. `total` is the number of deployments that match the `status` and `model` filters, counted before `limit` applies, and `statusCounts` splits that number by status, for example `{"ready": 3, "stopped": 2}`. Statuses with no matching deployments are omitted.
 
 ### Create Deployment
 
@@ -2291,6 +2295,13 @@ PUT /v1/workflows
 Send `version: 0` to create an agent. To update one, send its `id` and the `version` returned by your last list or save;
 a stale `version` returns `409`, so list the agent again and retry. A graph whose connections form a cycle or give a
 block more than one input returns `400`.
+
+An edge from a **Gate** follows **True** by default. Set `"sourceHandle": "false"` on the edge to follow **False**.
+
+A source **Dataset** block filters images before applying `maxInputs`. Set `config.labels` to `"all"`, `"labeled"`,
+or `"unlabeled"`. For a class filter, supply the numeric ID and exact name, such as `{"labels": 0, "className": "person"}`.
+On the destination, set `config.copy` to `"images"` (default), `"all"`, or `"selected"` to
+[choose which annotations to keep](../agents.md#collect-images-for-review).
 
 ```python
 from ultralytics_platform import Platform

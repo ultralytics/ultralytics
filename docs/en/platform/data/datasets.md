@@ -14,7 +14,9 @@ A dataset is ready to train once processing has completed and it has at least on
 
 ## Collect Images with Agents
 
-Use [Agents](../agents.md#collect-images-for-review) to add images to a dataset when a model detection meets a condition, such as confidence within a chosen range. Connect the condition to a **Dataset** block and select a destination you can edit. Images arrive unlabeled in the `train` split; existing copies are skipped. Review and label them with the existing [annotation editor](annotation.md).
+Use [Agents](../agents.md#collect-images-for-review) to filter a split by annotation status or class, then route images to another dataset based on model predictions. For example, collect unannotated images where YOLO detects a person.
+
+The destination **Dataset** block defaults to **Images only**, which copies unlabeled images into `train`. With compatible datasets you can edit, choose **All annotations** or **Selected class only** to keep existing labels and the original split. Existing copies are skipped. Review the results in the [annotation editor](annotation.md).
 
 ## Upload Dataset
 
@@ -175,6 +177,8 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
         ├── cats/
         └── dogs/
     ```
+
+    Each image takes its split from a folder above its class folder whose name starts with `train`, `val` or `test` (so `train2017/` counts as `train`), or, in the `class/split/image.jpg` layout, from the split folder inside the class folder. A class folder is never read as a split, so classes such as `valve`, `test_tube` or `train_station` stay in the split their parent folder names. A flat `class/image.jpg` archive puts every image in `train` and creates no `val` split, so before training move some images with [bulk move-to-split](#bulk-move-to-split) or [split redistribution](#split-redistribution).
 
 === "Depth"
 

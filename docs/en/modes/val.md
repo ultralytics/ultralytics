@@ -19,6 +19,8 @@ Keep the dataset, split, class IDs, image size, and device fixed. Change only th
 - **Low recall** means the model misses labeled objects. Inspect small, distant, or partly hidden objects in the validation previews.
 - **High mAP50 with lower mAP75** suggests a localization problem. Check whether the predicted boxes fit the objects tightly. See [detection metrics](../guides/yolo-performance-metrics.md) for formulas and plots.
 
+With `plots=True`, validation saves charts as SVGs and batch images as JPEGs. Above 30 classes, the confusion matrix hides classes with neither predictions nor labels. Classes with only false positives or only missed objects stay visible. The underlying counts in `results.confusion_matrix.matrix` include all classes.
+
 See [validation plots in Platform](../platform/train/models.md#validation-plots) for a normalized confusion matrix. In this example, the diagonal shows correct predictions. Off-diagonal cells show which classes the model confuses.
 
 [![Confusion matrix for a construction safety equipment detector in Ultralytics Platform](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)](https://platform.ultralytics.com)
@@ -110,7 +112,7 @@ The examples below run YOLO model validation with custom arguments in Python and
 
 !!! tip "Export ConfusionMatrix"
 
-    You can also export [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) results in different formats, for example as a DataFrame:
+    You can also export [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) results as a table:
 
     ```python
     from ultralytics import YOLO
@@ -178,9 +180,11 @@ The returned metrics object also exposes export helpers from [`DataExportMixin`]
 | Method      | Return Type            | Description                                                                |
 | ----------- | ---------------------- | -------------------------------------------------------------------------- |
 | `summary()` | `List[Dict[str, Any]]` | Returns the validation results as a list of dictionaries, one per row.     |
-| `to_df()`   | `DataFrame`            | Returns the validation results as a structured Polars DataFrame.           |
+| `to_df()`   | `Polars`               | Returns a built-in table of row dictionaries with column access by name.   |
 | `to_csv()`  | `str`                  | Exports the validation results in CSV format and returns the CSV string.   |
 | `to_json()` | `str`                  | Exports the validation results in JSON format and returns the JSON string. |
+
+To use the third-party Polars API, install Polars and call `polars.DataFrame(results.to_df())`.
 
 Detection, segmentation, semantic segmentation, pose, and OBB results have one row per class in the validation labels,
 so `to_csv()` and `to_json()` export per-class metrics:

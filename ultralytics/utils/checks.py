@@ -30,7 +30,7 @@ from ultralytics.utils import (
     GIT,
     IS_COLAB,
     IS_DOCKER,
-    IS_KAGGLE,
+    IS_JUPYTER,
     IS_PIP_PACKAGE,
     LINUX,
     LOGGER,
@@ -452,19 +452,37 @@ def check_font(font=FONT):
     Returns:
         (Path | str | None): Resolved font file path, or None if the font is not found locally and cannot be downloaded.
     """
-    # Check USER_CONFIG_DIR
-    name = Path(font).name
+    path = Path(font)
+    if path.is_file():
+        return path.resolve()
+    name = path.name
     file = USER_CONFIG_DIR / name
-    if file.exists():
+    if file.is_file():
         return file
 
-    from matplotlib import font_manager  # scoped after the cache check, importing it costs ~200 ms
+    # Try the standard installations before importing matplotlib or building its font cache.
+    key = name.casefold()
+    family = {FONT.casefold(): "Arial", FONT_UNICODE.casefold(): "Arial Unicode MS"}.get(key)
+    if family:
+        unicode_font = family == "Arial Unicode MS"
+        if MACOS:
+            path = Path("/System/Library/Fonts/Supplemental") / ("Arial Unicode.ttf" if unicode_font else FONT)
+        elif WINDOWS:
+            path = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / ("arialuni.ttf" if unicode_font else FONT)
+        else:
+            path = Path("/usr/share/fonts/truetype/msttcorefonts") / name
+        if path.is_file():
+            return path
 
-    # Check system fonts in matplotlib's cached list only: findSystemFonts() rescans the OS (8s on macOS), and a miss
-    # is routine (e.g. Arial.Unicode.ttf on macOS) until the download below lands in USER_CONFIG_DIR
-    matches = [f.fname for f in font_manager.fontManager.ttflist if font in f.fname and os.path.exists(f.fname)]
-    if any(matches):
-        return matches[0]
+    from matplotlib import font_manager
+
+    # Match the regular family even when the file has a different name, e.g. ARIALUNI.TTF.
+    family = (family or name).casefold()
+    for f in font_manager.fontManager.ttflist:
+        regular = f.name.casefold() == family and f.style == "normal" and f.weight in (400, "normal")
+        filename = os.path.basename(f.fname).casefold()
+        if (regular or key in (filename, os.path.splitext(filename)[0])) and os.path.isfile(f.fname):
+            return f.fname
 
     # Download to USER_CONFIG_DIR if missing
     url = f"{ASSETS_URL}/{name}"
@@ -909,7 +927,7 @@ def check_imshow(warn=False):
     """
     try:
         if LINUX:
-            assert not IS_COLAB and not IS_KAGGLE
+            assert not IS_JUPYTER
             assert "DISPLAY" in os.environ, "The DISPLAY environment variable isn't set."
         cv2.imshow("test", np.zeros((8, 8, 3), dtype=np.uint8))  # show a small 8-pixel image
         cv2.waitKey(1)

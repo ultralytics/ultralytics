@@ -22,7 +22,7 @@ import torch
 from PIL import Image, ImageOps
 
 from ultralytics.data.utils import FORMATS_HELP_MSG, IMG_FORMATS, VID_FORMATS, tile_windows
-from ultralytics.utils import IS_COLAB, IS_KAGGLE, LOGGER, NUM_THREADS, REQUEST_HEADERS, ops
+from ultralytics.utils import IS_JUPYTER, LOGGER, NUM_THREADS, REQUEST_HEADERS, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.patches import PIL_FALLBACK_SUFFIXES, imread
 
@@ -149,7 +149,7 @@ class LoadStreams:
                     # YouTube format i.e. 'https://www.youtube.com/watch?v=Jsn8D3aC840' or 'https://youtu.be/Jsn8D3aC840'
                     s = get_best_youtube_url(s)
                 s = int(s) if s.isnumeric() else s  # i.e. s = '0' local webcam
-                if s == 0 and (IS_COLAB or IS_KAGGLE):
+                if s == 0 and IS_JUPYTER:
                     raise NotImplementedError(
                         "'source=0' webcam not supported in Colab and Kaggle notebooks. "
                         "Try running 'source=0' in a local environment."

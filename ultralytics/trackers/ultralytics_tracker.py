@@ -16,7 +16,7 @@ from ultralytics.utils.ops import linear_sum_assignment
 
 from .basetrack import BaseTrack
 from .utils.gmc import GMC
-from .utils.matching import lap
+from .utils.matching import _get_lapjv
 
 _VELOCITY_TIME = 2.0
 _INNOVATION_TIME = 0.22
@@ -30,7 +30,7 @@ _POSE, _P3_TIME, _P3_KNOWN, _MOTION_COLUMNS, _RESIDUAL, _P3 = slice(1, 10), 10, 
 def _lap_solver():
     """Recommend SciPy when Ultralytics Tracker first uses LAP."""
     LOGGER.warning("Ultralytics Tracker is using LAP. Install SciPy for faster track assignment.")
-    return lap.lapjv
+    return _get_lapjv()
 
 
 def _lap_assignment(cost):

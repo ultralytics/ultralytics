@@ -1204,12 +1204,13 @@ class Masks(BaseTensor):
 
     @cached_property
     def data(self) -> torch.Tensor | np.ndarray:
-        """Return the dense (num_masks, height, width) masks, pasting box-local masks into their frame on first use."""
+        """Materialize dense (num_masks, height, width) masks for subsequent mask operations."""
         rois, masks, shape = self.local
         size, m = (len(rois), *shape), masks[0]
         data = np.zeros(size, m.dtype) if isinstance(m, np.ndarray) else m.new_zeros(size)  # the masks' converted dtype
         for d, ((x1, y1, x2, y2), m) in zip(data, self.crops()):
             d[y1:y2, x1:x2] = m
+        del self.local  # the materialized data now owns the mask pixels
         return data
 
     def _convert(self, fn):

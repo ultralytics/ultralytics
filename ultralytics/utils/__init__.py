@@ -234,10 +234,20 @@ class Polars(list):
         """Select a column by name or rows by index or slice."""
         return [row[key] for row in self] if isinstance(key, str) else super().__getitem__(key)
 
-    def __str__(self):
-        """Format the rows as an aligned table."""
+    def __repr__(self):
+        """Preview the first and last five rows of large tables."""
+        if len(self) > 10:
+            return Polars([*self[:5], dict.fromkeys(self.columns, "..."), *self[-5:]])._format()
+        return self._format() if self else "[]"
+
+    def _format(self):
+        """Align all rows, abbreviating nested coordinates for display only."""
+        from reprlib import repr as short_repr
+
         columns = self.columns
-        rows = [columns] + [[str(row[c]) for c in columns] for row in self]
+        rows = [columns] + [
+            [short_repr(row[c]) if isinstance(row[c], dict) else str(row[c]) for c in columns] for row in self
+        ]
         widths = [max(map(len, col)) for col in zip(*rows)]
         return "\n".join("  ".join(v.ljust(w) for v, w in zip(row, widths)).rstrip() for row in rows)
 
@@ -247,7 +257,7 @@ class Polars(list):
         from io import StringIO
 
         output = StringIO()
-        writer = csv.DictWriter(output, fieldnames=self.columns, lineterminator="\n")
+        writer = csv.DictWriter(output, fieldnames=self.columns)
         writer.writeheader()
         writer.writerows(self)
         return output.getvalue()

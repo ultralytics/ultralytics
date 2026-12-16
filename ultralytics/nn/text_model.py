@@ -10,6 +10,7 @@ from PIL import Image
 from torch import nn
 
 from ultralytics.utils import SETTINGS, checks
+from ultralytics.utils.patches import torch_load
 from ultralytics.utils.torch_utils import smart_inference_mode
 
 try:
@@ -78,9 +79,18 @@ class CLIP(TextModel):
             device (torch.device): Device to load the model on.
         """
         super().__init__()
-        self.model, self.image_preprocess = clip.load(
-            size, device=device, download_root=str(Path(SETTINGS["weights_dir"]) / "clip")
-        )
+        # CLIP's loader calls torch.jit.load, removed in torch 2.16. Keep its verified download and preprocessing.
+        path = size
+        if size in clip.available_models():
+            path = clip.clip._download(clip.clip._MODELS[size], str(Path(SETTINGS["weights_dir"]) / "clip"))
+        try:
+            state = torch.jit._serialization.load(path, map_location="cpu").state_dict()
+        except RuntimeError:  # local checkpoint saved as a state dict
+            state = torch_load(path, map_location="cpu", weights_only=True)
+        self.model = clip.clip.build_model(state)
+        if str(device) == "cpu":
+            self.model.float()
+        self.image_preprocess = clip.clip._transform(self.model.visual.input_resolution)
         self.to(device)
         self.device = device
         self.eval()

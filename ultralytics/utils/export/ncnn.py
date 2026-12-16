@@ -61,7 +61,9 @@ def torch2ncnn(
 
     output_dir.mkdir(parents=True, exist_ok=True)  # make ncnn_model directory
     device_type = device.type if device is not None else "cpu"
-    pnnx.export(model, inputs=im, **ncnn_args, **pnnx_args, fp16=quantize == 16, device=device_type)
+    # PNNX export calls torch.jit.trace, removed in torch 2.16. Hand its converter the traced file directly.
+    torch.jit._trace.trace(model.eval(), im).save(pnnx_args["ptpath"])
+    pnnx.convert(inputs=im, **ncnn_args, **pnnx_args, fp16=quantize == 16, device=device_type)
 
     for f_debug in ("debug.bin", "debug.param", "debug2.bin", "debug2.param", *pnnx_args.values()):
         Path(f_debug).unlink(missing_ok=True)

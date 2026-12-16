@@ -334,6 +334,10 @@ jobs:
             python: "3.14"
             torch: "2.15.0"
             torchvision: "0.29.2"
+          - os: ubuntu-latest
+            python: "3.14"
+            torch: "2.16.0"
+            torchvision: "0.29.2"
     steps:
       - uses: actions/checkout@v7
       - uses: ultralytics/actions/setup-uv@main

@@ -788,11 +788,22 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids
         tracker.update(missing)
         assert not tracker.removed_stracks_frame
+        assert not len(tracker.update(boxes, conf_thresh=0.9))
+        assert not tracker.data["id"].size
 
         # A lower-scored detection can precede its foreground occluder in a caller-supplied batch.
         overlap = Boxes(torch.tensor([[130, 100, 150, 160, 0.3, 0], [120, 115, 148, 185, 0.9, 0]]), img.shape[:2])
         tracker.update(overlap, img)
         assert len(tracker.update(overlap, img)) == 1
+
+        # A weak observation at the old location must not take a fast-moving track's ID, even with a duplicate.
+        tracker.reset()
+        box = [200, 175, 328, 431]
+        for _ in range(10):
+            previous = tracker.update(Boxes(torch.tensor([[*box, 0.9, 0]]), img.shape[:2]))
+        detections = [[295, 175, 423, 431, 0.9, 0], [318, 175, 446, 431, 0.8, 0], [*box, 0.08, 0]]
+        tracks = tracker.update(Boxes(torch.tensor(detections), img.shape[:2]))
+        assert tracks[:, [4, -1]].tolist() == [[previous[0, 4], 0]]
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")

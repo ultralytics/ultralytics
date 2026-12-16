@@ -22,14 +22,14 @@ keywords: YOLO26, Google Colab, Ultralytics, Jupyter notebook, free GPU, T4, tra
 
 ## At a Glance
 
-| Property              | Details                                                                                                                                                  |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Account               | A Google account                                                                                                                                         |
-| GPU                   | `T4 GPU` on the free tier when available, a Tesla T4 with about 15 GB of memory; A100, L4, H100 and G4 need a paid plan                                  |
-| Session limit         | At most 12 hours on the free tier, and the runtime stops earlier when idle                                                                               |
-| Storage that persists | Google Drive [mounted at `/content/drive`](#keep-checkpoints-across-sessions) and files you download; the rest of `/content` is deleted with the runtime |
-| Datasets              | Datasets that Ultralytics downloads, such as COCO8, go to `/content/datasets` on the runtime disk                                                        |
-| Tested with           | Ultralytics 8.4.240, Python 3.13, PyTorch 2.14                                                                                                           |
+| Property              | Details                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Account               | A Google account                                                                                                                                                               |
+| GPU                   | `T4 GPU` on the free tier when available, a Tesla T4 with about 15 GB of memory; A100, L4, H100 and G4 need a paid plan                                                        |
+| Session limit         | At most 12 hours on the free tier, and the runtime stops earlier when idle                                                                                                     |
+| Storage that persists | Google Drive [mounted at `/content/drive`](#keep-checkpoints-across-sessions) and files downloaded to your computer; other files under `/content` are deleted with the runtime |
+| Datasets              | Datasets that Ultralytics downloads, such as COCO8, go to `/content/datasets` on the runtime disk                                                                              |
+| Tested with           | Ultralytics 8.4.240, Python 3.13, PyTorch 2.14                                                                                                                                 |
 
 Colab sets the [session and usage limits](https://research.google.com/colaboratory/faq.html#resource-limits), does not publish all of them, and can change them.
 

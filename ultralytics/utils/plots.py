@@ -140,31 +140,48 @@ class Plots:
         color: str = muted,
         angle: int = 0,
     ):
-        """Place text around its vertical center, with an optional counterclockwise rotation."""
+        """Center text vertically, typeset mAP thresholds as subscripts and optionally rotate counterclockwise."""
         value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(value))
         heading = size >= 20 and color == self.ink
+        parts = re.split(r"(?<=\bmAP)(50(?:[-–]95)?)(?!\w|[-–:.]\d)", value if self.svg is not None else _rtl(value))
         if self.svg is not None:
             weight = ' font-weight="600"' if heading else ""
             rotate = f' transform="rotate({-angle} {x:g} {y:g})"' if angle else ""
+            text = escape(parts[0]) + "".join(
+                f'<tspan font-size="0.75em" dy="0.3em">{threshold}</tspan><tspan dy="-0.225em">{escape(rest)}</tspan>'
+                for threshold, rest in zip(parts[1::2], parts[2::2])
+            )
             self.svg.append(
-                f'<text x="{x:g}" y="{y:g}" fill="{escape(color)}" font-size="{size:g}" text-anchor="{escape(anchor)}"{weight}{rotate}>{escape(value)}</text>'
+                f'<text x="{x:g}" y="{y:g}" fill="{escape(color)}" font-size="{size:g}" text-anchor="{escape(anchor)}"{weight}{rotate}>{text}</text>'
             )
             return
-        font = _font(FONT if value.isascii() else FONT_UNICODE, size)
-        value = _rtl(value)
-        w, h = font.getsize(value)
+        name = FONT if value.isascii() else FONT_UNICODE
+        base = _font(name, size)
+        runs = []
+        w = h = 0
+        for i, part in enumerate(parts):
+            if part:
+                font = _font(name, round(size * 0.75)) if i % 2 else base
+                width, height = font.getsize(part)
+                offset = base.getsize("0")[1] - height + round(size * 0.225) if i % 2 else 0
+                runs.append((w, offset, part, font))
+                w += width
+                h = max(h, height + offset)
         dx = {"start": 0, "middle": w / 2, "end": w}[anchor]
         if angle:
             mask = Image.new("L", (max(w, 1), max(h, 1)))
-            ImageDraw.Draw(mask).text((0, 0), value, fill=255, font=font)
+            draw = ImageDraw.Draw(mask)
+            for u, v, part, font in runs:
+                draw.text((u, v), part, fill=255, font=font)
             mask = mask.rotate(angle, expand=True, resample=Image.BICUBIC)
             t = math.radians(angle)
             x += (w / 2 - dx) * math.cos(t) - mask.width / 2
             y -= (w / 2 - dx) * math.sin(t) + mask.height / 2
             self.image.paste(color, (round(x), round(y), round(x) + mask.width, round(y) + mask.height), mask)
         else:
-            pos = (round(x - dx), round(y - h / 2))
-            self.draw.text(pos, value, font=font, fill=color, stroke_width=int(heading), stroke_fill="#888888")
+            for u, v, part, font in runs:
+                pos = (round(x - dx + u), round(y - h / 2 + v))
+                self.draw.text(pos, part, font=font, fill=color, stroke_width=int(heading), stroke_fill="#888888")
 
     def rect(self, x: float, y: float, w: float, h: float, color: str | tuple, radius: int = 0):
         """Fill a rectangle with optional rounded corners."""

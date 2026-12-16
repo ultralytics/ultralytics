@@ -87,6 +87,8 @@ Arguments such as `model`, `data`, `imgsz`, `quantize`, `device`, `verbose`, and
 | `eps`      | `0.001`       | Small epsilon (milliseconds) added to the per-image inference time before converting it to FPS, preventing division by zero. Rarely changed.                                                                                                                                                                                                                                                                                                                                                                            |
 | `format`   | `''`          | Benchmarks only the specified export format (e.g., `format=onnx`). Leave it blank to test every supported format automatically.                                                                                                                                                                                                                                                                                                                                                                                         |
 
+In Python, `benchmark()` returns an Ultralytics `Polars` table. Use `table[0]` for the first row or `table["FPS"]` for the FPS column. To use the third-party Polars API, install Polars and call `polars.DataFrame(table)`.
+
 !!! note "Standalone `benchmark()` function defaults"
 
     The standalone `benchmark()` function (`from ultralytics.utils.benchmarks import benchmark`) uses its own signature defaults instead of the table values above, notably `model="yolo26n.pt"`, `imgsz=160`, and `device="cpu"`; pass `imgsz` and `device` explicitly to match the `yolo benchmark` CLI.

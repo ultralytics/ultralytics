@@ -755,13 +755,7 @@ def plot_pr_curve(
         names (dict[int, str], optional): Dictionary mapping class indices to class names.
         on_plot (callable, optional): Function to call after plot is saved.
     """
-    py = np.asarray(py)
-    label = f"{ap[:, 0].mean():.1%} mAP50"
-    _plot_curve(
-        px, py, py.mean(0), names, label, "Recall", "Precision", "Precision–recall curve", save_dir, on_plot, ap
-    )
-    if on_plot:
-        on_plot(save_dir, {"type": "pr_curve", "x": px.tolist(), "y": py.tolist(), "ap": ap.tolist()})
+    _plot_curve(px, py, names, "Recall", "Precision", save_dir, on_plot, ap)
 
 
 def plot_mc_curve(
@@ -784,15 +778,20 @@ def plot_mc_curve(
         ylabel (str, optional): Y-axis label.
         on_plot (callable, optional): Function to call after plot is saved.
     """
-    y = smooth(py.mean(0), 0.1)
-    label = f"{y.max():.1%} at {px[y.argmax()]:.3f}"
-    _plot_curve(px, py, y, names, label, xlabel, ylabel, f"{ylabel} vs. {xlabel.lower()}", save_dir, on_plot)
-    if on_plot:
-        on_plot(save_dir, {"type": f"{ylabel.lower()}_curve", "x": px.tolist(), "y": py.tolist()})
+    _plot_curve(px, py, names, xlabel, ylabel, save_dir, on_plot)
 
 
-def _plot_curve(x, ys, mean, names, label, xlabel, ylabel, title, file, on_plot, ap=None):
+def _plot_curve(x, ys, names, xlabel, ylabel, file, on_plot, ap=None):
     """Plot individual validation curves beneath the highlighted aggregate."""
+    ys = np.asarray(ys)
+    mean = ys.mean(0)
+    if ap is not None:
+        title, kind = "Precision–recall curve", "pr_curve"
+        label = f"{ap[:, 0].mean():.1%} mAP50"
+    else:
+        mean = smooth(mean, 0.1)
+        title, kind = f"{ylabel} vs. {xlabel.lower()}", f"{ylabel.lower()}_curve"
+        label = f"{mean.max():.1%} at {x[mean.argmax()]:.3f}"
     entries = []
     if len(ys) <= len(Plots.palette):
         for i in range(len(ys)):
@@ -811,6 +810,11 @@ def _plot_curve(x, ys, mean, names, label, xlabel, ylabel, title, file, on_plot,
         chart.legend([("Average", Plots.models[0]), *entries], 892)
 
     Plots.save(file, 956, 956, draw, on_plot)
+    if on_plot:
+        data = {"type": kind, "x": x.tolist(), "y": ys.tolist()}
+        if ap is not None:
+            data["ap"] = ap.tolist()
+        on_plot(file, data)
 
 
 _AP_X = np.linspace(0, 1, 101)  # COCO recall thresholds
@@ -1618,25 +1622,13 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
         self._pixel_accuracy = float((intersection.sum() / (self.matrix.sum() + 1e-10)).item())
 
         if plot:
-            self._plot_iou_bars(save_dir, on_plot)
+            names = list(self.names.values())
+            Plots.bars(self._per_class_iou, names, "IoU per class", Path(save_dir) / "iou_bar_chart.svg", on_plot)
 
     def clear_stats(self):
         """Clear accumulated statistics."""
         self.matrix = None
         self.nt_per_image.fill(0)
-
-    def _plot_iou_bars(self, save_dir, on_plot):
-        """Plot per-class IoU bar chart.
-
-        Args:
-            save_dir (Path | str): Directory to save the plot.
-            on_plot (callable, optional): Function to call after plot is saved.
-        """
-        fname = Path(save_dir) / "iou_bar_chart.svg"
-        names = list(self.names.values()) if self.names else list(range(self.nc))
-        Plots.bars(self._per_class_iou, names, "IoU per class", fname, on_plot)
-        if on_plot:
-            on_plot(fname)
 
     @property
     def miou(self):

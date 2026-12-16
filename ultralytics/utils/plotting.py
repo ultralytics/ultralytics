@@ -751,7 +751,7 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         if 14 * len(str(counts[i])) < step:
             chart.text(x, 620 - h, counts[i], 22)
         if nc < 30 and names and i in names:
-            chart.text(x, 653, Plots.shorten(names[i], 10 if str(names[i]).isascii() else 7), 19, "end", angle=60)
+            chart.text(x, 653, Plots.shorten(names[i], (10, 7)), 19, "end", angle=60)
         elif j % stride == 0:
             chart.text(x, 662, i, 19)
     chart.panel("Box shapes", f"Centered sample   ·   {min(len(cls), 500):,} of {len(cls):,}", (808, 8, 784, 784))
@@ -1070,23 +1070,30 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
     save_dir = Path(file).parent if file else Path(dir)
     files = sorted(save_dir.glob("results*.csv"))
     assert files, f"No results.csv files found in {save_dir.resolve()}, nothing to plot."
-    runs = []
+    entries = []
+    panels = {}
     for f in files:
         with TryExcept(msg=f"Plotting error for {f}"):
             data = _read_results_csv(f)
-            runs.append((f.stem, np.asarray(next(iter(data.values()))), data))
-    if not runs:
+            x = np.asarray(next(iter(data.values())))
+            if not entries:
+                panels = {k: [] for k in data if "loss" in k or "metric" in k}
+            color = Plots.models[len(entries) % len(Plots.models)]
+            entries.append((f.stem, color))
+            for k in panels.keys() & data.keys():
+                y = np.asarray(data[k])
+                valid = np.isfinite(y)
+                y = y[valid]
+                panels[k].append((x, y, valid, _gaussian_filter1d(y) if y.size else None, color))
+    if not panels:
         return
-    losses = [k for k in runs[0][2] if "loss" in k]
-    metrics = [k for k in runs[0][2] if "metric" in k]
-    if not losses and not metrics:
-        return
-    losses.sort(key=lambda k: k.partition("/")[2])  # pair training and validation in each column
+    losses = sorted((k for k in panels if "loss" in k), key=lambda k: k.partition("/")[2])
+    metrics = [k for k in panels if "metric" in k]
     split = math.ceil(len(losses) / 2)
     cols = split + math.ceil(len(metrics) / 2)
     rows = min(2, max(len(losses), len(metrics)))
     w, h = (410, 428) if cols > 2 else (530, 360)
-    entries = [(name, Plots.models[i % len(Plots.models)]) for i, (name, _, _) in enumerate(runs)]
+    single = len(entries) == 1
 
     def draw(chart):
         if losses:
@@ -1094,40 +1101,32 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
         if metrics:
             chart.text(split * w + 12, 24, "Metrics", 26, "start", Plots.ink)
         for i, k in (*enumerate(losses), *enumerate(metrics, 2 * split)):
-            series = [
-                (x, np.asarray(data[k]), color)
-                for (_, x, data), (_, color) in zip(runs, entries)
-                if k in data and len(x)
-            ]
-            if not series:
-                continue
-            xs, ys, _ = zip(*series)
+            series = panels[k]
+            xs, ys, *_ = zip(*series)
             x, y = np.concatenate(xs), np.concatenate(ys)
-            y = y[np.isfinite(y)]
             if not y.size:
                 continue
             left, top = i // 2 * w, i % 2 * h + 50
             title = k.replace("metrics/", "").replace("train/", "Train · ").replace("val/", "Val · ").replace("_", " ")
-            subtitle = f"Last {y[-1]:.4g}   ·   Mean {y.mean():.4g}" if len(runs) == 1 else f"{len(series)} runs"
+            subtitle = f"Last {y[-1]:.4g}   ·   Mean {y.mean():.4g}" if single else f"{len(series)} runs"
             chart.panel(title, subtitle, (left + 8, top + 8, w - 16, h - 16))
             project = chart.axes((left + 88, top + 102, w - 132, h - 178), (x.min(), x.max()), (y.min(), y.max()))
             chart.text(left + w / 2 + 22, top + h - 30, "Epoch", 15)
-            for x, y, color in series:
-                valid = np.isfinite(y)
-                if valid.any():
-                    x, y = x[valid], y[valid]
-                    raw = project(x, y)
-                    trend = project(x, _gaussian_filter1d(y))
-                    if len(runs) == 1:
-                        if k in metrics:
-                            color = Plots.models[2]
-                        elif k.startswith("val/"):
-                            color = Plots.models[4]
-                        chart.area(trend, top + h - 76, color)
-                    chart.line(raw, Plots.tint(color, 0.45), 2)
-                    chart.line(trend, color, 3)
+            for epochs, values, valid, trend, color in series:
+                if trend is None:
+                    continue
+                x = epochs[valid]
+                line = project(x, trend)
+                if single:
+                    if k in metrics:
+                        color = Plots.models[2]
+                    elif k.startswith("val/"):
+                        color = Plots.models[4]
+                    chart.area(line, top + h - 76, color)
+                chart.line(project(x, values), Plots.tint(color, 0.45), 2)
+                chart.line(line, color, 3)
         chart.legend(
-            entries if len(entries) > 1 else [("Raw", Plots.tint(Plots.muted, 0.45)), ("Smoothed", Plots.muted)],
+            [("Raw", Plots.tint(Plots.muted, 0.45)), ("Smoothed", Plots.muted)] if single else entries,
             rows * h + 74,
         )
 
@@ -1241,19 +1240,16 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         return
 
     keys = list(records[0].get("hyperparameters", {}))
-    x = np.array(
-        [[r.get("fitness", 0.0)] + [r.get("hyperparameters", {}).get(k, np.nan) for k in keys] for r in records],
-        dtype=float,
-    )
-    all_fitness = x[:, 0]  # fitness
-    zero_mask = slice(None)
+    all_fitness = np.array([r.get("fitness", 0.0) for r in records], dtype=float)
     if exclude_zero_fitness_points:
-        zero_mask = all_fitness > 0  # exclude zero-fitness points
-        x, all_fitness = x[zero_mask], all_fitness[zero_mask]
-    if len(all_fitness) == 0:
+        keep = all_fitness > 0
+        records = [r for r, valid in zip(records, keep) if valid]
+        all_fitness = all_fitness[keep]
+    if not records:
         LOGGER.warning("No valid fitness values to plot (all iterations may have failed)")
         return
-    fitness = all_fitness.copy()
+    fitness = all_fitness
+    x = np.array([[r.get("hyperparameters", {}).get(k, np.nan) for k in keys] for r in records], dtype=float)
     # Iterative sigma rejection on lower bound only
     for _ in range(3):  # max 3 iterations
         mean, std = fitness.mean(), fitness.std()
@@ -1269,7 +1265,7 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
     ImageDraw.Draw(dot).ellipse((0, 0, 51, 51), fill=204)
     dot = dot.resize((13, 13), Image.LANCZOS)
     for i, k in enumerate(keys):
-        v = x[:, i + 1]
+        v = x[:, i]
         valid = np.isfinite(v)
         if not valid.any():
             continue
@@ -1292,9 +1288,8 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
     chart.image.save(results_file.with_name("tune_scatter_plots.png"))
 
     # Fitness progress and per-dataset change from the initial to best result
-    plot_records = records if isinstance(zero_mask, slice) else [r for r, keep in zip(records, zero_mask) if keep]
-    datasets = sorted({k for r in plot_records for k in r.get("datasets", {})})
-    iterations = np.array([r.get("iteration", i) for i, r in enumerate(plot_records, 1)])
+    datasets = sorted({k for r in records for k in r.get("datasets", {})})
+    iterations = np.array([r.get("iteration", i) for i, r in enumerate(records, 1)])
     best_idx = int(all_fitness.argmax())
     chart = Plots(1800 if datasets else 900, max(700, 32 * len(datasets) + 180))
     chart.panel(
@@ -1326,8 +1321,10 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         chart.height - 38,
     )
     if datasets:
-        initial = np.array([plot_records[0].get("datasets", {}).get(k, {}).get("fitness", 0.0) for k in datasets])
-        best = np.array([plot_records[best_idx].get("datasets", {}).get(k, {}).get("fitness", 0.0) for k in datasets])
+        initial, best = (
+            np.array([records[i].get("datasets", {}).get(k, {}).get("fitness", 0.0) for k in datasets])
+            for i in (0, best_idx)
+        )
         order = np.argsort(initial - best)
         chart.panel(
             "Per-dataset fitness", "Change from the initial trial to the best trial", (908, 8, 884, chart.height - 74)
@@ -1336,7 +1333,7 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         scale = 520 / (max(initial.max(), best.max(), 0) - low or 1)
         for i, k in enumerate(order):
             y = 130 + (i + 0.5) * (chart.height - 240) / len(order)
-            chart.text(1140, y, Plots.shorten(datasets[k], 16 if datasets[k].isascii() else 10), 20, "end")
+            chart.text(1140, y, Plots.shorten(datasets[k], (16, 10)), 20, "end")
             a, b = 1160 + (np.array([initial[k], best[k]]) - low) * scale
             chart.line([(a, y), (b, y)], "#d1d5db", 3)
             for x, color in zip((a, b), Plots.models[1:3]):

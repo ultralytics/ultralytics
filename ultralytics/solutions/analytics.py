@@ -129,6 +129,7 @@ class Analytics(BaseSolution):
             >>> updated_image = analytics.update_graph(frame_num, results_dict, plot="bar")
         """
         counts = {"Counts": self.total_counts} if plot == "line" else count_dict or {}
+        labels = counts
         if plot in {"line", "area"}:
             for label in counts:
                 if label not in self.lines:
@@ -136,35 +137,36 @@ class Analytics(BaseSolution):
             self.frames = [*self.frames, frame_number][-self.max_points :]
             for label, values in self.lines.items():
                 self.lines[label] = [*values, counts.get(label, 0)][-self.max_points :]
+            labels = self.lines
 
         chart = Plots(max(self.size[0], 640), max(self.size[1], 360))
         w, h = chart.width, chart.height
         # Bound only the rendered series. Keep complete per-frame counts and histories for consumers.
-        labels = self.lines if plot in {"line", "area"} else counts
         # Allow two legend rows with up to 180 px per name and 43 px for its swatch and spacing.
         limit = min(len(Plots.palette), (h - 110) // 58 if plot == "pie" else 2 * ((w - 30) // 223))
-        subtitle = f"Frame {frame_number:,}   ·   Detections {sum(counts.values()):,}"
+        total = sum(counts.values())
+        subtitle = f"Frame {frame_number:,}   ·   Detections {total:,}"
         if len(labels) > limit:
-            if plot != "pie":
+            if plot == "pie":
+                limit -= 1  # Reserve a slice for Other.
+            else:
                 subtitle += f"   ·   Top {limit} of {len(labels):,} classes"
-            labels = sorted(labels, key=lambda k: sum(self.lines[k]) if plot == "area" else counts[k], reverse=True)
-            labels = labels[: limit - 1] if plot == "pie" else labels[:limit]
+            rank = (lambda k: sum(self.lines[k])) if plot == "area" else counts.get
+            labels = sorted(labels, key=rank, reverse=True)[:limit]
         entries = []
         for label in labels:
-            if label not in self.color_mapping:
-                self.color_mapping[label] = Plots.palette[len(self.color_mapping) % len(Plots.palette)]
-            entries.append((label, self.color_mapping[label]))
+            color = self.color_mapping.setdefault(label, Plots.palette[len(self.color_mapping) % len(Plots.palette)])
+            entries.append((label, color))
 
         chart.panel(self.title, subtitle)
         if plot == "pie":
             slices = [(label, color, counts[label]) for label, color in entries]
             if len(entries) < len(counts):
-                other = sum(counts.values()) - sum(counts[k] for k in labels)
+                other = total - sum(counts[k] for k in labels)
                 slices.append((f"Other ({len(counts) - len(entries)})", Plots.muted, other))
             chart.donut(slices)
         else:
-            legend = [(Plots.shorten(k, 18 if k.isascii() else 10), color) for k, color in entries]
-            bottom = chart.legend(legend) - 84
+            bottom = chart.legend(entries) - 84
             box = (90, 136, w - 136, bottom - 136)
             bar = plot == "bar"
             xlim = None if bar else (self.frames[0], self.frames[-1])

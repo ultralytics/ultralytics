@@ -112,14 +112,11 @@ class SemanticSegmentationTrainer(DetectionTrainer):
         Samples up to 1000 mask files from the training dataset, accumulates per-class pixel
         counts, and plots a bar chart of class distribution saved to 'labels.jpg'.
         """
-        LOGGER.info(f"Plotting labels to {self.save_dir / 'labels.jpg'}...")
-        names = self.data["names"]
+        fname = self.save_dir / "labels.jpg"
+        LOGGER.info(f"Plotting labels to {fname}...")
         pixel_counts = self.get_class_counts(max_masks=1000)
         if not pixel_counts.any():
             LOGGER.warning("No semantic mask files found, skipping label plot.")
             return
 
-        fname = self.save_dir / "labels.jpg"
-        Plots.bars(pixel_counts.astype(np.int64), names, "Training pixels per class", fname)
-        if self.on_plot:
-            self.on_plot(fname)
+        Plots.bars(pixel_counts.astype(np.int64), self.data["names"], "Training pixels per class", fname, self.on_plot)

@@ -118,9 +118,10 @@ class Plots:
     ink, muted, grid = "#171717", "#666666", "#eaeaea"
 
     @staticmethod
+    @lru_cache
     def tint(color: str, strength: float) -> str:
         """Composite a hex series color over the white plot background."""
-        return "#" + "".join(f"{round(255 + (int(color[i : i + 2], 16) - 255) * strength):02x}" for i in (1, 3, 5))
+        return "#" + "".join(f"{round(255 + (c - 255) * strength):02x}" for c in ImageColor.getrgb(color))
 
     def __init__(self, width: int, height: int, svg: bool = False):
         """Create a white RGB canvas or a vector drawing of the requested size."""
@@ -140,10 +141,15 @@ class Plots:
         color: str = muted,
         angle: int = 0,
     ):
-        """Center text vertically, typeset mAP thresholds as subscripts and optionally rotate counterclockwise."""
+        """Center text vertically, typeset AP and depth thresholds as subscripts and optionally rotate counterclockwise."""
         value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(value))
         heading = size >= 20 and color == self.ink
-        parts = re.split(r"(?<=\bmAP)(50(?:[-–]95)?)(?!\w|[-–:.]\d)", value if self.svg is not None else _rtl(value))
+        end = r"(?!\w|[-–:.]\d)"  # Don't match part of a longer name, number or range.
+        value = re.sub(r"\bdelta([123])" + end, r"δ\1", value)
+        parts = re.split(
+            r"((?:(?<=\bmAP)|(?<=\bAP))(?:50(?:[-–]95)?|75)|(?<=\bδ)[123])" + end,
+            value if self.svg is not None else _rtl(value),
+        )
         if self.svg is not None:
             weight = ' font-weight="600"' if heading else ""
             rotate = f' transform="rotate({-angle} {x:g} {y:g})"' if angle else ""
@@ -301,9 +307,11 @@ class Plots:
         return project
 
     @staticmethod
-    def shorten(label: str, limit: int = 24) -> str:
-        """Fit a label to a character budget while keeping distinguishing suffixes."""
+    def shorten(label: str, limit: int | tuple[int, int] = 24) -> str:
+        """Keep distinguishing suffixes within a character budget or separate ASCII and Unicode budgets."""
         label = str(label)
+        if isinstance(limit, tuple):
+            limit = limit[0] if label.isascii() else limit[1]
         if len(label) <= limit:
             return label
         tail = (limit - 3) // 2
@@ -313,8 +321,9 @@ class Plots:
         """Wrap series swatches and return the first row position. Anchor at the bottom for fixed-size frames."""
         rows = [[]]
         widths = [0]
+        limit = (18, 10) if y is None else min(32, max(10, (self.width - 75) // 18))
         for label, color in entries:
-            label = self.shorten(label, min(32, max(10, (self.width - 75) // 18)))
+            label = self.shorten(label, limit)
             w = 43 + sum(10 if c.isascii() else 18 for c in label)
             if widths[-1] and widths[-1] + w > self.width - 30:
                 rows.append([])
@@ -448,11 +457,12 @@ class Plots:
                         label = f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}"
                         chart.text(x, zero - v * scale - 14, label, min(19, int(1.6 * step / len(label))))
                 if i % stride == 0:
-                    name = str(names[i])
-                    label = Plots.shorten(name, 13 if name.isascii() else 9)
+                    label = Plots.shorten(names[i], (13, 9))
                     chart.text(x, 587, label, 18, "end" if angle else "middle", angle=angle)
             if mean:
                 y = zero - avg * scale
                 chart.line([(90, y), (width - 35, y)], Plots.ink, 2)
 
         Plots.save(path, width, 740 if angle else 630, draw, on_plot)
+        if on_plot:
+            on_plot(path)

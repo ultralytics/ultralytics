@@ -322,7 +322,7 @@ Export jobs progress through the following statuses:
 ### Bulk Export Actions
 
 - **Export All**: Click `Export All` to start export jobs for all CPU-based formats with default settings. Formats that need a GPU selection, are unavailable for this model, or already have an export are skipped and listed for you.
-- **Delete All Exports**: Click `Delete All` to remove all exports for the model.
+- **Delete Listed Exports**: Click the trash icon and confirm **Delete** to permanently remove the exports listed in the tab.
 
 ### Open on iPhone or Android
 

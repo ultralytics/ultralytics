@@ -620,9 +620,11 @@ IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
 | `save_txt()`  | `str`                  | Saves detection results to a text file and returns the path to the saved file.                                  |
 | `save_crop()` | `None`                 | Saves cropped detection images to specified directory.                                                          |
 | `summary()`   | `List[Dict[str, Any]]` | Converts inference results to a summarized dictionary with optional normalization.                              |
-| `to_df()`     | `DataFrame`            | Converts detection results to a Polars DataFrame.                                                               |
+| `to_df()`     | `Polars`               | Returns a built-in table of row dictionaries. Select a column with `table["confidence"]`.                       |
 | `to_csv()`    | `str`                  | Converts detection results to CSV format.                                                                       |
 | `to_json()`   | `str`                  | Converts detection results to JSON format.                                                                      |
+
+For a third-party Polars DataFrame, use `polars.DataFrame(result.to_df())` with Polars installed.
 
 For more details see the [`Results` class documentation](../reference/engine/results.md).
 

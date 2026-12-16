@@ -234,6 +234,8 @@ SAM 2 can be used across a broad range of tasks, including real-time video editi
         results = predictor(source=frames, points=[920, 470], labels=[1])
         ```
 
+`SAM2VideoPredictor` tracks one video per call, so pass a single video file or a list of frames as `source` and loop over your videos in your own code. A stream, an image folder, or a folder, glob or `.txt` file list with several videos raises `ValueError: Pass a video file or a list of frames, e.g. source=sorted(glob.glob('dir/*.jpg'))`.
+
 ## Dynamic Interactive Segment and Track
 
 `SAM2DynamicInteractivePredictor` is a training-free extension of SAM 2 that enables dynamic interaction with multiple frames and continual learning capabilities. This predictor supports real-time prompt updates and memory management for improved tracking performance across a sequence of images. Compared to the original SAM 2, `SAM2DynamicInteractivePredictor` rebuilds the inference flow to make the best use of pretrained SAM 2 models without requiring additional training.

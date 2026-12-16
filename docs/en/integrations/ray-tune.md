@@ -225,7 +225,7 @@ for i, result in enumerate(result_grid):
     print(f"Trial #{i}: Configuration: {result.config}, Last Reported Metrics: {result.metrics}")
 ```
 
-Plot the detection metric each Ultralytics YOLO trial reported per epoch, with the `raytune` callback on; other tasks use their metric from the [table above](#reported-metrics-and-early-stopping):
+Use [Ultralytics Plots](../reference/utils/plots.md) to compare the detection metric that the `raytune` callback reports each epoch. For other tasks, use the metric from the [table above](#reported-metrics-and-early-stopping).
 
 ```python
 from ultralytics.utils.plots import Plots

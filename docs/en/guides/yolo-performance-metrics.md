@@ -101,7 +101,7 @@ For the [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [p
 
 ##### Save PR and F1 Curve Data to CSV
 
-To draw the curves yourself, read the arrays behind the plots from the object `model.val()` returns; they are filled even with `plots=False`. `metrics.box.curves_results` holds four `[x, y, x_label, y_label]` entries in the order of the PR, F1, precision and recall plots. `x` has 1,000 points from 0 to 1 (recall for the PR curve, confidence for the others), and `y` has one row per class with labels in the validation set, in the order of `metrics.box.ap_class_index`. All four curves are computed at an IoU of 0.50 (an OKS of 0.50 for pose keypoints).
+To redraw a curve with [Ultralytics Plots](../reference/utils/plots.md), read the arrays returned by `model.val()`. They are available even with `plots=False`. `metrics.box.curves_results` holds four `[x, y, x_label, y_label]` entries in the order of the PR, F1, precision and recall plots. `x` has 1,000 points from 0 to 1 (recall for the PR curve, confidence for the others), and `y` has one row per class with labels in the validation set, in the order of `metrics.box.ap_class_index`. All four curves are computed at an IoU of 0.50 (an OKS of 0.50 for pose keypoints).
 
 !!! example "Save curves to CSV and replot the F1 curve"
 

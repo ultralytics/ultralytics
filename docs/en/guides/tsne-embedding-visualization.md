@@ -7,7 +7,7 @@ keywords: t-SNE visualization, t-SNE plot, tsne, image embeddings, embedding vis
 
 # t-SNE Visualization of YOLO Image Embeddings
 
-A t-SNE plot turns every image in a dataset into one point on a 2D map, with similar images placed close together. It shows at a glance whether your validation images look like your training images, which kinds of scene your data contains, and which images sit apart from the rest. The short answer: [`model.embed()`](../modes/predict.md#how-do-i-extract-embeddings-from-a-yolo-model) returns one feature vector per image, [scikit-learn's `TSNE`](https://scikit-learn.org/stable/modules/generated/sklearn.manifold.TSNE.html) projects those vectors to two dimensions, and [Plots](../reference/utils/plots.md) draws the map.
+A t-SNE plot turns every image in a dataset into one point on a 2D map, with similar images placed close together. It shows at a glance whether your validation images look like your training images, which kinds of scene your data contains, and which images sit apart from the rest. The short answer: [`model.embed()`](../modes/predict.md#how-do-i-extract-embeddings-from-a-yolo-model) returns one feature vector per image, [scikit-learn's `TSNE`](https://scikit-learn.org/stable/modules/generated/sklearn.manifold.TSNE.html) projects those vectors to two dimensions, and [Ultralytics Plots](../reference/utils/plots.md) draws the map.
 
 <p align="center"><img width="800" src="https://cdn.ul.run/i/9dd388b10a0161eb2ce7b8307bd656e9.avif" alt="t-SNE map of Construction-PPE images drawn as thumbnails: wide site and warehouse views on the left, closer shots of workers in high-visibility vests and near forklifts on the right"></p>
 

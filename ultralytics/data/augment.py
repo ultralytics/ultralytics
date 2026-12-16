@@ -2891,7 +2891,7 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
     pre_transform = Compose([mosaic, affine])
     if hyp.copy_paste_mode == "flip":
         pre_transform.insert(1, CopyPaste(dataset, p=hyp.copy_paste, mode=hyp.copy_paste_mode))
-    else:
+    elif any(len(label["segments"]) for label in dataset.labels):  # only polygon labels can be pasted
         pre_transform.append(
             CopyPaste(
                 dataset,

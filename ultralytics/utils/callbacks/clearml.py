@@ -103,15 +103,10 @@ def on_val_end(validator) -> None:
 
 
 def on_plot_figure(path, figure=None, raster=None):
-    """Report the live chart directly, wrapping only raster plots such as labels.jpg in a figure."""
+    """Send an in-memory chart or an existing image to ClearML."""
     if task := Task.current_task():
-        if figure is None:
-            import matplotlib.pyplot as plt
-
-            figure = plt.figure()
-            ax = figure.add_axes([0, 0, 1, 1], frameon=False, aspect="auto", xticks=[], yticks=[])
-            ax.imshow(plt.imread(path))
-        task.get_logger().report_matplotlib_figure(title=path.stem, series="", figure=figure, report_interactive=False)
+        source = {"image": raster()} if raster else {"local_path": str(path)}
+        task.get_logger().report_image(title=path.stem, series="", iteration=0, **source)
 
 
 def on_train_end(trainer) -> None:

@@ -24,7 +24,7 @@ from ultralytics.utils import (
     SETTINGS,
     SETTINGS_FILE,
     YAML,
-    check_matplotlib,
+    _pyplot,
     clean_url,
     colorstr,
     emojis,
@@ -535,8 +535,7 @@ def visualize_image_annotations(image_path: str, txt_path: str, label_map: dict[
         >>> label_map = {0: "cat", 1: "dog", 2: "bird"}  # Should include all annotated classes
         >>> visualize_image_annotations("path/to/image.jpg", "path/to/annotations.txt", label_map)
     """
-    check_matplotlib()
-    import matplotlib.pyplot as plt
+    plt = _pyplot()
 
     from ultralytics.utils.plotting import colors
 

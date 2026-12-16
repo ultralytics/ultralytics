@@ -41,7 +41,6 @@ from ultralytics.utils import (
     WINDOWS,
     YAML,
     callbacks,
-    check_matplotlib,
     clean_url,
     colorstr,
     emojis,
@@ -468,7 +467,6 @@ class BaseTrainer:
         if RANK in {-1, 0}:
             metric_keys = self.validator.metrics.keys + self.label_loss_items(prefix="val")
             self.metrics = dict(zip(metric_keys, [0] * len(metric_keys)))
-            self.args.plots = self.args.plots and check_matplotlib()
             if self.args.plots:
                 self.plot_training_labels()
 
@@ -1432,7 +1430,7 @@ class MultiTrainer:
         if RANK in {-1, 0} and self.trainers:
             self.save_dir.mkdir(parents=True, exist_ok=True)
             self.save_results()  # JSON of per-dataset + mean metrics for programmatic post-processing
-            if self.args.get("plots", True) and check_matplotlib():
+            if self.args.get("plots", True):
                 self.plot_results()
         return self.metrics
 

@@ -194,7 +194,6 @@ os.environ["KINETO_LOG_LEVEL"] = "5"  # suppress verbose PyTorch profiler output
 # Centralized warning suppression
 warnings.filterwarnings("ignore", message="torch.distributed.reduce_op is deprecated")  # PyTorch deprecation
 warnings.filterwarnings("ignore", message="TRITON_DEFAULT_FP_FUSION is unset")  # torch 2.15 eager bmm, Triton 3.9
-warnings.filterwarnings("ignore", message="The figure layout has changed to tight")  # matplotlib>=3.7.2
 warnings.filterwarnings("ignore", category=FutureWarning, module="timm")  # mobileclip timm.layers deprecation
 warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)  # ONNX/TorchScript export tracer warnings
 warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit")  # TorchScript export/inference
@@ -435,12 +434,14 @@ class IterableSimpleNamespace(SimpleNamespace):
 
 
 @lru_cache(maxsize=1)
-def check_matplotlib():
-    """Install Matplotlib on first use and report whether plots are available."""
+def _pyplot():
+    """Load the optional pyplot API for interactive Matplotlib consumers."""
     from ultralytics.utils.checks import check_requirements
 
     check_requirements("matplotlib>=3.3.0")
-    return is_pip_package("matplotlib")
+    import matplotlib.pyplot as plt
+
+    return plt
 
 
 def plt_settings(rcparams=None, backend="Agg"):
@@ -470,8 +471,7 @@ def plt_settings(rcparams=None, backend="Agg"):
 
         def wrapper(*args, **kwargs):
             """Set rc parameters and backend, call the original function, and restore the settings."""
-            check_matplotlib()
-            import matplotlib.pyplot as plt
+            plt = _pyplot()
 
             # Prepend Arial Unicode for non-Latin text (CJK, Arabic, etc.); matplotlib falls back if missing
             if "font.sans-serif" not in rcparams and not wrapper._fonts_registered:

@@ -1,0 +1,343 @@
+"""Static Ultralytics charts for training, validation and tuning."""
+
+from __future__ import annotations
+
+import math
+import re
+import unicodedata
+from collections.abc import Callable
+from functools import lru_cache
+from html import escape
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageOps, features
+from PIL import __version__ as pil_version
+
+from ultralytics.utils.checks import FONT, FONT_UNICODE, check_font, check_version
+
+
+@lru_cache
+def _arabic_forms() -> dict | None:
+    """Map Arabic letters and lam-alef pairs to their presentation forms, or return None if Pillow shapes with Raqm."""
+    if features.check("raqm"):
+        return None
+    forms = {}
+    for c in map(chr, [*range(0xFE70, 0xFF00), *range(0xFB50, 0xFE00)]):  # Arabic Presentation Forms-B, then -A
+        tag, *codes = unicodedata.decomposition(c).split() or [""]
+        if tag in {"<isolated>", "<final>", "<initial>", "<medial>"} and (len(codes) == 1 or "\ufef5" <= c <= "\ufefc"):
+            forms.setdefault("".join(chr(int(x, 16)) for x in codes), {}).setdefault(tag, c)
+    return forms
+
+
+def _rtl(text: str) -> str:
+    """Join Arabic letters and reverse right-to-left text into visual order for Pillow builds without Raqm."""
+    forms = None if text.isascii() else _arabic_forms()  # O(1) skip for ASCII labels
+    if forms is None or not any(unicodedata.bidirectional(c) in {"R", "AL"} for c in text):
+        return text
+    units = re.findall("|".join(k for k in forms if len(k) == 2) + "|.", text, re.DOTALL)  # lam-alef is one glyph
+    joins = ["<medial>" in forms.get(u, {}) for u in units]  # dual-joining letters connect to the next letter
+    for i, u in enumerate(units):
+        if f := forms.get(u):
+            p, n = i > 0 and joins[i - 1], joins[i] and i + 1 < len(units) and units[i + 1] in forms
+            units[i] = f.get(("<medial>" if n else "<final>") if p else ("<initial>" if n else "<isolated>"), u)
+    # Reverse into visual order, keeping left-to-right runs such as confidences in reading order
+    return re.sub(r"[0-9A-Za-z\u0660-\u0669\u06f0-\u06f9.,:%+-]+", lambda m: m[0][::-1], "".join(units)[::-1])
+
+
+@lru_cache(maxsize=8)
+def _font(name: str, size: int):
+    """Load a TrueType font once per name and size, falling back to PIL's default font."""
+    try:
+        font = ImageFont.truetype(str(check_font(name)), size)
+    except Exception:
+        font = ImageFont.load_default()
+    if check_version(pil_version, "9.2.0"):  # Pillow 10 removed getsize
+        font.getsize = lambda x: font.getbbox(x)[2:4]  # text width, height
+    return font
+
+
+class Plots:
+    """Draw static Ultralytics charts in pixel coordinates, sharing one layout between SVG and Pillow.
+
+    Examples:
+        >>> chart = Plots(640, 480)
+        >>> project = chart.axes((80, 60, 520, 360), "Precision", (0, 1), (0, 1))
+        >>> chart.line(project([0, 0.5, 1], [1, 0.8, 0]), chart.palette[0], 2)
+        >>> chart.image.save("precision.png")
+    """
+
+    # Platform light theme, in chart and model series order. Annotation colors remain class-indexed.
+    palette = [
+        "#6366f1",
+        "#22c55e",
+        "#f97316",
+        "#06b6d4",
+        "#eab308",
+        "#ef4444",
+        "#8b5cf6",
+        "#0ea5e9",
+        "#f472b6",
+        "#14b8a6",
+        "#3b82f6",
+        "#10b981",
+        "#f59e0b",
+        "#f43f5e",
+        "#a855f7",
+        "#c026d3",
+        "#84cc16",
+        "#64748b",
+        "#78716c",
+        "#71717a",
+    ]
+    models = [
+        "#2563eb",
+        "#dc2626",
+        "#16a34a",
+        "#9333ea",
+        "#ea580c",
+        "#0891b2",
+        "#be123c",
+        "#4f46e5",
+        "#ca8a04",
+        "#0d9488",
+        "#7c3aed",
+        "#db2777",
+        "#65a30d",
+        "#0284c7",
+        "#c2410c",
+        "#7e22ce",
+        "#059669",
+        "#b91c1c",
+        "#1d4ed8",
+        "#a16207",
+    ]
+    ink, muted, grid = "#1f2937", "#6b7280", "#edeef1"
+
+    @staticmethod
+    def tint(color: str, strength: float) -> str:
+        """Composite a hex series color over the white plot background."""
+        return "#" + "".join(f"{round(255 + (int(color[i : i + 2], 16) - 255) * strength):02x}" for i in (1, 3, 5))
+
+    def __init__(self, width: int, height: int, svg: bool = False):
+        """Create a white RGB canvas or a vector drawing of the requested size."""
+        self.width, self.height = width, height
+        self.svg = [] if svg else None
+        if not svg:
+            self.image = Image.new("RGB", (width, height), "white")
+            self.draw = ImageDraw.Draw(self.image)
+
+    def text(
+        self,
+        x: float,
+        y: float,
+        value: str | float,
+        size: int = 14,
+        anchor: str = "middle",
+        color: str = muted,
+        angle: int = 0,
+    ):
+        """Place text around its vertical center, with an optional counterclockwise rotation."""
+        value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(value))
+        if self.svg is not None:
+            rotate = f' transform="rotate({-angle} {x:g} {y:g})"' if angle else ""
+            self.svg.append(
+                f'<text x="{x:g}" y="{y:g}" fill="{escape(color)}" font-size="{size:g}" text-anchor="{escape(anchor)}"{rotate}>{escape(value)}</text>'
+            )
+            return
+        font = _font(FONT if value.isascii() else FONT_UNICODE, size)
+        value = _rtl(value)
+        w, h = font.getsize(value)
+        dx = {"start": 0, "middle": w / 2, "end": w}[anchor]
+        if angle:
+            mask = Image.new("L", (max(w, 1), max(h, 1)))
+            ImageDraw.Draw(mask).text((0, 0), value, fill=255, font=font)
+            mask = mask.rotate(angle, expand=True, resample=Image.BICUBIC)
+            t = math.radians(angle)
+            x += (w / 2 - dx) * math.cos(t) - mask.width / 2
+            y -= (w / 2 - dx) * math.sin(t) + mask.height / 2
+            self.image.paste(color, (round(x), round(y), round(x) + mask.width, round(y) + mask.height), mask)
+        else:
+            self.draw.text((round(x - dx), round(y - h / 2)), value, font=font, fill=color)
+
+    def rect(self, x: float, y: float, w: float, h: float, color: str | tuple):
+        """Fill a rectangle."""
+        if self.svg is not None:
+            if isinstance(color, tuple):
+                color = f"rgb{tuple(map(int, color))}"
+            self.svg.append(
+                f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" fill="{escape(color)}" shape-rendering="crispEdges"/>'
+            )
+        else:
+            self.draw.rectangle((x, y, x + w, y + h), fill=color)
+
+    def line(self, points: list | np.ndarray, color: str = grid, width: int = 1):
+        """Draw a connected line, retaining a dot for single-epoch runs."""
+        if len(points) > 2:  # simplify in display space, leaving the logged data at full precision
+            points = cv2.approxPolyDP(np.asarray(points, dtype=np.float32), 0.1, False).reshape(-1, 2)
+        if len(points) == 1:
+            x, y = points[0]
+            self.rect(x - 2, y - 2, 4, 4, color)
+        elif self.svg is not None:
+            coords = " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
+            self.svg.append(
+                f'<polyline points="{coords}" fill="none" stroke="{escape(color)}" stroke-width="{width:g}"/>'
+            )
+        else:
+            self.draw.line([tuple(p) for p in points], fill=color, width=width)
+
+    def axes(self, box: tuple, title: str, xlim: tuple | None, ylim: tuple, ticks: int = 4):
+        """Draw a grid at (left, top, width, height) and return a transform from data to pixel coordinates.
+
+        Pass numeric (minimum, maximum) pairs for the axes or omit x ticks with xlim=None for category charts.
+        """
+        left, top, w, h = box
+        self.text(left, top - 30, title, 18, "start", self.ink)
+        x0, x1 = xlim if xlim is not None else (0, 1)
+        y0, y1 = ylim
+        if y0 == y1:
+            pad = abs(y0) * 0.05 or 0.5
+            y0, y1 = y0 - pad, y1 + pad
+
+        def tick(value):
+            if abs(value) >= 1e6:
+                return f"{value / 1e6:.3g}M"
+            if abs(value) >= 1e4:
+                return f"{value / 1000:.3g}k"
+            return f"{value:.4g}"
+
+        for i in range(ticks + 1):
+            t = i / ticks
+            y = top + h * (1 - t)
+            self.line([(left, y), (left + w, y)])
+            self.text(left - 10, y, tick(y0 + (y1 - y0) * t), 13, "end")
+        if xlim is not None and x1 > x0:
+            xs = np.linspace(x0, x1, ticks + 1)
+            if x1 - x0 >= 1 and int(x0) == x0 and int(x1) == x1 and x1 > 1:
+                xs = np.unique(xs.round())
+            for value in xs:
+                x = left + w * (value - x0) / (x1 - x0)
+                self.line([(x, top), (x, top + h)])
+                self.text(x, top + h + 17, tick(value), 13)
+        elif xlim is not None:
+            self.text(left + w / 2, top + h + 17, f"{x0:.4g}", 13)
+            x0, x1 = x0 - 0.5, x1 + 0.5
+
+        def project(x, y):
+            return np.column_stack(
+                (left + w * (np.asarray(x) - x0) / (x1 - x0), top + h * (y1 - np.asarray(y)) / (y1 - y0))
+            )
+
+        return project
+
+    def legend(self, entries: list[tuple[str, str]], y: int):
+        """Center series swatches below a chart and wrap long legends onto additional rows."""
+        rows = [[]]
+        widths = [0]
+        for label, color in entries:
+            label = str(label)
+            limit = (self.width - 75) // (9 if label.isascii() else 14)
+            if len(label) > limit:
+                label = label[: limit - 12] + "..." + label[-9:]
+            w = 38 + sum(9 if c.isascii() else 14 for c in label)
+            if widths[-1] and widths[-1] + w > self.width - 30:
+                rows.append([])
+                widths.append(0)
+            rows[-1].append((label, color, w))
+            widths[-1] += w
+        bottom = y + 24 * len(rows)
+        if bottom > self.height:
+            if self.svg is None:
+                self.image = ImageOps.expand(self.image, (0, 0, 0, bottom - self.height), "white")
+                self.draw = ImageDraw.Draw(self.image)
+            self.height = bottom
+        for row, width in zip(rows, widths):
+            x = (self.width - width) / 2 + 8
+            for label, color, w in row:
+                self.rect(x, y - 5, 10, 10, color)
+                self.text(x + 16, y, label, 14, "start")
+                x += w
+            y += 24
+
+    @staticmethod
+    def save(file: str | Path, width: int, height: int, draw: Callable, on_plot: Callable | None = None):
+        """Draw a chart once in the requested format and share an on-demand Pillow render with image loggers.
+
+        Args:
+            file (str | Path): Destination SVG or raster image path.
+            width (int): Chart width in pixels.
+            height (int): Minimum chart height in pixels.
+            draw (Callable): Function that draws into a Plots canvas using the same data for both formats.
+            on_plot (Callable, optional): Trainer or validator plot handler whose callbacks consume the chart.
+
+        Examples:
+            >>> Plots.save("example.svg", 400, 200, lambda chart: chart.text(200, 100, "Hello"))
+        """
+
+        @lru_cache(maxsize=1)
+        def raster():
+            chart = Plots(width, height)
+            draw(chart)
+            return chart.image
+
+        if Path(file).suffix.lower() != ".svg":
+            raster().save(file)
+            return
+        chart = Plots(width, height, svg=True)
+        draw(chart)
+        height = chart.height
+        Path(file).write_text(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+            'font-family="Inter, Arial, sans-serif" dominant-baseline="central" stroke-linejoin="round" stroke-linecap="round">'
+            '<rect width="100%" height="100%" fill="white"/>' + "".join(chart.svg) + "</svg>",
+            encoding="utf-8",
+        )
+        owner = getattr(on_plot, "__self__", None)
+        for consumer in getattr(owner, "callbacks", {}).get("on_plot_figure", ()):
+            consumer(Path(file), chart, raster)
+
+    @staticmethod
+    def bars(
+        values: list | np.ndarray,
+        names: list | dict,
+        title: str,
+        path: str | Path,
+        on_plot: Callable | None = None,
+        mean: bool = False,
+    ):
+        """Plot category counts, per-class IoU or per-dataset metrics."""
+        n = len(values)
+        width = max(900, min(4000, n * 70 + 140))
+        low = min(0, min(values, default=0))
+        peak = max(values, default=0)
+        peak = 1 if low == 0 and peak <= 1 else max(peak, 0) * 1.08
+
+        def draw(chart):
+            chart.axes((90, 76, width - 125, 420), title, None, (low, peak), 4)
+            step = (width - 125) / max(n, 1)
+            scale = 420 / (peak - low)
+            zero = 76 + peak * scale
+            for i, v in enumerate(values):
+                x = 90 + (i + 0.5) * step
+                if v:
+                    chart.rect(
+                        x - 0.35 * step,
+                        zero - max(v, 0) * scale,
+                        0.7 * step,
+                        abs(v) * scale,
+                        Plots.palette[i % len(Plots.palette)],
+                    )
+                if step >= 36 and (v or not isinstance(v, (int, np.integer))):
+                    chart.text(
+                        x, zero - v * scale - 12, f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}", 13
+                    )
+                if i % max(1, math.ceil(20 / step)) == 0:
+                    chart.text(x, 510, str(names[i])[:24], 13, "end", angle=45)
+            if mean:
+                avg = np.mean(values)
+                y = zero - avg * scale
+                chart.line([(90, y), (width - 35, y)], Plots.palette[2], 2)
+                chart.text(width - 35, 40, f"Mean {avg:.3f}", 16, "end", Plots.ink)
+
+        Plots.save(path, width, 700, draw, on_plot)

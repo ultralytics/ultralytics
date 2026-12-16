@@ -21,7 +21,7 @@ To try YOLO in a browser, [open the YOLO26 notebook in Colab](https://colab.rese
         pip install -U ultralytics
         ```
 
-        Training and validation install Matplotlib on the first run with plots enabled. For offline use or with `YOLO_AUTOINSTALL=false`, install it in advance with `pip install matplotlib` to keep charts, or use `plots=False` to skip them. Prediction does not require Matplotlib.
+        Training, validation, and tuning plots use the built-in renderer. Set `plots=False` to skip training and validation plots. The Analytics solution includes Matplotlib through the `solutions` extra.
 
         For the latest development version, install directly from the [Ultralytics GitHub repository](https://github.com/ultralytics/ultralytics):
 

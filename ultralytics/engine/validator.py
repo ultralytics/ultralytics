@@ -46,7 +46,7 @@ import torch.distributed as dist
 from ultralytics.cfg import get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.autobackend import AutoBackend
-from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, TQDM, callbacks, check_matplotlib, colorstr
+from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, TQDM, callbacks, colorstr
 from ultralytics.utils.checks import check_imgsz
 from ultralytics.utils.metrics import _match_iou
 from ultralytics.utils.ops import Profile, linear_sum_assignment
@@ -149,6 +149,7 @@ class BaseValidator:
         self.args.imgsz = check_imgsz(self.args.imgsz, max_dim=1)
 
         self.plots = {}
+        self._plot_threads = []
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
 
     @property
@@ -252,7 +253,6 @@ class BaseValidator:
         else:
             if str(self.args.model).endswith(".yaml") and model is None:
                 LOGGER.warning("validating an untrained model YAML will result in 0 mAP.")
-            self.args.plots = self.args.plots and check_matplotlib()
             callbacks.add_integration_callbacks(self)
             device_type = str(self.args.device).split(":", 1)[0]
             device_type = device_type if device_type in {"npu", "xpu"} else "cuda"
@@ -353,6 +353,9 @@ class BaseValidator:
             self.speed = dict(zip(self.speed.keys(), (x.t / self.num_images * 1e3 for x in dt)))
             self.finalize_metrics()
             self.print_results()
+            for thread in self._plot_threads:  # finish asynchronous batch images before loggers consume them
+                thread.join()
+            self._plot_threads.clear()
             self.run_callbacks("on_val_end")
 
         if self.training:
@@ -483,6 +486,12 @@ class BaseValidator:
     def metric_keys(self):
         """Return the metric keys used in YOLO training/validation."""
         return []
+
+    def _plot_images(self, **kwargs):
+        """Schedule a validation mosaic and retain its worker until the end of validation."""
+        from ultralytics.utils.plotting import plot_images
+
+        self._plot_threads.append(plot_images(on_plot=self.on_plot, **kwargs))
 
     def on_plot(self, name, data=None):
         """Register a plot by its unique path for visualization and logging."""

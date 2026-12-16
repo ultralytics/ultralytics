@@ -60,7 +60,7 @@ keywords: Ultralytics, utils, TQDM, Python, ML, Machine Learning utilities, YOLO
 
 <br><br><hr><br>
 
-## ::: ultralytics.utils.__init__.check_matplotlib
+## ::: ultralytics.utils.__init__._pyplot
 
 <br><br><hr><br>
 

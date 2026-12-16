@@ -22,7 +22,7 @@ from datetime import datetime
 import numpy as np
 
 from ultralytics.cfg import CFG_INT_KEYS, TASK2METRIC, get_cfg, get_save_dir
-from ultralytics.utils import LOGGER, YAML, callbacks, check_matplotlib, colorstr, remove_colorstr
+from ultralytics.utils import LOGGER, YAML, callbacks, colorstr, remove_colorstr
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.plotting import plot_tune_results
 
@@ -571,8 +571,8 @@ class Tuner:
                     shutil.rmtree(s, ignore_errors=True)  # remove iteration dirs to reduce storage space
                 best_save_dirs = current_best_save_dirs
 
-            if check_matplotlib():
-                plot_tune_results(str(self.tune_file))
+            # Plot tune results
+            plot_tune_results(str(self.tune_file))
 
             # Save and print tune results
             if n_successful == n_attempted:

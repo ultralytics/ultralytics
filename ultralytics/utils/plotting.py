@@ -6,7 +6,6 @@ import ast
 import contextlib
 import math
 import re
-import unicodedata
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -15,12 +14,12 @@ from typing import Any
 import cv2
 import numpy as np
 import torch
-from PIL import Image, ImageDraw, ImageFont, features
-from PIL import __version__ as pil_version
+from PIL import Image, ImageDraw
 
-from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, check_matplotlib, ops, plt_settings, threaded
-from ultralytics.utils.checks import FONT, FONT_UNICODE, check_font, check_version, is_ascii
+from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, _pyplot, ops, threaded
+from ultralytics.utils.checks import FONT, FONT_UNICODE, is_ascii
 from ultralytics.utils.files import increment_path
+from ultralytics.utils.plots import Plots, _font, _rtl
 from ultralytics.utils.torch_utils import TORCH_1_10
 
 
@@ -287,46 +286,6 @@ def colorize_depth(
     color = cv2.applyColorMap(idx, lut) if lut is not None else cv2.applyColorMap(idx, _DEPTH_CMAPS[cmap])  # BGR
     color[~valid] = 0
     return color
-
-
-@lru_cache
-def _arabic_forms() -> dict | None:
-    """Map Arabic letters and lam-alef pairs to their presentation forms, or return None if Pillow shapes with Raqm."""
-    if features.check("raqm"):
-        return None
-    forms = {}
-    for c in map(chr, [*range(0xFE70, 0xFF00), *range(0xFB50, 0xFE00)]):  # Arabic Presentation Forms-B, then -A
-        tag, *codes = unicodedata.decomposition(c).split() or [""]
-        if tag in {"<isolated>", "<final>", "<initial>", "<medial>"} and (len(codes) == 1 or "\ufef5" <= c <= "\ufefc"):
-            forms.setdefault("".join(chr(int(x, 16)) for x in codes), {}).setdefault(tag, c)
-    return forms
-
-
-def _rtl(text: str) -> str:
-    """Join Arabic letters and reverse right-to-left text into visual order for Pillow builds without Raqm."""
-    forms = None if text.isascii() else _arabic_forms()  # O(1) skip for ASCII labels
-    if forms is None or not any(unicodedata.bidirectional(c) in {"R", "AL"} for c in text):
-        return text
-    units = re.findall("|".join(k for k in forms if len(k) == 2) + "|.", text, re.DOTALL)  # lam-alef is one glyph
-    joins = ["<medial>" in forms.get(u, {}) for u in units]  # dual-joining letters connect to the next letter
-    for i, u in enumerate(units):
-        if f := forms.get(u):
-            p, n = i > 0 and joins[i - 1], joins[i] and i + 1 < len(units) and units[i + 1] in forms
-            units[i] = f.get(("<medial>" if n else "<final>") if p else ("<initial>" if n else "<isolated>"), u)
-    # Reverse into visual order, keeping left-to-right runs such as confidences in reading order
-    return re.sub(r"[0-9A-Za-z\u0660-\u0669\u06f0-\u06f9.,:%+-]+", lambda m: m[0][::-1], "".join(units)[::-1])
-
-
-@lru_cache(maxsize=8)
-def _font(name: str, size: int):
-    """Load a TrueType font once per name and size, falling back to PIL's default font."""
-    try:
-        font = ImageFont.truetype(str(check_font(name)), size)
-    except Exception:
-        font = ImageFont.load_default()
-    if check_version(pil_version, "9.2.0"):  # Pillow 10 removed getsize
-        font.getsize = lambda x: font.getbbox(x)[2:4]  # text width, height
-    return font
 
 
 def _text_mask(font, text: str) -> np.ndarray:
@@ -761,34 +720,7 @@ class Annotator:
         return width, height, width * height
 
 
-def _save_plot(fig, file, on_plot=None, close=True):
-    """Lay out once at the output DPI, avoiding the extra draws from automatic layout and pyplot.savefig()."""
-    import matplotlib.pyplot as plt
-
-    try:
-        if close:  # confusion matrices share a manually positioned figure
-            fig.tight_layout()
-        fig.savefig(file, dpi=fig.dpi)
-        # Dispatch while the figure is live, before the next matrix reuses the axes.
-        owner = getattr(on_plot, "__self__", None)
-        consumers = getattr(owner, "callbacks", {}).get("on_plot_figure")
-        if consumers and Path(file).suffix == ".svg":
-
-            @lru_cache(maxsize=1)
-            def raster():
-                """Share the Agg render without encoding and decoding an intermediate PNG."""
-                fig.canvas.draw()
-                return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())).convert("RGB")
-
-            for consumer in consumers:
-                consumer(Path(file), fig, raster)
-    finally:
-        if close:
-            plt.close(fig)
-
-
 @TryExcept()
-@plt_settings()
 def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path(""), on_plot=None):
     """Plot training labels including class histograms and box statistics.
 
@@ -800,49 +732,38 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         save_dir (Path, optional): Directory to save the plot.
         on_plot (Callable, optional): Function to call after plot is saved.
     """
-    import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-    from matplotlib.colors import LinearSegmentedColormap
-
-    # Plot dataset labels
-    LOGGER.info(f"Plotting labels to {save_dir / 'labels.jpg'}... ")
-    nc = int(cls.max() + 1)  # number of classes
-    boxes = boxes[:1000000]  # limit to 1M boxes
-    cx, cy, w, h = boxes.T
-
-    # Matplotlib labels
-    subplot_3_4_color = LinearSegmentedColormap.from_list("white_blue", ["white", "blue"])
-    fig, ax = plt.subplots(2, 2, figsize=(8, 8), dpi=200)
-    ax = ax.ravel()
-    y = ax[0].hist(cls, bins=np.linspace(0, nc, nc + 1) - 0.5, rwidth=0.8)
-    for i in range(nc):
-        y[2].patches[i].set_color([x / 255 for x in colors(i)])
-    ax[0].set_ylabel("instances")
-    if names and len(names) < 30:
-        ax[0].set_xticks(range(len(names)))
-        ax[0].set_xticklabels(list(names.values()), rotation=90, fontsize=10)
-        ax[0].bar_label(y[2])
-    else:
-        ax[0].set_xlabel("classes")
-    half_wh = boxes[:500, 2:4] / 2
-    img = Image.new("RGB", (1000, 1000), "white")
-    draw = ImageDraw.Draw(img)
-    for class_id, box in zip(cls, np.column_stack([0.5 - half_wh, 0.5 + half_wh]) * 1000):
-        draw.rectangle(box.tolist(), width=1, outline=colors(class_id))
-    ax[1].imshow(img)
-    ax[1].axis("off")
-
-    ax[2].hist2d(cx, cy, bins=50, cmap=subplot_3_4_color)
-    ax[2].set_xlabel("x")
-    ax[2].set_ylabel("y")
-    ax[3].hist2d(w, h, bins=50, cmap=subplot_3_4_color)
-    ax[3].set_xlabel("width")
-    ax[3].set_ylabel("height")
-    for a in (0, 1, 2, 3):
-        for s in ("top", "right", "left", "bottom"):
-            ax[a].spines[s].set_visible(False)
-
-    fname = save_dir / "labels.jpg"
-    _save_plot(fig, fname)
+    fname = Path(save_dir) / "labels.jpg"
+    LOGGER.info(f"Plotting labels to {fname}...")
+    chart = Plots(1600, 1600)
+    cls = np.asarray(cls, dtype=int).reshape(-1)
+    counts = np.bincount(cls)
+    nc = len(counts)
+    peak = max(counts, default=1)
+    chart.axes((90, 84, 665, 556), "Instances per class", None, (0, peak), 4)
+    step = 665 / max(nc, 1)
+    for i, count in enumerate(counts):
+        x = 90 + (i + 0.5) * step
+        h = 556 * count / peak
+        if count:
+            chart.rect(x - 0.4 * step, 640 - h, 0.8 * step, h, colors(i))
+            if nc < 30:
+                chart.text(x, 626 - h, count, 14)
+        if nc < 30 and names and i in names:
+            chart.text(x, 653, str(names[i])[:18], 14, "end", angle=60)
+        elif i % max(1, math.ceil(nc / 12)) == 0:
+            chart.text(x, 662, i)
+    chart.text(890, 56, "Box shapes", 17, "start", Plots.ink)
+    for i, (w, h) in zip(cls, boxes[:500, 2:4] * 330):
+        chart.draw.rectangle((1210 - w, 410 - h, 1210 + w, 410 + h), outline=colors(i), width=2)
+    for left, title, (x, y) in ((90, "Box centers (x, y)", (0, 1)), (890, "Box sizes (width, height)", (2, 3))):
+        chart.axes((left, 865, 665, 665), title, (0, 1), (0, 1))
+        hist = np.histogram2d(*boxes[:1000000, [x, y]].T, bins=50, range=((0, 1), (0, 1)))[0]
+        peak = hist.max()
+        for i, j in zip(*hist.nonzero()):
+            chart.rect(
+                left + i * 13.3, 865 + (49 - j) * 13.3, 13.3, 13.3, Plots.tint(Plots.palette[0], hist[i, j] / peak)
+            )
+    chart.image.save(fname, quality=92)
     if on_plot:
         on_plot(fname)
 
@@ -1122,7 +1043,6 @@ def _read_results_csv(file: Path):
     return {k: (v.astype(int) if k == "epoch" else v).tolist() for k, v in zip(keys, values)}
 
 
-@plt_settings()
 def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable | None = None):
     """Plot training results from a results CSV file.
 
@@ -1139,47 +1059,60 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
         >>> from ultralytics.utils.plotting import plot_results
         >>> plot_results("path/to/results.csv")
     """
-    import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-
     save_dir = Path(file).parent if file else Path(dir)
-    files = list(save_dir.glob("results*.csv"))
-    assert len(files), f"No results.csv files found in {save_dir.resolve()}, nothing to plot."
-
-    loss_keys, metric_keys = [], []
-    fig, ax = None, None
-    for i, f in enumerate(files):
-        try:
+    files = sorted(save_dir.glob("results*.csv"))
+    assert files, f"No results.csv files found in {save_dir.resolve()}, nothing to plot."
+    runs = []
+    for f in files:
+        with TryExcept(msg=f"Plotting error for {f}"):
             data = _read_results_csv(f)
-            if i == 0:
-                for c in data:
-                    if "loss" in c:
-                        loss_keys.append(c)
-                    elif "metric" in c:
-                        metric_keys.append(c)
-                loss_mid, metric_mid = len(loss_keys) // 2, (len(metric_keys) + 1) // 2
-                columns = (
-                    loss_keys[:loss_mid] + metric_keys[:metric_mid] + loss_keys[loss_mid:] + metric_keys[metric_mid:]
-                )
-                fig, ax = plt.subplots(2, (len(columns) + 1) // 2, figsize=(len(columns) + 2, 6), dpi=200)
-                ax = ax.ravel()
-                ax[-1].set_visible(len(columns) % 2 == 0)
-            x = next(iter(data.values()))
-            for i, j in enumerate(columns):
-                y = data[j]
-                ax[i].plot(x, y, marker=".", label=f.stem, linewidth=2, markersize=8)  # actual results
-                ax[i].plot(x, _gaussian_filter1d(y, sigma=3), ":", label="smooth", linewidth=2)  # smoothing line
-                ax[i].set_title(j, fontsize=12)
-        except Exception as e:
-            LOGGER.error(f"Plotting error for {f}: {e}")
-    if ax is not None:
-        ax[1].legend()
-        fname = save_dir / "results.svg"
-        _save_plot(fig, fname, on_plot)
-        if on_plot:
-            on_plot(fname)
+            runs.append((f.stem, np.asarray(next(iter(data.values()))), data))
+    if not runs:
+        return
+    losses = [k for k in runs[0][2] if "loss" in k]
+    metrics = [k for k in runs[0][2] if "metric" in k]
+    a, b = len(losses) // 2, (len(metrics) + 1) // 2
+    columns = losses[:a] + metrics[:b] + losses[a:] + metrics[b:]
+    if not columns:
+        return
+    n = (len(columns) + 1) // 2
+    palette = Plots.models
+    entries = [(name, palette[i % len(palette)]) for i, (name, _, _) in enumerate(runs)]
+
+    def draw(chart):
+        for i, k in enumerate(columns):
+            series = [
+                (x, np.asarray(data[k]), color)
+                for (_, x, data), (_, color) in zip(runs, entries)
+                if k in data and len(x)
+            ]
+            if not series:
+                continue
+            xs, ys, _ = zip(*series)
+            x, y = np.concatenate(xs), np.concatenate(ys)
+            y = y[np.isfinite(y)]
+            if not y.size:
+                continue
+            project = chart.axes(
+                (i % n * 350 + 77, i // n * 300 + 60, 250, 195), k, (x.min(), x.max()), (y.min(), y.max())
+            )
+            for x, y, color in series:
+                valid = np.isfinite(y)
+                if valid.any():
+                    raw = project(x[valid], y[valid])
+                    chart.line(raw, Plots.tint(color, 0.38), 2)
+                    chart.line(project(x[valid], _gaussian_filter1d(y[valid])), color, 3)
+        chart.legend(
+            entries if len(entries) > 1 else [("Raw", Plots.tint(entries[0][1], 0.38)), ("Smoothed", entries[0][1])],
+            602,
+        )
+
+    fname = save_dir / "results.svg"
+    Plots.save(fname, n * 350, 650, draw, on_plot)
+    if on_plot:
+        on_plot(fname)
 
 
-@plt_settings()
 def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path()):
     """Plot per-dataset metrics from a multi-dataset training run as a bar chart with the cross-dataset mean.
 
@@ -1195,19 +1128,8 @@ def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path())
         >>> from ultralytics.utils.plotting import plot_multitrain_results
         >>> plot_multitrain_results({"coco8": 0.61, "dota8": 0.48}, key="metrics/mAP50-95(B)")
     """
-    import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-
-    mean = sum(scores.values()) / len(scores)
-    fig, ax = plt.subplots(figsize=(max(6.0, len(scores) * 0.45), 5), dpi=200)
-    ax.bar(range(len(scores)), list(scores.values()), color="#042AFF")
-    ax.axhline(mean, color="orange", linestyle="--", label=f"mean = {mean:.3f}")
-    ax.set_xticks(range(len(scores)))
-    ax.set_xticklabels(list(scores), rotation=90)
-    ax.set_ylabel(key)
-    ax.set_title(f"MultiTrainer results across {len(scores)} datasets")
-    ax.legend()
     fname = Path(save_dir) / "multitrain_results.svg"
-    _save_plot(fig, fname)
+    Plots.bars(list(scores.values()), list(scores), f"{key} across {len(scores)} datasets", fname, mean=True)
     return fname
 
 
@@ -1227,8 +1149,7 @@ def plt_color_scatter(v, f, bins: int = 20, cmap: str = "viridis", alpha: float 
         >>> f = np.random.rand(100)
         >>> plt_color_scatter(v, f)
     """
-    check_matplotlib()
-    import matplotlib.pyplot as plt
+    plt = _pyplot()
 
     # Calculate 2D histogram and corresponding colors
     hist, xedges, yedges = np.histogram2d(v, f, bins=bins)
@@ -1306,7 +1227,6 @@ def plot_depth_panels(
     cv2.imwrite(str(fname), grid)
 
 
-@plt_settings()
 def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fitness_points: bool = True):
     """Plot the evolution results stored in a tuning NDJSON file.
 
@@ -1321,14 +1241,6 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
         >>> plot_tune_results("path/to/tune_results.ndjson")
     """
     import json
-
-    import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-
-    def _save_one_file(file):
-        """Save one matplotlib plot to 'file'."""
-        plt.savefig(file, dpi=200)
-        plt.close()
-        LOGGER.info(f"Saved {file}")
 
     results_file = Path(results_file)
     with open(results_file, encoding="utf-8") as f:
@@ -1359,55 +1271,81 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
             break
         x, fitness = x[mask], fitness[mask]
     j = np.argmax(fitness)  # max fitness index
-    n = math.ceil(len(keys) ** 0.5)  # columns and rows in plot
-    plt.figure(figsize=(10, 10), tight_layout=True)
+    n = max(1, math.ceil(len(keys) ** 0.5))
+    chart = Plots(370 * n, 300 * n)
     for i, k in enumerate(keys):
         v = x[:, i + 1]
-        mu = v[j]  # best single result
-        plt.subplot(n, n, i + 1)
-        plt_color_scatter(v, fitness, cmap="viridis", alpha=0.8, edgecolors="none")
-        plt.plot(mu, fitness.max(), "k+", markersize=15)
-        plt.title(f"{k} = {mu:.3g}", fontdict={"size": 9})
-        plt.tick_params(axis="both", labelsize=8)  # Set axis label size to 8
-        if i % n != 0:
-            plt.yticks([])
-    _save_one_file(results_file.with_name("tune_scatter_plots.png"))
+        valid = np.isfinite(v)
+        if not valid.any():
+            continue
+        project = chart.axes(
+            (i % n * 370 + 82, i // n * 300 + 60, 250, 195),
+            f"{k} = {v[j]:.3g}",
+            (v[valid].min(), v[valid].max()),
+            (fitness.min(), fitness.max()),
+            3,
+        )
+        points = project(v[valid], fitness[valid])
+        # Color points by local density and mark the best trial.
+        bins = np.floor((points - points.min(0)) / [13, 10]).astype(int)
+        _, idx, counts = np.unique(bins, axis=0, return_inverse=True, return_counts=True)
+        peak = counts.max()
+        for (u, w), count in zip(points, counts[idx.ravel()]):
+            chart.draw.ellipse(
+                (u - 4, w - 4, u + 4, w + 4), fill=Plots.tint(Plots.palette[0], 0.4 + 0.6 * count / peak)
+            )
+        if valid[j]:
+            u, w = points[np.argmax(fitness[valid])]
+            chart.line([(u - 8, w), (u + 8, w)], Plots.ink, 3)
+            chart.line([(u, w - 8), (u, w + 8)], Plots.ink, 3)
+    chart.image.save(results_file.with_name("tune_scatter_plots.png"))
 
     # Fitness progress and per-dataset change from the initial to best result
     plot_records = records if isinstance(zero_mask, slice) else [r for r, keep in zip(records, zero_mask) if keep]
     datasets = sorted({k for r in plot_records for k in r.get("datasets", {})})
-    _, (ax1, ax2) = plt.subplots(
-        1,
-        2,
-        figsize=(16, max(6, len(datasets) * 0.28)),
-        gridspec_kw={"width_ratios": (1, 1.35)},
-        constrained_layout=True,
-    )
     iterations = np.array([r.get("iteration", i) for i, r in enumerate(plot_records, 1)])
     best_idx = int(all_fitness.argmax())
-    ax1.scatter(iterations, all_fitness, s=28, color="0.45", alpha=0.75, label="Iteration")
-    ax1.plot(iterations, np.maximum.accumulate(all_fitness), color="#2563eb", linewidth=2.5, label="Best so far")
-    ax1.axhline(all_fitness[0], color="#dc2626", linestyle="--", label=f"Initial {all_fitness[0]:.4f}")
-    ax1.scatter(iterations[best_idx], all_fitness[best_idx], s=90, color="#16a34a", zorder=5, label="Best")
-    ax1.set(title="Fitness Progress", xlabel="Iteration", ylabel="Fitness")
-    ax1.grid(alpha=0.2)
-    ax1.legend()
+    chart = Plots(1800 if datasets else 900, max(700, 32 * len(datasets) + 180))
+    project = chart.axes(
+        (86, 80, 745, chart.height - 220),
+        "Fitness progress",
+        (iterations.min(), iterations.max()),
+        (all_fitness.min(), all_fitness.max()),
+    )
+    points = project(iterations, all_fitness)
+    chart.text(455, chart.height - 88, "Iteration", 16)
+    chart.text(22, chart.height / 2, "Fitness", 16, angle=90)
+    for u, v in points:
+        chart.draw.ellipse((u - 4, v - 4, u + 4, v + 4), fill="#9ca3af")
+    chart.line(project(iterations, np.maximum.accumulate(all_fitness)), Plots.models[0], 3)
+    for i, color in ((0, Plots.models[1]), (best_idx, Plots.models[2])):
+        u, v = points[i]
+        chart.draw.ellipse((u - 6, v - 6, u + 6, v + 6), fill=color)
+    chart.legend(
+        [
+            ("Iteration", "#9ca3af"),
+            ("Best so far", Plots.models[0]),
+            (f"Initial {all_fitness[0]:.4f}", Plots.models[1]),
+            (f"Best {all_fitness[best_idx]:.4f} at {iterations[best_idx]}", Plots.models[2]),
+        ],
+        chart.height - 38,
+    )
     if datasets:
         initial = np.array([plot_records[0].get("datasets", {}).get(k, {}).get("fitness", 0.0) for k in datasets])
         best = np.array([plot_records[best_idx].get("datasets", {}).get(k, {}).get("fitness", 0.0) for k in datasets])
-        order = np.argsort(best - initial)
-        y = np.arange(len(datasets))
-        ax2.hlines(y, initial[order], best[order], color="0.8")
-        ax2.scatter(initial[order], y, s=24, color="#dc2626", label="Initial")
-        ax2.scatter(best[order], y, s=24, color="#16a34a", label=f"Best aggregate iteration {iterations[best_idx]}")
-        ax2.set_yticks(y)
-        ax2.set_yticklabels(np.array(datasets)[order], fontsize=8)
-        ax2.set(title="Per-Dataset Fitness: Initial vs Best Aggregate Iteration", xlabel="Fitness")
-        ax2.grid(axis="x", alpha=0.2)
-        ax2.legend()
-    else:
-        ax2.set_axis_off()
-    _save_one_file(results_file.with_name("tune_fitness.png"))
+        order = np.argsort(initial - best)
+        chart.text(942, 52, "Per-dataset fitness", 17, "start", Plots.ink)
+        low = min(initial.min(), best.min(), 0)
+        scale = 520 / (max(initial.max(), best.max(), 0) - low or 1)
+        for i, k in enumerate(order):
+            y = 100 + (i + 0.5) * (chart.height - 220) / len(order)
+            chart.text(1140, y, datasets[k][:24], 15, "end")
+            a, b = 1160 + (np.array([initial[k], best[k]]) - low) * scale
+            chart.line([(a, y), (b, y)], "#d1d5db", 3)
+            for x, color in zip((a, b), Plots.models[1:3]):
+                chart.draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=color)
+            chart.text(1700, y, f"{best[k] - initial[k]:+.4f}", 15, "start")
+    chart.image.save(results_file.with_name("tune_fitness.png"))
 
 
 def class_activation_map(

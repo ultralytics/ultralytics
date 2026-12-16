@@ -878,8 +878,8 @@ nav:
               - openvino: reference/utils/export/openvino.md
               - paddle: reference/utils/export/paddle.md
               - qnn: reference/utils/export/qnn.md
-              - rknn: reference/utils/export/rknn.md
               - rdk: reference/utils/export/rdk.md
+              - rknn: reference/utils/export/rknn.md
               - stedgeai: reference/utils/export/stedgeai.md
               - tensorflow: reference/utils/export/tensorflow.md
               - torchscript: reference/utils/export/torchscript.md
@@ -893,6 +893,7 @@ nav:
           - nms: reference/utils/nms.md
           - ops: reference/utils/ops.md
           - patches: reference/utils/patches.md
+          - plots: reference/utils/plots.md
           - plotting: reference/utils/plotting.md
           - tal: reference/utils/tal.md
           - torch_utils: reference/utils/torch_utils.md

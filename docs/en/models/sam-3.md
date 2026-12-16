@@ -273,6 +273,8 @@ SAM 3 supports both Promptable Concept Segmentation (PCS) and Promptable Visual 
 
 ### Video Concept Segmentation
 
+`SAM3VideoPredictor` and `SAM3VideoSemanticPredictor` track one video per call, so pass a single video file or a list of frames as `source` and loop over your videos in your own code. A stream, an image folder, or a folder, glob or `.txt` file list with several videos raises `ValueError: Pass a video file or a list of frames, e.g. source=sorted(glob.glob('dir/*.jpg'))`.
+
 #### Track Concepts Across Video with Bounding Boxes
 
 !!! example "Video Tracking with Visual Prompts"

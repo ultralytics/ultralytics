@@ -944,7 +944,7 @@ def test_train_multi():
     sweep_dir = model.trainer.save_dir
     assert sweep_dir.name.startswith("multitrain")  # all runs grouped under one sweep directory
     assert (sweep_dir / "multitrain_results.json").exists()  # results JSON for post-processing
-    assert (sweep_dir / "multitrain_results.png").exists()  # cross-dataset results plot
+    assert (sweep_dir / "multitrain_results.svg").exists()  # cross-dataset results plot
 
 
 def test_normalize_platform_uri():

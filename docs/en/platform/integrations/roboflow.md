@@ -62,7 +62,7 @@ Roboflow projects are mapped to the matching [YOLO task type](../data/index.md#s
 
 ### Does Platform store my Roboflow API key?
 
-Yes, when the workspace owner connects with it; see [saved provider keys](../account/api-keys.md#provider-keys-for-agents-and-annotation).
+Platform [saves the key](../account/api-keys.md#provider-keys-for-agents-and-annotation) for future imports when the workspace owner connects with it. A key entered by another team member is used only for that import.
 
 ### Which Roboflow projects are imported?
 

@@ -487,15 +487,19 @@ class UltralyticsTracker:
         focus = 0.22 * (1.0 + small - follow) * population * min(1.0, clutter / 0.41) ** 4
         gain = cluttered * max(0.0, 3.5 * clutter - 1.0)
         calibrated_conf = conf * (1.0 + gain)
-        # Raise the confirmation threshold for small, static detections in cluttered scenes.
+        # At low frame rates, a large, wide box needs more support when its class is rare in the scene.
         cost = (
-            0.6 * risk
+            1.8 * slow**2 * (1.0 - peers) * (1.0 - relative) * (1.0 - aspect**4) * np.minimum(1.0, area / 0.012)
+            + 0.6 * risk
             + 0.18 * lag * support * aspect**2
             + relative**2 * (1.0 - slow) * (1.0 - pressure) * (focus + cluttered * small)
         )
         pivot = min(0.4, seed - 0.15) + cost - 0.26 * relief + 0.14 * (1.0 - follow) * relative**2 * (1.0 - relief)
-        # Integrate the confidence margin in seconds. Cap the contribution of a single frame at low frame rates.
-        evidence = -0.5 * np.expm1(-min(0.16, dt) / 0.5) * (calibrated_conf - pivot).clip(-0.5, 0.5)
+        # Limit the evidence a stationary background detection can gain from a crowd.
+        margin = np.minimum(
+            calibrated_conf - pivot, conf - 0.3 * (1.0 - small) + follow**2 + 0.3 * self.density**4 + 0.3 * elapsed**2
+        )
+        evidence = -0.5 * np.expm1(-min(0.16, dt) / 0.5) * margin.clip(-0.5, 0.5)
         discount = 0.3 * relief * (1.0 - 0.6 * cluttered)
         threshold = seed - np.minimum(discount, max(0.0, min(seed - 0.2, 0.85 * (1.0 - seed))))
         return calibrated_conf >= threshold.astype(conf.dtype), evidence, dense, cost, pressure, relief
@@ -719,8 +723,10 @@ class UltralyticsTracker:
             cost, pressure, relief = cost[seen], pressure[seen], relief[seen]
             fast = confidence >= max(seed, 0.9 - 0.12 * dense)
             steady = hits * min(0.1, dt) >= 0.95
-            sustained = steady & (confidence >= seed) & (score >= seed)
-            strong = (d["peak"][k] >= 0.75) & (confidence + score > 1.15 + 0.45 * cost)
+            peak = d["peak"][k]
+            drop = (0.5 * (1.0 - elapsed) + (slow * cost) ** 2) * (peak - confidence)
+            sustained = steady & (confidence >= seed + drop) & (score >= seed)
+            strong = (peak >= 0.75) & (confidence + score > 1.15 + 0.45 * cost)
             discrepancy = (state[seen, :2] - d["state"][k, :2]) / size[seen]
             noise = np.sqrt(np.einsum("ij,ij->i", discrepancy, discrepancy)) * (1.0 - 0.65 * elapsed)
             ready = fast | (hits >= 2)

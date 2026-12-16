@@ -1,3 +1,4 @@
+# Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 """Static Ultralytics charts for training, validation and tuning."""
 
 from __future__ import annotations

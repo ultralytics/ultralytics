@@ -109,16 +109,16 @@ COCO-Text and HierText word annotations.
 
 ### `OCR` Arguments
 
-| Argument      | Type                | Default             | Description                                                                                                                                                                        |
-| ------------- | ------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`       | `str`               | `'yolo26x-text.pt'` | Text detector. You can also [use your own detection, OBB, or segmentation model](#read-text-inside-your-own-detections) with one word or line per region.                          |
-| `imgsz`       | `int`               | `1280`              | Detector image size. Smaller images run at their own size.                                                                                                                         |
-| `recognizer`  | `str` or `Callable` | `'paddleocr'`       | PP-OCRv6 on ONNX Runtime. You can select [TensorRT](#choose-a-model-and-recognizer), a [language model](#supported-languages), or a [custom recognizer](#use-a-custom-recognizer). |
-| `line_width`  | `int`               | `2`                 | Width of the text outlines in pixels.                                                                                                                                              |
-| `show`        | `bool`              | `False`             | Display the annotated image in a window. Use `result.plot_im` in a notebook or on a headless server.                                                                               |
-| `show_labels` | `bool`              | `True`              | Draw recognized text on the image. Turn this off to keep only the outlines.                                                                                                        |
-| `show_conf`   | `bool`              | `True`              | Append recognition confidence to each visible text label.                                                                                                                          |
-| `verbose`     | `bool`              | `True`              | Log the input shape, detection counts, and processing time.                                                                                                                        |
+| Argument      | Type                      | Default             | Description                                                                                                                                                                        |
+| ------------- | ------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`       | `str`                     | `'yolo26x-text.pt'` | Text detector. You can also [use your own detection, OBB, or segmentation model](#read-text-inside-your-own-detections) with one word or line per region.                          |
+| `imgsz`       | `int`, `tuple`, or `list` | `1280`              | For an integer, OCR rounds the longer side up to a multiple of 32 and caps the target at `imgsz`. A pair sets the target height and width.                                         |
+| `recognizer`  | `str` or `Callable`       | `'paddleocr'`       | PP-OCRv6 on ONNX Runtime. You can select [TensorRT](#choose-a-model-and-recognizer), a [language model](#supported-languages), or a [custom recognizer](#use-a-custom-recognizer). |
+| `line_width`  | `int`                     | `2`                 | Width of the text outlines in pixels.                                                                                                                                              |
+| `show`        | `bool`                    | `False`             | Display the annotated image in a window. Use `result.plot_im` in a notebook or on a headless server.                                                                               |
+| `show_labels` | `bool`                    | `True`              | Draw recognized text on the image. Turn this off to keep only the outlines.                                                                                                        |
+| `show_conf`   | `bool`                    | `True`              | Append recognition confidence to each visible text label.                                                                                                                          |
+| `verbose`     | `bool`                    | `True`              | Log the input shape, detection counts, and processing time.                                                                                                                        |
 
 `OCR` also passes the [inference arguments](../modes/predict.md#inference-arguments) `conf`, `iou`, `classes`, `device`,
 `imgsz`, `max_det`, and `quantize` to the detector; prediction arguments that are not [solution

@@ -434,6 +434,15 @@ class IterableSimpleNamespace(SimpleNamespace):
         return getattr(self, key, default)
 
 
+@lru_cache(maxsize=1)
+def check_matplotlib():
+    """Install Matplotlib on first use and report whether plots are available."""
+    from ultralytics.utils.checks import check_requirements
+
+    check_requirements("matplotlib>=3.3.0")
+    return is_pip_package("matplotlib")
+
+
 def plt_settings(rcparams=None, backend="Agg"):
     """Decorator to temporarily set rc parameters and the backend for a plotting function.
 
@@ -461,7 +470,8 @@ def plt_settings(rcparams=None, backend="Agg"):
 
         def wrapper(*args, **kwargs):
             """Set rc parameters and backend, call the original function, and restore the settings."""
-            import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
+            check_matplotlib()
+            import matplotlib.pyplot as plt
 
             # Prepend Arial Unicode for non-Latin text (CJK, Arabic, etc.); matplotlib falls back if missing
             if "font.sans-serif" not in rcparams and not wrapper._fonts_registered:

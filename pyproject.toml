@@ -66,7 +66,6 @@ classifiers = [
 dependencies = [
     "numpy>=1.23.0; platform_system != 'Darwin'",
     "numpy>=1.23.0,!=2.0.*,!=2.1.*,!=2.2.*,!=2.3.0,!=2.3.1,!=2.3.2,!=2.3.3,!=2.3.4; platform_system == 'Darwin'",  # Accelerate matmul bug fixed in 2.3.5
-    "matplotlib>=3.3.0",
     "opencv-python>=4.7.0,!=4.13.0.90", # 4.13.0.90 FIPS selftest crash https://github.com/ultralytics/ultralytics/issues/23373
     "pillow>=7.1.2",
     "requests>=2.23.0",
@@ -156,6 +155,7 @@ export = [
     "torch>=2.12.0,<2.15.0; platform_system == 'Linux' and platform_machine == 'aarch64' and python_version == '3.11'",
 ]
 solutions = [
+    "matplotlib>=3.3.0",  # Analytics charts
     "shapely>=2.0.0",    # shapely for point and polygon data matching
     "lap>=0.5.12",  # for solution tracking linear assignment
     # CLIP for similarity search auto-installs on first use via ultralytics.nn.text_model (https://github.com/ultralytics/CLIP)

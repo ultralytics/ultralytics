@@ -52,6 +52,7 @@ from ultralytics.utils import (
     downloads,
     env_bool,
     is_github_action_running,
+    is_pip_package,
     url2file,
 )
 from ultralytics.utils.files import missing_path_hint
@@ -163,13 +164,19 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
         >>> parse_requirements(package="ultralytics")
     """
     if package:
-        from packaging.markers import Marker  # scoped, 'packaging' is a matplotlib dependency
+        if not is_pip_package("packaging"):
+            check_requirements("packaging")
+        if is_pip_package("packaging") or extra:  # extra requirements always have markers
+            from packaging.markers import Marker
+        else:
+            LOGGER.warning("Install packaging to include conditional dependencies in the report.")
+            Marker = None
 
         requires = [
             x
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
             if ("extra == " in x) == bool(extra)
-            and (";" not in x or Marker(x.partition(";")[2]).evaluate({"extra": extra}))
+            and (";" not in x or (Marker and Marker(x.partition(";")[2]).evaluate({"extra": extra})))
         ]
     else:
         requires = Path(file_path).read_text().splitlines()
@@ -474,15 +481,16 @@ def check_font(font=FONT):
         if path.is_file():
             return path
 
-    from matplotlib import font_manager
+    if is_pip_package("matplotlib"):
+        from matplotlib import font_manager
 
-    # Match the regular family even when the file has a different name, e.g. ARIALUNI.TTF.
-    family = (family or name).casefold()
-    for f in font_manager.fontManager.ttflist:
-        regular = f.name.casefold() == family and f.style == "normal" and f.weight in (400, "normal")
-        filename = os.path.basename(f.fname).casefold()
-        if (regular or key in (filename, os.path.splitext(filename)[0])) and os.path.isfile(f.fname):
-            return f.fname
+        # Match the regular family even when the file has a different name, e.g. ARIALUNI.TTF.
+        family = (family or name).casefold()
+        for f in font_manager.fontManager.ttflist:
+            regular = f.name.casefold() == family and f.style == "normal" and f.weight in (400, "normal")
+            filename = os.path.basename(f.fname).casefold()
+            if (regular or key in (filename, os.path.splitext(filename)[0])) and os.path.isfile(f.fname):
+                return f.fname
 
     # Download to USER_CONFIG_DIR if missing
     url = f"{ASSETS_URL}/{name}"

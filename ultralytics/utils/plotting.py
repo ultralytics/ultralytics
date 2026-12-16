@@ -18,7 +18,7 @@ import torch
 from PIL import Image, ImageDraw, ImageFont, features
 from PIL import __version__ as pil_version
 
-from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, ops, plt_settings, threaded
+from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, check_matplotlib, ops, plt_settings, threaded
 from ultralytics.utils.checks import FONT, FONT_UNICODE, check_font, check_version, is_ascii
 from ultralytics.utils.files import increment_path
 from ultralytics.utils.torch_utils import TORCH_1_10
@@ -1227,7 +1227,8 @@ def plt_color_scatter(v, f, bins: int = 20, cmap: str = "viridis", alpha: float 
         >>> f = np.random.rand(100)
         >>> plt_color_scatter(v, f)
     """
-    import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
+    check_matplotlib()
+    import matplotlib.pyplot as plt
 
     # Calculate 2D histogram and corresponding colors
     hist, xedges, yedges = np.histogram2d(v, f, bins=bins)

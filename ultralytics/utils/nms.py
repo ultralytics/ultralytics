@@ -114,8 +114,9 @@ def non_max_suppression(
 
     if not batched or candidates is not None:
         counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
-    if candidates is not None:
-        candidates.extend(det.split(counts))
+        detections = det.split(counts)
+        if candidates is not None:
+            candidates.extend(detections)
     if batched:
         # The class offsets of the loop below, then one row offset per image that float64 adds without rounding
         boxes = (det[:, :4] + det[:, 5:6] * (0 if agnostic else max_wh)).double()
@@ -126,14 +127,13 @@ def non_max_suppression(
         output = [v[:max_det] for v in det[i].split(counts)]
         return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
 
-    counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
     if not rotated and prediction.device.type != "xpu" and min(max(counts, default=0), max_nms) > TORCHVISION_NMS_MIN:
         import torchvision  # noqa: F401, before the time limit starts: large candidate sets use its NMS kernel
 
     t = time.time()
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
     keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * bs  # to store the kept idxs
-    for xi, (x, xk) in enumerate(zip(det.split(counts), a.split(counts))):  # image index, (preds, preds indices)
+    for xi, (x, xk) in enumerate(zip(detections, a.split(counts))):  # image index, (preds, preds indices)
         # Check shape
         n = x.shape[0]  # number of boxes
         if not n:  # no boxes

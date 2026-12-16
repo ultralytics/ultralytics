@@ -50,7 +50,7 @@ from ultralytics.utils.checks import check_amp, check_file, check_imgsz, check_m
 from ultralytics.utils.dist import ddp_cleanup, generate_ddp_command
 from ultralytics.utils.files import get_latest_run
 from ultralytics.utils.patches import override_configs
-from ultralytics.utils.plotting import plot_results
+from ultralytics.utils.plotting import _read_results_csv, plot_results
 from ultralytics.utils.torch_utils import (
     TORCH_1_11,
     TORCH_2_0,
@@ -773,12 +773,10 @@ class BaseTrainer:
             self.accelerator.empty_cache()
 
     def read_results_csv(self):
-        """Read results.csv into a dictionary using polars."""
-        import polars as pl  # scope for faster 'import ultralytics'
-
+        """Read results.csv into a dictionary of training history by column."""
         try:
-            return pl.read_csv(self.csv.read_bytes(), infer_schema_length=None).to_dict(as_series=False)
-        except Exception:
+            return _read_results_csv(self.csv)
+        except (OSError, ValueError):
             return {}
 
     def _model_train(self):

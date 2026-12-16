@@ -112,7 +112,7 @@ The examples below run YOLO model validation with custom arguments in Python and
 
 !!! tip "Export ConfusionMatrix"
 
-    You can also export [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) results in different formats, for example as a DataFrame:
+    You can also export [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) results as a table:
 
     ```python
     from ultralytics import YOLO
@@ -180,9 +180,11 @@ The returned metrics object also exposes export helpers from [`DataExportMixin`]
 | Method      | Return Type            | Description                                                                |
 | ----------- | ---------------------- | -------------------------------------------------------------------------- |
 | `summary()` | `List[Dict[str, Any]]` | Returns the validation results as a list of dictionaries, one per row.     |
-| `to_df()`   | `DataFrame`            | Returns the validation results as a structured Polars DataFrame.           |
+| `to_df()`   | `Polars`               | Returns a built-in table of row dictionaries with column access by name.   |
 | `to_csv()`  | `str`                  | Exports the validation results in CSV format and returns the CSV string.   |
 | `to_json()` | `str`                  | Exports the validation results in JSON format and returns the JSON string. |
+
+To use the third-party Polars API, install Polars and call `polars.DataFrame(results.to_df())`.
 
 Detection, segmentation, semantic segmentation, pose, and OBB results have one row per class in the validation labels,
 so `to_csv()` and `to_json()` export per-class metrics:

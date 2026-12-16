@@ -120,7 +120,7 @@ MIGraphX inference uses the standard [ONNX export](onnx.md). Export the model to
 - **Automatic provider selection**: On a ROCm host the ONNX backend registers the plugin and selects `MIGraphXExecutionProvider` with no code changes. If the plugin is missing or fails to load, inference falls back to the CPU with a warning.
 - **Graph optimization**: MIGraphX applies operator fusion, memory planning, and kernel selection tuned for AMD GPU architectures.
 - **Zero-copy IO binding**: Inputs and outputs are bound directly to GPU tensors through the DLPack protocol, avoiding host round-trips during inference.
-- **Precision options**: Run FP32 or export an [FP16](https://www.ultralytics.com/glossary/half-precision) ONNX model for reduced-precision inference.
+- **Precision options**: Run FP32 or export an [FP16](https://www.ultralytics.com/glossary/half-precision) ONNX model with `quantize=16`. In the [benchmarks](#benchmarks) below, FP16 inference is about 1.6x to 3.1x faster than FP32 with nearly identical accuracy, except for YOLO26n-cls, which already takes about 0.5 ms in FP32.
 - **Portable artifact**: A single `.onnx` file runs on CPUs, NVIDIA GPUs, and AMD GPUs, letting you target multiple platforms from one export.
 - **Reproducible deployment**: The full stack (ROCm PyTorch, the MIGraphX plugin, and its libraries) installs through `pip` from AMD's ROCm wheel indexes.
 
@@ -233,116 +233,151 @@ For a ready-to-run environment, [`Dockerfile-amd`](https://github.com/ultralytic
 
 ## Benchmarks
 
-YOLO26 [benchmarks](../modes/benchmark.md) below were run by the Ultralytics team on an AMD Radeon 8060S GPU (Ryzen AI Max+ PRO 395), comparing speed and accuracy between PyTorch and ONNX on the MIGraphX execution provider. Both formats run at FP32 precision on the GPU, PyTorch through ROCm and ONNX through MIGraphX.
+YOLO26 [benchmarks](../modes/benchmark.md) below were run by the Ultralytics team on an AMD Radeon 8060S GPU (Ryzen AI Max+ PRO 395), comparing speed and accuracy between PyTorch and ONNX on the MIGraphX execution provider. PyTorch runs through ROCm at FP32 precision, `ONNX (MIGraphX)` is the default FP32 export, and `ONNX FP16 (MIGraphX)` is the same model exported with `quantize=16`.
 
 !!! tip "Performance"
 
     === "Detection (COCO)"
 
-        | Model   | Format          | Status | Size (MB) | metrics/mAP50-95(B) | Inference time (ms/im) |
-        | ------- | --------------- | ------ | --------- | ------------------- | ---------------------- |
-        | YOLO26n | PyTorch         | ✅     | 5.3       | 0.4089              | 4.1                    |
-        | YOLO26n | ONNX (MIGraphX) | ✅     | 9.5       | 0.4089              | 2.1                    |
-        | YOLO26s | PyTorch         | ✅     | 19.5      | 0.4850              | 7.2                    |
-        | YOLO26s | ONNX (MIGraphX) | ✅     | 36.5      | 0.4850              | 4.7                    |
-        | YOLO26m | PyTorch         | ✅     | 42.2      | 0.5323              | 14.6                   |
-        | YOLO26m | ONNX (MIGraphX) | ✅     | 78.2      | 0.5323              | 10.9                   |
-        | YOLO26l | PyTorch         | ✅     | 50.7      | 0.5489              | 18.5                   |
-        | YOLO26l | ONNX (MIGraphX) | ✅     | 95.0      | 0.5489              | 15.0                   |
-        | YOLO26x | PyTorch         | ✅     | 113.2     | 0.5748              | 37.4                   |
-        | YOLO26x | ONNX (MIGraphX) | ✅     | 212.9     | 0.5748              | 27.1                   |
+        | Model   | Format               | Status | Size (MB) | metrics/mAP50-95(B) | Inference time (ms/im) |
+        | ------- | -------------------- | ------ | --------- | ------------------- | ---------------------- |
+        | YOLO26n | PyTorch              | ✅     | 5.3       | 0.4089              | 4.0                    |
+        | YOLO26n | ONNX (MIGraphX)      | ✅     | 9.5       | 0.4089              | 1.9                    |
+        | YOLO26n | ONNX FP16 (MIGraphX) | ✅     | 4.8       | 0.4088              | 1.1                    |
+        | YOLO26s | PyTorch              | ✅     | 19.5      | 0.4850              | 6.8                    |
+        | YOLO26s | ONNX (MIGraphX)      | ✅     | 36.5      | 0.4850              | 4.4                    |
+        | YOLO26s | ONNX FP16 (MIGraphX) | ✅     | 18.3      | 0.4847              | 2.0                    |
+        | YOLO26m | PyTorch              | ✅     | 42.2      | 0.5323              | 14.5                   |
+        | YOLO26m | ONNX (MIGraphX)      | ✅     | 78.2      | 0.5323              | 10.1                   |
+        | YOLO26m | ONNX FP16 (MIGraphX) | ✅     | 39.1      | 0.5320              | 4.0                    |
+        | YOLO26l | PyTorch              | ✅     | 50.7      | 0.5489              | 18.1                   |
+        | YOLO26l | ONNX (MIGraphX)      | ✅     | 95.0      | 0.5489              | 13.5                   |
+        | YOLO26l | ONNX FP16 (MIGraphX) | ✅     | 47.6      | 0.5485              | 5.2                    |
+        | YOLO26x | PyTorch              | ✅     | 113.2     | 0.5748              | 37.6                   |
+        | YOLO26x | ONNX (MIGraphX)      | ✅     | 212.9     | 0.5748              | 25.6                   |
+        | YOLO26x | ONNX FP16 (MIGraphX) | ✅     | 106.6     | 0.5745              | 9.4                    |
 
     === "Segmentation (COCO)"
 
-        | Model       | Format          | Status | Size (MB) | metrics/mAP50-95(B) | metrics/mAP50-95(M) | Inference time (ms/im) |
-        | ----------- | --------------- | ------ | --------- | ------------------- | ------------------- | ---------------------- |
-        | YOLO26n-seg | PyTorch         | ✅     | 6.4       | 0.4057              | 0.3444              | 4.9                    |
-        | YOLO26n-seg | ONNX (MIGraphX) | ✅     | 10.7      | 0.4057              | 0.3444              | 3.0                    |
-        | YOLO26s-seg | PyTorch         | ✅     | 22.4      | 0.4807              | 0.4040              | 8.6                    |
-        | YOLO26s-seg | ONNX (MIGraphX) | ✅     | 40.0      | 0.4807              | 0.4040              | 6.4                    |
-        | YOLO26m-seg | PyTorch         | ✅     | 52.2      | 0.5315              | 0.4445              | 18.7                   |
-        | YOLO26m-seg | ONNX (MIGraphX) | ✅     | 90.2      | 0.5316              | 0.4445              | 16.2                   |
-        | YOLO26l-seg | PyTorch         | ✅     | 60.7      | 0.5497              | 0.4587              | 21.8                   |
-        | YOLO26l-seg | ONNX (MIGraphX) | ✅     | 107.1     | 0.5497              | 0.4587              | 20.3                   |
-        | YOLO26x-seg | PyTorch         | ✅     | 135.5     | 0.5711              | 0.4747              | 44.5                   |
-        | YOLO26x-seg | ONNX (MIGraphX) | ✅     | 240.0     | 0.5711              | 0.4747              | 38.0                   |
+        | Model       | Format               | Status | Size (MB) | metrics/mAP50-95(B) | metrics/mAP50-95(M) | Inference time (ms/im) |
+        | ----------- | -------------------- | ------ | --------- | ------------------- | ------------------- | ---------------------- |
+        | YOLO26n-seg | PyTorch              | ✅     | 6.4       | 0.4057              | 0.3437              | 4.9                    |
+        | YOLO26n-seg | ONNX (MIGraphX)      | ✅     | 10.7      | 0.4057              | 0.3437              | 3.0                    |
+        | YOLO26n-seg | ONNX FP16 (MIGraphX) | ✅     | 5.4       | 0.4057              | 0.3438              | 1.9                    |
+        | YOLO26s-seg | PyTorch              | ✅     | 22.4      | 0.4807              | 0.4028              | 8.2                    |
+        | YOLO26s-seg | ONNX (MIGraphX)      | ✅     | 40.0      | 0.4807              | 0.4028              | 6.2                    |
+        | YOLO26s-seg | ONNX FP16 (MIGraphX) | ✅     | 20.0      | 0.4803              | 0.4026              | 3.0                    |
+        | YOLO26m-seg | PyTorch              | ✅     | 52.2      | 0.5315              | 0.4429              | 17.8                   |
+        | YOLO26m-seg | ONNX (MIGraphX)      | ✅     | 90.2      | 0.5316              | 0.4429              | 15.4                   |
+        | YOLO26m-seg | ONNX FP16 (MIGraphX) | ✅     | 45.2      | 0.5312              | 0.4429              | 6.2                    |
+        | YOLO26l-seg | PyTorch              | ✅     | 60.7      | 0.5497              | 0.4569              | 21.7                   |
+        | YOLO26l-seg | ONNX (MIGraphX)      | ✅     | 107.1     | 0.5497              | 0.4569              | 18.8                   |
+        | YOLO26l-seg | ONNX FP16 (MIGraphX) | ✅     | 53.6      | 0.5494              | 0.4571              | 7.3                    |
+        | YOLO26x-seg | PyTorch              | ✅     | 135.5     | 0.5711              | 0.4730              | 45.5                   |
+        | YOLO26x-seg | ONNX (MIGraphX)      | ✅     | 240.0     | 0.5711              | 0.4730              | 36.9                   |
+        | YOLO26x-seg | ONNX FP16 (MIGraphX) | ✅     | 120.1     | 0.5707              | 0.4729              | 13.3                   |
 
     === "Semantic Segmentation (Cityscapes)"
 
-        | Model       | Format          | Status | Size (MB) | metrics/mIoU | Inference time (ms/im) |
-        | ----------- | --------------- | ------ | --------- | ------------ | ---------------------- |
-        | YOLO26n-sem | PyTorch         | ✅     | 3.3       | 0.7819       | 21.3                   |
-        | YOLO26n-sem | ONNX (MIGraphX) | ✅     | 6.0       | 0.7819       | 18.6                   |
-        | YOLO26s-sem | PyTorch         | ✅     | 12.6      | 0.8076       | 55.3                   |
-        | YOLO26s-sem | ONNX (MIGraphX) | ✅     | 23.7      | 0.8076       | 37.7                   |
-        | YOLO26m-sem | PyTorch         | ✅     | 27.6      | 0.8194       | 153.1                  |
-        | YOLO26m-sem | ONNX (MIGraphX) | ✅     | 50.1      | 0.8194       | 86.3                   |
-        | YOLO26l-sem | PyTorch         | ✅     | 34.5      | 0.8284       | 191.1                  |
-        | YOLO26l-sem | ONNX (MIGraphX) | ✅     | 63.7      | 0.8284       | 119.6                  |
-        | YOLO26x-sem | PyTorch         | ✅     | 77.0      | 0.8364       | 419.0                  |
-        | YOLO26x-sem | ONNX (MIGraphX) | ✅     | 143.1     | 0.8364       | 228.4                  |
+        | Model       | Format               | Status | Size (MB) | metrics/mIoU | Inference time (ms/im) |
+        | ----------- | -------------------- | ------ | --------- | ------------ | ---------------------- |
+        | YOLO26n-sem | PyTorch              | ✅     | 3.3       | 0.7819       | 22.1                   |
+        | YOLO26n-sem | ONNX (MIGraphX)      | ✅     | 6.0       | 0.7819       | 13.0                   |
+        | YOLO26n-sem | ONNX FP16 (MIGraphX) | ✅     | 3.0       | 0.7819       | 6.2                    |
+        | YOLO26s-sem | PyTorch              | ✅     | 12.6      | 0.8076       | 56.2                   |
+        | YOLO26s-sem | ONNX (MIGraphX)      | ✅     | 23.7      | 0.8076       | 28.5                   |
+        | YOLO26s-sem | ONNX FP16 (MIGraphX) | ✅     | 11.9      | 0.8076       | 12.6                   |
+        | YOLO26m-sem | PyTorch              | ✅     | 27.6      | 0.8194       | 155.3                  |
+        | YOLO26m-sem | ONNX (MIGraphX)      | ✅     | 50.1      | 0.8194       | 73.1                   |
+        | YOLO26m-sem | ONNX FP16 (MIGraphX) | ✅     | 25.1      | 0.8194       | 30.1                   |
+        | YOLO26l-sem | PyTorch              | ✅     | 34.5      | 0.8284       | 193.1                  |
+        | YOLO26l-sem | ONNX (MIGraphX)      | ✅     | 63.7      | 0.8284       | 96.1                   |
+        | YOLO26l-sem | ONNX FP16 (MIGraphX) | ✅     | 31.9      | 0.8284       | 39.6                   |
+        | YOLO26x-sem | PyTorch              | ✅     | 77.0      | 0.8364       | 416.2                  |
+        | YOLO26x-sem | ONNX (MIGraphX)      | ✅     | 143.1     | 0.8364       | 180.8                  |
+        | YOLO26x-sem | ONNX FP16 (MIGraphX) | ✅     | 71.6      | 0.8364       | 72.8                   |
 
     === "Depth Estimation (NYU Depth V2)"
 
-        | Model         | Format          | Status | Size (MB) | metrics/delta1 | metrics/abs_rel | metrics/rmse | Inference time (ms/im) |
-        | ------------- | --------------- | ------ | --------- | -------------- | --------------- | ------------ | ---------------------- |
-        | YOLO26n-depth | PyTorch         | ✅     | 12.4      | 0.7834         | 0.1563          | 0.5701       | 5.6                    |
-        | YOLO26n-depth | ONNX (MIGraphX) | ✅     | 19.8      | 0.7834         | 0.1563          | 0.5701       | 6.0                    |
-        | YOLO26s-depth | PyTorch         | ✅     | 25.5      | 0.7932         | 0.1500          | 0.5570       | 9.0                    |
-        | YOLO26s-depth | ONNX (MIGraphX) | ✅     | 46.0      | 0.7932         | 0.1500          | 0.5570       | 9.2                    |
-        | YOLO26m-depth | PyTorch         | ✅     | 44.8      | 0.8404         | 0.1275          | 0.5309       | 19.0                   |
-        | YOLO26m-depth | ONNX (MIGraphX) | ✅     | 84.3      | 0.8404         | 0.1275          | 0.5309       | 18.0                   |
-        | YOLO26l-depth | PyTorch         | ✅     | 53.3      | 0.8529         | 0.1202          | 0.5169       | 24.0                   |
-        | YOLO26l-depth | ONNX (MIGraphX) | ✅     | 101.2     | 0.8529         | 0.1202          | 0.5169       | 22.5                   |
-        | YOLO26x-depth | PyTorch         | ✅     | 109.3     | 0.8600         | 0.1155          | 0.5061       | 47.7                   |
-        | YOLO26x-depth | ONNX (MIGraphX) | ✅     | 213.0     | 0.8600         | 0.1155          | 0.5061       | 38.4                   |
+        | Model         | Format               | Status | Size (MB) | metrics/delta1 | metrics/abs_rel | metrics/rmse | Inference time (ms/im) |
+        | ------------- | -------------------- | ------ | --------- | -------------- | --------------- | ------------ | ---------------------- |
+        | YOLO26n-depth | PyTorch              | ✅     | 12.4      | 0.7834         | 0.1563          | 0.5701       | 5.9                    |
+        | YOLO26n-depth | ONNX (MIGraphX)      | ✅     | 19.8      | 0.7834         | 0.1563          | 0.5701       | 6.0                    |
+        | YOLO26n-depth | ONNX FP16 (MIGraphX) | ✅     | 10.0      | 0.7833         | 0.1563          | 0.5702       | 2.9                    |
+        | YOLO26s-depth | PyTorch              | ✅     | 25.5      | 0.7932         | 0.1500          | 0.5570       | 9.1                    |
+        | YOLO26s-depth | ONNX (MIGraphX)      | ✅     | 46.0      | 0.7932         | 0.1500          | 0.5570       | 9.1                    |
+        | YOLO26s-depth | ONNX FP16 (MIGraphX) | ✅     | 23.0      | 0.7932         | 0.1500          | 0.5570       | 3.7                    |
+        | YOLO26m-depth | PyTorch              | ✅     | 44.8      | 0.8404         | 0.1275          | 0.5309       | 19.5                   |
+        | YOLO26m-depth | ONNX (MIGraphX)      | ✅     | 84.3      | 0.8404         | 0.1275          | 0.5309       | 17.0                   |
+        | YOLO26m-depth | ONNX FP16 (MIGraphX) | ✅     | 42.2      | 0.8404         | 0.1275          | 0.5309       | 6.1                    |
+        | YOLO26l-depth | PyTorch              | ✅     | 53.3      | 0.8529         | 0.1202          | 0.5169       | 23.8                   |
+        | YOLO26l-depth | ONNX (MIGraphX)      | ✅     | 101.2     | 0.8529         | 0.1202          | 0.5169       | 21.4                   |
+        | YOLO26l-depth | ONNX FP16 (MIGraphX) | ✅     | 50.7      | 0.8529         | 0.1203          | 0.5169       | 7.7                    |
+        | YOLO26x-depth | PyTorch              | ✅     | 109.3     | 0.8600         | 0.1155          | 0.5061       | 45.7                   |
+        | YOLO26x-depth | ONNX (MIGraphX)      | ✅     | 213.0     | 0.8600         | 0.1155          | 0.5061       | 34.6                   |
+        | YOLO26x-depth | ONNX FP16 (MIGraphX) | ✅     | 106.6     | 0.8601         | 0.1155          | 0.5061       | 12.5                   |
 
     === "Classification (ImageNet)"
 
-        | Model       | Format          | Status | Size (MB) | acc (top1) | acc (top5) | Inference time (ms/im) |
-        | ----------- | --------------- | ------ | --------- | ---------- | ---------- | ---------------------- |
-        | YOLO26n-cls | PyTorch         | ✅     | 5.5       | 0.7139     | 0.9010     | 1.8                    |
-        | YOLO26n-cls | ONNX (MIGraphX) | ✅     | 10.8      | 0.7139     | 0.9010     | 0.6                    |
-        | YOLO26s-cls | PyTorch         | ✅     | 13.0      | 0.7598     | 0.9290     | 2.0                    |
-        | YOLO26s-cls | ONNX (MIGraphX) | ✅     | 25.7      | 0.7598     | 0.9290     | 1.0                    |
-        | YOLO26m-cls | PyTorch         | ✅     | 22.4      | 0.7808     | 0.9416     | 3.1                    |
-        | YOLO26m-cls | ONNX (MIGraphX) | ✅     | 44.4      | 0.7808     | 0.9416     | 2.0                    |
-        | YOLO26l-cls | PyTorch         | ✅     | 27.2      | 0.7903     | 0.9458     | 4.3                    |
-        | YOLO26l-cls | ONNX (MIGraphX) | ✅     | 53.9      | 0.7903     | 0.9458     | 2.8                    |
-        | YOLO26x-cls | PyTorch         | ✅     | 56.8      | 0.7990     | 0.9504     | 6.7                    |
-        | YOLO26x-cls | ONNX (MIGraphX) | ✅     | 113.1     | 0.7990     | 0.9504     | 4.2                    |
+        | Model       | Format               | Status | Size (MB) | acc (top1) | acc (top5) | Inference time (ms/im) |
+        | ----------- | -------------------- | ------ | --------- | ---------- | ---------- | ---------------------- |
+        | YOLO26n-cls | PyTorch              | ✅     | 5.5       | 0.7139     | 0.9010     | 1.6                    |
+        | YOLO26n-cls | ONNX (MIGraphX)      | ✅     | 10.8      | 0.7139     | 0.9010     | 0.5                    |
+        | YOLO26n-cls | ONNX FP16 (MIGraphX) | ✅     | 5.4       | 0.7140     | 0.9010     | 0.5                    |
+        | YOLO26s-cls | PyTorch              | ✅     | 13.0      | 0.7598     | 0.9290     | 1.8                    |
+        | YOLO26s-cls | ONNX (MIGraphX)      | ✅     | 25.7      | 0.7598     | 0.9290     | 0.9                    |
+        | YOLO26s-cls | ONNX FP16 (MIGraphX) | ✅     | 12.9      | 0.7599     | 0.9290     | 0.5                    |
+        | YOLO26m-cls | PyTorch              | ✅     | 22.4      | 0.7808     | 0.9416     | 2.7                    |
+        | YOLO26m-cls | ONNX (MIGraphX)      | ✅     | 44.4      | 0.7808     | 0.9416     | 1.9                    |
+        | YOLO26m-cls | ONNX FP16 (MIGraphX) | ✅     | 22.2      | 0.7808     | 0.9416     | 0.6                    |
+        | YOLO26l-cls | PyTorch              | ✅     | 27.2      | 0.7903     | 0.9458     | 3.9                    |
+        | YOLO26l-cls | ONNX (MIGraphX)      | ✅     | 53.9      | 0.7903     | 0.9458     | 2.7                    |
+        | YOLO26l-cls | ONNX FP16 (MIGraphX) | ✅     | 27.0      | 0.7902     | 0.9459     | 1.0                    |
+        | YOLO26x-cls | PyTorch              | ✅     | 56.8      | 0.7990     | 0.9504     | 5.5                    |
+        | YOLO26x-cls | ONNX (MIGraphX)      | ✅     | 113.1     | 0.7990     | 0.9504     | 4.1                    |
+        | YOLO26x-cls | ONNX FP16 (MIGraphX) | ✅     | 56.6      | 0.7990     | 0.9503     | 1.8                    |
 
     === "Pose (COCO)"
 
-        | Model        | Format          | Status | Size (MB) | metrics/mAP50-95(P) | Inference time (ms/im) |
-        | ------------ | --------------- | ------ | --------- | ------------------- | ---------------------- |
-        | YOLO26n-pose | PyTorch         | ✅     | 7.5       | 0.5669              | 4.6                    |
-        | YOLO26n-pose | ONNX (MIGraphX) | ✅     | 11.6      | 0.5669              | 2.5                    |
-        | YOLO26s-pose | PyTorch         | ✅     | 23.0      | 0.6286              | 7.6                    |
-        | YOLO26s-pose | ONNX (MIGraphX) | ✅     | 39.9      | 0.6286              | 5.4                    |
-        | YOLO26m-pose | PyTorch         | ✅     | 46.8      | 0.6872              | 14.9                   |
-        | YOLO26m-pose | ONNX (MIGraphX) | ✅     | 82.6      | 0.6872              | 11.9                   |
-        | YOLO26l-pose | PyTorch         | ✅     | 55.3      | 0.7004              | 18.7                   |
-        | YOLO26l-pose | ONNX (MIGraphX) | ✅     | 99.4      | 0.7004              | 15.6                   |
-        | YOLO26x-pose | PyTorch         | ✅     | 120.4     | 0.7146              | 37.5                   |
-        | YOLO26x-pose | ONNX (MIGraphX) | ✅     | 220.0     | 0.7146              | 27.1                   |
+        | Model        | Format               | Status | Size (MB) | metrics/mAP50-95(P) | Inference time (ms/im) |
+        | ------------ | -------------------- | ------ | --------- | ------------------- | ---------------------- |
+        | YOLO26n-pose | PyTorch              | ✅     | 7.5       | 0.5669              | 4.2                    |
+        | YOLO26n-pose | ONNX (MIGraphX)      | ✅     | 11.6      | 0.5669              | 2.5                    |
+        | YOLO26n-pose | ONNX FP16 (MIGraphX) | ✅     | 5.8       | 0.5671              | 1.3                    |
+        | YOLO26s-pose | PyTorch              | ✅     | 23.0      | 0.6286              | 7.0                    |
+        | YOLO26s-pose | ONNX (MIGraphX)      | ✅     | 39.9      | 0.6286              | 5.0                    |
+        | YOLO26s-pose | ONNX FP16 (MIGraphX) | ✅     | 20.0      | 0.6286              | 2.3                    |
+        | YOLO26m-pose | PyTorch              | ✅     | 46.8      | 0.6872              | 14.6                   |
+        | YOLO26m-pose | ONNX (MIGraphX)      | ✅     | 82.6      | 0.6872              | 11.1                   |
+        | YOLO26m-pose | ONNX FP16 (MIGraphX) | ✅     | 41.4      | 0.6871              | 4.3                    |
+        | YOLO26l-pose | PyTorch              | ✅     | 55.3      | 0.7004              | 18.6                   |
+        | YOLO26l-pose | ONNX (MIGraphX)      | ✅     | 99.4      | 0.7004              | 14.5                   |
+        | YOLO26l-pose | ONNX FP16 (MIGraphX) | ✅     | 49.8      | 0.7004              | 5.6                    |
+        | YOLO26x-pose | PyTorch              | ✅     | 120.4     | 0.7146              | 38.2                   |
+        | YOLO26x-pose | ONNX (MIGraphX)      | ✅     | 220.0     | 0.7146              | 27.2                   |
+        | YOLO26x-pose | ONNX FP16 (MIGraphX) | ✅     | 110.1     | 0.7147              | 9.8                    |
 
     === "OBB (DOTAv1)"
 
-        | Model       | Format          | Status | Size (MB) | metrics/mAP50-95(B) | Inference time (ms/im) |
-        | ----------- | --------------- | ------ | --------- | ------------------- | ---------------------- |
-        | YOLO26n-obb | PyTorch         | ✅     | 5.6       | 0.4641              | 6.9                    |
-        | YOLO26n-obb | ONNX (MIGraphX) | ✅     | 9.7       | 0.4641              | 4.1                    |
-        | YOLO26s-obb | PyTorch         | ✅     | 20.7      | 0.5051              | 15.2                   |
-        | YOLO26s-obb | ONNX (MIGraphX) | ✅     | 37.5      | 0.5051              | 10.4                   |
-        | YOLO26m-obb | PyTorch         | ✅     | 46.1      | 0.5348              | 39.7                   |
-        | YOLO26m-obb | ONNX (MIGraphX) | ✅     | 81.2      | 0.5348              | 25.9                   |
-        | YOLO26l-obb | PyTorch         | ✅     | 54.6      | 0.5418              | 48.6                   |
-        | YOLO26l-obb | ONNX (MIGraphX) | ✅     | 98.0      | 0.5418              | 33.4                   |
-        | YOLO26x-obb | PyTorch         | ✅     | 121.1     | 0.5562              | 105.3                  |
-        | YOLO26x-obb | ONNX (MIGraphX) | ✅     | 219.9     | 0.5562              | 65.9                   |
+        | Model       | Format               | Status | Size (MB) | metrics/mAP50-95(B) | Inference time (ms/im) |
+        | ----------- | -------------------- | ------ | --------- | ------------------- | ---------------------- |
+        | YOLO26n-obb | PyTorch              | ✅     | 5.6       | 0.3424              | 6.4                    |
+        | YOLO26n-obb | ONNX (MIGraphX)      | ✅     | 9.7       | 0.3424              | 3.8                    |
+        | YOLO26n-obb | ONNX FP16 (MIGraphX) | ✅     | 4.9       | 0.3419              | 2.1                    |
+        | YOLO26s-obb | PyTorch              | ✅     | 20.7      | 0.3809              | 15.1                   |
+        | YOLO26s-obb | ONNX (MIGraphX)      | ✅     | 37.6      | 0.3808              | 8.9                    |
+        | YOLO26s-obb | ONNX FP16 (MIGraphX) | ✅     | 18.9      | 0.3798              | 3.7                    |
+        | YOLO26m-obb | PyTorch              | ✅     | 46.1      | 0.4061              | 39.5                   |
+        | YOLO26m-obb | ONNX (MIGraphX)      | ✅     | 81.3      | 0.4061              | 23.6                   |
+        | YOLO26m-obb | ONNX FP16 (MIGraphX) | ✅     | 40.7      | 0.4049              | 9.2                    |
+        | YOLO26l-obb | PyTorch              | ✅     | 54.6      | 0.4127              | 47.4                   |
+        | YOLO26l-obb | ONNX (MIGraphX)      | ✅     | 98.1      | 0.4127              | 31.9                   |
+        | YOLO26l-obb | ONNX FP16 (MIGraphX) | ✅     | 49.2      | 0.4117              | 12.7                   |
+        | YOLO26x-obb | PyTorch              | ✅     | 121.1     | 0.4251              | 105.4                  |
+        | YOLO26x-obb | ONNX (MIGraphX)      | ✅     | 220.0     | 0.4251              | 63.9                   |
+        | YOLO26x-obb | ONNX FP16 (MIGraphX) | ✅     | 110.1     | 0.4239              | 22.0                   |
 
-    Benchmarked with Ultralytics 8.4.165 (depth estimation with 8.4.172)
+    Benchmarked with Ultralytics 8.4.239
 
     !!! note
 

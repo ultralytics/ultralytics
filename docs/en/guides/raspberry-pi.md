@@ -183,7 +183,7 @@ Only YOLO26n and YOLO26s are included because larger model sizes run too slowly 
 
 <figure style="text-align: center;">
     <img width="800" src="https://cdn.ul.run/i/151bbd210eb8638c25aa7346ba01ddef.avif" alt="YOLO26 benchmarks on RPi 5">
-    <figcaption style="font-style: italic; color: gray;">Benchmarked with Ultralytics 8.4.108</figcaption>
+    <figcaption style="font-style: italic; color: gray;">Benchmarked with Ultralytics 8.4.239</figcaption>
 </figure>
 
 ### Detailed Comparison Table

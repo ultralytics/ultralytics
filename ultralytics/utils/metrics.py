@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import math
-import warnings
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -602,78 +601,74 @@ class ConfusionMatrix(DataExportMixin):
 
     @TryExcept(msg="ConfusionMatrix plot failure")
     @plt_settings()
-    def plot(self, normalize: bool = True, save_dir: str | Path = "", on_plot=None):
-        """Plot the confusion matrix using matplotlib and save it to a file.
+    def plot(self, normalize: bool | tuple[bool, ...] = True, save_dir: str | Path = "", on_plot=None):
+        """Plot the confusion matrix and save the requested PNGs.
 
         Args:
-            normalize (bool, optional): Whether to normalize the confusion matrix.
+            normalize (bool | tuple[bool, ...], optional): Normalize columns if True. Pass (True, False) for both plots.
             save_dir (str | Path, optional): Directory where the plot will be saved.
             on_plot (callable, optional): An optional callback to pass plots path and data when they are rendered.
         """
         import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
 
-        array = self.matrix / ((self.matrix.sum(0).reshape(1, -1) + 1e-9) if normalize else 1)  # normalize columns
-        array[array < 0.005] = np.nan  # don't annotate (would appear as 0.00)
-
-        fig, ax = plt.subplots(1, 1, figsize=(12, 9))
-        names, n = list(self.names.values()), self.nc
-        if self.nc >= 100:  # downsample for large class count
-            k = max(2, self.nc // 60)  # step size for downsampling, always > 1
-            keep_idx = np.r_[0 : self.nc : k, self.nc : len(array)]  # every k-th class plus any background row/col
-            names = names[::k]  # slice class names
-            array = array[np.ix_(keep_idx, keep_idx)]  # slice matrix rows and cols
-            n = len(names)  # number of retained classes
-        nc = n if self.task in {"classify", "semantic"} else n + 1  # adjust for background if needed
-        ticklabels = "auto"
-        if 0 < nc < 99:
-            ticklabels = names if self.task in {"classify", "semantic"} else [*names, "background"]
-        xy_ticks = np.arange(len(ticklabels)) if ticklabels != "auto" else np.arange(nc)
-        tick_fontsize = max(6, 15 - 0.1 * nc)  # Minimum size is 6
-        label_fontsize = max(6, 12 - 0.1 * nc)
-        title_fontsize = max(6, 12 - 0.1 * nc)
-        btm = max(0.1, 0.25 - 0.001 * nc)  # Minimum value is 0.1
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # suppress empty matrix RuntimeWarning: All-NaN slice encountered
-            im = ax.imshow(array, cmap="Blues", vmin=0.0, interpolation="none")
-            ax.xaxis.set_label_position("bottom")
-            if nc < 30:  # Add score for each cell of confusion matrix
-                color_threshold = 0.45 * (1 if normalize else np.nanmax(array))  # text color threshold
-                for i, row in enumerate(array[:nc]):
-                    for j, val in enumerate(row[:nc]):
-                        val = array[i, j]
-                        if np.isnan(val):
-                            continue
-                        ax.text(
-                            j,
-                            i,
-                            f"{val:.2f}" if normalize else f"{int(val)}",
-                            ha="center",
-                            va="center",
-                            fontsize=10,
-                            color="white" if val > color_threshold else "black",
-                        )
-            cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.05)
-        title = "Confusion Matrix" + " Normalized" * normalize
-        ax.set_xlabel("True", fontsize=label_fontsize, labelpad=10)
-        ax.set_ylabel("Predicted", fontsize=label_fontsize, labelpad=10)
-        ax.set_title(title, fontsize=title_fontsize, pad=20)
-        ax.set_xticks(xy_ticks)
-        ax.set_yticks(xy_ticks)
+        # Share the axes and class ticks across normalized and raw plots. Keep the background when downsampling.
+        step = max(2, self.nc // 60) if self.nc >= 100 else 1
+        idx = np.r_[0 : self.nc : step, self.nc : len(self.matrix)]
+        matrix = self.matrix[np.ix_(idx, idx)]
+        names = list(self.names.values())[::step]
+        if len(self.matrix) > self.nc:
+            names.append("background")
+        nc = len(matrix)
+        fig, ax = plt.subplots(figsize=(12, 9))
+        im = ax.imshow(matrix, cmap="Blues", vmin=0.0, interpolation="none")
+        cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.05)
+        fontsize = max(6, 12 - 0.1 * nc)
+        ax.set_xlabel("True", fontsize=fontsize, labelpad=10)
+        ax.set_ylabel("Predicted", fontsize=fontsize, labelpad=10)
+        ax.xaxis.set_label_position("bottom")
+        ticks = np.arange(nc)
+        ax.set_xticks(ticks)
+        ax.set_yticks(ticks)
         ax.tick_params(axis="x", bottom=True, top=False, labelbottom=True, labeltop=False)
         ax.tick_params(axis="y", left=True, right=False, labelleft=True, labelright=False)
-        if ticklabels != "auto":
-            ax.set_xticklabels(ticklabels, fontsize=tick_fontsize, rotation=90, ha="center")
-            ax.set_yticklabels(ticklabels, fontsize=tick_fontsize)
-        for s in ("left", "right", "bottom", "top", "outline"):
-            if s != "outline":
-                ax.spines[s].set_visible(False)  # Confusion matrix plot don't have outline
-            cbar.ax.spines[s].set_visible(False)
-        fig.subplots_adjust(left=0, right=0.84, top=0.94, bottom=btm)  # Adjust layout to ensure equal margins
-        plot_fname = Path(save_dir) / f"{title.lower().replace(' ', '_')}.png"
-        fig.savefig(plot_fname, dpi=250)
+        if 0 < nc < 99:
+            tick_fontsize = max(6, 15 - 0.1 * nc)
+            ax.set_xticklabels(names, fontsize=tick_fontsize, rotation=90, ha="center")
+            ax.set_yticklabels(names, fontsize=tick_fontsize)
+        for axis in (ax, cbar.ax):
+            for spine in axis.spines.values():
+                spine.set_visible(False)
+        fig.subplots_adjust(left=0, right=0.84, top=0.94, bottom=max(0.1, 0.25 - 0.001 * nc))
+
+        for norm in normalize if isinstance(normalize, tuple) else (normalize,):
+            array = matrix / (self.matrix.sum(0)[idx] + 1e-9 if norm else 1)  # full column totals
+            array[array < 0.005] = np.nan  # don't annotate cells that would appear as 0.00
+            vmax = np.nanmax(array, initial=0.0)
+            im.set_data(array)
+            im.set_norm(plt.Normalize(0, vmax))
+            if nc < 30:
+                for text in list(ax.texts):  # remove the preceding plot's annotations
+                    text.remove()
+                color_threshold = 0.45 * (1 if norm else vmax)
+                for i, j in zip(*np.where(~np.isnan(array))):
+                    val = array[i, j]
+                    ax.text(
+                        j,
+                        i,
+                        f"{val:.2f}" if norm else f"{int(val)}",
+                        ha="center",
+                        va="center",
+                        fontsize=10,
+                        color="white" if val > color_threshold else "black",
+                    )
+            title = "Confusion Matrix" + " Normalized" * norm
+            ax.set_title(title, fontsize=fontsize, pad=20)
+            plot_fname = Path(save_dir) / f"{title.lower().replace(' ', '_')}.png"
+            with TryExcept(msg=f"Failed to save {plot_fname}"):  # one failed output must not skip the other
+                fig.savefig(plot_fname, dpi=250)
+                if on_plot:
+                    on_plot(plot_fname, {"type": "confusion_matrix", "matrix": self.matrix.tolist()})
         plt.close(fig)
-        if on_plot:
-            on_plot(plot_fname, {"type": "confusion_matrix", "matrix": self.matrix.tolist()})
 
     def print(self):
         """Print the confusion matrix to the console."""

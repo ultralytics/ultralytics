@@ -1079,15 +1079,21 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
         return
     losses = [k for k in runs[0][2] if "loss" in k]
     metrics = [k for k in runs[0][2] if "metric" in k]
-    columns = sorted(losses, key=lambda k: k.partition("/")[2]) + metrics
-    if not columns:
+    if not losses and not metrics:
         return
-    n = min(2, len(columns))
-    rows = math.ceil(len(columns) / n)
+    losses.sort(key=lambda k: k.partition("/")[2])  # pair training and validation in each column
+    split = math.ceil(len(losses) / 2)
+    cols = split + math.ceil(len(metrics) / 2)
+    rows = min(2, max(len(losses), len(metrics)))
+    w, h = (410, 428) if cols > 2 else (530, 360)
     entries = [(name, Plots.models[i % len(Plots.models)]) for i, (name, _, _) in enumerate(runs)]
 
     def draw(chart):
-        for i, k in enumerate(columns):
+        if losses:
+            chart.text(12, 24, "Losses", 26, "start", Plots.ink)
+        if metrics:
+            chart.text(split * w + 12, 24, "Metrics", 26, "start", Plots.ink)
+        for i, k in (*enumerate(losses), *enumerate(metrics, 2 * split)):
             series = [
                 (x, np.asarray(data[k]), color)
                 for (_, x, data), (_, color) in zip(runs, entries)
@@ -1100,12 +1106,12 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
             y = y[np.isfinite(y)]
             if not y.size:
                 continue
-            left, top = i % n * 530, i // n * 360
+            left, top = i // 2 * w, i % 2 * h + 50
             title = k.replace("metrics/", "").replace("train/", "Train · ").replace("val/", "Val · ").replace("_", " ")
             subtitle = f"Last {y[-1]:.4g}   ·   Mean {y.mean():.4g}" if len(runs) == 1 else f"{len(series)} runs"
-            chart.panel(title, subtitle, (left + 8, top + 8, 514, 344))
-            project = chart.axes((left + 92, top + 102, 390, 184), (x.min(), x.max()), (y.min(), y.max()))
-            chart.text(left + 287, top + 332, "Epoch", 15)
+            chart.panel(title, subtitle, (left + 8, top + 8, w - 16, h - 16))
+            project = chart.axes((left + 88, top + 102, w - 132, h - 178), (x.min(), x.max()), (y.min(), y.max()))
+            chart.text(left + w / 2 + 22, top + h - 30, "Epoch", 15)
             for x, y, color in series:
                 valid = np.isfinite(y)
                 if valid.any():
@@ -1113,16 +1119,17 @@ def plot_results(file: str | Path = "", dir: str | Path = "", on_plot: Callable 
                     raw = project(x, y)
                     trend = project(x, _gaussian_filter1d(y))
                     if len(runs) == 1:
-                        chart.area(trend, top + 286, color)
+                        color = Plots.models[2] if k in metrics else color
+                        chart.area(trend, top + h - 76, color)
                     chart.line(raw, Plots.tint(color, 0.45), 2)
                     chart.line(trend, color, 3)
         chart.legend(
-            entries if len(entries) > 1 else [("Raw", Plots.tint(entries[0][1], 0.45)), ("Smoothed", entries[0][1])],
-            rows * 360 + 24,
+            entries if len(entries) > 1 else [("Raw", Plots.tint(Plots.muted, 0.45)), ("Smoothed", Plots.muted)],
+            rows * h + 74,
         )
 
     fname = save_dir / "results.svg"
-    Plots.save(fname, n * 530, rows * 360 + 56, draw, on_plot)
+    Plots.save(fname, cols * w, rows * h + 106, draw, on_plot)
     if on_plot:
         on_plot(fname)
 

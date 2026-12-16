@@ -765,6 +765,9 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         replace (bool): Whether to delete the original image files after conversion (directory inputs only).
         zip (bool): Whether to zip the converted directory into a zip file (directory inputs only).
 
+    An existing output TIFF raises FileExistsError for a single image. Directory conversion logs the error and skips
+    that image.
+
     Examples:
         Convert a single image
         >>> from ultralytics.data.converter import convert_to_multispectral
@@ -779,12 +782,8 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
     if path.is_dir():
         # Process directory
         im_files = [f for ext in (IMG_FORMATS - {"tif", "tiff"}) for f in path.rglob(f"*.{ext}")]
-        outputs = set()
         for im_path in im_files:
             try:
-                if (output := im_path.with_suffix(".tiff")) in outputs:
-                    raise FileExistsError(f"{output} was already converted from another image with the same stem")
-                outputs.add(output)
                 convert_to_multispectral(im_path, n_channels)
                 if replace:
                     im_path.unlink()
@@ -795,7 +794,7 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
             zip_directory(path)
     else:
         # Process a single image
-        output_path = str(path.with_suffix(".tiff"))  # str: Pillow < 8.4 rejects Path for compressed TIFFs
+        output_path = path.with_suffix(".tiff")
         img = imread(path)  # BGR, so channels are already in ascending wavelength order
 
         # Interpolate all pixels at once with linear interpolation and extrapolation across RGB wavelengths
@@ -806,7 +805,10 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         multispectral = img[..., seg] * (1 - w) + img[..., seg + 1] * w
         pages = [Image.fromarray(page) for page in np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1)]
         # LZW with a horizontal predictor (TIFF tag 317), as OpenCV writes TIFFs
-        pages[0].save(output_path, save_all=True, append_images=pages[1:], compression="tiff_lzw", tiffinfo={317: 2})
+        with output_path.open("x+b") as output:  # Pillow reads TIFF directory entries while saving.
+            pages[0].save(
+                output, format="TIFF", save_all=True, append_images=pages[1:], compression="tiff_lzw", tiffinfo={317: 2}
+            )
         LOGGER.info(f"Converted {output_path}")
 
 

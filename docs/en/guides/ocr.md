@@ -98,11 +98,11 @@ The YOLO26-Text family provides `n`, `s`, `m`, `l`, and `x` OBB checkpoints, whi
 recognition-unit row comes from an earlier test on HierText validation photos, PDF pages scored against their text
 layers, and screenshots:
 
-| Setting          | Default        | Benchmark result                                                                                                                                                                                   |
-| ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`          | `yolo26x-text` | Highest word F1 of the five checkpoints in the [benchmarks](#benchmarks): 77.4 at `imgsz=1280`, with `yolo26l-text` at 76.6.                                                                       |
-| `imgsz`          | `1280`         | With `yolo26x-text` in the [benchmarks](#benchmarks), word F1 is 75.1 at 960, 77.4 at 1280, and 78.0 at 1920 on photos of up to 1600 pixels. Smaller images run at their own size, never upscaled. |
-| Recognition unit | Word           | Reading words one by one beats reading whole lines by 4 F1 points on photos.                                                                                                                       |
+| Setting          | Default        | Benchmark result                                                                                                                             |
+| ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`          | `yolo26x-text` | Highest word F1 of the five checkpoints in the [benchmarks](#benchmarks): 77.4 at `imgsz=1280`, with `yolo26l-text` at 76.6.                 |
+| `imgsz`          | `1280`         | With `yolo26x-text` in the [benchmarks](#benchmarks), word F1 is 75.1 at 960, 77.4 at 1280, and 78.0 at 1920 on photos of up to 1600 pixels. |
+| Recognition unit | Word           | Reading words one by one beats reading whole lines by 4 F1 points on photos.                                                                 |
 
 To train your own OBB text detector, use the [Scene Text OBB dataset](../datasets/obb/scene-text.md), which combines
 COCO-Text and HierText word annotations.

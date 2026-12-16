@@ -108,9 +108,8 @@ To draw the curves yourself, read the arrays behind the plots from the object `m
         ```python
         import csv
 
-        import matplotlib.pyplot as plt
-
         from ultralytics import YOLO
+        from ultralytics.utils.plots import Plots
 
         model = YOLO("yolo26n.pt")
         metrics = model.val(data="coco8.yaml")
@@ -125,10 +124,10 @@ To draw the curves yourself, read the arrays behind the plots from the object `m
 
         # Replot the F1-confidence curve averaged over classes
         x, f1, x_label, y_label = metrics.box.curves_results[1]
-        plt.plot(x, f1.mean(0))
-        plt.xlabel(x_label)
-        plt.ylabel(y_label)
-        plt.savefig("my_F1_curve.png")
+        chart = Plots(900, 600)
+        project = chart.axes((80, 70, 780, 460), f"{y_label} vs {x_label}", (0, 1), (0, 1))
+        chart.line(project(x, f1.mean(0)), chart.palette[0], 3)
+        chart.image.save("my_F1_curve.png")
         ```
 
 `BoxF1_curve.svg` smooths its class-averaged line, so this unsmoothed mean is more jagged and can peak higher. Segmentation results hold the same arrays for masks in `metrics.seg.curves_results`, and pose results hold them for keypoints in `metrics.pose.curves_results`, each with its own `ap_class_index`. `metrics.curves` names every entry of `metrics.curves_results`, such as `F1-Confidence(B)` and `F1-Confidence(M)`.

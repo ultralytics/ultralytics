@@ -40,13 +40,10 @@ def on_pretrain_routine_start(trainer) -> None:
     """Initialize and connect ClearML task at the start of pretraining routine."""
     try:
         if task := Task.current_task():
-            # WARNING: make sure the automatic pytorch and matplotlib bindings are disabled!
-            # We are logging these plots and model files manually in the integration
+            # Model files are logged manually.
             from clearml.binding.frameworks.pytorch_bind import PatchPyTorchModelIO
-            from clearml.binding.matplotlib_bind import PatchedMatplotlib
 
             PatchPyTorchModelIO.update_current_task(None)
-            PatchedMatplotlib.update_current_task(None)
         else:
             task = Task.init(
                 project_name=str(trainer.args.project or "Ultralytics").lstrip("/") or "Ultralytics",
@@ -54,7 +51,7 @@ def on_pretrain_routine_start(trainer) -> None:
                 tags=["Ultralytics"],
                 output_uri=True,
                 reuse_last_task_id=False,
-                auto_connect_frameworks={"pytorch": False, "matplotlib": False},
+                auto_connect_frameworks={"pytorch": False},
             )
             LOGGER.warning(
                 "ClearML Initialized a new task. If you want to run remotely, "

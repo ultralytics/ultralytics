@@ -172,25 +172,11 @@ A common first step in analyzing embeddings is plotting them in 2D or 3D space v
 ![Explorer embeddings scatterplot visualization](https://cdn.ul.run/i/23d390fe194b73cfa19b0e3c11425999.avif)
 
 ```python
-import matplotlib.pyplot as plt
-from sklearn.decomposition import PCA  # pip install scikit-learn
+import plotly.express as px  # pip install plotly scikit-learn
+from sklearn.decomposition import PCA
 
-# Reduce dimensions using PCA to 3 components for visualization in 3D
-pca = PCA(n_components=3)
-reduced_data = pca.fit_transform(embeddings)
-
-# Create a 3D scatter plot using Matplotlib's Axes3D
-fig = plt.figure(figsize=(8, 6))
-ax = fig.add_subplot(111, projection="3d")
-
-# Scatter plot
-ax.scatter(reduced_data[:, 0], reduced_data[:, 1], reduced_data[:, 2], alpha=0.5)
-ax.set_title("3D Scatter Plot of Reduced 256-Dimensional Data (PCA)")
-ax.set_xlabel("Component 1")
-ax.set_ylabel("Component 2")
-ax.set_zlabel("Component 3")
-
-plt.show()
+x, y, z = PCA(n_components=3).fit_transform(embeddings).T
+px.scatter_3d(x=x, y=y, z=z, opacity=0.5, title="Image embeddings (PCA)").show()
 ```
 
 ### Similarity Index

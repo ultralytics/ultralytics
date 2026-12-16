@@ -300,29 +300,7 @@ sim_idx["im_file"][sim_count > 30]
 
 ### Visualize Embedding Space
 
-You can also visualize the embedding space using the plotting tool of your choice. Here is a simple example that reduces the embeddings with [PCA](https://www.ultralytics.com/glossary/principal-component-analysis-pca) and plots them with Matplotlib:
-
-```python
-import matplotlib.pyplot as plt
-from sklearn.decomposition import PCA
-
-# Reduce dimensions using PCA to 3 components for visualization in 3D
-pca = PCA(n_components=3)
-reduced_data = pca.fit_transform(embeddings)
-
-# Create a 3D scatter plot using Matplotlib Axes3D
-fig = plt.figure(figsize=(8, 6))
-ax = fig.add_subplot(111, projection="3d")
-
-# Scatter plot
-ax.scatter(reduced_data[:, 0], reduced_data[:, 1], reduced_data[:, 2], alpha=0.5)
-ax.set_title("3D Scatter Plot of Reduced 256-Dimensional Data (PCA)")
-ax.set_xlabel("Component 1")
-ax.set_ylabel("Component 2")
-ax.set_zlabel("Component 3")
-
-plt.show()
-```
+See the [3D scatterplot example](explorer.md#scatterplot) to project the embeddings into three dimensions using [PCA](https://www.ultralytics.com/glossary/principal-component-analysis-pca).
 
 Start creating your own CV dataset exploration reports using the Explorer API. For inspiration, check out the [VOC Exploration Example](explorer.md).
 

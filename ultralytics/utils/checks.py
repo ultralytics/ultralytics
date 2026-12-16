@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import functools
 import glob
 import inspect
@@ -467,11 +468,9 @@ def check_font(font=FONT):
     if file.is_file():
         return file
 
-    # Try the standard installations before importing matplotlib or building its font cache.
-    key = name.casefold()
-    family = {FONT.casefold(): "Arial", FONT_UNICODE.casefold(): "Arial Unicode MS"}.get(key)
-    if family:
-        unicode_font = family == "Arial Unicode MS"
+    # Standard system font locations and alternate Arial Unicode filenames.
+    if name.casefold() in {FONT.casefold(), FONT_UNICODE.casefold()}:
+        unicode_font = name.casefold() == FONT_UNICODE.casefold()
         if MACOS:
             path = Path("/System/Library/Fonts/Supplemental") / ("Arial Unicode.ttf" if unicode_font else FONT)
         elif WINDOWS:
@@ -481,16 +480,10 @@ def check_font(font=FONT):
         if path.is_file():
             return path
 
-    if is_pip_package("matplotlib"):
-        from matplotlib import font_manager
+    from PIL import ImageFont
 
-        # Match the regular family even when the file has a different name, e.g. ARIALUNI.TTF.
-        family = (family or name).casefold()
-        for f in font_manager.fontManager.ttflist:
-            regular = f.name.casefold() == family and f.style == "normal" and f.weight in (400, "normal")
-            filename = os.path.basename(f.fname).casefold()
-            if (regular or key in (filename, os.path.splitext(filename)[0])) and os.path.isfile(f.fname):
-                return f.fname
+    with contextlib.suppress(OSError):
+        return ImageFont.truetype(name, 10).path
 
     # Download to USER_CONFIG_DIR if missing
     url = f"{ASSETS_URL}/{name}"

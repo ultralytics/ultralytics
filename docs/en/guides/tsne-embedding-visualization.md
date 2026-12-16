@@ -7,7 +7,7 @@ keywords: t-SNE visualization, t-SNE plot, tsne, image embeddings, embedding vis
 
 # t-SNE Visualization of YOLO Image Embeddings
 
-A t-SNE plot turns every image in a dataset into one point on a 2D map, with similar images placed close together. It shows at a glance whether your validation images look like your training images, which kinds of scene your data contains, and which images sit apart from the rest. The short answer: [`model.embed()`](../modes/predict.md#how-do-i-extract-embeddings-from-a-yolo-model) returns one feature vector per image, [scikit-learn's `TSNE`](https://scikit-learn.org/stable/modules/generated/sklearn.manifold.TSNE.html) projects those vectors to two dimensions, and Matplotlib draws the map.
+A t-SNE plot turns every image in a dataset into one point on a 2D map, with similar images placed close together. It shows at a glance whether your validation images look like your training images, which kinds of scene your data contains, and which images sit apart from the rest. The short answer: [`model.embed()`](../modes/predict.md#how-do-i-extract-embeddings-from-a-yolo-model) returns one feature vector per image, [scikit-learn's `TSNE`](https://scikit-learn.org/stable/modules/generated/sklearn.manifold.TSNE.html) projects those vectors to two dimensions, and [Plots](../reference/utils/plots.md) draws the map.
 
 <p align="center"><img width="800" src="https://cdn.ul.run/i/9dd388b10a0161eb2ce7b8307bd656e9.avif" alt="t-SNE map of Construction-PPE images drawn as thumbnails: wide site and warehouse views on the left, closer shots of workers in high-visibility vests and near forklifts on the right"></p>
 
@@ -28,7 +28,7 @@ Read the map by its neighborhoods: images next to each other look alike to the m
 
 ## Create a t-SNE Plot of a Dataset
 
-This example embeds the 1,000 images of the [Construction-PPE dataset](../datasets/detect/construction-ppe.md) with YOLO26n and colors each point by its split. It needs scikit-learn (`pip install scikit-learn`); Matplotlib comes with `ultralytics`.
+This example embeds the 1,000 images of the [Construction-PPE dataset](../datasets/detect/construction-ppe.md) with YOLO26n and colors each point by its split. It needs scikit-learn (`pip install scikit-learn`).
 
 !!! example "t-SNE plot of train and val images"
 
@@ -37,12 +37,12 @@ This example embeds the 1,000 images of the [Construction-PPE dataset](../datase
         ```python
         from pathlib import Path
 
-        import matplotlib.pyplot as plt
         import numpy as np
         from sklearn.manifold import TSNE
 
         from ultralytics import YOLO
         from ultralytics.data.utils import check_det_dataset
+        from ultralytics.utils.plots import Plots
 
         data = check_det_dataset("construction-ppe.yaml")  # downloads the dataset on first use
         files = {split: sorted(Path(data[split]).glob("*.jpg")) for split in ("train", "val")}
@@ -57,16 +57,21 @@ This example embeds the 1,000 images of the [Construction-PPE dataset](../datase
 
         points = TSNE(n_components=2, perplexity=30, init="pca", random_state=0).fit_transform(features)
 
-        for split, color in (("train", "tab:blue"), ("val", "tab:orange")):
+        chart = Plots(1200, 900)
+        xy = (points - points.min(0)) / np.ptp(points, axis=0)
+        pixels = np.round(xy * [1120, -760] + [40, 830]).astype(int)
+        chart.text(600, 32, "Construction-PPE image embeddings (YOLO26n, t-SNE)", 20)
+        legend = []
+        for split, color in (("train", "#1f77b4"), ("val", "#ff7f0e")):
             mask = splits == split
-            plt.scatter(points[mask, 0], points[mask, 1], s=8, c=color, alpha=0.7, label=f"{split} ({mask.sum()})")
-        plt.legend()
-        plt.title("Construction-PPE image embeddings (YOLO26n, t-SNE)")
-        plt.axis("off")
-        plt.savefig("tsne.png", dpi=200, bbox_inches="tight")
+            for x, y in pixels[mask]:
+                chart.draw.ellipse((x - 3, y - 3, x + 3, y + 3), fill=color)
+            legend.append((f"{split} ({mask.sum()})", color))
+        chart.legend(legend, 870)
+        chart.image.save("tsne.png")
         ```
 
-After the dataset download, the script took about 25 seconds on a 16-thread CPU. It saves this plot:
+Here is an example of the split distribution:
 
 <p align="center"><img width="800" src="https://cdn.ul.run/i/a21e91bf4c653cab090a221549eee0c1.avif" alt="t-SNE scatter plot of Construction-PPE image embeddings with 800 train points in blue and 200 val points in orange spread evenly through every cluster"></p>
 
@@ -74,25 +79,25 @@ The 200 val points are spread through every cluster of the 800 train points, so 
 
 ## See What Each Cluster Holds
 
-Points alone don't say what a cluster is. Drawing a thumbnail at a sample of the points does. Run this after the example above, which defines `files` and `points`:
+Points alone don't say what a cluster is. Drawing a thumbnail at a sample of the points does. Run this after the example above, which defines `files` and `pixels`:
 
 ```python
-from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from PIL import Image
 
 paths = files["train"] + files["val"]  # same order as points
-fig, ax = plt.subplots(figsize=(12, 12))
-ax.scatter(points[:, 0], points[:, 1], s=2, c="lightgray")
+chart = Plots(1200, 900)
+for x, y in pixels:
+    chart.draw.ellipse((x - 2, y - 2, x + 2, y + 2), fill="lightgray")
 rng = np.random.default_rng(0)
 for i in rng.choice(len(paths), size=150, replace=False):
+    x, y = pixels[i]
     thumb = Image.open(paths[i]).convert("RGB")
     thumb.thumbnail((80, 80))
-    ax.add_artist(AnnotationBbox(OffsetImage(np.asarray(thumb)), points[i], frameon=False))
-ax.axis("off")
-fig.savefig("tsne_thumbnails.jpg", dpi=150, bbox_inches="tight")
+    chart.image.paste(thumb, (x - thumb.width // 2, y - thumb.height // 2))
+chart.image.save("tsne_thumbnails.jpg")
 ```
 
-The map at the top of this page is its output. Wide views of sites and warehouses, where workers are small, gather on the left; closer shots of workers in high-visibility vests and beside forklifts fill the right; and a few fisheye frames from a doorway camera sit together apart from the rest. A small group like that is worth a look before training: it may be a camera you deploy to and need more images from, or data that doesn't belong.
+The map at the top of this page shows the same dataset. Wide views of sites and warehouses, where workers are small, gather on the left; closer shots of workers in high-visibility vests and beside forklifts fill the right; and a few fisheye frames from a doorway camera sit together apart from the rest. A small group like that is worth a look before training: it may be a camera you deploy to and need more images from, or data that doesn't belong.
 
 ## Choose the Model, Layer, and t-SNE Settings
 

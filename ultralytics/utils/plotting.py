@@ -16,7 +16,7 @@ import numpy as np
 import torch
 from PIL import Image, ImageDraw
 
-from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, _pyplot, ops, threaded
+from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, ops, threaded
 from ultralytics.utils.checks import FONT, FONT_UNICODE, is_ascii
 from ultralytics.utils.files import increment_path
 from ultralytics.utils.plots import Plots, _font, _rtl
@@ -213,7 +213,7 @@ class Colors:
 colors = Colors()  # create instance for 'from ultralytics.utils.plotting import colors'
 
 
-# Spectral_r anchors (RGB, far→near) baked into a LUT so colorize_depth needs no matplotlib import.
+# Spectral_r anchors (RGB, far→near) baked into a lookup table.
 _SPECTRAL_R_ANCHORS = np.array(
     [
         [94, 79, 162],
@@ -260,7 +260,7 @@ def colorize_depth(
             2nd disparity percentile (disparity mode).
         vmax (float, optional): Upper bound of the color range; defaults to the valid-pixel maximum (metric mode) or the
             98th disparity percentile (disparity mode).
-        cmap (str): Colormap, one of "inferno", "jet", "spectral" (matplotlib Spectral_r, near = warm).
+        cmap (str): Colormap, one of "inferno", "jet", "spectral" (Spectral_r, near = warm).
         mode (str): "metric" normalizes depth linearly; "disparity" normalizes inverse depth (1/d) between the 2nd and
             98th percentiles for the DepthAnything look (near objects warm, robust to far outliers).
 
@@ -1131,38 +1131,6 @@ def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path())
     fname = Path(save_dir) / "multitrain_results.svg"
     Plots.bars(list(scores.values()), list(scores), f"{key} across {len(scores)} datasets", fname, mean=True)
     return fname
-
-
-def plt_color_scatter(v, f, bins: int = 20, cmap: str = "viridis", alpha: float = 0.8, edgecolors: str = "none"):
-    """Plot a scatter plot with points colored based on a 2D histogram.
-
-    Args:
-        v (array-like): Values for the x-axis.
-        f (array-like): Values for the y-axis.
-        bins (int, optional): Number of bins for the histogram.
-        cmap (str, optional): Colormap for the scatter plot.
-        alpha (float, optional): Alpha for the scatter plot.
-        edgecolors (str, optional): Edge colors for the scatter plot.
-
-    Examples:
-        >>> v = np.random.rand(100)
-        >>> f = np.random.rand(100)
-        >>> plt_color_scatter(v, f)
-    """
-    plt = _pyplot()
-
-    # Calculate 2D histogram and corresponding colors
-    hist, xedges, yedges = np.histogram2d(v, f, bins=bins)
-    colors = [
-        hist[
-            np.clip(np.digitize(v[i], xedges, right=False) - 1, 0, hist.shape[0] - 1),
-            np.clip(np.digitize(f[i], yedges, right=False) - 1, 0, hist.shape[1] - 1),
-        ]
-        for i in range(len(v))
-    ]
-
-    # Scatter plot
-    plt.scatter(v, f, c=colors, cmap=cmap, alpha=alpha, edgecolors=edgecolors)
 
 
 def plot_depth_panels(

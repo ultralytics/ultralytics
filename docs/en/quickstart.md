@@ -21,7 +21,7 @@ To try YOLO in a browser, [open the YOLO26 notebook in Colab](https://colab.rese
         pip install -U ultralytics
         ```
 
-        Training, validation, and tuning plots use the built-in renderer. Set `plots=False` to skip training and validation plots. The Analytics solution includes Matplotlib through the `solutions` extra.
+        Training, validation, tuning, and Analytics use the built-in [Plots renderer](reference/utils/plots.md). Set `plots=False` to skip training and validation plots.
 
         For the latest development version, install directly from the [Ultralytics GitHub repository](https://github.com/ultralytics/ultralytics):
 

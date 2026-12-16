@@ -228,19 +228,19 @@ for i, result in enumerate(result_grid):
 Plot the detection metric each Ultralytics YOLO trial reported per epoch, with the `raytune` callback on; other tasks use their metric from the [table above](#reported-metrics-and-early-stopping):
 
 ```python
-import matplotlib.pyplot as plt
+from ultralytics.utils.plots import Plots
 
-for i, result in enumerate(result_grid):
-    plt.plot(
-        result.metrics_dataframe["epoch"],
-        result.metrics_dataframe["metrics/mAP50-95(B)"],
-        label=f"Trial {i}",
-    )
-
-plt.xlabel("Epoch")
-plt.ylabel("mAP50-95")
-plt.legend()
-plt.show()
+trials = [result.metrics_dataframe for result in result_grid]
+chart = Plots(900, 600)
+epochs = max(df["epoch"].max() for df in trials)
+project = chart.axes((80, 70, 780, 440), "mAP50-95 by epoch", (1, epochs), (0, 1))
+legend = []
+for i, df in enumerate(trials):
+    color = chart.palette[i % len(chart.palette)]
+    chart.line(project(df["epoch"], df["metrics/mAP50-95(B)"]), color, 2)
+    legend.append((f"Trial {i}", color))
+chart.legend(legend, 560)
+chart.image.save("trials.png")
 ```
 
 Ray Tune's [Analyze Results](https://docs.ray.io/en/latest/tune/examples/tune-analyze-results.html) page covers more of the `ResultGrid` API.

@@ -469,7 +469,7 @@ Every colormap runs cool/dark → warm/bright. The `mode` decides which end is n
 | -------- | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `cmap`   | `jet` (default)       | High-contrast blue → green → red, the palette `result.plot()` uses.                                                   |
 | `cmap`   | `inferno`             | Black → purple → orange → yellow. Perceptually uniform, colorblind-friendly, readable in grayscale.                   |
-| `cmap`   | `spectral`            | Red → yellow → green → blue (matplotlib `Spectral_r`).                                                                |
+| `cmap`   | `spectral`            | Red → yellow → green → blue (`Spectral_r`).                                                                           |
 | `mode`   | `disparity` (default) | Normalizes inverse depth (`1/d`) between the 2nd and 98th percentiles; warm marks near and far outliers are absorbed. |
 | `mode`   | `metric`              | Normalizes depth in meters linearly between `vmin` and `vmax`; warm marks far, so colors track true distance.         |
 

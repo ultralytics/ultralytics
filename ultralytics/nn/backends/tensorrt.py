@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ultralytics.utils import IS_JETSON, LOGGER, PYTHON_VERSION
+from ultralytics.utils import IS_JETSON, LOGGER, PYTHON_VERSION, ThreadingLocked
 from ultralytics.utils.checks import check_requirements, check_tensorrt, check_version
-from ultralytics.utils.torch_utils import TORCH_1_10
+from ultralytics.utils.torch_utils import TORCH_2_1
 
 from .base import BaseBackend
 
@@ -22,6 +22,7 @@ class TensorRTBackend(BaseBackend):
     TensorRT 10/11 APIs, dynamic input shapes, FP16 precision, and DLA core offloading.
     """
 
+    @ThreadingLocked()  # one load at a time: another load's device work invalidates this load's CUDA graph capture
     def load_model(self, weight: str | Path) -> None:
         """Load an NVIDIA TensorRT engine from a serialized .engine file.
 
@@ -89,6 +90,7 @@ class TensorRTBackend(BaseBackend):
                 profile_shape = tuple(engine.get_profile_shape(0, i)[1]) if is_input else None
 
             if is_input:
+                self.input = name  # "images" in YOLO engines
                 if -1 in shape:
                     self.dynamic = True
                     if self.is_trt10:
@@ -113,14 +115,18 @@ class TensorRTBackend(BaseBackend):
         # that cannot be captured, so both keep `execute_v2`.
         host = dla is not None or metadata.get("args", {}).get("nms", False)
         self.graph = None
-        if TORCH_1_10 and self.is_trt10 and not self.dynamic and not host:
+        if TORCH_2_1 and self.is_trt10 and not self.dynamic and not host:
             for name, binding in self.bindings.items():
                 self.context.set_tensor_address(name, binding.data.data_ptr())
             stream, graph = torch.cuda.Stream(self.device), torch.cuda.CUDAGraph()
+            # Non-blocking auxiliary streams in place of TensorRT's blocking ones, which other threads' default-stream
+            # work would join, and a thread-local capture, so CUDA work in other threads neither fails nor breaks it
+            aux = (torch.cuda.Stream(self.device) for _ in range(engine.num_aux_streams))
+            self.context.set_aux_streams([s.cuda_stream for s in aux])
             with torch.cuda.stream(stream):  # selects the engine's device as well, which the capture records on
                 ok = self.context.execute_async_v3(stream.cuda_stream)  # TensorRT allocates on its first run
                 stream.synchronize()
-                with torch.cuda.graph(graph, stream=stream):
+                with torch.cuda.graph(graph, stream=stream, capture_error_mode="thread_local"):
                     ok &= self.context.execute_async_v3(stream.cuda_stream)
             self.graph = graph if ok else None  # a refused enqueue records nothing and would replay stale outputs
 
@@ -135,14 +141,14 @@ class TensorRTBackend(BaseBackend):
         Returns:
             (list[torch.Tensor]): Model predictions as a list of tensors on the CUDA device.
         """
-        if self.dynamic and im.shape != self.bindings["images"].shape:
+        if self.dynamic and im.shape != self.bindings[self.input].shape:
             if self.is_trt10:
-                ok = self.context.set_input_shape("images", im.shape)
+                ok = self.context.set_input_shape(self.input, im.shape)
             else:
-                ok = self.context.set_binding_shape(self.model.get_binding_index("images"), im.shape)
+                ok = self.context.set_binding_shape(self.model.get_binding_index(self.input), im.shape)
             if not ok:  # the profile refused the shape, so the bindings below would describe the wrong engine state
                 raise ValueError(f"input size {tuple(im.shape)} is outside the TensorRT optimization profile")
-            self.bindings["images"] = self.bindings["images"]._replace(shape=im.shape)
+            self.bindings[self.input] = self.bindings[self.input]._replace(shape=im.shape)
             for name in self.output_names:
                 shape = (
                     self.context.get_tensor_shape(name)
@@ -151,14 +157,14 @@ class TensorRTBackend(BaseBackend):
                 )
                 self.bindings[name].data.resize_(tuple(shape))
 
-        s = self.bindings["images"].shape
+        s = self.bindings[self.input].shape
         assert im.shape == s, f"input size {im.shape} {'>' if self.dynamic else 'not equal to'} max model size {s}"
 
         if self.graph is None:
-            self.bindings["images"] = self.bindings["images"]._replace(data=im)
+            self.bindings[self.input] = self.bindings[self.input]._replace(data=im)
             if not self.context.execute_v2([binding.data.data_ptr() for binding in self.bindings.values()]):
                 raise RuntimeError("TensorRT inference execution failed")
         else:
-            self.bindings["images"].data.copy_(im)  # the capture reads this address, so the input must land in it
+            self.bindings[self.input].data.copy_(im)  # the capture reads this address, so the input must land in it
             self.graph.replay()
         return [self.bindings[x].data for x in sorted(self.output_names)]

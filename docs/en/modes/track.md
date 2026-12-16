@@ -1,30 +1,45 @@
 ---
 title: YOLO Multi-Object Tracking in Video
 comments: true
-description: Discover efficient, flexible, and customizable multi-object tracking with Ultralytics YOLO. Learn to track real-time video streams with ease.
-keywords: multi-object tracking, Ultralytics YOLO, video analytics, real-time tracking, object detection, AI, machine learning
+description: Track objects with YOLO26 and the default Ultralytics Tracker, with native ReID, Python and CLI examples, and six alternative trackers.
+keywords: multi-object tracking, Ultralytics Tracker, Ultralytics YOLO, video analytics, real-time tracking, object detection, TrackTrack, BoT-SORT, ByteTrack, ReID
 ---
 
 # Multi-Object Tracking with Ultralytics YOLO
 
+[Tracking](https://academy.ultralytics.com/courses/yolo-in-production/tracking-with-bytetrack-and-botsort) associates objects across video frames. Use `result.boxes.id` to follow a track, `result.boxes.cls` for its class, and `result.boxes.xyxy` for its position. If you only need independent detections, use [Predict](predict.md).
+
+## Quick Start
+
+Run the default [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) on a short clip or [track instance masks in Colab](https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/object_tracking.ipynb). The CLI saves an annotated video. Python yields one result per frame and prints the IDs assigned in that frame.
+
+=== "Python"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+    for frame, result in enumerate(model.track(video, stream=True)):
+        ids = result.boxes.id
+        print(frame, ids.int().tolist() if ids is not None else [])
+    ```
+
+=== "CLI"
+
+    ```bash
+    yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4
+    ```
+
+Use a detection, instance segmentation, pose, or OBB checkpoint from the [YOLO26 collection](https://platform.ultralytics.com/ultralytics/yolo26), or use `best.pt` from a [cloud training run](../platform/train/cloud-training.md) or local run. The [YOLO27 task matrix](../models/yolo27.md#supported-tasks-and-modes) lists planned checkpoints.
+
+For oriented boxes, read `result.obb.id`. To compare [association algorithms](#supported-trackers), keep the same video and weights and [switch trackers](#switching-trackers) with `tracker=bytetrack.yaml`.
+
 <img width="1024" src="https://cdn.ul.run/i/f30f62b4f5592a70ec688ae46cce61b1.avif" alt="YOLO multi-object tracking with trajectory paths">
 
-Object tracking in the realm of video analytics is a critical task that not only identifies the location and class of objects within the frame but also maintains a unique ID for each detected object as the video progresses. The applications are limitless—ranging from surveillance and security to real-time sports analytics.
-
-See the [unreleased YOLO27 preview](../models/yolo27.md#supported-tasks-and-modes) for planned tracking support.
-
-!!! tip "🚀 New Trackers: OC-SORT, Deep OC-SORT, FastTracker, TrackTrack"
+!!! tip "Trackers: OC-SORT, Deep OC-SORT, FastTracker, TrackTrack"
 
     Starting with `ultralytics` 8.4.63, [OC-SORT](#oc-sort), [Deep OC-SORT](#deep-oc-sort), [FastTracker](#fasttracker), and [TrackTrack](#tracktrack) are available alongside BoT-SORT and ByteTrack.
-
-## Why Choose Ultralytics YOLO for Object Tracking?
-
-The output from Ultralytics trackers is consistent with standard [object detection](https://www.ultralytics.com/glossary/object-detection) but has the added value of object IDs. This makes it easy to track objects in video streams and perform subsequent analytics. Here's why you should consider using Ultralytics YOLO for your object tracking needs:
-
-- **Efficiency:** Process video streams in real-time without compromising [accuracy](https://www.ultralytics.com/glossary/accuracy).
-- **Flexibility:** Supports multiple tracking algorithms and configurations.
-- **Ease of Use:** Simple Python API and CLI options for quick integration and deployment.
-- **Customizability:** Easy to use with custom-trained YOLO models, allowing integration into domain-specific applications.
 
 <p align="center">
   <br>
@@ -44,85 +59,23 @@ The output from Ultralytics trackers is consistent with standard [object detecti
 | <video src="https://cdn.ul.run/v/23923522c5d2fe7beae4e98fac7c776e.mp4" autoplay loop muted playsinline aria-label="Vehicle Tracking"></video> | <video src="https://cdn.ul.run/v/e2cf6c60f0339f5d0811ebbdd54f7e7d.mp4" autoplay loop muted playsinline aria-label="People Tracking"></video> | <video src="https://cdn.ul.run/v/521b31f0fc1442078a66ff9068cacea3.mp4" autoplay loop muted playsinline aria-label="Fish Tracking"></video> |
 |                                                               Vehicle Tracking                                                                |                                                               People Tracking                                                                |                                                               Fish Tracking                                                                |
 
-## Quick Start
-
-Run tracking on a video with the default TrackTrack tracker. Swap to another tracker by changing the `tracker` argument.
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-
-        # Default tracker (TrackTrack)
-        results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True)
-
-        # Switch to ByteTrack
-        results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True, tracker="bytetrack.yaml")
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Default tracker (TrackTrack)
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" show
-
-        # Switch to ByteTrack
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" tracker="bytetrack.yaml"
-        ```
-
-To run the tracker on video streams, use a trained Detect, Segment, Pose, or OBB model such as YOLO26n, YOLO26n-seg, YOLO26n-pose, or YOLO26n-obb. You can train custom models locally or with [Ultralytics Platform cloud training](../platform/train/cloud-training.md).
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load an official or custom model
-        model = YOLO("yolo26n.pt")  # Load an official Detect model
-        model = YOLO("yolo26n-seg.pt")  # Load an official Segment model
-        model = YOLO("yolo26n-pose.pt")  # Load an official Pose model
-        model = YOLO("path/to/best.pt")  # Load a custom-trained model
-
-        # Perform tracking with the model
-        results = model.track("https://youtu.be/LNwODJXcvt4", show=True)  # Tracking with default tracker
-        results = model.track("https://youtu.be/LNwODJXcvt4", show=True, tracker="bytetrack.yaml")  # with ByteTrack
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Perform tracking with various models using the command line interface
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4"      # Official Detect model
-        yolo track model=yolo26n-seg.pt source="https://youtu.be/LNwODJXcvt4"  # Official Segment model
-        yolo track model=yolo26n-pose.pt source="https://youtu.be/LNwODJXcvt4" # Official Pose model
-        yolo track model=path/to/best.pt source="https://youtu.be/LNwODJXcvt4" # Custom trained model
-
-        # Track using ByteTrack tracker
-        yolo track model=path/to/best.pt source="https://youtu.be/LNwODJXcvt4" tracker="bytetrack.yaml"
-        ```
-
 ## Supported Trackers
 
-Ultralytics YOLO ships with six built-in trackers. Enable one by passing its YAML config file to the `tracker` argument.
+Ultralytics YOLO supports the following trackers. Enable one by passing its YAML config file to the `tracker` argument.
 
-| Tracker                           | Config file       | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
-| --------------------------------- | ----------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
-| **[BoT-SORT](#bot-sort)**         | `botsort.yaml`    | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
-| **[ByteTrack](#bytetrack)**       | `bytetrack.yaml`  | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
-| **[OC-SORT](#oc-sort)**           | `ocsort.yaml`     | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
-| **[Deep OC-SORT](#deep-oc-sort)** | `deepocsort.yaml` | Observation-centric Kalman | Optional (`with_reid`) | Configurable (`gmc_method`) | OC-SORT + optional adaptive appearance EMA      |
-| **[FastTracker](#fasttracker)**   | `fasttrack.yaml`  | Linear Kalman + rollback   | None                   | No                          | Kalman rollback + bbox enlargement on occlusion |
-| **[TrackTrack](#tracktrack)**     | `tracktrack.yaml` | Linear Kalman (NSA)        | Optional (`with_reid`) | Configurable (`gmc_method`) | Iterative multi-cue association + TAI           |
+| Tracker                                         | Config file                | Motion model               | Appearance / ReID      | Camera motion compensation  | Occlusion handling                              |
+| ----------------------------------------------- | -------------------------- | -------------------------- | ---------------------- | --------------------------- | ----------------------------------------------- |
+| **[Ultralytics Tracker](#ultralytics-tracker)** | `ultralytics-tracker.yaml` | Damped-velocity Kalman     | Native four-point P3   | Sparse optical flow         | Motion and appearance uncertainty               |
+| **[BoT-SORT](#bot-sort)**                       | `botsort.yaml`             | Linear Kalman              | Optional (`with_reid`) | Configurable (`gmc_method`) | Track buffer + ReID rebinding                   |
+| **[ByteTrack](#bytetrack)**                     | `bytetrack.yaml`           | Linear Kalman              | None                   | No                          | Two-stage low-conf rescue                       |
+| **[OC-SORT](#oc-sort)**                         | `ocsort.yaml`              | Observation-centric Kalman | None                   | No                          | ORU, OCM, OCR re-update from last observation   |
+| **[Deep OC-SORT](#deep-oc-sort)**               | `deepocsort.yaml`          | Observation-centric Kalman | Optional (`with_reid`) | Configurable (`gmc_method`) | OC-SORT + optional adaptive appearance EMA      |
+| **[FastTracker](#fasttracker)**                 | `fasttrack.yaml`           | Linear Kalman + rollback   | None                   | No                          | Kalman rollback + bbox enlargement on occlusion |
+| **[TrackTrack](#tracktrack)**                   | `tracktrack.yaml`          | Linear Kalman (NSA)        | Optional (`with_reid`) | Configurable (`gmc_method`) | Iterative multi-cue association + TAI           |
 
 ### Which Tracker Should I Use?
 
-Use this flow to pick a starting point; `tracktrack.yaml` is used when you pass no `tracker`:
+Ultralytics Tracker (`ultralytics-tracker.yaml`) is the default. To choose another tracker for a specific workload:
 
 1. **Need the fastest, simplest baseline?** → **ByteTrack** (no ReID, no camera-motion compensation, minimum overhead).
 2. **Handheld, drone, or moving-camera footage?** → **BoT-SORT** (adds camera-motion compensation and optional ReID).
@@ -143,22 +96,22 @@ Pass the tracker config filename to `tracker=`. All other code stays the same.
 
         model = YOLO("yolo26n.pt")
 
-        results = model.track(source="path/to/video.mp4", tracker="bytetrack.yaml")
-        results = model.track(source="path/to/video.mp4", tracker="ocsort.yaml")
-        results = model.track(source="path/to/video.mp4", tracker="tracktrack.yaml")
+        video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+        for result in model.track(video, tracker="bytetrack.yaml", stream=True):
+            print(result.boxes.id)
         ```
 
     === "CLI"
 
         ```bash
-        yolo track model=yolo26n.pt source="path/to/video.mp4" tracker="bytetrack.yaml"
+        yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4 tracker=bytetrack.yaml
         ```
 
 ## Configuration
 
 ### Tracking Arguments
 
-Tracking configuration shares properties with Predict mode, such as `conf`, `iou`, and `show`. For further configurations, refer to the [Predict](../modes/predict.md#inference-arguments) model page.
+Tracking configuration shares [inference arguments](predict.md#inference-arguments) with Predict mode, such as `conf`, `iou`, and `show`.
 
 !!! example
 
@@ -169,19 +122,21 @@ Tracking configuration shares properties with Predict mode, such as `conf`, `iou
 
         # Configure the tracking parameters and run the tracker
         model = YOLO("yolo26n.pt")
-        results = model.track(source="https://youtu.be/LNwODJXcvt4", conf=0.1, iou=0.7, show=True)
+        results = model.track(source="https://youtu.be/LNwODJXcvt4", conf=0.1, iou=0.5, show=True)
         ```
 
     === "CLI"
 
         ```bash
         # Configure tracking parameters and run the tracker using the command line interface
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" conf=0.1 iou=0.7 show
+        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" conf=0.1 iou=0.5 show
         ```
 
 ### Custom Tracker Configuration
 
-Ultralytics also allows you to use a modified tracker configuration file. To do this, simply make a copy of a tracker config file (for example, `custom_tracker.yaml`) from [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers) and modify any configurations (except the `tracker_type`) as per your needs.
+To use a modified tracker configuration, copy a tracker config file (for example, as `custom_tracker.yaml`) from [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers) and modify any settings except `tracker_type`.
+
+For Ultralytics Tracker, lower `new_track_thresh` from `0.55` to `0.30` if objects are consistently detected at low confidence but never get an ID. This lowers the score needed to start and confirm a track. Keep `conf` and `track_low_thresh` below the scores you want to track. Lower thresholds can increase false positives and ID switches.
 
 !!! example
 
@@ -208,27 +163,28 @@ The following parameters are common to most tracker YAML files; not every parame
 
 !!! warning "Tracker Threshold Information"
 
-    Detections at or above `track_high_thresh` enter the first association stage. Detections between `track_low_thresh` and `track_high_thresh` can recover existing tracks when the selected tracker enables low-confidence association, but they do not start new tracks. Detections at or below `track_low_thresh` are ignored.
+    For trackers that use `track_high_thresh`, detections at or above it enter the first association stage. Trackers with two-stage matching can use lower-confidence detections to recover existing tracks. Ultralytics Tracker calibrates detection scores and applies its own confirmation rules.
 
-| Parameter           | Valid Values or Ranges                                                    | Description                                                                                                                                                                                                                                                 |
-| ------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tracker_type`      | `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, `tracktrack` | Specifies the tracker type.                                                                                                                                                                                                                                 |
-| `track_high_thresh` | `0.0-1.0`                                                                 | Threshold for the first association. Affects how confidently a detection is matched to an existing track.                                                                                                                                                   |
-| `track_low_thresh`  | `0.0-1.0`                                                                 | Lower bound for low-confidence recovery detections. OC-SORT and Deep OC-SORT use these only when `use_byte: True`; TrackTrack includes them in its penalized association pool.                                                                              |
-| `new_track_thresh`  | `0.0-1.0`                                                                 | Threshold to initialize a new track if the detection does not match any existing tracks.                                                                                                                                                                    |
-| `track_buffer`      | `>=0`                                                                     | Frames lost tracks are kept alive before removal. Higher value means more tolerance for occlusion.                                                                                                                                                          |
-| `match_thresh`      | `0.0-1.0`                                                                 | Threshold for matching tracks. Higher values make matching more lenient.                                                                                                                                                                                    |
-| `fuse_score`        | `True`, `False`                                                           | Whether to fuse confidence scores with IoU distances before matching.                                                                                                                                                                                       |
-| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none`                             | Global motion compensation method. Helps account for camera movement.                                                                                                                                                                                       |
-| `proximity_thresh`  | `0.0-1.0`                                                                 | Minimum IoU required for a valid ReID match. Ensures spatial closeness before using appearance cues.                                                                                                                                                        |
-| `appearance_thresh` | `0.0-1.0`                                                                 | Minimum normalized appearance similarity required for ReID.                                                                                                                                                                                                 |
-| `with_reid`         | `True`, `False`                                                           | Enable appearance-based matching for better tracking across occlusions. Supported by BoT-SORT, Deep OC-SORT, and TrackTrack.                                                                                                                                |
-| `model`             | `auto` or compatible ReID model path                                      | ReID model. `auto` uses native YOLO backbone features when available; otherwise falls back to `yolo26n-cls.pt`. A custom encoder can be a `.pt` checkpoint or an exported model such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. |
+| Parameter           | Valid Values or Ranges                                                                           | Description                                                                                                                                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tracker_type`      | `ultralytics-tracker`, `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, `tracktrack` | Specifies the tracker type.                                                                                                                                                                                                                                 |
+| `track_high_thresh` | `0.0-1.0`                                                                                        | Threshold for the first association. Affects how confidently a detection is matched to an existing track.                                                                                                                                                   |
+| `track_low_thresh`  | `0.0-1.0`                                                                                        | Lower bound for low-confidence recovery detections. OC-SORT and Deep OC-SORT use these only when `use_byte: True`; TrackTrack includes them in its penalized association pool.                                                                              |
+| `new_track_thresh`  | `0.0-1.0`                                                                                        | Threshold to initialize a new track if the detection does not match any existing tracks.                                                                                                                                                                    |
+| `track_buffer`      | `>=0`                                                                                            | Frames lost tracks are kept alive before removal. Higher value means more tolerance for occlusion.                                                                                                                                                          |
+| `match_thresh`      | `0.0-1.0`                                                                                        | Threshold for matching tracks. Higher values make matching more lenient.                                                                                                                                                                                    |
+| `fuse_score`        | `True`, `False`                                                                                  | Whether to fuse confidence scores with IoU distances before matching.                                                                                                                                                                                       |
+| `gmc_method`        | `sparseOptFlow`, `orb`, `sift`, `ecc`, `none`                                                    | Global motion compensation method. Helps account for camera movement.                                                                                                                                                                                       |
+| `proximity_thresh`  | `0.0-1.0`                                                                                        | Minimum IoU required for a valid ReID match. Ensures spatial closeness before using appearance cues.                                                                                                                                                        |
+| `appearance_thresh` | `0.0-1.0`                                                                                        | Minimum normalized appearance similarity required for ReID.                                                                                                                                                                                                 |
+| `with_reid`         | `True`, `False`                                                                                  | Enable appearance-based matching. Supported by Ultralytics Tracker, BoT-SORT, Deep OC-SORT, and TrackTrack.                                                                                                                                                 |
+| `model`             | `auto` or compatible ReID model path                                                             | ReID model. `auto` uses native YOLO backbone features when available; otherwise falls back to `yolo26n-cls.pt`. A custom encoder can be a `.pt` checkpoint or an exported model such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. |
 
 #### Tracker-specific Arguments
 
 Each algorithm exposes additional knobs on top of the shared parameters. See the per-tracker sections below for descriptions and tuning advice, or refer directly to the config files:
 
+- [`ultralytics-tracker.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/ultralytics-tracker.yaml)
 - [`botsort.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/botsort.yaml)
 - [`bytetrack.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/bytetrack.yaml)
 - [`ocsort.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/trackers/ocsort.yaml)
@@ -238,9 +194,9 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 ### Enabling Re-Identification (ReID)
 
-ReID is disabled by default to minimize overhead. Enable it by setting `with_reid: True` in a tracker config file.
+[ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker on compatible YOLO models. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
 
-**ReID model options:**
+**ReID model options for BoT-SORT, Deep OC-SORT, and TrackTrack:**
 
 - **`model: auto`** — Uses native YOLO detector features, adding minimal overhead. Ideal when you need some ReID without a large performance hit. Falls back to `yolo26n-cls.pt` if the detector does not expose compatible features.
 - **Custom ReID model** — Point `model:` at a `.pt` checkpoint or a compatible exported embedding model, such as `.torchscript`, `.onnx`, `.engine`, or an OpenVINO model directory. Exported models are loaded through `AutoBackend` and must output an embedding tensor directly.
@@ -435,9 +391,38 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 - **Long occlusions:** raise `occ_reappear_window` and `track_buffer` together.
 - **Fast-moving targets:** raise `dampen_motion_occ` (closer to `1.0`); raise `enlarge_bbox_occ` only when a wider search region improves recovery.
 
+### Ultralytics Tracker
+
+On compatible PyTorch YOLO models, and on models [exported with `embed=1`](export.md#feature-map-outputs), [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) samples the center of each box quadrant from the detector's finest feature map. It updates appearance statistics online and grows motion and appearance uncertainty during a gap. Detection scores and established tracks continuously influence the confidence required to confirm tracks in the current scene.
+
+Ultralytics Tracker compares each observation with existing identities and the option of starting a new track. Longer gaps require corroboration from multiple observations before the ID is restored. Lost identities expire after ten seconds by default. Ultralytics Tracker assigns IDs after confirmation. Independent still images return detections. For a live track, `tracker.estimate(track_id, time)` also exposes box and appearance estimates during a gap, including marginal variances. It can interpolate the most recently closed gap after observations resume.
+
+Video and stream inputs use the reported frame rate and source frame spacing, including frames skipped by the live stream buffer. Inputs without usable timing metadata use 30 FPS. Image folders process every image regardless of `vid_stride`. Backends without native features use motion-only tracking. Set `with_reid: False` to use motion-only tracking on a compatible backend.
+
+The Ultralytics Tracker config exposes `with_reid`, `track_low_thresh` for trusted detections, `new_track_thresh` for the calibrated birth score, and `max_age` in seconds. PyTorch detection models can retain weaker observations internally to recover existing tracks. Higher detector confidence settings still apply.
+
+For a model dedicated to a NumPy or PIL frame loop, set the rate of the frames you pass to `model.track()` with an [`on_predict_start` callback](../usage/callbacks.md). For example, if you pass every fifth frame from a 30 FPS camera, register `model.add_callback("on_predict_start", lambda p: setattr(p.dataset, "fps", 6))` once before the loop.
+
+!!! quote "Citation"
+
+    === "BibTeX"
+
+        ```bibtex
+        @misc{jocher2026ultralyticstracker,
+          title = {Ultralytics Tracker: Online Multi-Object Tracking with Detector-Native Appearance and Motion Uncertainty},
+          author = {Glenn Jocher and Jing Qiu and Fatih Cagatay Akyon and Muhammet Esat Kalfaoglu and Mengyu Liu and Bowei Hou and Onuralp Sezer},
+          year = {2026},
+          eprint = {2612.14102},
+          archivePrefix = {arXiv},
+          primaryClass = {cs.CV},
+          doi = {10.48550/arXiv.2612.14102},
+          url = {https://arxiv.org/abs/2612.14102},
+        }
+        ```
+
 ### TrackTrack
 
-[TrackTrack](https://openaccess.thecvf.com/content/CVPR2025/papers/Shim_Focusing_on_Tracks_for_Online_Multi-Object_Tracking_CVPR_2025_paper.pdf) (Shim et al., CVPR 2025) is the default tracker. It reasons from each track's perspective with multi-cue iterative association:
+[TrackTrack](https://openaccess.thecvf.com/content/CVPR2025/papers/Shim_Focusing_on_Tracks_for_Online_Multi-Object_Tracking_CVPR_2025_paper.pdf) (Shim et al., CVPR 2025) reasons from each track's perspective with multi-cue iterative association:
 
 - **Track-Perspective-Based Association (TPA):** combines HMIoU, optional cosine ReID distance, confidence-projection distance, and corner-angle distance. Assignment is solved iteratively with a relaxing threshold.
 - **Track-Aware Initialization (TAI):** suppresses duplicate spawns before a new ID is created.
@@ -536,13 +521,13 @@ Here is a Python script using [OpenCV](https://www.ultralytics.com/glossary/open
     cv2.destroyAllWindows()
     ```
 
-Please note the change from `model(frame)` to `model.track(frame)`, which enables object tracking instead of simple detection. This modified script will run the tracker on each frame of the video, visualize the results, and display them in a window. The loop can be exited by pressing 'q'.
+Note the change from `model(frame)` to `model.track(frame)`, which enables object tracking instead of simple detection. This modified script will run the tracker on each frame of the video, visualize the results, and display them in a window. The loop can be exited by pressing 'q'.
 
 ### Plotting Tracks Over Time
 
-Visualizing object tracks over consecutive frames can provide valuable insights into the movement patterns and behavior of detected objects within a video. With Ultralytics YOLO26, plotting these tracks is a seamless and efficient process.
+Visualizing object tracks over consecutive frames can provide valuable insights into the movement patterns and behavior of detected objects within a video. Ultralytics YOLO26 makes plotting these tracks straightforward.
 
-In the following example, we demonstrate how to utilize YOLO26's tracking capabilities to plot the movement of detected objects across multiple video frames. This script involves opening a video file, reading it frame by frame, and utilizing the YOLO model to identify and track various objects. By retaining the center points of the detected bounding boxes and connecting them, we can draw lines that represent the paths followed by the tracked objects.
+The following example uses YOLO26 tracking to plot the movement of detected objects across multiple video frames. The script opens a video file, reads it frame by frame, and uses the YOLO model to identify and track objects. By retaining the center points of the detected bounding boxes and connecting them, it draws lines that represent the paths followed by the tracked objects.
 
 !!! example "Plotting tracks over multiple video frames"
 
@@ -610,13 +595,13 @@ In the following example, we demonstrate how to utilize YOLO26's tracking capabi
 
 ### Multithreaded Tracking
 
-Multithreaded tracking provides the capability to run object tracking on multiple video streams simultaneously. This is particularly useful when handling multiple video inputs, such as from multiple surveillance cameras, where concurrent processing can greatly enhance efficiency and performance.
+Multithreaded tracking provides the capability to run object tracking on multiple video streams simultaneously. This is particularly useful when handling multiple video inputs, such as from multiple surveillance cameras, where concurrent processing improves throughput.
 
-In the provided Python script, we make use of Python's `threading` module to run multiple instances of the tracker concurrently. Each thread is responsible for running the tracker on one video file, and all the threads run simultaneously in the background.
+The Python script below uses Python's `threading` module to run multiple instances of the tracker concurrently. Each thread runs the tracker on one video source, and all the threads run simultaneously in the background.
 
-To ensure that each thread receives the correct parameters (the video file, the model to use and the file index), we define a function `run_tracker_in_thread` that accepts these parameters and contains the main tracking loop. This function reads the video frame by frame, runs the tracker, and saves the annotated results.
+To ensure that each thread receives the correct parameters (the model to use and the video source), the script defines a function `run_tracker_in_thread` that accepts these parameters and contains the main tracking loop. This function reads the video frame by frame, runs the tracker, and saves the annotated results.
 
-Two different models are used in this example: `yolo26n.pt` and `yolo26n-seg.pt`, each tracking objects in a different video file. The video files are specified in `SOURCES`.
+Two different models are used in this example, `yolo26n.pt` and `yolo26n-seg.pt`, each tracking objects in a different source: a local video file and a webcam. The sources are specified in `SOURCES`.
 
 The `daemon=True` parameter in `threading.Thread` means that these threads will be closed as soon as the main program finishes. We then start the threads with `start()` and use `join()` to make the main thread wait until both tracker threads have finished.
 
@@ -668,13 +653,7 @@ This example can easily be extended to handle more video files and models by cre
 
 ## Contribute New Trackers
 
-Are you proficient in multi-object tracking and have successfully implemented or adapted a tracking algorithm with Ultralytics YOLO? We invite you to contribute to our Trackers section in [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers)! Your real-world applications and solutions could be invaluable for users working on tracking tasks.
-
-By contributing to this section, you help expand the scope of tracking solutions available within the Ultralytics YOLO framework, adding another layer of functionality and utility for the community.
-
-To initiate your contribution, please refer to our [Contributing Guide](../help/contributing.md) for comprehensive instructions on submitting a Pull Request (PR) 🛠️. We are excited to see what you bring to the table!
-
-Together, let's enhance the tracking capabilities of the Ultralytics YOLO ecosystem 🙏!
+If you have implemented or adapted a [multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) algorithm for Ultralytics YOLO, consider [contributing](../help/contributing.md) it to [ultralytics/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/trackers) with a matching config in [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers). Contributions expand the tracking options available to the whole community.
 
 ## FAQ
 
@@ -765,7 +744,7 @@ Multi-object tracking with Ultralytics YOLO has numerous applications, including
 - **Sports Analytics:** Tracking players and equipment for performance analysis.
 - **Security Systems:** [Monitoring suspicious activities](https://www.ultralytics.com/blog/security-alarm-system-projects-with-ultralytics-yolov8) and creating [security alarms](../guides/security-alarm-system.md).
 
-These applications benefit from Ultralytics YOLO's ability to process high-frame-rate videos in real time with exceptional accuracy.
+These applications benefit from Ultralytics YOLO's ability to process high-frame-rate videos in real time with high [accuracy](https://www.ultralytics.com/glossary/accuracy).
 
 ### How can I visualize object tracks over multiple video frames with Ultralytics YOLO?
 
@@ -812,3 +791,7 @@ To visualize object tracks over multiple video frames, you can use the YOLO mode
     ```
 
 This script will plot the tracking lines showing the movement paths of the tracked objects over time, providing valuable insights into object behavior and patterns.
+
+### What license do I need to use Ultralytics YOLO tracking in a commercial product?
+
+If you build a closed-source product that uses Ultralytics YOLO to track objects across video frames, such as vehicles for traffic management or people for [in-store analytics](#real-world-applications), you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. The [license checker for tracking applications](https://www.ultralytics.com/license#license-qualification-survey) recommends a license for your use case in a few questions.

@@ -9,9 +9,11 @@ import cv2
 import torch
 
 from ultralytics import YOLO
-from ultralytics.utils import LOGGER
+from ultralytics.cfg import TRACK_TASKS, parse_key_value_pair
+from ultralytics.utils import LOGGER, PREDICT_IOU
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.downloads import GITHUB_ASSETS_STEMS
+from ultralytics.utils.patches import imread
 
 torch.classes.__path__ = []  # Torch module __path__._path issue: https://github.com/datalab-to/marker/issues/442
 
@@ -56,7 +58,9 @@ class Inference:
         >>> inf.inference()
     """
 
-    def __init__(self, model: str | None = None, imgsz: int = 640, conf: float = 0.25, iou: float = 0.7) -> None:
+    def __init__(
+        self, model: str | None = None, imgsz: int = 640, conf: float = 0.25, iou: float = PREDICT_IOU
+    ) -> None:
         """Initialize the Inference class, checking Streamlit requirements and setting up the model path.
 
         Args:
@@ -115,8 +119,6 @@ class Inference:
             "Source",
             ("webcam", "video", "image"),
         )  # Add source selection dropdown
-        if self.source in ["webcam", "video"]:
-            self.enable_trk = self.st.sidebar.radio("Enable Tracking", ("Yes", "No")) == "Yes"  # Enable object tracking
         self.conf = float(
             self.st.sidebar.slider("Confidence Threshold", 0.0, 1.0, self.conf, 0.01)
         )  # Slider for confidence
@@ -175,6 +177,8 @@ class Inference:
             self.model = YOLO(model_path)  # Load the YOLO model
             class_names = list(self.model.names.values())  # Convert dictionary to list of class names
         self.st.success("Model loaded successfully!")
+        if self.source in ["webcam", "video"] and self.model.task in TRACK_TASKS:
+            self.enable_trk = self.st.sidebar.radio("Enable Tracking", ("Yes", "No")) == "Yes"  # Enable object tracking
 
         # Multiselect box with class names and get indices of selected classes
         selected_classes = self.st.sidebar.multiselect("Classes", class_names, default=class_names[:3])
@@ -187,7 +191,7 @@ class Inference:
         """Perform inference on uploaded images."""
         for img_info in self.img_file_names:
             img_path = img_info["path"]
-            image = cv2.imread(img_path)  # Load and display the original image
+            image = imread(img_path)  # Load and display the original image
             if image is not None:
                 self.st.markdown(f"#### Processed: {img_info['name']}")
                 col1, col2 = self.st.columns(2)
@@ -255,8 +259,6 @@ class Inference:
 
 if __name__ == "__main__":
     import sys  # Import the sys module for accessing command-line arguments
-
-    from ultralytics.cfg import parse_key_value_pair
 
     # Create an Inference instance from 'key=value' command-line arguments, i.e. model=yolo26n.pt conf=0.5
     Inference(**dict(parse_key_value_pair(arg) for arg in sys.argv[1:])).inference()

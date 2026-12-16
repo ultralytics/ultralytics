@@ -1,28 +1,21 @@
 ---
 comments: true
-description: Learn how to use Multi-Object Tracking with YOLO. Explore dataset formats, tracking algorithms, and implementation examples using Python or CLI for real-time object tracking.
-keywords: YOLO, Multi-Object Tracking, Tracking Datasets, Python Tracking Example, CLI Tracking Example, Object Detection, Ultralytics, AI, Machine Learning, BoT-SORT, ByteTrack, OC-SORT, Deep OC-SORT, FastTracker, TrackTrack
-title: Multi-Object Tracking Datasets
+description: Train a detect, segment, pose, or OBB model and track objects with the default Ultralytics Tracker. Track mode requires no tracker-specific dataset.
+keywords: YOLO, Multi-Object Tracking, Tracking Datasets, Python Tracking Example, CLI Tracking Example, Object Detection, Ultralytics Tracker
+title: "Multi-Object Tracking with YOLO Video Datasets"
 ---
 
 # Multi-object Tracking Datasets Overview
 
-Multi-object tracking is a critical component in video analytics that identifies objects and maintains unique IDs for each detected object across video frames. Ultralytics YOLO provides powerful tracking capabilities that can be applied to various domains including surveillance, sports analytics, and traffic monitoring.
+To [track objects in video](https://www.ultralytics.com/blog/a-guide-on-tracking-moving-objects-in-videos-with-ultralytics-yolo-models), start with a pretrained model and a [video source](#usage). If your application passes frames one at a time, [persist tracks](#persisting-tracks-between-frames) to keep IDs between calls.
 
 ## Dataset Format
 
-Track mode does not train a tracker or require a tracker-specific dataset. Train a detection, segmentation, pose, or OBB model with that task's standard dataset format, then use the resulting weights with `model.track()` or `yolo track`. The selected tracker associates the model's predictions across frames at inference time.
+[Track mode](../../modes/track.md) does not train a tracker or require a tracker-specific dataset. Train a detection, segmentation, pose, or OBB model with that task's standard dataset format, then use the resulting weights with `model.track()` or `yolo track`. The selected tracker associates the model's predictions across frames at inference time.
 
 ## Available Trackers
 
-Ultralytics YOLO supports the following tracking algorithms:
-
-- [BoT-SORT](https://github.com/NirAharon/BoT-SORT) - Use `botsort.yaml` to enable this tracker
-- [ByteTrack](https://github.com/FoundationVision/ByteTrack) - Use `bytetrack.yaml` to enable this tracker
-- [OC-SORT](https://arxiv.org/abs/2203.14360) - Use `ocsort.yaml` to enable this tracker
-- [Deep OC-SORT](https://arxiv.org/abs/2302.11813) - Use `deepocsort.yaml` to enable this tracker
-- [FastTracker](https://arxiv.org/abs/2508.14370) - Use `fasttrack.yaml` to enable this tracker
-- [TrackTrack](https://openaccess.thecvf.com/content/CVPR2025/papers/Shim_Focusing_on_Tracks_for_Online_Multi-Object_Tracking_CVPR_2025_paper.pdf) - Use `tracktrack.yaml` to enable this tracker (default)
+[Ultralytics Tracker](../../modes/track.md#ultralytics-tracker) ([paper](https://arxiv.org/abs/2612.14102)) is the default for `model.track()` and `yolo track`. See the [supported trackers](../../modes/track.md#supported-trackers) for other presets.
 
 ## Usage
 
@@ -34,13 +27,13 @@ Ultralytics YOLO supports the following tracking algorithms:
         from ultralytics import YOLO
 
         model = YOLO("yolo26n.pt")
-        results = model.track(source="https://youtu.be/LNwODJXcvt4", conf=0.1, iou=0.7, show=True)
+        results = model.track(source="https://youtu.be/LNwODJXcvt4", conf=0.1, iou=0.5, show=True)
         ```
 
     === "CLI"
 
         ```bash
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" conf=0.1 iou=0.7 show=True
+        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" conf=0.1 iou=0.5 show=True
         ```
 
 ## Persisting Tracks Between Frames
@@ -85,7 +78,7 @@ For continuous tracking across video frames, you can use the `persist=True` para
 
 ### How do I use Multi-Object Tracking with Ultralytics YOLO?
 
-To use Multi-Object Tracking with Ultralytics YOLO, you can start by using the Python or CLI examples provided. Here is how you can get started:
+To use [multi-object tracking](https://www.ultralytics.com/glossary/multi-object-tracking-mot) with Ultralytics YOLO, start with the Python or CLI examples below:
 
 !!! example
 
@@ -95,13 +88,13 @@ To use Multi-Object Tracking with Ultralytics YOLO, you can start by using the P
         from ultralytics import YOLO
 
         model = YOLO("yolo26n.pt")  # Load the YOLO26 model
-        results = model.track(source="https://youtu.be/LNwODJXcvt4", conf=0.1, iou=0.7, show=True)
+        results = model.track(source="https://youtu.be/LNwODJXcvt4", conf=0.1, iou=0.5, show=True)
         ```
 
     === "CLI"
 
         ```bash
-        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" conf=0.1 iou=0.7 show=True
+        yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" conf=0.1 iou=0.5 show=True
         ```
 
 These commands load the YOLO26 model and use it for tracking objects in the given video source with specific confidence (`conf`) and [Intersection over Union](https://www.ultralytics.com/glossary/intersection-over-union-iou) (`iou`) thresholds. For more details, refer to the [track mode documentation](../../modes/track.md).
@@ -115,21 +108,17 @@ Ultralytics YOLO is a state-of-the-art [object detection](https://www.ultralytic
 - **Ease of use:** Simple API integration with both Python and CLI makes setting up tracking pipelines straightforward.
 - **Extensive documentation and community support:** Ultralytics provides comprehensive documentation and an active community forum to troubleshoot issues and enhance your tracking models.
 
-For more details on setting up and using YOLO for tracking, visit our [track usage guide](../../modes/track.md).
-
 ### Can I use custom datasets for multi-object tracking with Ultralytics YOLO?
 
 Yes. Train a detection, segmentation, pose, or OBB model on your custom dataset, then pass its weights to `model.track()`. The tracker itself runs during inference and does not require separate training data.
 
 ### How do I interpret the results from the Ultralytics YOLO tracking model?
 
-After running a tracking job with Ultralytics YOLO, the results include various data points such as tracked object IDs, their bounding boxes, and the confidence scores. Here's a brief overview of how to interpret these results:
+After running a tracking job with Ultralytics YOLO, the [results](../../modes/predict.md#working-with-results) include various data points such as tracked object IDs, their bounding boxes, and the confidence scores. Here's a brief overview of how to interpret these results:
 
 - **Tracked IDs:** Each object is assigned a unique ID, which helps in tracking it across frames.
 - **Bounding boxes:** These indicate the location of tracked objects within the frame.
 - **Confidence scores:** These reflect the model's confidence in detecting the tracked object.
-
-For detailed guidance on interpreting and visualizing these results, refer to the [results handling guide](../../reference/engine/results.md).
 
 ### How can I customize the tracker configuration?
 

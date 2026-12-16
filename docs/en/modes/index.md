@@ -1,219 +1,170 @@
 ---
+title: YOLO Modes in Python and the CLI
 comments: true
-description: Discover the diverse modes of Ultralytics YOLO26, including training, validation, prediction, export, tracking, and benchmarking. Maximize model performance and efficiency.
+description: Choose between train, val, predict, export, track, and benchmark. Run YOLO26 on a sample image, fine-tune on COCO8, and validate your saved checkpoint.
 keywords: Ultralytics, YOLO26, machine learning, model training, validation, prediction, export, tracking, benchmarking, object detection
 ---
 
 # Ultralytics YOLO26 Modes
 
-<img width="1024" src="https://cdn.ul.run/i/f874ab850f33f361d01a01e9a8c98655.avif" alt="Ultralytics YOLO ecosystem and integrations">
+A **mode** is an operation you run on a model. Start with [Predict](predict.md) if you have an image and want to see results. The model determines the [task](../tasks/index.md), such as detection or segmentation.
 
-## Introduction
+## Choose a mode
 
-Ultralytics YOLO26 is not just another object detection model; it's a versatile framework designed to cover the entire lifecycle of [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) models—from data ingestion and model training to validation, deployment, and real-world tracking. Each mode serves a specific purpose and is engineered to offer you the flexibility and efficiency required for different tasks and use cases.
+<div class="grid cards" markdown>
 
-For planned YOLO27 support, see the [YOLO27 preview](../models/yolo27.md#usage-examples). YOLO27 is coming soon and is not yet available; this guide uses released YOLO26 models.
+- [Train](train.md)
+
+    Teach a model new classes using labeled data. Save the learned weights.
+
+- [Val](val.md)
+
+    Measure accuracy on labeled examples held out of training. Find classes the model misses.
+
+- [Predict](predict.md)
+
+    Run inference on an image, video, or stream. Get predictions for each frame.
+
+- [Export](export.md)
+
+    Convert a checkpoint to a format your target runtime can load, such as ONNX.
+
+- [Track](track.md)
+
+    Follow objects through video. Get an ID for each track across frames.
+
+- [Benchmark](benchmark.md)
+
+    Compare inference time, accuracy, and file size across formats on your hardware.
+
+</div>
+
+[![Ultralytics Platform workflow from image annotation to training metrics and model deployment, with supported integrations](https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif)](https://platform.ultralytics.com)
+
+## Run your first prediction
+
+[Install Ultralytics](../quickstart.md), then run the pretrained YOLO26 nano detector. The weights and image download automatically. The [YOLO27 examples](../models/yolo27.md#usage-examples) are for use after release.
+
+=== "CLI"
+
+    ```bash
+    yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
+    ```
+
+=== "Python"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    results = model.predict("https://ultralytics.com/images/bus.jpg", save=True)
+    ```
+
+Open the annotated image in the directory printed by the command. In Python, `results[0].boxes.xyxy` gives the corners in pixels. Match each row with its class ID in `boxes.cls` and score in `boxes.conf`.
+
+## Follow objects across frames
+
+[Track](track.md) uses [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) by default to assign the same ID to detections of an object across frames. Try this short video. In Python, `stream=True` yields one frame at a time.
+
+=== "CLI"
+
+    ```bash
+    yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4
+    ```
+
+=== "Python"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+    for result in model.track(video, stream=True):
+        if result.boxes.id is not None:
+            print(result.boxes.id.int().tolist())
+    ```
+
+The same ID can appear in many frames. Count unique IDs to count tracks within a clip. An object that leaves and reappears may receive a new ID. For a fixed [security camera](https://www.ultralytics.com/blog/shattering-the-surveillance-status-quo-with-vision-ai) or a moving [vehicle camera](https://www.ultralytics.com/solutions/computer-vision-in-automotive), check how often IDs change after an occlusion. For counting crossings, see [Object Counting](../guides/object-counting.md).
 
 <p align="center">
-  <br>
   <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/j8uQc0qB91s?si=dhnGKgqvs7nPgeaM"
-    title="YouTube video player" frameborder="0"
+    title="Ultralytics YOLO modes tutorial" frameborder="0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> Ultralytics Modes Tutorial: Train, Validate, Predict, Export & Benchmark.
+  <strong>Watch:</strong> Train, validate, predict, export, and benchmark Ultralytics YOLO models.
 </p>
 
-### Modes at a Glance
+## Train and validate a detector
 
-Understanding the different **modes** that Ultralytics YOLO26 supports is critical to getting the most out of your models:
+The [Academy training course](https://academy.ultralytics.com/courses/train-your-first-yolo) walks through dataset preparation, training, and validation. For a shorter example, follow the [workflow from training to export](https://www.ultralytics.com/blog/how-to-train-validate-predict-export-benchmark-with-ultralytics-yolo-models).
 
-- **Train** mode: Fine-tune your model on custom or preloaded datasets.
-- **Val** mode: A post-training checkpoint to validate model performance.
-- **Predict** mode: Unleash the predictive power of your model on real-world data.
-- **Export** mode: Make your [model deployment](https://www.ultralytics.com/glossary/model-deployment)-ready in various formats.
-- **Track** mode: Extend your object detection model into real-time tracking applications.
-- **Benchmark** mode: Analyze the speed and accuracy of your model in diverse deployment environments.
+Use [COCO8](../datasets/detect/coco8.md) to check the workflow with four training images and four validation images. One epoch is enough to test the setup. For your own images, prepare [YOLO detection labels](../datasets/detect/index.md#ultralytics-yolo-format). Use a larger dataset to judge [accuracy](https://www.ultralytics.com/glossary/accuracy).
 
-This comprehensive guide aims to give you an overview and practical insights into each mode, helping you harness the full potential of YOLO26.
+=== "CLI"
 
-## [Train](train.md)
+    ```bash
+    yolo train model=yolo26n.pt data=coco8.yaml epochs=1
+    ```
 
-Train mode is used for training a YOLO26 model on a custom dataset. In this mode, the model is trained using the specified dataset and hyperparameters. The training process involves optimizing the model's parameters so that it can accurately predict the classes and locations of objects in an image. Training is essential for creating models that can recognize specific objects relevant to your application.
+    Copy the path to `best.pt` from the training output. This example uses the default path for a first run.
 
-[Train Examples](train.md){ .md-button }
+    ```bash
+    yolo val model=runs/detect/train/weights/best.pt data=coco8.yaml
+    ```
 
-## [Val](val.md)
+=== "Python"
 
-Val mode is used for validating a YOLO26 model after it has been trained. In this mode, the model is evaluated on a validation set to measure its accuracy and generalization performance. Validation helps identify potential issues like [overfitting](https://www.ultralytics.com/glossary/overfitting) and provides metrics such as [mean Average Precision](https://www.ultralytics.com/glossary/mean-average-precision-map) (mAP) to quantify model performance. This mode is crucial for tuning hyperparameters and improving overall model effectiveness.
+    ```python
+    from ultralytics import YOLO
 
-[Val Examples](val.md){ .md-button }
+    if __name__ == "__main__":
+        model = YOLO("yolo26n.pt")
+        model.train(data="coco8.yaml", epochs=1)
+        metrics = model.val(data="coco8.yaml")
+        print(metrics.box.map)
+    ```
 
-## [Predict](predict.md)
+Training validates the model by default. For detection, `metrics.box.map` reports [mean average precision](https://www.ultralytics.com/glossary/mean-average-precision-map) across [IoU](https://www.ultralytics.com/glossary/intersection-over-union-iou) thresholds from 0.50 to 0.95. [Check precision and recall](../guides/yolo-performance-metrics.md) to distinguish false alarms from missed objects. Run [Val](val.md) separately to evaluate a saved checkpoint on another split or compare two models under the same settings.
 
-Predict mode is used for making predictions using a trained YOLO26 model on new images or videos. In this mode, the model is loaded from a checkpoint file, and the user can provide images or videos to perform inference. The model identifies and localizes objects in the input media, making it ready for real-world applications. Predict mode is the gateway to applying your trained model to solve practical problems.
+## Prepare for deployment
 
-[Predict Examples](predict.md){ .md-button }
+If you know the target runtime, [export](export.md) to the format it accepts, such as [OpenVINO](../integrations/openvino.md) for an Intel CPU. If you are still choosing, [benchmark](benchmark.md) on the device that will run inference. These examples use pretrained weights so you can try them independently. Substitute your own `best.pt` and dataset for a deployment decision.
 
-## [Export](export.md)
+=== "CLI"
 
-Export mode is used for converting a YOLO26 model to formats suitable for deployment across different platforms and devices. This mode transforms your PyTorch model into optimized formats like ONNX, TensorRT, or CoreML, enabling deployment in production environments. Exporting is essential for integrating your model with various software applications or hardware devices, often resulting in significant performance improvements.
+    ```bash
+    yolo export model=yolo26n.pt format=onnx
+    yolo benchmark model=yolo26n.pt data=coco8.yaml format=onnx
+    ```
 
-[Export Examples](export.md){ .md-button }
+=== "Python"
 
-## [Track](track.md)
+    ```python
+    from ultralytics import YOLO
 
-Track mode extends YOLO26's object detection capabilities to track objects across video frames or live streams. This mode is particularly valuable for applications requiring persistent object identification, such as [surveillance systems](https://www.ultralytics.com/blog/shattering-the-surveillance-status-quo-with-vision-ai) or [self-driving cars](https://www.ultralytics.com/solutions/computer-vision-in-automotive). It includes six trackers: TrackTrack (default), BoT-SORT, ByteTrack, OC-SORT, Deep OC-SORT, and FastTracker.
+    model = YOLO("yolo26n.pt")
+    model.export(format="onnx")
+    model.benchmark(data="coco8.yaml", format="onnx")
+    ```
 
-[Track Examples](track.md){ .md-button }
-
-## [Benchmark](benchmark.md)
-
-Benchmark mode profiles the speed and accuracy of various export formats for YOLO26. This mode provides comprehensive metrics on model size, accuracy (mAP50-95 for detection, segmentation, pose, and OBB; mIoU for semantic segmentation; delta1 for depth; or accuracy_top1 for classification), and inference time across different formats like ONNX, [OpenVINO](../integrations/openvino.md), and TensorRT. Benchmarking helps you select the optimal export format based on your specific requirements for speed and accuracy in your deployment environment.
-
-[Benchmark Examples](benchmark.md){ .md-button }
+An export produces a model file. Benchmarking checks how an exported model runs. Compare the ONNX row with a PyTorch run at the same image size, batch size, and precision. If accuracy drops, compare [input shapes and preprocessing](export.md#why-do-exported-model-predictions-differ-from-pytorch-on-non-square-images) before changing the model.
 
 ## FAQ
 
-### How do I train a custom [object detection](https://www.ultralytics.com/glossary/object-detection) model with Ultralytics YOLO26?
+### Do I need to train before I can predict?
 
-Training a custom object detection model with Ultralytics YOLO26 involves using the train mode. You need a dataset formatted in [YOLO format](../datasets/detect/index.md#ultralytics-yolo-format), containing images and corresponding annotation files. Use the following command to start the training process:
+No. A pretrained detector already recognizes the [COCO classes](../datasets/detect/coco.md). [Fine-tune a model](train.md) when you need different classes or better performance on your own images.
 
-!!! example
+### When should I use Val instead of Benchmark?
 
-    === "Python"
+Use [Val](val.md) to study prediction quality, including per-class [precision](https://www.ultralytics.com/glossary/precision) and [recall](https://www.ultralytics.com/glossary/recall) for detection. Use [Benchmark](benchmark.md) to compare deployment formats on the same data and hardware.
 
-        ```python
-        from ultralytics import YOLO
+### Should I use best.pt or last.pt?
 
-        # Load a pretrained YOLO model (you can choose n, s, m, l, or x versions)
-        model = YOLO("yolo26n.pt")
+Use `best.pt` for inference, validation, or export. To [resume an interrupted training run](train.md#resuming-interrupted-trainings), load `last.pt` and set `resume=True`.
 
-        # Start training on your custom dataset
-        model.train(data="path/to/dataset.yaml", epochs=100, imgsz=640)
-        ```
+### How do I switch from Predict to Track?
 
-    === "CLI"
-
-        ```bash
-        # Train a YOLO model from the command line
-        yolo detect train data=path/to/dataset.yaml model=yolo26n.pt epochs=100 imgsz=640
-        ```
-
-For more detailed instructions, you can refer to the [Ultralytics Train Guide](../modes/train.md).
-
-### What metrics does Ultralytics YOLO26 use to validate the model's performance?
-
-Ultralytics YOLO26 uses various metrics during the validation process to assess model performance. These include:
-
-- **mAP (mean Average Precision)**: This evaluates the accuracy of object detection.
-- **IoU (Intersection over Union)**: Measures the overlap between predicted and ground truth bounding boxes.
-- **[Precision](https://www.ultralytics.com/glossary/precision) and [Recall](https://www.ultralytics.com/glossary/recall)**: Precision measures the ratio of true positive detections to the total detected positives, while recall measures the ratio of true positive detections to the total actual positives.
-
-You can run the following command to start the validation:
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a pretrained or custom YOLO model
-        model = YOLO("yolo26n.pt")
-
-        # Run validation on your dataset
-        model.val(data="path/to/validation.yaml")
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Validate a YOLO model from the command line
-        yolo val model=yolo26n.pt data=path/to/validation.yaml
-        ```
-
-Refer to the [Validation Guide](../modes/val.md) for further details.
-
-### How can I export my YOLO26 model for deployment?
-
-Ultralytics YOLO26 offers export functionality to convert your trained model into various deployment formats such as ONNX, TensorRT, CoreML, and more. Use the following example to export your model:
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load your trained YOLO model
-        model = YOLO("yolo26n.pt")
-
-        # Export the model to ONNX format (you can specify other formats as needed)
-        model.export(format="onnx")
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Export a YOLO model to ONNX format from the command line
-        yolo export model=yolo26n.pt format=onnx
-        ```
-
-Detailed steps for each export format can be found in the [Export Guide](../modes/export.md).
-
-### What is the purpose of the benchmark mode in Ultralytics YOLO26?
-
-Benchmark mode in Ultralytics YOLO26 is used to analyze the speed and [accuracy](https://www.ultralytics.com/glossary/accuracy) of various export formats such as ONNX, TensorRT, and OpenVINO. It provides metrics like model size, `mAP50-95` for object detection, and inference time across different hardware setups, helping you choose the most suitable format for your deployment needs.
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics.utils.benchmarks import benchmark
-
-        # Run benchmark on GPU (device 0)
-        # You can adjust parameters like model, dataset, image size, and precision as needed
-        benchmark(model="yolo26n.pt", data="coco8.yaml", imgsz=640, device=0)
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Benchmark a YOLO model from the command line
-        # Adjust parameters as needed for your specific use case
-        yolo benchmark model=yolo26n.pt data='coco8.yaml' imgsz=640 device=0
-        ```
-
-For more details, refer to the [Benchmark Guide](../modes/benchmark.md).
-
-### How can I perform real-time object tracking using Ultralytics YOLO26?
-
-Real-time object tracking can be achieved using the track mode in Ultralytics YOLO26. This mode extends object detection capabilities to track objects across video frames or live feeds. Use the following example to enable tracking:
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a pretrained YOLO model
-        model = YOLO("yolo26n.pt")
-
-        # Start tracking objects in a video
-        # You can also use live video streams or webcam input
-        model.track(source="path/to/video.mp4")
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Perform object tracking on a video from the command line
-        # You can specify different sources like webcam (0) or RTSP streams
-        yolo track model=yolo26n.pt source=path/to/video.mp4
-        ```
-
-For in-depth instructions, visit the [Track Guide](../modes/track.md).
+For a webcam, run `yolo track model=yolo26n.pt source=0 show=True`. In Python, use `model.track(source=0, stream=True)` and iterate over the results. For a sequence of individual frames, [persist tracks](../datasets/track/index.md#persisting-tracks-between-frames) between calls.

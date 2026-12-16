@@ -2,7 +2,7 @@
 plans: [pro, enterprise]
 title: Team Management & Roles
 comments: true
-description: Create and manage teams on Ultralytics Platform with role-based access control, shared resources, and enterprise features for collaborative computer vision workflows.
+description: Create and manage Ultralytics Platform teams with four-role access control, shared resources and credits, seat billing, invitations, and Enterprise features.
 keywords: Ultralytics Platform, teams, collaboration, enterprise, roles, permissions, RBAC, workspace, team management
 ---
 
@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, teams, collaboration, enterprise, roles, permiss
 
 [Ultralytics Platform](https://platform.ultralytics.com) team features enable collaborative computer vision workflows. Create a team workspace to share datasets, projects, models, and deployments with your colleagues using role-based access control.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/5f238fe52109870671d17728d8f3ca94.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
 
 ## Overview
 
@@ -42,7 +42,7 @@ with different members.
 
 Create a new team workspace:
 
-1. Click on the workspace switcher in the sidebar
+1. Click the workspace switcher in the sidebar
 2. Click **Create Team** to open the Teams tab in Settings
 3. Click **Upgrade to Pro**
 4. Select **Team** in the upgrade dialog
@@ -117,8 +117,8 @@ Resources created in a team workspace belong to the team, not the individual. Al
 
 Team members share the workspace credit balance and resource limits. All members draw from the same wallet when running cloud training. See [Billing](billing.md#plans) for detailed plan limits.
 
-The [Usage tab](settings.md#usage-tab) can group spend by user or API key, which is how you see where a shared balance
-is going.
+In the [Usage tab](settings.md#usage-tab), grouping by API key shows which automation sent requests, and grouping by user
+shows member charges such as training.
 
 !!! note "Pro Plan Seat Billing"
 
@@ -137,7 +137,7 @@ Admins and Owners can invite new members to the team:
 5. Click **Continue**, review the seat cost, then click **Confirm & invite** (workspaces without seat billing, such as
    Enterprise, show **Send Invitation** instead)
 
-![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/95a332021091e791023d0f789d806a0b.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/4756bf3fa0f28c66d3726bcf040f7f6b.avif)<!-- screenshot -->
 
 What happens next depends on whether the invitee already uses the Platform:
 
@@ -182,7 +182,7 @@ Enterprise plans include additional capabilities for organizations with advanced
 
 ### Getting Started with Enterprise
 
-Enterprise plans are provisioned by the Ultralytics team. See [Ultralytics Licensing](https://www.ultralytics.com/license) for plan details. Once your enterprise configuration is set up, you'll receive a provisioning invite to accept as the team Owner, after which you can invite your team members.
+Enterprise plans are provisioned by the Ultralytics team. Once your enterprise configuration is set up, you'll receive a provisioning invite to accept as the team Owner, after which you can invite your team members.
 
 ## FAQ
 

@@ -23,7 +23,7 @@ struct Config {
     Task task = Task::Unknown;           // optional override; otherwise inferred from output shapes
     int imgsz = 640;                     // fallback input size if the model shape is dynamic
     float conf = 0.25f;                  // confidence threshold
-    float iou = 0.45f;                   // NMS IoU threshold (grid models only)
+    float iou = 0.5f;                    // NMS IoU threshold (grid models only)
 };
 
 // Connects to a Triton-served YOLO model (any task / generation) over gRPC and runs
@@ -53,7 +53,7 @@ class Predictor {
     std::string input_name_;
     bool input_fp16_ = true;                  // model input datatype (FP16 vs FP32)
     std::vector<std::string> output_names_;   // server output tensor names
-    std::vector<bool> output_fp16_;           // datatype per output (parallel to output_names_)
+    std::vector<std::string> output_types_;   // datatype per output (parallel to output_names_)
 };
 
 }  // namespace yolo

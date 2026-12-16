@@ -4,13 +4,17 @@
 from __future__ import annotations
 
 import ast
+import gc
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+
+import numpy as np
 
 from ultralytics import __version__
 from ultralytics.utils import (
@@ -52,12 +56,14 @@ SOLUTION_MAP = {
     "region": "RegionCounter",
     "security": "SecurityAlarm",
     "parking": "ParkingManagement",
+    "ocr": "OCR",
     "help": None,
 }
 
 # Define valid tasks and modes, ordered as they appear across the docs and Ultralytics Platform
 MODES = ("train", "val", "predict", "export", "track", "benchmark")
 TASKS = ("detect", "segment", "semantic", "depth", "classify", "pose", "obb")
+TRACK_TASKS = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, so mode=track accepts them
 TASK2DATA = {
     "detect": "coco8.yaml",
     "segment": "coco8-seg.yaml",
@@ -220,7 +226,7 @@ CFG_FLOAT_KEYS = frozenset(
     }
 )
 CFG_FRACTION_KEYS = frozenset(
-    {  # fractional floats use [0.0, 1.0]; dataset fraction also accepts positive counts and split pairs
+    {  # fractional floats use [0.0, 1.0] (tile_overlap <1.0); dataset fraction also accepts counts and split pairs
         "dropout",
         "lr0",
         "lrf",
@@ -247,6 +253,7 @@ CFG_FRACTION_KEYS = frozenset(
         "fraction",
         "multi_scale",
         "dlam",
+        "tile_overlap",
     }
 )
 CFG_INT_KEYS = frozenset(
@@ -428,10 +435,13 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
         - None values are skipped for optional arguments, but raise TypeError for typed arguments whose default is not
           None (and for `amp`).
         - `quantize` aliases such as 'int8' or 'fp16' are canonicalized to their scheme (e.g. 8 or 16).
-        - Fraction keys use [0.0, 1.0]; dataset fraction also accepts counts and [train, val, test] lists.
+        - Fraction keys use [0.0, 1.0] and tile_overlap [0.0, 1.0); dataset fraction also accepts counts and
+          [train, val, test] lists.
     """
     typed_keys = CFG_FLOAT_KEYS | CFG_FRACTION_KEYS | CFG_INT_KEYS | CFG_BOOL_KEYS | CFG_STR_KEYS | {"scale", "compile"}
     for k, v in cfg.items():
+        if isinstance(v, np.generic):  # NumPy scalars (np.arange() sweeps, Ray Tune searchers) as Python values
+            cfg[k] = v = v.item()
         if v is None and (
             k == "amp" or (DEFAULT_CFG_DICT.get(k) is not None and k in typed_keys and k != "auto_augment")
         ):
@@ -487,8 +497,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                         raise ValueError(f"'{k}={v}' invalid. Use integer count >1 or ratio (0, 1] for fraction.")
                     if v == 1:
                         cfg[k] = 1.0
-                elif not (0.0 <= v <= 1.0):
-                    raise ValueError(f"'{k}={v}' is an invalid value. Valid '{k}' values are between 0.0 and 1.0.")
+                elif not (0.0 <= v <= 1.0) or (k == "tile_overlap" and v == 1):  # overlap 1.0 never advances a tile
+                    raise ValueError(f"'{k}={v}' is invalid. Valid values are 0.0 to {'<' * (k == 'tile_overlap')}1.0.")
             elif k in CFG_INT_KEYS:
                 if not isinstance(v, int):
                     if hard and not (isinstance(v, float) and v.is_integer()):  # integral floats, i.e. 'epochs=1e2'
@@ -509,6 +519,10 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                 if hard:
                     raise TypeError(f"'{k}={v}' is of invalid type {type(v).__name__}. '{k}' must be a str.")
                 cfg[k] = str(v)
+            elif k == "tile" and not isinstance(v, bool):
+                s = [v, v] if isinstance(v, int) else v
+                if not (isinstance(s, (list, tuple)) and len(s) == 2 and all(isinstance(x, int) and x > 0 for x in s)):
+                    raise ValueError(f"'{k}={v}' is invalid. Valid '{k}' values are False, True, an int or [h, w] > 0.")
             elif k == "compile" and not isinstance(v, (bool, str)):  # False=off, True="default", or a mode string
                 if hard:
                     raise TypeError(
@@ -619,6 +633,12 @@ def _handle_deprecation(custom: dict) -> dict:
         half_on = half is not None and str(half).strip().lower() not in {"none", "false", "0"}
         custom["quantize"] = 8 if int8_on else 16 if half_on else None  # False/0 clears precision back to FP32
         deprecation_warn("int8" if int8 is not None else "half", "quantize")
+
+    device = str(custom.get("device"))
+    if device.lower().startswith("intel:"):  # OpenVINO and LiteRT take PyTorch device names, 'xpu' is the Intel GPU
+        name = device[6:].lower()
+        custom["device"] = None if name == "auto" else name.replace("gpu", "xpu").replace(".", ":")
+        deprecation_warn(f"device={device}", f"device={custom['device']}")
 
     for old_key, (new_key, transform) in deprecated_mappings.items():
         if old_key not in custom:
@@ -907,11 +927,13 @@ def handle_yolo_solutions(args: list[str]) -> None:
         cap = cv2.VideoCapture(solution.CFG["source"])  # read the video file
         if solution_name != "crop":
             # extract width, height and fps of the video file, create save directory and initialize video writer
-            w, h, fps = (
-                round(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS)
-            )
-            if solution_name == "analytics":  # analytical graphs follow fixed shape for output i.e w=1280, h=720
-                w, h = 1280, 720
+            w, h = (round(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT))
+            fps = cap.get(cv2.CAP_PROP_FPS)
+            fps = fps if 0 < fps < 1000 else 30  # 30 FPS fallback for 0, nan and 90 kHz RTP clock rates
+            if solution_name == "speed" and "fps" not in overrides:
+                solution.fps = fps
+            if solution_name == "analytics":  # output frames are the chart canvas, not the source video
+                w, h = solution.canvas.get_width_height()
             save_dir = get_save_dir(SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None))
             save_dir.mkdir(parents=True, exist_ok=True)  # create the output directory i.e. runs/solutions/exp
             vw = cv2.VideoWriter(str(save_dir / f"{solution_name}.avi"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
@@ -1071,6 +1093,11 @@ def entrypoint(debug: str = "") -> None:
         if a.endswith(","):
             LOGGER.warning(f"argument '{a}' does not require trailing comma ',', updating to '{a[:-1]}'.")
             a = a[:-1]
+        if m := re.search(r"=\{([A-Za-z_][\w./-]*)\}$", a):  # i.e. 'data={path}' from a notebook with 'path' undefined
+            raise SyntaxError(
+                f"'{a}' is an unfilled placeholder. Notebooks only replace it once the Python variable '{m[1]}' is "
+                f"defined, so run the cell that defines it first or pass the value directly."
+            )
         if "=" in a:
             try:
                 k, v = parse_key_value_pair(a)
@@ -1113,7 +1140,8 @@ def entrypoint(debug: str = "") -> None:
         mode = DEFAULT_CFG.mode or "predict"
         LOGGER.warning(f"'mode' argument is missing. Valid modes are {list(MODES)}. Using default 'mode={mode}'.")
     elif mode not in MODES:
-        raise ValueError(f"Invalid 'mode={mode}'. Valid modes are {list(MODES)}.\n{CLI_HELP_MSG}")
+        fix = f" Run 'yolo {mode}'." if str(mode) in special else f" Use 'task={mode}'." if mode in TASKS else ""
+        raise ValueError(f"Invalid 'mode={mode}'. Valid modes are {list(MODES)}.{fix}\n{CLI_HELP_MSG}")
 
     # Task
     task = overrides.pop("task", None)
@@ -1153,10 +1181,10 @@ def entrypoint(debug: str = "") -> None:
 
         model = NAS(model)
     else:
-        from ultralytics import YOLO
+        from ultralytics import YOLO, YOLOE, YOLOWorld
 
         model = YOLO(model, task=task)
-        if "yoloe" in stem or "world" in stem:
+        if isinstance(model, (YOLOE, YOLOWorld)):
             cls_list = overrides.get("classes", DEFAULT_CFG.classes)
             if isinstance(cls_list, str):  # text prompts, i.e. "person, bus" -> ['person', 'bus']
                 model.set_classes([c.strip() for c in overrides.pop("classes", cls_list).split(",")])
@@ -1179,12 +1207,13 @@ def entrypoint(debug: str = "") -> None:
         if overrides.get("data") is None and not overrides.get("resume"):
             overrides["data"] = DEFAULT_CFG.data or TASK2DATA.get(task or DEFAULT_CFG.task, DEFAULT_CFG.data)
             LOGGER.warning(f"'data' argument is missing. Using default 'data={overrides['data']}'.")
-    elif mode == "export":
-        if "format" not in overrides:
-            overrides["format"] = DEFAULT_CFG.format or "torchscript"
-            LOGGER.warning(f"'format' argument is missing. Using default 'format={overrides['format']}'.")
+    elif mode == "export" and "format" not in overrides:
+        overrides["format"] = DEFAULT_CFG.format or "torchscript"
+        LOGGER.warning(f"'format' argument is missing. Using default 'format={overrides['format']}'.")
 
     # Run command in python
+    if not debug:  # the console process ends with this command: keep its import-time objects out of every collection
+        gc.freeze()
     getattr(model, mode)(**overrides)  # default args from model
 
     # Show help

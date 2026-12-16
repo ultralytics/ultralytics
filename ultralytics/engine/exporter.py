@@ -20,6 +20,7 @@ MNN                     | `mnn`                     | yolo26n.mnn
 NCNN                    | `ncnn`                    | yolo26n_ncnn_model/
 IMX                     | `imx`                     | yolo26n_imx_model/
 RKNN                    | `rknn`                    | yolo26n_rknn_model/
+RDK                     | `rdk`                     | yolo26n_rdk_model/
 ExecuTorch              | `executorch`              | yolo26n_executorch_model/
 Axelera AI              | `axelera`                 | yolo26n_axelera_model/
 DEEPX                   | `deepx`                   | yolo26n_deepx_model/
@@ -27,6 +28,8 @@ Qualcomm QNN            | `qnn`                     | yolo26n_qnn.onnx
 Hailo                   | `hailo`                   | yolo26n_hailo_model/
 Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
+NXP                     | `nxp`                     | yolo26n_nxp.tflite
+ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 
 Requirements:
     $ pip install "ultralytics[export]"
@@ -65,6 +68,7 @@ Inference:
                          yolo26n_hailo_model        # Hailo
                          yolo26n_ascend_model       # Huawei Ascend
                          yolo26n_xilinx_model       # AMD Xilinx
+                         yolo26n_stedgeai.onnx      # ST Edge AI
 """
 
 from __future__ import annotations
@@ -72,6 +76,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import tempfile
 import time
 from copy import deepcopy
 from datetime import datetime
@@ -83,13 +88,14 @@ import torch
 
 from ultralytics import __version__
 from ultralytics.cfg import QUANTIZE_DOCS_URL, TASK2CALIBRATIONDATA, TASK2DATA, get_cfg
-from ultralytics.data import build_dataloader, build_yolo_dataset
+from ultralytics.data.build import InfiniteDataLoader, build_yolo_dataset
 from ultralytics.data.dataset import ClassificationDataset
-from ultralytics.data.utils import check_cls_dataset, check_det_dataset, get_split_fraction
+from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.autobackend import AutoBackend, check_class_names, default_class_names
 from ultralytics.nn.modules import (
     OBB,
     OBB26,
+    SPPF,
     Attention,
     C2f,
     Classify,
@@ -111,6 +117,8 @@ from ultralytics.utils import (
     LOGGER,
     MACOS,
     MACOS_VERSION,
+    PREDICT_IOU,
+    PREDICT_MAX_DET,
     QNN_HTP_TARGETS,
     RKNN_CHIPS,
     SETTINGS,
@@ -124,8 +132,10 @@ from ultralytics.utils import (
     is_jetson,
 )
 from ultralytics.utils.checks import (
-    IS_PYTHON_MINIMUM_3_9,
+    IS_PYTHON_MINIMUM_3_10,
     IS_PYTHON_MINIMUM_3_13,
+    ONNXRUNTIME_BUILDS,
+    ONNXRUNTIME_CUDA,
     check_data_portable,
     check_imgsz,
     check_python,
@@ -163,7 +173,7 @@ def export_formats():
             ".torchscript",
             True,
             True,
-            ["batch", "quantize", "nms", "dynamic"],
+            ["batch", "quantize", "nms", "dynamic", "embed"],
             "base",
         ],
         [
@@ -172,7 +182,7 @@ def export_formats():
             ".onnx",
             True,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "nms", "fraction", "embed"],
             "base",
         ],
         [
@@ -181,7 +191,7 @@ def export_formats():
             "_openvino_model",
             True,
             False,
-            ["batch", "data", "dynamic", "quantize", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "nms", "fraction", "embed"],
             "base",
         ],
         [
@@ -190,17 +200,17 @@ def export_formats():
             ".engine",
             False,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "workspace", "nms", "fraction"],
+            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "workspace", "nms", "fraction", "embed"],
             "base",
         ],
-        ["CoreML", "coreml", ".mlpackage", True, False, ["batch", "dynamic", "quantize", "nms"], "coreml"],
+        ["CoreML", "coreml", ".mlpackage", True, False, ["batch", "dynamic", "quantize", "nms", "embed"], "coreml"],
         [
             "Core AI",
             "coreai",
             ".aimodel",
             True,
             False,
-            ["batch", "quantize"],
+            ["batch", "quantize", "embed"],
             "base",
         ],
         [
@@ -209,10 +219,10 @@ def export_formats():
             "_saved_model",
             True,
             True,
-            ["batch", "data", "fraction", "quantize", "opset", "nms"],
+            ["batch", "opset", "nms", "embed"],
             "tensorflow",
         ],
-        ["TensorFlow GraphDef", "pb", ".pb", True, True, ["batch", "opset"], "tensorflow"],
+        ["TensorFlow GraphDef", "pb", ".pb", True, True, ["batch", "opset", "embed"], "tensorflow"],
         [
             "TensorFlow Edge TPU",
             "edgetpu",
@@ -222,10 +232,19 @@ def export_formats():
             ["data", "fraction", "quantize", "opset"],
             "tensorflow",
         ],
-        ["LiteRT", "litert", ".tflite", True, False, ["batch", "quantize", "data", "fraction"], "litert"],
-        ["PaddlePaddle", "paddle", "_paddle_model", True, True, ["batch"], "base"],
-        ["MNN", "mnn", ".mnn", True, True, ["batch", "dynamic", "quantize", "opset", "simplify", "nms"], "mnn"],
-        ["NCNN", "ncnn", "_ncnn_model", True, True, ["batch", "quantize"], "ncnn"],
+        ["LiteRT", "litert", ".tflite", True, False, ["batch", "quantize", "data", "fraction", "embed"], "litert"],
+        ["NXP", "nxp", "_nxp.tflite", False, False, ["quantize", "data", "fraction"], "isolated-nxp"],
+        ["PaddlePaddle", "paddle", "_paddle_model", True, True, ["batch", "embed"], "paddle"],
+        [
+            "MNN",
+            "mnn",
+            ".mnn",
+            True,
+            True,
+            ["batch", "dynamic", "quantize", "opset", "simplify", "nms", "embed"],
+            "mnn",
+        ],
+        ["NCNN", "ncnn", "_ncnn_model", True, True, ["quantize", "embed"], "ncnn"],
         ["IMX", "imx", "_imx_model", True, True, ["data", "quantize", "fraction", "nms"], "isolated-imx"],
         [
             "RKNN",
@@ -236,14 +255,23 @@ def export_formats():
             ["batch", "name", "quantize", "opset", "simplify", "data", "fraction"],
             "isolated-rknn",
         ],
-        ["ExecuTorch", "executorch", "_executorch_model", True, False, ["batch"], "executorch"],
+        ["RDK", "rdk", "_rdk_model", False, False, ["quantize", "data", "fraction"], "base"],
+        [
+            "ExecuTorch",
+            "executorch",
+            "_executorch_model",
+            True,
+            False,
+            ["batch", "quantize", "data", "fraction", "embed"],
+            "executorch",
+        ],
         [
             "Axelera AI",
             "axelera",
             "_axelera_model",
             False,
             False,
-            ["batch", "quantize", "fraction", "data"],
+            ["quantize", "fraction", "data"],
             "isolated-axelera",
         ],
         [
@@ -262,7 +290,7 @@ def export_formats():
             False,
             False,
             ["batch", "name", "quantize", "opset", "simplify", "fraction", "data"],
-            "base",
+            "qnn",
         ],
         [
             "Hailo",
@@ -291,6 +319,15 @@ def export_formats():
             ["name", "quantize", "data", "fraction", "opset", "simplify"],
             "isolated-xilinx",
         ],
+        [
+            "ST Edge AI",
+            "stedgeai",
+            "_stedgeai.onnx",
+            True,
+            False,
+            ["quantize", "data", "fraction", "opset", "simplify"],
+            "base",
+        ],
     ]
     return dict(zip(["Format", "Argument", "Suffix", "CPU", "GPU", "Arguments", "Env"], zip(*x)))
 
@@ -309,15 +346,7 @@ EXPORT_ENVS = {
         "python": "3.12",
         "extras": ["export-base", "export-tensorflow"],
         "torch": None,
-        "requirements": [
-            "onnx2tf>=1.26.3,<1.29.0",
-            "tf_keras<=2.19.0",
-            "sng4onnx>=1.0.1",
-            "onnx_graphsurgeon>=0.3.26",
-            "ai-edge-litert>=1.2.0",
-            "onnxruntime",
-            "protobuf>=5",
-        ],
+        "requirements": [],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=saved_model model=yolo26n.pt imgsz=32"],
@@ -339,6 +368,15 @@ EXPORT_ENVS = {
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=mnn model=yolo26n.pt imgsz=32"],
+    },
+    "paddle": {
+        "python": "3.13",  # PaddlePaddle wheels stop at cp313
+        "extras": ["export-base"],
+        "torch": None,
+        "requirements": ["paddlepaddle>=3.0.0,<3.3.0", "x2paddle", "six"],
+        "indexes": [],
+        "env": {},
+        "smoke": ["yolo export format=paddle model=yolo26n.pt imgsz=32"],
     },
     "ncnn": {
         "python": "3.14",
@@ -364,10 +402,11 @@ EXPORT_ENVS = {
         "torch": ">=2.9,<2.12",
         "requirements": [
             "model-compression-toolkit>=2.4.1",
-            "edge-mdt-cl<1.1.0",
+            "edge-mdt-cl>=1.1.0",
             "edge-mdt-tpc>=1.2.0",
             "pydantic<2.12",
-            "imx500-converter[pt]>=3.17.3",
+            "imx500-converter[pt]>=3.18.2",
+            "pulp<4",
         ],
         "indexes": [],
         "env": {},
@@ -385,12 +424,11 @@ EXPORT_ENVS = {
     "isolated-axelera": {
         "python": "3.13",
         "extras": ["export-base"],
-        # Axelera export requires 2.8.0 <= torch < 2.13.0.
-        "torch": ">=2.8,<2.13",
+        # Axelera export requires 2.8.0 <= torch < 2.15.0.
+        "torch": ">=2.8,<2.15",
         "requirements": [
             f"axelera-devkit=={AXELERA_SDK}",
             f"axelera-rt=={AXELERA_SDK}",
-            "omnimalloc==0.5.0",
             "onnx>=1.12.0,<2.0.0",
             "onnxslim>=0.1.71",
         ],
@@ -429,12 +467,43 @@ EXPORT_ENVS = {
         "env": {},
         "smoke": ["yolo export format=litert model=yolo26n.pt imgsz=32"],
     },
+    "isolated-nxp": {
+        "python": "3.13",
+        "extras": ["export-base", "export-litert"],
+        "torch": None,
+        "requirements": ["eiq-neutron-sdk==3.3.0"],
+        "indexes": [("--extra-index-url", "https://eiq.nxp.com/repository")],
+        "env": {},
+        "smoke": ["yolo export format=nxp model=yolo26n.pt imgsz=64 data=coco8.yaml"],
+    },
+    "qnn": {
+        "python": "3.14",
+        "extras": ["export-base"],
+        "torch": None,
+        "requirements": ["onnxruntime-qnn"],
+        "indexes": [],
+        "env": {},
+        "smoke": ["yolo export format=qnn model=yolo26n.pt imgsz=32 data=coco8.yaml"],
+    },
 }
 
 
 # Export precision support per format. Unset/32 requests are FP32 except for formats listed in FP32_UNSUPPORTED_FORMATS.
 FP16_FORMATS = frozenset(
-    {"torchscript", "onnx", "openvino", "engine", "coreml", "coreai", "mnn", "ncnn", "rknn", "ascend"}
+    {
+        "torchscript",
+        "onnx",
+        "openvino",
+        "engine",
+        "coreml",
+        "coreai",
+        "mnn",
+        "ncnn",
+        "rknn",
+        "ascend",
+        "executorch",
+        "qnn",
+    }
 )
 INT8_FORMATS = frozenset(
     {
@@ -442,21 +511,26 @@ INT8_FORMATS = frozenset(
         "openvino",
         "engine",
         "coreml",
-        "saved_model",
         "edgetpu",
         "litert",
+        "nxp",
         "mnn",
         "imx",
         "rknn",
+        "rdk",
         "axelera",
         "deepx",
         "hailo",
         "xilinx",
+        "executorch",
+        "stedgeai",
     }
 )
 W8A16_FORMATS = frozenset({"coreml", "litert", "qnn"})  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
-FP32_UNSUPPORTED_FORMATS = frozenset({"edgetpu", "imx", "rknn", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx"})
+FP32_UNSUPPORTED_FORMATS = frozenset(
+    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp"}
+)
 # (label, supporting formats) per quantize precision, used to list valid options in errors. 32/None (FP32) is universal except FP32_UNSUPPORTED_FORMATS.
 QUANTIZE_PRECISIONS = (
     ("16 (FP16)", FP16_FORMATS),
@@ -556,6 +630,7 @@ class Exporter:
         export_openvino: Export model to OpenVINO format.
         export_paddle: Export model to PaddlePaddle format.
         export_litert: Export model to LiteRT format.
+        export_nxp: Compile an INT8 model for the NXP i.MX95 NPU.
         export_mnn: Export model to MNN format.
         export_ncnn: Export model to NCNN format.
         export_coreml: Export model to CoreML format.
@@ -564,6 +639,7 @@ class Exporter:
         export_pb: Export model to TensorFlow GraphDef format.
         export_edgetpu: Export model to Edge TPU format.
         export_rknn: Export model to RKNN format.
+        export_rdk: Export model to D-Robotics RDK format.
         export_imx: Export model to IMX format.
         export_executorch: Export model to ExecuTorch format.
         export_coreai: Export model to Apple Core AI format.
@@ -573,6 +649,7 @@ class Exporter:
         export_hailo: Export model to Hailo HEF format.
         export_ascend: Export model to Huawei Ascend format.
         export_xilinx: Export model to AMD Xilinx Vitis AI format.
+        export_stedgeai: Export model to ST Edge AI ONNX format.
 
     Examples:
         Export a YOLO26 model to TorchScript format
@@ -596,6 +673,10 @@ class Exporter:
             _callbacks (dict, optional): Dictionary of callback functions.
         """
         self.args = get_cfg(cfg, overrides)
+        if self.args.iou is None:
+            self.args.iou = PREDICT_IOU  # export-time NMS serves predict
+        if self.args.max_det is None:
+            self.args.max_det = PREDICT_MAX_DET
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
         callbacks.add_integration_callbacks(self)
 
@@ -651,21 +732,35 @@ class Exporter:
             self.dla = device_str.rsplit(":", 1)[-1]
             self.args.device = "0"  # update device to "0"
             assert self.dla in {"0", "1"}, f"Expected device 'dla:0' or 'dla:1', but got {device_str}."
-        if fmt == "imx" and self.args.device is None and torch.cuda.is_available():
-            LOGGER.warning("Exporting on CPU while CUDA is available, setting device=0 for faster export on GPU.")
+        if fmt == "imx" and str(self.args.device).lower() in {"none", "cpu"} and torch.cuda.is_available():
+            LOGGER.warning("IMX export uses CUDA if available, setting device=0. Use CUDA_VISIBLE_DEVICES='' for CPU.")
             self.args.device = "0"  # update device to "0"
-        self.device = select_device("cpu" if self.args.device is None else self.args.device)
+        self.device = select_device(
+            "cpu"
+            if self.args.device is None or fmt in {"coreai", "executorch", "litert", "nxp", "openvino"}
+            else self.args.device
+        )
 
         # Argument compatibility checks
         fmt_keys = dict(zip(fmts_dict["Argument"], fmts_dict["Arguments"]))[fmt]
         validate_args(fmt, self.args, fmt_keys)
-        if fmt in {"deepx", "axelera", "imx", "edgetpu", "qnn", "hailo", "xilinx"} and self.args.quantize not in {
-            8,
-            "w8a16",
+        if self.args.nms and "nms" not in fmt_keys:
+            LOGGER.warning(f"format={fmt} does not support embedded NMS; using nms=None.")
+            self.args.nms = None
+        if self.args.quantize is None and fmt in {
+            "deepx",
+            "axelera",
+            "imx",
+            "edgetpu",
+            "qnn",
+            "hailo",
+            "xilinx",
+            "nxp",
+            "rdk",
         }:
-            LOGGER.warning(f"{fmt} export requires INT8 quantization, enabling it.")
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
-        if fmt in {"axelera", "hailo", "xilinx"} and not self.args.data:
+            LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
+        if fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "hailo":
             assert LINUX and not ARM64, "Hailo export is only supported on Linux x86_64."
@@ -692,14 +787,14 @@ class Exporter:
             hailo_archs = ("hailo8", "hailo8l", "hailo10h", "hailo15h", "hailo15l")
             if self.args.name not in hailo_archs:
                 raise ValueError(f"Invalid Hailo architecture '{self.args.name}'. Valid names are {hailo_archs}.")
-        if fmt == "axelera" and model.task == "segment" and any(isinstance(m, Segment26) for m in model.modules()):
-            raise ValueError("Axelera export does not currently support YOLO26 segmentation models.")
         if fmt == "imx":
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
             if not self.args.nms and model.task in {"detect", "pose", "segment"}:
-                LOGGER.warning("IMX export requires nms=True, setting nms=True.")
+                if self.args.nms is False:  # only an explicit nms=False is overridden, unset nms just defaults to True
+                    LOGGER.warning("IMX export requires nms=True, setting nms=True.")
                 self.args.nms = True
+            self.args.max_det = min(self.args.max_det, 500)  # IMX500 converter limit for NMS output detections
             if model.task not in {"detect", "pose", "classify", "segment"}:
                 raise ValueError(
                     "IMX export only supported for detection, pose estimation, classification, and segmentation models."
@@ -715,16 +810,17 @@ class Exporter:
             # Keep a cached CLIP encoder out of the export copy: https://github.com/ultralytics/ultralytics/pull/18445
             memo[id(getattr(model, "clip_model", None))] = None
         model = deepcopy(model, memo).to(self.device)  # copy before the head and names writes below
-        # Distillation checkpoints export their student; foreign modules such as YOLO-NAS have no layer list
-        head = getattr(getattr(model, "student_model", model), "model", [model])[-1]
+        head = getattr(model, "model", [model])[-1]  # foreign modules such as YOLO-NAS have no layer list
         if not getattr(model, "names", None):  # missing, None or empty on legacy and foreign checkpoints
             nc = head.linear.out_features if isinstance(head, Classify) else getattr(head, "nc", 999)
             model.names = default_class_names(nc=nc)
         model.names = check_class_names(model.names)
-        if hasattr(model, "end2end"):
-            model.end2end = self.args.nms is False
+        if hasattr(model, "end2end"):  # the Axelera runtime decodes the NMS-free head, so nms=None keeps it there
+            model.end2end = self.args.nms is False or (
+                fmt == "axelera" and getattr(head, "one2one_cv2", None) is not None
+            )
         if getattr(model, "end2end", False):
-            if fmt in {"rknn", "ncnn", "executorch", "paddle", "imx", "edgetpu", "qnn"}:
+            if fmt in {"rknn", "ncnn", "executorch", "paddle", "imx", "edgetpu", "qnn", "nxp", "stedgeai"}:
                 # Disable the end2end branch for formats without top-k support
                 model.end2end = False
                 LOGGER.warning("This export format does not support end2end models, disabling the end2end branch.")
@@ -758,8 +854,6 @@ class Exporter:
                 self.args.quantize = 8
             elif self.args.quantize is None:
                 self.args.quantize = 16
-            if self.args.quantize == 8 and model.task != "detect":
-                raise ValueError("Rockchip RKNN INT8 export is only supported for detection models.")
         if fmt == "ascend":
             # No SoC allowlist: valid --soc_version values depend on which Ascend-cann-kernels-* packages are
             # installed, so a hardcoded list would reject valid targets. ATC reports an unknown SoC itself.
@@ -787,14 +881,13 @@ class Exporter:
             assert self.args.name in QNN_HTP_TARGETS, (
                 f"Invalid Qualcomm QNN target '{self.args.name}'. Valid targets are {tuple(QNN_HTP_TARGETS)}."
             )
+            if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
+                raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
         if fmt == "xilinx":
             self.args.name = str(self.args.name or XILINX_TARGETS[0]).lower()
             assert self.args.name in XILINX_TARGETS, (
                 f"Invalid AMD Xilinx device '{self.args.name}'. Valid devices are {XILINX_TARGETS}."
             )
-        if self.args.nms and "nms" not in fmt_keys:
-            LOGGER.warning(f"format={fmt} does not support embedded NMS; exporting native outputs for external NMS.")
-            self.args.nms = None
         if self.args.nms and model.task in {"semantic", "depth"}:
             LOGGER.warning(f"'nms=True' is not valid for {model.task} models. Forcing 'nms=None'.")
             self.args.nms = None
@@ -871,6 +964,12 @@ class Exporter:
             )
         # INT8 zeroes the pixel-space boxes decoded inside YOLO-NAS; tf_wrapper only normalizes Ultralytics heads
         assert fmt != "edgetpu" or head is not model, "Edge TPU export is not supported for YOLO-NAS models."
+        if fmt == "stedgeai":
+            # tf_wrapper normalizes only Ultralytics YOLO heads; rotated boxes only survive uniform (square) scaling
+            assert head is not model and not isinstance(head, RTDETRDecoder), (
+                "ST Edge AI export is not supported for YOLO-NAS and RT-DETR models."
+            )
+            assert model.task != "obb" or self.imgsz[0] == self.imgsz[1], "ST Edge AI OBB export requires square imgsz."
         self.qat = is_qat(model)  # quantization-aware trained model: ranges are baked in, calibration is a no-op
         if self.qat:
             assert fmt in {"onnx", "engine"}, (
@@ -910,6 +1009,10 @@ class Exporter:
         model.eval()
         model.float()
         model = model.fuse(imgsz=self.imgsz)
+        if embed := self.args.embed:  # every export traces forward, so the Detect maps become its last outputs
+            assert isinstance(head, Detect) and embed in range(1, head.nl + 1), "'embed' needs 1..nl Detect levels."
+            assert not (fmt == "coreml" and self.args.nms), "CoreML 'nms=True' export does not support 'embed'."
+            model.forward = lambda x: model.predict(x, embed=embed)
 
         if fmt == "imx":
             from ultralytics.utils.export.imx import FXModel
@@ -919,11 +1022,17 @@ class Exporter:
             from ultralytics.utils.export.tensorflow import tf_wrapper
 
             model = tf_wrapper(model)
+        if fmt == "stedgeai":
+            from ultralytics.utils.export.stedgeai import stedgeai_wrapper
+
+            model = stedgeai_wrapper(model)
         if fmt == "executorch":
             from ultralytics.utils.export.executorch import executorch_wrapper
 
             model = executorch_wrapper(model)
         for m in model.modules():
+            if isinstance(m, SPPF):
+                m.export = True
             if isinstance(m, Attention) and fmt == "coreml" and self.args.format != "mlmodel":
                 m.format = fmt
             if isinstance(m, (Classify, SemanticSegment, Depth)):
@@ -966,7 +1075,8 @@ class Exporter:
             # predict/val accept both forms.
             model = ClassMapModel(model)
 
-        y = NMSModel(model, self.args)(im) if self.args.nms and fmt not in {"coreml", "imx"} else model(im)  # dry run
+        # Dry run on one image: it caches the head anchors, which depend only on imgsz, and gives the output shapes
+        y = (NMSModel(model, self.args) if self.args.nms and fmt not in {"coreml", "imx"} else model)(im[:1])
         if self.args.quantize == 16 and fmt in {"onnx", "torchscript"} and self.device.type != "cpu":
             im, model = im.half(), model.half()  # to FP16
 
@@ -974,10 +1084,11 @@ class Exporter:
         self.im = im
         self.model = model
         self.file = file
+        b = im.shape[0]  # every output leads with the batch dimension
         self.output_shape = (
-            tuple(y.shape)
+            (b, *y.shape[1:])
             if isinstance(y, torch.Tensor)
-            else tuple(tuple(x.shape if isinstance(x, torch.Tensor) else []) for x in y)
+            else tuple((b, *x.shape[1:]) if isinstance(x, torch.Tensor) else () for x in y)
         )
         self.pretty_name = Path(self.model.yaml.get("yaml_file", self.file)).stem.replace("yolo", "YOLO")
         data = model.args["data"] if hasattr(model, "args") and isinstance(model.args, dict) else ""
@@ -999,6 +1110,8 @@ class Exporter:
             "channels": model.yaml.get("channels", 3),
             "end2end": getattr(model, "end2end", False),
         }  # model metadata
+        if getattr(model, "colors", None):
+            self.metadata["colors"] = model.colors  # class colors, see `ultralytics.utils.plotting.Colors`
         if self.dla is not None:
             self.metadata["dla"] = self.dla  # make sure `AutoBackend` uses correct dla device if it has one
         if model.task == "pose":
@@ -1026,12 +1139,11 @@ class Exporter:
         if f:
             square = self.imgsz[0] == self.imgsz[1]
             imgsz = self.imgsz[0] if square else str(self.imgsz)[1:-1].replace(" ", "")
-            q = "quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
-            d = f"data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
+            q = " quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
+            d = f" data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
             inference_commands = (
-                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz} {q}"
-                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz} "
-                f"{d} {q}"
+                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz}{q}"
+                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz}{d}{q}"
                 if fmt in AutoBackend._BACKEND_MAP
                 else ""
             )
@@ -1046,47 +1158,54 @@ class Exporter:
         return f  # path to final export artifact
 
     def get_int8_calibration_dataloader(self, prefix=""):
-        """Build and return a dataloader for calibration of INT8 models."""
+        """Build and return a dataloader for calibration of INT8 models.
+
+        Images are emitted as uint8 [0, 255] at the export input shape. Classification images are resized and
+        center-cropped to the exact export (height, width) like classify inference, so rectangular `imgsz` exports
+        calibrate on rectangular inputs; other tasks reuse their validation dataset transforms. Platform and NDJSON
+        datasets are converted locally with the requested calibration fractions.
+
+        Args:
+            prefix (str): Prefix for log messages.
+
+        Returns:
+            (InfiniteDataLoader): Calibration dataloader of full batches, repeating images when fewer than `batch`.
+        """
         LOGGER.info(f"{prefix} collecting INT8 calibration images from 'data={self.args.data}'")
         cfg = deepcopy(self.args)
-        cfg.imgsz = max(self.imgsz)
+        cfg.imgsz = self.imgsz if self.model.task == "classify" else max(self.imgsz)  # classify keeps exact (h, w)
         cfg.rect = False
-        split = self.args.split or "val"
+        cfg.split = cfg.split or "val"
+        if not isinstance(cfg.fraction, list):
+            cfg.fraction = [cfg.fraction] * 3
+        cfg.data = convert_ndjson_to_yolo_if_needed(cfg.data, cfg.fraction, split=cfg.split)
         if self.model.task == "classify":
             import torchvision.transforms as T  # scope for faster 'import ultralytics'
 
-            data = check_cls_dataset(self.args.data, split=split)
-            if not isinstance(cfg.fraction, list):
-                cfg.fraction = [cfg.fraction] * 3
-            dataset = ClassificationDataset(data[split], args=cfg, augment=False, prefix=split)
-            # INT8 backends divide images by 255, so emit uint8 [0, 255] center-cropped like classify inference
-            dataset.torch_transforms = T.Compose([T.Resize(cfg.imgsz), T.CenterCrop(cfg.imgsz), T.PILToTensor()])
+            data = check_cls_dataset(cfg.data, split=cfg.split)
+            dataset = ClassificationDataset(data[cfg.split], args=cfg, augment=False, prefix=cfg.split)
+            # INT8 backends divide images by 255, so keep the classify_transforms resize and center crop but emit uint8
+            dataset.torch_transforms = T.Compose([*dataset.torch_transforms.transforms[:2], T.PILToTensor()])
         else:
-            data = check_det_dataset(self.args.data, split=split)
-            cfg.fraction = get_split_fraction(cfg.fraction, split) if isinstance(cfg.fraction, list) else cfg.fraction
-            dataset = build_yolo_dataset(
-                cfg,
-                data[split],
-                self.args.batch,
-                data,
-                mode="val",
-                fraction=cfg.fraction,
-            )
+            data = check_det_dataset(cfg.data, split=cfg.split)
+            dataset = build_yolo_dataset(cfg, data[cfg.split], self.args.batch, data, mode="val")
         if hasattr(dataset, "transforms") and hasattr(dataset.transforms.transforms[0], "new_shape"):
             dataset.transforms.transforms[0].new_shape = self.imgsz  # LetterBox with non-square imgsz
         n = len(dataset)
         if n < 1:
             raise ValueError(f"The calibration dataset must have at least 1 image, but found {n} images.")
-        batch = min(self.args.batch, n)
-        if n < self.args.batch:
-            LOGGER.warning(
-                f"{prefix} calibration dataset has only {n} images, reducing calibration batch size to {batch}."
-            )
         if self.args.format == "axelera" and n < 100:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
-        elif self.args.format != "axelera" and n < 300:
+        elif self.args.format not in {"axelera", "hailo"} and n < 300:  # Hailo warns against its own 1,024 minimum
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
-        return build_dataloader(dataset, batch=batch, workers=0, drop_last=True)  # required for batch loading
+        # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
+        # fewer than `batch`: static graphs and TensorRT calibrators need it
+        b, g = self.args.batch, torch.Generator().manual_seed(0)  # a private generator leaves the global RNG untouched
+        order = torch.randperm(n, generator=g).tolist()
+        sampler = [order[i % n] for i in range(max(n - n % b, b))]
+        return InfiniteDataLoader(
+            dataset, b, sampler=sampler, generator=g, collate_fn=getattr(dataset, "collate_fn", None)
+        )
 
     def _int8_calibration_images(self, prefix=""):
         """Collect calibration batches directly into one BHWC float32 array."""
@@ -1097,6 +1216,14 @@ class Exporter:
                 torch.nn.functional.interpolate(batch["img"].float(), size=self.imgsz).permute(0, 2, 3, 1).numpy()
             )
         return images
+
+    def _link_calibration_images(self, dataset, directory):
+        """Link calibration images into `directory` under zero-padded, lower-case-suffix names; return the links."""
+        files = getattr(dataset, "im_files", None) or [x[0] for x in dataset.samples]  # classify datasets hold samples
+        links = [Path(directory) / f"{i:06d}{Path(x).suffix.lower()}" for i, x in enumerate(files)]
+        for link, x in zip(links, files):
+            link.symlink_to(Path(x).resolve())
+        return links
 
     @try_export
     def export_torchscript(self, prefix=colorstr("TorchScript:")):  # noqa: B008
@@ -1114,19 +1241,22 @@ class Exporter:
     @try_export
     def export_onnx(self, prefix=colorstr("ONNX:")):  # noqa: B008
         """Export YOLO model to ONNX format."""
-        requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else "onnx>=1.12.0,<2.0.0"]
-        if self.args.simplify or (self.args.format == "onnx" and self.args.quantize == 8 and not self.qat):
+        int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
+        # ONNX Runtime INT8 quantization reads onnx.TensorProto.INT4, added in onnx 1.16
+        onnx_min = "1.16.0" if int8 else "1.12.0"
+        requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else f"onnx>={onnx_min},<2.0.0"]
+        if self.args.simplify or int8:
             # Pass onnxruntime variants as interchangeable candidates so AutoUpdate keeps an installed build
             # (e.g. onnxruntime-qnn for QNN export) instead of reinstalling stable onnxruntime and breaking its ABI.
             # ROCm gets stock onnxruntime, the base the MIGraphX EP plugin installs onto at inference.
-            ort = "onnxruntime-gpu" if "cuda" in self.device.type and not rocm_is_available() else "onnxruntime"
-            requirements += [(ort, "onnxruntime", "onnxruntime-gpu", "onnxruntime-qnn", "onnxruntime-vitisai")]
+            ort = ONNXRUNTIME_CUDA if "cuda" in self.device.type and not rocm_is_available() else "onnxruntime"
+            requirements += [(ort, *ONNXRUNTIME_BUILDS)]
         if self.args.simplify:
             requirements += ["onnxslim>=0.1.82"]
         check_requirements(requirements)
         import onnx
 
-        from ultralytics.utils.export.engine import best_onnx_opset, torch2onnx
+        from ultralytics.utils.export.engine import NMS_SCOPE, best_onnx_opset, torch2onnx
 
         opset = self.args.opset or best_onnx_opset(onnx)
         # nearest Upsample needs 9, NMS and depth align_corners Resize need 11, RT-DETR GridSample needs 16
@@ -1139,7 +1269,8 @@ class Exporter:
             assert TORCH_1_13, f"'nms=True' ONNX export requires torch>=1.13 (found torch=={TORCH_VERSION})"
 
         f = str(self.file.with_suffix(".onnx"))
-        output_names = ["output0", "output1"] if self.model.task == "segment" else ["output0"]
+        n = self.args.embed or 0  # Detect feature maps follow the head outputs
+        output_names = [f"output{i}" for i in range((self.model.task == "segment") + 1 + n)]
         dynamic = self.args.dynamic
         if dynamic:
             dynamic = {"images": {0: "batch", 2: "height", 3: "width"}}  # shape(1,3,640,640)
@@ -1152,30 +1283,12 @@ class Exporter:
                 dynamic["output0"] = {0: "batch", 2: "anchors"}  # shape(1, 84, 8400)
             if self.args.nms:
                 dynamic["output0"].pop(2)
+            for name in output_names[len(output_names) - n :]:
+                dynamic[name] = {0: "batch", 2: f"{name}_height", 3: f"{name}_width"}  # shape(1,64,80,80)
         if self.args.nms and self.model.task == "obb":
             self.args.opset = opset  # for NMSModel
-            self.args.simplify = True  # fix OBB runtime error related to topk
 
         model = NMSModel(self.model, self.args) if self.args.nms else self.model
-        # Normalize coordinates by input size so RKNN's per-tensor INT8 scale preserves class scores.
-        if (
-            self.args.format == "rknn"
-            and self.args.quantize == 8
-            and self.model.task in {"detect", "segment", "pose", "obb"}
-            and not self.metadata["end2end"]
-            and self.metadata["head"] != "RTDETRDecoder"
-        ):
-            from ultralytics.utils.export.engine import _NormalizeCoords
-
-            model = _NormalizeCoords(
-                model,
-                int(self.im.shape[2]),
-                int(self.im.shape[3]),
-                self.model.task,
-                len(self.metadata["names"]),
-                self.metadata.get("kpt_shape"),
-            )
-
         with arange_patch(dynamic=bool(dynamic), quantize=self.args.quantize, fmt=self.args.format):
             torch2onnx(
                 model.cpu() if self.qat else model,
@@ -1227,7 +1340,17 @@ class Exporter:
             from onnxruntime.transformers import float16
 
             LOGGER.info(f"{prefix} converting to FP16...")
-            model_onnx = float16.convert_float_to_float16(model_onnx, keep_io_types=True)
+            nms = [n for n in model_onnx.graph.node if self.args.nms and NMS_SCOPE.match(n.name)]
+            if nms:  # keep NMS_SCOPE in FP32; without value_info for its outputs the converter adds no FP16 round trips
+                model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
+                for v in [v for v in model_onnx.graph.value_info if any(v.name in n.output for n in nms)]:
+                    model_onnx.graph.value_info.remove(v)
+            model_onnx = float16.convert_float_to_float16(
+                model_onnx, keep_io_types=True, disable_shape_infer=bool(nms), node_block_list=[n.name for n in nms]
+            )
+            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime 1.30 repeats shared Casts
+            del model_onnx.graph.node[:]
+            model_onnx.graph.node.extend(nodes.values())
 
         onnx.save(model_onnx, f)
         del model_onnx
@@ -1259,7 +1382,7 @@ class Exporter:
 
         def serialize(ov_model, file):
             """Set RT info, serialize, and save metadata YAML."""
-            ov_model.set_rt_info("YOLO", ["model_info", "model_type"])
+            ov_model.set_rt_info(self.pretty_name, ["model_info", "model_type"])
             ov_model.set_rt_info(True, ["model_info", "reverse_input_channels"])
             ov_model.set_rt_info(114, ["model_info", "pad_value"])
             ov_model.set_rt_info([255.0], ["model_info", "scale_values"])
@@ -1285,7 +1408,7 @@ class Exporter:
             dynamic=self.args.dynamic,
             quantize=self.args.quantize,
             calibration_dataset=calibration_dataset,
-            int8_detect=isinstance(getattr(self.model, "model", [None])[-1], (Detect, RTDETRDecoder)),
+            device=self.args.device,
             prefix=prefix,
         )
 
@@ -1313,8 +1436,9 @@ class Exporter:
     def export_litert(self, prefix=colorstr("LiteRT:")):  # noqa: B008
         """Export YOLO model to LiteRT format using litert_torch with optional INT8 quantization.
 
-        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations, requires calibration ``data``),
-        ``quantize='w8a16'`` (static, int8 weights + int16 activations, requires calibration ``data``) and
+        Supports ``quantize=8`` (static INT8, int8 weights + int8 activations) and ``quantize='w8a16'`` (static, int8
+        weights + int16 activations), both with FP32 head outputs on Detect, Depth, and Classify models and the FP32
+        upsample-and-add steps of the Depth decoder and requiring calibration ``data``, and
         ``quantize='w8a32'`` (dynamic/weight-only INT8, int8 weights + FP32 activations, no calibration needed).
         """
         assert MACOS or (LINUX and not ARM64), "LiteRT export only supported on Linux x86 and macOS"
@@ -1331,6 +1455,14 @@ class Exporter:
             metadata=self.metadata,
             prefix=prefix,
         )
+
+    @try_export
+    def export_nxp(self, prefix=colorstr("NXP:")):  # noqa: B008
+        """Export an INT8 model compiled for the NXP i.MX95 Neutron NPU."""
+        assert LINUX and not ARM64, "NXP export is only supported on Linux x86_64."
+        from ultralytics.utils.export.litert import tflite2nxp
+
+        return tflite2nxp(self.export_litert(), self.file.with_name(f"{self.file.stem}_nxp.tflite"), self.metadata)
 
     @try_export
     def export_mnn(self, prefix=colorstr("MNN:")):  # noqa: B008
@@ -1468,28 +1600,34 @@ class Exporter:
             "TensorFlow exports not supported on macOS with Python>=3.13: the ai-edge-litert macOS wheel fails to load "
             "(missing libpywrap_litert_common.dylib). TensorFlow export works on Linux Python 3.13."
         )
-        from ultralytics.utils.export.tensorflow import onnx2saved_model
+        from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
+        if self.metadata["head"] == "RTDETRDecoder":
+            self.args.opset = self.args.opset or 19
+            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
+        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
+        check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder
 
         # Export to ONNX
-        if self.metadata["head"] == "RTDETRDecoder":
-            self.args.opset = self.args.opset or 19
-            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
         self.args.simplify = True
         f_onnx = self.export_onnx()  # ensure ONNX is available
-        keras_model = onnx2saved_model(
-            f_onnx,
-            f,
-            quantize=self.args.quantize,
-            # built inline as a temporary so onnx2saved_model's `del images` frees it before the conversion phase
-            images=self._int8_calibration_images(prefix) if self.args.quantize == 8 and self.args.data else None,
-            disable_group_convolution=self.args.format == "edgetpu",
-            cuda=self.device.type == "cuda" and not rocm_is_available(),  # TensorFlow and onnxruntime-gpu are CUDA-only
-            prefix=prefix,
-        )
+        try:
+            keras_model = onnx2saved_model(
+                f_onnx,
+                f,
+                quantize=self.args.quantize,
+                # built inline as a temporary so onnx2saved_model's `del images` frees it before the conversion phase
+                images=self._int8_calibration_images(prefix) if self.args.quantize == 8 and self.args.data else None,
+                disable_group_convolution=self.args.format == "edgetpu",
+                cuda=cuda,
+                prefix=prefix,
+            )
+        finally:
+            if self.args.format == "edgetpu":
+                Path(f_onnx).unlink()  # the tf_wrapper ONNX outputs normalized boxes, never leave it as <stem>.onnx
         YAML.save(f / "metadata.yaml", self.metadata)  # add metadata.yaml
         # Add TFLite metadata
         for file in f.rglob("*.tflite"):
@@ -1527,7 +1665,7 @@ class Exporter:
 
     @try_export
     def export_executorch(self, prefix=colorstr("ExecuTorch:")):  # noqa: B008
-        """Export YOLO model to ExecuTorch *.pte format."""
+        """Export YOLO model to ExecuTorch *.pte format in FP32, FP16, or static INT8 (requires calibration ``data``)."""
         assert TORCH_2_9, f"ExecuTorch requires torch>=2.9.0 but torch=={TORCH_VERSION} is installed"
         from ultralytics.utils.export.executorch import torch2executorch
 
@@ -1537,6 +1675,8 @@ class Exporter:
             output_dir=str(self.file).replace(self.file.suffix, "_executorch_model/"),
             metadata=self.metadata,
             prefix=prefix,
+            calibration_dataset=self.get_int8_calibration_dataloader(prefix) if self.args.quantize == 8 else None,
+            fp16=self.args.quantize == 16,
         )
 
     @try_export
@@ -1566,29 +1706,31 @@ class Exporter:
         self._add_tflite_metadata(output_file)
         return output_file
 
+    def _head_scope(self) -> str | None:
+        """Return the ONNX node-name scope of the model head, or None when it has no per-level head convs to cut at."""
+        # Foreign models such as YOLO-NAS have no layer list and RT-DETR has no per-level head convs
+        if hasattr(self.model, "model") and self.metadata["head"] != "RTDETRDecoder":
+            return f"/model.{len(self.model.model) - 1}/"
+
     @try_export
     def export_rknn(self, prefix=colorstr("RKNN:")):  # noqa: B008
         """Export YOLO model to RKNN format with optional INT8 quantization."""
-        from ultralytics.utils.export.rknn import onnx2rknn
+        from ultralytics.utils.export.rknn import check_rknn_requirements, onnx2rknn
 
         if self.args.opset and self.args.opset > 19:
             LOGGER.warning(f"{prefix} rknn-toolkit2 requires opset<=19, setting opset=19.")
         self.args.opset = min(self.args.opset or 19, 19)  # rknn-toolkit expects opset<=19
         self.im = self.im[:1]  # RKNN Toolkit expands the batch after calibrating the batch-1 ONNX model
+        check_rknn_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
         f_onnx = self.export_onnx()
         output_dir = Path(str(self.file).replace(self.file.suffix, f"_rknn_model{os.sep}"))
         rknn_dataset = None
-        if self.args.quantize == 8:
-            dataloader = self.get_int8_calibration_dataloader(prefix)
-            image_paths = getattr(dataloader.dataset, "im_files", None)
-            if image_paths is None and hasattr(dataloader.dataset, "samples"):
-                image_paths = [x[0] for x in dataloader.dataset.samples]
-            if not image_paths:
-                raise ValueError("RKNN INT8 export requires a calibration dataset with image file paths.")
-            output_dir.mkdir(parents=True, exist_ok=True)
-            rknn_dataset = output_dir / "dataset.txt"
-            rknn_dataset.write_text("\n".join(str(Path(x).resolve()) for x in image_paths) + "\n")
-        try:
+        with tempfile.TemporaryDirectory() as tmp:
+            if self.args.quantize == 8:
+                # RKNN Toolkit splits dataset.txt lines on spaces, so list space-free links
+                links = self._link_calibration_images(self.get_int8_calibration_dataloader(prefix).dataset, tmp)
+                rknn_dataset = Path(tmp) / "dataset.txt"
+                rknn_dataset.write_text("\n".join(map(str, links)) + "\n")
             return onnx2rknn(
                 onnx_file=f_onnx,
                 output_dir=output_dir,
@@ -1598,10 +1740,28 @@ class Exporter:
                 dataset=rknn_dataset,
                 metadata=self.metadata,
                 prefix=prefix,
+                head=self._head_scope(),
             )
-        finally:
-            if self.args.quantize == 8:  # INT8 graphs hold normalized coordinates, so they are not reusable
-                Path(f_onnx).unlink(missing_ok=True)
+
+    @try_export
+    def export_rdk(self, prefix=colorstr("RDK:")):  # noqa: B008
+        """Export YOLO model to D-Robotics RDK X5 BPU model (.bin) format with INT8 quantization."""
+        from ultralytics.utils.export.rdk import onnx2rdk
+
+        if not shutil.which("hb_mapper"):
+            raise FileNotFoundError(
+                "RDK export requires the D-Robotics 'hb_mapper' compiler, which was not found on PATH. Install "
+                "'rdkx5-yolo-mapper' in a separate Python 3.10 environment on x86_64 Linux and add its bin directory to "
+                "PATH. See https://docs.ultralytics.com/integrations/rdk"
+            )
+        self.args.opset = 11  # the newest opset hb_mapper accepts
+        return onnx2rdk(
+            onnx_file=self.export_onnx(),
+            dataset=self.get_int8_calibration_dataloader(prefix),
+            head=self._head_scope(),
+            metadata=self.metadata,
+            prefix=prefix,
+        )
 
     @try_export
     def export_ascend(self, prefix=colorstr("Ascend:")):  # noqa: B008
@@ -1630,7 +1790,7 @@ class Exporter:
             "Export only supported on Linux. "
             "See https://developer.aitrios.sony-semicon.com/en/docs/raspberry-pi-ai-camera/imx500-converter?version=3.17.3&progLang="
         )
-        assert IS_PYTHON_MINIMUM_3_9, "IMX export is only supported on Python 3.9 or above."
+        assert IS_PYTHON_MINIMUM_3_10 and not IS_PYTHON_MINIMUM_3_13, "IMX export requires Python>=3.10,<3.13."
 
         from ultralytics.utils.export.imx import torch2imx
 
@@ -1652,14 +1812,22 @@ class Exporter:
         from ultralytics.utils.export.deepx import onnx2deepx
 
         f = self.export_onnx()
-        return onnx2deepx(
-            onnx_file=f,
-            imgsz=self.imgsz,
-            dataset=self.get_int8_calibration_dataloader(prefix),
-            metadata=self.metadata,
-            optimize=self.args.optimize,
-            prefix=prefix,
-        )
+        dataset = self.get_int8_calibration_dataloader(prefix).dataset
+        images = getattr(dataset, "img_path", None) or dataset.root  # ClassificationDataset names its directory 'root'
+        with tempfile.TemporaryDirectory() as tmp:
+            if isinstance(images, list) or not Path(images).is_dir():
+                # DX-COM reads images only from a directory
+                self._link_calibration_images(dataset, tmp)
+                images = tmp
+            return onnx2deepx(
+                onnx_file=f,
+                imgsz=self.imgsz,
+                channels=self.im.shape[1],
+                dataset=images,
+                metadata=self.metadata,
+                optimize=self.args.optimize,
+                prefix=prefix,
+            )
 
     @try_export
     def export_qnn(self, prefix=colorstr("Qualcomm QNN:")):  # noqa: B008
@@ -1676,7 +1844,7 @@ class Exporter:
         return onnx2qnn(
             onnx_file=f_onnx,
             output_file=str(self.file.with_name(f"{self.file.stem}_qnn.onnx")),
-            dataset=self.get_int8_calibration_dataloader(prefix),
+            dataset=None if self.args.quantize == 16 else self.get_int8_calibration_dataloader(prefix),
             transform_fn=self._transform_fn,
             name=self.args.name,
             metadata=self.metadata,
@@ -1692,13 +1860,26 @@ class Exporter:
 
         self.args.opset = self.args.opset or 17  # opset validated by AMD for YOLO on Vitis AI
         return onnx2xilinx(
+            dataset=self.get_int8_calibration_dataloader(prefix),  # validate data before writing ONNX
             onnx_file=self.export_onnx(),
             output_dir=self.file.parent / f"{self.file.stem}_xilinx_model",
-            dataset=self.get_int8_calibration_dataloader(prefix),
             transform_fn=self._transform_fn,
             name=self.args.name,
             prefix=prefix,
         )
+
+    @try_export
+    def export_stedgeai(self, prefix=colorstr("ST Edge AI:")):  # noqa: B008
+        """Export YOLO model to float ONNX for ST Edge AI Core, or whole-graph QDQ INT8 ONNX with quantize=8."""
+        int8 = self.args.quantize == 8
+        self.file = self.file.with_name(f"{self.file.stem}{'_int8' if int8 else ''}_stedgeai.onnx")
+        f = self.export_onnx()
+        if int8:  # quantize in place so no float intermediate is left behind
+            from ultralytics.utils.export.onnx import onnx_int8_quantize
+
+            calibration = self.get_int8_calibration_dataloader(prefix)
+            onnx_int8_quantize(f, f, calibration, self._transform_fn, prefix=prefix, whole_graph=True)
+        return f
 
     @try_export
     def export_hailo(self, prefix=colorstr("Hailo:")):  # noqa: B008
@@ -1710,12 +1891,13 @@ class Exporter:
 
         calibration_images = self._int8_calibration_images(prefix)  # fixed set, every DFC pass must see the same images
         calibration_size = len(calibration_images)
-        LOGGER.warning(
-            f"\nHailo level-2 optimization will use {calibration_size} calibration images. "
-            "Hailo recommends at least 1,024 representative images for best accuracy. "
-            'Pass data="path/to/dataset.yaml". '
-            "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
-        )
+        if calibration_size < 1024:
+            LOGGER.warning(
+                f"{prefix} level-2 optimization will use {calibration_size} calibration images. "
+                "Hailo recommends at least 1,024 representative images for best accuracy. "
+                'Pass data="path/to/dataset.yaml". '
+                "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
+            )
         head_index = len(self.model.model) - 1
         head = self.model.model[head_index]
         one2one = getattr(self.model, "end2end", False)
@@ -1754,14 +1936,17 @@ class Exporter:
                 end_nodes = [
                     f"/model.{head_index}/cv{branch}.{i}/cv{branch}.{i}.2/Conv" for i in scales for branch in (2, 3, 4)
                 ]
-                if task == "segment":
-                    end_nodes.append(f"/model.{head_index}/proto/cv3/act/Mul")
             else:
                 end_nodes = [
                     f"/model.{head_index}/cv{branch}.{i}/cv{branch}.{i}.2/Conv" for i in scales for branch in (2, 3)
                 ]
         self.args.opset = 11
         f_onnx = Path(self.export_onnx())
+        if task == "segment":  # prototypes end at proto.cv3's last node, whose op depends on the model's activation
+            import onnx
+
+            proto = f"/model.{head_index}/proto/cv3/"
+            end_nodes.append([n.name for n in onnx.load(f_onnx).graph.node if n.name.startswith(proto)][-1])
         output_dir = self.file.parent / f"{self.file.stem}_hailo_model"
         if output_dir.exists():
             shutil.rmtree(output_dir)
@@ -1847,18 +2032,11 @@ class Exporter:
             zf.writestr("metadata.json", json.dumps(self.metadata, indent=2))
 
     def _transform_fn(self, data_item) -> np.ndarray:
-        """Quantization preprocessing transform for INT8 calibration (Axelera, OpenVINO, ONNX, QNN).
-
-        Calibration datasets smaller than the export batch yield undersized batches that static-batch graphs reject, so
-        images are tiled up to exactly the export batch.
-        """
+        """Quantization preprocessing transform for INT8 calibration (Axelera, OpenVINO, ONNX, QNN)."""
         data_item: torch.Tensor = data_item["img"] if isinstance(data_item, dict) else data_item
         assert data_item.dtype == torch.uint8, "Input image must be uint8 for the quantization preprocessing"
         im = data_item.numpy().astype(np.float32) / 255.0  # uint8 to float32 and 0 - 255 to 0.0 - 1.0
-        im = im[None] if im.ndim == 3 else im
-        if not self.args.dynamic and len(im) < self.args.batch:  # tile up to the static batch dimension
-            im = np.tile(im, (-(-self.args.batch // len(im)), 1, 1, 1))[: self.args.batch]
-        return im
+        return im[None] if im.ndim == 3 else im
 
     def add_callback(self, event: str, callback):
         """Append the given callback to the specified event."""
@@ -1964,9 +2142,10 @@ class NMSModel(torch.nn.Module):
 
         Returns:
             (torch.Tensor | tuple): Tensor of shape (B, max_det, 4 + 2 + extra_shape) where B is the batch size, or a
-                tuple of (detections, proto) for segmentation models.
+                tuple of (detections, proto) for segmentation models, followed by any `embed` feature maps.
         """
-        from torchvision.ops import nms
+        if not self.obb:  # OBB runs its own rotated NMS, so it skips the slow torchvision import
+            from torchvision.ops import nms
 
         preds = self.model(x)
         pred = preds[0] if isinstance(preds, tuple) else preds
@@ -1976,8 +2155,6 @@ class NMSModel(torch.nn.Module):
         if self.args.dynamic and self.args.batch > 1:  # batch size needs to always be same due to loop unroll
             pad = pred.new_zeros((self.args.batch - torch._shape_as_tensor(pred)[0]).clamp(min=0), *pred.shape[1:])
             pred = torch.cat((pred, pad))
-        if self.args.dynamic and self.args.format == "onnx" and self.obb:
-            pred = torch.cat((pred, pred.new_zeros(pred.shape[0], self.args.max_det * 5, pred.shape[2])), dim=1)
         boxes, scores, extras = pred.split([4, len(self.model.names), extra_shape], dim=2)
         scores, classes = scores.max(dim=-1)
         # (N, max_det, 4 coords + 1 class score + 1 class label + extra_shape).
@@ -1985,17 +2162,15 @@ class NMSModel(torch.nn.Module):
         for i in range(bs):
             box, cls, score, extra = boxes[i], classes[i], scores[i], extras[i]
             mask = score > self.args.conf
-            if self.is_tf or (self.args.format == "onnx" and self.obb):
-                # TFLite GatherND error if mask is empty
-                score *= mask
-                # Explicit length otherwise reshape error, hardcoded to `self.args.max_det * 5`
-                mask = score.topk(min(self.args.max_det * 5, score.shape[0])).indices
-            elif self.args.format in {"coreml", "mlmodel"}:  # CoreML aborts on an empty gather: keep the top anchor
-                mask, score = torch.logical_or(mask, score == score.max()), score * mask
+            if self.args.format in {"coreml", "mlmodel"} or (self.args.format == "onnx" and self.obb):
+                # Keep one anchor with its score zeroed: CoreML aborts on an empty gather and ONNX Runtime CUDA on an
+                # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
+                top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
+                mask, score = torch.logical_or(mask, top), score * mask
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
-            nmsbox = box.clone()
-            # `8` is the minimum value experimented to get correct NMS results for obb
-            multiplier = 8 if self.obb else 1 / max(len(self.model.names), 1)
+            nmsbox = box.float() if self.obb else box.clone()
+            # `8.0` is the minimum value for correct obb NMS; a float so OpenVINO on ARM CPUs adds the offset in float
+            multiplier = 8.0 if self.obb else 1 / max(len(self.model.names), 1)
             # Normalize boxes for NMS since large values for class offset causes issue with int8 quantization
             nmsbox = multiplier * (nmsbox / torch._shape_as_tensor(x)[2:].max().to(nmsbox.dtype))
             if not self.args.agnostic_nms:  # class-wise NMS
@@ -2008,9 +2183,8 @@ class NMSModel(torch.nn.Module):
                 partial(
                     TorchNMS.fast_nms,
                     use_triu=not (
-                        self.is_tf
-                        or (self.args.opset or 14) < 14
-                        or (self.args.format == "openvino" and self.args.quantize == 8)  # OpenVINO INT8 error with triu
+                        self.is_tf  # onnx2tf fails on Trilu
+                        or (self.args.opset or 14) < 14  # no Trilu before opset 14
                     ),
                     iou_func=batch_probiou,
                     exit_early=False,
@@ -2031,4 +2205,4 @@ class NMSModel(torch.nn.Module):
             c = dets.shape[-1]
             pad = (0, (self.args.max_det - dets.shape[0]) * c)
             out[i] = torch.nn.functional.pad(dets.reshape(-1), pad).reshape(self.args.max_det, c)
-        return (out[:bs], preds[1]) if self.model.task == "segment" else out[:bs]
+        return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

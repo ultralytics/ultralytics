@@ -7,12 +7,14 @@
 FROM ultralytics/ultralytics:latest
 
 # Install export dependencies
-# Numpy 1.26.4 required for TensorFlow export compatibility
-# LiteRT currently requires torch<2.14; use latest-python-export for LiteRT exports.
+# Albumentations re-resolves the base image's pydantic against LiteRT's typing-extensions<4.13 cap (via xdsl)
+# Exclude CPU onnxruntime: onnxruntime-gpu provides the same module, and installing both lets either overwrite it
+# PaddlePaddle range matches check_paddle() so the first Paddle export or inference installs nothing
 # Note tensorrt installed on-demand as depends on runtime environment CUDA version
-RUN uv pip install --system --no-cache -e ".[export-base,export-openvino,export-tensorflow,export-coreml]" \
-    onnxruntime-gpu paddlepaddle x2paddle numpy==1.26.4 && \
-    rm -rf tmp ~/.cache /root/.config/Ultralytics/persistent_cache.json
+RUN printf 'onnxruntime\n' > /tmp/excludes.txt && \
+    uv pip install --system --no-cache -e ".[export]" --excludes /tmp/excludes.txt \
+    "onnxruntime-gpu[cuda]" "paddlepaddle>=3.0.0,<3.3.0" x2paddle six albumentations && \
+    rm -rf tmp ~/.cache /root/.config/Ultralytics/persistent_cache.json /tmp/excludes.txt
 
 # Usage --------------------------------------------------------------------------------------------------------------
 

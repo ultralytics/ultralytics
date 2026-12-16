@@ -6,13 +6,13 @@ creator:
 license:
     name: MIT
     url: https://github.com/roboflow/roboflow-100-benchmark/blob/main/LICENSE.md
-description: Explore the Roboflow 100 dataset featuring 100 diverse datasets designed to test object detection models across various domains, from healthcare to video games.
+description: Roboflow 100 (RF100) is a multi-domain object detection benchmark of 100 datasets and 224,714 images, from aerial and microscopy to documents and video games.
 keywords: Roboflow 100, Ultralytics, object detection, dataset, benchmarking, machine learning, computer vision, diverse datasets, model evaluation
 ---
 
 # Roboflow 100 Dataset
 
-Roboflow 100, sponsored by [Intel](https://www.intel.com/), is a groundbreaking [object detection](../../tasks/detect.md) benchmark dataset. It includes 100 diverse datasets. This benchmark is specifically designed to test the adaptability of [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models, like [Ultralytics YOLO models](../../models/yolo26.md), to various domains, including healthcare, aerial imagery, and video games.
+Roboflow 100 (RF100), sponsored by [Intel](https://www.intel.com/), is an [object detection](../../tasks/detect.md) benchmark made up of 100 diverse datasets. It is designed to test how well [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models, like [Ultralytics YOLO models](../../models/yolo26.md), adapt to various domains, including healthcare, aerial imagery, and video games.
 
 <p align="center">
   <img width="640" src="https://cdn.ul.run/i/282413c77a0a549c9d21f70e9a3e44c6.avif" alt="Roboflow 100 diverse object detection benchmark">
@@ -95,19 +95,17 @@ Dataset [benchmarking](../../modes/benchmark.md) involves evaluating the perform
 
 ## Applications
 
-Roboflow 100 is invaluable for various applications related to [computer vision](https://www.ultralytics.com/blog/everything-you-need-to-know-about-computer-vision-in-2025) and [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl). Researchers and engineers can leverage this benchmark to:
+Roboflow 100 is useful for a wide range of [computer vision](https://www.ultralytics.com/blog/everything-you-need-to-know-about-computer-vision-in-2025) and [deep learning](https://www.ultralytics.com/glossary/deep-learning-dl) work. Researchers and engineers can use this benchmark to:
 
 - Evaluate the performance of object detection models in a multi-domain context.
-- Test the adaptability and [robustness](<https://en.wikipedia.org/wiki/Robustness_(computer_science)>) of models to real-world scenarios beyond common [benchmark datasets](https://www.ultralytics.com/glossary/benchmark-dataset) like [COCO](https://cocodataset.org/#home) or [PASCAL VOC](https://www.robots.ox.ac.uk/~vgg/projects/pascal/VOC/).
+- Test the adaptability and [robustness](<https://en.wikipedia.org/wiki/Robustness_(computer_science)>) of models to real-world scenarios beyond common [benchmark datasets](https://www.ultralytics.com/glossary/benchmark-dataset) like [COCO](coco.md) or [PASCAL VOC](voc.md).
 - Benchmark the capabilities of object detection models across diverse datasets, including specialized areas like healthcare, aerial imagery, and video games.
 - Compare model performance across different [neural network](https://www.ultralytics.com/glossary/neural-network-nn) architectures and [optimization](https://www.ultralytics.com/glossary/optimization-algorithm) techniques.
 - Identify domain-specific challenges that may require specialized [model training tips](../../guides/model-training-tips.md) or [fine-tuning](https://www.ultralytics.com/glossary/fine-tuning) approaches like [transfer learning](https://www.ultralytics.com/glossary/transfer-learning).
 
-For more ideas and inspiration on real-world applications, explore [our guides on practical projects](../../guides/index.md) or check out [Ultralytics Platform](https://platform.ultralytics.com) for streamlined [model training](../../modes/train.md) and [deployment](../../guides/model-deployment-options.md).
-
 ## Usage
 
-The Roboflow 100 dataset, including metadata and download links, is available on the official [Roboflow 100 GitHub repository](https://github.com/roboflow/roboflow-100-benchmark). You can access and utilize the dataset directly from there for your benchmarking needs. Once the datasets are downloaded and prepared as shown above, Ultralytics models can be fine-tuned across the entire collection in a single `model.train()` call by passing the list of dataset YAMLs.
+The Roboflow 100 dataset, including metadata and download links, is available on the official [Roboflow 100 GitHub repository](https://github.com/roboflow/roboflow-100-benchmark). Once the datasets are downloaded and prepared as shown above, Ultralytics models can be fine-tuned across the entire collection in a single `model.train()` call by passing the list of dataset YAMLs.
 
 ## Sample Data and Annotations
 
@@ -117,13 +115,13 @@ Roboflow 100 consists of datasets with diverse images captured from various angl
   <img width="640" src="https://cdn.ul.run/i/11156b9901f5734b8ff74e7a8995126b.avif" alt="Roboflow 100 sample images with annotations">
 </p>
 
-The diversity seen in the Roboflow 100 benchmark represents a significant advancement from traditional benchmarks, which often focus on optimizing a single metric within a limited domain. This comprehensive approach aids in developing more robust and versatile [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models capable of performing well across a multitude of different scenarios.
+Unlike traditional benchmarks, which often focus on optimizing a single metric within a limited domain, Roboflow 100 spans many domains. This breadth helps in developing more robust computer vision models that perform well across many different scenarios.
 
 ## Citations and Acknowledgments
 
 If you use the Roboflow 100 dataset in your research or development work, please cite the original paper:
 
-!!! quote ""
+!!! quote "Citation"
 
     === "BibTeX"
 
@@ -137,46 +135,18 @@ If you use the Roboflow 100 dataset in your research or development work, please
         }
         ```
 
-We extend our gratitude to the Roboflow team and all contributors for their significant efforts in creating and maintaining the Roboflow 100 dataset as a valuable resource for the computer vision community.
-
-If you are interested in exploring more datasets to enhance your object detection and machine learning projects, feel free to visit [our comprehensive dataset collection](../index.md), which includes a variety of other [detection datasets](../detect/index.md).
+The Roboflow team and dataset contributors created and maintain RF100.
 
 ## FAQ
 
 ### What is the Roboflow 100 dataset, and why is it significant for object detection?
 
-The **Roboflow 100** dataset is a benchmark for [object detection](../../tasks/detect.md) models. It comprises 100 diverse datasets covering domains like healthcare, aerial imagery, and video games. Its significance lies in providing a standardized way to test model adaptability and robustness across a wide range of real-world scenarios, moving beyond traditional, often domain-limited, benchmarks.
+Roboflow 100 (RF100) combines 100 [object detection](../../tasks/detect.md) datasets. Comparing results across domains can reveal where a model loses accuracy, even when its average score is high.
 
 ### Which domains are covered by the Roboflow 100 dataset?
 
-The **Roboflow 100** dataset spans seven diverse domains, offering unique challenges for [object detection](https://www.ultralytics.com/glossary/object-detection) models:
-
-1.  **Aerial**: 7 datasets (e.g., satellite imagery, drone views).
-2.  **Video Games**: 7 datasets (e.g., objects from various game environments).
-3.  **Microscopic**: 11 datasets (e.g., cells, particles).
-4.  **Underwater**: 5 datasets (e.g., marine life, submerged objects).
-5.  **Documents**: 8 datasets (e.g., text regions, form elements).
-6.  **Electromagnetic**: 12 datasets (e.g., radar signatures, spectral data visualizations).
-7.  **Real World**: 50 datasets (a broad category including everyday objects, scenes, retail, etc.).
-
-This variety makes RF100 an excellent resource for assessing the [generalizability](<https://en.wikipedia.org/wiki/Generalization_(learning)>) of computer vision models.
+RF100 covers aerial images, video games, microscopy, underwater scenes, documents, electromagnetic imagery, and real-world scenes. See the [dataset breakdown](#dataset-structure) for image and class counts.
 
 ### What should I include when citing the Roboflow 100 dataset in my research?
 
-When using the Roboflow 100 dataset, please cite the original paper to give credit to the creators. Here is the recommended BibTeX citation:
-
-!!! quote ""
-
-    === "BibTeX"
-
-        ```bibtex
-        @misc{rf100benchmark,
-            Author = {Floriana Ciaglia and Francesco Saverio Zuppichini and Paul Guerrie and Mark McQuade and Jacob Solawetz},
-            Title = {Roboflow 100: A Rich, Multi-Domain Object Detection Benchmark},
-            Year = {2022},
-            Eprint = {arXiv:2211.13523},
-            url = {https://arxiv.org/abs/2211.13523}
-        }
-        ```
-
-For further exploration, consider visiting our [comprehensive dataset collection](../index.md) or browsing other [detection datasets](../detect/index.md) compatible with Ultralytics models.
+Cite the [original RF100 paper](#citations-and-acknowledgments) using the BibTeX entry above. If you evaluate only a subset, identify the datasets you used so others can reproduce the comparison.

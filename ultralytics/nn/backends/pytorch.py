@@ -67,6 +67,7 @@ class PyTorchBackend(BaseBackend):
             self.kpt_shape = model.kpt_shape
         self.stride = max(int(model.stride.max()), 32) if hasattr(model, "stride") else 32
         self.names = model.module.names if hasattr(model, "module") else getattr(model, "names", {})
+        self.colors = getattr(model, "colors", None)
         self.channels = model.yaml.get("channels", 3) if hasattr(model, "yaml") else 3
         model.half() if self.fp16 else model.float()
 
@@ -78,14 +79,15 @@ class PyTorchBackend(BaseBackend):
         self.base_model = isinstance(unwrap_model(model), BaseModel)
 
     def forward(
-        self, im: torch.Tensor, augment: bool = False, embed: list | None = None, **kwargs: Any
+        self, im: torch.Tensor, augment: bool = False, embed: list | int | None = None, **kwargs: Any
     ) -> torch.Tensor | list[torch.Tensor]:
         """Run native PyTorch inference with support for augmentation and embeddings.
 
         Args:
             im (torch.Tensor): Input image tensor in BCHW format, normalized to [0, 1].
             augment (bool): Whether to apply test-time augmentation.
-            embed (list | None): List of layer indices to extract embeddings from, or None.
+            embed (list | int | None): Layer indices to extract embeddings from, or an int n to also keep the first n
+                Detect feature maps.
             **kwargs (Any): Additional keyword arguments passed to the model forward method.
 
         Returns:
@@ -117,7 +119,8 @@ class TorchScriptBackend(BaseBackend):
         # forwards, and the optimization it disables is the broken one on these versions.
         if TORCH_1_10 and not TORCH_2_1:
             torch._C._jit_set_texpr_fuser_enabled(False)
-        self.model = torch.jit.load(weight, map_location=self.device)
+        # torch>=2.16 removes the public torch.jit.load alias (pytorch/pytorch#203621); every torch defines it here
+        self.model = torch.jit._serialization.load(weight, map_location=self.device)
         self.model.half() if self.fp16 else self.model.float()
         self.apply_metadata(self.read_metadata(weight))
 

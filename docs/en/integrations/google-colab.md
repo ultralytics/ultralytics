@@ -1,8 +1,8 @@
 ---
 title: Run and Train Ultralytics YOLO26 in Google Colab
 comments: true
-description: Run YOLO26 in Google Colab, check GPU availability, inspect predictions, train on COCO8, and save checkpoints before the runtime disconnects.
-keywords: Ultralytics, YOLO26, Google Colab, Jupyter notebook, GPU, training, checkpoints
+description: Run and train Ultralytics YOLO26 in Google Colab on a free T4 GPU. Check the GPU, predict, train on COCO8, save checkpoints to Google Drive, and resume from last.pt after the runtime resets.
+keywords: YOLO26, Google Colab, Ultralytics, Jupyter notebook, free GPU, T4, training, Google Drive, checkpoints, resume training
 ---
 
 # Run YOLO26 in Google Colab
@@ -19,6 +19,23 @@ keywords: Ultralytics, YOLO26, Google Colab, Jupyter notebook, GPU, training, ch
   <br>
   <strong>Watch:</strong> Train Ultralytics YOLO11 on a custom dataset in <a href="https://colab.research.google.com/github/ultralytics/ultralytics/blob/main/examples/tutorial.ipynb">Google Colab</a>.
 </p>
+
+## At a Glance
+
+| Property              | Details                                                                                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account               | A Google account                                                                                                                                         |
+| GPU                   | `T4 GPU` on the free tier when available, a Tesla T4 with about 15 GB of memory; A100, L4, H100 and G4 need a paid plan                                  |
+| Session limit         | At most 12 hours on the free tier, and the runtime stops earlier when idle                                                                               |
+| Storage that persists | Google Drive [mounted at `/content/drive`](#keep-checkpoints-across-sessions) and files you download; the rest of `/content` is deleted with the runtime |
+| Datasets              | Datasets that Ultralytics downloads, such as COCO8, go to `/content/datasets` on the runtime disk                                                        |
+| Tested with           | Ultralytics 8.4.240, Python 3.13, PyTorch 2.14                                                                                                           |
+
+Colab sets the [session and usage limits](https://research.google.com/colaboratory/faq.html#resource-limits), does not publish all of them, and can change them.
+
+!!! tip "Train on Ultralytics Platform"
+
+    [Ultralytics Platform cloud training](../platform/train/cloud-training.md) runs the same YOLO26 training on a cloud GPU without a notebook. It is paid from Platform credits, and new accounts start with free credits.
 
 ## Set up the runtime
 
@@ -88,17 +105,30 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=20, project="/content/drive/MyDrive/yolo", name="coco8")
 ```
 
-Use the actual run directory printed by training. Reusing the same name can create a numbered directory. To keep [extra checkpoints](../modes/train.md#where-training-results-are-saved) every five epochs, add `save_period=5` to `model.train()`. Keep large datasets on the runtime disk and use Drive for checkpoints.
+Use the actual run directory printed by training. Training again with the same `name` writes to `coco8-2`, then `coco8-3`. To keep [extra checkpoints](../modes/train.md#where-training-results-are-saved) every five epochs, add `save_period=5` to `model.train()`. Keep large datasets on the runtime disk and use Drive for checkpoints.
 
 ## More Colab examples
 
 Watch [training on a custom dataset](https://www.youtube.com/watch?v=LNwODJXcvt4) or follow the [instance segmentation walkthrough](https://www.ultralytics.com/blog/image-segmentation-with-ultralytics-yolo11-on-google-colab). For runtime limits and availability, see [Colab’s documentation](https://developers.google.com/colab). For an existing YOLOv8 project, the [custom data tutorial](https://www.ultralytics.com/blog/training-custom-datasets-with-ultralytics-yolov8-in-google-colab) shows how to prepare a custom dataset in Colab.
 
+## Limitations and Troubleshooting
+
+- **`ValueError: mount failed` from `drive.mount()`**: the first mount of a new session can fail this way after you click **Connect to Google Drive**. Run the cell again. Colab's [FAQ](https://research.google.com/colaboratory/faq.html) also links mount failures to more than about ten thousand items in the root of **My Drive**.
+- **`is not a resumable training checkpoint (missing epoch/optimizer state)`**: `resume=True` was called on the `last.pt` or `best.pt` of a finished run. Ultralytics prints `Starting new training instead.` and starts a new 100-epoch run in `/content/runs`, on the runtime disk and not in Drive. Stop the cell and start a new run from `best.pt` with your own `data`, `epochs` and `project`.
+- **`'/content/<dataset>/data.yaml' does not exist`** when resuming: the checkpoint stores the dataset path, and a new runtime no longer has files you put on the runtime disk. Copy or extract the dataset to the same path, then resume again. COCO8 downloads again on its own.
+- **The GPU check prints `CPU`**: select **T4 GPU** under **Runtime > Change runtime type**, then run the install cell and the check again.
+
+For errors that are not specific to Colab, see the [Common Issues guide](../guides/yolo-common-issues.md).
+
+## About Google Colab
+
+[Google Colab](https://colab.research.google.com) is Google's hosted Jupyter notebook service, with free access to GPUs. Its paid plans add compute power and longer runtimes.
+
 ## FAQ
 
 ### What if Colab has no GPU available?
 
-Run the prediction example on CPU. For training, check [Kaggle notebook accelerators](kaggle.md) or start a [Platform cloud training run](../platform/train/cloud-training.md) that continues after you close the notebook.
+Run the Ultralytics YOLO26 prediction example on CPU. For training, check [Kaggle notebook accelerators](kaggle.md) or start a [Platform cloud training run](../platform/train/cloud-training.md) that continues after you close the notebook.
 
 ### How do I resume after a disconnect?
 
@@ -115,8 +145,8 @@ If training finished, load `best.pt` and start a new run with `data` and `epochs
 
 ### How do I train on my own images?
 
-Prepare a [detection dataset](../datasets/detect/index.md) and pass its YAML path as `data`. Check the training and validation paths after mounting or extracting the dataset. The [Medical Pills notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-medical-pills-dataset.ipynb) shows training, prediction, and export on a complete example.
+Prepare a [detection dataset](../datasets/detect/index.md) in the Ultralytics YOLO format and pass its YAML path as `data`. Check the training and validation paths after mounting or extracting the dataset. The [Medical Pills notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-train-ultralytics-yolo-on-medical-pills-dataset.ipynb) shows training, prediction, and export on a complete example.
 
 ### What if I run out of GPU memory?
 
-Reduce `batch` first. If `batch=1` still fails, reduce `imgsz` or try a smaller [model](../models/yolo26.md). Rerun the cell that loads the pretrained checkpoint before trying again.
+Reduce `batch` in the Ultralytics `model.train()` call first. If `batch=1` still fails, reduce `imgsz` or try a smaller [model](../models/yolo26.md). Rerun the cell that loads the pretrained checkpoint before trying again.

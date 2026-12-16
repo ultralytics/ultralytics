@@ -166,7 +166,7 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
     if package:
         if not is_pip_package("packaging"):
             check_requirements("packaging")
-        if is_pip_package("packaging") or extra:  # extra requirements always have markers
+        if is_pip_package("packaging"):
             from packaging.markers import Marker
         else:
             LOGGER.warning("Install packaging to include conditional dependencies in the report.")
@@ -615,7 +615,11 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?([<>!=~]+.*)?", r_stripped)
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
-                if check_version(metadata.version(name), required) and all(
+                if not check_version(metadata.version(name), required):
+                    continue
+                if match[2] and not check_requirements("packaging", install=install):  # extra markers
+                    continue
+                if all(
                     metadata.version(x.name)  # raises PackageNotFoundError while a requested extra is not installed
                     for extra in (match[2].split(",") if match[2] else ())
                     for x in parse_requirements(package=name, extra=extra.strip())

@@ -48,10 +48,10 @@ def _rtl(text: str) -> str:
 
 
 @lru_cache(maxsize=8)
-def _font(name: str, size: int):
-    """Load a TrueType font once per name and size, falling back to PIL's default font."""
+def _font(name: str, size: int, layout_engine: int | None = None):
+    """Load a TrueType font once per name, size and layout engine, falling back to PIL's default font."""
     try:
-        font = ImageFont.truetype(str(check_font(name)), size)
+        font = ImageFont.truetype(str(check_font(name)), size, layout_engine=layout_engine)
     except Exception:
         font = ImageFont.load_default()
     if check_version(pil_version, "9.2.0"):  # Pillow 10 removed getsize
@@ -161,13 +161,14 @@ class Plots:
                 f'<text x="{x:g}" y="{y:g}" fill="{escape(color)}" font-size="{size:g}" text-anchor="{escape(anchor)}"{weight}{rotate}>{text}</text>'
             )
             return
-        name = FONT if value.isascii() else FONT_UNICODE
-        base = _font(name, size)
+        # Pillow BASIC (0) keeps ASCII ticks fast. Let Pillow select Raqm for Unicode text.
+        name, layout = (FONT, 0) if value.isascii() else (FONT_UNICODE, None)
+        base = _font(name, size, layout)
         runs = []
         w = h = 0
         for i, part in enumerate(parts):
             if part:
-                font = _font(name, round(size * 0.75)) if i % 2 else base
+                font = _font(name, round(size * 0.75), layout) if i % 2 else base
                 width, height = font.getsize(part)
                 offset = base.getsize("0")[1] - height + round(size * 0.225) if i % 2 else 0
                 runs.append((w, offset, part, font))

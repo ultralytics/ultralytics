@@ -26,7 +26,7 @@ ADD https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
 # Install linux packages
 RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
-    gcc git zip unzip wget curl htop && \
+    libfribidi0 gcc git zip unzip wget curl htop && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

@@ -16,6 +16,11 @@ ADD https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.Unicode.ttf \
     /root/.config/Ultralytics/
 
+# Enable Pillow's Raqm text layout for Arabic labels
+RUN apt-get update --error-on=any && \
+    apt-get install -y --no-install-recommends libfribidi0 && \
+    rm -rf /var/lib/apt/lists/*
+
 # Create working directory
 WORKDIR /ultralytics
 

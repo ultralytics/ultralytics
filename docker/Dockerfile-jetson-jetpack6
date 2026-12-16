@@ -23,7 +23,7 @@ RUN dpkg -i cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb && \
     cp /var/cudss-local-tegra-repo-ubuntu2204-0.7.1/cudss-*-keyring.gpg /usr/share/keyrings/ && \
     apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
-    git python3-pip libopenmpi-dev libopenblas-base libomp-dev cudss && \
+    libfribidi0 git python3-pip libopenmpi-dev libopenblas-base libomp-dev cudss && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

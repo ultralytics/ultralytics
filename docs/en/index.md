@@ -87,9 +87,9 @@ The model weights and the example image download automatically, and the annotate
 
     Describe the objects you want to detect in plain language.
 
-- [Scene text recognition](guides/ocr.md)
+- [Ultralytics YOLO-OCR](guides/ocr.md)
 
-    Locate text in images and read it with OCR.
+    Read signs and scanned documents with YOLO26-Text and PP-OCRv6.
 
 - [Monocular depth estimation](tasks/depth.md)
 

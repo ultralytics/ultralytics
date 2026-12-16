@@ -194,13 +194,15 @@ A detection run writes:
 | `weights/epoch<N>.pt`                          | Extra checkpoints every `save_period` epochs, written only when `save_period` is set; `N` counts epochs from 0    |
 | `args.yaml`                                    | Every argument the run used                                                                                       |
 | `results.csv`                                  | One row per epoch: training and validation losses, precision, recall, mAP50, mAP50-95 and learning rates          |
-| `results.png`                                  | The loss and metric columns of `results.csv` plotted per epoch                                                    |
+| `results.svg`                                  | The loss and metric columns of `results.csv` plotted per epoch                                                    |
 | `labels.jpg`                                   | Class counts and box size and position histograms of the training labels                                          |
 | `train_batch*.jpg`                             | The first three training batches, augmented, with their labels drawn, plus three more when `close_mosaic` starts  |
 | `val_batch*_labels.jpg`, `val_batch*_pred.jpg` | Labels and predictions on validation images                                                                       |
-| `confusion_matrix*.png`, `*_curve.png`         | Confusion matrices and precision, recall, F1 and precision-recall curves from the final validation with `best.pt` |
+| `confusion_matrix*.svg`, `*_curve.svg`         | Confusion matrices and precision, recall, F1 and precision-recall curves from the final validation with `best.pt` |
 
-Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.png`, and classification writes no `labels.jpg` or curves. `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
+Open the SVG charts in a browser to zoom in. Older releases use the same filenames with a `.png` extension. Comet and MLflow log the SVG files directly. ClearML uses the Matplotlib figure. DVCLive and Weights & Biases share an in-memory image on demand, so they add no PNG files to the run folder.
+
+Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.svg`, semantic segmentation writes `iou_bar_chart.svg`, and classification writes no `labels.jpg` or curves. `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
 
 To save somewhere else, set these [arguments](../usage/cfg.md#logging-checkpoints-and-plotting-settings):
 

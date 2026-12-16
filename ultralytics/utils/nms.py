@@ -126,7 +126,8 @@ def non_max_suppression(
         output = [v[:max_det] for v in det[i].split(counts)]
         return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
 
-    if len(b) > TORCHVISION_NMS_MIN and not rotated and prediction.device.type != "xpu":
+    counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
+    if not rotated and prediction.device.type != "xpu" and min(max(counts, default=0), max_nms) > TORCHVISION_NMS_MIN:
         import torchvision  # noqa: F401, before the time limit starts: large candidate sets use its NMS kernel
 
     t = time.time()

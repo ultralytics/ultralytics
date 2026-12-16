@@ -140,7 +140,7 @@ Closing the browser tab does not stop training. The reopened notebook does not s
 The [`latest-jupyter` Docker image](../guides/docker-quickstart.md), a Linux AMD64 CPU image, starts JupyterLab with Ultralytics and the tutorial notebook installed. It saves runs to `/data/runs` inside the container, and they are deleted when the container is removed unless you mount a folder there with `-v`:
 
 ```bash
-docker run -it --ipc=host -p 8888:8888 ultralytics/ultralytics:latest-jupyter
+docker run -it --ipc=host -p 127.0.0.1:8888:8888 ultralytics/ultralytics:latest-jupyter
 ```
 
 ## Limitations and Troubleshooting

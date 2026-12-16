@@ -12,6 +12,10 @@ keywords: Ultralytics, utils, TQDM, Python, ML, Machine Learning utilities, YOLO
 
 <br>
 
+## ::: ultralytics.utils.__init__.Polars
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.__init__.DataExportMixin
 
 <br><br><hr><br>
@@ -53,10 +57,6 @@ keywords: Ultralytics, utils, TQDM, Python, ML, Machine Learning utilities, YOLO
 <br><br><hr><br>
 
 ## ::: ultralytics.utils.__init__._sanitize_json_value
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.__init__._get_polars
 
 <br><br><hr><br>
 

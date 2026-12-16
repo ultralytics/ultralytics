@@ -765,8 +765,8 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         replace (bool): Whether to delete the original image files after conversion (directory inputs only).
         zip (bool): Whether to zip the converted directory into a zip file (directory inputs only).
 
-    An existing output TIFF raises FileExistsError for a single image. Directory conversion logs the error and skips
-    that image.
+    Raises:
+        FileExistsError: If a single image's output TIFF exists. Directory conversion warns and skips that image.
 
     Examples:
         Convert a single image
@@ -803,19 +803,12 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         seg = np.clip(np.searchsorted(xp, target_wavelengths) - 1, 0, len(xp) - 2)  # segment per target
         w = (target_wavelengths - xp[seg]) / (xp[seg + 1] - xp[seg])  # weights (<0 or >1 -> extrapolation)
         multispectral = img[..., seg] * (1 - w) + img[..., seg + 1] * w
-        pages = [Image.fromarray(page) for page in np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1)]
+        first, *rest = (Image.fromarray(p) for p in np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1))
         # LZW with a horizontal predictor (TIFF tag 317), as OpenCV writes TIFFs
         output = output_path.open("x+b")  # Pillow reads TIFF directory entries while saving.
         try:
             with output:
-                pages[0].save(
-                    output,
-                    format="TIFF",
-                    save_all=True,
-                    append_images=pages[1:],
-                    compression="tiff_lzw",
-                    tiffinfo={317: 2},
-                )
+                first.save(output, "TIFF", save_all=True, append_images=rest, compression="tiff_lzw", tiffinfo={317: 2})
         except BaseException:
             output_path.unlink(missing_ok=True)  # Only clean up a file created by this attempt.
             raise

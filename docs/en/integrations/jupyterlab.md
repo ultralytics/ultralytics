@@ -46,11 +46,11 @@ import sys
 
 import ultralytics
 
-print(sys.executable)
 ultralytics.checks()
+print(sys.executable)
 ```
 
-`print(sys.executable)` prints a path inside `yolo-env/bin`, and `ultralytics.checks()` names the device, for example `CPU (Apple M4)` or `CUDA:0 (NVIDIA RTX 6000D, 85042MiB)`. The first time Ultralytics runs, it also prints that it created its settings file.
+`ultralytics.checks()` names the device, for example `CPU (Apple M4)` or `CUDA:0 (NVIDIA RTX 6000D, 85042MiB)`, and `print(sys.executable)` prints a path inside `yolo-env/bin`.
 
 ### Run a First Prediction
 

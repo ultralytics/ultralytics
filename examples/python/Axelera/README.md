@@ -1,6 +1,6 @@
 # Ultralytics YOLO on Axelera Voyager SDK
 
-<img alt="Python" src="https://img.shields.io/badge/Python-3.10--3.13-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Axelera" src="https://img.shields.io/badge/Axelera-Voyager%20SDK-0A2540.svg">
+<img alt="Python" src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Axelera" src="https://img.shields.io/badge/Axelera-Voyager%20SDK-0A2540.svg">
 
 Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.13 and works without Metis hardware.
 

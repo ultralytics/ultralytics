@@ -68,7 +68,7 @@ Here we compare FastSAM-s with Meta's SAM variants and Ultralytics segmentation 
 | Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg) | **6.2** (12.6x smaller) | 2.9 (13.4x less)             | **10.24**                         |
 | Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) | 6.7 (11.7x smaller)     | **2.7** (14.4x less)         | 12.45                             |
 
-CPU timings use eight EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 (SAM and FastSAM) and ONNX Runtime 1.32 FP32 (YOLO). We averaged six runs for automatic SAM masks and 100 for FastSAM and YOLO on `bus.jpg` and `zidane.jpg` after warmup (batch 1).
+CPU timings use eight EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 (SAM and FastSAM) and ONNX Runtime 1.32 FP32 (YOLO). We averaged six runs for automatic SAM masks and 100 for FastSAM and YOLO on `bus.jpg` and `zidane.jpg` after warmup (batch 1). The models produce different kinds of masks.
 
 !!! example
 

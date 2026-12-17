@@ -45,7 +45,7 @@ yolo predict model=yolo26n-depth.pt source=https://ultralytics.com/images/bus.jp
 - Single-scale accuracy without TTA is reproducible with `yolo depth val model=yolo26n-depth.pt data=nyu-depth.yaml imgsz=768 device=0` (substitute `model=` for each size), which uses median (scale-only) alignment and scores lower: δ<sub>1</sub> 0.783 (n), 0.793 (s), 0.840 (m), 0.853 (l), 0.860 (x).
 - **AbsRel** (`abs_rel`) is the mean absolute relative error between predicted and ground-truth depth values.
 - **RMSE** (`rmse`) is the root mean squared error in meters.
-- Latency (mean ± SD, batch 1) on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external NMS.
+- Latency (mean ± SD, batch 1 after warmup) on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external NMS.
 - **Params** and **FLOPs** are measured at 768×768, the training resolution of the released weights.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary NYU Depth V2 results.

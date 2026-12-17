@@ -486,9 +486,11 @@ Comparing SAM 3, SAM 2, SAM, MobileSAM, and FastSAM against Ultralytics YOLO seg
 | Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg)     | **5.9** (585x smaller)  | 2.9 (163.1x less)            | 3.03                              |
 | Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg)     | 6.4 (539x smaller)      | **2.7** (175.2x less)        | 3.45                              |
 
-This comparison demonstrates the substantial differences in model sizes and speeds between SAM variants and YOLO segmentation models. While SAM provides unique automatic segmentation capabilities, YOLO models, particularly YOLOv8n-seg, YOLO11n-seg and YOLO26n-seg, are significantly smaller, faster, and more computationally efficient.
+FastSAM-s recorded the lowest mean GPU latency at 2.39 ms per image. The three YOLO models took 2.46–3.45 ms, compared with 531.97–984.79 ms for MobileSAM and the Meta SAM models. Automatic mask generation and class-based instance segmentation solve different tasks.
 
-We measured mean PyTorch 2.16 inference time with Ultralytics 8.4.244 on an NVIDIA RTX PRO 6000. We used `bus.jpg` and `zidane.jpg` at batch 1 after warmup (10 images for automatic SAM masks, 100 for FastSAM and YOLO). SAM 3.1 uses the multiplex checkpoint in single-image mode. These timings exclude video tracking. On eight EPYC 9655 cores, automatic mask generation averaged 49.16 s for SAM 3 and 61.45 s for SAM 3.1 over six images each.
+We measured mean PyTorch 2.16 inference time with Ultralytics 8.4.244 on an NVIDIA RTX PRO 6000. We used `bus.jpg` and `zidane.jpg` at batch 1 after warmup (10 images for automatic SAM masks, 100 for FastSAM and YOLO). SAM 3.1 uses the multiplex checkpoint in single-image mode. These timings exclude video tracking.
+
+On eight AMD EPYC 9655 cores, automatic mask generation averaged 49.16 s for SAM 3 and 61.45 s for SAM 3.1 over six images each.
 
 !!! example
 

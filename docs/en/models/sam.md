@@ -176,7 +176,7 @@ Here we compare Meta's SAM-b model with Ultralytics segmentation models, includi
 | Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg)     | **6.2** (60.5x smaller) | 2.9 (32.3x less)             | **10.24**                         |
 | Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg)     | 6.7 (56.0x smaller)     | **2.7** (34.7x less)         | 12.45                             |
 
-This comparison demonstrates the substantial differences in model sizes and speeds between SAM variants and YOLO segmentation models. While SAM provides unique automatic segmentation capabilities, YOLO models, particularly YOLOv8n-seg, YOLO11n-seg and YOLO26n-seg, are significantly smaller, faster, and more computationally efficient.
+YOLO11n-seg recorded the lowest mean CPU latency at 10.24 ms per image. FastSAM-s took 20.23 ms. Automatic mask generation with MobileSAM and the Meta SAM models took over 40 seconds per image.
 
 These indicative CPU timings use eight AMD EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 for SAM and FastSAM, and ONNX Runtime 1.32 FP32 for YOLO. We averaged inference on `bus.jpg` and `zidane.jpg` at batch 1 after warmup (six images for automatic SAM masks, 100 for FastSAM and YOLO). The models produce different kinds of masks.
 
@@ -292,7 +292,7 @@ yolo predict model=sam_b.pt source=path/to/image.jpg
 
 ### How do SAM and YOLO models compare in terms of performance?
 
-Compared to YOLO models, SAM variants like SAM-b, MobileSAM, and FastSAM-s are typically larger and slower but offer unique zero-shot segmentation capabilities. For example, [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) is **56x smaller** and about **3,720× faster** than Meta's original SAM-b model on CPU. This makes YOLO models ideal for applications requiring rapid, lightweight, and computationally efficient segmentation, while SAM models excel in flexible, promptable, and zero-shot segmentation tasks.
+Compared to YOLO models, SAM variants like SAM-b, MobileSAM, and FastSAM-s are typically larger and slower but offer unique zero-shot segmentation capabilities. For example, [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) took 12.45 ms on the CPU compared with 46.28 seconds for automatic mask generation with SAM-b. This makes YOLO models ideal for applications requiring rapid, lightweight, and computationally efficient segmentation, while SAM models excel in flexible, promptable, and zero-shot segmentation tasks.
 
 ### How can I auto-annotate my dataset using SAM?
 

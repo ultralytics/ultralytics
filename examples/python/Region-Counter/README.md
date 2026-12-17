@@ -27,14 +27,6 @@ In Python, pass a dictionary of named polygons to [`solutions.RegionCounter`](ht
 
 ## Interactive Example
 
-- [Step 1: Install the Required Libraries](#-step-1-install-the-required-libraries)
-- [Step 2: Run Region Counting with Ultralytics YOLO26](#-step-2-run-region-counting-with-ultralytics-yolo26)
-- [Usage Options](#-usage-options)
-- [Frequently Asked Questions (FAQ)](#-frequently-asked-questions-faq)
-- [Contributing](#-contributing)
-
-## ⚙️ Step 1: Install the Required Libraries
-
 First, clone the Ultralytics repository and navigate to the example directory. Ensure you have Python installed along with necessary dependencies like [PyTorch](https://pytorch.org/) and [OpenCV](https://opencv.org/).
 
 ```bash
@@ -47,12 +39,6 @@ cd ultralytics/examples/python/Region-Counter
 # Install required packages (if not already installed)
 pip install ultralytics shapely
 ```
-
-## ▶️ Step 2: Run Region Counting with Ultralytics YOLO26
-
-Execute the script using the following commands. You can customize the source, model, device, and other parameters.
-
-### Note
 
 Once the video starts playing, you can dynamically reposition the counting regions within the video frame by clicking and dragging them with your left mouse button (requires `--view-img`). Press `q` to quit.
 
@@ -75,7 +61,7 @@ python main.py --source "path/to/video.mp4" --view-img
 
 Learn more about inference arguments in the Ultralytics [Predict Mode documentation](https://docs.ultralytics.com/modes/predict).
 
-## 🛠️ Usage Options
+### Usage Options
 
 The script accepts several command-line arguments for customization:
 

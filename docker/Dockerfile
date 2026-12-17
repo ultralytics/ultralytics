@@ -18,15 +18,15 @@ ENV PYTHONUNBUFFERED=1 \
     TF_CPP_MIN_LOG_LEVEL=3 \
     TORCH_CPP_LOG_LEVEL=ERROR
 
-# Downloads to user config dir
-ADD https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
+# Share fonts across users and config directories
+ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.Unicode.ttf \
-    /root/.config/Ultralytics/
+    /usr/local/share/fonts/
 
 # Install linux packages
 RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
-    gcc git zip unzip wget curl htop && \
+    libfribidi0 gcc git zip unzip wget curl htop && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

@@ -21,7 +21,7 @@ Run [YOLO models](https://www.ultralytics.com/yolo) in [Ultralytics Inference](h
 
 - **Native speed and a small footprint.** Compiles to a native binary with no interpreter, ideal for servers, containers, and [edge devices](https://www.ultralytics.com/glossary/edge-ai).
 - **Memory safety.** Rust's ownership model removes whole classes of runtime errors without a garbage collector.
-- **All YOLO tasks.** Detect, segment, semantic segmentation, depth estimation, classify, pose, and OBB from one API, plus scene text OCR, tiled inference for large images, and object tracking with Ultralytics Tracker or six other trackers.
+- **All YOLO tasks.** Detect, segment, semantic segmentation, depth estimation, classify, pose, and OBB from one API, plus [Ultralytics YOLO-OCR](#scene-text-ocr), tiled inference for large images, and object tracking with Ultralytics Tracker or six other trackers.
 - **Broad hardware support.** CPU plus CUDA, TensorRT, CoreML, OpenVINO, DirectML, ROCm, MIGraphX, and XNNPACK execution providers selected at build time, and native OpenVINO IR models.
 - **GPU-side preprocessing.** An optional fused CUDA kernel runs letterbox, normalize, and layout conversion on the GPU and hands the result to the model without leaving the device.
 - **Auto-download.** Known YOLO model names, the OCR models, and sample assets download automatically on first use.
@@ -425,7 +425,7 @@ let results = model.predict("aerial.jpg")?;
 
 ## Scene text OCR
 
-YOLO26-Text detectors find words as oriented boxes, and `TextRecognizer` reads them with PaddleOCR PP-OCRv6, the same recognizer as the Python [OCR solution](../guides/ocr.md). Boxes of detection models and masks of segmentation models work too: a mask is read from the minimum-area rectangle around its outline and keeps the outline as its polygon. Each crop is turned upright, text the orientation classifier finds upside down is read again turned around, and the texts come back in reading order. The recognizer runs on the detector's device.
+[Ultralytics YOLO-OCR](../guides/ocr.md) pairs a YOLO26-Text detector with PP-OCRv6. In Rust, `TextRecognizer` reads the words inside the oriented boxes. Use `--ocr` to run both stages from the CLI. Boxes of detection models and masks of segmentation models work too: a mask is read from the minimum-area rectangle around its outline and keeps the outline as its polygon. Each crop is turned upright, text the orientation classifier finds upside down is read again turned around, and the texts come back in reading order. The recognizer runs on the detector's device.
 
 ```bash
 # Auto-downloads yolo26n-text.onnx and the PaddleOCR models
@@ -617,7 +617,7 @@ Export from the Python package, for example with the [ONNX integration](../integ
 
 ### Can it read text in images?
 
-Yes. `--ocr` reads scene text with a YOLO26-Text detector and PaddleOCR, like the Python [OCR solution](../guides/ocr.md), and also works on the boxes or masks of your own detect and segment models. See [scene text OCR](#scene-text-ocr).
+Yes. `--ocr` reads scene text with a YOLO26-Text detector and PaddleOCR, like [Ultralytics YOLO-OCR in Python](../guides/ocr.md), and also works on the boxes or masks of your own detect and segment models. See [scene text OCR](#scene-text-ocr).
 
 ### How do I find small objects in large images?
 

@@ -1,13 +1,13 @@
 ---
 title: Raspberry Pi Setup Guide for YOLO
 comments: true
-description: Deploy Ultralytics YOLO26 on Raspberry Pi 4 and 5 with install steps, NCNN export for fastest inference, camera setup, and benchmarks across eight formats.
+description: Deploy Ultralytics YOLO26 on Raspberry Pi 4 and 5 with install steps, NCNN export for fast inference, camera setup, and benchmarks across eight formats.
 keywords: Ultralytics, YOLO26, Raspberry Pi, setup, guide, benchmarks, computer vision, object detection, NCNN, Docker, camera modules
 ---
 
 # Quick Start Guide: Raspberry Pi with Ultralytics YOLO26
 
-[Raspberry Pi](https://www.raspberrypi.com/) is a small, affordable computer that runs [Ultralytics YOLO26](../models/yolo26.md) for real-time [object detection](https://www.ultralytics.com/glossary/object-detection) at the [edge](https://www.ultralytics.com/glossary/edge-ai) — no GPU required. This guide walks you through deploying YOLO26 on Raspberry Pi 4 and 5: flashing the OS, installing Ultralytics, exporting to [NCNN](../integrations/ncnn.md) for the fastest [inference](../modes/predict.md) on ARM, and running predictions on a live camera feed. It also includes performance benchmarks across eight export formats so you can pick the best speed and [accuracy](https://www.ultralytics.com/glossary/accuracy) trade-off for your hardware.
+[Raspberry Pi](https://www.raspberrypi.com/) is a small, affordable computer that runs [Ultralytics YOLO26](../models/yolo26.md) for real-time [object detection](https://www.ultralytics.com/glossary/object-detection) at the [edge](https://www.ultralytics.com/glossary/edge-ai) — no GPU required. This guide walks you through deploying YOLO26 on Raspberry Pi 4 and 5: flashing the OS, installing Ultralytics, exporting to [NCNN](../integrations/ncnn.md) for fast [inference](../modes/predict.md) on ARM, and running predictions on a live camera feed. It also includes performance benchmarks across eight export formats so you can pick the best speed and [accuracy](https://www.ultralytics.com/glossary/accuracy) trade-off for your hardware.
 
 Jump to [setting up Ultralytics](#set-up-ultralytics), [exporting to NCNN and running inference](#use-ncnn-on-raspberry-pi), [benchmarks](#raspberry-pi-5-yolo26-benchmarks), or [camera inference](#use-raspberry-pi-camera).
 
@@ -98,7 +98,7 @@ Here we will install the Ultralytics package on the Raspberry Pi. Export depende
 
 ## Use NCNN on Raspberry Pi
 
-Out of all the model [export formats](../modes/export.md) supported by Ultralytics, [NCNN](../integrations/ncnn.md) delivers the best inference performance on Raspberry Pi devices because it is highly optimized for mobile and embedded platforms such as ARM. Convert your [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) PyTorch model to NCNN, then run inference with the exported model:
+Out of all the FP32 [export formats](../modes/export.md) in the [Raspberry Pi 5 benchmarks](#raspberry-pi-5-yolo26-benchmarks), [NCNN](../integrations/ncnn.md) delivers the best inference performance because it is highly optimized for mobile and embedded platforms such as ARM. Convert your [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) PyTorch model to NCNN, then run inference with the exported model:
 
 !!! example
 
@@ -129,6 +129,10 @@ Out of all the model [export formats](../modes/export.md) supported by Ultralyti
         # Run inference with the exported model
         yolo predict model='yolo26n_ncnn_model' source='https://ultralytics.com/images/bus.jpg'
         ```
+
+!!! tip "Other fast formats on a Raspberry Pi 5"
+
+    [ExecuTorch](../integrations/executorch.md) at FP16 (`format=executorch quantize=16`) runs at about the same speed as NCNN. It needs FP16 arithmetic, which the CPU of the Raspberry Pi 4 does not support. [LiteRT](../integrations/litert.md) at INT8 is faster than both, but it has a lower mAP<sub>50-95</sub> and cannot be exported on the Raspberry Pi.
 
 !!! tip
 
@@ -169,7 +173,7 @@ YOLO26 is specifically designed to run on hardware-constrained devices such as t
 
 ## Raspberry Pi 5 YOLO26 Benchmarks
 
-YOLO26 [benchmarks](../modes/benchmark.md) were run by the Ultralytics team on eight different model formats measuring speed and accuracy: PyTorch, TorchScript, ONNX, OpenVINO, LiteRT, MNN, NCNN, ExecuTorch. Benchmarks were run on a Raspberry Pi 5 at FP32 precision with the default input image size of 640.
+YOLO26 [benchmarks](../modes/benchmark.md) were run by the Ultralytics team on eight different model formats measuring speed and accuracy: PyTorch, TorchScript, ONNX, OpenVINO, LiteRT, MNN, NCNN, ExecuTorch. Benchmarks were run on a Raspberry Pi 5 at FP32 precision, INT8 for LiteRT and FP16 for ExecuTorch, with the default input image size of 640.
 
 For a separate YOLOv8l study on Raspberry Pi 5, see [measured power and energy per frame](../modes/benchmark.md#how-do-i-measure-energy-per-frame).
 
@@ -178,8 +182,8 @@ For a separate YOLOv8l study on Raspberry Pi 5, see [measured power and energy p
 Only YOLO26n and YOLO26s are included because larger model sizes run too slowly on Raspberry Pi to be practical.
 
 <figure style="text-align: center;">
-    <img width="800" src="https://cdn.ul.run/i/66e238f32755a6739f7a75f1ad67b629.avif" alt="YOLO26 benchmarks on RPi 5">
-    <figcaption style="font-style: italic; color: gray;">Benchmarked with Ultralytics 8.4.108</figcaption>
+    <img width="800" src="https://cdn.ul.run/i/151bbd210eb8638c25aa7346ba01ddef.avif" alt="YOLO26 benchmarks on RPi 5">
+    <figcaption style="font-style: italic; color: gray;">Benchmarked with Ultralytics 8.4.239</figcaption>
 </figure>
 
 ### Detailed Comparison Table
@@ -190,35 +194,43 @@ The table below shows the benchmark results for two different models (YOLO26n, Y
 
     === "YOLO26n"
 
-        | Format      | Status | Size on disk (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
-        | ----------- | ------ | ----------------- | ---------------------- | ---------------------- |
-        | PyTorch     | ✅     | 5.3               | 0.4760                 | 299.09                 |
-        | TorchScript | ✅     | 9.8               | 0.4734                 | 353.20                 |
-        | ONNX        | ✅     | 9.5               | 0.4734                 | 125.99                 |
-        | OpenVINO    | ✅     | 9.6               | 0.4734                 | 104.55                 |
-        | LiteRT      | ✅     | 9.8               | 0.4730                 | 123.30                 |
-        | MNN         | ✅     | 9.4               | 0.4749                 | 91.87                  |
-        | NCNN        | ✅     | 9.4               | 0.4784                 | 67.03                  |
-        | ExecuTorch  | ✅     | 9.4               | 0.4772                 | 144.83                 |
+        | Format            | Status | Size on disk (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
+        | ----------------- | ------ | ----------------- | ---------------------- | ---------------------- |
+        | PyTorch           | ✅     | 5.3               | 0.4805                 | 357.77                 |
+        | TorchScript       | ✅     | 9.8               | 0.4805                 | 345.91                 |
+        | ONNX              | ✅     | 9.5               | 0.4805                 | 123.24                 |
+        | OpenVINO          | ✅     | 9.6               | 0.4805                 | 93.31                  |
+        | LiteRT (FP32)     | ✅     | 9.5               | 0.4805                 | 116.60                 |
+        | LiteRT (INT8)     | ✅     | 2.9               | 0.4615                 | 55.69                  |
+        | MNN               | ✅     | 9.4               | 0.4800                 | 91.31                  |
+        | NCNN              | ✅     | 9.4               | 0.4821                 | 65.21                  |
+        | ExecuTorch (FP32) | ✅     | 9.4               | 0.4805                 | 126.08                 |
+        | ExecuTorch (FP16) | ✅     | 9.4               | 0.4804                 | 64.60                  |
 
     === "YOLO26s"
 
-        | Format      | Status | Size on disk (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
-        | ----------- | ------ | ----------------- | ---------------------- | ---------------------- |
-        | PyTorch     | ✅     | 19.5              | 0.5703                 | 848.65                 |
-        | TorchScript | ✅     | 36.8              | 0.5632                 | 1053.24                |
-        | ONNX        | ✅     | 36.5              | 0.5632                 | 355.69                 |
-        | OpenVINO    | ✅     | 36.7              | 0.5632                 | 281.78                 |
-        | LiteRT      | ✅     | 36.8              | 0.5630                 | 360.00                 |
-        | MNN         | ✅     | 36.4              | 0.5614                 | 237.24                 |
-        | NCNN        | ✅     | 36.4              | 0.5684                 | 172.88                 |
-        | ExecuTorch  | ✅     | 36.5              | 0.5670                 | 376.48                 |
+        | Format            | Status | Size on disk (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
+        | ----------------- | ------ | ----------------- | ---------------------- | ---------------------- |
+        | PyTorch           | ✅     | 19.5              | 0.5701                 | 1042.28                |
+        | TorchScript       | ✅     | 36.8              | 0.5701                 | 1031.16                |
+        | ONNX              | ✅     | 36.5              | 0.5701                 | 341.80                 |
+        | OpenVINO          | ✅     | 36.7              | 0.5701                 | 266.36                 |
+        | LiteRT (FP32)     | ✅     | 36.5              | 0.5701                 | 344.09                 |
+        | LiteRT (INT8)     | ✅     | 9.9               | 0.5540                 | 128.03                 |
+        | MNN               | ✅     | 36.4              | 0.5716                 | 237.11                 |
+        | NCNN              | ✅     | 36.4              | 0.5683                 | 164.42                 |
+        | ExecuTorch (FP32) | ✅     | 36.4              | 0.5701                 | 345.30                 |
+        | ExecuTorch (FP16) | ✅     | 36.4              | 0.5682                 | 162.56                 |
 
-    Benchmarked with Ultralytics 8.4.108
+    Benchmarked with Ultralytics 8.4.239
 
     !!! note
 
         Inference time does not include pre/post-processing.
+
+!!! tip "Arm Runtime for YOLO26n"
+
+    Arm maintains an [open-source runtime](https://github.com/arm/Optimized-Runtimes/tree/main/yolo26-raspberry-pi-5) built for YOLO26n detection on the Raspberry Pi 5. Arm reports 36.60 ms per image at an image size of 640, compared with 67.20 ms for NCNN in the same test, at a similar mAP<sub>50-95</sub>. The runtime is separate from the Ultralytics export formats. To run it, follow [Arm's learning path](https://learn.arm.com/learning-paths/embedded-and-microcontrollers/yolo26-arm-runtime/).
 
 ### Reproduce Our Results
 
@@ -245,11 +257,13 @@ To reproduce the above Ultralytics benchmarks on all [export formats](../modes/e
         yolo benchmark model=yolo26n.pt data=coco128.yaml imgsz=640
         ```
 
+    The code above benchmarks at FP32 precision. For the ExecuTorch (FP16) rows, set `format=executorch` and `quantize=16`.
+
     Note that benchmarking results might vary based on the exact hardware and software configuration of a system, as well as the current workload of the system at the time the benchmarks are run. For the most reliable results, use a dataset with a large number of images, e.g., `data='coco.yaml'` (5000 val images).
 
 !!! note "LiteRT export runs off-device"
 
-    `format=litert` export (via `litert-torch`) is only supported on Linux x86_64 and macOS, not on the Raspberry Pi itself. Export the `.tflite` model on a Linux x86_64 machine or a Mac, copy it to the Raspberry Pi, and use the Pi for inference.
+    `format=litert` export (via `litert-torch`) is only supported on Linux x86_64 and macOS with Apple silicon, not on the Raspberry Pi itself. Export the `.tflite` model on one of these machines, copy it to the Raspberry Pi, and use the Pi for inference. For the LiteRT (INT8) rows, the models were exported with `quantize=8 data=coco.yaml fraction=1000`.
 
 ## Use Raspberry Pi Camera
 
@@ -426,7 +440,7 @@ For detailed instructions, refer to the [Start without Docker](#start-without-do
 
 ### Why should I use Ultralytics YOLO26's NCNN format on Raspberry Pi for AI tasks?
 
-NCNN is highly optimized for mobile and embedded platforms, making it a strong choice for running YOLO26 on Raspberry Pi devices. Its ARM-optimized kernels deliver faster inference on the Pi than the other export formats in the [benchmarks above](#raspberry-pi-5-yolo26-benchmarks).
+NCNN is highly optimized for mobile and embedded platforms, making it a strong choice for running YOLO26 on Raspberry Pi devices. Its ARM-optimized kernels deliver faster inference on the Pi than the other export formats at FP32 precision in the [benchmarks above](#raspberry-pi-5-yolo26-benchmarks).
 
 ### How can I convert a YOLO26 model to NCNN format for use on Raspberry Pi?
 

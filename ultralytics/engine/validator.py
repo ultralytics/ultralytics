@@ -149,6 +149,7 @@ class BaseValidator:
         self.args.imgsz = check_imgsz(self.args.imgsz, max_dim=1)
 
         self.plots = {}
+        self._plot_threads = []
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
 
     @property
@@ -352,6 +353,9 @@ class BaseValidator:
             self.speed = dict(zip(self.speed.keys(), (x.t / self.num_images * 1e3 for x in dt)))
             self.finalize_metrics()
             self.print_results()
+            for thread in self._plot_threads:  # finish asynchronous batch images before loggers consume them
+                thread.join()
+            self._plot_threads.clear()
             self.run_callbacks("on_val_end")
 
         if self.training:
@@ -482,6 +486,12 @@ class BaseValidator:
     def metric_keys(self):
         """Return the metric keys used in YOLO training/validation."""
         return []
+
+    def _plot_images(self, **kwargs):
+        """Schedule a validation mosaic and retain its worker until the end of validation."""
+        from ultralytics.utils.plotting import plot_images
+
+        self._plot_threads.append(plot_images(on_plot=self.on_plot, **kwargs))
 
     def on_plot(self, name, data=None):
         """Register a plot by its unique path for visualization and logging."""

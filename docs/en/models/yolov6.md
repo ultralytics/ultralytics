@@ -25,12 +25,12 @@ keywords: Meituan YOLOv6, object detection, real-time applications, BiC module, 
 
 <canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv6-3.0"]'></canvas>
 
-YOLOv6 provides various pretrained models with different scales:
+YOLOv6 3.0 models have the following COCO val2017 accuracy and batch-one TensorRT 11.5 FP16 latency on an NVIDIA RTX PRO 6000 at 640 px.
 
-- YOLOv6-N: 37.5% AP on COCO val2017 at 1187 FPS with NVIDIA T4 GPU.
-- YOLOv6-S: 45.0% AP at 484 FPS.
-- YOLOv6-M: 50.0% AP at 226 FPS.
-- YOLOv6-L: 52.8% AP at 116 FPS.
+- YOLOv6-N: 37.5% AP, 0.285 ms.
+- YOLOv6-S: 45.0% AP, 0.466 ms.
+- YOLOv6-M: 50.0% AP, 0.844 ms.
+- YOLOv6-L: 52.8% AP, 1.565 ms.
 - YOLOv6-L6: State-of-the-art accuracy in real-time.
 
 YOLOv6 also provides [quantized](https://www.ultralytics.com/glossary/model-quantization) models at different numerical precisions and models optimized for mobile platforms.
@@ -146,15 +146,7 @@ For more information, visit the [Train](../modes/train.md) page.
 
 ### What are the different versions of YOLOv6 and their performance metrics?
 
-YOLOv6 offers multiple versions, each optimized for different performance requirements:
-
-- YOLOv6-N: 37.5% AP at 1187 FPS
-- YOLOv6-S: 45.0% AP at 484 FPS
-- YOLOv6-M: 50.0% AP at 226 FPS
-- YOLOv6-L: 52.8% AP at 116 FPS
-- YOLOv6-L6: State-of-the-art accuracy in real-time scenarios
-
-These models are evaluated on the COCO dataset using an NVIDIA T4 GPU. For more on performance metrics, see the [Performance Metrics](#performance-metrics) section.
+See [Performance Metrics](#performance-metrics) for COCO accuracy and RTX PRO 6000 latency by model size.
 
 ### How does the Anchor-Aided Training (AAT) strategy benefit YOLOv6?
 

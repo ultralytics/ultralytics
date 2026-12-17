@@ -25,13 +25,13 @@ A C++ application that runs Ultralytics YOLO ONNX models with the [OpenCV DNN mo
 
 ## 📦 Exporting a Model
 
-The OpenCV DNN module runs grid models and, with OpenCV 4.11 or newer, NMS-free YOLO26 exports. [YOLOv8](https://docs.ultralytics.com/models/yolov8) and [YOLO11](https://docs.ultralytics.com/models/yolo11) export to a grid by default:
+Use the [ONNX export](https://docs.ultralytics.com/integrations/onnx) with `opset=12` for compatibility with older OpenCV DNN versions.
 
 ```bash
-yolo export model=yolo11n.pt format=onnx opset=12 imgsz=640 # detect (also -seg / -cls / -pose / -obb)
+yolo export model=yolo26n.pt format=onnx opset=12 imgsz=640 # detect (also -seg / -sem / -cls / -pose / -obb)
 ```
 
-[YOLO26](https://docs.ultralytics.com/models/yolo26) default exports (`nms=None`) emit the same grid `[1, 84, 8400]` output, so the command above works with `yolo26n.pt` as well, and semantic segmentation is YOLO26-only (`yolo26n-sem.pt`). NMS-free exports (`nms=False`) emit a `[1, 1000, 6]` tensor that also runs here, but only on OpenCV 4.11 or newer, which added the TopK operator they use.
+[YOLO26](https://docs.ultralytics.com/models/yolo26) default exports (`nms=None`) for the detection model above emit a grid of shape `[1, 84, 8400]`, as do YOLOv8 and YOLO11. NMS-free exports (`nms=False`) emit a `[1, 1000, 6]` tensor that also runs here, but only on OpenCV 4.11 or newer, which added the TopK operator they use.
 
 ## 🛠️ Build
 
@@ -46,11 +46,14 @@ OpenCV is found with `find_package(OpenCV)` and the shared helpers in [`../commo
 
 ## 🚀 Usage
 
+Run from the build directory. Place the exported models there or set `--model` to the path of each export.
+
 ```bash
+image=../../../../ultralytics/assets/bus.jpg
 # Defaults: --model yolo26n.onnx --source bus.jpg --conf 0.25 --iou 0.5 --imgsz 640 --out result.jpg
-./yolo_opencv_dnn --model yolo26n.onnx --source bus.jpg
-./yolo_opencv_dnn --model yolo26n-seg.onnx --source bus.jpg --out seg.jpg
-./yolo_opencv_dnn --model yolo26n-pose.onnx --source bus.jpg --task pose --show
+./yolo_opencv_dnn --model yolo26n.onnx --source "$image"
+./yolo_opencv_dnn --model yolo26n-seg.onnx --source "$image" --out seg.jpg
+./yolo_opencv_dnn --model yolo26n-pose.onnx --source "$image" --task pose --show
 ```
 
 | Argument   | Default        | Description                                                                                          |

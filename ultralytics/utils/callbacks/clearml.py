@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from ultralytics.utils import LOGGER, TESTS_RUNNING
 
 try:
@@ -38,37 +36,14 @@ def _log_debug_samples(files, title: str = "Debug Samples") -> None:
                 )
 
 
-def _log_plot(title: str, plot_path: str | Path) -> None:
-    """Log an image as a plot in the plot section of ClearML.
-
-    Args:
-        title (str): The title of the plot.
-        plot_path (str | Path): The path to the saved image file.
-    """
-    import matplotlib.image as mpimg
-    import matplotlib.pyplot as plt
-
-    img = mpimg.imread(plot_path)
-    fig = plt.figure()
-    ax = fig.add_axes([0, 0, 1, 1], frameon=False, aspect="auto", xticks=[], yticks=[])  # no ticks
-    ax.imshow(img)
-
-    Task.current_task().get_logger().report_matplotlib_figure(
-        title=title, series="", figure=fig, report_interactive=False
-    )
-
-
 def on_pretrain_routine_start(trainer) -> None:
     """Initialize and connect ClearML task at the start of pretraining routine."""
     try:
         if task := Task.current_task():
-            # WARNING: make sure the automatic pytorch and matplotlib bindings are disabled!
-            # We are logging these plots and model files manually in the integration
+            # Model files are logged manually.
             from clearml.binding.frameworks.pytorch_bind import PatchPyTorchModelIO
-            from clearml.binding.matplotlib_bind import PatchedMatplotlib
 
             PatchPyTorchModelIO.update_current_task(None)
-            PatchedMatplotlib.update_current_task(None)
         else:
             task = Task.init(
                 project_name=str(trainer.args.project or "Ultralytics").lstrip("/") or "Ultralytics",
@@ -76,7 +51,7 @@ def on_pretrain_routine_start(trainer) -> None:
                 tags=["Ultralytics"],
                 output_uri=True,
                 reuse_last_task_id=False,
-                auto_connect_frameworks={"pytorch": False, "matplotlib": False},
+                auto_connect_frameworks={"pytorch": False},
             )
             LOGGER.warning(
                 "ClearML Initialized a new task. If you want to run remotely, "
@@ -124,13 +99,19 @@ def on_val_end(validator) -> None:
         _log_debug_samples(sorted(validator.save_dir.glob("val*.jpg")), "Validation")
 
 
+def on_plot_figure(path, figure=None, raster=None):
+    """Send an in-memory chart or an existing image to ClearML."""
+    if task := Task.current_task():
+        source = {"image": raster()} if raster else {"local_path": str(path)}
+        task.get_logger().report_image(title=path.stem, series="", iteration=0, **source)
+
+
 def on_train_end(trainer) -> None:
     """Log final model and training results on training completion."""
     if task := Task.current_task():
-        # Log final results, confusion matrix and PR plots
-        for f in [*trainer.plots.keys(), *trainer.validator.plots.keys()]:
-            if "batch" not in f.name:
-                _log_plot(title=f.stem, plot_path=f)
+        for f in (*trainer.plots, *trainer.validator.plots):
+            if f.suffix != ".svg" and "batch" not in f.name:
+                on_plot_figure(f)
         # Report final metrics
         for k, v in trainer.validator.metrics.results_dict.items():
             task.get_logger().report_single_value(k, v)
@@ -145,6 +126,7 @@ callbacks = (
         "on_train_epoch_end": on_train_epoch_end,
         "on_fit_epoch_end": on_fit_epoch_end,
         "on_val_end": on_val_end,
+        "on_plot_figure": on_plot_figure,
         "on_train_end": on_train_end,
     }
     if clearml

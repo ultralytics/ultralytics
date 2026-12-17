@@ -1,19 +1,24 @@
 ---
-title: YOLO OCR - Scene Text Detection and Recognition with YOLO26
+title: YOLO-OCR - Scene Text Detection and Recognition with YOLO26
 comments: true
-description: Run YOLO OCR to detect, read, and order scene and document text at any rotation with Ultralytics YOLO26-Text detectors and PP-OCRv6, or read pre-cropped text lines in batches.
-keywords: Ultralytics, YOLO OCR, YOLO26, OCR, scene text, document OCR, text detection, text recognition, TextRecognizer, text line recognition, PP-OCRv6, PP-OCRv5, Korean OCR, Cyrillic OCR, Arabic OCR, ONNX Runtime
+description: Run YOLO-OCR to detect, read, and order scene and document text at any rotation with Ultralytics YOLO26-Text detectors and PP-OCRv6, or read pre-cropped text lines in batches.
+keywords: Ultralytics, YOLO-OCR, YOLO26, OCR, scene text, document OCR, text detection, text recognition, TextRecognizer, text line recognition, PP-OCRv6, PP-OCRv5, Korean OCR, Cyrillic OCR, Arabic OCR, ONNX Runtime
 ---
 
-# Scene Text OCR using Ultralytics YOLO26
+# Ultralytics YOLO-OCR for Scene and Document Text
 
 ## What is Scene Text OCR?
 
-Optical character recognition (OCR) detects and reads text in images. The [OCR solution](../reference/solutions/ocr.md)
-combines an Ultralytics YOLO26-Text detector with PaddleOCR's PP-OCRv6 recognizer, run on ONNX Runtime. It reads
-photos, documents, and screenshots at any rotation and returns every word with its line in reading order. See
+[Ultralytics YOLO-OCR](https://www.yolo-ocr.ai/) reads text in photos, screenshots, and scanned pages. The [Python solution](../reference/solutions/ocr.md)
+combines an Ultralytics YOLO26-Text detector with PaddleOCR's PP-OCRv6 recognizer, run on ONNX Runtime. It returns each word with its line in reading order, even when the page is rotated. See
 [Supported Languages](#supported-languages) for the scripts PP-OCRv6 can read, and the PaddleOCR language models for
 Korean, Cyrillic, Arabic, Devanagari, Thai, and other scripts.
+
+Select the parcel below to read its shipping label. The demo groups words into lines and shows the mean detection
+confidence for each line. In Python, [`result.texts`](#ocr-results) gives you individual words and separate scores for
+detection and recognition. To process a whole PDF, [render each page as an image](https://www.ultralytics.com/blog/yolo-ocr-python#read-a-pdf).
+
+<yolo-ocr></yolo-ocr>
 
 |                                                         Input                                                          |                                                                        OCR result: 113 words in 23 lines                                                                        |
 | :--------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
@@ -56,7 +61,7 @@ dependencies.
     Recognition on ONNX Runtime, the default, requires Python 3.11 or newer. On Python 3.8 to 3.10, pass a
     [custom recognizer](#use-a-custom-recognizer).
 
-!!! example "Scene Text OCR using Ultralytics YOLO26"
+!!! example "Read text with Ultralytics YOLO-OCR"
 
     === "CLI"
 
@@ -93,26 +98,27 @@ The YOLO26-Text family provides `n`, `s`, `m`, `l`, and `x` OBB checkpoints, whi
 recognition-unit row comes from an earlier test on HierText validation photos, PDF pages scored against their text
 layers, and screenshots:
 
-| Setting          | Default        | Benchmark result                                                                                                                                                                                   |
-| ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`          | `yolo26x-text` | Highest word F1 of the five checkpoints in the [benchmarks](#benchmarks): 77.4 at `imgsz=1280`, with `yolo26l-text` at 76.6.                                                                       |
-| `imgsz`          | `1280`         | With `yolo26x-text` in the [benchmarks](#benchmarks), word F1 is 75.1 at 960, 77.4 at 1280, and 78.0 at 1920 on photos of up to 1600 pixels. Smaller images run at their own size, never upscaled. |
-| Recognition unit | Word           | Reading words one by one beats reading whole lines by 4 F1 points on photos.                                                                                                                       |
+| Setting          | Default        | Benchmark result                                                                                                                             |
+| ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`          | `yolo26x-text` | Highest word F1 of the five checkpoints in the [benchmarks](#benchmarks): 77.4 at `imgsz=1280`, with `yolo26l-text` at 76.6.                 |
+| `imgsz`          | `1280`         | With `yolo26x-text` in the [benchmarks](#benchmarks), word F1 is 75.1 at 960, 77.4 at 1280, and 78.0 at 1920 on photos of up to 1600 pixels. |
+| Recognition unit | Word           | Reading words one by one beats reading whole lines by 4 F1 points on photos.                                                                 |
 
 To train your own OBB text detector, use the [Scene Text OBB dataset](../datasets/obb/scene-text.md), which combines
 COCO-Text and HierText word annotations.
 
 ### `OCR` Arguments
 
-Here's a table with the `OCR` arguments:
-
-{% from "macros/solutions-args.md" import param_table %}
-{{ param_table(["model", "recognizer", "line_width", "verbose"]) }}
-
-Additionally, the following visualization settings are supported:
-
-{% from "macros/visualization-args.md" import param_table %}
-{{ param_table(["show", "show_conf", "show_labels"]) }}
+| Argument      | Type                      | Default             | Description                                                                                                                                                                        |
+| ------------- | ------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`       | `str`                     | `'yolo26x-text.pt'` | Text detector. You can also [use your own detection, OBB, or segmentation model](#read-text-inside-your-own-detections) with one word or line per region.                          |
+| `imgsz`       | `int`, `tuple`, or `list` | `1280`              | For an integer, OCR rounds the longer side up to a multiple of 32 and caps the target at `imgsz`. A pair sets the target height and width.                                         |
+| `recognizer`  | `str` or `Callable`       | `'paddleocr'`       | PP-OCRv6 on ONNX Runtime. You can select [TensorRT](#choose-a-model-and-recognizer), a [language model](#supported-languages), or a [custom recognizer](#use-a-custom-recognizer). |
+| `line_width`  | `int`                     | `2`                 | Width of the text outlines in pixels.                                                                                                                                              |
+| `show`        | `bool`                    | `False`             | Display the annotated image in a window. Use `result.plot_im` in a notebook or on a headless server.                                                                               |
+| `show_labels` | `bool`                    | `True`              | Draw recognized text on the image. Turn this off to keep only the outlines.                                                                                                        |
+| `show_conf`   | `bool`                    | `True`              | Append recognition confidence to each visible text label.                                                                                                                          |
+| `verbose`     | `bool`                    | `True`              | Log the input shape, detection counts, and processing time.                                                                                                                        |
 
 `OCR` also passes the [inference arguments](../modes/predict.md#inference-arguments) `conf`, `iou`, `classes`, `device`,
 `imgsz`, `max_det`, and `quantize` to the detector; prediction arguments that are not [solution

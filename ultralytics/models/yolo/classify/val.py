@@ -12,7 +12,6 @@ from ultralytics.data import ClassificationDataset, build_dataloader
 from ultralytics.engine.validator import BaseValidator
 from ultralytics.utils import LOGGER, RANK
 from ultralytics.utils.metrics import ClassifyMetrics, ConfusionMatrix
-from ultralytics.utils.plotting import plot_images
 
 
 class ClassificationValidator(BaseValidator):
@@ -118,8 +117,7 @@ class ClassificationValidator(BaseValidator):
         """
         self.confusion_matrix.process_cls_preds(self.pred, self.targets)
         if self.args.plots:
-            for normalize in True, False:
-                self.confusion_matrix.plot(save_dir=self.save_dir, normalize=normalize, on_plot=self.on_plot)
+            self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
         self.metrics.speed = self.speed
         self.metrics.save_dir = self.save_dir
         self.metrics.confusion_matrix = self.confusion_matrix
@@ -183,11 +181,10 @@ class ClassificationValidator(BaseValidator):
             >>> validator.plot_val_samples(batch, 0)
         """
         batch["batch_idx"] = torch.arange(batch["img"].shape[0])  # add batch index for plotting
-        plot_images(
+        self._plot_images(
             labels=batch,
             fname=self.save_dir / f"val_batch{ni}_labels.jpg",
             names=self.names,
-            on_plot=self.on_plot,
         )
 
     def plot_predictions(self, batch: dict[str, Any], preds: torch.Tensor, ni: int) -> None:
@@ -210,9 +207,8 @@ class ClassificationValidator(BaseValidator):
             "cls": torch.argmax(preds, dim=1),
             "conf": torch.amax(preds, dim=1),
         }
-        plot_images(
-            batched_preds,
+        self._plot_images(
+            labels=batched_preds,
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
-            on_plot=self.on_plot,
         )  # pred

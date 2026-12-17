@@ -29,7 +29,7 @@ The export calls the `hb_mapper` compiler from the [`rdkx5-yolo-mapper`](https:/
 
 ```bash
 python3.10 -m venv rdk-mapper
-rdk-mapper/bin/pip install rdkx5-yolo-mapper==1.0.1
+rdk-mapper/bin/pip install rdkx5-yolo-mapper
 export PATH="$PATH:$PWD/rdk-mapper/bin"
 hb_mapper --version # hb_mapper, version 1.24.3
 ```

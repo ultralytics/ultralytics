@@ -132,7 +132,7 @@ Authorization: Bearer YOUR_API_KEY
 
     ```javascript
     const response = await fetch("https://api.ultralytics.com/v1/account/summary", {
-      headers: { Authorization: "Bearer YOUR_API_KEY" },
+        headers: { Authorization: "Bearer YOUR_API_KEY" },
     });
     const account = await response.json();
     ```
@@ -1225,7 +1225,8 @@ starts a run.
 `GET` on the same path (`client.datasets.batch(owner, dataset)`) returns the in-flight run and its progress, or the last
 finished run until it is dismissed, whose `results` include `partialImages` when a generative model's run kept only the
 complete boxes of truncated output; `DELETE` (`client.datasets.delete_batch(owner, dataset)`) cancels an in-flight run or
-settles billing and dismisses the finished summary.
+settles billing and dismisses the finished summary. It returns `action` (`cancelled`, `dismissed`, or `none` when
+there was nothing to cancel or dismiss) and `jobId` (null without a run).
 
 The same endpoint [blurs faces](../data/datasets.md#blur-faces) with `"operation": "blur"`, `confidence` (default
 `0.25`), and `boxScale` (`0.5`–`1.5`, default `1`); `imageId` limits the run to one image. It creates no version and
@@ -1264,7 +1265,8 @@ Filename or content conflicts return `409` until you choose a basket-wide `confl
 DELETE /v1/images/bulk
 ```
 
-**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`)
+**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`; `sample=...`
+needs `ultralytics-platform>=0.2.10`)
 
 ```json
 {
@@ -1275,7 +1277,12 @@ DELETE /v1/images/bulk
 Deletes up to 1,000 images from a single dataset and returns `deletedCount` and `deletedImageIds`. To delete by
 filter instead, send the same [`where` selection](#copy-or-move-images) as Copy or Move Images and continue with
 `nextCursor`. Each call commits on its own, so retrying a filtered delete after a timeout can delete the next matching
-batch.
+batch. Without `sample`, a filtered delete takes matches in ascending ID order, never at random.
+
+To delete a random subset in one call, send `where` without `limit` or `cursor` plus `sample`: `size` is the number of
+images to delete (up to 5,000) and `total` is the matching count from [List Dataset Images](#list-dataset-images) with
+the same filters and `hasError=false`. Platform deletes exactly `size` images in the same stable shuffle as
+`sort=random`; if the matching count has changed, it returns `409` and deletes nothing.
 
 ### Get Signed Image URLs
 

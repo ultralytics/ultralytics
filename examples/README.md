@@ -15,7 +15,7 @@ Browse through the community-contributed examples below. These projects demonstr
 
 ### C++
 
-All C++ examples live under [`./cpp`](./cpp) and support every YOLO task except depth across YOLOv8, YOLO11, and YOLO26. See the [C++ examples guide](./cpp) for a combined build-and-test walkthrough.
+The [C++ examples](./cpp) support detection, instance segmentation, classification, pose, and OBB with YOLOv8, YOLO11, and YOLO26. YOLO26 also supports [semantic segmentation](https://docs.ultralytics.com/tasks/semantic) in these examples.
 
 | Title                                      | Backend      | Contributor                                                                                                                                                                                       |
 | ------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -28,7 +28,22 @@ All C++ examples live under [`./cpp`](./cpp) and support every YOLO task except 
 
 ### Python
 
-All Python examples live under [`./python`](./python). The inference examples support every YOLO task and generation through shared code in [`./python/common`](./python/common). See the [Python examples guide](./python) for details.
+To read text in a photo, try [Ultralytics YOLO-OCR](https://docs.ultralytics.com/guides/ocr) with Python 3.11 or later and `pip install -U ultralytics`. [Try the demo](https://www.ultralytics.com/use-cases/document-processing#inference) or run this example on your own image.
+
+```python
+import cv2
+
+from ultralytics import solutions
+
+ocr = solutions.OCR()
+result = ocr(cv2.imread("photo.jpg"))
+for word in result.texts:
+    print(word["line"], word["text"], word["confidence"])
+```
+
+The [number plate notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb) shows how to replace the default word detector with your own model.
+
+The [Python examples](./python) for ONNX Runtime and OpenCV DNN share [preprocessing and postprocessing](./python/common) for all [seven YOLO26 tasks](https://docs.ultralytics.com/tasks), including [depth estimation](https://docs.ultralytics.com/tasks/depth).
 
 | Title                                                                                                           | Backend               | Contributor                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

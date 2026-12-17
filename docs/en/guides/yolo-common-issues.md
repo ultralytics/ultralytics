@@ -86,7 +86,11 @@ Common training problems and their fixes are covered below.
 - Pass your dataset `.yaml` (paths, class names, splits) as the `data` argument, and a custom training-settings `.yaml` (for example `epochs` or `lr0`) as the `cfg` argument. Arguments passed directly to `model.train()` take priority over both:
 
     ```python
-    model.train(data="/path/to/your/data.yaml", cfg="/path/to/your/cfg.yaml", batch=4)
+    from ultralytics import YOLO
+
+    model = YOLO("yolo26n.pt")
+    # Override the batch size from the training config
+    model.train(data="data.yaml", cfg="cfg.yaml", batch=4)
     ```
 
 #### Accelerating Training with Multiple GPUs
@@ -194,17 +198,18 @@ Common problems encountered during model prediction and their fixes are covered 
 
 **Solution**:
 
-- Coordinate Format: YOLO26 provides bounding box coordinates in absolute pixel values. To convert these to relative coordinates (ranging from 0 to 1), you need to divide by the image dimensions. For example, if your image size is 640x640:
+- Coordinate Format: Use `boxes.xyxyn` for normalized corner coordinates or `boxes.xywhn` for normalized centers, widths, and heights. Both use the original image dimensions, even when the image is resized for inference.
 
     ```python
-    # Convert absolute coordinates to relative coordinates
-    x1 = x1 / 640  # Divide x-coordinates by image width
-    x2 = x2 / 640
-    y1 = y1 / 640  # Divide y-coordinates by image height
-    y2 = y2 / 640
-    ```
+    from ultralytics import YOLO
 
-    Alternatively, use the `boxes.xyxyn` or `boxes.xywhn` attributes of each result, which already return normalized coordinates.
+    model = YOLO("yolo26n.pt")
+    result = model("https://ultralytics.com/images/bus.jpg")[0]
+
+    # Compare pixel coordinates with normalized coordinates for the same boxes
+    print(result.boxes.xyxy)
+    print(result.boxes.xyxyn)
+    ```
 
 - File Name: To obtain the file name of the image you're predicting on, read the image file path from the `path` attribute of each result object (for example `result.path`) within your prediction loop.
 

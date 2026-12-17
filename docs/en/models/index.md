@@ -29,7 +29,7 @@ Choose a model by [task](../tasks/index.md), then compare latency and accuracy o
 
 </div>
 
-![Ultralytics YOLO26 Comparison Plots](https://cdn.ul.run/i/1b042c1a3e984e8d2eb58c2af3c53965.avif)
+![COCO mAP versus GPU latency for YOLO26 and other detectors](https://raw.githubusercontent.com/ultralytics/assets/58d157eb23a8b0e12a5935a401e595f64be84f84/docs/Ultralytics-YOLO26-Benchmark.jpg)
 
 ## Featured Models
 

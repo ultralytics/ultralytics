@@ -339,7 +339,7 @@ Here we compare Meta's SAM 2 models, including the smallest SAM2-t variant, with
 | Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg)     | **6.2** (12.6x smaller) | 2.9 (13.4x less)             | **10.24**                         |
 | Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg)     | 6.7 (11.7x smaller)     | **2.7** (14.4x less)         | 12.45                             |
 
-CPU timings use eight EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 (SAM and FastSAM) and ONNX Runtime 1.32 FP32 (YOLO). We averaged six runs for automatic SAM masks and 100 for FastSAM and YOLO on `bus.jpg` and `zidane.jpg` after warmup (batch 1). The models produce different kinds of masks.
+CPU timings use eight EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 (SAM and FastSAM) and ONNX Runtime 1.32 FP32 (YOLO). We averaged six runs for automatic SAM masks and 100 for FastSAM and YOLO on `bus.jpg` and `zidane.jpg` after warmup (batch size 1). The models produce different kinds of masks.
 
 !!! example
 
@@ -491,4 +491,4 @@ This mechanism ensures continuity even when objects are temporarily obscured or 
 
 ### How does SAM 2 compare to other segmentation models like YOLO26?
 
-SAM 2 models, such as Meta's SAM2-t and SAM2-b, offer powerful zero-shot segmentation capabilities but are significantly larger and slower compared to YOLO models. For instance, [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) took 12.45 ms on the CPU compared with 45.66 seconds for automatic mask generation with SAM2-b. While SAM 2 excels in versatile, prompt-based, and zero-shot segmentation scenarios, YOLO26 is optimized for speed, efficiency, and real-time applications with NMS-free end-to-end inference, making it better suited for deployment in resource-constrained environments.
+SAM 2 models, such as Meta's SAM2-t and SAM2-b, offer powerful zero-shot segmentation capabilities but are significantly larger and slower compared to YOLO models. For instance, [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) has about 1/24 the file size of SAM2-b. On 8 EPYC 9655 cores, YOLO26n-seg took 12.45 ms with ONNX Runtime, compared with 45.66 seconds for automatic mask generation with SAM2-b in PyTorch. While SAM 2 excels in versatile, prompt-based, and zero-shot segmentation scenarios, YOLO26 is optimized for speed, efficiency, and real-time applications, making it better suited for deployment in resource-constrained environments.

@@ -152,7 +152,7 @@ To enhance inference speed on Intel CPUs, you can deploy your YOLO26 model using
 
 ### Can I deploy YOLO26 models on mobile devices?
 
-Yes, YOLO26 models can be deployed on mobile devices using [LiteRT](../integrations/litert.md) (formerly TensorFlow Lite) and [NCNN](../integrations/ncnn.md) for Android, and [CoreML](../integrations/coreml.md) or LiteRT for iOS. LiteRT is Google's on-device runtime for mobile and embedded devices and runs the same model across Android, iOS, and the browser, providing efficient on-device inference.
+Yes, YOLO26 models can be deployed on mobile devices using [LiteRT](../integrations/litert.md) (formerly TensorFlow Lite) and [NCNN](../integrations/ncnn.md) for Android, and [CoreML](../integrations/coreml.md) or LiteRT for iOS. [ExecuTorch](../integrations/executorch.md) also runs on both Android and iOS. LiteRT is Google's on-device runtime for mobile and embedded devices and runs the same model across Android, iOS, and the browser, providing efficient on-device inference.
 
 !!! example
 

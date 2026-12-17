@@ -29,7 +29,9 @@ Choose a model by [task](../tasks/index.md), then compare latency and accuracy o
 
 </div>
 
-![Ultralytics YOLO26 Comparison Plots](https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/docs/Ultralytics-YOLO26-Benchmark.jpg)
+Each point represents one detector size. Higher points have better COCO mAP, and points farther left have lower GPU latency. [Compare models](../compare/index.md) to see CPU timings and individual results.
+
+![COCO mAP versus GPU latency for YOLO26 and other detectors](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/Ultralytics-YOLO26-Benchmark.jpg)
 
 ## Featured Models
 

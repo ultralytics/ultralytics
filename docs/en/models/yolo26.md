@@ -34,9 +34,11 @@ See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, 
         yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
         ```
 
-![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/yolo/performance-epyc-9655.png)
+The CPU and GPU plots use the same COCO accuracy scale. Both show YOLO26 with its default detection head at 640 px. Latency excludes preprocessing and external NMS.
 
-![YOLO26 accuracy vs GPU latency on NVIDIA RTX PRO 6000](https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/docs/Ultralytics-YOLO26-Benchmark.jpg)
+![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/yolo/performance-cpu.png)
+
+![YOLO26 accuracy vs GPU latency on NVIDIA RTX PRO 6000](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/Ultralytics-YOLO26-Benchmark.jpg)
 
 <p align="center">
   <br>
@@ -90,7 +92,9 @@ Together, these updates improve the accuracy-latency tradeoff across model scale
 - **Refined OBB Decoding**
   Introduces a specialized angle loss to improve detection accuracy for square-shaped objects and optimizes OBB decoding to resolve boundary discontinuity issues. The paper reports up to +3.4 mAP over YOLO11 on DOTA-v1.0 oriented detection.
 
-![Ultralytics YOLO26 End-to-End Comparison Plots](https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
+For an NMS-free comparison with YOLOv10 and RT-DETR, use the optional one-to-one head (`nms=False`). YOLO26n reaches 40.1 COCO mAP at 0.511 ms per image with this head.
+
+![COCO mAP versus GPU latency for NMS-free detectors](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
 
 ## Supported Tasks and Modes
 

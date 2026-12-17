@@ -13,7 +13,9 @@ Use `yolov8n.pt` for a first detection run. [Choose task-specific weights](#supp
 
 YOLOv8 was released by Ultralytics on January 10, 2023, offering improved accuracy and speed over previous YOLO versions. Building upon those versions, YOLOv8 introduced new features and optimizations that made it a strong choice for [object detection](https://www.ultralytics.com/glossary/object-detection) and other vision tasks across a wide range of applications. For new projects, Ultralytics recommends [YOLO26](yolo26.md).
 
-![YOLOv8 performance comparison charts](https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/docs/yolov8-comparison-plots.avif)
+The left plot compares COCO mAP with parameter count. The right plot shows GPU inference latency. At 640 px, YOLOv8n reaches 37.3 mAP in 0.328 ms per image and YOLOv8x reaches 53.9 mAP in 1.744 ms.
+
+![YOLOv8 COCO mAP versus parameter count and GPU latency](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/yolov8-comparison-plots.avif)
 
 <p align="center">
   <br>
@@ -67,7 +69,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Detection Docs](../tasks/detect.md) for usage examples with these models trained on [COCO](../datasets/detect/coco.md), which include 80 pretrained classes.
 
-        | Model                                                                  | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                  | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ---------------------------------------------------------------------- | --------------------------- | --------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLOv8n](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n) | 640                         | 37.3                              | **9.54**                                   | **0.328**                                         | **3.2**                  | **8.7**                 |
         | [YOLOv8s](https://platform.ultralytics.com/ultralytics/yolov8/yolov8s) | 640                         | 44.9                              | 20.86                                      | 0.492                                             | 11.2                     | 28.6                    |
@@ -79,7 +81,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Detection Docs](../tasks/detect.md) for usage examples with these models trained on [Open Images V7](../datasets/detect/open-images-v7.md), which include 600 pretrained classes.
 
-        | Model                                                                                     | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                                     | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ----------------------------------------------------------------------------------------- | --------------------------- | --------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLOv8n](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n-oiv7.pt) | 640                         | 18.4                              | **13.31**                                  | **0.383**                                         | **3.5**                  | **10.4**                |
         | [YOLOv8s](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8s-oiv7.pt) | 640                         | 27.7                              | 22.75                                      | 0.525                                             | 11.4                     | 29.7                    |
@@ -91,7 +93,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Segmentation Docs](../tasks/segment.md) for usage examples with these models trained on [COCO](../datasets/segment/coco.md), which include 80 pretrained classes.
 
-        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>box</sup><sub>50-95</sub> | mAP<sup>mask</sup><sub>50-95</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>box</sup><sub>50-95</sub> | mAP<sup>mask</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ------------------------------------------------------------------------------ | --------------------------- | --------------------------------- | ---------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLOv8n-seg](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-seg) | 640                         | 36.7                              | 30.5                               | **12.58**                                  | **0.359**                                         | **3.4**                  | **12.0**                |
         | [YOLOv8s-seg](https://platform.ultralytics.com/ultralytics/yolov8/yolov8s-seg) | 640                         | 44.6                              | 36.8                               | 29.36                                      | 0.579                                             | 11.8                     | 40.1                    |
@@ -103,7 +105,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Classification Docs](../tasks/classify.md) for usage examples with these models trained on [ImageNet](../datasets/classify/imagenet.md), which include 1000 pretrained classes.
 
-        | Model                                                                          | size<br><sup>(pixels)</sup> | acc<br><sup>top1</sup> | acc<br><sup>top5</sup> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B) at 224</sup> |
+        | Model                                                                          | size<br><sup>(pixels)</sup> | acc<br><sup>top1</sup> | acc<br><sup>top5</sup> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B) at 224</sup> |
         | ------------------------------------------------------------------------------ | --------------------------- | ---------------------- | ---------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ------------------------------ |
         | [YOLOv8n-cls](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-cls) | 224                         | 69.0                   | 88.3                   | **0.46**                                   | **0.125**                                         | **2.7**                  | **0.4**                        |
         | [YOLOv8s-cls](https://platform.ultralytics.com/ultralytics/yolov8/yolov8s-cls) | 224                         | 73.8                   | 91.7                   | 1.17                                       | 0.151                                             | 6.4                      | 1.5                            |
@@ -115,7 +117,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Pose Estimation Docs](../tasks/pose.md) for usage examples with these models trained on [COCO](../datasets/pose/coco.md), which include 1 pretrained class, 'person'.
 
-        | Model                                                                                                | size<br><sup>(pixels)</sup> | mAP<sup>pose</sup><sub>50-95</sub> | mAP<sup>pose</sup><sub>50</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                                                | size<br><sup>(pixels)</sup> | mAP<sup>pose</sup><sub>50-95</sub> | mAP<sup>pose</sup><sub>50</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ---------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------------------- | ------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLOv8n-pose](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-pose)                     | 640                         | 50.4                               | 80.1                            | **9.93**                                   | **0.351**                                         | **3.3**                  | **9.2**                 |
         | [YOLOv8s-pose](https://platform.ultralytics.com/ultralytics/yolov8/yolov8s-pose)                     | 640                         | 60.0                               | 86.2                            | 22.70                                      | 0.524                                             | 11.6                     | 30.2                    |
@@ -128,7 +130,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Oriented Detection Docs](../tasks/obb.md) for usage examples with these models trained on [DOTAv1](../datasets/obb/dota-v2.md#dota-v10), which include 15 pretrained classes.
 
-        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ------------------------------------------------------------------------------ | --------------------------- | ------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLOv8n-obb](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-obb) | 1024                        | 78.0                            | **25.18**                                  | **0.425**                                         | **3.1**                  | **21.4**                |
         | [YOLOv8s-obb](https://platform.ultralytics.com/ultralytics/yolov8/yolov8s-obb) | 1024                        | 79.5                            | 62.15                                      | 0.716                                             | 11.4                     | 75.4                    |

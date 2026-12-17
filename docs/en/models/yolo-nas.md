@@ -31,7 +31,7 @@ Ultralytics provides pretrained YOLO-NAS models in three sizes, each with a diff
 
     === "Detection (COCO)"
 
-        | Model            | Published mAP<sub>50-95</sub> | RTX PRO 6000 (ms) |
+        | Model            | Published mAP<sub>50-95</sub> | GPU latency (ms) |
         | ---------------- | ----------------------------- | ----------------- |
         | YOLO-NAS S       | 47.5                          | 0.725             |
         | YOLO-NAS M       | 51.55                         | 1.065             |

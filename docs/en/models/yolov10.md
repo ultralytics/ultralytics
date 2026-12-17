@@ -64,7 +64,7 @@ At release, YOLOv10 outperformed previous YOLO versions and other state-of-the-a
 
         Batch-one inference latency excludes preprocessing and external postprocessing. We used ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores and TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000. YOLOv10 uses its NMS-free head (`nms=False`).
 
-        | Model         | Input Size | AP<sup>val</sup><sub>50-95</sub> | FLOPs (G) | EPYC 9655 ONNX (ms) | RTX PRO 6000 TensorRT (ms) |
+        | Model         | Input Size | AP<sup>val</sup><sub>50-95</sub> | FLOPs (G) | CPU latency (ms) | GPU latency (ms) |
         | ------------- | ---------- | -------------------------------- | --------- | ------------------: | -------------------------: |
         | [YOLOv10n][1] | 640        | 38.5                             | **6.7**   |                9.08 |                      0.433 |
         | [YOLOv10s][2] | 640        | 46.3                             | 21.6      |               17.32 |                      0.575 |
@@ -112,7 +112,7 @@ The original paper reports the following results under its own timing protocol.
 
         Accuracy and model complexity come from the [YOLOv10 paper](https://arxiv.org/pdf/2405.14458). Batch-one inference latency excludes preprocessing and external postprocessing. We used ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores and TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000.
 
-        | Model             | Params<br><sup>(M)</sup> | FLOPs<br><sup>(G)</sup> | mAP<sup>val</sup><sub>50-95</sub> | EPYC 9655 ONNX (ms) | RTX PRO 6000 TensorRT (ms) |
+        | Model             | Params<br><sup>(M)</sup> | FLOPs<br><sup>(G)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency (ms) | GPU latency (ms) |
         | ----------------- | ------------------------ | ----------------------- | --------------------------------- | ------------------: | -------------------------: |
         | YOLOv6-3.0-N      | 4.7                      | 11.4                    | 37.0                              |                6.94 |                      0.285 |
         | Gold-YOLO-N       | 5.6                      | 12.1                    | **39.6**                          |                8.04 |                      0.377 |

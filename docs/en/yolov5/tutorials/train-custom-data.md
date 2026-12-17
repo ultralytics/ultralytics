@@ -144,7 +144,9 @@ The recommended directory structure is:
 
 Choose a [pretrained model](../../models/index.md) to initiate the training process. Starting with pretrained weights significantly accelerates learning and improves performance compared to training from scratch. YOLOv5 offers [various model sizes](https://github.com/ultralytics/yolov5#pretrained-checkpoints), each balancing speed and accuracy differently. For example, [YOLOv5s](https://github.com/ultralytics/yolov5/blob/master/models/yolov5s.yaml) is the second-smallest and second-fastest model, suitable for resource-constrained environments.
 
-<p align="center"><img width="800" alt="Comparison chart of YOLOv5 models showing size, speed, and accuracy" src="https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/docs/yolov5-model-comparison.avif"></p>
+Compare the original YOLOv5 checkpoints at 640 px. The chart shows FP16 file size, batch-one GPU inference latency, and COCO mAP for each size.
+
+<p align="center"><img width="800" alt="Comparison chart of YOLOv5 models showing size, speed, and accuracy" src="https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/yolov5-model-comparison.avif"></p>
 
 ## 3. Train
 

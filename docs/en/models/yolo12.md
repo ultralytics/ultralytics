@@ -73,7 +73,7 @@ YOLO12 improves [accuracy](https://www.ultralytics.com/glossary/accuracy) at all
 
     === "Detection (COCO)"
 
-        | Model                                                                                | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                                | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ------------------------------------------------------------------------------------ | --------------------------- | --------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLO12n](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo12n.pt) | 640                         | 40.6                              | 10.80                                      | **0.809**                                         | **2.6**                  | **7.5**                 |
         | [YOLO12s](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo12s.pt) | 640                         | 48.0                              | 21.01                                      | 1.172                                             | 9.3                      | 23.3                    |

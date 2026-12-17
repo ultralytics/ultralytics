@@ -60,15 +60,15 @@ At ~768 px — `imgsz=768` for YOLO26, the resolution its released weights are t
 
 At 640 px for YOLO26 and 644 px for Depth Anything V2, YOLO26n-depth takes 0.536 ms per image compared with 1.497 ms for Depth Anything V2 Small.
 
-| Model                   | RTX PRO 6000 TensorRT (ms) |    FPS |
-| ----------------------- | -------------------------: | -----: |
-| Depth Anything V2 Base  |                      3.280 |  304.9 |
-| Depth Anything V2 Small |                      1.497 |  668.1 |
-| YOLO26x-depth           |                      1.804 |  554.3 |
-| YOLO26l-depth           |                      1.275 |  784.3 |
-| YOLO26m-depth           |                      0.935 | 1069.3 |
-| YOLO26s-depth           |                      0.675 | 1481.2 |
-| YOLO26n-depth           |                      0.536 | 1864.6 |
+| Model                   | GPU latency (ms) |    FPS |
+| ----------------------- | ---------------: | -----: |
+| Depth Anything V2 Base  |            3.280 |  304.9 |
+| Depth Anything V2 Small |            1.497 |  668.1 |
+| YOLO26x-depth           |            1.804 |  554.3 |
+| YOLO26l-depth           |            1.275 |  784.3 |
+| YOLO26m-depth           |            0.935 | 1069.3 |
+| YOLO26s-depth           |            0.675 | 1481.2 |
+| YOLO26n-depth           |            0.536 | 1864.6 |
 
 - FPS is 1,000 divided by unrounded latency in milliseconds. Each speedup divides the matching Depth Anything V2 latency by the YOLO26 latency.
 - Depth Anything V2 Small and Base are the released ViT-S and ViT-B checkpoints.

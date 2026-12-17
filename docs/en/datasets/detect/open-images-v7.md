@@ -32,13 +32,13 @@ Ultralytics publishes five [YOLOv8](../../models/yolov8.md) models pretrained on
 
 Batch-one inference latency excludes preprocessing and external postprocessing. We used ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores and TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000.
 
-| Model                                                          | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-| -------------------------------------------------------------- | --------------------------- | --------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
-| [YOLOv8n](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 18.4                              | 13.31                                      | 0.383                                             | 3.5                      | 10.4                    |
-| [YOLOv8s](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 27.7                              | 22.75                                      | 0.525                                             | 11.4                     | 29.7                    |
-| [YOLOv8m](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 33.6                              | 56.37                                      | 0.909                                             | 26.2                     | 80.6                    |
-| [YOLOv8l](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 34.9                              | 106.58                                     | 1.405                                             | 44.1                     | 167.4                   |
-| [YOLOv8x](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 36.3                              | 166.90                                     | 1.790                                             | 68.7                     | 260.6                   |
+| Model                                                          | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+| -------------------------------------------------------------- | --------------------------- | --------------------------------- | ------------------------------ | ------------------------------ | ------------------------ | ----------------------- |
+| [YOLOv8n](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 18.4                              | 13.31                          | 0.383                          | 3.5                      | 10.4                    |
+| [YOLOv8s](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 27.7                              | 22.75                          | 0.525                          | 11.4                     | 29.7                    |
+| [YOLOv8m](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 33.6                              | 56.37                          | 0.909                          | 26.2                     | 80.6                    |
+| [YOLOv8l](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 34.9                              | 106.58                         | 1.405                          | 44.1                     | 167.4                   |
+| [YOLOv8x](https://platform.ultralytics.com/ultralytics/yolov8) | 640                         | 36.3                              | 166.90                         | 1.790                          | 68.7                     | 260.6                   |
 
 The visualization below shows the range of object classes these models can detect:
 

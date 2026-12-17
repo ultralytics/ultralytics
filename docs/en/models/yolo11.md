@@ -13,7 +13,9 @@ Use `yolo11n.pt` for a first detection run. [Choose task-specific weights](#supp
 
 YOLO11 was released by Ultralytics on September 27, 2024, improving [accuracy](https://www.ultralytics.com/glossary/accuracy), speed, and efficiency over previous versions. Building on earlier YOLO releases, YOLO11 introduces improvements in architecture and training methods, making it a versatile choice for a wide range of [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks. [YOLO26](yolo26.md), the latest Ultralytics model, adds end-to-end NMS-free inference and optimized edge deployment.
 
-![Ultralytics YOLO11 Comparison Plots](https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/yolo/performance-comparison.png)
+On the RTX PRO 6000, YOLO11n takes 0.399 ms per image at 39.5 COCO mAP. YOLO26n gains 1.4 mAP points at 0.447 ms. On the CPU, YOLO26n takes 5.49 ms compared with 8.66 ms for YOLO11n.
+
+![YOLO11 and YOLO26 COCO mAP versus GPU latency](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/yolo/performance-comparison.png)
 
 <p align="center">
   <br>
@@ -66,7 +68,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Detection Docs](../tasks/detect.md) for usage examples with these models trained on [COCO](../datasets/detect/coco.md), which include 80 pretrained classes.
 
-        | Model                                                                  | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                  | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ---------------------------------------------------------------------- | --------------------------- | --------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLO11n](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n) | 640                         | 39.5                              | **8.66 ± 0.33**                            | **0.399 ± 0.001**                                 | **2.6**                  | **6.5**                 |
         | [YOLO11s](https://platform.ultralytics.com/ultralytics/yolo11/yolo11s) | 640                         | 47.0                              | 19.01 ± 0.10                               | 0.523 ± 0.002                                     | 9.4                      | 21.6                    |
@@ -78,7 +80,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Segmentation Docs](../tasks/segment.md) for usage examples with these models trained on [COCO](../datasets/segment/coco.md), which include 80 pretrained classes.
 
-        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>box</sup><sub>50-95</sub> | mAP<sup>mask</sup><sub>50-95</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>box</sup><sub>50-95</sub> | mAP<sup>mask</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ------------------------------------------------------------------------------ | --------------------------- | --------------------------------- | ---------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg) | 640                         | 38.9                              | 32.0                               | **12.16 ± 0.41**                           | **0.435 ± 0.002**                                 | **2.9**                  | **9.8**                 |
         | [YOLO11s-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11s-seg) | 640                         | 46.6                              | 37.8                               | 26.79 ± 0.86                               | 0.558 ± 0.004                                     | 10.1                     | 33.1                    |
@@ -90,7 +92,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Classification Docs](../tasks/classify.md) for usage examples with these models trained on [ImageNet](../datasets/classify/imagenet.md), which include 1000 pretrained classes.
 
-        | Model                                                                          | size<br><sup>(pixels)</sup> | acc<br><sup>top1</sup> | acc<br><sup>top5</sup> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B) at 224</sup> |
+        | Model                                                                          | size<br><sup>(pixels)</sup> | acc<br><sup>top1</sup> | acc<br><sup>top5</sup> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B) at 224</sup> |
         | ------------------------------------------------------------------------------ | --------------------------- | ---------------------- | ---------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ------------------------------ |
         | [YOLO11n-cls](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-cls) | 224                         | 70.0                   | 89.4                   | **0.51 ± 0.00**                            | **0.168 ± 0.000**                                 | **2.8**                  | **0.4**                        |
         | [YOLO11s-cls](https://platform.ultralytics.com/ultralytics/yolo11/yolo11s-cls) | 224                         | 75.4                   | 92.7                   | 1.28 ± 0.02                                | 0.196 ± 0.000                                     | 6.7                      | 1.5                            |
@@ -102,7 +104,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Pose Estimation Docs](../tasks/pose.md) for usage examples with these models trained on [COCO](../datasets/pose/coco.md), which include 1 pretrained class, 'person'.
 
-        | Model                                                                            | size<br><sup>(pixels)</sup> | mAP<sup>pose</sup><sub>50-95</sub> | mAP<sup>pose</sup><sub>50</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                            | size<br><sup>(pixels)</sup> | mAP<sup>pose</sup><sub>50-95</sub> | mAP<sup>pose</sup><sub>50</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | -------------------------------------------------------------------------------- | --------------------------- | ---------------------------------- | ------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLO11n-pose](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-pose) | 640                         | 50.0                               | 81.0                            | **9.93 ± 0.04**                            | **0.406 ± 0.001**                                 | **2.9**                  | **7.5**                 |
         | [YOLO11s-pose](https://platform.ultralytics.com/ultralytics/yolo11/yolo11s-pose) | 640                         | 58.9                               | 86.3                            | 20.24 ± 0.09                               | 0.521 ± 0.003                                     | 9.9                      | 23.2                    |
@@ -114,7 +116,7 @@ Batch-one inference latency excludes preprocessing and external postprocessing. 
 
         See [Oriented Detection Docs](../tasks/obb.md) for usage examples with these models trained on [DOTAv1](../datasets/obb/dota-v2.md#dota-v10), which include 15 pretrained classes.
 
-        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50</sub> | Speed<br><sup>EPYC 9655 ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | Model                                                                          | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
         | ------------------------------------------------------------------------------ | --------------------------- | ------------------------------- | ------------------------------------------ | ------------------------------------------------- | ------------------------ | ----------------------- |
         | [YOLO11n-obb](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-obb) | 1024                        | 78.4                            | **23.46 ± 0.16**                           | **0.490 ± 0.001**                                 | **2.7**                  | **17.2**                |
         | [YOLO11s-obb](https://platform.ultralytics.com/ultralytics/yolo11/yolo11s-obb) | 1024                        | 79.5                            | 56.15 ± 1.65                               | 0.796 ± 0.001                                     | 9.7                      | 57.9                    |

@@ -106,8 +106,10 @@ from ultralytics.utils.loss import (
 from ultralytics.utils.ops import make_divisible
 from ultralytics.utils.patches import torch_load
 from ultralytics.utils.torch_utils import (
+    _profile_flops,
     fuse_conv_and_bn,
     fuse_deconv_and_bn,
+    get_num_params,
     initialize_weights,
     intersect_dicts,
     is_qat,
@@ -226,13 +228,8 @@ class BaseModel(torch.nn.Module):
             x (torch.Tensor): The input data to the layer.
             dt (list): A list to store the computation time of the layer.
         """
-        try:
-            import thop
-        except ImportError:
-            thop = None  # conda support without 'ultralytics-thop' installed
-
         c = m == self.model[-1] and isinstance(x, list)  # is final layer list, copy input as inplace fix
-        flops = thop.profile(m, inputs=[x.copy() if c else x], verbose=False)[0] / 1e9 * 2 if thop else 0
+        _, flops = _profile_flops(m, x.copy() if c else x)
         device = next(self.parameters()).device
         t = time_sync(device)
         for _ in range(10):
@@ -922,7 +919,7 @@ class ClassificationModel(BaseModel):
         self.model, self.save = parse_model(deepcopy(self.yaml), ch=ch, verbose=verbose)  # model, savelist
         self.stride = torch.Tensor([1])  # no stride constraints
         self.names = {i: f"{i}" for i in range(self.yaml["nc"])}  # default names dict
-        self.info()
+        self.info(verbose=verbose)
 
     @staticmethod
     def reshape_outputs(model, nc):
@@ -2262,7 +2259,7 @@ def parse_model(d, ch, verbose=True):
             for block in m_ if n > 1 else [m_]:
                 block.cv1.act = Conv.default_act
         t = str(m)[8:-2].replace("__main__.", "")  # module type
-        m_.np = sum(x.numel() for x in m_.parameters())  # number params
+        m_.np = get_num_params(m_)
         m_.i, m_.f, m_.type = i, f, t  # attach index, 'from' index, type
         if verbose:
             LOGGER.info(f"{i:>3}{f!s:>20}{n_:>3}{m_.np:10.0f}  {t:<45}{args!s:<30}")  # print

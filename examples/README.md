@@ -15,7 +15,7 @@ Browse through the community-contributed examples below. These projects demonstr
 
 ### C++
 
-All C++ examples live under [`./cpp`](./cpp) and support every YOLO task except depth across YOLOv8, YOLO11, and YOLO26. See the [C++ examples guide](./cpp) for a combined build-and-test walkthrough.
+The [C++ examples](./cpp) support detection, instance segmentation, classification, pose, and OBB with YOLOv8, YOLO11, and YOLO26. YOLO26 also supports [semantic segmentation](https://docs.ultralytics.com/tasks/semantic) in these examples.
 
 | Title                                      | Backend      | Contributor                                                                                                                                                                                       |
 | ------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,7 +43,7 @@ for word in result.texts:
 
 The [number plate notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb) shows how to replace the default word detector with your own model.
 
-All Python examples live under [`./python`](./python). The inference examples support every YOLO task and generation through shared code in [`./python/common`](./python/common). See the [Python examples guide](./python) for details.
+The [Python examples](./python) for ONNX Runtime and OpenCV DNN share [preprocessing and postprocessing](./python/common) for all [seven YOLO26 tasks](https://docs.ultralytics.com/tasks), including [depth estimation](https://docs.ultralytics.com/tasks/depth).
 
 | Title                                                                                                           | Backend               | Contributor                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -30,7 +30,7 @@ For more information on Triton, see the [NVIDIA Triton Inference Server document
 
 ## 📦 Deploying a Model
 
-Export any model and task, then add it to a Triton [model repository](https://github.com/triton-inference-server/server/blob/main/docs/user_guide/model_repository.md). ONNX is a convenient serving format; the client reads the input and output tensor names from the model metadata.
+Export a supported model, then add it to a Triton [model repository](https://github.com/triton-inference-server/server/blob/main/docs/user_guide/model_repository.md). ONNX is a convenient serving format; the client reads the input and output tensor names from the model metadata.
 
 ```bash
 yolo export model=yolo26n.pt format=onnx opset=12              # detect   (add nms=False for NMS-free output)
@@ -59,7 +59,7 @@ Then start Triton pointing at the repository:
 tritonserver --model-repository=/models
 ```
 
-See the [Ultralytics Triton guide](https://docs.ultralytics.com/guides/triton-inference-server) for a full walkthrough.
+The C++ client uses gRPC on port `8001` by default. See the [Triton setup guide](https://docs.ultralytics.com/guides/triton-inference-server#quickstart) or [watch the tutorial](https://www.youtube.com/watch?v=NQDtfSi5QF4).
 
 ## 🛠️ Building the Project
 
@@ -94,22 +94,23 @@ The shared helpers in [`../common`](../common) are header-only and added to the 
 
 ## 🚀 Usage
 
-Start your Triton server with a deployed Ultralytics YOLO model, then run the client. Use the model name as deployed in the repository as `--model`.
+Start your Triton server with a deployed Ultralytics YOLO model, then run the client. Use the deployed model name for `--model`.
 
 ```bash
+image=../../../../ultralytics/assets/bus.jpg
 # Defaults: --url localhost:8001 --model yolo26n --source bus.jpg --conf 0.25 --iou 0.5 --out result.jpg
-./yolo_triton --model yolo26n --source bus.jpg                                 # detect   (auto)
-./yolo_triton --model yolo26n-seg --source bus.jpg --out seg.jpg               # segment  (auto)
-./yolo_triton --model yolo26n-sem --source bus.jpg --out sem.jpg               # semantic (auto)
-./yolo_triton --model yolo26n-cls --source bus.jpg --out cls.jpg               # classify (auto)
-./yolo_triton --model yolo26n-pose --source bus.jpg --out pose.jpg --task pose # pose (grid export: needs --task)
-./yolo_triton --model yolo26n-obb --source boats.jpg --out obb.jpg --task obb  # obb  (grid export: needs --task)
-./yolo_triton --model yolo11n-pose --source bus.jpg --task pose                # legacy grid pose: needs --task
-./yolo_triton --url 192.168.1.10:8001 --model yolo26n --source street.jpg --show
+./yolo_triton --model yolo26n --source "$image"                                     # detect   (auto)
+./yolo_triton --model yolo26n-seg --source "$image" --out seg.jpg                   # segment  (auto)
+./yolo_triton --model yolo26n-sem --source "$image" --out sem.jpg                   # semantic (auto)
+./yolo_triton --model yolo26n-cls --source "$image" --out cls.jpg                   # classify (auto)
+./yolo_triton --model yolo26n-pose --source "$image" --out pose.jpg --task pose     # pose (grid export: needs --task)
+./yolo_triton --model yolo26n-obb --source "$image" --out obb.jpg --task obb        # obb  (grid export: needs --task)
+./yolo_triton --model yolo11n-pose --source "$image" --task pose                    # legacy grid pose: needs --task
+./yolo_triton --url 192.168.1.10:8001 --model yolo26n --source "$image" --show
 ```
 
 > [!NOTE]
-> Triton exposes no task or class-name metadata, so the task is inferred from the output shapes. With NMS-free **YOLO26** exports (`nms=False`) every supported task — including pose and OBB — is detected automatically. Only **grid** **pose** `[1, 56, 8400]` and **obb** `[1, 20, 21504]` outputs (YOLOv8/11, or a default YOLO26 export, at 640 and 1024 px) are ambiguous with detection (they differ only by the class count, which Triton does not expose), so for those pass `--task pose` or `--task obb`. Class names fall back to COCO, so a non-COCO model (DOTA obb, 1000-class classify) shows COCO names for class ids below 80 and numeric indices above.
+> This client reads tensor metadata without the Ultralytics task or class names, so the task is inferred from the output shapes. With NMS-free **YOLO26** exports (`nms=False`) every supported task — including pose and OBB — is detected automatically. Only **grid** **pose** `[1, 56, 8400]` and **obb** `[1, 20, 21504]` outputs (YOLOv8/11, or a default YOLO26 export, at 640 and 1024 px) are ambiguous with detection (they differ only by the class count, which Triton does not expose), so for those pass `--task pose` or `--task obb`. Class names fall back to COCO, so a non-COCO model (DOTA obb, 1000-class classify) shows COCO names for class ids below 80 and numeric indices above.
 
 | Argument    | Default          | Description                                                                              |
 | :---------- | :--------------- | :--------------------------------------------------------------------------------------- |
@@ -128,7 +129,7 @@ The annotated result is always written to `--out` and the detections are printed
 
 ## 🏷️ Class Names & Task
 
-Triton exposes no class names, so the example falls back to the 80 [COCO](https://docs.ultralytics.com/datasets/detect/coco) names from [`../common/coco_names.hpp`](../common/coco_names.hpp). The task is inferred from the output shapes; pass `--task` to override it (required for grid pose/obb, as noted above).
+The example uses the 80 [COCO](https://docs.ultralytics.com/datasets/detect/coco) names from [`../common/coco_names.hpp`](../common/coco_names.hpp). The task is inferred from the output shapes; pass `--task` to override it (required for grid pose/obb, as noted above).
 
 ## 🤝 Contributing
 

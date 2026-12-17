@@ -7,7 +7,6 @@ import glob
 import math
 import os
 import time
-import urllib
 from dataclasses import dataclass
 from functools import partial
 from io import BytesIO
@@ -15,6 +14,7 @@ from multiprocessing.pool import ThreadPool
 from pathlib import Path
 from threading import Condition, Thread
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
@@ -25,6 +25,8 @@ from ultralytics.data.utils import FORMATS_HELP_MSG, IMG_FORMATS, VID_FORMATS, t
 from ultralytics.utils import IS_JUPYTER, LOGGER, NUM_THREADS, REQUEST_HEADERS, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.patches import PIL_FALLBACK_SUFFIXES, imread
+
+YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "youtu.be"}
 
 
 @dataclass
@@ -145,9 +147,10 @@ class LoadStreams:
             for i, s in enumerate(sources):  # index, source
                 # Start thread to read frames from video stream
                 st = f"{i + 1}/{n}: {s}... "
-                if urllib.parse.urlparse(s).hostname in {"www.youtube.com", "youtube.com", "youtu.be"}:  # YouTube video
-                    # YouTube format i.e. 'https://www.youtube.com/watch?v=Jsn8D3aC840' or 'https://youtu.be/Jsn8D3aC840'
+                if urlsplit(s).hostname in YOUTUBE_HOSTS:
                     s = get_best_youtube_url(s)
+                    if not s:
+                        raise ConnectionError(f"{st}No MP4 video stream found")
                 s = int(s) if s.isnumeric() else s  # i.e. s = '0' local webcam
                 if s == 0 and IS_JUPYTER:
                     raise NotImplementedError(
@@ -746,12 +749,12 @@ def autocast_list(source: list[Any]) -> list[Image.Image | np.ndarray]:
     return files
 
 
-def get_best_youtube_url(url: str, method: str = "pytube") -> str | None:
+def get_best_youtube_url(url: str, method: str = "auto") -> str | None:
     """Retrieve the URL of the best quality MP4 video stream from a given YouTube video.
 
     Args:
         url (str): The URL of the YouTube video.
-        method (str): The method to use for extracting video info. Options are "pytube", "pafy", and "yt-dlp".
+        method (str): Use "auto" for direct playback with a pytubefix fallback, or select "pytube", "pafy" or "yt-dlp".
 
     Returns:
         (str | None): The URL of the best quality MP4 video stream, or None if no suitable stream is found.
@@ -761,13 +764,30 @@ def get_best_youtube_url(url: str, method: str = "pytube") -> str | None:
         >>> best_url = get_best_youtube_url(url)
         >>> print(best_url)
         https://rr4---sn-q4flrnek.googlevideo.com/videoplayback?expire=...
-
-    Notes:
-        - Requires additional libraries based on the chosen method: pytubefix, pafy, or yt-dlp.
-        - For the "yt-dlp" method, it looks for formats with video codec, no audio, and *.mp4 extension.
     """
-    if method == "pytube":
-        # Switched from pytube to pytubefix to resolve https://github.com/pytube/pytube/issues/1954
+    if method == "auto":
+        import requests
+
+        parsed = urlsplit(url)
+        video_id = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+        if video_id == "watch":
+            video_id = parse_qs(parsed.query).get("v", [""])[0]
+        # Request direct MP4 URLs with the same anonymous player client as pytubefix.
+        api = "https://www.youtube.com/youtubei/v1"
+        client = {"clientName": "VISIONOS", "clientVersion": "1.02"}
+        payload = {"context": {"client": client}}
+        try:
+            with requests.Session() as session:
+                visitor = session.post(f"{api}/visitor_id", json=payload, timeout=5).json()
+                client["visitorData"] = visitor["responseContext"]["visitorData"]
+                player = session.post(f"{api}/player", json={**payload, "videoId": video_id}, timeout=5).json()
+            formats = player["streamingData"]["adaptiveFormats"]
+            videos = (f for f in formats if f["mimeType"].startswith("video/mp4") and f.get("url"))
+            return max(videos, key=lambda f: f["height"])["url"]
+        except (requests.RequestException, KeyError, TypeError, ValueError):
+            pass  # No direct stream or a changed player response, let pytubefix handle it
+
+    if method in {"auto", "pytube"}:
         check_requirements("pytubefix>=6.5.2")
         from pytubefix import YouTube
 

@@ -1234,6 +1234,19 @@ def test_annotator_tensor_image():
     np.testing.assert_array_equal(result.plot(img=torch.zeros_like(image), boxes=False), expected)
 
 
+def test_plots_axes_large_tick_values():
+    """Plots.axes tick marks handle large, closely spaced values without C-long overflow."""
+    from ultralytics.utils.plots import Plots
+
+    lo = 1e36
+    hi = float(np.nextafter(np.nextafter(lo, np.inf), np.inf))  # a few ULPs apart
+    plot = Plots(width=200, height=200, svg=True)
+    project = plot.axes(box=(20, 20, 160, 160), xlim=(lo, hi), ylim=(lo, hi))
+    mapped = project(np.array([lo, hi]), np.array([lo, hi]))
+    assert np.all(np.isfinite(mapped))  # finite pixel coordinates for both extremes
+    assert any("<text" in s for s in plot.svg)  # tick labels were emitted
+
+
 def test_results_update_probs():
     """Test that Results.update(probs=...) wraps the tensor in Probs like the sibling attributes."""
     from ultralytics.engine.results import Probs, Results

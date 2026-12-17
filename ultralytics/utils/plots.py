@@ -297,7 +297,7 @@ class Plots:
             if lo == hi:
                 return [lo]
             step = (hi - lo) / ticks
-            unit = 10 ** math.floor(math.log10(step))
+            unit = 10.0 ** math.floor(math.log10(step))
             step = min((m * unit for m in (1, 2, 2.5, 5, 10)), key=lambda s: abs(s - step))
             return np.arange(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1) * step
 

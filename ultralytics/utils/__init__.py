@@ -129,6 +129,7 @@ XILINX_TARGETS = (
     "ve2-xc2ve3304",
     "ve2-xc2ve3358",
 )  # AMD Versal AI Edge Series Gen 2 Vitis AI compiler devices, the first is the VEK385 evaluation kit default
+TI_DEVICES = ("j784s4", "am62a")  # TI TIDL device families: J784S4 (TDA4VH/TDA4AH/AM69A), AM62A (AM62A3/AM62A7)
 HELP_MSG = """
     Examples for running Ultralytics:
 

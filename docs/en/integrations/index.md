@@ -126,6 +126,8 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [ST Edge AI](stedgeai.md): Export Ultralytics YOLO with `format="stedgeai"` to float or INT8 ONNX models for [STMicroelectronics](https://www.st.com/) STM32 devices, check accuracy on your computer, and compile with ST Edge AI Core.
 
+- [TI Edge AI](ti-edge-ai.md): Developed by [Texas Instruments](https://www.ti.com/), the TIDL toolchain compiles YOLO models into INT8 artifacts for accelerated inference on the C7x NPU in TDA4x and AM6xA edge AI processors used in automotive, industrial, and robotics applications.
+
 ## Serving & Pipelines
 
 - [Intel DL Streamer](../guides/dlstreamer-intel.md): Run exported YOLO26 OpenVINO™ models in GStreamer video analytics pipelines on Intel CPUs, GPUs, and NPUs, including multi-stream setups.

@@ -38,6 +38,7 @@ from .backends import (
     STEdgeAIBackend,
     TensorFlowBackend,
     TensorRTBackend,
+    TIDLBackend,
     TorchScriptBackend,
     TritonBackend,
 )
@@ -187,6 +188,7 @@ class AutoBackend(nn.Module):
         "ascend": AscendBackend,
         "xilinx": ONNXBackend,
         "stedgeai": STEdgeAIBackend,
+        "ti": TIDLBackend,
     }
     # Runtimes that map PyTorch device names onto their own hardware, 'xpu' and 'npu' onto the Intel GPU and NPU
     INTEL_FORMATS = frozenset({"openvino", "litert"})

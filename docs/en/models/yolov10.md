@@ -62,7 +62,7 @@ At release, YOLOv10 outperformed previous YOLO versions and other state-of-the-a
 
     === "Detection (COCO)"
 
-        Batch-one inference latency excludes preprocessing and external postprocessing. We used ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores and TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000. YOLOv10 uses its NMS-free head (`nms=False`).
+        Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing. YOLOv10 uses its NMS-free head (`nms=False`).
 
         | Model         | Input Size | AP<sup>val</sup><sub>50-95</sub> | FLOPs (G) | CPU latency (ms) | GPU latency (ms) |
         | ------------- | ---------- | -------------------------------- | --------- | ---------------: | ---------------: |
@@ -110,7 +110,7 @@ The original paper reports the following results under its own timing protocol.
 
     === "Detection (COCO)"
 
-        Accuracy and model complexity come from the [YOLOv10 paper](https://arxiv.org/pdf/2405.14458). Batch-one inference latency excludes preprocessing and external postprocessing. We used ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores and TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000.
+        Accuracy and model complexity come from the [YOLOv10 paper](https://arxiv.org/pdf/2405.14458). Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 
         | Model             | Params<br><sup>(M)</sup> | FLOPs<br><sup>(G)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency (ms) | GPU latency (ms) |
         | ----------------- | ------------------------ | ----------------------- | --------------------------------- | ---------------: | ---------------: |

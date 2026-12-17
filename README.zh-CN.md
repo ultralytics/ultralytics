@@ -32,8 +32,6 @@
 
 如需商业用途，请在 [Ultralytics 授权许可](https://www.ultralytics.com/license)申请企业许可证。
 
-在 640 像素输入下，YOLO26n 的 COCO mAP 为 40.9，在 RTX PRO 6000 上单张推理耗时 0.447 毫秒。YOLO26x 的 mAP 为 57.5，耗时 1.859 毫秒。两者均使用默认检测头，计时不含外部 NMS。
-
 <a href="https://platform.ultralytics.com/ultralytics/yolo26" target="_blank">
   <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-comparison.png" alt="YOLO26 在 RTX PRO 6000 上的性能">
 </a>
@@ -134,7 +132,7 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 <br>
 <br>
 
-延迟为预热后单张图像推理（`batch=1`）的平均值 ± 标准差，不含预处理及外部后处理。CPU 使用 AMD EPYC 9655 的 8 个核心和 ONNX Runtime 1.32 FP32，GPU 使用 NVIDIA RTX PRO 6000 和 TensorRT 11.5 FP16。
+预热后延迟（均值 ± 标准差，batch=1）在 EPYC 9655 的 8 个核心（ONNX Runtime 1.32 FP32）和 RTX PRO 6000（TensorRT 11.5 FP16）上测得，不含预处理和外部 NMS。
 
 <details open><summary>检测 (COCO)</summary>
 

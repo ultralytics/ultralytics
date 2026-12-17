@@ -13,7 +13,7 @@ Start with `yolo26n.pt` for detection. [Choose weights by task](#supported-tasks
 
 [Ultralytics](https://www.ultralytics.com) YOLO26 is a unified family of real-time vision models described in the [Ultralytics YOLO26 paper](https://arxiv.org/abs/2606.03748). It introduces native [end-to-end inference](../guides/end2end-detection.md), a lighter detection head, an updated training recipe, and task-specific heads for detection, segmentation, classification, pose estimation, and oriented detection.
 
-YOLO26 reaches **40.9–57.5 COCO mAP** with its default head at **0.447–1.859 ms** per image on an RTX PRO 6000. The optional NMS-free head reaches **40.1–56.9 mAP** at **0.511–1.937 ms**. YOLO26n reduces ONNX Runtime CPU latency by 37% compared with YOLO11n on an AMD EPYC 9655 (5.49 vs 8.66 ms).
+On RTX PRO 6000, YOLO26 reaches **40.9–57.5 COCO mAP** at **0.447–1.859 ms** with the default head and **40.1–56.9 mAP** at **0.511–1.937 ms** without NMS. YOLO26n has **37% lower CPU latency** than YOLO11n on EPYC 9655.
 
 See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, and preliminary benchmarks.
 
@@ -33,8 +33,6 @@ See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, 
         ```bash
         yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
         ```
-
-The CPU and GPU plots use the same COCO accuracy scale. Both show YOLO26 with its default detection head at 640 px. Latency excludes preprocessing and external NMS.
 
 ![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-cpu.png)
 
@@ -91,8 +89,6 @@ Together, these updates improve the accuracy-latency tradeoff across model scale
 
 - **Refined OBB Decoding**
   Introduces a specialized angle loss to improve detection accuracy for square-shaped objects and optimizes OBB decoding to resolve boundary discontinuity issues. The paper reports up to +3.4 mAP over YOLO11 on DOTA-v1.0 oriented detection.
-
-For an NMS-free comparison with YOLOv10 and RT-DETR, use the optional one-to-one head (`nms=False`). YOLO26n reaches 40.1 COCO mAP at 0.511 ms per image with this head.
 
 ![COCO mAP versus GPU latency for NMS-free detectors](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
 

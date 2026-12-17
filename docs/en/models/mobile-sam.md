@@ -48,9 +48,7 @@ The following comparison highlights the differences between Meta's SAM variants,
 | Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg) | **6.2** (12.6x smaller) | 2.9 (13.4x less)             | **10.24**                         |
 | Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) | 6.7 (11.7x smaller)     | **2.7** (14.4x less)         | 12.45                             |
 
-YOLO11n-seg recorded the lowest mean CPU latency at 10.24 ms per image. FastSAM-s took 20.23 ms. Automatic mask generation with MobileSAM and the Meta SAM models took over 40 seconds per image.
-
-These indicative CPU timings use eight AMD EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 for SAM and FastSAM, and ONNX Runtime 1.32 FP32 for YOLO. We averaged inference on `bus.jpg` and `zidane.jpg` at batch 1 after warmup (six images for automatic SAM masks, 100 for FastSAM and YOLO). The models produce different kinds of masks.
+CPU timings use eight EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 (SAM and FastSAM) and ONNX Runtime 1.32 FP32 (YOLO). We averaged six runs for automatic SAM masks and 100 for FastSAM and YOLO on `bus.jpg` and `zidane.jpg` after warmup (batch 1). The models produce different kinds of masks.
 
 !!! example
 

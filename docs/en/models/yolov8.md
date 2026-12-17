@@ -13,8 +13,6 @@ Use `yolov8n.pt` for a first detection run. [Choose task-specific weights](#supp
 
 YOLOv8 was released by Ultralytics on January 10, 2023, offering improved accuracy and speed over previous YOLO versions. Building upon those versions, YOLOv8 introduced new features and optimizations that made it a strong choice for [object detection](https://www.ultralytics.com/glossary/object-detection) and other vision tasks across a wide range of applications. For new projects, Ultralytics recommends [YOLO26](yolo26.md).
 
-The left plot compares COCO mAP with parameter count. The right plot shows GPU inference latency. At 640 px, YOLOv8n reaches 37.3 mAP in 0.328 ms per image and YOLOv8x reaches 53.9 mAP in 1.744 ms.
-
 ![YOLOv8 COCO mAP versus parameter count and GPU latency](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/yolov8-comparison-plots.avif)
 
 <p align="center">
@@ -59,7 +57,7 @@ This table summarizes the YOLOv8 model variants, the task each one performs, and
 
 ## Performance Metrics
 
-Batch-one inference latency excludes preprocessing and external postprocessing. We used ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores and TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000.
+Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 
 <canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv8"]'></canvas>
 

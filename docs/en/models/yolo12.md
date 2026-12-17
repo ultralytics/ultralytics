@@ -81,7 +81,7 @@ YOLO12 improves [accuracy](https://www.ultralytics.com/glossary/accuracy) at all
         | [YOLO12l](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo12l.pt) | 640                         | 53.7                              | 79.33                          | 2.655                          | 26.4                     | 95.4                    |
         | [YOLO12x](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo12x.pt) | 640                         | **55.2**                          | 156.88                         | 3.378                          | 59.1                     | 208.9                   |
 
-- Batch-one inference latency excludes preprocessing and external postprocessing. We used ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores and TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000.
+- Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 
 ## Usage Examples
 

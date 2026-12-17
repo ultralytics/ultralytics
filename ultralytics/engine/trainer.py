@@ -1074,8 +1074,7 @@ class BaseTrainer:
         resume = self.args.resume
         if resume:
             try:
-                exists = isinstance(resume, (str, Path)) and Path(resume).exists()
-                last = Path(check_file(resume) if exists else get_latest_run())
+                last = Path(check_file(resume) if isinstance(resume, (str, Path)) else get_latest_run())
                 ckpt_args = load_checkpoint(last)[0].args
             except Exception as e:
                 raise FileNotFoundError(

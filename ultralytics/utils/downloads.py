@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib import parse
 from uuid import uuid4
 
-from ultralytics.utils import ASSETS_URL, LOGGER, REQUEST_HEADERS, TQDM, checks, clean_url, emojis, is_online, url2file
+from ultralytics.utils import ASSETS_URL, LOGGER, REQUEST_HEADERS, TQDM, clean_url, emojis, is_online, url2file
 
 # Define Ultralytics GitHub assets maintained at https://github.com/ultralytics/assets
 GITHUB_ASSETS_REPO = "ultralytics/assets"
@@ -563,7 +563,7 @@ def attempt_download_asset(
     Examples:
         >>> file_path = attempt_download_asset("yolo26n.pt", repo="ultralytics/assets")
     """
-    from ultralytics.utils import SETTINGS  # scoped for circular import
+    from ultralytics.utils import SETTINGS, checks
 
     # YOLOv3/5u updates
     file = Path(checks.check_yolov5u_filename(str(file).strip()))

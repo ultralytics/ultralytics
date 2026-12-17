@@ -16,7 +16,6 @@ from typing import Any
 
 import numpy as np
 import torch
-import torch.distributed as dist
 import torch.nn.functional as F
 from torch import nn
 from torch.nn.utils.fusion import fuse_conv_bn_weights
@@ -38,6 +37,7 @@ from ultralytics.utils import (
     WINDOWS,
     colorstr,
     cpu_threads,
+    torch_distributed_zero_first,
 )
 from ultralytics.utils.checks import check_requirements, check_version
 from ultralytics.utils.cpu import CPUInfo
@@ -73,19 +73,6 @@ def get_torch_device_backend(device: torch.device | str):
     """Return the PyTorch module that owns the selected device backend."""
     device_type = getattr(device, "type", str(device).split(":")[0])
     return torch.get_device_module(device_type) if hasattr(torch, "get_device_module") else getattr(torch, device_type)
-
-
-@contextmanager
-def torch_distributed_zero_first(local_rank: int):
-    """Ensure all processes in distributed training wait for the local master (rank 0) to complete a task first."""
-    initialized = dist.is_available() and dist.is_initialized()
-    use_ids = initialized and dist.get_backend() == "nccl"
-
-    if initialized and local_rank not in {-1, 0}:
-        dist.barrier(device_ids=[torch.cuda.current_device()]) if use_ids else dist.barrier()
-    yield
-    if initialized and local_rank == 0:
-        dist.barrier(device_ids=[torch.cuda.current_device()]) if use_ids else dist.barrier()
 
 
 def smart_inference_mode(mode=True):

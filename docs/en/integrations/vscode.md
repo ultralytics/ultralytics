@@ -207,7 +207,7 @@ There are over 100 keyword arguments for all the various Ultralytics [tasks](../
         save_txt=False,  # (bool) save results as .txt file
         save_conf=False,  # (bool) save results with confidence scores
         save_crop=False,  # (bool) save cropped images with results
-        stream=False,  # (bool) for processing long videos or numerous images with reduced memory usage by returning a generator
+        stream=False,  # (bool) set True to yield one result at a time for long videos or large image sets
         verbose=True,  # (bool) enable/disable verbose inference logging in the terminal
     )
     ```

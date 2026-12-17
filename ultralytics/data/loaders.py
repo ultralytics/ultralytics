@@ -590,6 +590,12 @@ class LoadPilAndNumpy:
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)
         if pil:
+            filename = str(getattr(im, "filename", ""))
+            if channels > 3 and filename.lower().endswith((".tif", ".tiff")):
+                # Use the same band order as the file loader.
+                bands = imread(filename, cv2.IMREAD_UNCHANGED)
+                if bands is not None and bands.shape[2] == channels:
+                    return bands
             im = ImageOps.exif_transpose(im) if im.getexif().get(274, 1) in range(2, 9) else im  # skip the upright copy
             if im.mode.startswith("I;16"):  # convert() clips 16-bit values at 255, scale them like cv2 does
                 im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))

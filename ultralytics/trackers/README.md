@@ -25,11 +25,9 @@ yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_d
 
 Use a [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26) detection, instance segmentation, pose, or OBB checkpoint, or your own `best.pt`. For oriented boxes, read `result.obb.id`.
 
-<img width="1024" src="https://user-images.githubusercontent.com/26833433/243418637-1d6250fd-1515-4c10-a844-a32818ae6d46.png" alt="Ultralytics YOLO trackers visualization">
+<img width="1024" src="https://cdn.ul.run/i/f30f62b4f5592a70ec688ae46cce61b1.avif" alt="YOLO multi-object tracking with trajectory paths">
 
 [Watch the YOLO26 tracking tutorial](https://www.youtube.com/watch?v=qQkzKISt5GE) or see tracking in action with [vehicles](https://cdn.ul.run/v/23923522c5d2fe7beae4e98fac7c776e.mp4), [people](https://cdn.ul.run/v/e2cf6c60f0339f5d0811ebbdd54f7e7d.mp4), and [fish](https://cdn.ul.run/v/521b31f0fc1442078a66ff9068cacea3.mp4).
-
-[![Watch the video](https://img.youtube.com/vi/hHyHmOtmEgs/maxresdefault.jpg)](https://www.youtube.com/watch?v=hHyHmOtmEgs)
 
 ## Supported Trackers
 

@@ -32,6 +32,8 @@ yolo export model=yolo26n.pt imgsz=640 format=onnx     # or ONNX, read directly 
 
 The [OpenVINO export](https://docs.ultralytics.com/integrations/openvino#output-format) writes `yolo26n.xml`, `yolo26n.bin`, and `metadata.yaml` to `yolo26n_openvino_model/`. Keep the XML and BIN files together and pass the XML path to `--model`. [Watch the export tutorial](https://www.youtube.com/watch?v=rMllxg8ZLs8).
 
+<img width="100%" src="https://cdn.ul.run/i/c3120a6b5d08e902d20cc1447249c1ac.avif" alt="OpenVINO Intel AI inference toolkit">
+
 ## 🛠️ Build
 
 ```bash

@@ -32,7 +32,7 @@ Select a [pretrained model](https://github.com/ultralytics/yolov5#pretrained-che
 
 The chart measures single-GPU inference at 640 px. YOLOv5s takes 0.367 ms per image. The examples below measure training across different GPU counts.
 
-<p align="center"><img width="700" alt="YOLOv5 model size, speed and mAP comparison chart" src="https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/yolov5-model-comparison.avif"></p>
+<p align="center"><img width="700" alt="YOLOv5 model size, speed and mAP comparison chart" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/yolov5-model-comparison.avif"></p>
 
 ### Single GPU
 

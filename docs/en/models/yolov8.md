@@ -15,7 +15,7 @@ YOLOv8 was released by Ultralytics on January 10, 2023, offering improved accura
 
 The left plot compares COCO mAP with parameter count. The right plot shows GPU inference latency. At 640 px, YOLOv8n reaches 37.3 mAP in 0.328 ms per image and YOLOv8x reaches 53.9 mAP in 1.744 ms.
 
-![YOLOv8 COCO mAP versus parameter count and GPU latency](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/yolov8-comparison-plots.avif)
+![YOLOv8 COCO mAP versus parameter count and GPU latency](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/yolov8-comparison-plots.avif)
 
 <p align="center">
   <br>

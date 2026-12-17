@@ -36,9 +36,9 @@ See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, 
 
 The CPU and GPU plots use the same COCO accuracy scale. Both show YOLO26 with its default detection head at 640 px. Latency excludes preprocessing and external NMS.
 
-![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/yolo/performance-cpu.png)
+![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-cpu.png)
 
-![YOLO26 accuracy vs GPU latency on NVIDIA RTX PRO 6000](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/Ultralytics-YOLO26-Benchmark.jpg)
+![YOLO26 accuracy vs GPU latency on NVIDIA RTX PRO 6000](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/Ultralytics-YOLO26-Benchmark.jpg)
 
 <p align="center">
   <br>
@@ -94,7 +94,7 @@ Together, these updates improve the accuracy-latency tradeoff across model scale
 
 For an NMS-free comparison with YOLOv10 and RT-DETR, use the optional one-to-one head (`nms=False`). YOLO26n reaches 40.1 COCO mAP at 0.511 ms per image with this head.
 
-![COCO mAP versus GPU latency for NMS-free detectors](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
+![COCO mAP versus GPU latency for NMS-free detectors](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
 
 ## Supported Tasks and Modes
 

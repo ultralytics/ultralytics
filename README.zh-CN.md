@@ -35,7 +35,7 @@
 在 640 像素输入下，YOLO26n 的 COCO mAP 为 40.9，在 RTX PRO 6000 上单张推理耗时 0.447 毫秒。YOLO26x 的 mAP 为 57.5，耗时 1.859 毫秒。两者均使用默认检测头，计时不含外部 NMS。
 
 <a href="https://platform.ultralytics.com/ultralytics/yolo26" target="_blank">
-  <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/yolo/performance-comparison.png" alt="YOLO26 在 RTX PRO 6000 上的性能">
+  <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-comparison.png" alt="YOLO26 在 RTX PRO 6000 上的性能">
 </a>
 
 <div align="center">

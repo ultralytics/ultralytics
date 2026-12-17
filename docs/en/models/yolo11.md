@@ -15,7 +15,7 @@ YOLO11 was released by Ultralytics on September 27, 2024, improving [accuracy](h
 
 On the RTX PRO 6000, YOLO11n takes 0.399 ms per image at 39.5 COCO mAP. YOLO26n gains 1.4 mAP points at 0.447 ms. On the CPU, YOLO26n takes 5.49 ms compared with 8.66 ms for YOLO11n.
 
-![YOLO11 and YOLO26 COCO mAP versus GPU latency](https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/yolo/performance-comparison.png)
+![YOLO11 and YOLO26 COCO mAP versus GPU latency](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-comparison.png)
 
 <p align="center">
   <br>

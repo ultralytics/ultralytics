@@ -146,7 +146,7 @@ Choose a [pretrained model](../../models/index.md) to initiate the training proc
 
 Compare the original YOLOv5 checkpoints at 640 px. The chart shows FP16 file size, batch-one GPU inference latency, and COCO mAP for each size.
 
-<p align="center"><img width="800" alt="Comparison chart of YOLOv5 models showing size, speed, and accuracy" src="https://raw.githubusercontent.com/ultralytics/assets/1eee8e7f7a72cf8f2c90b85014b60e999fa62a8a/docs/yolov5-model-comparison.avif"></p>
+<p align="center"><img width="800" alt="Comparison chart of YOLOv5 models showing size, speed, and accuracy" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/yolov5-model-comparison.avif"></p>
 
 ## 3. Train
 

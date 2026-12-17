@@ -4,13 +4,6 @@
 
 Region counting measures how many tracked objects are inside each polygon on the current frame. An object counts when the center of its bounding box falls inside the region. For cumulative boundary crossings, use [Object Counter](https://docs.ultralytics.com/guides/object-counting).
 
-## Real-World Applications
-
-|                                                                     Retail                                                                     |                                                          Market Streets                                                           |
-| :--------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------: |
-| ![Ultralytics YOLO counting people inside drawn polygon regions in a retail store](https://cdn.ul.run/i/fe73398cea2c66ea7d666593160baef5.avif) | ![Ultralytics YOLO region counts overlaid on a crowded market street](https://cdn.ul.run/i/fb862e384539b1046f843a2d5691ad80.avif) |
-|                                                  Ultralytics YOLO People Counting in Regions                                                   |                                            Ultralytics YOLO Crowd Counting in Regions                                             |
-
 ## Ultralytics Solutions
 
 Use the maintained [RegionCounter solution](https://docs.ultralytics.com/guides/region-counting) to count objects in a video. [Watch the traffic lane tutorial](https://www.youtube.com/watch?v=nAlJHAFtojQ).
@@ -26,6 +19,13 @@ In Python, pass a dictionary of named polygons to [`solutions.RegionCounter`](ht
 > The standalone [`main.py`](main.py) example below lets you drag regions with the mouse. It is no longer actively maintained.
 
 ## Interactive Example
+
+<div>
+<p align="center">
+  <img src="https://github.com/RizwanMunawar/ultralytics/assets/62513924/5ab3bbd7-fd12-4849-928e-5f294d6c3fcf" width="45%" alt="YOLO region counting visual 1">
+  <img src="https://github.com/RizwanMunawar/ultralytics/assets/62513924/e7c1aea7-474d-4d78-8d48-b50854ffe1ca" width="45%" alt="YOLO region counting visual 2">
+</p>
+</div>
 
 First, clone the Ultralytics repository and navigate to the example directory. Ensure you have Python installed along with necessary dependencies like [PyTorch](https://pytorch.org/) and [OpenCV](https://opencv.org/).
 

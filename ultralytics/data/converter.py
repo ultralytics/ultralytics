@@ -11,6 +11,7 @@ import random
 import shutil
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import AsyncExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -966,8 +967,7 @@ async def _convert_ndjson_to_yolo(
         with ndjson_path.open(encoding="utf-8") as file:
             return [json.loads(line) for line in file if line.strip()]
 
-    loop = asyncio.get_running_loop()
-    lines = await loop.run_in_executor(None, read_records)
+    lines = await asyncio.get_running_loop().run_in_executor(None, read_records)
     dataset_record, image_records = lines[0], lines[1:]
     task = dataset_record.get("task", "detect")
     is_classification = task == "classify"
@@ -1135,15 +1135,7 @@ async def _convert_ndjson_to_yolo(
             return None
         return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
-    def fetch(session, url):
-        """Read a complete response in the worker thread, including with urllib3 1.x."""
-        with session.get(url, timeout=30, stream=True) as response:
-            if response.status_code >= 400:  # raise_for_status() accepts nonstandard 6xx errors
-                raise requests.HTTPError(response=response)
-            response.raw.enforce_content_length = True
-            return response.content
-
-    async def ensure_file(session, path, url):
+    async def ensure_file(path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
         if path.exists():
             return True
@@ -1153,7 +1145,7 @@ async def _convert_ndjson_to_yolo(
         if isinstance(url, Path):
             if not url.is_file():
                 return False
-            await loop.run_in_executor(None, shutil.copy2, url, path)
+            await asyncio.get_running_loop().run_in_executor(None, shutil.copy2, url, path)
             return True
         pooled = pooled_path(url)
         if pooled:
@@ -1163,9 +1155,12 @@ async def _convert_ndjson_to_yolo(
             except OSError:
                 pass  # not pooled yet, or links unsupported here: download it
         for attempt in range(3):
+            error = None
             delay = 2**attempt
             try:
-                data = await loop.run_in_executor(executor, fetch, session, url)
+                async with session.get(url) as response:
+                    response.raise_for_status()
+                    data = await response.read()
                 # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
                 tmp = path.with_name(f".{path.name}.{uuid4().hex}")
                 try:
@@ -1180,76 +1175,79 @@ async def _convert_ndjson_to_yolo(
                     except OSError:
                         pass
                 return True
-            except requests.RequestException as e:
-                if e.response is not None:
-                    status = e.response.status_code
-                    if status not in {408, 429} and status < 500:
-                        LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {status}")
-                        return False
-                    retry_after = e.response.headers.get("Retry-After", "")
-                    if retry_after.isdecimal():
-                        delay = max(delay, min(60, int(retry_after)))
-                if attempt == 2:
-                    LOGGER.warning(f"Failed to download {clean_url(url)} after 3 attempts: {type(e).__name__}")
+            except aiohttp.ClientResponseError as e:
+                error = e
+                retry_after = (e.headers or {}).get("Retry-After", "")
+                if retry_after.isdecimal():
+                    delay = max(delay, min(60, int(retry_after)))
+                if e.status not in {408, 429} and e.status < 500:
+                    LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")
                     return False
-                await asyncio.sleep(delay)
-            except Exception as e:  # disk full, permissions, etc.
+            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+                error = e
+            except Exception as e:  # OSError, disk full, permissions — not transient, don't retry
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
+            if attempt < 2:
+                await asyncio.sleep(delay)
+            else:
+                LOGGER.warning(
+                    f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"
+                )
+        return False
 
-    async def process_record(session, record):
-        split, original_name = record["split"], record["file"]
-        annotations = record.get("annotations", {})
+    async def process_record(record):
+        """Process one image and any paired depth target."""
+        async with semaphore:
+            split, original_name = record["split"], record["file"]
+            annotations = record.get("annotations", {})
 
-        if is_classification:
-            # Classification: place image in {split}/{class_index}/ folder
-            class_name = class_dirs[annotations["classification"][0]]
-            image_path = dataset_dir / split / class_name / original_name
-        else:
-            image_path = dataset_dir / "images" / split / original_name
-            if not is_depth:
+            if is_classification:
+                # Classification: place image in {split}/{class_index}/ folder
+                class_name = class_dirs[annotations["classification"][0]]
+                image_path = dataset_dir / split / class_name / original_name
+            else:
+                image_path = dataset_dir / "images" / split / original_name
+                if not is_depth:
+                    stem = original_name.rsplit(".", 1)[0] or original_name
+                    label_path = dataset_dir / "labels" / split / f"{stem}.txt"
+                    lines_to_write = []
+                    for key in annotations:
+                        lines_to_write = [" ".join(map(str, item)) for item in annotations[key]]
+                        break
+                    label_path.write_text("\n".join(lines_to_write) + "\n" if lines_to_write else "")
+
+            ok = await ensure_file(image_path, record.get("url"))
+            if is_depth:
                 stem = original_name.rsplit(".", 1)[0] or original_name
-                label_path = dataset_dir / "labels" / split / f"{stem}.txt"
-                lines_to_write = []
-                for key in annotations:
-                    lines_to_write = [" ".join(map(str, item)) for item in annotations[key]]
-                    break
-                label_path.write_text("\n".join(lines_to_write) + "\n" if lines_to_write else "")
+                depth_path = dataset_dir / "depth" / split / f"{stem}.png"
+                ok = await ensure_file(depth_path, record["depth"]["url"]) and ok
+                if not ok:
+                    image_path.unlink(missing_ok=True)
+                    depth_path.unlink(missing_ok=True)
+            pbar.update(1)
+            return ok
 
-        image_ok = await ensure_file(session, image_path, record.get("url"))
-        if not is_depth:
-            return image_ok
+    # Keep download concurrency high without creating one live coroutine per record for very large datasets.
+    semaphore = asyncio.Semaphore(min(128, len(image_records)))
+    async with AsyncExitStack() as stack:
+        if not local_path:  # local manifests with a path copy all images from disk
+            check_requirements("aiohttp")
+            import aiohttp
 
-        stem = original_name.rsplit(".", 1)[0] or original_name
-        depth_path = dataset_dir / "depth" / split / f"{stem}.png"
-        depth_ok = await ensure_file(session, depth_path, record["depth"]["url"])
-        if not image_ok or not depth_ok:
-            image_path.unlink(missing_ok=True)
-            depth_path.unlink(missing_ok=True)
-            return False
-        return True
+            timeout = aiohttp.ClientTimeout(sock_connect=30, sock_read=30)
+            session = await stack.enter_async_context(aiohttp.ClientSession(trust_env=True, timeout=timeout))
+        pbar = TQDM(
+            total=len(image_records),
+            desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "
+            f"using {split_counts['train']} train, {split_counts['val']} val, {split_counts['test']} test images",
+        )
 
-    async def worker():
-        """Reuse one connection pool per worker, drawing from the same iterator on the event loop."""
-        count = 0
-        with requests.Session() as session:
-            session.cookies = cookies
-            for record in records:
-                count += await process_record(session, record)
-                pbar.update(1)
-        return count
-
-    import requests
-
-    cookies = requests.cookies.RequestsCookieJar()  # share authentication across this conversion
-    records = iter(image_records)
-    workers = 128
-    desc = (
-        f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "
-        f"using {split_counts['train']} train, {split_counts['val']} val, {split_counts['test']} test images"
-    )
-    with ThreadPoolExecutor(max_workers=workers) as executor, TQDM(total=len(image_records), desc=desc) as pbar:
-        success_count = sum(await asyncio.gather(*(worker() for _ in range(min(workers, len(image_records))))))
+        success_count = 0
+        for start in range(0, len(image_records), 1024):
+            results = await asyncio.gather(*[process_record(record) for record in image_records[start : start + 1024]])
+            success_count += sum(results)
+        pbar.close()
 
     # Validate images were downloaded successfully
     if not image_records or success_count < len(image_records):

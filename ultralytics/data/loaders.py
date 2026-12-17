@@ -564,28 +564,34 @@ class LoadPilAndNumpy:
         """Initialize a loader for PIL and Numpy images, converting inputs to a standardized format.
 
         Args:
-            im0 (PIL.Image.Image | np.ndarray | list): Single image or list of images in PIL or numpy format.
-            channels (int): Number of image channels (1 for grayscale, 3 for color).
+            im0 (PIL.Image.Image | np.ndarray | list): A PIL image, NumPy array, or list including local TIFF paths.
+            channels (int): Number of image channels expected by the model.
         """
         if not isinstance(im0, list):
             im0 = [im0]
         if not im0:  # an empty batch otherwise fails unnamed inside np.stack in Predictor.preprocess
             raise FileNotFoundError("No images found in source, predict requires at least one image.")
-        # use `image{i}.jpg` when Image.filename returns an empty path.
-        self.paths = [getattr(im, "filename", "") or f"image{i}.jpg" for i, im in enumerate(im0)]
+        self.paths = [
+            str(im) if isinstance(im, Path) else getattr(im, "filename", "") or f"image{i}.jpg"
+            for i, im in enumerate(im0)
+        ]
         self.im0 = [self._single_check(im, channels) for im in im0]
         self.mode = "image"
         self.bs = self.frames = len(self.im0)
         self.count = 0
 
     @staticmethod
-    def _single_check(im: Image.Image | np.ndarray, channels: int = 3) -> np.ndarray:
+    def _single_check(im: Image.Image | np.ndarray | Path, channels: int = 3) -> np.ndarray:
         """Validate an image and normalize its channel count.
 
         Notes:
             - PIL inputs are converted to NumPy and returned in OpenCV-compatible BGR order for color images.
             - NumPy color inputs are assumed to use OpenCV-compatible BGR order.
         """
+        if isinstance(im, Path):  # a multispectral TIFF path retained by autocast_list
+            if (bands := imread(im, cv2.IMREAD_UNCHANGED)) is None:
+                raise FileNotFoundError(f"Image Not Found {im}")
+            return bands
         if not isinstance(im, (Image.Image, np.ndarray)):
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)
@@ -593,7 +599,7 @@ class LoadPilAndNumpy:
             im = ImageOps.exif_transpose(im) if im.getexif().get(274, 1) in range(2, 9) else im  # skip the upright copy
             if im.mode.startswith("I;16"):  # convert() clips 16-bit values at 255, scale them like cv2 does
                 im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))
-            flag = "L" if channels == 1 else "RGB"
+            flag = "L" if channels == 1 else "RGBA" if channels == 4 and im.mode == "RGBA" else "RGB"
             im = np.asarray(im if im.mode == flag else im.convert(flag))  # convert() copies even when mode matches
         elif im.dtype == np.uint16:  # e.g. cv2.IMREAD_UNCHANGED frames, scaled to 8 bits like imread and PIL I;16
             im = (im >> 8).astype(np.uint8)
@@ -606,7 +612,11 @@ class LoadPilAndNumpy:
         if im.ndim != 3 or not all(im.shape):
             raise ValueError(f"Expected a single (H, W, C) image, but got array of shape {im.shape}")
         if pil:
-            return im if channels == 1 else cv2.cvtColor(im, cv2.COLOR_RGB2BGR)
+            return (
+                im
+                if channels == 1
+                else cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if im.shape[2] == 4 else cv2.COLOR_RGB2BGR)
+            )
         c = im.shape[2]
         if c == channels:
             return im
@@ -713,15 +723,15 @@ class LoadTensor:
         return self.bs
 
 
-def autocast_list(source: list[Any]) -> list[Image.Image | np.ndarray]:
-    """Convert a list of sources into a list of numpy arrays or PIL images for Ultralytics prediction.
+def autocast_list(source: list[Any], channels: int = 3) -> list[Image.Image | np.ndarray | Path]:
+    """Prepare a list of image sources for Ultralytics prediction.
 
     Args:
         source (list[Any]): List of file paths, URLs, PIL images, or numpy arrays.
+        channels (int): Number of image channels expected by the model.
 
     Returns:
-        (list[PIL.Image.Image | np.ndarray]): List of PIL images (paths and URLs are opened and EXIF-transposed) or
-            numpy arrays.
+        (list[PIL.Image.Image | np.ndarray | Path]): PIL images, NumPy arrays, or local multispectral TIFF paths.
 
     Raises:
         TypeError: If an element is not a supported source type.
@@ -733,6 +743,9 @@ def autocast_list(source: list[Any]) -> list[Image.Image | np.ndarray]:
                 import requests  # scoped as slow import
 
                 im = BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content)
+            elif channels > 3 and Path(im).suffix.lower() in {".tif", ".tiff"}:
+                files.append(Path(im))
+                continue
             im = Image.open(im)
             filename = im.filename
             im = ImageOps.exif_transpose(im)

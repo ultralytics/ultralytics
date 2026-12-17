@@ -142,7 +142,16 @@ The rows use absolute image paths, and the columns correspond to class-label ind
         fold_lbl_distrb.loc[f"split_{n}"] = ratio
     ```
 
-    The ideal scenario is for all class ratios to be reasonably similar for each split and across classes, close to `1 / (k - 1)`, which is 0.25 for `k=5`. This, however, will be subject to the specifics of your dataset.
+    The ideal scenario is for all class ratios to be reasonably similar for each split and across classes, close to `1 / (k - 1)`, which is 0.25 for `k=5`. This, however, will be subject to the specifics of your dataset. On African Wildlife every split holds 249 or 250 val images out of 1,247, yet the per-class ratios spread wider, because `KFold` moves whole images and instances cluster in them (a single zebra image holds up to 25 zebras). Rounded to three decimals:
+
+    ```text
+                 0      1      2      3
+    split_1  0.202  0.288  0.208  0.428
+    split_2  0.235  0.223  0.289  0.235
+    split_3  0.273  0.306  0.223  0.172
+    split_4  0.316  0.203  0.265  0.186
+    split_5  0.230  0.236  0.268  0.260
+    ```
 
 4. Write image lists and a dataset YAML for each split. [Text lists of image paths](../datasets/detect/index.md#ultralytics-yolo-format) avoid copying the dataset `k` times, and each YAML keeps the class names and task keys, such as `kpt_shape` for pose, from the original dataset YAML.
 

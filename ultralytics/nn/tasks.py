@@ -109,6 +109,7 @@ from ultralytics.utils.torch_utils import (
     _profile_flops,
     fuse_conv_and_bn,
     fuse_deconv_and_bn,
+    get_num_params,
     initialize_weights,
     intersect_dicts,
     is_qat,
@@ -228,7 +229,7 @@ class BaseModel(torch.nn.Module):
             dt (list): A list to store the computation time of the layer.
         """
         c = m == self.model[-1] and isinstance(x, list)  # is final layer list, copy input as inplace fix
-        flops = _profile_flops(m, x.copy() if c else x)
+        _, flops = _profile_flops(m, x.copy() if c else x)
         device = next(self.parameters()).device
         t = time_sync(device)
         for _ in range(10):
@@ -2258,7 +2259,7 @@ def parse_model(d, ch, verbose=True):
             for block in m_ if n > 1 else [m_]:
                 block.cv1.act = Conv.default_act
         t = str(m)[8:-2].replace("__main__.", "")  # module type
-        m_.np = sum(x.numel() for x in m_.parameters())  # number params
+        m_.np = get_num_params(m_)
         m_.i, m_.f, m_.type = i, f, t  # attach index, 'from' index, type
         if verbose:
             LOGGER.info(f"{i:>3}{f!s:>20}{n_:>3}{m_.np:10.0f}  {t:<45}{args!s:<30}")  # print

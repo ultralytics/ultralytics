@@ -556,14 +556,12 @@ def model_info(model, detailed=False, verbose=True, imgsz=640):
     """
     if not verbose:
         return
-    n_p = get_num_params(model)  # number of parameters
     n_g = get_num_gradients(model)  # number of gradients
-    layers = __import__("collections").OrderedDict((n, m) for n, m in model.named_modules() if len(m._modules) == 0)
-    n_l = len(layers)  # number of layers
+    layers = [(n, m) for n, m in model.named_modules() if not m._modules]
     if detailed:
         h = f"{'layer':>5}{'name':>40}{'type':>20}{'gradient':>10}{'parameters':>12}{'shape':>20}{'mu':>10}{'sigma':>10}"
         LOGGER.info(h)
-        for i, (mn, m) in enumerate(layers.items()):
+        for i, (mn, m) in enumerate(layers):
             mn = mn.replace("module_list.", "")
             mt = m.__class__.__name__
             if len(m._parameters):
@@ -574,7 +572,9 @@ def model_info(model, detailed=False, verbose=True, imgsz=640):
             else:  # layers with no learnable params
                 LOGGER.info(f"{i:>5g}{mn:>40}{mt:>20}{False!r:>10}{0:>12g}{[]!s:>20}{'-':>10}{'-':>10}{'-':>15}")
 
-    flops = get_flops(model, imgsz)  # imgsz may be int or list, i.e. imgsz=640 or imgsz=[640, 320]
+    n_l = len(layers)
+    n_p, flops = _model_stats(model, imgsz)
+    n_p = n_p if n_p is not None else get_num_params(model)
     fused = " (fused)" if getattr(model, "is_fused", lambda: False)() else ""
     fs = f", {flops:.1f} GFLOPs" if flops else ""
     yaml_file = getattr(model, "yaml_file", "") or getattr(model, "yaml", {}).get("yaml_file", "")
@@ -618,22 +618,24 @@ def model_info_for_loggers(trainer):
         results = ProfileModels([trainer.last], device=trainer.device, imgsz=trainer.args.imgsz).run()[0]
         results.pop("model/name")
     else:  # only return PyTorch times from most recent validation
+        params, flops = _model_stats(trainer.model, trainer.args.imgsz)
         results = {
-            "model/parameters": get_num_params(trainer.model),
-            "model/GFLOPs": round(get_flops(trainer.model, trainer.args.imgsz), 3),
+            "model/parameters": params if params is not None else get_num_params(trainer.model),
+            "model/GFLOPs": round(flops, 3),
         }
     results["model/speed_PyTorch(ms)"] = round(trainer.validator.speed["inference"], 3)
     return results
 
 
 def _profile_flops(model, x, **kwargs):
-    """Return GFLOPs for one model input, optionally using THOP's stride-based image profiling."""
+    """Return parameters and GFLOPs for a single input, optionally using stride-based image profiling."""
     try:
         import thop
     except ImportError:
-        return 0.0  # conda support without ultralytics-thop
+        return get_num_params(model), 0.0  # conda support without ultralytics-thop
 
-    return thop.profile(model, inputs=[x], verbose=False, **kwargs)[0] / 1e9 * 2  # two FLOPs per MAC
+    macs, params = thop.profile(model, inputs=[x], verbose=False, **kwargs)
+    return int(params), macs / 1e9 * 2  # two FLOPs per MAC
 
 
 def get_flops(model, imgsz=640):
@@ -650,22 +652,28 @@ def get_flops(model, imgsz=640):
     Returns:
         (float): The model's GFLOPs (billions of floating point operations).
     """
+    return _model_stats(model, imgsz)[1]
+
+
+def _model_stats(model, imgsz):
+    """Return the parameter count and image GFLOPs. A wrapped or unprofiled model needs its own parameter count."""
     try:
         from ultralytics.nn.modules.head import RTDETRDecoder  # imported here: head.py imports this module
 
-        model = unwrap_model(model)
-        p = next(model.parameters())
+        base = unwrap_model(model)
+        p = next(base.parameters())
         if not isinstance(imgsz, (list, tuple)):
             imgsz = [imgsz, imgsz]  # expand if int/float
-        stride = max(int(model.stride.max()), 32) if hasattr(model, "stride") else 32
+        stride = max(int(base.stride.max()), 32) if hasattr(base, "stride") else 32
         # an RT-DETR decoder selects num_queries anchors, and a stride cell holds (4**nl - 1) / 3 anchors over nl levels
         min_cells = max(
-            (-(-m.num_queries * 3 // (4**m.nl - 1)) for m in model.modules() if isinstance(m, RTDETRDecoder)), default=1
+            (-(-m.num_queries * 3 // (4**m.nl - 1)) for m in base.modules() if isinstance(m, RTDETRDecoder)), default=1
         )
         im = p.new_empty(1, p.shape[1], *imgsz)
-        return _profile_flops(model, im, stride=stride, min_cells=min_cells)
+        params, flops = _profile_flops(base, im, stride=stride, min_cells=min_cells)
     except Exception:
-        return 0.0
+        return None, 0.0
+    return (params if base is model else None), flops
 
 
 def initialize_weights(model):
@@ -1097,11 +1105,10 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0, max_memory=None):
                         # cls path doubled: training-time validation runs the loss at up to 2x batch
                         mem += x.shape[0] * anchors * 6 * (max_num_obj + 2 * len(m.names)) * 4 / 2**30  # (GiB)
                 try:
-                    flops = _profile_flops(m, x) if isinstance(m, nn.Module) else 0.0
+                    p, flops = _profile_flops(m, x) if isinstance(m, nn.Module) else (0, 0.0)
                 except Exception:
-                    flops = 0
+                    p, flops = get_num_params(m), 0.0
                 s_in, s_out = (tuple(x.shape) if isinstance(x, torch.Tensor) else "list" for x in (x, y))  # shapes
-                p = get_num_params(m) if isinstance(m, nn.Module) else 0
                 LOGGER.info(f"{p:12}{flops:12.4g}{mem:>14.3f}{tf:14.4g}{tb:14.4g}{s_in!s:>24s}{s_out!s:>24s}")
                 results.append([p, flops, mem, tf, tb, s_in, s_out])
             except Exception as e:

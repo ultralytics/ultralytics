@@ -109,7 +109,7 @@ class DetectionValidator(BaseValidator):
             (dict[str, Any]): Preprocessed batch.
         """
         batch = self.preprocess_targets(batch)
-        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps", "xpu"})
         batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 

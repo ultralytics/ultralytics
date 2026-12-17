@@ -4,8 +4,6 @@
 
 The YAML files in this directory define the layers, connections, and sizes of [Ultralytics models](https://docs.ultralytics.com/models). Start with the [Model YAML Configuration Guide](https://docs.ultralytics.com/guides/model-yaml-config) to customize an architecture.
 
-<img width="1024" src="https://cdn.ul.run/i/a563b72f7404e71fb4c61b7710d28acf.avif" alt="Model YAML configuration workflow.">
-
 ## Configuration Structure
 
 Open [`26/yolo26.yaml`](26/yolo26.yaml) to see how a detection model is organized.

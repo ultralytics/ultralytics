@@ -33,8 +33,6 @@ yolo export model=yolo26n.pt imgsz=640 format=torchscript # detect (also -seg / 
 
 [YOLOv8](https://docs.ultralytics.com/models/yolov8) and [YOLO11](https://docs.ultralytics.com/models/yolo11) grid models work too — the output layout is detected automatically.
 
-![TorchScript model serialization and deployment workflow overview](https://cdn.ul.run/i/ad24d0edc6ca8ab83e4e358f91fe1f02.avif)
-
 ## 🛠️ Build
 
 ```bash

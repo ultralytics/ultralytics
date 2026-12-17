@@ -4,8 +4,6 @@
 
 Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.13 and works without Metis hardware.
 
-![Axelera AI edge deployment ecosystem for YOLO](https://github.com/user-attachments/assets/c97a0297-390d-47df-bb13-ff1aa499f34a)
-
 The typical workflow has two phases:
 
 1. **Model preparation.** You use Ultralytics, PyTorch, and the Voyager SDK

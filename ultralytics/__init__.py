@@ -42,7 +42,7 @@ def __getattr__(name: str):
         if sys.version_info < (3, 11):
             raise ImportError("Ultralytics Platform requires Python 3.11 or newer.")
         return getattr(importlib.import_module("ultralytics_platform"), name)
-    if name in {"utils", "ASSETS", "SETTINGS", "settings", "checks", "download"}:
+    if name in __all__ or name in {"SETTINGS", "utils"}:
         utils = importlib.import_module("ultralytics.utils")
         if name == "checks":
             return utils.checks.check_yolo

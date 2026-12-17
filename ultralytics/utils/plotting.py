@@ -288,22 +288,16 @@ def colorize_depth(
     return color
 
 
-def _text_mask(font, text: str) -> np.ndarray:
-    """Rasterize text as an (h, w) float32 alpha mask anchored at its origin."""
-    text = _rtl(text)
-    im = Image.new("L", font.getsize(text))
-    _image_draw(im).text((0, 0), text, fill=255, font=font)
-    return np.asarray(im, np.float32) / 255
-
-
-@lru_cache(maxsize=256)
-def _label_patch(font, text: str, color: tuple, txt_color: tuple) -> np.ndarray:
-    """Return an opaque (h + 1, w + 1, 3) uint8 box label, cached so repeated labels skip FreeType and blending."""
+def _text_patch(font, text: str, color: tuple | None = None, txt_color: tuple | int = 255) -> np.ndarray:
+    """Rasterize a float32 alpha mask or an opaque box label in the caller's channel order."""
     text = _rtl(text)
     w, h = font.getsize(text)
-    im = Image.new("RGB", (w + 1, h + 1), color)  # channels pass through in the caller's (BGR) order
+    im = Image.new("L", (w, h)) if color is None else Image.new("RGB", (w + 1, h + 1), color)
     _image_draw(im).text((0, 0), text, fill=txt_color, font=font)
-    return np.asarray(im)
+    return np.asarray(im, np.float32) / 255 if color is None else np.asarray(im)
+
+
+_label_patch = lru_cache(maxsize=256)(_text_patch)  # cache repeated box labels only
 
 
 class Annotator:
@@ -641,7 +635,7 @@ class Annotator:
         """
         self._to_numpy()
         if self.pil:
-            masks = [_text_mask(self.font, line) for line in text.split("\n")]  # per line, raqm rejects newlines
+            masks = [_text_patch(self.font, line) for line in text.split("\n")]  # per line, raqm rejects newlines
             x, y = xy
             if anchor == "bottom":  # start y from font bottom
                 y += 1 - max(m.shape[0] for m in masks)

@@ -82,13 +82,13 @@ The `from` field creates flexible data flow patterns throughout your network:
 === "Sequential Flow"
 
     ```yaml
-    - [-1, 1, Conv, [64, 3, 2]]    # Takes input from previous layer
+    - [-1, 1, Conv, [64, 3, 2]] # Takes input from previous layer
     ```
 
 === "Skip Connections"
 
     ```yaml
-    - [[-1, 6], 1, Concat, [1]]    # Combines current layer with layer 6
+    - [[-1, 6], 1, Concat, [1]] # Combines current layer with layer 6
     ```
 
 === "Multi-Input Fusion"

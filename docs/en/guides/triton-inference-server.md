@@ -130,19 +130,16 @@ with open(triton_model_path / "config.pbtxt", "w") as f:
 # Define image https://catalog.ngc.nvidia.com/orgs/nvidia/containers/tritonserver
 tag = "nvcr.io/nvidia/tritonserver:26.11-py3"
 
-subprocess.call(f"{runtime} pull {tag}", shell=True)
-
-# CDI GPU request works identically on Docker and Podman
-gpu_flags = "--device nvidia.com/gpu=all"  # set to "" for a CPU-only server
+subprocess.run([runtime, "pull", tag], check=True)
 
 container_name = "triton_server"
+gpu_flags = ["--device", "nvidia.com/gpu=all"]  # Use [] for a CPU-only server
+ports = ["-p", "8000:8000", "-p", "8001:8001"]  # HTTP and gRPC
 
-# Note: The :z flag on the volume mount is necessary for systems with SELinux (like Fedora/RHEL)
-subprocess.run(
-    f"{runtime} run -d --name {container_name} {gpu_flags} -v {triton_repo_path.absolute()}:/models:z -p 8000:8000 -p 8001:8001 {tag} tritonserver --model-repository=/models",
-    shell=True,
-    check=True,
-)
+# Pass the mount as one argument even when the path contains spaces. The :z suffix supports SELinux.
+mount = f"{triton_repo_path.absolute()}:/models:z"
+server = [tag, "tritonserver", "--model-repository=/models"]
+subprocess.run([runtime, "run", "-d", "--name", container_name, *gpu_flags, "-v", mount, *ports, *server], check=True)
 
 # Wait until Triton has loaded the model
 triton_client = InferenceServerClient(url="127.0.0.1:8000", verbose=False, ssl=False)
@@ -177,7 +174,7 @@ import subprocess
 
 runtime = "docker"  # set to "podman" to use Podman
 container_name = "triton_server"  # Stop and remove the named container
-subprocess.call(f"{runtime} rm -f {container_name}", shell=True)
+subprocess.run([runtime, "rm", "-f", container_name], check=True)
 ```
 
 ## Supported Tasks

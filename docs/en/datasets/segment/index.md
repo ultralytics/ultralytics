@@ -63,7 +63,7 @@ The `train`, `val`, and `test` fields point to the training, validation, and tes
         train: train.txt # a directory, an image, a list e.g. [images/a, images/b], or a *.txt file
         val: val.txt
         names:
-          0: person
+            0: person
         ```
 
     === "train.txt"

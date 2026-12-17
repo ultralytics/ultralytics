@@ -197,7 +197,7 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     train: images/train
     val: images/val
     nc: 1
-    names: {0: depth}
+    names: { 0: depth }
     depth_scale: 1000 # PNG value 1000 = 1 meter
     ```
 
@@ -221,8 +221,8 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     train: images/train
     val: images/val
     masks_dir: masks # optional when the folder is named masks/
-    names: {0: road, 1: car}
-    label_mapping: {7: 0, 26: 1} # optional: source pixel IDs to class IDs
+    names: { 0: road, 1: car }
+    label_mapping: { 7: 0, 26: 1 } # optional: source pixel IDs to class IDs
     ```
 
     Masks pair with images by relative path and stem and must match the image size. Pixel values not listed in

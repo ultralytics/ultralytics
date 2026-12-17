@@ -132,7 +132,7 @@ Authorization: Bearer YOUR_API_KEY
 
     ```javascript
     const response = await fetch("https://api.ultralytics.com/v1/account/summary", {
-      headers: { Authorization: "Bearer YOUR_API_KEY" },
+        headers: { Authorization: "Bearer YOUR_API_KEY" },
     });
     const account = await response.json();
     ```

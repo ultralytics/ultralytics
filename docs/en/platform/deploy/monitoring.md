@@ -275,14 +275,11 @@ placeholder:
     formData.append("imgsz", "640");
 
     // Send image for inference
-    const response = await fetch(
-      "https://YOUR_DEPLOYMENT_URL.run.app/predict",
-      {
+    const response = await fetch("https://YOUR_DEPLOYMENT_URL.run.app/predict", {
         method: "POST",
         headers: { Authorization: "Bearer YOUR_API_KEY" },
         body: formData,
-      }
-    );
+    });
 
     const result = await response.json();
     console.log(result);

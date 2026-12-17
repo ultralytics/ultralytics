@@ -626,14 +626,17 @@ def model_info_for_loggers(trainer):
     return results
 
 
-def _profile_flops(model, x, **kwargs):
-    """Return parameters and GFLOPs for a single input, optionally using stride-based image profiling."""
+def _profile_flops(model, x, stride=None, min_cells=1):
+    """Profile an exact input, or an image size when stride is supplied."""
     try:
         import thop
     except ImportError:
         return get_num_params(model), 0.0  # conda support without ultralytics-thop
 
-    macs, params = thop.profile(model, inputs=[x], verbose=False, **kwargs)
+    if stride is not None:
+        p = next(model.parameters())
+        x = p.new_empty(1, p.shape[1], *x)
+    macs, params = thop.profile(model, inputs=[x], stride=stride, min_cells=min_cells, verbose=False)
     return int(params), macs / 1e9 * 2  # two FLOPs per MAC
 
 
@@ -655,7 +658,6 @@ def get_flops(model, imgsz=640):
         from ultralytics.nn.modules.head import RTDETRDecoder  # imported here: head.py imports this module
 
         model = unwrap_model(model)
-        p = next(model.parameters())
         if not isinstance(imgsz, (list, tuple)):
             imgsz = [imgsz, imgsz]  # expand if int/float
         stride = max(int(model.stride.max()), 32) if hasattr(model, "stride") else 32
@@ -663,8 +665,7 @@ def get_flops(model, imgsz=640):
         min_cells = max(
             (-(-m.num_queries * 3 // (4**m.nl - 1)) for m in model.modules() if isinstance(m, RTDETRDecoder)), default=1
         )
-        im = p.new_empty(1, p.shape[1], *imgsz)
-        return _profile_flops(model, im, stride=stride, min_cells=min_cells)[1]
+        return _profile_flops(model, imgsz, stride=stride, min_cells=min_cells)[1]
     except Exception:
         return 0.0
 

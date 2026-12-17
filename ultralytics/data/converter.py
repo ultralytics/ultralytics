@@ -1138,7 +1138,8 @@ async def _convert_ndjson_to_yolo(
     def fetch(session, url):
         """Read a complete response in the worker thread, including with urllib3 1.x."""
         with session.get(url, timeout=30, stream=True) as response:
-            response.raise_for_status()
+            if response.status_code >= 400:  # raise_for_status() accepts nonstandard 6xx errors
+                raise requests.HTTPError(response=response)
             response.raw.enforce_content_length = True
             return response.content
 
@@ -1232,6 +1233,7 @@ async def _convert_ndjson_to_yolo(
         """Reuse one connection pool per worker, drawing from the same iterator on the event loop."""
         count = 0
         with requests.Session() as session:
+            session.cookies = cookies
             for record in records:
                 count += await process_record(session, record)
                 pbar.update(1)
@@ -1239,6 +1241,7 @@ async def _convert_ndjson_to_yolo(
 
     import requests
 
+    cookies = requests.cookies.RequestsCookieJar()  # share authentication across this conversion
     records = iter(image_records)
     workers = 128
     desc = (

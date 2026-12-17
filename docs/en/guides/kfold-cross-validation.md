@@ -11,7 +11,7 @@ keywords: Ultralytics, YOLO, K-Fold Cross Validation, object detection, sklearn,
 This guide shows how to implement [K-Fold Cross Validation](https://www.ultralytics.com/glossary/cross-validation) for [object detection](https://www.ultralytics.com/glossary/object-detection) datasets in the Ultralytics ecosystem. It uses the YOLO detection format and Python libraries such as scikit-learn, pandas, and PyYAML to walk through the setup, generating feature vectors, running a K-Fold dataset split, and training an Ultralytics YOLO26 model on each fold.
 
 <p align="center">
-  <img width="800" src="https://cdn.ul.run/i/24679d9b2406fea3afbf6a4bd0f175fa.avif" alt="K-fold cross validation data splitting">
+  <img width="800" src="https://cdn.ul.run/i/03cfaaf1b9825617174407b4b4b49691.avif" alt="K-fold cross validation on African Wildlife images: each of five folds serves once as the validation fold">
 </p>
 
 Whether your project involves the African Wildlife dataset or a custom data source, this tutorial helps you understand and apply K-Fold Cross Validation to estimate how well your [machine learning](https://www.ultralytics.com/glossary/machine-learning-ml) model generalizes. While we're applying `k=5` folds for this tutorial, keep in mind that the optimal number of folds can vary depending on your dataset and the specifics of your project. K-Fold Cross Validation delivers the most value when your dataset is small, noisy, or highly variable; for large, diverse datasets, a [well-constructed train/val/test split](https://academy.ultralytics.com/courses/computer-vision-foundations/splits-that-tell-the-truth) is usually sufficient.

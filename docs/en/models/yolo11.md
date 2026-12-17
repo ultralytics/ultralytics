@@ -58,7 +58,7 @@ This table provides an overview of the YOLO11 model variants, their tasks, and t
 
 Latency is the average time per image. The ± value shows how much it varies between runs (one standard deviation, 1σ). We timed single images after warmup on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and an RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing such as NMS.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLO11"]'></canvas>
+<benchmark-chart models="YOLO11"></benchmark-chart>
 
 !!! tip "Performance"
 

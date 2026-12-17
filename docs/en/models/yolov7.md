@@ -14,7 +14,7 @@ YOLOv7, released in July 2022, was a significant advancement in real-time [objec
 
 The [YOLOv7 paper](https://arxiv.org/pdf/2207.02696) supplies the accuracy metrics and historical figure above. The table uses TensorRT 11.5 FP16 on an RTX PRO 6000 for batch-one latency and batch-32 throughput. The released YOLOv7-tiny checkpoint uses LeakyReLU, so the table omits the paper’s SiLU accuracy.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv7"]'></canvas>
+<benchmark-chart models="YOLOv7"></benchmark-chart>
 
 !!! tip "Performance"
 

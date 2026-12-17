@@ -140,7 +140,7 @@ validation uses rectangular batches (`rect=True`).
 
     These research results may change during final R&D. Public weights and reproduction instructions will accompany the release.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLO27", "YOLO26"]'></canvas>
+<benchmark-chart models="YOLO27,YOLO26"></benchmark-chart>
 
 !!! tip "Performance"
 

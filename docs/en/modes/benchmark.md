@@ -13,7 +13,7 @@ Benchmark mode exports a model and evaluates each selected format. Use it to com
 
 ## Benchmark Visualization
 
-<canvas id="modelComparisonChart" width="1024" height="400"></canvas>
+<benchmark-chart></benchmark-chart>
 
 ## Set up a fair comparison
 

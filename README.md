@@ -132,7 +132,7 @@ Ultralytics supports a wide range of YOLO models, from early versions like [YOLO
 <br>
 <br>
 
-Latency is the mean ± standard deviation for batch-one inference after warmup. Preprocessing and external NMS are excluded. CPU tests use ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores. GPU tests use TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000.
+Latency (mean ± SD, batch 1) on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external NMS.
 
 <details open><summary>Detection (COCO)</summary>
 

@@ -132,7 +132,7 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 <br>
 <br>
 
-延迟为预热后单张图像推理（`batch=1`）的平均值 ± 标准差，不含预处理及外部后处理。CPU 使用 AMD EPYC 9655 的 8 个核心和 ONNX Runtime 1.32 FP32，GPU 使用 NVIDIA RTX PRO 6000 和 TensorRT 11.5 FP16。
+延迟（均值 ± 标准差，batch=1）在 EPYC 9655 的 8 个核心（ONNX Runtime 1.32 FP32）和 RTX PRO 6000（TensorRT 11.5 FP16）上测得，不含预处理和外部 NMS。
 
 <details open><summary>检测 (COCO)</summary>
 

@@ -30,7 +30,9 @@ pip install -r requirements.txt # install
 
 Select a [pretrained model](https://github.com/ultralytics/yolov5#pretrained-checkpoints) to start training from. Here we select [YOLOv5s](https://github.com/ultralytics/yolov5/blob/master/models/yolov5s.yaml), a small and fast model. We will train this model with Multi-GPU on the [COCO](https://github.com/ultralytics/yolov5/blob/master/data/scripts/get_coco.sh) dataset.
 
-<p align="center"><img width="700" alt="YOLOv5 model size, speed and mAP comparison chart" src="https://cdn.ul.run/i/d41839d4750825bc166761e37782ab31.avif"></p>
+The chart measures single-GPU inference at 640 px. YOLOv5s takes 0.367 ms per image. The examples below measure training across different GPU counts.
+
+<p align="center"><img width="700" alt="YOLOv5 model size, speed and mAP comparison chart" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/yolov5-model-comparison.avif"></p>
 
 ### Single GPU
 

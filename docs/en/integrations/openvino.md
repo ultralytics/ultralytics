@@ -258,7 +258,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## OpenVINO YOLO26 Benchmarks
 
-The tables below compare PyTorch with FP32, FP16, and INT8 OpenVINO models of every YOLO26 detection model. The first set was measured on a server CPU with COCO val2017 accuracy, and the second set on three Intel Core Ultra processors with their CPU and GPU, and the NPU of two of them. The [YOLO26 model page](../models/yolo26.md) lists the accuracy, CPU ONNX speed, and T4 TensorRT speed of every model.
+The tables below compare PyTorch with FP32, FP16, and INT8 OpenVINO models of every YOLO26 detection model. The first set was measured on a server CPU with COCO val2017 accuracy, and the second set on three Intel Core Ultra processors with their CPU and GPU, and the NPU of two of them. For all tasks, the [YOLO26 model page](../models/yolo26.md#performance-metrics) reports accuracy and batch-one latency on AMD EPYC 9655 (ONNX Runtime FP32) and NVIDIA RTX PRO 6000 (TensorRT FP16).
 
 ### FP32, FP16, and INT8 on a Server CPU
 

@@ -457,10 +457,10 @@ Here we compare SAM 3's capabilities with SAM 2 and [YOLO26](yolo26.md) models:
 | **Video Tracking**           | ✅ Multi-object with identities       | ✅ Multi-object      | ✅ Multi-object  |
 | **LVIS Mask AP (zero-shot)** | **47.0**                              | N/A                  | N/A              |
 | **MOSEv2 J&F**               | **60.1**                              | 47.9                 | N/A              |
-| **Speed (GPU, ms/im)**       | 2921                                  | 857                  | **8.4**          |
+| **Speed (GPU, ms/im)**       | 984.79                                | 552.60               | **3.45**         |
 | **Model Size**               | 3.45 GB                               | 162 MB (base)        | **6.4 MB**       |
 
-Speed benchmarked on NVIDIA RTX PRO 6000 with `torch==2.9.1` and `ultralytics==8.4.19`.
+See the [inference comparison](#sam-comparison-vs-yolo) below for the GPU benchmark setup.
 
 **Key Takeaways**:
 
@@ -475,19 +475,22 @@ Comparing SAM 3, SAM 2, SAM, MobileSAM, and FastSAM against Ultralytics YOLO seg
 
 | Model                                                                                          | Size<br><sup>(MB)</sup> | Parameters<br><sup>(M)</sup> | Speed (GPU)<br><sup>(ms/im)</sup> |
 | ---------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------- | --------------------------------- |
-| [Meta SAM-b](sam.md)                                                                           | 375                     | 93.7                         | 1306                              |
-| [Meta SAM2-b](sam-2.md)                                                                        | 162                     | 80.8                         | 857                               |
-| [Meta SAM2-t](sam-2.md)                                                                        | 78.1                    | 38.9                         | 668                               |
-| Meta SAM3                                                                                      | 3450                    | 473.6                        | 2921                              |
-| [MobileSAM](mobile-sam.md)                                                                     | 40.7                    | 10.1                         | 605                               |
-| [FastSAM-s](fast-sam.md) with YOLOv8 [backbone](https://www.ultralytics.com/glossary/backbone) | 23.7                    | 11.8                         | 55.9                              |
-| Ultralytics [YOLOv8n-seg](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-seg)     | 6.7 (515x smaller)      | 3.4 (139.1x less)            | 17.4 (167x faster)                |
-| Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg)     | **5.9** (585x smaller)  | 2.9 (163.1x less)            | 12.6 (231x faster)                |
-| Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg)     | 6.4 (539x smaller)      | **2.7** (175.2x less)        | **8.4** (347x faster)             |
+| [Meta SAM-b](sam.md)                                                                           | 375                     | 93.7                         | 563.43                            |
+| [Meta SAM2-b](sam-2.md)                                                                        | 162                     | 80.8                         | 552.60                            |
+| [Meta SAM2-t](sam-2.md)                                                                        | 78.1                    | 38.9                         | 531.97                            |
+| Meta SAM3                                                                                      | 3450                    | 473.6                        | 984.79                            |
+| [Meta SAM 3.1](#sam-31)                                                                        | —                       | —                            | 983.17                            |
+| [MobileSAM](mobile-sam.md)                                                                     | 40.7                    | 10.1                         | 535.75                            |
+| [FastSAM-s](fast-sam.md) with YOLOv8 [backbone](https://www.ultralytics.com/glossary/backbone) | 23.7                    | 11.8                         | **2.39**                          |
+| Ultralytics [YOLOv8n-seg](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-seg)     | 6.7 (515x smaller)      | 3.4 (139.1x less)            | 2.46                              |
+| Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg)     | **5.9** (585x smaller)  | 2.9 (163.1x less)            | 3.03                              |
+| Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg)     | 6.4 (539x smaller)      | **2.7** (175.2x less)        | 3.45                              |
 
-This comparison demonstrates the substantial differences in model sizes and speeds between SAM variants and YOLO segmentation models. While SAM provides unique automatic segmentation capabilities, YOLO models, particularly YOLOv8n-seg, YOLO11n-seg and YOLO26n-seg, are significantly smaller, faster, and more computationally efficient.
+FastSAM-s recorded the lowest mean GPU latency at 2.39 ms per image. The three YOLO models took 2.46–3.45 ms, compared with 531.97–984.79 ms for MobileSAM and the Meta SAM models. Automatic mask generation and class-based instance segmentation solve different tasks.
 
-Tests run on an NVIDIA RTX PRO 6000 with 96GB of VRAM using `torch==2.9.1` and `ultralytics==8.4.19`. To reproduce this test:
+We measured mean PyTorch 2.16 inference time with Ultralytics 8.4.244 on an NVIDIA RTX PRO 6000. We used `bus.jpg` and `zidane.jpg` at batch 1 after warmup (10 images for automatic SAM masks, 100 for FastSAM and YOLO). SAM 3.1 uses the multiplex checkpoint in single-image mode. These timings exclude video tracking.
+
+On eight AMD EPYC 9655 cores, automatic mask generation averaged 49.16 s for SAM 3 and 61.45 s for SAM 3.1 over six images each.
 
 !!! example
 
@@ -497,21 +500,21 @@ Tests run on an NVIDIA RTX PRO 6000 with 96GB of VRAM using `torch==2.9.1` and `
         from ultralytics import ASSETS, SAM, YOLO, FastSAM
 
         # Profile SAM3, SAM2-t, SAM2-b, SAM-b, MobileSAM
-        for file in ["sam_b.pt", "sam2_b.pt", "sam2_t.pt", "mobile_sam.pt", "sam3.pt"]:
+        for file in ["sam_b.pt", "sam2_b.pt", "sam2_t.pt", "mobile_sam.pt", "sam3.pt", "sam3.1_multiplex.pt"]:
             model = SAM(file)
             model.info()
-            model(ASSETS)
+            model(ASSETS, batch=1, device=0)
 
         # Profile FastSAM-s
         model = FastSAM("FastSAM-s.pt")
         model.info()
-        model(ASSETS)
+        model(ASSETS, batch=1, device=0)
 
         # Profile YOLO models
         for file_name in ["yolov8n-seg.pt", "yolo11n-seg.pt", "yolo26n-seg.pt"]:
             model = YOLO(file_name)
             model.info()
-            model(ASSETS, nms=False)  # YOLO26 NMS-free head; no-op for YOLOv8/YOLO11
+            model(ASSETS, batch=1, device=0)
         ```
 
 ## Evaluation Metrics

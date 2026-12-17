@@ -42,7 +42,7 @@ The classifiers below use [ImageNet](../datasets/classify/imagenet.md) weights. 
 {% include "macros/yolo-cls-perf.md" %}
 
 - **Top-1** and **top-5** accuracy measure how often the correct class ranks first or among the first five predictions on the [ImageNet](https://www.image-net.org/) validation set. <br>Reproduce with `yolo classify val data=path/to/ImageNet device=0`
-- **Latency** is averaged over ImageNet val images with ONNX Runtime on CPU and TensorRT 10 on an NVIDIA T4 GPU.
+- Latency is the mean ± standard deviation for batch-one inference after warmup. Preprocessing and external NMS are excluded. CPU tests use ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores. GPU tests use TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000.
 - **Params** and **FLOPs** values are for the fused model after `model.fuse()`, which merges Conv and BatchNorm layers. Pretrained checkpoints retain the full training architecture and may show higher counts.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary classification speed and model sizes.

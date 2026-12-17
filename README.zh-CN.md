@@ -32,8 +32,10 @@
 
 如需商业用途，请在 [Ultralytics 授权许可](https://www.ultralytics.com/license)申请企业许可证。
 
+在 640 像素输入下，YOLO26n 的 COCO mAP 为 40.9，在 RTX PRO 6000 上单张推理耗时 0.447 毫秒。YOLO26x 的 mAP 为 57.5，耗时 1.859 毫秒。两者均使用默认检测头，计时不含外部 NMS。
+
 <a href="https://platform.ultralytics.com/ultralytics/yolo26" target="_blank">
-  <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/refs/heads/main/yolo/performance-comparison.png" alt="YOLO26 performance plots">
+  <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-comparison.png" alt="YOLO26 在 RTX PRO 6000 上的性能">
 </a>
 
 <div align="center">
@@ -132,20 +134,21 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 <br>
 <br>
 
+延迟为预热后单张图像推理（`batch=1`）的平均值 ± 标准差，不含预处理及外部后处理。CPU 使用 AMD EPYC 9655 的 8 个核心和 ONNX Runtime 1.32 FP32，GPU 使用 NVIDIA RTX PRO 6000 和 TensorRT 11.5 FP16。
+
 <details open><summary>检测 (COCO)</summary>
 
 浏览[检测文档](https://docs.ultralytics.com/tasks/detect)获取使用示例。这些模型在 [COCO 数据集](https://cocodataset.org/)上训练，包含 80 个对象类别。
 
-| 模型                                                                   | 尺寸<br><sup>(像素)</sup> | mAP<sup>val</sup><sub>50-95</sub> | mAP<sup>val</sup><sub>50-95</sub><br>(e2e) | 速度<br><sup>CPU ONNX<br>(毫秒)</sup> | 速度<br><sup>T4 TensorRT10<br>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
-| ---------------------------------------------------------------------- | ------------------------- | --------------------------------- | ------------------------------------------ | ------------------------------------- | ------------------------------------------ | ------------------------- | -------------------------- |
-| [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) | 640                       | 40.9                              | 40.1                                       | 38.9 ± 0.7                            | 1.7 ± 0.0                                  | 2.4                       | 5.5                        |
-| [YOLO26s](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s) | 640                       | 48.6                              | 47.8                                       | 87.2 ± 0.9                            | 2.5 ± 0.0                                  | 9.5                       | 20.9                       |
-| [YOLO26m](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m) | 640                       | 53.1                              | 52.5                                       | 220.0 ± 1.4                           | 4.7 ± 0.1                                  | 20.4                      | 68.4                       |
-| [YOLO26l](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l) | 640                       | 55.0                              | 54.4                                       | 286.2 ± 2.0                           | 6.2 ± 0.2                                  | 24.8                      | 86.8                       |
-| [YOLO26x](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x) | 640                       | 57.5                              | 56.9                                       | 525.8 ± 4.0                           | 11.8 ± 0.2                                 | 55.7                      | 194.4                      |
+| 模型                                                                   | 尺寸<br><sup>(像素)</sup> | mAP<sup>val</sup><sub>50-95</sub> | mAP<sup>val</sup><sub>50-95</sub><br>(e2e) | CPU 延迟<br><sup>(毫秒)</sup> | GPU 延迟<br><sup>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
+| ---------------------------------------------------------------------- | ------------------------- | --------------------------------- | ------------------------------------------ | ----------------------------- | ----------------------------- | ------------------------- | -------------------------- |
+| [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) | 640                       | 40.9                              | 40.1                                       | 5.49 ± 0.03                   | 0.447 ± 0.001                 | 2.4                       | 5.5                        |
+| [YOLO26s](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s) | 640                       | 48.6                              | 47.8                                       | 15.83 ± 0.06                  | 0.592 ± 0.001                 | 9.5                       | 20.9                       |
+| [YOLO26m](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m) | 640                       | 53.1                              | 52.5                                       | 47.82 ± 0.11                  | 0.924 ± 0.009                 | 20.4                      | 68.4                       |
+| [YOLO26l](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l) | 640                       | 55.0                              | 54.4                                       | 59.54 ± 0.17                  | 1.251 ± 0.012                 | 24.8                      | 86.8                       |
+| [YOLO26x](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x) | 640                       | 57.5                              | 56.9                                       | 125.82 ± 0.19                 | 1.859 ± 0.022                 | 55.7                      | 194.4                      |
 
 - **mAP<sup>val</sup>** 值指的是在 [COCO val2017](https://cocodataset.org/) 数据集上的单模型单尺度性能。详见 [YOLO 性能指标](https://docs.ultralytics.com/guides/yolo-performance-metrics)。<br>使用 `yolo detect val data=coco.yaml device=0` 复现结果，添加 `nms=False` 可复现 e2e 列。
-- **速度** 指标是对 COCO val 图像进行平均测量的，CPU 使用 [ONNX](https://onnx.ai/)，GPU 使用 NVIDIA T4 上的 [TensorRT10](https://developer.nvidia.com/tensorrt)。
 
 </details>
 
@@ -153,16 +156,15 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 
 请参阅[分割文档](https://docs.ultralytics.com/tasks/segment)获取使用示例。这些模型在 [COCO-Seg](https://docs.ultralytics.com/datasets/segment/coco) 数据集上训练，包含 80 个类别。
 
-| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | mAP<sup>box</sup><sub>50-95</sub><br>(e2e) | mAP<sup>mask</sup><sub>50-95</sub><br>(e2e) | 速度<br><sup>CPU ONNX<br>(毫秒)</sup> | 速度<br><sup>T4 TensorRT10<br>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
-| ------------------------------------------------------------------------------ | ------------------------- | ------------------------------------------ | ------------------------------------------- | ------------------------------------- | ------------------------------------------ | ------------------------- | -------------------------- |
-| [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) | 640                       | 39.6                                       | 33.9                                        | 53.3 ± 0.5                            | 2.1 ± 0.0                                  | 2.7                       | 9.3                        |
-| [YOLO26s-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-seg) | 640                       | 47.3                                       | 40.0                                        | 118.4 ± 0.9                           | 3.3 ± 0.0                                  | 10.4                      | 34.5                       |
-| [YOLO26m-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-seg) | 640                       | 52.5                                       | 44.1                                        | 328.2 ± 2.4                           | 6.7 ± 0.1                                  | 23.6                      | 121.7                      |
-| [YOLO26l-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-seg) | 640                       | 54.4                                       | 45.5                                        | 387.0 ± 3.7                           | 8.0 ± 0.1                                  | 28.0                      | 140.1                      |
-| [YOLO26x-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-seg) | 640                       | 56.5                                       | 47.0                                        | 787.0 ± 6.8                           | 16.4 ± 0.1                                 | 62.8                      | 314.0                      |
+| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | mAP<sup>box</sup><sub>50-95</sub> | mAP<sup>mask</sup><sub>50-95</sub> | CPU 延迟<br><sup>(毫秒)</sup> | GPU 延迟<br><sup>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
+| ------------------------------------------------------------------------------ | ------------------------- | --------------------------------- | ---------------------------------- | ----------------------------- | ----------------------------- | ------------------------- | -------------------------- |
+| [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) | 640                       | 40.6                              | 34.3                               | 8.92 ± 0.24                   | 0.506 ± 0.001                 | 2.7                       | 9.3                        |
+| [YOLO26s-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-seg) | 640                       | 48.2                              | 40.4                               | 26.06 ± 0.16                  | 0.669 ± 0.001                 | 10.4                      | 34.5                       |
+| [YOLO26m-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-seg) | 640                       | 53.1                              | 44.3                               | 81.33 ± 0.10                  | 1.170 ± 0.023                 | 23.6                      | 121.7                      |
+| [YOLO26l-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-seg) | 640                       | 55.2                              | 45.9                               | 92.02 ± 0.36                  | 1.511 ± 0.014                 | 28.0                      | 140.1                      |
+| [YOLO26x-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-seg) | 640                       | 57.2                              | 47.3                               | 197.15 ± 0.39                 | 2.274 ± 0.030                 | 62.8                      | 314.0                      |
 
-- **mAP<sup>val</sup>** 值指的是在 [COCO val2017](https://cocodataset.org/) 数据集上的单模型单尺度性能。详见 [YOLO 性能指标](https://docs.ultralytics.com/guides/yolo-performance-metrics)。<br>使用 `yolo segment val data=coco.yaml device=0 nms=False` 复现结果。
-- **速度** 指标是对 COCO val 图像进行平均测量的，CPU 使用 [ONNX](https://onnx.ai/)，GPU 使用 NVIDIA T4 上的 [TensorRT10](https://developer.nvidia.com/tensorrt)。
+- **mAP<sup>val</sup>** 值指的是在 [COCO val2017](https://cocodataset.org/) 数据集上的单模型单尺度性能。详见 [YOLO 性能指标](https://docs.ultralytics.com/guides/yolo-performance-metrics)。<br>使用 `yolo segment val data=coco.yaml device=0` 复现结果。
 
 </details>
 
@@ -170,16 +172,15 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 
 请参阅[语义分割文档](https://docs.ultralytics.com/tasks/semantic)获取使用示例。这些模型在 [Cityscapes](https://docs.ultralytics.com/datasets/semantic/cityscapes) 数据集上训练，包含 19 个类别。
 
-| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | mIoU<sup>val</sup> | 速度<br><sup>RTX3090 PyTorch<br>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
-| ------------------------------------------------------------------------------ | ------------------------- | ------------------ | -------------------------------------------- | ------------------------- | -------------------------- |
-| [YOLO26n-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-sem) | 1024 &times; 2048         | 78.3               | 4.4 ± 0.0                                    | 1.6                       | 23.8                       |
-| [YOLO26s-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-sem) | 1024 &times; 2048         | 80.8               | 8.4 ± 0.0                                    | 6.5                       | 91.0                       |
-| [YOLO26m-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-sem) | 1024 &times; 2048         | 82.0               | 19.9 ± 0.1                                   | 14.3                      | 305.5                      |
-| [YOLO26l-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-sem) | 1024 &times; 2048         | 82.9               | 26.5 ± 0.1                                   | 17.8                      | 388.2                      |
-| [YOLO26x-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-sem) | 1024 &times; 2048         | 83.6               | 48.9 ± 0.2                                   | 40.1                      | 866.9                      |
+| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | mIoU<sup>val</sup> | CPU 延迟<br><sup>(毫秒)</sup> | GPU 延迟<br><sup>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
+| ------------------------------------------------------------------------------ | ------------------------- | ------------------ | ----------------------------- | ----------------------------- | ------------------------- | -------------------------- |
+| [YOLO26n-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-sem) | 1024 &times; 2048         | 78.3               | 52.33 ± 0.13                  | 0.672 ± 0.006                 | 1.6                       | 23.8                       |
+| [YOLO26s-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-sem) | 1024 &times; 2048         | 80.8               | 112.10 ± 0.16                 | 1.041 ± 0.014                 | 6.5                       | 91.0                       |
+| [YOLO26m-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-sem) | 1024 &times; 2048         | 82.0               | 267.82 ± 0.61                 | 1.929 ± 0.020                 | 14.3                      | 305.5                      |
+| [YOLO26l-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-sem) | 1024 &times; 2048         | 82.9               | 332.82 ± 0.60                 | 2.567 ± 0.003                 | 17.8                      | 388.2                      |
+| [YOLO26x-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-sem) | 1024 &times; 2048         | 83.6               | 695.97 ± 1.52                 | 5.004 ± 0.073                 | 40.1                      | 866.9                      |
 
 - **mIoU<sup>val</sup>** 值指的是在 [Cityscapes](https://www.cityscapes-dataset.com/) 验证集上的单模型单尺度性能。<br>使用 `yolo semantic val data=cityscapes.yaml device=0 imgsz=2048` 复现结果。
-- **速度** 指标是在 RTX3090 实例上对 Cityscapes 验证集图像进行平均测量的。<br>使用 `yolo semantic val data=cityscapes.yaml batch=1 device=0|cpu imgsz=2048` 复现结果。
 
 </details>
 
@@ -187,19 +188,19 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 
 请参阅[深度估计文档](https://docs.ultralytics.com/tasks/depth)获取使用示例。这些模型在广泛的多数据集混合上预训练，并在 [NYU Depth V2](https://cs.nyu.edu/~fergus/datasets/nyu_depth_v2.html) Eigen 测试集上评估，预测每像素深度（单位为米）。
 
-| 模型                                                                               | 尺寸<br><sup>(像素)</sup> | δ<sup>NYU</sup><sub>1</sub> | abs_rel<sup>NYU</sup> | rmse<sup>NYU</sup> | 速度<br><sup>CPU ONNX<br>(毫秒)</sup> | 速度<br><sup>T4 TensorRT10<br>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
-| ---------------------------------------------------------------------------------- | ------------------------- | --------------------------- | --------------------- | ------------------ | ------------------------------------- | ------------------------------------------ | ------------------------- | -------------------------- |
-| [YOLO26n-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-depth) | 768                       | 0.882                       | 0.109                 | 0.414              | 272.0 ± 27.2                          | 2.7 ± 0.1                                  | 6.3                       | 46.9                       |
-| [YOLO26s-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-depth) | 768                       | 0.896                       | 0.104                 | 0.399              | 393.7 ± 13.1                          | 3.8 ± 0.0                                  | 13.2                      | 68.0                       |
-| [YOLO26m-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-depth) | 768                       | 0.921                       | 0.089                 | 0.364              | 621.5 ± 49.7                          | 6.0 ± 0.1                                  | 23.3                      | 130.4                      |
-| [YOLO26l-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-depth) | 768                       | 0.930                       | 0.083                 | 0.351              | 821.9 ± 50.7                          | 7.7 ± 0.1                                  | 27.7                      | 157.0                      |
-| [YOLO26x-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-depth) | 768                       | 0.933                       | 0.080                 | 0.344              | 1240.9 ± 73.3                         | 13.6 ± 0.2                                 | 57.0                      | 301.7                      |
+| 模型                                                                               | 尺寸<br><sup>(像素)</sup> | δ<sup>NYU</sup><sub>1</sub> | abs_rel<sup>NYU</sup> | rmse<sup>NYU</sup> | CPU 延迟<br><sup>(毫秒)</sup> | GPU 延迟<br><sup>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
+| ---------------------------------------------------------------------------------- | ------------------------- | --------------------------- | --------------------- | ------------------ | ----------------------------- | ----------------------------- | ------------------------- | -------------------------- |
+| [YOLO26n-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-depth) | 768                       | 0.882                       | 0.109                 | 0.414              | 31.70 ± 0.07                  | 0.589 ± 0.001                 | 6.3                       | 46.9                       |
+| [YOLO26s-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-depth) | 768                       | 0.896                       | 0.104                 | 0.399              | 45.31 ± 1.42                  | 0.713 ± 0.001                 | 13.2                      | 68.0                       |
+| [YOLO26m-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-depth) | 768                       | 0.921                       | 0.089                 | 0.364              | 91.81 ± 0.14                  | 0.987 ± 0.001                 | 23.3                      | 130.4                      |
+| [YOLO26l-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-depth) | 768                       | 0.930                       | 0.083                 | 0.351              | 107.12 ± 0.29                 | 1.348 ± 0.019                 | 27.7                      | 157.0                      |
+| [YOLO26x-depth](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-depth) | 768                       | 0.933                       | 0.080                 | 0.344              | 199.62 ± 0.88                 | 2.165 ± 0.003                 | 57.0                      | 301.7                      |
 
 - **δ<sup>NYU</sup><sub>1</sub>** 是在 NYU Depth V2 Eigen 测试集（654 张图像）上，通过多尺度 + 水平翻转 TTA 和对数最小二乘对齐后，预测深度在真实深度 1.25 倍范围内的像素占比。
 - 不使用 TTA 的单尺度准确率可通过 `yolo depth val model=yolo26n-depth.pt data=nyu-depth.yaml imgsz=768 device=0`（为每个模型尺寸替换 `model=` 参数）复现，该方法采用中值（仅尺度）对齐，得分较低：δ<sub>1</sub> 0.783 (n), 0.793 (s), 0.840 (m), 0.853 (l), 0.860 (x)。
 - **abs_rel** 是预测深度与真实深度之间的平均绝对相对误差。
 - **rmse** 是均方根误差（单位为米）。
-- **速度** 为纯推理延迟（不含前/后处理），在 `imgsz=768`、`batch=1` 下测得，经预热后取多次计时运行的均值 ± 标准差。**CPU ONNX** 为在 32 核 Intel Xeon (Skylake) 上以 ONNX Runtime fp32 运行；**T4 TensorRT10** 为在 Tesla T4 上以 TensorRT fp16 运行。
+
 - **参数** 和 **FLOPs** 在 768×768（已发布权重的训练分辨率）下测量。
 
 </details>
@@ -208,16 +209,15 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 
 请查阅[分类文档](https://docs.ultralytics.com/tasks/classify)获取使用示例。这些模型在 [ImageNet](https://docs.ultralytics.com/datasets/classify/imagenet) 数据集上训练，涵盖 1000 个类别。
 
-| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | acc<br><sup>top1</sup> | acc<br><sup>top5</sup> | 速度<br><sup>CPU ONNX<br>(毫秒)</sup> | 速度<br><sup>T4 TensorRT10<br>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿) @ 224</sup> |
-| ------------------------------------------------------------------------------ | ------------------------- | ---------------------- | ---------------------- | ------------------------------------- | ------------------------------------------ | ------------------------- | -------------------------------- |
-| [YOLO26n-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-cls) | 224                       | 71.4                   | 90.1                   | 5.0 ± 0.3                             | 1.1 ± 0.0                                  | 2.8                       | 0.4                              |
-| [YOLO26s-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-cls) | 224                       | 76.0                   | 92.9                   | 7.9 ± 0.2                             | 1.3 ± 0.0                                  | 6.7                       | 1.5                              |
-| [YOLO26m-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-cls) | 224                       | 78.1                   | 94.2                   | 17.2 ± 0.4                            | 2.0 ± 0.0                                  | 11.6                      | 4.8                              |
-| [YOLO26l-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-cls) | 224                       | 79.0                   | 94.6                   | 23.2 ± 0.3                            | 2.8 ± 0.0                                  | 14.1                      | 6.0                              |
-| [YOLO26x-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-cls) | 224                       | 79.9                   | 95.0                   | 41.4 ± 0.9                            | 3.8 ± 0.0                                  | 29.6                      | 13.5                             |
+| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | acc<br><sup>top1</sup> | acc<br><sup>top5</sup> | CPU 延迟<br><sup>(毫秒)</sup> | GPU 延迟<br><sup>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿) @ 224</sup> |
+| ------------------------------------------------------------------------------ | ------------------------- | ---------------------- | ---------------------- | ----------------------------- | ----------------------------- | ------------------------- | -------------------------------- |
+| [YOLO26n-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-cls) | 224                       | 71.4                   | 90.1                   | 0.53 ± 0.01                   | 0.166 ± 0.000                 | 2.8                       | 0.4                              |
+| [YOLO26s-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-cls) | 224                       | 76.0                   | 92.9                   | 1.21 ± 0.05                   | 0.197 ± 0.001                 | 6.7                       | 1.5                              |
+| [YOLO26m-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-cls) | 224                       | 78.1                   | 94.2                   | 3.15 ± 0.01                   | 0.265 ± 0.000                 | 11.6                      | 4.8                              |
+| [YOLO26l-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-cls) | 224                       | 79.0                   | 94.6                   | 4.46 ± 0.13                   | 0.400 ± 0.001                 | 14.1                      | 6.0                              |
+| [YOLO26x-cls](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-cls) | 224                       | 79.9                   | 95.0                   | 9.52 ± 0.02                   | 0.504 ± 0.001                 | 29.6                      | 13.5                             |
 
 - **acc** 值表示模型在 [ImageNet](https://www.image-net.org/) 数据集验证集上的准确率。<br>使用 `yolo classify val data=path/to/ImageNet device=0` 复现结果。
-- **速度** 指标是对 ImageNet val 图像进行平均测量的，CPU 使用 [ONNX](https://onnx.ai/)，GPU 使用 NVIDIA T4 上的 [TensorRT10](https://developer.nvidia.com/tensorrt)。
 
 </details>
 
@@ -225,16 +225,15 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 
 请参阅[姿态估计文档](https://docs.ultralytics.com/tasks/pose)获取使用示例。这些模型在 [COCO-Pose](https://docs.ultralytics.com/datasets/pose/coco) 数据集上训练，专注于 'person' 类别。
 
-| 模型                                                                             | 尺寸<br><sup>(像素)</sup> | mAP<sup>pose</sup><sub>50-95</sub><br>(e2e) | mAP<sup>pose</sup><sub>50</sub><br>(e2e) | 速度<br><sup>CPU ONNX<br>(毫秒)</sup> | 速度<br><sup>T4 TensorRT10<br>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
-| -------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------- | ---------------------------------------- | ------------------------------------- | ------------------------------------------ | ------------------------- | -------------------------- |
-| [YOLO26n-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-pose) | 640                       | 57.2                                        | 83.3                                     | 40.3 ± 0.5                            | 1.8 ± 0.0                                  | 2.9                       | 7.6                        |
-| [YOLO26s-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-pose) | 640                       | 63.0                                        | 86.6                                     | 85.3 ± 0.9                            | 2.7 ± 0.0                                  | 10.4                      | 24.1                       |
-| [YOLO26m-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-pose) | 640                       | 68.8                                        | 89.6                                     | 218.0 ± 1.5                           | 5.0 ± 0.1                                  | 21.5                      | 73.3                       |
-| [YOLO26l-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-pose) | 640                       | 70.4                                        | 90.5                                     | 275.4 ± 2.4                           | 6.5 ± 0.1                                  | 25.9                      | 91.7                       |
-| [YOLO26x-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-pose) | 640                       | 71.6                                        | 91.6                                     | 565.4 ± 3.0                           | 12.2 ± 0.2                                 | 57.6                      | 202.3                      |
+| 模型                                                                             | 尺寸<br><sup>(像素)</sup> | mAP<sup>pose</sup><sub>50-95</sub> | mAP<sup>pose</sup><sub>50</sub> | CPU 延迟<br><sup>(毫秒)</sup> | GPU 延迟<br><sup>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
+| -------------------------------------------------------------------------------- | ------------------------- | ---------------------------------- | ------------------------------- | ----------------------------- | ----------------------------- | ------------------------- | -------------------------- |
+| [YOLO26n-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-pose) | 640                       | 56.9                               | 83.1                            | 7.16 ± 0.23                   | 0.448 ± 0.001                 | 2.9                       | 7.6                        |
+| [YOLO26s-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-pose) | 640                       | 62.9                               | 86.7                            | 17.67 ± 0.11                  | 0.591 ± 0.004                 | 10.4                      | 24.1                       |
+| [YOLO26m-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-pose) | 640                       | 68.8                               | 89.6                            | 48.92 ± 1.66                  | 0.964 ± 0.007                 | 21.5                      | 73.3                       |
+| [YOLO26l-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-pose) | 640                       | 70.3                               | 90.6                            | 61.87 ± 0.16                  | 1.298 ± 0.002                 | 25.9                      | 91.7                       |
+| [YOLO26x-pose](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-pose) | 640                       | 71.7                               | 91.0                            | 129.20 ± 0.75                 | 1.926 ± 0.015                 | 57.6                      | 202.3                      |
 
-- **mAP<sup>val</sup>** 值指的是在 [COCO Keypoints val2017](https://docs.ultralytics.com/datasets/pose/coco) 数据集上的单模型单尺度性能。详见 [YOLO 性能指标](https://docs.ultralytics.com/guides/yolo-performance-metrics)。<br>使用 `yolo pose val data=coco-pose.yaml device=0 nms=False` 复现结果。
-- **速度** 指标是对 COCO val 图像进行平均测量的，CPU 使用 [ONNX](https://onnx.ai/)，GPU 使用 NVIDIA T4 上的 [TensorRT10](https://developer.nvidia.com/tensorrt)。
+- **mAP<sup>val</sup>** 值指的是在 [COCO Keypoints val2017](https://docs.ultralytics.com/datasets/pose/coco) 数据集上的单模型单尺度性能。详见 [YOLO 性能指标](https://docs.ultralytics.com/guides/yolo-performance-metrics)。<br>使用 `yolo pose val data=coco-pose.yaml device=0` 复现结果。
 
 </details>
 
@@ -242,16 +241,15 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 
 请查阅 [OBB 文档](https://docs.ultralytics.com/tasks/obb)获取使用示例。这些模型在 [DOTAv1](https://docs.ultralytics.com/datasets/obb/dota-v2#dota-v10) 数据集上训练，包含 15 个类别。
 
-| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | mAP<sup>test</sup><sub>50-95</sub><br>(e2e) | mAP<sup>test</sup><sub>50</sub><br>(e2e) | 速度<br><sup>CPU ONNX<br>(毫秒)</sup> | 速度<br><sup>T4 TensorRT10<br>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
-| ------------------------------------------------------------------------------ | ------------------------- | ------------------------------------------- | ---------------------------------------- | ------------------------------------- | ------------------------------------------ | ------------------------- | -------------------------- |
-| [YOLO26n-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-obb) | 1024                      | 52.4                                        | 78.9                                     | 97.7 ± 0.9                            | 2.8 ± 0.0                                  | 2.4                       | 14.8                       |
-| [YOLO26s-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-obb) | 1024                      | 54.8                                        | 80.9                                     | 218.0 ± 1.4                           | 4.9 ± 0.1                                  | 9.8                       | 56.7                       |
-| [YOLO26m-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-obb) | 1024                      | 55.3                                        | 81.0                                     | 579.2 ± 3.8                           | 10.2 ± 0.3                                 | 21.2                      | 184.9                      |
-| [YOLO26l-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-obb) | 1024                      | 56.2                                        | 81.6                                     | 735.6 ± 3.1                           | 13.0 ± 0.2                                 | 25.6                      | 232.4                      |
-| [YOLO26x-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-obb) | 1024                      | 56.7                                        | 81.7                                     | 1485.7 ± 11.5                         | 30.5 ± 0.9                                 | 57.6                      | 520.1                      |
+| 模型                                                                           | 尺寸<br><sup>(像素)</sup> | mAP<sup>val</sup><sub>50-95</sub> | mAP<sup>val</sup><sub>50</sub> | CPU 延迟<br><sup>(毫秒)</sup> | GPU 延迟<br><sup>(毫秒)</sup> | 参数<br><sup>(百万)</sup> | FLOPs<br><sup>(十亿)</sup> |
+| ------------------------------------------------------------------------------ | ------------------------- | --------------------------------- | ------------------------------ | ----------------------------- | ----------------------------- | ------------------------- | -------------------------- |
+| [YOLO26n-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-obb) | 1024                      | 34.6                              | 57.2                           | 14.58 ± 0.03                  | 0.549 ± 0.003                 | 2.4                       | 14.8                       |
+| [YOLO26s-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26s-obb) | 1024                      | 38.3                              | 61.5                           | 50.11 ± 0.15                  | 0.884 ± 0.009                 | 9.8                       | 56.7                       |
+| [YOLO26m-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26m-obb) | 1024                      | 40.8                              | 65.1                           | 141.56 ± 0.25                 | 1.498 ± 0.002                 | 21.2                      | 184.9                      |
+| [YOLO26l-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-obb) | 1024                      | 41.4                              | 65.3                           | 172.68 ± 0.21                 | 2.014 ± 0.029                 | 25.6                      | 232.4                      |
+| [YOLO26x-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-obb) | 1024                      | 42.7                              | 67.2                           | 370.94 ± 0.96                 | 3.397 ± 0.003                 | 57.6                      | 520.1                      |
 
-- **mAP<sup>test</sup>** 值指的是在 [DOTAv1 测试集](https://captain-whu.github.io/DOTA/dataset.html)上的单模型多尺度性能。<br>通过 `yolo obb val data=DOTAv1.yaml device=0 split=test nms=False save_json=True` 复现结果，并将合并后的结果提交到 [DOTA 评估服务器](https://captain-whu.github.io/DOTA/evaluation.html)。
-- **速度** 指标是对 [DOTAv1 val 图像](https://docs.ultralytics.com/datasets/obb/dota-v2#dota-v10)进行平均测量的，CPU 使用 [ONNX](https://onnx.ai/)，GPU 使用 NVIDIA T4 上的 [TensorRT10](https://developer.nvidia.com/tensorrt)。
+- **mAP** 在 DOTAv1 验证集的 458 张原始图像上采用默认 NMS，以 1024 像素单尺度评估。此结果与多尺度测试集成绩分开报告。
 
 </details>
 

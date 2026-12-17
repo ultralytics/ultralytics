@@ -13,7 +13,7 @@ Start with `yolo26n.pt` for detection. [Choose weights by task](#supported-tasks
 
 [Ultralytics](https://www.ultralytics.com) YOLO26 is a unified family of real-time vision models described in the [Ultralytics YOLO26 paper](https://arxiv.org/abs/2606.03748). It introduces native [end-to-end inference](../guides/end2end-detection.md), a lighter detection head, an updated training recipe, and task-specific heads for detection, segmentation, classification, pose estimation, and oriented detection.
 
-Across its five detection scales, YOLO26 reaches **40.9-57.5 mAP on COCO** with NMS, and **40.1-56.9 mAP** with NMS-free inference at **1.7-11.8 ms T4 TensorRT latency**. The paper also reports **up to 43% faster CPU ONNX inference** for YOLO26n compared with YOLO11n on an Intel Xeon CPU @ 2.00 GHz.
+YOLO26 reaches **40.9–57.5 COCO mAP** with its default head at **0.447–1.859 ms** per image on an RTX PRO 6000. The optional NMS-free head reaches **40.1–56.9 mAP** at **0.511–1.937 ms**. YOLO26n reduces ONNX Runtime CPU latency by 37% compared with YOLO11n on an AMD EPYC 9655 (5.49 vs 8.66 ms).
 
 See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, and preliminary benchmarks.
 
@@ -34,7 +34,11 @@ See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, 
         yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
         ```
 
-![Ultralytics YOLO26 Comparison Plots](https://cdn.ul.run/i/1b042c1a3e984e8d2eb58c2af3c53965.avif)
+The CPU and GPU plots use the same COCO accuracy scale. Both show YOLO26 with its default detection head at 640 px. Latency excludes preprocessing and external NMS.
+
+![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-cpu.png)
+
+![YOLO26 accuracy vs GPU latency on NVIDIA RTX PRO 6000](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/Ultralytics-YOLO26-Benchmark.jpg)
 
 <p align="center">
   <br>
@@ -88,7 +92,9 @@ Together, these updates improve the accuracy-latency tradeoff across model scale
 - **Refined OBB Decoding**
   Introduces a specialized angle loss to improve detection accuracy for square-shaped objects and optimizes OBB decoding to resolve boundary discontinuity issues. The paper reports up to +3.4 mAP over YOLO11 on DOTA-v1.0 oriented detection.
 
-![Ultralytics YOLO26 End-to-End Comparison Plots](https://cdn.ul.run/i/93c237f74ef9032861f5c821943a2f7b.avif)
+For an NMS-free comparison with YOLOv10 and RT-DETR, use the optional one-to-one head (`nms=False`). YOLO26n reaches 40.1 COCO mAP at 0.511 ms per image with this head.
+
+![COCO mAP versus GPU latency for NMS-free detectors](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
 
 ## Supported Tasks and Modes
 
@@ -158,7 +164,11 @@ This unified framework covers real-time detection, instance segmentation, semant
 
         --8<-- "docs/macros/yolo-obb-perf.md"
 
-_Params and FLOPs values are for the fused model after Conv/BatchNorm folding and removal of the unused detection branch. [Speed measurements](https://www.ultralytics.com/benchmarks) select the NMS-free head with `nms=False`. Pretrained checkpoints retain the full training architecture and may show higher counts._
+Latency is the mean ± standard deviation for batch-one inference after warmup. Preprocessing and external NMS are excluded. CPU tests use ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores. GPU tests use TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000. Each static input shape uses 30 warmup runs followed by 100 CPU or 1,500 GPU runs. We discard outliers beyond two standard deviations over five CPU or three GPU passes. The software stack uses Ultralytics 8.4.244, Python 3.14.10, PyTorch 2.16, CUDA 13.5 and ONNX 1.21.
+
+The OBB scores use the 458 original DOTAv1 validation images at 1024 px with default NMS. The paper reports multiscale test results separately.
+
+_Params and FLOPs values are for the fused model after Conv/BatchNorm folding and removal of the unused detection branch. Latency uses the default head unless marked NMS-free (`nms=False`). Pretrained checkpoints retain the full training architecture and may show higher counts._
 
 ## Usage Examples
 
@@ -304,7 +314,7 @@ YOLO26 improves deployment efficiency with:
 - Optional native end-to-end inference without NMS (`nms=False`)
 - DFL-free regression and a lighter detection head
 - Fused-model export that removes training-only auxiliary components
-- Up to 43% faster CPU ONNX inference for YOLO26n versus YOLO11n on an Intel Xeon CPU @ 2.00 GHz
+- 37% lower CPU latency for YOLO26n than YOLO11n on AMD EPYC 9655
 - Flexible export formats including TensorRT, ONNX, CoreML, LiteRT, and OpenVINO
 
 ### How do I get started with YOLO26?

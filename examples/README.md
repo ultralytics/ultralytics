@@ -28,6 +28,21 @@ All C++ examples live under [`./cpp`](./cpp) and support every YOLO task except 
 
 ### Python
 
+To read text in a photo, try [Ultralytics YOLO-OCR](https://docs.ultralytics.com/guides/ocr) with Python 3.11 or later and `pip install -U ultralytics`. [Try the demo](https://www.ultralytics.com/use-cases/document-processing#inference) or run this example on your own image.
+
+```python
+import cv2
+
+from ultralytics import solutions
+
+ocr = solutions.OCR()
+result = ocr(cv2.imread("photo.jpg"))
+for word in result.texts:
+    print(word["line"], word["text"], word["confidence"])
+```
+
+The [number plate notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb) shows how to replace the default word detector with your own model.
+
 All Python examples live under [`./python`](./python). The inference examples support every YOLO task and generation through shared code in [`./python/common`](./python/common). See the [Python examples guide](./python) for details.
 
 | Title                                                                                                           | Backend               | Contributor                                                                                                                                         |

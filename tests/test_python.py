@@ -6,7 +6,6 @@ import os
 import platform
 import shutil
 import tarfile
-import urllib
 import zipfile
 from copy import copy
 from pathlib import Path
@@ -33,7 +32,6 @@ from ultralytics.utils import (
     IS_JETSON,
     IS_RASPBERRYPI,
     LINUX,
-    LOGGER,
     ONLINE,
     ROOT,
     WEIGHTS_DIR,
@@ -651,15 +649,10 @@ def test_predict_all_image_formats():
 
 @pytest.mark.slow
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
-@pytest.mark.skipif(is_github_action_running(), reason="No auth https://github.com/JuanBindez/pytubefix/issues/166")
+@pytest.mark.skipif(is_github_action_running(), reason="YouTube may require sign-in from CI runners")
 def test_youtube():
-    """Test YOLO model on a YouTube video stream, handling potential network-related errors."""
-    model = YOLO(MODEL)
-    try:
-        model.predict("https://youtu.be/G17sBkb38XQ", imgsz=32, save=True)
-    # Handle internet connection errors and 'urllib.error.HTTPError: HTTP Error 429: Too Many Requests'
-    except (urllib.error.HTTPError, ConnectionError) as e:
-        LOGGER.error(f"YouTube Test Error: {e}")
+    """Run prediction on a public YouTube video stream."""
+    assert YOLO(MODEL).predict("https://youtu.be/G17sBkb38XQ", imgsz=32, save=True)
 
 
 def test_track_second_association_indices():
@@ -788,11 +781,22 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids
         tracker.update(missing)
         assert not tracker.removed_stracks_frame
+        assert not len(tracker.update(boxes, conf_thresh=0.9))
+        assert not tracker.data["id"].size
 
         # A lower-scored detection can precede its foreground occluder in a caller-supplied batch.
         overlap = Boxes(torch.tensor([[130, 100, 150, 160, 0.3, 0], [120, 115, 148, 185, 0.9, 0]]), img.shape[:2])
         tracker.update(overlap, img)
         assert len(tracker.update(overlap, img)) == 1
+
+        # A weak observation at the old location must not take a fast-moving track's ID, even with a duplicate.
+        tracker.reset()
+        box = [200, 175, 328, 431]
+        for _ in range(10):
+            previous = tracker.update(Boxes(torch.tensor([[*box, 0.9, 0]]), img.shape[:2]))
+        detections = [[295, 175, 423, 431, 0.9, 0], [318, 175, 446, 431, 0.8, 0], [*box, 0.08, 0]]
+        tracks = tracker.update(Boxes(torch.tensor(detections), img.shape[:2]))
+        assert tracks[:, [4, -1]].tolist() == [[previous[0, 4], 0]]
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")

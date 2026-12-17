@@ -45,32 +45,32 @@ yolo predict model=yolo26n-depth.pt source=https://ultralytics.com/images/bus.jp
 - Single-scale accuracy without TTA is reproducible with `yolo depth val model=yolo26n-depth.pt data=nyu-depth.yaml imgsz=768 device=0` (substitute `model=` for each size), which uses median (scale-only) alignment and scores lower: δ<sub>1</sub> 0.783 (n), 0.793 (s), 0.840 (m), 0.853 (l), 0.860 (x).
 - **AbsRel** (`abs_rel`) is the mean absolute relative error between predicted and ground-truth depth values.
 - **RMSE** (`rmse`) is the root mean squared error in meters.
-- **Latency** measures inference alone at `imgsz=768`, `batch=1`, reported as mean ± std over timed runs after warmup. **CPU ONNX** is ONNX Runtime fp32 on a 32-core Intel Xeon (Skylake); **T4 TensorRT10** is TensorRT fp16 on a Tesla T4.
+- Latency is the average time per image. The ± value shows how much it varies between runs (one standard deviation, 1σ). We timed single images after warmup on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and an RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 - **Params** and **FLOPs** are measured at 768×768, the training resolution of the released weights.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary NYU Depth V2 results.
 
 ### Speed compared to Depth Anything V2
 
-Depth Anything V2 is a [widely used open baseline](https://www.ultralytics.com/blog/best-depth-estimation-models) for monocular depth. Its DINOv2 [vision transformer](https://www.ultralytics.com/glossary/vision-transformer-vit) backbone and DPT decoder are compute-heavy, so on the same Tesla T4 under TensorRT fp16 the smallest released Depth Anything V2 model is slower than every YOLO26 depth model — including YOLO26x-depth, which carries more than twice the parameters.
+Depth Anything V2 is a [widely used open baseline](https://www.ultralytics.com/blog/best-depth-estimation-models) for monocular depth. It uses a DINOv2 [vision transformer](https://www.ultralytics.com/glossary/vision-transformer-vit) backbone and a DPT decoder. At the resolutions below, YOLO26n through YOLO26l have lower TensorRT latency than Depth Anything V2 Small. YOLO26x takes longer than Small and less time than Base.
 
 At ~768 px — `imgsz=768` for YOLO26, the resolution its released weights are trained at, and 770 px for Depth Anything V2, whose DINOv2 backbone requires a multiple of its patch size of 14:
 
 {% include "macros/yolo-depth-speed-comparison.md" %}
 
-At ~640 px — `imgsz=640` and 644 px respectively — the ordering is unchanged, and YOLO26n-depth is 5.9× faster than Depth Anything V2 Small:
+At 640 px for YOLO26 and 644 px for Depth Anything V2, YOLO26n-depth takes 0.536 ms per image compared with 1.497 ms for Depth Anything V2 Small.
 
-| Model                   | T4 TensorRT10 (ms) |   FPS |
-| ----------------------- | -----------------: | ----: |
-| Depth Anything V2 Base  |              35.10 |  28.5 |
-| Depth Anything V2 Small |              13.62 |  73.4 |
-| YOLO26x-depth           |              10.26 |  97.5 |
-| YOLO26l-depth           |               6.14 | 162.8 |
-| YOLO26m-depth           |               4.71 | 212.1 |
-| YOLO26s-depth           |               3.08 | 324.4 |
-| YOLO26n-depth           |               2.29 | 436.9 |
+| Model                   | GPU latency (ms) |    FPS |
+| ----------------------- | ---------------: | -----: |
+| Depth Anything V2 Base  |            3.280 |  304.9 |
+| Depth Anything V2 Small |            1.497 |  668.1 |
+| YOLO26x-depth           |            1.804 |  554.3 |
+| YOLO26l-depth           |            1.275 |  784.3 |
+| YOLO26m-depth           |            0.935 | 1069.3 |
+| YOLO26s-depth           |            0.675 | 1481.2 |
+| YOLO26n-depth           |            0.536 | 1864.6 |
 
-- Latency is inference-only, `batch=1`, TensorRT fp16 on a Tesla T4 — the same harness as the model table above, shown here to two decimals; FPS is the reciprocal of the unrounded latency. The **Speedup** columns divide the Depth Anything V2 Small (20.99 ms) and Base (55.40 ms) latency by the YOLO26 latency.
+- FPS is 1,000 divided by unrounded latency in milliseconds. Each speedup divides the matching Depth Anything V2 latency by the YOLO26 latency.
 - Depth Anything V2 Small and Base are the released ViT-S and ViT-B checkpoints.
 - The comparison covers latency only — the two model families are not evaluated here under a shared accuracy protocol.
 

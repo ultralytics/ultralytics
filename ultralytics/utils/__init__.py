@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 import warnings
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from math import isfinite
 from pathlib import Path
 from threading import Lock
@@ -1694,20 +1694,17 @@ class SettingsManager(JSONDict):
 
     def __init__(self, file=SETTINGS_FILE, version="0.0.8"):
         """Initialize the SettingsManager with default settings and load user settings."""
-        import hashlib
-        import uuid
-
         root = GIT.root or Path()
         datasets_root = (root.parent if GIT.root and is_dir_writeable(root.parent) else root).resolve()
 
         self.file = Path(file)
         self.version = version
-        self.defaults = {
+        self._defaults = {
             "settings_version": version,  # Settings schema version
             "datasets_dir": str(datasets_root / "datasets"),  # Datasets directory
             "weights_dir": str(root / "weights"),  # Model weights directory
             "runs_dir": str(root / "runs"),  # Experiment runs directory
-            "uuid": hashlib.sha256(f"{uuid.getnode()}{platform.node()}".encode()).hexdigest(),  # MAC + host (Colab)
+            "uuid": "",  # string type for validation
             "sync": True,  # Enable synchronization
             "api_key": "",  # Ultralytics API Key
             "openai_api_key": "",  # OpenAI API Key
@@ -1737,10 +1734,19 @@ class SettingsManager(JSONDict):
 
             self._validate_settings()
 
+    @cached_property
+    def defaults(self) -> dict:
+        """Compute the default device ID only when defaults are needed, as getnode() can launch a subprocess."""
+        import hashlib
+        import uuid
+
+        self._defaults["uuid"] = hashlib.sha256(f"{uuid.getnode()}{platform.node()}".encode()).hexdigest()  # MAC + host
+        return self._defaults
+
     def _validate_settings(self):
         """Validate settings and migrate valid values to the current schema."""
-        correct_keys = frozenset(self.keys()) == frozenset(self.defaults.keys())
-        correct_types = all(isinstance(self.get(k), type(v)) for k, v in self.defaults.items())
+        correct_keys = self.keys() == self._defaults.keys()
+        correct_types = all(isinstance(self.get(k), type(v)) for k, v in self._defaults.items())
         correct_version = self.get("settings_version", "") == self.version
 
         if not (correct_keys and correct_types and correct_version):
@@ -1780,9 +1786,9 @@ class SettingsManager(JSONDict):
         """
         kwargs = dict(*args, **kwargs)  # every form dict.update() accepts
         for k, v in kwargs.items():
-            if k not in self.defaults:
+            if k not in self._defaults:
                 raise KeyError(f"No Ultralytics setting '{k}'. {self.help_msg}")
-            t = type(self.defaults[k])
+            t = type(self._defaults[k])
             if not isinstance(v, t):
                 raise TypeError(
                     f"Ultralytics setting '{k}' must be '{t.__name__}' type, not '{type(v).__name__}'. {self.help_msg}"

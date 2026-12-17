@@ -14,12 +14,12 @@ from typing import Any
 import cv2
 import numpy as np
 import torch
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, ops, threaded
 from ultralytics.utils.checks import FONT, is_ascii
 from ultralytics.utils.files import increment_path
-from ultralytics.utils.plots import Plots, _font, _font_name, _rtl
+from ultralytics.utils.plots import Plots, _font, _font_name, _image_draw, _rtl
 from ultralytics.utils.torch_utils import TORCH_1_10
 
 
@@ -292,7 +292,7 @@ def _text_mask(font, text: str) -> np.ndarray:
     """Rasterize text as an (h, w) float32 alpha mask anchored at its origin."""
     text = _rtl(text)
     im = Image.new("L", font.getsize(text))
-    ImageDraw.Draw(im).text((0, 0), text, fill=255, font=font)
+    _image_draw(im).text((0, 0), text, fill=255, font=font)
     return np.asarray(im, np.float32) / 255
 
 
@@ -302,7 +302,7 @@ def _label_patch(font, text: str, color: tuple, txt_color: tuple) -> np.ndarray:
     text = _rtl(text)
     w, h = font.getsize(text)
     im = Image.new("RGB", (w + 1, h + 1), color)  # channels pass through in the caller's (BGR) order
-    ImageDraw.Draw(im).text((0, 0), text, fill=txt_color, font=font)
+    _image_draw(im).text((0, 0), text, fill=txt_color, font=font)
     return np.asarray(im)
 
 
@@ -1262,7 +1262,7 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
     n = max(1, math.ceil(len(keys) ** 0.5))
     chart = Plots(510 * n, 510 * n)
     dot = Image.new("L", (52, 52))
-    ImageDraw.Draw(dot).ellipse((0, 0, 51, 51), fill=204)
+    _image_draw(dot).ellipse((0, 0, 51, 51), fill=204)
     dot = dot.resize((13, 13), Image.LANCZOS)
     for i, k in enumerate(keys):
         v = x[:, i]

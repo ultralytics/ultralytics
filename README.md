@@ -32,8 +32,6 @@ Find detailed documentation in the [Ultralytics Docs](https://docs.ultralytics.c
 
 Request an Enterprise License for commercial use at [Ultralytics Licensing](https://www.ultralytics.com/license).
 
-YOLO26n reaches 40.9 COCO mAP at 0.447 ms per image on an RTX PRO 6000. YOLO26x reaches 57.5 mAP at 1.859 ms. Both use the default detection head at 640 px, excluding external NMS.
-
 <a href="https://platform.ultralytics.com/ultralytics/yolo26" target="_blank">
   <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-comparison.png" alt="YOLO26 accuracy vs RTX PRO 6000 latency">
 </a>

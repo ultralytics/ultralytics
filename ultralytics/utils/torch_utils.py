@@ -43,6 +43,9 @@ from ultralytics.utils.checks import check_requirements, check_version
 from ultralytics.utils.cpu import CPUInfo
 from ultralytics.utils.patches import torch_load
 
+# Pinned XPU batches can be released before an asynchronous host-to-device copy finishes.
+BLOCKING_TRANSFER_DEVICES = frozenset({"cpu", "mps", "xpu"})
+
 # Version checks (all default to version>=min_version)
 TORCH_1_9 = check_version(TORCH_VERSION, "1.9.0")
 TORCH_1_10 = check_version(TORCH_VERSION, "1.10.0")

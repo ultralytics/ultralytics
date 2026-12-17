@@ -185,7 +185,7 @@ There are over 100 keyword arguments for all the various Ultralytics [tasks](../
 
 !!! example
 
-    To insert the [predict](../modes/predict.md) method, including all [inference arguments](../modes/predict.md#inference-arguments), use `ultra.kwargs-predict`, which will insert the following code (including comments).
+    To insert the [predict](../modes/predict.md) method, including all [inference arguments](../modes/predict.md#inference-arguments), use `ultra.kwargs-predict`, which inserts the following code with comments. Set `src` to an image or video path first, for example `src = ASSETS / "bus.jpg"` with the imports above.
 
     ```python
     model.predict(

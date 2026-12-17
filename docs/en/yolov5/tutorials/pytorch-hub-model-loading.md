@@ -106,7 +106,7 @@ Models can be transferred to any device after creation:
 ```python
 model.cpu()  # CPU
 model.cuda()  # GPU
-model.to(device)  # i.e. device=torch.device(0)
+model.to("cuda:0")  # Select the first GPU
 ```
 
 Models can also be created directly on any `device`:

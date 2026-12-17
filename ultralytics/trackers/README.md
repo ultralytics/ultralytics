@@ -41,254 +41,59 @@ Ultralytics YOLO supports the following tracking algorithms. Enable them by pass
 
 ## ⚙️ Usage
 
-To run the tracker on video streams, use a trained Detect, Segment, Pose, or OBB model like [Ultralytics YOLO26n](https://docs.ultralytics.com/models/yolo26), YOLO26n-seg, YOLO26n-pose, or YOLO26n-obb.
+Run [Ultralytics YOLO26n](https://docs.ultralytics.com/models/yolo26) on a short clip. Both examples save the video with a box and track ID for each tracked object.
 
 ```python
-# Python
 from ultralytics import YOLO
 
-# Load an official or custom model
-model = YOLO("yolo26n.pt")  # Load an official Detect model
-# model = YOLO("yolo26n-seg.pt")  # Load an official Segment model
-# model = YOLO("yolo26n-pose.pt")  # Load an official Pose model
-# model = YOLO("yolo26n-obb.pt")  # Load an official OBB model
-# model = YOLO("path/to/best.pt")  # Load a custom trained model
+# Load YOLO26 Nano
+model = YOLO("yolo26n.pt")
 
-# Perform tracking with the model
-results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True)  # Tracking with default tracker
-# results = model.track(source="https://youtu.be/LNwODJXcvt4", show=True, tracker="bytetrack.yaml")  # Tracking with ByteTrack tracker
+# Save a video with track IDs
+video = "https://ultralytics.com/assets/solutions_ci_demo.mp4"
+model.track(video, save=True)
 ```
 
 ```bash
-# CLI
-# Perform tracking with various models using the command line interface
-yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" # Official Detect model
-# yolo track model=yolo26n-seg.pt source="https://youtu.be/LNwODJXcvt4"  # Official Segment model
-# yolo track model=yolo26n-pose.pt source="https://youtu.be/LNwODJXcvt4" # Official Pose model
-# yolo track model=yolo26n-obb.pt source="https://youtu.be/LNwODJXcvt4"  # Official OBB model
-# yolo track model=path/to/best.pt source="https://youtu.be/LNwODJXcvt4" # Custom trained model
-
-# Track using ByteTrack tracker
-# yolo track model=path/to/best.pt tracker="bytetrack.yaml"
+yolo track model=yolo26n.pt source=https://ultralytics.com/assets/solutions_ci_demo.mp4
 ```
 
-As shown above, tracking is available for all [Detect](https://docs.ultralytics.com/tasks/detect), [Segment](https://docs.ultralytics.com/tasks/segment), [Pose](https://docs.ultralytics.com/tasks/pose), and [OBB](https://docs.ultralytics.com/tasks/obb) models when run on videos or streaming sources.
+Use a [Detect](https://docs.ultralytics.com/tasks/detect), [Segment](https://docs.ultralytics.com/tasks/segment), [Pose](https://docs.ultralytics.com/tasks/pose), or [OBB](https://docs.ultralytics.com/tasks/obb) model, or replace `yolo26n.pt` with your own `best.pt`. To [switch trackers](https://docs.ultralytics.com/modes/track#switching-trackers), pass `tracker="bytetrack.yaml"` to `model.track()` or add `tracker=bytetrack.yaml` to the CLI command.
 
 ## 🔧 Configuration
 
 ### Tracking Arguments
 
-Tracking configuration shares properties with the Predict mode, such as `conf` (confidence threshold), `iou` ([Intersection over Union](https://www.ultralytics.com/glossary/intersection-over-union-iou) threshold), and `show` (display results). Tracking lowers the default `conf` to 0.1 so trackers receive low-confidence detections. For additional configurations, refer to the [Predict mode documentation](https://docs.ultralytics.com/modes/predict).
-
-```python
-# Python
-from ultralytics import YOLO
-
-# Configure the tracking parameters and run the tracker
-model = YOLO("yolo26n.pt")
-results = model.track(source="https://youtu.be/LNwODJXcvt4", conf=0.1, iou=0.5, show=True)
-```
+Tracking shares [Predict arguments](https://docs.ultralytics.com/modes/predict) such as `conf`, `iou`, and `show`. The default tracking confidence threshold is 0.1 so low-confidence detections can help maintain tracks.
 
 ```bash
-# CLI
-# Configure tracking parameters and run the tracker using the command line interface
-yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" conf=0.1 iou=0.5 show
+yolo track model=yolo26n.pt source=video.mp4 conf=0.1 iou=0.5 show
 ```
 
 ### Tracker Selection
 
-Ultralytics allows you to use a modified tracker configuration file. Create a copy of a tracker config file (e.g., `custom_tracker.yaml`) from [ultralytics/cfg/trackers](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers) and adjust any configurations (except `tracker_type`) according to your needs.
-
-```python
-# Python
-from ultralytics import YOLO
-
-# Load the model and run the tracker with a custom configuration file
-model = YOLO("yolo26n.pt")
-results = model.track(source="https://youtu.be/LNwODJXcvt4", tracker="custom_tracker.yaml")
-```
+Copy a [tracker configuration](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers) to `custom_tracker.yaml`, keep `tracker_type` unchanged, and adjust the other settings.
 
 ```bash
-# CLI
-# Load the model and run the tracker with a custom configuration file using the command line interface
-yolo track model=yolo26n.pt source="https://youtu.be/LNwODJXcvt4" tracker='custom_tracker.yaml'
+yolo track model=yolo26n.pt source=video.mp4 tracker=custom_tracker.yaml
 ```
-
-For a comprehensive list of tracking arguments, consult the [Tracking Configuration files](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/trackers) in the repository.
 
 ## 🐍 Python Examples
 
-### Persisting Tracks Loop
-
-This Python script uses [OpenCV (`cv2`)](https://github.com/opencv/opencv) and Ultralytics YOLO26 to perform object tracking on video frames. Ensure you have installed the necessary packages (`opencv-python` and `ultralytics`). The [`persist=True`](https://docs.ultralytics.com/modes/track#persisting-tracks-loop) argument indicates that the current frame is the next in a sequence, allowing the tracker to maintain track continuity from the previous frame.
+For long files and live streams, consume results one frame at a time. Frames without assigned IDs have `boxes.id = None`.
 
 ```python
-# Python
-import cv2
-
 from ultralytics import YOLO
 
-# Load the YOLO26 model
 model = YOLO("yolo26n.pt")
-
-# Open the video file
-video_path = "path/to/video.mp4"
-cap = cv2.VideoCapture(video_path)
-
-# Loop through the video frames
-while cap.isOpened():
-    # Read a frame from the video
-    success, frame = cap.read()
-
-    if success:
-        # Run YOLO26 tracking on the frame, persisting tracks between frames
-        results = model.track(frame, persist=True)
-
-        # Visualize the results on the frame
-        annotated_frame = results[0].plot()
-
-        # Display the annotated frame
-        cv2.imshow("YOLO26 Tracking", annotated_frame)
-
-        # Break the loop if 'q' is pressed
-        if cv2.waitKey(1) & 0xFF == ord("q"):
-            break
-    else:
-        # Break the loop if the end of the video is reached
-        break
-
-# Release the video capture object and close the display window
-cap.release()
-cv2.destroyAllWindows()
+for result in model.track("video.mp4", stream=True):
+    if result.boxes.is_track:
+        print(result.boxes.id.int().tolist())
 ```
 
-Note the use of `model.track(frame)` instead of `model(frame)`, which specifically enables object tracking. This script processes each video frame, visualizes the tracking results, and displays them. Press 'q' to exit the loop.
-
-### Plotting Tracks Over Time
-
-Visualizing object tracks across consecutive frames offers valuable insights into movement patterns within a video. Ultralytics YOLO26 makes plotting these tracks efficient.
-
-The following example demonstrates how to use YOLO26's tracking capabilities to plot the movement of detected objects. The script opens a video, reads it frame by frame, and uses the YOLO model built on [PyTorch](https://pytorch.org/) to identify and track objects. By storing the center points of the detected [bounding boxes](https://www.ultralytics.com/glossary/bounding-box) and connecting them, we can draw lines representing the paths of tracked objects using [NumPy](https://numpy.org/) for numerical operations.
-
-```python
-# Python
-from collections import defaultdict
-
-import cv2
-import numpy as np
-
-from ultralytics import YOLO
-
-# Load the YOLO26 model
-model = YOLO("yolo26n.pt")
-
-# Open the video file
-video_path = "path/to/video.mp4"
-cap = cv2.VideoCapture(video_path)
-
-# Store the track history
-track_history = defaultdict(list)
-
-# Loop through the video frames
-while cap.isOpened():
-    # Read a frame from the video
-    success, frame = cap.read()
-
-    if success:
-        # Run YOLO26 tracking on the frame, persisting tracks between frames
-        result = model.track(frame, persist=True)[0]
-
-        # Get the boxes and track IDs
-        if result.boxes and result.boxes.is_track:
-            boxes = result.boxes.xywh.cpu()
-            track_ids = result.boxes.id.int().cpu().tolist()
-
-            # Visualize the result on the frame
-            frame = result.plot()
-
-            # Plot the tracks
-            for box, track_id in zip(boxes, track_ids):
-                x, y, w, h = box
-                track = track_history[track_id]
-                track.append((float(x), float(y)))  # x, y center point
-                if len(track) > 30:  # retain 30 tracks for 30 frames
-                    track.pop(0)
-
-                # Draw the tracking lines
-                points = np.hstack(track).astype(np.int32).reshape((-1, 1, 2))
-                cv2.polylines(frame, [points], isClosed=False, color=(230, 230, 230), thickness=10)
-
-        # Display the annotated frame
-        cv2.imshow("YOLO26 Tracking", frame)
-
-        # Break the loop if 'q' is pressed
-        if cv2.waitKey(1) & 0xFF == ord("q"):
-            break
-    else:
-        # Break the loop if the end of the video is reached
-        break
-
-# Release the video capture object and close the display window
-cap.release()
-cv2.destroyAllWindows()
-```
-
-### Multithreaded Tracking
-
-Multithreaded tracking allows running object tracking on multiple video streams simultaneously, which is highly beneficial for systems handling inputs from several cameras, improving efficiency through concurrent processing.
-
-This Python script utilizes Python's [`threading`](https://docs.python.org/3/library/threading.html) module for concurrent tracker execution. Each thread manages tracking for a single video file.
-
-The `run_tracker_in_thread` function accepts a model name and a video source. It loads the model and runs the tracker in streaming mode, consuming results as they are produced.
-
-This example uses two models, `yolo26n.pt` and `yolo26n-seg.pt`, each tracking objects from a different source in the `SOURCES` list.
-
-Setting `daemon=True` in `threading.Thread` ensures threads exit when the main program finishes. Threads are started with `start()` and the main thread waits for their completion using `join()`.
-
-Finally, `cv2.destroyAllWindows()` closes all OpenCV windows after the threads finish.
-
-```python
-# Python
-import threading
-
-import cv2
-
-from ultralytics import YOLO
-
-# Define model names and video sources
-MODEL_NAMES = ["yolo26n.pt", "yolo26n-seg.pt"]
-SOURCES = ["path/to/video.mp4", "0"]  # local video, 0 for webcam
-
-
-def run_tracker_in_thread(model_name, filename):
-    """Run YOLO tracker in its own thread for concurrent processing.
-
-    Args:
-        model_name (str): Model name or path that will be loaded inside the thread.
-        filename (str): Local path, device index, or URL that acts as the tracker source.
-    """
-    model = YOLO(model_name)
-    results = model.track(filename, save=True, stream=True)
-    for r in results:
-        pass
-
-
-# Create and start tracker threads using a for loop
-tracker_threads = []
-for video_file, model_name in zip(SOURCES, MODEL_NAMES):
-    thread = threading.Thread(target=run_tracker_in_thread, args=(model_name, video_file), daemon=True)
-    tracker_threads.append(thread)
-    thread.start()
-
-# Wait for all tracker threads to finish
-for thread in tracker_threads:
-    thread.join()
-
-# Clean up and close windows
-cv2.destroyAllWindows()
-```
-
-This setup can be easily scaled to handle more video streams by creating additional threads following the same pattern. Explore more applications in our [blog post on object tracking](https://www.ultralytics.com/blog/object-detection-and-tracking-with-ultralytics-yolov8).
+- [Persist tracks between individual OpenCV frames](https://docs.ultralytics.com/modes/track#persisting-tracks-loop)
+- [Draw a trail for each object](https://docs.ultralytics.com/modes/track#plotting-tracks-over-time)
+- [Track multiple videos in parallel](https://docs.ultralytics.com/modes/track#multithreaded-tracking)
 
 ## 🤝 Contribute New Trackers
 

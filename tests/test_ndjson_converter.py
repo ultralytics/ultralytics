@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler
@@ -196,3 +197,26 @@ def test_convert_ndjson_selects_split_fractions(tmp_path, depth_server):
     yaml_path = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "datasets", fraction=0.05))
     train = {p.name for p in (yaml_path.parent / "images" / "train").glob("*")}
     assert train == {"1.jpg"}  # round(9 * 0.05) == 0, yet a nonzero fraction must never write an empty split
+
+
+def test_convert_ndjson_refreshes_edited_local_image(tmp_path):
+    """Refresh the conversion when a local image changes size or modification time."""
+    manifest = tmp_path / "local.ndjson"
+    records = [{"type": "dataset", "path": "source", "class_names": {"0": "item"}}]
+    for split in ("train", "val"):
+        folder = tmp_path / "source" / "images" / split
+        folder.mkdir(parents=True)
+        assert cv2.imwrite(str(folder / "input.bmp"), np.zeros((16, 16, 3), dtype=np.uint8))
+        records.append({"type": "image", "file": "input.bmp", "split": split})
+    manifest.write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    output = tmp_path / "converted"
+    before = asyncio.run(convert_ndjson_to_yolo(manifest, output))
+
+    source = tmp_path / "source" / "images" / "train" / "input.bmp"
+    stat = source.stat()
+    updated = np.full((16, 16, 3), 255, dtype=np.uint8)
+    assert cv2.imwrite(str(source), updated) and source.stat().st_size == stat.st_size
+    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000_000))
+    after = asyncio.run(convert_ndjson_to_yolo(manifest, output))
+    assert before != after == asyncio.run(convert_ndjson_to_yolo(manifest, output))
+    np.testing.assert_array_equal(cv2.imread(str(after.parent / "images" / "train" / "1.bmp")), updated)

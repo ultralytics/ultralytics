@@ -1226,7 +1226,7 @@ starts a run.
 finished run until it is dismissed, whose `results` include `partialImages` when a generative model's run kept only the
 complete boxes of truncated output; `DELETE` (`client.datasets.delete_batch(owner, dataset)`) cancels an in-flight run or
 settles billing and dismisses the finished summary. It returns `action` (`cancelled`, `dismissed`, or `none` when
-nothing matched) and `jobId`.
+there was nothing to cancel or dismiss) and `jobId` (null without a run).
 
 The same endpoint [blurs faces](../data/datasets.md#blur-faces) with `"operation": "blur"`, `confidence` (default
 `0.25`), and `boxScale` (`0.5`–`1.5`, default `1`); `imageId` limits the run to one image. It creates no version and

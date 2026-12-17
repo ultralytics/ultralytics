@@ -621,6 +621,25 @@ def test_single_check_channel_order_and_contiguity():
         assert im.flags["C_CONTIGUOUS"]
 
 
+def test_inference_source_multispectral_tiff(tmp_path):
+    """Keep TIFF bands from local paths and preserve edits on caller-supplied PIL images."""
+    path = tmp_path / "bands.tiff"
+    pages = [Image.new("L", (32, 16), value) for value in range(5)]
+    pages[0].save(path, save_all=True, append_images=pages[1:])
+    single = next(iter(load_inference_source(path, channels=5)))[1][0]
+    paths, images, _ = next(iter(load_inference_source([path, single], channels=5)))
+    assert paths[0] == str(path)
+    np.testing.assert_array_equal(images[0], single)
+
+    path = tmp_path / "rgba.tif"
+    Image.new("RGBA", (32, 16), (100, 110, 120, 255)).save(path)
+    with Image.open(path) as im:
+        im.thumbnail((16, 8))
+        im.paste((10, 20, 30, 40), (0, 0, *im.size))
+        edited = next(iter(load_inference_source([im], channels=4)))[1][0]
+    np.testing.assert_array_equal(edited, np.full((8, 16, 4), (30, 20, 10, 40), dtype=np.uint8))
+
+
 @pytest.mark.slow
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 def test_predict_all_image_formats():

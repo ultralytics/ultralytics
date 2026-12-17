@@ -11,8 +11,8 @@ import torch
 
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import LOGGER, ops
-from ultralytics.utils.metrics import OBBMetrics, batch_probiou
-from ultralytics.utils.nms import TorchNMS
+from ultralytics.utils.metrics import OBBMetrics
+from ultralytics.utils.nms import nms_boxes
 
 
 class OBBValidator(DetectionValidator):
@@ -242,7 +242,7 @@ class OBBValidator(DetectionValidator):
                 b = bbox[:, :5].clone()
                 b[:, :2].add_(c)
                 # 0.3 could get results close to the ones from official merging script, even slightly better.
-                i = TorchNMS.fast_nms(b, scores, 0.3, iou_func=batch_probiou)
+                i = nms_boxes(b, scores, 0.3, rotated=True)
                 bbox = bbox[i]
 
                 b = ops.xywhr2xyxyxyxy(bbox[:, :5]).view(-1, 8)

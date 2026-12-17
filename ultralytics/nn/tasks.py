@@ -375,6 +375,7 @@ class BaseModel(torch.nn.Module):
             if getattr(self, "names", None) == {i: str(i) for i in range(len(names))}:  # YAML placeholder names
                 self.names = dict(names)
         self.pt_path = getattr(model, "pt_path", None)  # provenance follows the weights selected above
+        self.ckpt_max_det = getattr(model, "ckpt_max_det", None)
         if verbose:
             LOGGER.info(f"Transferred {len_updated_csd}/{len(self.model.state_dict())} items from pretrained weights")
             if getattr(model, "is_fused", lambda: False)() and not self.is_fused():
@@ -2042,6 +2043,7 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
 
     # Model compatibility updates
     model.args = args  # attach args to model
+    model.ckpt_max_det = args["max_det"]  # Model._load filters training args, and prediction mutates the head limit
     model.pt_path = str(weight)  # attach *.pt file path to model as string (avoids WindowsPath pickle issues)
     model.task = getattr(model, "task", guess_model_task(model))
     if not hasattr(model, "stride"):

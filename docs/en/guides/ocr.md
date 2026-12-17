@@ -125,9 +125,13 @@ COCO-Text and HierText word annotations.
 arguments](../solutions/index.md#solutions-arguments), such as `agnostic_nms`, raise a `ValueError`. On a CUDA device
 the built-in recognizers run on the same GPU as the detector; on other devices they run on the CPU.
 
-For dense pages, check `len(ocr.boxes)` after `result = ocr(im0)`. If it reaches the default limit of 1,000, try
-`solutions.OCR(max_det=4096)`. Each additional region takes time to read. The word count in `result.texts` can be lower
-than the detection count because OCR drops empty reads.
+For dense pages, check `len(ocr.boxes)` after `result = ocr(im0)`. The YOLO26-Text checkpoints save `max_det=1500`,
+so prediction and OCR use that higher limit by default. If you see 1,500 boxes, try `solutions.OCR(max_det=4096)`
+and compare the words recovered and the time to read them. An explicit limit also lets you reduce the work per page.
+Count boxes before judging whether a page hit the limit because OCR drops empty reads from `result.texts`.
+
+During training, `max_det` limits predictions used for validation. It does not truncate the labels used to compute
+the loss. For an export with a built-in detection limit, set `max_det` when you [export](../modes/export.md).
 
 ## Choose a Model and Recognizer
 
@@ -141,6 +145,10 @@ best settings are candidates to validate on your own images:
 | Smallest detector          | `model="yolo26n-text.pt"`                                                | Word F1 from 77.4 to 73.6 and latency from 106.3 ms to 93.6 ms, with a checkpoint of 5.7 MB instead of 126 MB |
 | English recognizer on CPU  | `recognizer="en_PP-OCRv5_mobile_rec"`                                    | 1540 ms to 835 ms per image on CPU with YOLO26x-Text; on the GPU run, word F1 from 77.4 to 73.1               |
 | Higher detector resolution | `imgsz=1920`                                                             | Word F1 from 77.4 to 78.0 over all 300 photos, 223 of which exceed 1280 pixels                                |
+
+For small print, try `solutions.OCR(model="yolo26l-text.pt", imgsz=1920)`. On the 300 benchmark photos this reached
+77.6 word F1, close to the default 77.4. Measure the full call on your images. A higher resolution can cost more to
+detect words and can give the recognizer more crops to read. OCR skips upscaling for images smaller than `imgsz`.
 
 ## How Scene Text OCR Works
 
@@ -262,6 +270,50 @@ earlier on the same TensorRT version and GPU, such as `TextRecognizer("PP-OCRv6_
     turned 90° counterclockwise, and reads it again upright when that gives one character or none, keeping a non-empty
     upright read, so a narrow word such as `I` and a word of two or more characters that runs top to bottom both read.
     An upside-down crop returns wrong text.
+
+### Read Upright Documents by Line
+
+On a dense, upright page with horizontal text, grouping detected words into lines can reduce the number of crops
+the recognizer reads. This example returns plain text. Use `solutions.OCR` for rotated pages, word locations and
+scores, or an annotated image. Check column order, numbers and long lines on representative pages before switching.
+
+```python
+import cv2
+import numpy as np
+
+from ultralytics import YOLO
+from ultralytics.solutions.ocr import OCR, TextRecognizer
+
+detector = YOLO("yolo26n-text.pt")
+recognize = TextRecognizer(device="cpu")
+image = cv2.imread("page.png")
+result = detector(image, imgsz=1280, max_det=4096, device="cpu", verbose=False)[0]
+boxes = result.obb.xyxyxyxy.cpu().numpy()
+crops = []
+for line in OCR.lines(boxes):
+    points = boxes[line].reshape(-1, 2)
+    x1, y1 = np.maximum(0, np.floor(points.min(0)).astype(int))
+    x2, y2 = np.minimum(image.shape[1::-1], np.ceil(points.max(0)).astype(int))
+    if x2 > x1 and y2 > y1:
+        crops.append(image[y1:y2, x1:x2])
+
+for text, confidence in recognize(crops, batch=1):
+    print(text)
+```
+
+Reuse both models across pages. If the detector misses tiny print, increasing `max_det` alone cannot help. Try a
+higher resolution source, for example a PDF page rendered at 300 dpi with `imgsz=3200`. Check the number of boxes
+again and measure latency and memory before processing a whole document.
+
+For a smaller CPU recognizer, the optional `rapidocr==3.10.1` package includes a
+PP-OCRv6 small ONNX model. Replace the `recognize` assignment above with the following to try it on the same crops.
+
+```python
+from importlib.metadata import distribution
+
+weights = distribution("rapidocr").locate_file("rapidocr/models/PP-OCRv6_rec_small.onnx")
+recognize = TextRecognizer(str(weights), device="cpu")
+```
 
 ## Use a Custom Recognizer
 

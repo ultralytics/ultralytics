@@ -6,7 +6,6 @@ import os
 import platform
 import shutil
 import tarfile
-import urllib
 import zipfile
 from copy import copy
 from pathlib import Path
@@ -33,7 +32,6 @@ from ultralytics.utils import (
     IS_JETSON,
     IS_RASPBERRYPI,
     LINUX,
-    LOGGER,
     ONLINE,
     ROOT,
     WEIGHTS_DIR,
@@ -651,15 +649,10 @@ def test_predict_all_image_formats():
 
 @pytest.mark.slow
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
-@pytest.mark.skipif(is_github_action_running(), reason="No auth https://github.com/JuanBindez/pytubefix/issues/166")
+@pytest.mark.skipif(is_github_action_running(), reason="YouTube may require sign-in from CI runners")
 def test_youtube():
-    """Test YOLO model on a YouTube video stream, handling potential network-related errors."""
-    model = YOLO(MODEL)
-    try:
-        model.predict("https://youtu.be/G17sBkb38XQ", imgsz=32, save=True)
-    # Handle internet connection errors and 'urllib.error.HTTPError: HTTP Error 429: Too Many Requests'
-    except (urllib.error.HTTPError, ConnectionError) as e:
-        LOGGER.error(f"YouTube Test Error: {e}")
+    """Run prediction on a public YouTube video stream."""
+    assert YOLO(MODEL).predict("https://youtu.be/G17sBkb38XQ", imgsz=32, save=True)
 
 
 def test_track_second_association_indices():

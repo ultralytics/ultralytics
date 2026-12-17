@@ -24,7 +24,7 @@ Analytics with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics/)
 
 |                                                  Line Graph                                                  |                                                  Bar Plot                                                   |                                                   Pie Chart                                                    |
 | :----------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------: |
-| ![YOLO analytics line graph for object tracking](https://cdn.ul.run/i/ab5f7bbe8dbf3ffa16c5b3f57e2a1e62.avif) | ![YOLO analytics bar plot for detection counts](https://cdn.ul.run/i/fb022fb21fdc90c61acd4f7f4271e1aa.avif) | ![YOLO analytics pie chart for class distribution](https://cdn.ul.run/i/cf6e1e1697aa19aa016600c7fe8ea937.avif) |
+| ![YOLO analytics line graph of detections per frame](https://cdn.ul.run/i/f5080927bab32ad8f98735c4d26c15bc.avif) | ![YOLO analytics bar plot of detections by class](https://cdn.ul.run/i/3ad0ea18be2d0f8235859a1fb4e2db8f.avif) | ![YOLO analytics donut chart of detection share by class](https://cdn.ul.run/i/24a84e09bb56dcdbba7fb70b3b20f7fd.avif) |
 
 ## Why Visualize Detection Data?
 

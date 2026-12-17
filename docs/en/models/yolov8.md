@@ -13,7 +13,7 @@ Use `yolov8n.pt` for a first detection run. [Choose task-specific weights](#supp
 
 YOLOv8 was released by Ultralytics on January 10, 2023, offering improved accuracy and speed over previous YOLO versions. Building upon those versions, YOLOv8 introduced new features and optimizations that made it a strong choice for [object detection](https://www.ultralytics.com/glossary/object-detection) and other vision tasks across a wide range of applications. For new projects, Ultralytics recommends [YOLO26](yolo26.md).
 
-![YOLOv8 COCO mAP versus parameter count and GPU latency](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/yolov8-comparison-plots.avif)
+![YOLOv8 COCO mAP versus parameter count and GPU latency](https://raw.githubusercontent.com/ultralytics/assets/58d157eb23a8b0e12a5935a401e595f64be84f84/docs/yolov8-comparison-plots.avif)
 
 <p align="center">
   <br>

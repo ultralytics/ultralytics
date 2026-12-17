@@ -41,6 +41,13 @@ from ultralytics.utils.patches import imread_unicode, imshow, imwrite, torch_sav
 from ultralytics.utils.tqdm import TQDM  # noqa
 
 
+def __getattr__(name: str):
+    """Load utility modules on first access, after settings initialization."""
+    if name in {"checks", "cpu", "downloads", "files", "torch_utils"}:
+        return importlib.import_module(f"{__name__}.{name}")
+    raise AttributeError(f"module {__name__} has no attribute {name}")
+
+
 def env_bool(name: str, default: bool = False) -> bool:
     """Parse a boolean environment variable, accepting common truthy strings.
 
@@ -1644,6 +1651,21 @@ class JSONDict(dict):
             self._save()
 
 
+@contextlib.contextmanager
+def torch_distributed_zero_first(local_rank: int):
+    """Ensure all processes in distributed training wait for the local master (rank 0) to complete a task first."""
+    import torch.distributed as dist
+
+    initialized = dist.is_available() and dist.is_initialized()
+    use_ids = initialized and dist.get_backend() == "nccl"
+
+    if initialized and local_rank not in {-1, 0}:
+        dist.barrier(device_ids=[torch.cuda.current_device()]) if use_ids else dist.barrier()
+    yield
+    if initialized and local_rank == 0:
+        dist.barrier(device_ids=[torch.cuda.current_device()]) if use_ids else dist.barrier()
+
+
 class SettingsManager(JSONDict):
     """SettingsManager class for managing and persisting Ultralytics settings.
 
@@ -1674,8 +1696,6 @@ class SettingsManager(JSONDict):
         """Initialize the SettingsManager with default settings and load user settings."""
         import hashlib
         import uuid
-
-        from ultralytics.utils.torch_utils import torch_distributed_zero_first
 
         root = GIT.root or Path()
         datasets_root = (root.parent if GIT.root and is_dir_writeable(root.parent) else root).resolve()
@@ -1820,6 +1840,3 @@ torch.save = torch_save
 if WINDOWS:
     # Apply cv2 patches for non-ASCII and non-UTF characters in image paths
     cv2.imread, cv2.imwrite, cv2.imshow = imread_unicode, imwrite, imshow
-
-from ultralytics.utils import checks as checks
-from ultralytics.utils import downloads as downloads

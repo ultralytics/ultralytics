@@ -42,13 +42,13 @@ def __getattr__(name: str):
         if sys.version_info < (3, 11):
             raise ImportError("Ultralytics Platform requires Python 3.11 or newer.")
         return getattr(importlib.import_module("ultralytics_platform"), name)
-    if name in {"utils", "ASSETS", "SETTINGS", "settings"}:
+    if name in {"utils", "ASSETS", "SETTINGS", "settings", "checks", "download"}:
         utils = importlib.import_module("ultralytics.utils")
+        if name == "checks":
+            return utils.checks.check_yolo
+        if name == "download":
+            return utils.downloads.download
         return utils if name == "utils" else getattr(utils, name.upper())
-    if name == "checks":
-        return importlib.import_module("ultralytics.utils.checks").check_yolo
-    if name == "download":
-        return importlib.import_module("ultralytics.utils.downloads").download
     raise AttributeError(f"module {__name__} has no attribute {name}")
 
 

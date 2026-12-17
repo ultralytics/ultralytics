@@ -52,6 +52,10 @@ keywords: Ultralytics, utils, TQDM, Python, ML, Machine Learning utilities, YOLO
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.__init__.__getattr__
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.__init__.env_bool
 
 <br><br><hr><br>
@@ -161,6 +165,10 @@ keywords: Ultralytics, utils, TQDM, Python, ML, Machine Learning utilities, YOLO
 <br><br><hr><br>
 
 ## ::: ultralytics.utils.__init__.set_sentry
+
+<br><br><hr><br>
+
+## ::: ultralytics.utils.__init__.torch_distributed_zero_first
 
 <br><br><hr><br>
 

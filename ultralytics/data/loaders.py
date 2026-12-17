@@ -160,7 +160,7 @@ class LoadStreams:
                 self.caps[i] = cv2.VideoCapture(s)  # store video capture object
                 if not self.caps[i].isOpened():
                     raise ConnectionError(
-                        f"{st}Failed to open {s}. Pass a stream or a direct link to an image or video file, not a web page."
+                        f"{st}Failed to open stream. Pass a stream or a direct link to an image or video file, not a web page."
                     )
                 w = int(self.caps[i].get(cv2.CAP_PROP_FRAME_WIDTH))
                 h = int(self.caps[i].get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -172,7 +172,7 @@ class LoadStreams:
 
                 success, im = self.caps[i].read()  # guarantee first frame
                 if not success or im is None:
-                    raise ConnectionError(f"{st}Failed to read images from {s}")
+                    raise ConnectionError(f"{st}Failed to read images from stream")
                 im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None] if self.cv2_flag == cv2.IMREAD_GRAYSCALE else im
                 self.imgs[i].append((im, 0))
                 self.shape[i] = im.shape
@@ -749,70 +749,40 @@ def autocast_list(source: list[Any]) -> list[Image.Image | np.ndarray]:
     return files
 
 
-def get_best_youtube_url(url: str, method: str = "auto") -> str | None:
-    """Retrieve the URL of the best quality MP4 video stream from a given YouTube video.
+def get_best_youtube_url(url: str) -> str | None:
+    """Get the highest-resolution direct MP4 video stream for a public YouTube video.
 
     Args:
-        url (str): The URL of the YouTube video.
-        method (str): Use "auto" for direct playback with a pytubefix fallback, or select "pytube", "pafy" or "yt-dlp".
+        url (str): YouTube watch, short, embed or Shorts URL.
 
     Returns:
-        (str | None): The URL of the best quality MP4 video stream, or None if no suitable stream is found.
+        (str | None): The video-only MP4 URL, or None if no direct stream is available.
 
     Examples:
-        >>> url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-        >>> best_url = get_best_youtube_url(url)
-        >>> print(best_url)
-        https://rr4---sn-q4flrnek.googlevideo.com/videoplayback?expire=...
+        >>> best_url = get_best_youtube_url("https://youtu.be/G17sBkb38XQ")
     """
-    if method == "auto":
-        import requests
+    import requests
 
-        parsed = urlsplit(url)
-        video_id = parsed.path.rstrip("/").rsplit("/", 1)[-1]
-        if video_id == "watch":
-            video_id = parse_qs(parsed.query).get("v", [""])[0]
-        # Request direct MP4 URLs with the same anonymous player client as pytubefix.
-        api = "https://www.youtube.com/youtubei/v1"
-        client = {"clientName": "VISIONOS", "clientVersion": "1.02"}
-        payload = {"context": {"client": client}}
-        try:
-            with requests.Session() as session:
-                visitor = session.post(f"{api}/visitor_id", json=payload, timeout=5).json()
-                client["visitorData"] = visitor["responseContext"]["visitorData"]
-                player = session.post(f"{api}/player", json={**payload, "videoId": video_id}, timeout=5).json()
-            formats = player["streamingData"]["adaptiveFormats"]
-            videos = (f for f in formats if f["mimeType"].startswith("video/mp4") and f.get("url"))
-            return max(videos, key=lambda f: f["height"])["url"]
-        except (requests.RequestException, KeyError, TypeError, ValueError):
-            pass  # No direct stream or a changed player response, let pytubefix handle it
+    parsed = urlsplit(url)
+    video_id = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+    if video_id == "watch":
+        video_id = parse_qs(parsed.query).get("v", [""])[0]
 
-    if method in {"auto", "pytube"}:
-        check_requirements("pytubefix>=6.5.2")
-        from pytubefix import YouTube
+    # The anonymous player needs visitor data to return direct video URLs.
+    api = "https://www.youtube.com/youtubei/v1"
+    client = {"clientName": "VISIONOS", "clientVersion": "1.02"}
+    payload = {"context": {"client": client}}
+    with requests.Session() as session:
+        visitor = session.post(f"{api}/visitor_id", json=payload, timeout=10)
+        visitor.raise_for_status()
+        client["visitorData"] = visitor.json()["responseContext"]["visitorData"]
+        player = session.post(f"{api}/player", json={**payload, "videoId": video_id}, timeout=10)
+        player.raise_for_status()
 
-        stream = (
-            YouTube(url).streams.filter(file_extension="mp4", only_video=True).order_by("resolution").desc().first()
-        )
-        if stream:
-            return stream.url
-
-    elif method == "pafy":
-        check_requirements(("pafy", "youtube_dl==2020.12.2"))
-        import pafy
-
-        return pafy.new(url).getbestvideo(preftype="mp4").url
-
-    elif method == "yt-dlp":
-        check_requirements("yt-dlp")
-        import yt_dlp
-
-        with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
-            info_dict = ydl.extract_info(url, download=False)  # extract info
-        for f in reversed(info_dict.get("formats", [])):  # reversed because best is usually last
-            # Find a format with video codec, no audio, *.mp4 extension
-            if f["vcodec"] != "none" and f["acodec"] == "none" and f["ext"] == "mp4":
-                return f.get("url")
+    formats = player.json().get("streamingData", {}).get("adaptiveFormats", [])
+    # Preserve the last stream at a given resolution when multiple codecs tie.
+    videos = (f for f in reversed(formats) if f["mimeType"].startswith("video/mp4") and f.get("url"))
+    return max(videos, key=lambda f: f["height"], default={}).get("url")
 
 
 # Define constants

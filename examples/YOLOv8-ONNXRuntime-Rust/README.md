@@ -150,7 +150,9 @@ cargo run --release -- --help
 
 ## 🖼️ Examples
 
-![Ultralytics YOLO Tasks](https://cdn.ul.run/i/c99d914c3958d0755b5a3d7204b6f24a.avif)
+[![Seven YOLO26 outputs showing a leaf class, boxes around vehicles, individual car masks, a street class map, body keypoints, rotated ship boxes, and a depth map](https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif)](https://docs.ultralytics.com/tasks)
+
+This Rust example supports four of the seven YOLO26 tasks shown above. Use it for detection, instance segmentation, classification, or pose estimation.
 
 ### Classification
 

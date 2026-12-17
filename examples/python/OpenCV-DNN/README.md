@@ -11,18 +11,20 @@ OpenCV reads no ONNX metadata, so detect, segment, pose, and end-to-end OBB are 
 ```bash
 git clone https://github.com/ultralytics/ultralytics.git
 cd ultralytics/examples/python/OpenCV-DNN
-pip install -r requirements.txt
+pip install ultralytics -r requirements.txt
 ```
 
 ## 🚀 Usage
 
+Use the [ONNX export](https://docs.ultralytics.com/integrations/onnx) with `opset=12` for older OpenCV DNN versions.
+
 ```bash
 yolo export model=yolo26n.pt format=onnx opset=12
-python main.py --model yolo26n.onnx --source bus.jpg
+python main.py --model yolo26n.onnx --source ../../../ultralytics/assets/bus.jpg
 
 # Semantic, depth, classification, and OBB models need their task and input size
 yolo export model=yolo26n-cls.pt format=onnx opset=12
-python main.py --model yolo26n-cls.onnx --task classify --imgsz 224
+python main.py --model yolo26n-cls.onnx --source ../../../ultralytics/assets/bus.jpg --task classify --imgsz 224
 ```
 
 | Argument   | Default        | Description                                                              |

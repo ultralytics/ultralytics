@@ -1,19 +1,15 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 """
-Module for YOLO model metadata.
+YOLO model metadata and README benchmark plot.
 
-This module stores detailed metadata for various YOLO models including authors, organizations,
-publication dates, arXiv links, GitHub repositories, documentation URLs, and performance metrics.
 Latency in ms/image uses batch 1, ONNX Runtime 1.32 FP32 on eight EPYC 9655 cores (cpu) and TensorRT 11.5 FP16
 on RTX PRO 6000 (rtx6000). External NMS is excluded. YOLO26 uses its default head and YOLOv10 is NMS-free.
 FLOPs values mirror each model's own docs page, which is their source of truth.
-When executed as a script, it serializes this metadata to a JSON file named "model_data.json".
 
-Examples:
-    >>> python model_data.py
+From the repository root, run `python -m docs.model_data` to write model_data.json
+or `python -m docs.model_data --plot` to write performance-comparison.png.
 """
 
-# Dictionary containing metadata for various models
 data = {
     "YOLO26": {
         "author": "Glenn Jocher and Jing Qiu",
@@ -349,9 +345,69 @@ data = {
     },
 }
 
+
+def plot_benchmarks():
+    """Render the README comparison from the published COCO detection results."""
+    from PIL import Image
+
+    from ultralytics.utils import USER_CONFIG_DIR
+    from ultralytics.utils.checks import check_file
+    from ultralytics.utils.plots import Plots
+
+    colors = {
+        "YOLO26": "#0a23a9",
+        "YOLO11": "#ff7800",
+        "YOLOv10": "#16a34a",
+        "YOLOv9": "#ef3846",
+        "YOLOv8": "#8b5cf6",
+        "YOLOv7": "#946348",
+        "YOLOv6-3.0": "#e34fba",
+        "YOLOv5": "#808080",
+        "PP-YOLOE+": "#b0b516",
+        "DAMO-YOLO": "#06b6d4",
+        "RTMDet": "#dd9b00",
+    }
+    chart = Plots(3840, 1680)  # Draw at double resolution for smooth lines and markers.
+    url = "https://raw.githubusercontent.com/ultralytics/assets/main/yolo/ultralytics_yolo_logomark_blue_512_512.png"
+    logo = Image.open(check_file(url, download_dir=USER_CONFIG_DIR)).convert("RGBA").resize((208, 208), Image.LANCZOS)
+    chart.image.paste(logo, (54, 22), logo)
+    chart.text(290, 76, "Ultralytics YOLO26", 80, "start", chart.ink)
+    chart.text(290, 168, "NVIDIA RTX PRO 6000, TensorRT 11.5 FP16, batch size 1", 52, "start")
+    ylim = (35, 60)
+    project = chart.axes((300, 280, 3420, 1148), (0, 2.5), ylim, ticks=5, scale=3)
+    chart.text(72, 854, "COCO mAP50–95", 66, angle=90)
+    chart.text(34, 678, "val", 56, angle=90)
+    chart.text(2010, 1600, "GPU latency (ms/image)", 66)
+
+    chart.rect(2590, 796, 1130, 594, chart.grid, 24)
+    chart.rect(2593, 799, 1124, 588, "white", 21)
+    for i, (name, color) in reversed(list(enumerate(colors.items()))):  # Draw YOLO26 last, above the other curves.
+        if i:
+            color = Plots.tint(color, 0.53)
+        rows = data[name]["performance"]
+        sizes, latency, accuracy = zip(*((k, v["rtx6000"], v["map"]) for k, v in rows.items() if v["map"] >= ylim[0]))
+        points = project(latency, accuracy)
+        width, r = (7, 14) if i else (15, 22)
+        chart.line(points, color, width)
+        for size, (x, y) in zip(sizes, points):
+            chart.draw.ellipse((x - r, y - r, x + r, y + r), color)
+            if not i:
+                dx, dy, anchor = (24, 94, "start") if size == "n" else (-24, -56, "end")
+                chart.text(x + dx, y + dy, f"{name}{size}", 62, anchor, color)
+
+        x, y = 2660 + i // 6 * 525, 862 + i % 6 * 94
+        chart.line([(x, y), (x + 112, y)], color, width)
+        chart.draw.ellipse((x + 56 - r, y - r, x + 56 + r, y + r), color)
+        chart.text(x + 146, y, name, 56, "start", "#333333")
+    chart.image.resize((1920, 840), Image.LANCZOS).save("performance-comparison.png", optimize=True)
+
+
 if __name__ == "__main__":
     import json
+    import sys
 
-    # Save the YOLO model metadata to "model_data.json"
-    with open("model_data.json", "w") as f:
-        json.dump(data, f)
+    if "--plot" in sys.argv:
+        plot_benchmarks()
+    else:
+        with open("model_data.json", "w") as f:
+            json.dump(data, f)

@@ -522,23 +522,19 @@ class v8SegmentationLoss(v8DetectionLoss):
                 imgsz,
             )
             if pred_semantic is not None:
-                sem_idx = batch["sem_masks"].to(self.device).long().unsqueeze(1)  # Nx1xHxW
-                if self.overlap:
-                    present = masks != 0  # NxHxW
-                else:
-                    present = masks.new_zeros(batch_size, *masks.shape[-2:])
-                    present.index_add_(0, batch["batch_idx"].view(-1).long(), masks)
-                    present = present != 0
-                # nearest copies source pixels, so resizing the maps first matches resizing the one-hot afterwards
-                size = pred_semantic.shape[2:]  # build the one-hot at the head's resolution
+                sem_idx = batch["sem_masks"].to(self.device, dtype=torch.float32).unsqueeze(1)
+                present = masks.unsqueeze(1)
+                # Nearest copies pixels, so resize before combining instances and expanding to nc channels.
+                size = pred_semantic.shape[2:]
                 if sem_idx.shape[2:] != size:
-                    sem_idx = F.interpolate(sem_idx.float(), size, mode="nearest").long()
-                    present = F.interpolate(present.unsqueeze(1).float(), size, mode="nearest").bool()
-                else:
-                    present = present.unsqueeze(1)
-                # One-hot targets zeroed at uncovered pixels, without F.one_hot's int64 NxHxWxC intermediate
-                sem_masks = torch.zeros(sem_idx.shape[0], self.nc, *size, device=self.device)
-                sem_masks.scatter_(1, sem_idx, present.float())  # NxCxHxW
+                    sem_idx = F.interpolate(sem_idx, size, mode="nearest")
+                    present = F.interpolate(present, size, mode="nearest")
+                if not self.overlap:
+                    # Count covered pixels per image with integers for deterministic index_add_ on MPS.
+                    counts = torch.zeros(batch_size, 1, *size, dtype=torch.int32, device=self.device)
+                    present = counts.index_add_(0, batch["batch_idx"].view(-1).long(), (present != 0).int())
+                sem_masks = masks.new_zeros(batch_size, self.nc, *size)
+                sem_masks.scatter_(1, sem_idx.long(), (present != 0).float())  # zero at uncovered pixels
 
                 loss[4] = self.bcedice_loss(pred_semantic, sem_masks)
                 loss[4].mul_(self.hyp.box)  # seg gain

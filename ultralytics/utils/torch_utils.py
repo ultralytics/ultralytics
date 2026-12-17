@@ -190,49 +190,45 @@ def parse_device(device: str | int | list | tuple | torch.device = "") -> str:
         persisted under one environment (e.g. resumed checkpoint args) address the same physical GPUs only in that
         environment.
     """
-    if isinstance(device, torch.device):
-        if device.type == "cuda" and device.index is None:
-            return ""  # indexless torch.device('cuda') means the current CUDA device, i.e. the '' default request
-        if device.type in {"npu", "xpu"}:
-            return device.type if device.index is None else f"{device.type}:{device.index}"
+    if isinstance(device, torch.device) and device.type == "cuda" and device.index is None:
+        return ""  # indexless torch.device("cuda") means the current CUDA device
     device = str(device).lower()
+    if device in {"", "cpu", "mps", "mps:0"}:
+        return device
     for remove in "cuda:", "none", "(", ")", "[", "]", "'", " ":
-        device = device.replace(remove, "")  # to string, 'cuda:0' -> '0' and '(0, 1)' -> '0,1'
+        device = device.replace(remove, "")
     if device == "cuda":
         device = "0"
     elif device.startswith("cpu:") and device[4:].isdigit():
-        device = "cpu"  # an indexed 'cpu:0' or torch.device('cpu', 0) is the same cpu
-    for backend in ("npu", "xpu"):
-        if device.startswith(backend):
-            indices = device[len(backend) :].lstrip(":").replace(f"{backend}:", "")
-            indices = ",".join(str(int(x)) if x.isdigit() else x for x in indices.split(",") if x)
-            return f"{backend}:{indices}" if indices else backend
-    device = ",".join(str(int(x)) if x.isdigit() else x for x in device.split(",") if x)  # "0,,01" -> "0,1"
-    # Visible physical ids normalized like requested ids and truncated to the torch device count, mirroring CUDA's
-    # atoi-style parsing and its stop at the first invalid CVD entry
-    cvd = os.environ.get("CUDA_VISIBLE_DEVICES", "").replace(" ", "")
-    visible = [str(int(x)) if x.isdigit() else x for x in cvd.split(",") if x]
-    if visible and any(x.isdigit() for x in device):  # only numeric requests read it; counting GPUs initializes CUDA
-        visible = visible[: torch.cuda.device_count()]
-    indices = [x for x in device.split(",") if x.isdigit()]  # requested ids, excluding '-1' and non-numeric tokens
-    if indices and all(x in visible for x in indices) and any(int(x) >= torch.cuda.device_count() for x in indices):
-        # Ids exceeding the torch device count can only be physical GPU ids under an external CUDA_VISIBLE_DEVICES
-        # restriction -> translate to torch indices; in-range ids are torch indices, keeping repeated parses stable
-        device = ",".join(str(visible.index(x)) if x.isdigit() else x for x in device.split(","))
-    if "-1" in device:
+        return "cpu"
+
+    backend = device[:3] if device.startswith(("npu", "xpu")) else ""
+    if backend:
+        device = device[3:].lstrip(":").replace(f"{backend}:", "")
+    parts = [str(int(x)) if x.isdigit() else x for x in device.split(",") if x]
+    if backend:
+        return f"{backend}:{','.join(parts)}" if parts else backend
+
+    # Only numeric CUDA requests need the visible GPU list. Counting GPUs initializes CUDA.
+    cvd = os.environ.get("CUDA_VISIBLE_DEVICES")
+    visible = []
+    if cvd and any(x.isdigit() or x == "-1" for x in parts):
+        visible = [str(int(x)) if x.isdigit() else x for x in cvd.replace(" ", "").split(",") if x]
+        n = torch.cuda.device_count()
+        visible = visible[:n]  # CUDA stops at the first invalid entry
+        indices = [x for x in parts if x.isdigit()]
+        if all(x in visible for x in indices) and any(int(x) >= n for x in indices):
+            # In-range ids are torch indices. Only out-of-range requests can be physical GPU ids.
+            parts = [str(visible.index(x)) if x.isdigit() else x for x in parts]
+    if "-1" in parts:
         from ultralytics.utils.autodevice import GPUInfo
 
-        # Replace each -1 with an idle GPU or remove it; GPUInfo searches physical NVML ids among externally visible
-        # GPUs only, translated back to torch indices under a CUDA_VISIBLE_DEVICES restriction
-        parts = device.split(",")
+        # NVML returns physical ids, which must be mapped back to torch indices.
         candidates = [int(x) for x in visible if x.isdigit()] if visible else None
         selected = GPUInfo().select_idle_gpu(count=parts.count("-1"), min_memory_fraction=0.2, indices=candidates)
-        selected = [visible.index(str(x)) for x in selected] if visible else selected
-        for i in range(len(parts)):
-            if parts[i] == "-1":
-                parts[i] = str(selected.pop(0)) if selected else ""
-        device = ",".join(p for p in parts if p)
-    return device
+        idle = (str(visible.index(str(x)) if visible else x) for x in selected)
+        parts = [next(idle, "") if x == "-1" else x for x in parts]
+    return ",".join(filter(None, parts))
 
 
 def select_device(device="", newline=False, verbose=True):
@@ -276,97 +272,79 @@ def select_device(device="", newline=False, verbose=True):
     elif str(device).startswith(("tpu", "vulkan")):
         return device
 
-    s = f"Ultralytics {__version__} 🚀 Python-{PYTHON_VERSION} torch-{TORCH_VERSION} "
     device = parse_device(device)
+    s = f"Ultralytics {__version__} 🚀 Python-{PYTHON_VERSION} torch-{TORCH_VERSION} "
+    mps = device in {"mps", "mps:0"}
+    if device == "cpu" or mps or (not device and not torch.cuda.is_available()):
+        device_type = "mps" if mps and TORCH_2_0 and torch.backends.mps.is_available() else "cpu"
+        # Reset OMP_NUM_THREADS for CPU training. torch<1.9 returns wrong batch-1 outputs at 8+ threads.
+        torch.set_num_threads(cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7)))
+        if device_type == "cpu" and MACOS and ARM64 and TORCH_2_3:
+            torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower on Apple silicon
+        if verbose:
+            LOGGER.info(f"{s}{device_type.upper()} ({get_cpu_info()})" + ("\n" if newline else ""))
+        return torch.device(device_type)
 
     if device.startswith(("npu", "xpu")):
-        device_type = device.split(":", 1)[0]
-        if device_type == "npu":
-            try:
-                import torch_npu  # noqa
-            except ImportError:
-                raise ValueError(
-                    f"Invalid NPU 'device={device}'. Install 'torch_npu' at https://github.com/Ascend/pytorch"
-                )
-        if not hasattr(torch, device_type):
-            raise ValueError(f"Invalid {device_type.upper()} 'device={device}' requested. Backend is not available.")
-        backend = get_torch_device_backend(device_type)
-        if not backend.is_available():
-            raise ValueError(f"Invalid {device_type.upper()} 'device={device}' requested. Backend is not available.")
+        device_type, _, ids = device.partition(":")
+    else:
+        device_type, ids = "cuda", device
+    if device_type == "npu":
+        try:
+            import torch_npu  # noqa
+        except ImportError:
+            raise ValueError(f"Invalid NPU 'device={device}'. Install 'torch_npu' at https://github.com/Ascend/pytorch")
 
-        requested = ["0"] if device == device_type else device[4:].split(",")
+    backend = get_torch_device_backend(device_type) if hasattr(torch, device_type) else None
+    if device:
+        available = backend is not None and backend.is_available()
+        if not available and device_type != "cuda":
+            raise ValueError(f"Invalid {device_type.upper()} 'device={device}' requested. Backend is not available.")
+        requested = (ids or "0").split(",")
         indices = [int(x) for x in requested if x.isdigit()]
-        if not indices or len(indices) != len(requested) or len(indices) != len(set(indices)):
+        valid = len(indices) == len(requested)
+        if device_type != "cuda" and (not valid or len(indices) != len(set(indices))):
             raise ValueError(
                 f"Invalid {device_type.upper()} 'device={device}' format. "
                 f"Use '{device_type}', '{device_type}:0', or '{device_type}:0,1'."
             )
         n = backend.device_count()
-        if any(idx >= n for idx in indices):
-            raise ValueError(
-                f"Invalid {device_type.upper()} 'device={device}' requested. Only {n} device(s) available."
-            )
-
-        if len(indices) == 1:
-            backend.set_device(indices[0])  # multi-device DDP ranks each pin their device in trainer._setup_ddp()
-        if verbose:
-            space = " " * len(s)
-            for i, idx in enumerate(indices):
-                s += f"{'' if i == 0 else space}{device_type.upper()}:{idx} ({backend.get_device_name(idx)})\n"
-            LOGGER.info(s if newline else s.rstrip())
-        return torch.device(device_type, indices[0])
-
-    cpu = device == "cpu"
-    mps = device in {"mps", "mps:0"}  # Apple Metal Performance Shaders (MPS)
-    if not cpu and not mps and device:  # non-cpu device requested
-        valid = all(x.isdigit() and int(x) < torch.cuda.device_count() for x in device.split(","))
-        if not (torch.cuda.is_available() and valid):
+        if not available or not valid or max(indices) >= n:
+            if device_type != "cuda":
+                raise ValueError(
+                    f"Invalid {device_type.upper()} 'device={device}' requested. Only {n} device(s) available."
+                )
             LOGGER.info(s)
-            install = (
-                (
+            install = ""
+            if not n:
+                install = (
                     "Enable a GPU with 'Runtime > Change runtime type > T4 GPU' in Colab or 'Settings > Accelerator' in "
                     "Kaggle, then rerun your notebook.\n"
                     if IS_JUPYTER
                     else "See https://pytorch.org/get-started/locally/ for up-to-date torch install instructions if no "
                     "CUDA devices are seen by torch.\n"
                 )
-                if torch.cuda.device_count() == 0
-                else ""
-            )
             raise ValueError(
                 f"Invalid CUDA 'device={device}' requested."
                 f" Use 'device=cpu' or pass valid CUDA device(s) if available,"
                 f" i.e. 'device=0' or 'device=0,1,2,3' for Multi-GPU.\n"
-                f"\ntorch.cuda.is_available(): {torch.cuda.is_available()}"
-                f"\ntorch.cuda.device_count(): {torch.cuda.device_count()}"
+                f"\ntorch.cuda.is_available(): {available}"
+                f"\ntorch.cuda.device_count(): {n}"
                 f"\nos.environ['CUDA_VISIBLE_DEVICES']: {os.environ.get('CUDA_VISIBLE_DEVICES')}\n"
                 f"{install}"
             )
+        if len(indices) == 1:  # DDP ranks pin their own devices in trainer._setup_ddp()
+            backend.set_device(indices[0])
+    else:
+        indices = [backend.current_device()]  # never move the default CUDA device
 
-    if not cpu and not mps and torch.cuda.is_available():  # prefer GPU if available
-        devices = device.split(",") if device else [str(torch.cuda.current_device())]  # '' -> current default device
-        space = " " * len(s)
-        for i, d in enumerate(devices):
-            s += f"{'' if i == 0 else space}CUDA:{d} ({get_gpu_info(int(d))})\n"
-        arg = f"cuda:{devices[0]}"
-        if device and len(devices) == 1:  # explicit single-GPU request only: '' never moves the current device, and
-            torch.cuda.set_device(int(devices[0]))  # multi-GPU DDP ranks each pin their own device in _setup_ddp()
-    elif mps and TORCH_2_0 and torch.backends.mps.is_available():
-        # Prefer MPS if available
-        s += f"MPS ({get_cpu_info()})\n"
-        arg = "mps"
-    else:  # revert to CPU
-        s += f"CPU ({get_cpu_info()})\n"
-        arg = "cpu"
-
-    if arg in {"cpu", "mps"}:
-        # reset OMP_NUM_THREADS for cpu training; torch<1.9 CPU kernels return wrong batch-1 outputs at 8+ threads
-        torch.set_num_threads(cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7)))
-    if arg == "cpu" and MACOS and ARM64 and TORCH_2_3:
-        torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower than im2col on Apple silicon
     if verbose:
+        info = get_gpu_info if device_type == "cuda" else backend.get_device_name
+        space = " " * len(s)
+        for i, idx in enumerate(indices):
+            s += f"{'' if i == 0 else space}{device_type.upper()}:{idx} ({info(idx)})\n"
         LOGGER.info(s if newline else s.rstrip())
-    return torch.device(arg)
+    return torch.device(device_type, indices[0])
 
 
 def time_sync(device: torch.device | None = None):

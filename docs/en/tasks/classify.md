@@ -91,6 +91,7 @@ from ultralytics.data.augment import ClassifyLetterBox
 from ultralytics.data.dataset import ClassificationDataset
 from ultralytics.models.yolo.classify import ClassificationTrainer, ClassificationValidator
 
+
 class CustomizedDataset(ClassificationDataset):
     """A customized dataset class for image classification with enhanced data augmentation transforms."""
 
@@ -123,6 +124,7 @@ class CustomizedDataset(ClassificationDataset):
         )
         self.torch_transforms = train_transforms if augment else val_transforms
 
+
 class CustomizedTrainer(ClassificationTrainer):
     """A customized trainer class for YOLO classification models with enhanced dataset handling."""
 
@@ -136,12 +138,14 @@ class CustomizedTrainer(ClassificationTrainer):
             names=self.data["names"],
         )
 
+
 class CustomizedValidator(ClassificationValidator):
     """A customized validator class for YOLO classification models with enhanced dataset handling."""
 
     def build_dataset(self, img_path: str):
         """Build a customized dataset for classification standalone validation (no augmentation)."""
         return CustomizedDataset(root=img_path, args=self.args, augment=False, prefix=self.args.split, names=self.names)
+
 
 model = YOLO("yolo26n-cls.pt")
 model.train(data="imagenet", trainer=CustomizedTrainer, epochs=10, imgsz=224, batch=64)

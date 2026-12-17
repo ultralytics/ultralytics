@@ -70,7 +70,7 @@ Guides are grouped by project stage — from environment setup and data preparat
 - [Hyperparameter Tuning](hyperparameter-tuning.md): Discover how to optimize your YOLO models by fine-tuning hyperparameters using the Tuner class and genetic evolution algorithms.
 - [Knowledge Distillation](knowledge-distillation.md): Learn how to improve model performance by transferring knowledge from a larger teacher model to a smaller student model using feature-based distillation.
 - [K-Fold Cross Validation](kfold-cross-validation.md): Learn how to estimate how well a model generalizes using the K-Fold [cross-validation](https://www.ultralytics.com/glossary/cross-validation) technique.
-- [Customizing Trainer](custom-trainer.md): Learn how to subclass the YOLO trainer to log custom metrics, add class-weighted loss, customize model saving, freeze/unfreeze the backbone, and set per-layer learning rates.
+- [Customizing Trainer](custom-trainer.md): Learn how to subclass the YOLO trainer to log custom metrics, set class weights, customize model saving, unfreeze the backbone, set per-layer learning rates, sync BatchNorm, and clip gradients.
 - [Model YAML Configuration Guide](model-yaml-config.md): A deep dive into Ultralytics model architecture definitions. Explore the YAML format, understand the module resolution system, and learn how to integrate custom modules.
 
 ### Evaluate & troubleshoot

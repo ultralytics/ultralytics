@@ -99,13 +99,13 @@ Start your Triton server with a deployed Ultralytics YOLO model, then run the cl
 ```bash
 image=../../../../ultralytics/assets/bus.jpg
 # Defaults: --url localhost:8001 --model yolo26n --source bus.jpg --conf 0.25 --iou 0.5 --out result.jpg
-./yolo_triton --model yolo26n --source "$image"                                     # detect   (auto)
-./yolo_triton --model yolo26n-seg --source "$image" --out seg.jpg                   # segment  (auto)
-./yolo_triton --model yolo26n-sem --source "$image" --out sem.jpg                   # semantic (auto)
-./yolo_triton --model yolo26n-cls --source "$image" --out cls.jpg                   # classify (auto)
-./yolo_triton --model yolo26n-pose --source "$image" --out pose.jpg --task pose     # pose (grid export: needs --task)
-./yolo_triton --model yolo26n-obb --source "$image" --out obb.jpg --task obb        # obb  (grid export: needs --task)
-./yolo_triton --model yolo11n-pose --source "$image" --task pose                    # legacy grid pose: needs --task
+./yolo_triton --model yolo26n --source "$image"                                 # detect   (auto)
+./yolo_triton --model yolo26n-seg --source "$image" --out seg.jpg               # segment  (auto)
+./yolo_triton --model yolo26n-sem --source "$image" --out sem.jpg               # semantic (auto)
+./yolo_triton --model yolo26n-cls --source "$image" --out cls.jpg               # classify (auto)
+./yolo_triton --model yolo26n-pose --source "$image" --out pose.jpg --task pose # pose (grid export: needs --task)
+./yolo_triton --model yolo26n-obb --source "$image" --out obb.jpg --task obb    # obb  (grid export: needs --task)
+./yolo_triton --model yolo11n-pose --source "$image" --task pose                # legacy grid pose: needs --task
 ./yolo_triton --url 192.168.1.10:8001 --model yolo26n --source "$image" --show
 ```
 

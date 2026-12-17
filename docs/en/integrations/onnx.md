@@ -259,7 +259,7 @@ YOLO26n has 37% lower latency than YOLO11n on eight AMD EPYC 9655 cores with ONN
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> Ultralytics YOLO26 vs Ultralytics YOLO11 ONNX Inference Test | ~43% Faster Inference with YOLO26 🚀
+  <strong>Watch:</strong> An earlier ONNX inference test comparing YOLO26 and YOLO11 on CPU
 </p>
 
 ### FP32, FP16, and INT8 with ONNX Runtime

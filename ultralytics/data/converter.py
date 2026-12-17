@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from ultralytics.data.utils import get_split_fraction, read_mask
+from ultralytics.data.utils import get_hash, get_split_fraction, read_mask
 from ultralytics.utils import (
     ASSETS_URL,
     LOGGER,
@@ -1029,6 +1029,9 @@ async def _convert_ndjson_to_yolo(
         if r.get("file"):
             hash_record["_source"] = clean_url(r["url"]) if r.get("url") else str(ndjson_path.parent.resolve())
         _h.update(json.dumps(hash_record, sort_keys=True).encode())
+    if local_path:
+        paths = [str(record["url"]) for record in image_records]
+        _h.update((await asyncio.get_running_loop().run_in_executor(None, get_hash, paths)).encode())
     _hash = _h.hexdigest()[:8]
     class_dirs = {class_id: f"{i:06d}" for i, class_id in enumerate(sorted(classification_ids))}
     classification_names = {i: class_names.get(class_id, str(class_id)) for i, class_id in enumerate(class_dirs)}

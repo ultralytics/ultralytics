@@ -142,7 +142,7 @@ Convert your [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo2
 
 ## Use NCNN on Raspberry Pi 4
 
-On a Raspberry Pi 4, use [NCNN](../integrations/ncnn.md), which is slightly faster there than ExecuTorch. The Raspberry Pi 4 CPU does not support FP16 arithmetic, so FP16 models run in FP32 and are not faster. The same steps work on a Raspberry Pi 5, where NCNN runs in FP16 by default (see [Precision](../integrations/ncnn.md#precision)). On both boards, adding `quantize=16` to the export halves the file size. Convert your [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) PyTorch model to NCNN, then run inference with the exported model:
+On a Raspberry Pi 4, start with [NCNN](../integrations/ncnn.md) in FP32. The same steps work on a Raspberry Pi 5, where NCNN runs in FP16 by default (see [Precision](../integrations/ncnn.md#precision)). On both boards, adding `quantize=16` to the export halves the file size. Convert your [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) PyTorch model to NCNN, then run inference with the exported model:
 
 !!! example
 
@@ -478,43 +478,11 @@ For detailed instructions, refer to the [Start without Docker](#start-without-do
 
 ### Which export format should I use for YOLO26 on Raspberry Pi?
 
-On a Raspberry Pi 5, use ExecuTorch with `quantize=16`. It runs about 2x faster than ExecuTorch at FP32 and at about the same speed as NCNN at FP16 in the [benchmarks above](#raspberry-pi-5-yolo26-benchmarks). On a Raspberry Pi 4, use [NCNN](#use-ncnn-on-raspberry-pi-4), which is slightly faster there than ExecuTorch. FP16 does not speed up either format on that board, because its CPU does not support FP16 arithmetic.
+On a Raspberry Pi 5, use ExecuTorch with `quantize=16`. It runs about 2x faster than ExecuTorch at FP32 and at about the same speed as NCNN at FP16 in the [benchmarks above](#raspberry-pi-5-yolo26-benchmarks). On a Raspberry Pi 4, start with [NCNN in FP32](#use-ncnn-on-raspberry-pi-4) and benchmark your model on the board before choosing a format.
 
 ### How can I convert a YOLO26 model to ExecuTorch format for use on Raspberry Pi 5?
 
-You can convert a PyTorch YOLO26 model to ExecuTorch format using either Python or CLI commands:
-
-!!! example
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        # Load a YOLO26n PyTorch model
-        model = YOLO("yolo26n.pt")
-
-        # Export the model to ExecuTorch format at FP16
-        model.export(format="executorch", quantize=16)  # creates 'yolo26n_executorch_model'
-
-        # Load the exported ExecuTorch model
-        executorch_model = YOLO("yolo26n_executorch_model")
-
-        # Run inference
-        results = executorch_model("https://ultralytics.com/images/bus.jpg")
-        ```
-
-    === "CLI"
-
-        ```bash
-        # Export a YOLO26n PyTorch model to ExecuTorch format at FP16
-        yolo export model=yolo26n.pt format=executorch quantize=16 # creates 'yolo26n_executorch_model'
-
-        # Run inference with the exported model
-        yolo predict model='yolo26n_executorch_model' source='https://ultralytics.com/images/bus.jpg'
-        ```
-
-For more details, see the [Use ExecuTorch on Raspberry Pi 5](#use-executorch-on-raspberry-pi-5) section.
+Run `yolo export model=yolo26n.pt format=executorch quantize=16`. See [Use ExecuTorch on Raspberry Pi 5](#use-executorch-on-raspberry-pi-5) for the Python and CLI examples, including how to run inference with the exported model.
 
 ### What are the hardware differences between Raspberry Pi 4 and Raspberry Pi 5 relevant to running YOLO26?
 

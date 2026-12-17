@@ -266,8 +266,8 @@ class TaskAlignedAssigner(nn.Module):
                 largest metric exceeds eps.
 
         Returns:
-            (torch.Tensor): A boolean tensor of shape (b, max_num_obj, h*w) that is True for the selected top-k candidates
-                and False otherwise.
+            (torch.Tensor): A boolean tensor of shape (b, max_num_obj, h*w) that is True for the selected top-k
+                candidates and False otherwise.
         """
         # (b, max_num_obj, topk)
         topk_metrics, topk_idxs = torch.topk(metrics, self.topk, dim=-1, largest=True)

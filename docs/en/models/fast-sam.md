@@ -38,7 +38,7 @@ FastSAM is designed to address the limitations of the [Segment Anything Model (S
 
 4. **Based on YOLOv8-seg:** FastSAM is based on YOLOv8-seg, an object detector equipped with an instance segmentation branch. This allows it to effectively produce the segmentation masks of all instances in an image.
 
-5. **Competitive Results on Benchmarks:** On the object proposal task on [MS COCO](../datasets/detect/coco.md), FastSAM achieves high scores at a significantly faster speed than SAM on a single NVIDIA RTX 3090, demonstrating its efficiency and capability.
+5. **Inference latency:** FastSAM-s averaged [2.39 ms per image on an NVIDIA RTX PRO 6000](sam-3.md#sam-comparison-vs-yolo) and [20.23 ms on eight AMD EPYC 9655 cores](#fastsam-comparison-vs-yolo) with PyTorch 2.16.
 
 6. **Practical Applications:** The approach provides a practical solution for many vision tasks, running tens to hundreds of times faster than earlier segment anything methods.
 

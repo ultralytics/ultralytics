@@ -29,7 +29,7 @@ Choose a model by [task](../tasks/index.md), then compare latency and accuracy o
 
 </div>
 
-![Ultralytics YOLO26 Comparison Plots](https://cdn.ul.run/i/1b042c1a3e984e8d2eb58c2af3c53965.avif)
+![Ultralytics YOLO26 Comparison Plots](https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/docs/Ultralytics-YOLO26-Benchmark.jpg)
 
 ## Featured Models
 

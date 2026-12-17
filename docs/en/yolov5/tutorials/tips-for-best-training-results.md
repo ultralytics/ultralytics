@@ -32,7 +32,7 @@ The sections below cover the main factors that affect YOLOv5 training results.
 
 Larger models like YOLOv5x and [YOLOv5x6](https://github.com/ultralytics/yolov5/releases/tag/v5.0) will produce better results in nearly all cases, but have more parameters, require more CUDA memory to train, and are slower to run. For **mobile** deployments we recommend YOLOv5s/m, for **cloud** deployments we recommend YOLOv5l/x.
 
-<p align="center"><img width="700" alt="YOLOv5 model size, speed and mAP comparison chart" src="https://cdn.ul.run/i/d41839d4750825bc166761e37782ab31.avif"></p>
+<p align="center"><img width="700" alt="YOLOv5 model size, speed and mAP comparison chart" src="https://raw.githubusercontent.com/ultralytics/assets/eae825971fdf1e9b7b916984e28a0c7df28fdbd8/docs/yolov5-model-comparison.avif"></p>
 
 - **Start from Pretrained weights.** Recommended for small to medium-sized datasets (e.g. [VOC](https://github.com/ultralytics/yolov5/blob/master/data/VOC.yaml), [VisDrone](https://github.com/ultralytics/yolov5/blob/master/data/VisDrone.yaml), [GlobalWheat](https://github.com/ultralytics/yolov5/blob/master/data/GlobalWheat2020.yaml)). Pass the name of the model to the `--weights` argument. Models download automatically from the [latest YOLOv5 release](https://github.com/ultralytics/yolov5/releases).
 

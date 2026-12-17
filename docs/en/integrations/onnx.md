@@ -249,7 +249,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Benchmarks
 
-YOLO26n runs up to 43% faster than YOLO11n with ONNX Runtime on CPU (Intel Xeon CPU @ 2.00 GHz). The [YOLO26 model page](../models/yolo26.md) lists the CPU ONNX speed of every model for all tasks except semantic segmentation.
+YOLO26n has 37% lower latency than YOLO11n on eight AMD EPYC 9655 cores with ONNX Runtime 1.32 FP32 (5.49 vs 8.66 ms). See the [YOLO26 model page](../models/yolo26.md) for all tasks.
 
 <p align="center">
   <br>

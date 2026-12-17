@@ -2,7 +2,7 @@
 
 <img alt="Python" src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="OpenCV" src="https://img.shields.io/badge/OpenCV-5C3EE8.svg?logo=opencv&logoColor=white">
 
-A real-time [object detection](https://docs.ultralytics.com/tasks/detect) and [tracking](https://docs.ultralytics.com/modes/track) UI built with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) and [OpenCV](https://opencv.org/), designed for interactive demos and seamless integration of tracking overlays. Whether you're just getting started with object tracking or looking to enhance it with additional features, this project provides a solid foundation.
+Click a detected object in the OpenCV window to follow its track ID across frames. This example uses [YOLO26](https://docs.ultralytics.com/models/yolo26) and ByteTrack with [`persist=True`](https://docs.ultralytics.com/modes/track#persisting-tracks-loop) to retain tracks between webcam frames. [Watch the interactive tracking tutorial](https://www.youtube.com/watch?v=hPXsZ_fVz6M).
 
 https://github.com/user-attachments/assets/723e919e-555b-4cca-8e60-18e711d4f3b2
 

@@ -2,16 +2,7 @@
 
 <img alt="Python" src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Hugging Face" src="https://img.shields.io/badge/Hugging%20Face-FFD21E.svg?logo=huggingface&logoColor=black">
 
-Action recognition is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) technique used to identify and classify actions performed by individuals in a video. This process enables more advanced analyses when multiple actions are considered. Using models like [Ultralytics YOLO26](https://docs.ultralytics.com/models/yolo26), actions can be detected and classified in real time. This system leverages **zero-shot learning**, allowing it to recognize actions it wasn't explicitly trained on by using descriptive labels. Learn more about zero-shot concepts on [Wikipedia](https://en.wikipedia.org/wiki/Zero-shot_learning).
-
-The system can be customized to recognize specific actions based on the user's preferences and requirements by providing different text labels.
-
-## 🎬 Table of Contents
-
-- [Step 1: Install the Required Libraries](#step-1-install-the-required-libraries)
-- [Step 2: Run Action Recognition Using Ultralytics YOLO26](#step-2-run-action-recognition-using-ultralytics-yolo26)
-- [Usage Options](#usage-options)
-- [FAQ](#faq)
+[YOLO26](https://docs.ultralytics.com/models/yolo26) [tracks people across video frames](https://docs.ultralytics.com/modes/track#persisting-tracks-loop). The script groups crops by track ID and sends each sequence to a video classifier. Use the default Hugging Face model with `--labels` for zero-shot recognition, or select a TorchVision model with a fixed set of classes.
 
 ## ⚙️ Step 1: Install the Required Libraries
 

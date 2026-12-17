@@ -39,7 +39,8 @@ The `export-litert` extra installs `litert-torch` with the `ai-edge-litert` and 
 | Operating system   | Linux x86-64 with glibc 2.31 or newer. `eiq-neutron-sdk` 3.3.0 also has Windows x64 packages, but Ultralytics exports only on Linux x86-64, see [Limitations](#limitations-and-troubleshooting) |
 | `eiq-neutron-sdk`  | Exactly 3.3.0, from `https://eiq.nxp.com/repository`                                                                                                                                            |
 | `litert-torch`     | 0.11.0 or newer                                                                                                                                                                                 |
-| `torch`            | 2.4.0 or newer and below 2.15.0 with `litert-torch` 0.11.1, whose `xdsl` 0.28.0 dependency needs a `typing-extensions` older than PyTorch 2.15 accepts                                          |
+| `torch`            | 2.9.0 or newer and below 2.15.0 with `litert-torch` 0.11.1, whose `xdsl` 0.28.0 dependency needs a `typing-extensions` older than PyTorch 2.15 accepts                                          |
+| `torchao`          | The version `litert-torch` requires; on PyTorch 2.9 the export installs a version below 0.18.0                                                                                                  |
 | `ai-edge-litert`   | The version `litert-torch` requires                                                                                                                                                             |
 | `litert-quantizer` | The version `litert-torch` requires                                                                                                                                                             |
 

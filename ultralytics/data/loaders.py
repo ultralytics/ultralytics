@@ -7,7 +7,6 @@ import glob
 import math
 import os
 import time
-import urllib
 from dataclasses import dataclass
 from functools import partial
 from io import BytesIO
@@ -15,6 +14,7 @@ from multiprocessing.pool import ThreadPool
 from pathlib import Path
 from threading import Condition, Thread
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
@@ -25,6 +25,8 @@ from ultralytics.data.utils import FORMATS_HELP_MSG, IMG_FORMATS, VID_FORMATS, t
 from ultralytics.utils import IS_JUPYTER, LOGGER, NUM_THREADS, REQUEST_HEADERS, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.patches import PIL_FALLBACK_SUFFIXES, imread
+
+YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "youtu.be"}
 
 
 @dataclass
@@ -145,9 +147,10 @@ class LoadStreams:
             for i, s in enumerate(sources):  # index, source
                 # Start thread to read frames from video stream
                 st = f"{i + 1}/{n}: {s}... "
-                if urllib.parse.urlparse(s).hostname in {"www.youtube.com", "youtube.com", "youtu.be"}:  # YouTube video
-                    # YouTube format i.e. 'https://www.youtube.com/watch?v=Jsn8D3aC840' or 'https://youtu.be/Jsn8D3aC840'
+                if urlsplit(s).hostname in YOUTUBE_HOSTS:
                     s = get_best_youtube_url(s)
+                    if not s:
+                        raise ConnectionError(f"{st}No MP4 video stream found")
                 s = int(s) if s.isnumeric() else s  # i.e. s = '0' local webcam
                 if s == 0 and IS_JUPYTER:
                     raise NotImplementedError(
@@ -157,7 +160,7 @@ class LoadStreams:
                 self.caps[i] = cv2.VideoCapture(s)  # store video capture object
                 if not self.caps[i].isOpened():
                     raise ConnectionError(
-                        f"{st}Failed to open {s}. Pass a stream or a direct link to an image or video file, not a web page."
+                        f"{st}Failed to open stream. Pass a stream or a direct link to an image or video file, not a web page."
                     )
                 w = int(self.caps[i].get(cv2.CAP_PROP_FRAME_WIDTH))
                 h = int(self.caps[i].get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -169,7 +172,7 @@ class LoadStreams:
 
                 success, im = self.caps[i].read()  # guarantee first frame
                 if not success or im is None:
-                    raise ConnectionError(f"{st}Failed to read images from {s}")
+                    raise ConnectionError(f"{st}Failed to read images from stream")
                 im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)[..., None] if self.cv2_flag == cv2.IMREAD_GRAYSCALE else im
                 self.imgs[i].append((im, 0))
                 self.shape[i] = im.shape
@@ -746,53 +749,40 @@ def autocast_list(source: list[Any]) -> list[Image.Image | np.ndarray]:
     return files
 
 
-def get_best_youtube_url(url: str, method: str = "pytube") -> str | None:
-    """Retrieve the URL of the best quality MP4 video stream from a given YouTube video.
+def get_best_youtube_url(url: str) -> str | None:
+    """Get the highest-resolution direct MP4 video stream for a public YouTube video.
 
     Args:
-        url (str): The URL of the YouTube video.
-        method (str): The method to use for extracting video info. Options are "pytube", "pafy", and "yt-dlp".
+        url (str): YouTube watch, short, embed or Shorts URL.
 
     Returns:
-        (str | None): The URL of the best quality MP4 video stream, or None if no suitable stream is found.
+        (str | None): The video-only MP4 URL, or None if no direct stream is available.
 
     Examples:
-        >>> url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-        >>> best_url = get_best_youtube_url(url)
-        >>> print(best_url)
-        https://rr4---sn-q4flrnek.googlevideo.com/videoplayback?expire=...
-
-    Notes:
-        - Requires additional libraries based on the chosen method: pytubefix, pafy, or yt-dlp.
-        - For the "yt-dlp" method, it looks for formats with video codec, no audio, and *.mp4 extension.
+        >>> best_url = get_best_youtube_url("https://youtu.be/G17sBkb38XQ")
     """
-    if method == "pytube":
-        # Switched from pytube to pytubefix to resolve https://github.com/pytube/pytube/issues/1954
-        check_requirements("pytubefix>=6.5.2")
-        from pytubefix import YouTube
+    import requests
 
-        stream = (
-            YouTube(url).streams.filter(file_extension="mp4", only_video=True).order_by("resolution").desc().first()
-        )
-        if stream:
-            return stream.url
+    parsed = urlsplit(url)
+    video_id = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+    if video_id == "watch":
+        video_id = parse_qs(parsed.query).get("v", [""])[0]
 
-    elif method == "pafy":
-        check_requirements(("pafy", "youtube_dl==2020.12.2"))
-        import pafy
+    # The anonymous player needs visitor data to return direct video URLs.
+    api = "https://www.youtube.com/youtubei/v1"
+    client = {"clientName": "VISIONOS", "clientVersion": "1.02"}
+    payload = {"context": {"client": client}}
+    with requests.Session() as session:
+        visitor = session.post(f"{api}/visitor_id", json=payload, timeout=10)
+        visitor.raise_for_status()
+        client["visitorData"] = visitor.json()["responseContext"]["visitorData"]
+        player = session.post(f"{api}/player", json={**payload, "videoId": video_id}, timeout=10)
+        player.raise_for_status()
 
-        return pafy.new(url).getbestvideo(preftype="mp4").url
-
-    elif method == "yt-dlp":
-        check_requirements("yt-dlp")
-        import yt_dlp
-
-        with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
-            info_dict = ydl.extract_info(url, download=False)  # extract info
-        for f in reversed(info_dict.get("formats", [])):  # reversed because best is usually last
-            # Find a format with video codec, no audio, *.mp4 extension
-            if f["vcodec"] != "none" and f["acodec"] == "none" and f["ext"] == "mp4":
-                return f.get("url")
+    formats = player.json().get("streamingData", {}).get("adaptiveFormats", [])
+    # Preserve the last stream at a given resolution when multiple codecs tie.
+    videos = (f for f in reversed(formats) if f["mimeType"].startswith("video/mp4") and f.get("url"))
+    return max(videos, key=lambda f: f["height"], default={}).get("url")
 
 
 # Define constants

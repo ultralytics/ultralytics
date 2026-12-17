@@ -567,6 +567,7 @@ nav:
           - Google Coral Edge TPU on Raspberry Pi: guides/coral-edge-tpu-on-raspberry-pi.md
           - Hailo: integrations/hailo.md
           - Huawei Ascend: integrations/ascend.md
+          - Intel Core Ultra: integrations/intel.md
           - Luxonis OAK: integrations/luxonis.md
           - MediaTek Dimensity: integrations/mediatek.md
           - NVIDIA DGX Spark: guides/nvidia-dgx-spark.md

@@ -85,8 +85,8 @@ The examples below show simple RT-DETR [training](../modes/train.md) and [infere
 
     RT-DETR pretrained weights support two inference-time settings to reduce latency without retraining:
 
-    - **`eval_idx`**: Stop decoding early. For the default 6-layer decoder, use a zero-based index (`0`–`5`). `eval_idx=5` uses all layers; `eval_idx=3` uses 4 layers. On RTX PRO 6000 with TensorRT 11.5 FP16, reducing RT-DETR-L from six layers to four reduces latency from 1.297 to 1.171 ms per image.
-    - **`num_queries`**: Reduce object queries (default: 300). Lowering to 100 takes 1.236 ms per image in the same setup. On datasets with fewer objects per image the mAP drop is typically smaller, but keep the value above the maximum expected objects per image.
+    - **`eval_idx`**: Stop decoding early. For the default 6-layer decoder, use a zero-based index (`0`–`5`). `eval_idx=5` uses all layers; `eval_idx=3` uses 4 layers. On RTX PRO 6000 with TensorRT 11.5 FP16, reducing RT-DETR-L from six layers to four reduces latency from 1.297 to 1.171 ms per image. The original COCO evaluation reported 52.7 and 52.5 mAP, respectively.
+    - **`num_queries`**: Reduce object queries (default: 300). With 100 queries, latency is 1.236 ms per image. The original COCO evaluation reported 51.7 mAP. On datasets with fewer objects per image the mAP drop is typically smaller, but keep the value above the maximum expected objects per image.
 
     Both settings can lower mAP — validate the trade-off on your dataset before deployment.
 

@@ -132,7 +132,7 @@ Ultralytics supports a wide range of YOLO models, from early versions like [YOLO
 <br>
 <br>
 
-Latency (mean ± SD, batch 1 after warmup) on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external NMS.
+Latency is the average time per image. The ± value shows how much it varies between runs (one standard deviation, 1σ). We timed single images after warmup on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and an RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing such as NMS.
 
 <details open><summary>Detection (COCO)</summary>
 
@@ -247,7 +247,7 @@ Check the [OBB Docs](https://docs.ultralytics.com/tasks/obb) for usage examples.
 | [YOLO26l-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-obb) | 1024                        | 41.4                              | 65.3                           | 172.68 ± 0.21                  | 2.014 ± 0.029                  | 25.6                     | 232.4                   |
 | [YOLO26x-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-obb) | 1024                        | 42.7                              | 67.2                           | 370.94 ± 0.96                  | 3.397 ± 0.003                  | 57.6                     | 520.1                   |
 
-- **mAP** uses the 458 original DOTAv1 validation images at a single scale of 1024 px with default NMS. The multiscale test results use a different split and evaluation protocol.
+- **mAP** uses the 458 original DOTAv1 validation images at a single scale of 1024 px with default NMS. These scores are not directly comparable to multiscale test results.
 
 </details>
 

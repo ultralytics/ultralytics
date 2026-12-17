@@ -13,7 +13,7 @@ Start with `yolo26n.pt` for detection. [Choose weights by task](#supported-tasks
 
 [Ultralytics](https://www.ultralytics.com) YOLO26 is a unified family of real-time vision models described in the [Ultralytics YOLO26 paper](https://arxiv.org/abs/2606.03748). It introduces native [end-to-end inference](../guides/end2end-detection.md), a lighter detection head, an updated training recipe, and task-specific heads for detection, segmentation, classification, pose estimation, and oriented detection.
 
-On RTX PRO 6000, YOLO26 reaches **40.9–57.5 COCO mAP** at **0.447–1.859 ms** with the default head and **40.1–56.9 mAP** at **0.511–1.937 ms** without NMS. YOLO26n has **37% lower CPU latency** than YOLO11n on EPYC 9655.
+On RTX PRO 6000, YOLO26 reaches **40.9–57.5 COCO mAP** at **0.447–1.859 ms** with the default head (excluding NMS) and **40.1–56.9 mAP** at **0.511–1.937 ms** with the NMS-free head. YOLO26n has **37% lower CPU latency** than YOLO11n on 8 EPYC 9655 cores.
 
 See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, and preliminary benchmarks.
 
@@ -160,9 +160,9 @@ This unified framework covers real-time detection, instance segmentation, semant
 
         --8<-- "docs/macros/yolo-obb-perf.md"
 
-Latency is the mean ± standard deviation for batch-one inference after warmup. Preprocessing and external NMS are excluded. CPU tests use ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores. GPU tests use TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000. Each static input shape uses 30 warmup runs followed by 100 CPU or 1,500 GPU runs. We discard outliers beyond two standard deviations over five CPU or three GPU passes. The software stack uses Ultralytics 8.4.244, Python 3.14.10, PyTorch 2.16, CUDA 13.5 and ONNX 1.21.
+Latency is the average time per image. The ± value shows how much it varies between runs (one standard deviation, 1σ). We timed one image at a time after warmup, excluding preprocessing and external postprocessing such as NMS. CPU tests use ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores. GPU tests use TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000. Each static input shape uses 30 warmup runs followed by 100 CPU or 1,500 GPU runs. We discard outliers beyond two standard deviations over five CPU or three GPU passes. The software stack uses Ultralytics 8.4.244, Python 3.14.10, PyTorch 2.16, CUDA 13.5 and ONNX 1.21.
 
-The OBB scores use the 458 original DOTAv1 validation images at 1024 px with default NMS. The paper reports multiscale test results separately.
+The OBB scores use the 458 original DOTAv1 validation images at 1024 px with default NMS. These scores are not directly comparable to multiscale test results.
 
 _Params and FLOPs values are for the fused model after Conv/BatchNorm folding and removal of the unused detection branch. Latency uses the default head unless marked NMS-free (`nms=False`). Pretrained checkpoints retain the full training architecture and may show higher counts._
 

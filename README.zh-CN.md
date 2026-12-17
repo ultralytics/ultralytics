@@ -132,7 +132,7 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 <br>
 <br>
 
-预热后延迟（均值 ± 标准差，batch=1）在 EPYC 9655 的 8 个核心（ONNX Runtime 1.32 FP32）和 RTX PRO 6000（TensorRT 11.5 FP16）上测得，不含预处理和外部 NMS。
+延迟为每张图像的平均推理时间 ± 一个标准差（1σ），反映多次测量时推理时间的波动程度。预热后，在 AMD EPYC 9655 的 8 个核心（ONNX Runtime 1.32 FP32）和 RTX PRO 6000（TensorRT 11.5 FP16）上逐张测量，不含预处理和外部后处理。
 
 <details open><summary>检测 (COCO)</summary>
 
@@ -247,7 +247,7 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 | [YOLO26l-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-obb) | 1024                      | 41.4                              | 65.3                           | 172.68 ± 0.21                 | 2.014 ± 0.029                 | 25.6                      | 232.4                      |
 | [YOLO26x-obb](https://platform.ultralytics.com/ultralytics/yolo26/yolo26x-obb) | 1024                      | 42.7                              | 67.2                           | 370.94 ± 0.96                 | 3.397 ± 0.003                 | 57.6                      | 520.1                      |
 
-- **mAP** 在 DOTAv1 验证集的 458 张原始图像上采用默认 NMS，以 1024 像素单尺度评估。此结果与多尺度测试集成绩分开报告。
+- **mAP** 在 DOTAv1 验证集的 458 张原始图像上采用默认 NMS，以 1024 像素单尺度评估。这些结果不能与测试集上的多尺度评估结果直接比较。
 
 </details>
 

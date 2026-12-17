@@ -35,7 +35,7 @@ Install the Ultralytics package on a machine with an NVIDIA GPU and CUDA. On Lin
 pip install ultralytics
 ```
 
-For other installation methods, see the [installation guide](../quickstart.md). Then [export your model](https://academy.ultralytics.com/courses/yolo-in-production/optimize-with-tensorrt) and load the exported engine to run inference or validate its accuracy. Inference and validation require an NVIDIA GPU. Building a YOLO26n engine takes one to three minutes on an NVIDIA T4.
+For other installation methods, see the [installation guide](../quickstart.md). Then [export your model](https://academy.ultralytics.com/courses/yolo-in-production/optimize-with-tensorrt) and load the exported engine to run inference or validate its accuracy. Inference and validation require an NVIDIA GPU.
 
 !!! example "Export"
 

@@ -488,9 +488,9 @@ Comparing SAM 3, SAM 2, SAM, MobileSAM, and FastSAM against Ultralytics YOLO seg
 
 FastSAM-s recorded the lowest mean GPU latency at 2.39 ms per image. The three YOLO models took 2.46–3.45 ms, compared with 531.97–984.79 ms for MobileSAM and the Meta SAM models. Automatic mask generation and class-based instance segmentation solve different tasks.
 
-We measured mean PyTorch 2.16 inference time with Ultralytics 8.4.244 on an NVIDIA RTX PRO 6000. We used `bus.jpg` and `zidane.jpg` at batch 1 after warmup (10 images for automatic SAM masks, 100 for FastSAM and YOLO). SAM 3.1 uses the multiplex checkpoint in single-image mode. These timings exclude video tracking.
+We measured mean PyTorch 2.16 inference time with Ultralytics 8.4.244 on an NVIDIA RTX PRO 6000. We used `bus.jpg` and `zidane.jpg` at batch size 1 after warmup (10 runs for automatic SAM masks, 100 for FastSAM and YOLO). SAM 3.1 uses the multiplex checkpoint in single-image mode. These timings exclude video tracking.
 
-On eight AMD EPYC 9655 cores, automatic mask generation averaged 49.16 s for SAM 3 and 61.45 s for SAM 3.1 over six images each.
+On eight AMD EPYC 9655 cores, automatic mask generation averaged 49.16 s for SAM 3 and 61.45 s for SAM 3.1 over six runs each.
 
 !!! example
 

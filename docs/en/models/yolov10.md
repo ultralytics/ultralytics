@@ -100,7 +100,7 @@ YOLOv10 was evaluated on standard benchmarks such as [COCO](../datasets/detect/c
 
 ![YOLOv10 comparison with SOTA object detectors](https://cdn.ul.run/i/bf98c493b4881b21073e757a1199c54f.avif)
 
-The original paper reports the following results under its own timing protocol.
+The YOLOv10 paper reports these relative speedups using its own timing protocol.
 
 - YOLOv10s / x are 1.8× / 1.3× faster than RT-DETR-R18 / R101 with similar accuracy
 - YOLOv10b has 25% fewer parameters and 46% lower latency than YOLOv9-C at same accuracy
@@ -110,7 +110,7 @@ The original paper reports the following results under its own timing protocol.
 
     === "Detection (COCO)"
 
-        Accuracy and model complexity come from the [YOLOv10 paper](https://arxiv.org/pdf/2405.14458). Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
+        Accuracy and model complexity come from the [YOLOv10 paper](https://arxiv.org/pdf/2405.14458). Ultralytics measured latency at batch size 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 
         | Model             | Params<br><sup>(M)</sup> | FLOPs<br><sup>(G)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency (ms) | GPU latency (ms) |
         | ----------------- | ------------------------ | ----------------------- | --------------------------------- | ---------------: | ---------------: |

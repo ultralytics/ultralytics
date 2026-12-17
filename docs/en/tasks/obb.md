@@ -49,8 +49,8 @@ YOLO26 OBB models pretrained on the [DOTAv1](../datasets/obb/dota-v2.md#dota-v10
 
 {% include "macros/yolo-obb-perf.md" %}
 
-- **mAP** uses the 458 original DOTAv1 validation images at a single scale of 1024 px with default NMS. The multiscale test results use a different split and evaluation protocol.
-- Latency (mean ± SD, batch 1 after warmup) on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external NMS.
+- **mAP** uses the 458 original DOTAv1 validation images at a single scale of 1024 px with default NMS. These scores are not directly comparable to multiscale test results.
+- Latency is the average time per image. The ± value shows how much it varies between runs (one standard deviation, 1σ). We timed single images after warmup on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and an RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing such as NMS.
 - **Params** and **FLOPs** values are for fused models after Conv/BatchNorm folding and removal of the unused detection branch. Pretrained checkpoints retain the full training architecture and may show higher counts.
 
 See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for preliminary DOTAv1 results.

@@ -132,7 +132,7 @@ Ultralytics supports a wide range of YOLO models, from early versions like [YOLO
 <br>
 <br>
 
-Latency (mean ± SD, batch 1 after warmup) on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external NMS.
+Latency (mean ± standard deviation, batch 1 after warmup) on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external NMS.
 
 <details open><summary>Detection (COCO)</summary>
 

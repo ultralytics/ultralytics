@@ -626,6 +626,16 @@ def model_info_for_loggers(trainer):
     return results
 
 
+def _profile_flops(model, x, **kwargs):
+    """Return GFLOPs for one model input, optionally using THOP's stride-based image profiling."""
+    try:
+        import thop
+    except ImportError:
+        return 0.0  # conda support without ultralytics-thop
+
+    return thop.profile(model, inputs=[x], verbose=False, **kwargs)[0] / 1e9 * 2  # two FLOPs per MAC
+
+
 def get_flops(model, imgsz=640):
     """Calculate FLOPs (floating point operations) for a model in GFLOPs.
 
@@ -641,14 +651,6 @@ def get_flops(model, imgsz=640):
         (float): The model's GFLOPs (billions of floating point operations).
     """
     try:
-        import thop
-    except ImportError:
-        thop = None  # conda support without 'ultralytics-thop' installed
-
-    if not thop:
-        return 0.0  # if not installed return 0.0 GFLOPs
-
-    try:
         from ultralytics.nn.modules.head import RTDETRDecoder  # imported here: head.py imports this module
 
         model = unwrap_model(model)
@@ -660,8 +662,8 @@ def get_flops(model, imgsz=640):
         min_cells = max(
             (-(-m.num_queries * 3 // (4**m.nl - 1)) for m in model.modules() if isinstance(m, RTDETRDecoder)), default=1
         )
-        im = torch.empty((1, p.shape[1], *imgsz), device=p.device, dtype=p.dtype)  # input image in BCHW format
-        return thop.profile(model, inputs=[im], stride=stride, min_cells=min_cells, verbose=False)[0] / 1e9 * 2
+        im = p.new_empty(1, p.shape[1], *imgsz)
+        return _profile_flops(model, im, stride=stride, min_cells=min_cells)
     except Exception:
         return 0.0
 
@@ -1056,11 +1058,6 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0, max_memory=None):
         >>> m2 = nn.SiLU()
         >>> profile_ops(input, [m1, m2], n=100)  # profile over 100 iterations
     """
-    try:
-        import thop
-    except ImportError:
-        thop = None  # conda support without 'ultralytics-thop' installed
-
     results = []
     device = select_device(device, verbose=False)
     LOGGER.info(
@@ -1100,11 +1097,11 @@ def profile_ops(input, ops, n=10, device=None, max_num_obj=0, max_memory=None):
                         # cls path doubled: training-time validation runs the loss at up to 2x batch
                         mem += x.shape[0] * anchors * 6 * (max_num_obj + 2 * len(m.names)) * 4 / 2**30  # (GiB)
                 try:
-                    flops = thop.profile(m, inputs=[x], verbose=False)[0] / 1e9 * 2 if thop else 0  # GFLOPs
+                    flops = _profile_flops(m, x) if isinstance(m, nn.Module) else 0.0
                 except Exception:
                     flops = 0
                 s_in, s_out = (tuple(x.shape) if isinstance(x, torch.Tensor) else "list" for x in (x, y))  # shapes
-                p = sum(x.numel() for x in m.parameters()) if isinstance(m, nn.Module) else 0  # parameters
+                p = get_num_params(m) if isinstance(m, nn.Module) else 0
                 LOGGER.info(f"{p:12}{flops:12.4g}{mem:>14.3f}{tf:14.4g}{tb:14.4g}{s_in!s:>24s}{s_out!s:>24s}")
                 results.append([p, flops, mem, tf, tb, s_in, s_out])
             except Exception as e:

@@ -4,6 +4,8 @@
 
 A single Python script that runs **every [Ultralytics YOLO](https://docs.ultralytics.com) task and model generation** with [ONNX Runtime](https://onnxruntime.ai/). Point it at any exported `.onnx` model; the task, class names, and input size are read from the model metadata and the right post-processing is chosen automatically.
 
+<img width="100%" src="https://cdn.ul.run/i/f669dc67507d4abd9928fcda9dee73b1.avif" alt="ONNX Runtime cross-platform inference acceleration">
+
 ## ✨ Features
 
 - **All tasks:** [detect](https://docs.ultralytics.com/tasks/detect), [segment](https://docs.ultralytics.com/tasks/segment), [semantic](https://docs.ultralytics.com/tasks/semantic), [depth](https://docs.ultralytics.com/tasks/depth), [classify](https://docs.ultralytics.com/tasks/classify), [pose](https://docs.ultralytics.com/tasks/pose), and [OBB](https://docs.ultralytics.com/tasks/obb).
@@ -17,31 +19,31 @@ A single Python script that runs **every [Ultralytics YOLO](https://docs.ultraly
 ```bash
 git clone https://github.com/ultralytics/ultralytics.git
 cd ultralytics/examples/python/ONNXRuntime
-pip install -r requirements.txt
+pip install ultralytics -r requirements.txt
 ```
 
 ## 📦 Exporting a Model
 
 ```bash
-yolo export model=yolo26n.pt format=onnx opset=12       # detect
-yolo export model=yolo26n-seg.pt format=onnx opset=12   # segment
-yolo export model=yolo26n-sem.pt format=onnx opset=12   # semantic
-yolo export model=yolo26n-depth.pt format=onnx opset=12 # depth
-yolo export model=yolo26n-cls.pt format=onnx opset=12   # classify
-yolo export model=yolo26n-pose.pt format=onnx opset=12  # pose
-yolo export model=yolo26n-obb.pt format=onnx opset=12   # obb
-yolo export model=rtdetr-l.pt format=onnx opset=17      # RT-DETR
+yolo export model=yolo26n.pt format=onnx       # detect
+yolo export model=yolo26n-seg.pt format=onnx   # segment
+yolo export model=yolo26n-sem.pt format=onnx   # semantic
+yolo export model=yolo26n-depth.pt format=onnx # depth
+yolo export model=yolo26n-cls.pt format=onnx   # classify
+yolo export model=yolo26n-pose.pt format=onnx  # pose
+yolo export model=yolo26n-obb.pt format=onnx   # obb
+yolo export model=rtdetr-l.pt format=onnx      # RT-DETR
 ```
 
-See the [Export documentation](https://docs.ultralytics.com/modes/export) for more options.
+See the [ONNX export arguments](https://docs.ultralytics.com/integrations/onnx#export-arguments) for dynamic input sizes and precision options.
 
 ## 🚀 Usage
 
 ```bash
 # Defaults: --model yolo26n.onnx --source bus.jpg --conf 0.25 --iou 0.5 --out result.jpg
-python main.py --model yolo26n.onnx --source bus.jpg
-python main.py --model yolo26n-seg.onnx --source bus.jpg --out seg.jpg
-python main.py --model yolo26n-pose.onnx --source bus.jpg --show
+python main.py --model yolo26n.onnx --source ../../../ultralytics/assets/bus.jpg
+python main.py --model yolo26n-seg.onnx --source ../../../ultralytics/assets/bus.jpg --out seg.jpg
+python main.py --model yolo26n-pose.onnx --source ../../../ultralytics/assets/bus.jpg --show
 ```
 
 | Argument   | Default        | Description                                                  |

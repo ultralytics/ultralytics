@@ -109,7 +109,7 @@ train_results = model.train(
 metrics = model.val()
 
 # 对图像执行目标检测
-results = model("path/to/image.jpg")  # 对图像进行预测
+results = model("https://ultralytics.com/images/bus.jpg")  # 对图像进行预测
 results[0].show()  # 显示结果
 
 # 将模型导出为 ONNX 格式以进行部署
@@ -127,7 +127,7 @@ path = model.export(format="onnx")  # 返回导出模型的路径
 Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https://docs.ultralytics.com/models/yolov3) 到最新的 [YOLO26](https://docs.ultralytics.com/models/yolo26)。下表展示了所有支持任务的 YOLO26 模型：[检测](https://docs.ultralytics.com/tasks/detect)和[分割](https://docs.ultralytics.com/tasks/segment)模型在 [COCO](https://docs.ultralytics.com/datasets/detect/coco) 上预训练，[语义分割](https://docs.ultralytics.com/tasks/semantic)模型在 [Cityscapes](https://docs.ultralytics.com/datasets/semantic/cityscapes) 上预训练，[深度估计](https://docs.ultralytics.com/tasks/depth)模型在广泛的多数据集混合上预训练（在 [NYU Depth V2](https://cs.nyu.edu/~fergus/datasets/nyu_depth_v2.html) 上评估），[分类](https://docs.ultralytics.com/tasks/classify)模型在 [ImageNet](https://docs.ultralytics.com/datasets/classify/imagenet) 上预训练，[姿态估计](https://docs.ultralytics.com/tasks/pose)模型在 [COCO-Pose](https://docs.ultralytics.com/datasets/pose/coco) 上预训练，[OBB](https://docs.ultralytics.com/tasks/obb) 模型在 [DOTAv1](https://docs.ultralytics.com/datasets/obb/dota-v2#dota-v10) 上预训练。[跟踪](https://docs.ultralytics.com/modes/track)模式与检测、分割、姿态和 OBB 模型兼容。列出的[预训练模型](https://docs.ultralytics.com/models)在首次使用时都会自动从最新的 Ultralytics [发布版本](https://github.com/ultralytics/assets/releases)下载。
 
 <a href="https://docs.ultralytics.com/tasks" target="_blank">
-    <img width="100%" src="https://cdn.ul.run/i/c99d914c3958d0755b5a3d7204b6f24a.avif" alt="Ultralytics YOLO supported tasks">
+    <img width="100%" src="https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif" alt="YOLO26 的七种任务输出，包括目标检测、实例分割、语义分割、深度估计、图像分类、姿态估计和定向目标检测">
 </a>
 <br>
 <br>
@@ -256,7 +256,7 @@ Ultralytics 支持广泛的 YOLO 模型，从早期的版本如 [YOLOv3](https:/
 使用 [Ultralytics Platform](https://docs.ultralytics.com/platform/train/cloud-training#remote-training) 或 [Weights & Biases](https://docs.ultralytics.com/integrations/weights-biases) 跟踪训练指标并比较不同的训练运行。请参阅[全部集成](https://docs.ultralytics.com/integrations)，了解用于数据集标注的 [Roboflow](https://docs.ultralytics.com/integrations/roboflow) 和用于部署的 [Intel OpenVINO](https://docs.ultralytics.com/integrations/openvino)。
 
 <a href="https://platform.ultralytics.com" target="_blank">
-    <img width="100%" src="https://github.com/ultralytics/assets/raw/main/yolov8/banner-integrations.png" alt="Ultralytics active learning integrations">
+    <img width="100%" src="https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif" alt="Ultralytics Platform 从图像标注、模型训练到部署的工作流程及支持的集成">
 </a>
 
 ## 🤝 贡献

@@ -526,15 +526,19 @@ class v8SegmentationLoss(v8DetectionLoss):
                 if self.overlap:
                     present = masks != 0  # NxHxW
                 else:
-                    batch_idx = batch["batch_idx"].view(-1)  # [total_instances]
-                    present = torch.zeros(batch_size, *masks.shape[-2:], dtype=torch.bool, device=self.device)
-                    for i in range(batch_size):
-                        instance_mask_i = masks[batch_idx == i]  # [num_instances_i, H, W]
-                        if len(instance_mask_i):
-                            present[i] = instance_mask_i.sum(dim=0) != 0
+                    present = masks.new_zeros(batch_size, *masks.shape[-2:])
+                    present.index_add_(0, batch["batch_idx"].view(-1).long(), masks)
+                    present = present != 0
+                # nearest copies source pixels, so resizing the maps first matches resizing the one-hot afterwards
+                size = pred_semantic.shape[2:]  # build the one-hot at the head's resolution
+                if sem_idx.shape[2:] != size:
+                    sem_idx = F.interpolate(sem_idx.float(), size, mode="nearest").long()
+                    present = F.interpolate(present.unsqueeze(1).float(), size, mode="nearest").bool()
+                else:
+                    present = present.unsqueeze(1)
                 # One-hot targets zeroed at uncovered pixels, without F.one_hot's int64 NxHxWxC intermediate
-                sem_masks = torch.zeros(sem_idx.shape[0], self.nc, *sem_idx.shape[2:], device=self.device)
-                sem_masks.scatter_(1, sem_idx, present.unsqueeze(1).float())  # NxCxHxW
+                sem_masks = torch.zeros(sem_idx.shape[0], self.nc, *size, device=self.device)
+                sem_masks.scatter_(1, sem_idx, present.float())  # NxCxHxW
 
                 loss[4] = self.bcedice_loss(pred_semantic, sem_masks)
                 loss[4].mul_(self.hyp.box)  # seg gain

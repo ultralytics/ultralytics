@@ -13,7 +13,7 @@ Use `yolo11n.pt` for a first detection run. [Choose task-specific weights](#supp
 
 YOLO11 was released by Ultralytics on September 27, 2024, improving [accuracy](https://www.ultralytics.com/glossary/accuracy), speed, and efficiency over previous versions. Building on earlier YOLO releases, YOLO11 introduces improvements in architecture and training methods, making it a versatile choice for a wide range of [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks. [YOLO26](yolo26.md), the latest Ultralytics model, adds end-to-end NMS-free inference and optimized edge deployment.
 
-![YOLO11 and YOLO26 COCO mAP versus GPU latency](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-comparison.png)
+![YOLO11 and YOLO26 COCO mAP versus GPU latency](https://raw.githubusercontent.com/ultralytics/assets/58d157eb23a8b0e12a5935a401e595f64be84f84/yolo/performance-comparison.png)
 
 <p align="center">
   <br>

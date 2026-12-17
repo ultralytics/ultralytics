@@ -115,13 +115,14 @@ class TextRecognizer:
             for i in group:
                 crop = cv2.rotate(crops[i], cv2.ROTATE_90_COUNTERCLOCKWISE) if i in tall and not upright else crops[i]
                 width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
-                lines[i] = cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1
-            order = sorted(lines, key=lambda i: lines[i].shape[2])
+                lines[i] = crop, width
+            order = sorted(lines, key=lambda i: lines[i][1])
             for start in range(0, len(order), batch):
                 indices = order[start : start + batch]
-                x = np.zeros((len(indices), 3, 48, max(320, lines[indices[-1]].shape[2])), np.float32)
+                x = np.zeros((len(indices), 3, 48, max(320, lines[indices[-1]][1])), np.float32)
                 for j, i in enumerate(indices):
-                    x[j, :, :, : lines[i].shape[2]] = lines[i]
+                    crop, width = lines[i]
+                    x[j, :, :, :width] = cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1
                 with self.lock:  # TensorRT: read this batch before the next one overwrites its output buffer
                     if io is None:
                         with torch.cuda.device(self.backend.device):  # from any thread, on the engine's GPU
@@ -156,6 +157,7 @@ class OCR(BaseSolution):
         kwargs.setdefault("model", "yolo26x-text.pt")
         kwargs.setdefault("imgsz", 1280)  # text is small; smaller images run at their own size, never upscaled
         super().__init__(**kwargs)
+        self._detect_lock = threading.Lock()
         recognizer = self.CFG["recognizer"]
         if isinstance(recognizer, str):  # PaddleOCR model name, e.g. 'korean_PP-OCRv5_mobile_rec'
             model = "PP-OCRv6_medium_rec" if recognizer in {"paddleocr", "tensorrt"} else recognizer
@@ -226,9 +228,7 @@ class OCR(BaseSolution):
             points = polygons @ rotation[:, :2].T + rotation[:, 2]
             # Corners ordered so save_one_box rectifies each word upright in the rotated page
             rects = ops.xywhr2xyxyxyxy(ops.xyxyxyxy2xywhr(points))
-            turns.append(
-                (OCR.lines(points), [save_one_box(r, page, gain=1.0, pad=0, BGR=True, save=False) for r in rects])
-            )
+            turns.append((points, [save_one_box(r, page, gain=1.0, pad=0, BGR=True, save=False) for r in rects]))
         # Read each turn's 8 widest words, keep the more confident turn, and reuse its reads
         widest = [
             sorted((i for i, c in enumerate(crops) if c.size), key=lambda i: crops[i].shape[1])[-8:]
@@ -236,7 +236,7 @@ class OCR(BaseSolution):
         ]
         trials = [dict(zip(w, recognize([crops[i] for i in w]))) for w, (_, crops) in zip(widest, turns)]
         best = int(np.argmax([np.mean([0, *(c for _, c in t.values())]) for t in trials]))
-        lines, crops = turns[best]
+        points, crops = turns[best]
         rest = [i for i, crop in enumerate(crops) if crop.size and i not in trials[best]]
         reads = {**trials[best], **dict(zip(rest, recognize([crops[i] for i in rest])))}
         return [
@@ -247,28 +247,30 @@ class OCR(BaseSolution):
                 "line": k,
                 "polygon": polygons[i].tolist(),
             }
-            for k, line in enumerate(lines)
+            for k, line in enumerate(OCR.lines(points))
             for i in line
             if reads.get(i, ("",))[0]
         ]
 
     def process(self, im0: np.ndarray) -> SolutionResults:
         """Detect words, then read them and return them in reading order with their line numbers."""
-        if isinstance(self.CFG["imgsz"], int):  # never upscale: smaller images run at their own size
-            self.track_add_args["imgsz"] = min(self.CFG["imgsz"], -(-max(im0.shape[:2]) // 32) * 32)
-        self.extract_tracks(im0)
+        with self._detect_lock:  # extract_tracks replaces these attributes on the next page, even during recognition
+            if isinstance(self.CFG["imgsz"], int):  # never upscale: smaller images run at their own size
+                self.track_add_args["imgsz"] = min(self.CFG["imgsz"], -(-max(im0.shape[:2]) // 32) * 32)
+            self.extract_tracks(im0)
+            boxes, confs, masks = self.boxes, self.confs, self.tracks.masks
         im0 = LoadPilAndNumpy._single_check(im0)  # three-channel BGR to read and draw, whatever the detector took
-        if self.tracks.masks is not None:  # segmentation: each mask's minimum-area rectangle
-            polygons = np.array([ops.xywhr2xyxyxyxy(ops.xyxyxyxy2xywhr(p[None]))[0] for p in self.tracks.masks.xy])
-        elif len(self.boxes) and self.boxes.ndim == 3:  # OBB corners
-            polygons = self.boxes.numpy()
+        outlines = masks.xy if masks is not None else None
+        if outlines is not None:  # segmentation: each mask's minimum-area rectangle
+            polygons = np.array([ops.xywhr2xyxyxyxy(ops.xyxyxyxy2xywhr(p[None]))[0] for p in outlines])
+        elif len(boxes) and boxes.ndim == 3:  # OBB corners
+            polygons = boxes.numpy()
         else:  # xyxy boxes
-            polygons = np.asarray(self.boxes, np.float32).reshape(-1, 4)[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2)
-        outlines = self.tracks.masks.xy if self.tracks.masks is not None else None  # masks keep their outline
+            polygons = np.asarray(boxes, np.float32).reshape(-1, 4)[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2)
         texts = [
             {
                 **word,
-                "detection_confidence": self.confs[word["detection_index"]],
+                "detection_confidence": confs[word["detection_index"]],
                 **({"polygon": outlines[word["detection_index"]].tolist()} if outlines is not None else {}),
             }
             for word in self.read_words(im0, polygons.astype(np.float32), self.recognize)

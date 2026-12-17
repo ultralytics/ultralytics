@@ -125,6 +125,10 @@ COCO-Text and HierText word annotations.
 arguments](../solutions/index.md#solutions-arguments), such as `agnostic_nms`, raise a `ValueError`. On a CUDA device
 the built-in recognizers run on the same GPU as the detector; on other devices they run on the CPU.
 
+For dense pages, check `len(ocr.boxes)` after `result = ocr(im0)`. If it reaches the default limit of 1,000, try
+`solutions.OCR(max_det=4096)`. Each additional region takes time to read. The word count in `result.texts` can be lower
+than the detection count because OCR drops empty reads.
+
 ## Choose a Model and Recognizer
 
 The [benchmarks](#benchmarks) cover photos with about 100 words each on one GPU and on a 50-photo CPU subset, and their

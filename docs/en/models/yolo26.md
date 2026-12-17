@@ -34,9 +34,9 @@ See the [unreleased YOLO27 preview](yolo27.md) for planned architecture, tasks, 
         yolo predict model=yolo26n.pt source=https://ultralytics.com/images/bus.jpg
         ```
 
-![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-cpu.png)
+![YOLO26 accuracy vs CPU latency on AMD EPYC 9655](https://raw.githubusercontent.com/ultralytics/assets/58d157eb23a8b0e12a5935a401e595f64be84f84/yolo/performance-cpu.png)
 
-![YOLO26 accuracy vs GPU latency on NVIDIA RTX PRO 6000](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/Ultralytics-YOLO26-Benchmark.jpg)
+![YOLO26 accuracy vs GPU latency on NVIDIA RTX PRO 6000](https://raw.githubusercontent.com/ultralytics/assets/58d157eb23a8b0e12a5935a401e595f64be84f84/docs/Ultralytics-YOLO26-Benchmark.jpg)
 
 <p align="center">
   <br>
@@ -90,7 +90,7 @@ Together, these updates improve the accuracy-latency tradeoff across model scale
 - **Refined OBB Decoding**
   Introduces a specialized angle loss to improve detection accuracy for square-shaped objects and optimizes OBB decoding to resolve boundary discontinuity issues. The paper reports up to +3.4 mAP over YOLO11 on DOTA-v1.0 oriented detection.
 
-![COCO mAP versus GPU latency for NMS-free detectors](https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
+![COCO mAP versus GPU latency for NMS-free detectors](https://raw.githubusercontent.com/ultralytics/assets/58d157eb23a8b0e12a5935a401e595f64be84f84/docs/Ultralytics-YOLO26-Benchmark-E2E.jpg)
 
 ## Supported Tasks and Modes
 

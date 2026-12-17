@@ -264,10 +264,11 @@ class Plots:
             np.minimum(mask, np.linspace(97, 9, h, dtype=np.uint8)[:, None], out=mask)
         self.image.paste(color, (x - width, y - width, x + w + width, y + h + width), Image.fromarray(mask))
 
-    def axes(self, box: tuple, xlim: tuple | None, ylim: tuple, ticks: int = 4):
+    def axes(self, box: tuple, xlim: tuple | None, ylim: tuple, ticks: int = 4, scale: int = 1):
         """Draw a grid at (left, top, width, height) and return a transform from data to pixel coordinates.
 
         Pass numeric (minimum, maximum) pairs for the axes or omit x ticks with xlim=None for category charts.
+        Use `scale` to enlarge tick labels, spacing and grid lines for high-resolution charts.
         """
         left, top, w, h = box
         x0, x1 = xlim if xlim is not None else (0, 1)
@@ -291,11 +292,11 @@ class Plots:
             step = min((m * unit for m in (1, 2, 2.5, 5, 10)), key=lambda s: abs(s - step))
             return np.arange(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1) * step
 
-        size = min(21, max(17, w // 32))
+        size = min(21, max(17, w // 32)) * scale
         for value in marks(y0, y1):
             y = top + h * (y1 - value) / (y1 - y0)
-            self.line([(left, y), (left + w, y)])
-            self.text(left - 12, y, tick(value), size, "end")
+            self.line([(left, y), (left + w, y)], width=scale)
+            self.text(left - 12 * scale, y, tick(value), size, "end")
         if xlim is not None:
             xs = marks(x0, x1)
             if x0 == x1:
@@ -304,7 +305,7 @@ class Plots:
                 xs = np.unique(np.round(xs))
             for value in xs:
                 x = left + w * (value - x0) / (x1 - x0)
-                self.text(x, top + h + 22, tick(value), size)
+                self.text(x, top + h + 22 * scale, tick(value), size)
 
         def project(x, y):
             return np.column_stack(

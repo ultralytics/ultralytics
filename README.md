@@ -33,7 +33,7 @@ Find detailed documentation in the [Ultralytics Docs](https://docs.ultralytics.c
 Request an Enterprise License for commercial use at [Ultralytics Licensing](https://www.ultralytics.com/license).
 
 <a href="https://platform.ultralytics.com/ultralytics/yolo26" target="_blank">
-  <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/03e1deddede25a524cfe41d6c4b00a535dabbc30/yolo/performance-comparison.png" alt="YOLO26 accuracy vs RTX PRO 6000 latency">
+  <img width="100%" src="https://raw.githubusercontent.com/ultralytics/assets/58d157eb23a8b0e12a5935a401e595f64be84f84/yolo/performance-comparison.png" alt="YOLO26 accuracy vs RTX PRO 6000 latency">
 </a>
 
 <div align="center">

@@ -1799,7 +1799,6 @@ class LetterBox(BaseTransform):
             r = min(r, 1.0)
 
         # Compute padding
-        ratio = r, r  # width, height ratios
         new_unpad = max(round(shape[1] * r), 1), max(round(shape[0] * r), 1)  # keep thin images at least 1 pixel
         dw, dh = new_shape[1] - new_unpad[0], new_shape[0] - new_unpad[1]  # wh padding
         if self.auto:  # minimum rectangle
@@ -1807,7 +1806,6 @@ class LetterBox(BaseTransform):
         elif self.scale_fill:  # stretch
             dw, dh = 0.0, 0.0
             new_unpad = (new_shape[1], new_shape[0])
-            ratio = new_shape[1] / shape[1], new_shape[0] / shape[0]  # width, height ratios
 
         if self.center:
             dw /= 2  # divide padding into 2 sides
@@ -1819,7 +1817,7 @@ class LetterBox(BaseTransform):
         return {
             "orig_shape": shape,
             "new_shape": new_shape,
-            "ratio": ratio,
+            "ratio": (new_unpad[0] / shape[1], new_unpad[1] / shape[0]),
             "new_unpad": new_unpad,
             "top": top,
             "bottom": bottom,

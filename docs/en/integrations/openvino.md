@@ -199,7 +199,7 @@ The output shapes are the same as for the ONNX export and depend on the task and
 | `xpu` or `xpu:0` | `GPU` or `GPU.0`, the Intel integrated or discrete GPU. `xpu:1` selects `GPU.1` on a machine with two Intel GPUs                                                                                                                                                                                    |
 | `npu`            | `NPU`, the Intel NPU; for the processors that run YOLO26 on it, see [NPU support](intel.md#npu-support-by-processor-generation)                                                                                                                                                                     |
 
-Other values, such as `0` or `mps`, are handled like an unset `device`. The older `intel:cpu`, `intel:gpu`, and `intel:npu` names still work and log a deprecation warning. The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats. The log line `Using OpenVINO LATENCY mode for batch=1 inference on CPU...` names the device that OpenVINO reports when the model loads. With `AUTO` this can be the CPU while an Intel GPU is still compiling the model, so set `device` to be sure.
+Other values, such as `0` or `mps`, are handled like an unset `device`. The older `intel:cpu`, `intel:gpu`, and `intel:npu` names still work and log a deprecation warning. The [inference devices table](../modes/predict.md#inference-devices) compares these names across formats. The log line `Using OpenVINO LATENCY mode for batch=1 inference on CPU...` names the device that OpenVINO reports when the model loads. With `AUTO` it shows `(CPU)` while an Intel GPU is still compiling the model. On a Core Ultra X7 358H, `AUTO` moved to the GPU within 2 seconds and then ran YOLO26n FP32 at 2.69 to 2.80 ms per image in three runs, against 1.90 to 1.91 ms with `device=xpu`, so set `device` for the lowest latency.
 
 The behavior at inference time depends on how the model was exported:
 
@@ -210,7 +210,7 @@ The behavior at inference time depends on how the model was exported:
 
 ### Run with the OpenVINO Runtime API
 
-To run the model outside the Ultralytics package, load the `.xml` file with the `openvino` package. The model expects a preprocessed image and returns the raw outputs described in [Output Format](#output-format), so letterboxing and, for a default export, NMS are up to your code:
+To run the model outside the Ultralytics package, load the `.xml` file with the `openvino` package. The model expects a preprocessed image and returns the raw outputs described in [Output Format](#output-format), so letterboxing and, for a default export, NMS are up to your code. Reading the class names from `metadata.yaml` needs PyYAML (`pip install pyyaml`), which the `openvino` and `ultralytics` packages do not install:
 
 ```python
 # Export first: yolo export model=yolo26n.pt format=openvino nms=False

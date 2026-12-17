@@ -56,6 +56,8 @@ Throughput optimization is crucial for scenarios serving numerous inference requ
     queue.wait_all()
     ```
 
+    On a GPU, `THROUGHPUT` turns on automatic batching, and requests that do not fill a batch wait for `AUTO_BATCH_TIMEOUT` (1000 ms by default): on the integrated GPU of a Core Ultra X7 358H, the 8 frames above took 1.0 s per pass and 32 frames took 0.08 s. With `"ALLOW_AUTO_BATCHING": False` added to `config`, the same 8 and 32 frames took 0.009 s and 0.033 s.
+
 2. **Explicit Batching and Streams:** A more granular approach involving explicit batching and the use of streams for advanced performance tuning.
 
 ### Designing Throughput-Oriented Applications

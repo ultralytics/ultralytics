@@ -19,7 +19,7 @@ from ultralytics.engine.validator import BaseValidator
 from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, nms, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.metrics import ConfusionMatrix, DetMetrics, _box_intersection, _match_iou, box_iou
-from ultralytics.utils.torch_utils import torch_distributed_zero_first
+from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, torch_distributed_zero_first
 
 
 class DetectionValidator(BaseValidator):
@@ -109,7 +109,7 @@ class DetectionValidator(BaseValidator):
             (dict[str, Any]): Preprocessed batch.
         """
         batch = self.preprocess_targets(batch)
-        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps", "xpu"})
+        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 

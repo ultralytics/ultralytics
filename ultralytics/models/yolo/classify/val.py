@@ -12,6 +12,7 @@ from ultralytics.data import ClassificationDataset, build_dataloader
 from ultralytics.engine.validator import BaseValidator
 from ultralytics.utils import LOGGER, RANK
 from ultralytics.utils.metrics import ClassifyMetrics, ConfusionMatrix
+from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES
 
 
 class ClassificationValidator(BaseValidator):
@@ -81,7 +82,7 @@ class ClassificationValidator(BaseValidator):
 
     def preprocess(self, batch: dict[str, Any]) -> dict[str, Any]:
         """Preprocess input batch by moving data to device and converting to appropriate dtype."""
-        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps", "xpu"})
+        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         batch["img"] = batch["img"].half() if self.args.quantize == 16 else batch["img"].float()
         return self.preprocess_targets(batch)
 

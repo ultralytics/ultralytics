@@ -14,7 +14,7 @@ from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import WorldModel, YOLOEModel
 from ultralytics.utils import DEFAULT_CFG, LOGGER, RANK, is_dir_writeable
 from ultralytics.utils.patches import torch_load
-from ultralytics.utils.torch_utils import unwrap_model
+from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, unwrap_model
 
 
 def on_pretrain_routine_end(trainer) -> None:
@@ -177,7 +177,7 @@ class WorldTrainer(DetectionTrainer):
         # Add text features
         texts = list(itertools.chain(*batch["texts"]))
         txt_feats = torch.stack([self.text_embeddings[text] for text in texts]).to(
-            self.device, non_blocking=self.device.type not in {"cpu", "mps", "xpu"}
+            self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES
         )
         batch["txt_feats"] = txt_feats.reshape(len(batch["texts"]), -1, txt_feats.shape[-1])
         return batch

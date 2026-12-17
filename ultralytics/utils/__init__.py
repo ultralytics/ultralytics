@@ -1820,3 +1820,6 @@ torch.save = torch_save
 if WINDOWS:
     # Apply cv2 patches for non-ASCII and non-UTF characters in image paths
     cv2.imread, cv2.imwrite, cv2.imshow = imread_unicode, imwrite, imshow
+
+from ultralytics.utils import checks as checks
+from ultralytics.utils import downloads as downloads

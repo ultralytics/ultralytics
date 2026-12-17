@@ -246,7 +246,9 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=20, trainer=PerLayerLRTrainer)
 ```
 
-For RT-DETR, use the same override with `RTDETRTrainer` as the parent and load the checkpoint with `RTDETR("rtdetr-l.pt")`. The checkpoint stores the split parameter groups, so [resume](../modes/train.md#resuming-interrupted-trainings) the run with the same trainer; resuming without it raises `ValueError: loaded state dict has a different number of parameter groups`.
+For RT-DETR, use the same override with `RTDETRTrainer` as the parent and load the checkpoint with `RTDETR("rtdetr-l.pt")`.
+
+In both variants the checkpoint stores the split parameter groups, so [resume](../modes/train.md#resuming-interrupted-trainings) the run with the same trainer, `YOLO("path/to/last.pt").train(resume=True, trainer=PerLayerLRTrainer)`; resuming without it raises `ValueError: loaded state dict has a different number of parameter groups`.
 
 ## Synchronized BatchNorm for Multi-GPU Training
 
@@ -312,3 +314,13 @@ model.train(data="coco8.yaml", epochs=20, trainer=CustomClipTrainer)
 ```
 
 The same trainer works for YOLO by switching the parent class to `DetectionTrainer` (`from ultralytics.models.yolo.detect import DetectionTrainer`) and loading a YOLO checkpoint with `YOLO("yolo26n.pt")`. The `optimizer_step` body is unchanged.
+
+## FAQ
+
+### Does a custom trainer work with multi-GPU training?
+
+Yes, a custom trainer works with Ultralytics YOLO multi-GPU training: with `device=[0, 1]`, the trainer class is sent to each DistributedDataParallel worker with `cloudpickle`, so a class defined in the training script needs no separate module. Each worker builds the trainer again from the class and the callbacks already registered, so a callback added in `__init__` is registered twice in every worker and must be safe to run twice, as `unfreeze_backbone` is, though [unfreezing the backbone](#freezing-and-unfreezing-the-backbone) needs a single GPU.
+
+### Do I need the custom trainer to use the trained weights?
+
+No, an Ultralytics YOLO checkpoint stores the model and its training arguments (and, until training finishes, the optimizer state), not the trainer class, so `YOLO("runs/detect/train/weights/best.pt")` predicts and validates in any script without it. The exception is a `get_model()` override that returns your own model class: that class must be importable when the checkpoint is loaded. To resume an interrupted run, pass the same trainer again, as [Per-Layer Learning Rates](#per-layer-learning-rates) shows.

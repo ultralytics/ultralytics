@@ -72,7 +72,7 @@ OpenVINO's multi-device mode simplifies scaling throughput by automatically bala
 
 ## Use with Ultralytics
 
-Ultralytics compiles OpenVINO models with the `LATENCY` hint and runs inference synchronously, so `YOLO("yolo26n_openvino_model/")` is already tuned for one stream. To serve many parallel requests, load the exported `.xml` with the OpenVINO Runtime API and the `THROUGHPUT` hint shown above. For export options, devices, and benchmarks, see the [OpenVINO integration](../integrations/openvino.md); for multi-stream video pipelines on Intel hardware, see [Intel DL Streamer](dlstreamer-intel.md#multi-stream-setup).
+Ultralytics compiles OpenVINO models with the `LATENCY` hint and runs inference synchronously, so `YOLO("yolo26n_openvino_model/")` is already tuned for one stream. To serve many parallel requests, load the exported `.xml` with the OpenVINO Runtime API and the `THROUGHPUT` hint shown above. For export options and devices, see the [OpenVINO integration](../integrations/openvino.md). For latency on Intel Core Ultra CPUs, GPUs, and NPUs, see the [Intel Core Ultra benchmarks](../integrations/intel.md#benchmarks), and for multi-stream video pipelines on Intel hardware, see [Intel DL Streamer](dlstreamer-intel.md#multi-stream-setup).
 
 ## Conclusion
 

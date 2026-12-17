@@ -33,7 +33,7 @@ DL Streamer is regularly validated on the systems listed in the [DL Streamer sys
 
 Before you begin, ensure the following are installed and configured on your Intel system:
 
-- **Ubuntu 24.04** with the Intel [GPU](https://docs.openvino.ai/2025/get-started/install-openvino/configurations/configurations-intel-gpu.html) and [NPU](https://docs.openvino.ai/2025/get-started/install-openvino/configurations/configurations-intel-npu.html) drivers installed
+- **Ubuntu 24.04** with the Intel GPU and NPU drivers installed, see [Install the Drivers on Ubuntu](../integrations/intel.md#install-the-drivers-on-ubuntu)
 
 - **[Docker Engine](https://docs.docker.com/engine/install/ubuntu/)**
 
@@ -57,7 +57,7 @@ yolo export model=yolo26s.pt format=openvino dynamic=True quantize=8 data=coco12
 
 The model is exported to the `~/intel/dlstreamer_demo/yolo26s_int8_openvino_model` folder and calibrated on the COCO128 images in `data`; for deployment, calibrate on your own images, see [INT8 quantization](../integrations/openvino.md#int8-quantization). `nms=False` exports the NMS-free output of YOLO26, which DL Streamer decodes for YOLO26 models; without it, the export contains the raw output and DL Streamer finds no objects.
 
-3.  For the NPU, export a second INT8 model with `device=npu`, which selects the symmetric INT8 quantization that Intel NPUs run faster. Every INT8 export writes the same folder, so rename the first one before you export:
+3.  For the NPU, export a second INT8 model with `device=npu`, which selects the symmetric INT8 quantization that Intel NPUs run faster (the [`device` export argument](../integrations/openvino.md#export-arguments)). Every INT8 export writes the same folder, so rename the first one before you export:
 
 ```bash
 mv yolo26s_int8_openvino_model yolo26s_int8_gpu_openvino_model
@@ -77,7 +77,7 @@ yolo export model=yolo26s.pt format=openvino dynamic=True nms=False
 yolo export model=yolo26s.pt format=openvino dynamic=True quantize=16 nms=False
 ```
 
-For how the three precisions compare in speed and accuracy on Intel CPUs, GPUs, and NPUs, see the [OpenVINO benchmarks](../integrations/openvino.md#intel-core-ultra-cpu-gpu-and-npu). The examples below use the INT8 models from the [preparation step](#yolo26-model-preparation); to use an FP32 or FP16 model, replace the model path with `yolo26s_openvino_model/yolo26s.xml`.
+For how the three precisions compare in speed and accuracy on Intel CPUs, GPUs, and NPUs, see the [Intel Core Ultra benchmarks](../integrations/intel.md#benchmarks). The examples below use the INT8 models from the [preparation step](#yolo26-model-preparation); to use an FP32 or FP16 model, replace the model path with `yolo26s_openvino_model/yolo26s.xml`.
 
 ## Running Inference with YOLO26
 

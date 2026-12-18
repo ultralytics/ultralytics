@@ -183,7 +183,9 @@ class OCR(BaseSolution):
         kwargs.setdefault("imgsz", 1600 if Path(str(model)).name == "yolo26m-text.pt" else 1280)
         super().__init__(**kwargs)
         detector = self.model.model
-        meta = BaseBackend.read_metadata(detector) if isinstance(detector, (str, Path)) else detector.yaml
+        meta = (
+            BaseBackend.read_metadata(detector) if isinstance(detector, (str, Path)) else getattr(detector, "yaml", {})
+        )
         self.input_channels = max(3, int(meta.get("channels", 3)))  # retain color and any detector bands
         self._detect_lock = threading.Lock()
         recognizer = self.CFG["recognizer"]

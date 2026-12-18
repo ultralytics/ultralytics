@@ -10,7 +10,7 @@ keywords: YOLO26, Core ML, CoreML, Core ML export, mlpackage, ML Program, Apple 
 
 !!! note "Apple's new Core AI format"
 
-    Apple has introduced the new [Core AI framework and `.aimodel` format](coreai.md) for the iOS 27 and macOS 27 generation, and Ultralytics exports it with `format="coreai"`. Core ML remains the default format of the Ultralytics iOS and Flutter SDKs, which load Core AI as an opt-in on iOS 27 devices, and the format for earlier Apple operating systems.
+    Apple has introduced the new [Core AI framework and `.aimodel` format](coreai.md) for the iOS 27 and macOS 27 generation, and Ultralytics exports it with `format="coreai"`. On an Apple M5 Pro, Core AI INT8 models ran 1.5x to 1.6x faster than Core ML INT8 models at about the same size, see [Core ML and Core AI](#apple-m5-pro-core-ml-and-core-ai). Ultralytics will deprecate Core ML export in a future release, and Core ML exports log a warning that points to Core AI. Core ML remains the default format of the Ultralytics iOS and Flutter SDKs, which load Core AI as an opt-in on iOS 27 devices, and the format for earlier Apple operating systems.
 
 ## At a Glance
 
@@ -383,6 +383,10 @@ The latency of YOLO26n with each Core ML compute unit, measured with `coremltool
 - **INT8** made the package 3.7 to 4.0 times smaller than FP32.
 
 Measured with `ultralytics` 8.4.215, `coremltools` 9.0, and PyTorch 2.15.0 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. A second run of the three YOLO26n Core ML cases differed by up to 2.3 ms, 21.0 against 18.8 ms for FP32.
+
+### Apple M5 Pro: Core ML and Core AI
+
+{% include "macros/coreml-coreai-benchmarks.md" %}
 
 ## About Core ML
 

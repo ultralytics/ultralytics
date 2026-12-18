@@ -382,22 +382,11 @@ split beneath it.
 - Assets exported with `coreai-core` 1.0.0 run much slower in the Python runtime than in this table, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 - Compare the on-device iPhone 17 Pro results in the [Core ML integration](coreml.md#measured-performance).
 
-### Apple M5 Pro MacBook Pro
+### Apple M5 Pro: Core ML and Core AI
 
-Latency of the model call and accuracy of YOLO26 detection Core AI assets at 640 pixels with the default raw head (`nms=None`), on a MacBook Pro with an Apple M5 Pro and 48 GB memory with macOS 27.3. Each asset was loaded in Swift with the Neural Engine preferred (`SpecializationOptions(preferredComputeUnitKind: .neuralEngine)`) and called at batch 1, without preprocessing or NMS: the median of three runs of 200 calls after 20 warmup calls, one asset at a time. The INT8 assets were calibrated on the 128 images of `coco128.yaml`. mAP<sup>val</sup> 50-95 is for the last 500 images of COCO val2017 in sorted order, with inference in Swift and the Ultralytics validator; the FP16 YOLO26n asset reached 42.1 there, as the PyTorch model did. Size in MB (10^6 bytes):
+{% include "macros/coreml-coreai-benchmarks.md" %}
 
-| Model   | FP16 (ms) | W8A16 (ms) | INT8 (ms) | FP16 mAP | W8A16 mAP | INT8 mAP | FP16 (MB) | W8A16 (MB) | INT8 (MB) |
-| ------- | --------- | ---------- | --------- | -------- | --------- | -------- | --------- | ---------- | --------- |
-| YOLO26n | 1.51      | 1.50       | **1.24**  | 42.1     | 41.8      | 40.5     | 5.0       | 2.6        | 2.9       |
-| YOLO26s | 3.35      | 3.25       | **2.39**  | 49.4     | 49.0      | 47.9     | 19.2      | 9.8        | 10.0      |
-| YOLO26m | 10.11     | 8.27       | **5.12**  | 53.5     | 53.2      | 52.1     | 41.0      | 20.7       | 21.0      |
-| YOLO26l | 11.81     | 9.66       | **6.20**  | 55.5     | 55.1      | 54.5     | 49.9      | 25.2       | 25.6      |
-| YOLO26x | 24.80     | 20.13      | **12.44** | 55.5     | 55.4      | 54.1     | 111.7     | 56.2       | 56.6      |
-
-- **INT8** (`quantize=8`) halves the latency of the m, l, and x models against FP16 and lowers mAP<sup>val</sup> 50-95 by 1.0 to 1.6.
-- **W8A16** (`quantize='w8a16'`) halves the asset at a loss of 0.1 to 0.4 mAP<sup>val</sup> 50-95, and is 1-19% faster than FP16.
-- On `bus.jpg` (`boats.jpg` for OBB), the INT8 and W8A16 YOLO26n models of every task gave the FP16 detections of detection, segmentation, and pose, 98.7% (INT8) and 99.4% (W8A16) of semantic pixels with the same class, a depth correlation of 0.998 and 1.000, the same top-1 class, and 170 and 167 OBB detections against 168.
-- Measured with `coreai-torch` 0.4.4, `coreai-core` 1.0.0, `coreai-opt` 0.5.0, and PyTorch 2.16.0; the assets were exported on Linux.
+On `bus.jpg` (`boats.jpg` for OBB), the INT8 and W8A16 YOLO26n models of every task gave the FP16 detections of detection, segmentation, and pose, 98.7% (INT8) and 99.4% (W8A16) of semantic pixels with the same class, a depth correlation of 0.998 and 1.000, the same top-1 class, and 170 and 167 OBB detections against 168.
 
 ### Accuracy
 
@@ -442,7 +431,7 @@ You can export without one: Ultralytics exports Core AI models on x86-64 Linux, 
 
 ### Should I export Ultralytics YOLO26 to Core AI in FP16, INT8, or FP32?
 
-Export FP16 (`quantize=16`) for the accuracy of the PyTorch model: it halves the asset, 5.0 MB against 9.9 MB for YOLO26n, and it is the precision of the Ultralytics iOS SDK assets. On the last 500 images of COCO val2017, FP16 YOLO26n reached 42.0 mAP<sup>val</sup> 50-95 against 42.0 in FP32 through `YOLO()` on a Mac. Export INT8 (`quantize=8` with calibration `data`) for speed: on an Apple M5 Pro with the Neural Engine preferred it halved the latency of YOLO26m, l, and x for 1.0 to 1.6 mAP<sup>val</sup> 50-95. `quantize='w8a16'` halves the asset again for 0.1 to 0.4 mAP. See [Measured Performance](#apple-m5-pro-macbook-pro).
+Export FP16 (`quantize=16`) for the accuracy of the PyTorch model: it halves the asset, 5.0 MB against 9.9 MB for YOLO26n, and it is the precision of the Ultralytics iOS SDK assets. On the last 500 images of COCO val2017, FP16 YOLO26n reached 42.0 mAP<sup>val</sup> 50-95 against 42.0 in FP32 through `YOLO()` on a Mac. Export INT8 (`quantize=8` with calibration `data`) for speed: on an Apple M5 Pro with the Neural Engine preferred it halved the latency of YOLO26m, l, and x for 1.0 to 1.4 mAP<sup>val</sup> 50-95. `quantize='w8a16'` halves the asset again for 0.1 to 0.4 mAP. See [Measured Performance](#apple-m5-pro-core-ml-and-core-ai).
 
 ### Why is `YOLO()` inference of an Ultralytics Core AI model slow on my Mac?
 

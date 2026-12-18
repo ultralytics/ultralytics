@@ -8,7 +8,7 @@ keywords: Ultralytics, YOLO, Custom Trainer, DetectionTrainer, BaseTrainer, Cust
 
 The Ultralytics training pipeline is built around `BaseTrainer` and task-specific trainers like `DetectionTrainer`, which handle the training loop, validation, checkpointing, and logging. To change behavior that no [training argument](../usage/cfg.md#train-settings) exposes, subclass the trainer for your model's task, override one method, and pass the class to `model.train(trainer=...)`. Check the arguments first: class weighting (`cls_pw`), layer freezing (`freeze`), loss gains (`box`, `cls`, `dfl`), and the optimizer (`optimizer`, `lr0`) need no subclass. The [Advanced Customization](../usage/engine.md) page explains the `BaseTrainer` architecture, and the [`BaseTrainer` reference](../reference/engine/trainer.md) lists every method you can override.
 
-This guide walks through seven common customizations of Ultralytics YOLO and RT-DETR training:
+This guide walks through eight common customizations of Ultralytics YOLO and RT-DETR training:
 
 1. [Logging custom metrics (F1 score)](#logging-custom-metrics) at the end of each [epoch](https://www.ultralytics.com/glossary/epoch)
 2. [Adding class weights](#adding-class-weights) to handle class imbalance
@@ -17,6 +17,7 @@ This guide walks through seven common customizations of Ultralytics YOLO and RT-
 5. [Specifying per-layer learning rates](#per-layer-learning-rates)
 6. [Synchronizing BatchNorm across GPUs](#synchronized-batchnorm-for-multi-gpu-training) for multi-GPU training
 7. [Configuring gradient clipping](#configurable-gradient-clipping) for stability tuning
+8. [Training with partial class annotations](#training-with-partial-class-annotations) when datasets cover different classes
 
 ## How Custom Trainers Work
 
@@ -125,6 +126,12 @@ model.train(data="coco8.yaml", epochs=10, cls_pw=1.0, trainer=WeightedTrainer)
 ```
 
 `set_class_weights()` normalizes these values to a mean of 1.0, logs them as `Class weights:`, and stores them on the model, where the existing loss applies them. The override runs only with `cls_pw` above `0` (the default `0.0` skips class weighting) and is never called by the RT-DETR, YOLO-World, and YOLOE trainers. The indices above require a dataset with at least two classes.
+
+## Training with Partial Class Annotations
+
+When merging detection datasets with different class coverage, unannotated classes in an image act as false negatives under standard binary cross-entropy. A custom `DetectionTrainer` can attach an image-level boolean class coverage mask and mask out unknown negative targets while keeping classification loss for covered classes and assigned positives.
+
+The external [yolo-annotation-coverage repository](https://github.com/adventcavalier/yolo-annotation-coverage) provides a complete `CoverageTrainer` example, unit tests, and a reproducible 3-seed benchmark training `yolo26n` from random initialization on 8,726 LVIS v1 training images with natural federated class gaps and evaluating on all 5,000 exhaustively annotated COCO `val2017` images (`person`, `chair`, `cup`, `bottle`), improving paired COCO mAP<sub>50-95</sub> across all three seeds (+3.92 ± 0.35 pp at epoch 100 and +2.14 ± 0.39 pp at `best.pt`). The implementation adapts Chapter 3 of Jonathan Hart's [*Machine Learning for Digital Appraisal of Book Conditions*](https://proquest.com/docview/3419190957) and targets whole-class gaps per image rather than missing instances within an annotated class.
 
 ## Saving the Best Model by Custom Metric
 

@@ -12,7 +12,7 @@ from pathlib import Path
 import torch
 
 from ultralytics.nn.modules import Classify, Depth, Detect
-from ultralytics.utils import LOGGER
+from ultralytics.utils import LOGGER, TORCH_VERSION
 from ultralytics.utils.export.engine import _NormalizeCoords
 
 
@@ -61,9 +61,11 @@ def torch2litert(
     Returns:
         (str): Path to the exported ``.tflite`` file with metadata embedded as a ``metadata.json`` entry.
     """
-    from ultralytics.utils.checks import check_requirements
+    from ultralytics.utils.checks import check_requirements, check_version
 
-    check_requirements("litert-torch>=0.11.0")  # brings matching ai-edge-litert and litert-quantizer versions
+    # litert-torch pulls torchao, and torchao>=0.18 declares no torch floor but needs torch>=2.10 (ScalingType import)
+    cap = () if check_version(TORCH_VERSION, "2.10.0") else ("torchao<0.18.0",)
+    check_requirements(("litert-torch>=0.11.0", *cap), constrain=cap)  # brings ai-edge-litert and litert-quantizer
     import litert_torch
 
     static_int8 = quantize == 8

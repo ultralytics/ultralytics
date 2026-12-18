@@ -526,6 +526,19 @@ def test_predict_classes_with_max_det(model_name, nms):
     assert len(reused) > 1  # classes=[0]/max_det=1 from the previous call must not leak into this one
 
 
+def test_predict_checkpoint_max_det(tmp_path):
+    """The checkpoint limit survives explicit predictions and a dictionary transfer followed by save and reload."""
+    path = tmp_path / "dense.pt"
+    ckpt = {"model": YOLO(CFG).model, "train_args": {"max_det": 1500}}
+    torch.save(ckpt, path)
+    model = YOLO(path)
+    image = np.zeros((320, 320, 3), dtype=np.uint8)
+    assert len(model(image, imgsz=320, nms=False, conf=0, max_det=1)[0]) == 1
+    assert len(model(image, imgsz=320, nms=False, conf=0)[0]) == 1500
+    YOLO(CFG).load(ckpt).save(path)
+    assert len(YOLO(path)(image, imgsz=320, nms=False, conf=0)[0]) == 1500
+
+
 @pytest.mark.parametrize("model", MODELS)
 def test_predict_visualize(model):
     """Test model prediction methods with 'visualize=True' to generate prediction visualizations."""
@@ -1919,6 +1932,19 @@ def test_scale_masks_odd_letterbox_pad():
         scaled = ops.scale_masks(masks, im0_shape, ratio_pad=ratio_pad)
         assert (scaled > 0.5).all()  # every original pixel is content: no padded row or column survived the crop
         assert torch.equal(scaled, ops.scale_masks(masks, im0_shape))  # the ratio_pad=None crop is unchanged
+
+
+def test_dense_obb_nms():
+    """Block boundaries and early stopping preserve the full Fast NMS ordering."""
+    from ultralytics.utils.metrics import batch_probiou
+    from ultralytics.utils.nms import TorchNMS, nms_boxes
+
+    boxes = torch.rand(513, 5, generator=torch.Generator().manual_seed(7))
+    scores = torch.linspace(1, 0, len(boxes))
+    boxes[256:384] = boxes[:128]  # duplicates across blocks
+    full = TorchNMS.fast_nms(boxes, scores, 0.7, iou_func=batch_probiou)
+    for limit in (100, 300, None):
+        assert torch.equal(nms_boxes(boxes, scores, 0.7, rotated=True, max_det=limit), full[:limit])
 
 
 def test_nms_end2end_classes_before_max_det():

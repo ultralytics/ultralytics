@@ -40,6 +40,10 @@ keywords: ultralytics, plotting, utilities, documentation, data visualization, a
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.plotting._obb_crops
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.plotting.save_one_box
 
 <br><br><hr><br>

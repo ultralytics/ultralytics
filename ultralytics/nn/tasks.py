@@ -375,6 +375,7 @@ class BaseModel(torch.nn.Module):
             if getattr(self, "names", None) == {i: str(i) for i in range(len(names))}:  # YAML placeholder names
                 self.names = dict(names)
         self.pt_path = getattr(model, "pt_path", None)  # provenance follows the weights selected above
+        self.ckpt_max_det = _checkpoint_max_det(weights, model)
         if verbose:
             LOGGER.info(f"Transferred {len_updated_csd}/{len(self.model.state_dict())} items from pretrained weights")
             if getattr(model, "is_fused", lambda: False)() and not self.is_fused():
@@ -2008,6 +2009,12 @@ def torch_safe_load(weight, safe_only=None):
     return ckpt, file
 
 
+def _checkpoint_max_det(weights, model):
+    """Prefer the latest training limit and preserve it across module transfers without training arguments."""
+    args = weights.get("train_args", {}) if isinstance(weights, dict) else {}
+    return args.get("max_det", getattr(model, "ckpt_max_det", None))
+
+
 def load_checkpoint(weight, device=None, inplace=True, fuse=False):
     """Load single model weights.
 
@@ -2042,6 +2049,7 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
 
     # Model compatibility updates
     model.args = args  # attach args to model
+    model.ckpt_max_det = _checkpoint_max_det(ckpt, model)  # prediction mutates the head limit
     model.pt_path = str(weight)  # attach *.pt file path to model as string (avoids WindowsPath pickle issues)
     model.task = getattr(model, "task", guess_model_task(model))
     if not hasattr(model, "stride"):

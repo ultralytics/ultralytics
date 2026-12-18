@@ -1,5 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+from __future__ import annotations
+
 import time
 
 import numpy as np
@@ -145,8 +147,7 @@ def non_max_suppression(
         c = x[:, 5:6] * (0 if agnostic else max_wh)  # classes
         scores = x[:, 4]  # scores
         boxes = torch.cat((x[:, :2] + c, x[:, 2:4], x[:, -1:]), dim=-1) if rotated else x[:, :4] + c
-        i = nms_boxes(boxes, scores, iou_thres, rotated=rotated)
-        i = i[:max_det]  # limit detections
+        i = nms_boxes(boxes, scores, iou_thres, rotated=rotated, max_det=max_det)
 
         output[xi], keepi[xi] = x[i], xk[i]
         if (time.time() - t) > time_limit:
@@ -156,15 +157,30 @@ def non_max_suppression(
     return (output, keepi) if return_idxs else output
 
 
-def nms_boxes(boxes: torch.Tensor, scores: torch.Tensor, iou: float, rotated: bool = False) -> torch.Tensor:
-    """Suppress boxes already offset by class, with torchvision's kernel only for sets large enough to need it."""
-    if rotated:
-        return TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
-    if len(boxes) > TORCHVISION_NMS_MIN and boxes.device.type != "xpu":  # torchvision has no XPU kernel
+def nms_boxes(
+    boxes: torch.Tensor, scores: torch.Tensor, iou: float, rotated: bool = False, max_det: int | None = None
+) -> torch.Tensor:
+    """Suppress boxes already offset by class and return up to max_det indices in descending score order."""
+    if rotated and boxes.device.type == "cpu" and len(boxes) > 256:
+        # Dense text: Fast NMS compares each column only with earlier rows, including those already suppressed.
+        order = scores.argsort(descending=True)
+        boxes = boxes[order]
+        keep = torch.zeros_like(order, dtype=torch.bool)
+        for j in range(0, len(boxes), 256):
+            overlaps = batch_probiou(boxes[: j + 256], boxes[j : j + 256])
+            keep[j : j + 256] = ~(overlaps.triu_(diagonal=1 - j) > iou).any(0)
+            if max_det is not None and keep[: j + 256].sum() >= max_det:
+                break
+        indices = order[keep]
+    elif rotated:
+        indices = TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
+    elif len(boxes) > TORCHVISION_NMS_MIN and boxes.device.type != "xpu":  # torchvision has no XPU kernel
         import torchvision
 
-        return torchvision.ops.nms(boxes, scores, iou)
-    return TorchNMS.nms(boxes, scores, iou)
+        indices = torchvision.ops.nms(boxes, scores, iou)
+    else:
+        indices = TorchNMS.nms(boxes, scores, iou)
+    return indices[:max_det]
 
 
 class TorchNMS:

@@ -45,6 +45,8 @@ def build_env(env_id, root):
     subprocess.run(
         [
             "uv",
+            # uv 0.14 rejects the clang++ entry point in axelera-riscv-llvm-toolchain-minimal 0.5.5.
+            *(["tool", "run", "uv@0.13.17"] if env_id == "isolated-axelera" else []),
             "pip",
             "install",
             "--python",

@@ -15,6 +15,7 @@ TensorFlow SavedModel   | `saved_model`             | yolo26n_saved_model/
 TensorFlow GraphDef     | `pb`                      | yolo26n.pb
 TensorFlow Edge TPU     | `edgetpu`                 | yolo26n_edgetpu.tflite
 LiteRT                  | `litert`                  | yolo26n.tflite
+NXP                     | `nxp`                     | yolo26n_nxp.tflite
 PaddlePaddle            | `paddle`                  | yolo26n_paddle_model/
 MNN                     | `mnn`                     | yolo26n.mnn
 NCNN                    | `ncnn`                    | yolo26n_ncnn_model/
@@ -28,8 +29,8 @@ Qualcomm QNN            | `qnn`                     | yolo26n_qnn.onnx
 Hailo                   | `hailo`                   | yolo26n_hailo_model/
 Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
-NXP                     | `nxp`                     | yolo26n_nxp.tflite
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
+AXERA                   | `axera`                   | yolo26n_axera_model/
 
 Requirements:
     $ pip install "ultralytics[export]"
@@ -56,6 +57,7 @@ Inference:
                          yolo26n.pb                 # TensorFlow GraphDef
                          yolo26n_edgetpu.tflite     # TensorFlow Edge TPU
                          yolo26n.tflite             # LiteRT
+                         yolo26n_nxp.tflite         # NXP
                          yolo26n_paddle_model       # PaddlePaddle
                          yolo26n.mnn                # MNN
                          yolo26n_ncnn_model         # NCNN
@@ -69,6 +71,7 @@ Inference:
                          yolo26n_ascend_model       # Huawei Ascend
                          yolo26n_xilinx_model       # AMD Xilinx
                          yolo26n_stedgeai.onnx      # ST Edge AI
+                         yolo26n_axera_model        # AXERA
 """
 
 from __future__ import annotations
@@ -328,6 +331,15 @@ def export_formats():
             ["quantize", "data", "fraction", "opset", "simplify"],
             "base",
         ],
+        [
+            "AXERA",
+            "axera",
+            "_axera_model",
+            False,
+            False,
+            ["name", "quantize", "opset", "simplify", "data", "fraction"],
+            "base",
+        ],
     ]
     return dict(zip(["Format", "Argument", "Suffix", "CPU", "GPU", "Arguments", "Env"], zip(*x)))
 
@@ -524,16 +536,18 @@ INT8_FORMATS = frozenset(
         "xilinx",
         "executorch",
         "stedgeai",
+        "axera",
     }
 )
 W8A16_FORMATS = frozenset({"coreml", "litert", "qnn"})  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
 FP32_UNSUPPORTED_FORMATS = frozenset(
-    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp"}
+    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "axera"}
 )
 # (label, supporting formats) per quantize precision, used to list valid options in errors. 32/None (FP32) is universal except FP32_UNSUPPORTED_FORMATS.
 QUANTIZE_PRECISIONS = (
     ("16 (FP16)", FP16_FORMATS),
+    ("16 (BF16 on AX8860)", {"axera"}),
     ("8 (INT8)", INT8_FORMATS),
     ("'w8a16' (INT8 weights + INT16 activations)", W8A16_FORMATS),
     ("'w8a32' (dynamic INT8)", W8A32_FORMATS),
@@ -562,8 +576,8 @@ def validate_args(format, passed_args, valid_args):
         if format not in FP32_UNSUPPORTED_FORMATS:
             options.append("32 or None (FP32)")
         hint = f"format='{format}' supports quantize={', '.join(options)}. See {QUANTIZE_DOCS_URL}"
-        if passed_args.quantize == 16:  # FP16
-            assert format in FP16_FORMATS, f"ERROR ❌️ quantize=16 (FP16) is not supported; {hint}"
+        if passed_args.quantize == 16:
+            assert format in FP16_FORMATS or format == "axera", f"ERROR ❌️ quantize=16 (FP16) is not supported; {hint}"
         elif passed_args.quantize == 8:  # INT8
             assert format in INT8_FORMATS, f"ERROR ❌️ quantize=8 (INT8) is not supported; {hint}"
         elif passed_args.quantize == "w8a16":  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
@@ -650,6 +664,7 @@ class Exporter:
         export_ascend: Export model to Huawei Ascend format.
         export_xilinx: Export model to AMD Xilinx Vitis AI format.
         export_stedgeai: Export model to ST Edge AI ONNX format.
+        export_axera: Export model to AXERA format.
 
     Examples:
         Export a YOLO26 model to TorchScript format
@@ -757,11 +772,16 @@ class Exporter:
             "xilinx",
             "nxp",
             "rdk",
+            "axera",
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
-        if fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk"} and not self.args.data:
+        if fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk", "axera"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
+        if fmt == "axera":
+            self.args.name = self.args.name or "AX650"
+            if self.args.quantize == 16 and self.args.name == "AX650":
+                raise ValueError("AX650 supports INT8 only. Use quantize=8 or name='AX8860' for BF16.")
         if fmt == "hailo":
             assert LINUX and not ARM64, "Hailo export is only supported on Linux x86_64."
             blocks = {str(x[2]) for x in model.yaml.get("backbone", []) + model.yaml.get("head", [])}
@@ -1242,8 +1262,8 @@ class Exporter:
     def export_onnx(self, prefix=colorstr("ONNX:")):  # noqa: B008
         """Export YOLO model to ONNX format."""
         int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
-        # ONNX Runtime INT8 quantization reads onnx.TensorProto.INT4, added in onnx 1.16
-        onnx_min = "1.16.0" if int8 else "1.12.0"
+        # Pulsar2 reads TensorProto.FLOAT8E8M0 (ONNX 1.19), ONNX Runtime INT8 quantization reads INT4 (1.16).
+        onnx_min = "1.19.0" if self.args.format == "axera" else "1.16.0" if int8 else "1.12.0"
         requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else f"onnx>={onnx_min},<2.0.0"]
         if self.args.simplify or int8:
             # Pass onnxruntime variants as interchangeable candidates so AutoUpdate keeps an installed build
@@ -1741,6 +1761,22 @@ class Exporter:
                 metadata=self.metadata,
                 prefix=prefix,
                 head=self._head_scope(),
+            )
+
+    @try_export
+    def export_axera(self, prefix=colorstr("AXERA:")):  # noqa: B008
+        """Export YOLO model to AXERA .axmodel format with the Pulsar2 compiler."""
+        from ultralytics.utils.export.axera import onnx2axera
+
+        with tempfile.TemporaryDirectory() as tmp:
+            return onnx2axera(
+                onnx_file=self.export_onnx(),
+                name=self.args.name,
+                quantize=self.args.quantize,
+                images=self._link_calibration_images(self.get_int8_calibration_dataloader(prefix).dataset, tmp),
+                head=self._head_scope(),
+                metadata=self.metadata,
+                prefix=prefix,
             )
 
     @try_export

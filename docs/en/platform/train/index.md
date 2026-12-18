@@ -29,7 +29,7 @@ The Training section helps you:
 - **Train** on cloud GPUs with a single click
 - **Monitor** real-time metrics during training
 - **Compare** model performance across experiments
-- **Export** to 25 deployment formats (see [supported formats](models.md#supported-formats))
+- **Export** to 26 deployment formats (see [supported formats](models.md#supported-formats))
 
 ![Ultralytics Platform Project Page Sidebar And Charts](https://cdn.ul.run/i/c766bbdfc9653da2d74a4fb1a6639cfc.avif)<!-- screenshot -->
 
@@ -49,7 +49,7 @@ flowchart TD
 | **Configure** | Select [dataset](../data/datasets.md), base model, and training parameters |
 | **Train**     | Run on cloud GPUs or your local hardware                                   |
 | **Monitor**   | View real-time loss curves and metrics                                     |
-| **Export**    | Convert to 25 deployment formats ([details](models.md#supported-formats))  |
+| **Export**    | Convert to 26 deployment formats ([details](models.md#supported-formats))  |
 
 ## Training Options
 

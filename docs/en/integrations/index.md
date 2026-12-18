@@ -2,7 +2,7 @@
 title: "YOLO Integrations for Training and Deployment"
 comments: true
 description: Explore Ultralytics YOLO integrations for training, experiment tracking, dataset management, and deployment to ONNX, TensorRT, OpenVINO, Core ML, and edge NPUs.
-keywords: Ultralytics, machine learning, ML workflows, dataset management, model training, model deployment, Roboflow, ClearML, Comet ML, DVC, MLflow, Ultralytics Platform, Ray Tune, TensorBoard, Weights & Biases, Amazon SageMaker, Paperspace Gradient, Google Colab, Gradio, TorchScript, ONNX, OpenVINO, TensorRT, CoreML, TF SavedModel, TF GraphDef, TFLite Edge TPU, LiteRT, MediaTek, Luxonis, PaddlePaddle, NCNN, Hailo, Hailo HEF, Ambarella, CVflow, Qualcomm QNN, RKNN, edge AI, Apple Core ML, Apple Core AI, Google Coral Edge TPU, ExecuTorch, MNN, Sony IMX500, Axelera AI, DEEPX, Huawei Ascend, AMD Xilinx, NXP i.MX95, ST Edge AI, NVIDIA Jetson, NVIDIA DGX Spark, Raspberry Pi, AMD GPUs, Seeed Studio reCamera, Intel DL Streamer, NVIDIA DeepStream, NVIDIA Triton, ROS, Kaggle, JupyterLab, IBM watsonx, Google Vertex AI, Microsoft AzureML, Agent Skills, VS Code, TF Edge TPU, DVCLive, YAML2ModelGraph
+keywords: Ultralytics, machine learning, ML workflows, dataset management, model training, model deployment, Roboflow, ClearML, Comet ML, DVC, MLflow, Ultralytics Platform, Ray Tune, TensorBoard, Weights & Biases, Amazon SageMaker, Paperspace Gradient, Google Colab, Gradio, TorchScript, ONNX, OpenVINO, TensorRT, CoreML, TF SavedModel, TF GraphDef, TFLite Edge TPU, LiteRT, MediaTek, Luxonis, PaddlePaddle, NCNN, Hailo, Hailo HEF, Ambarella, CVflow, Qualcomm QNN, RKNN, edge AI, Apple Core ML, Apple Core AI, Google Coral Edge TPU, ExecuTorch, MNN, Sony IMX500, Axelera AI, DEEPX, Huawei Ascend, AMD Xilinx, NXP i.MX95, ST Edge AI, AXERA, NVIDIA Jetson, NVIDIA DGX Spark, Raspberry Pi, AMD GPUs, Seeed Studio reCamera, Intel DL Streamer, NVIDIA DeepStream, NVIDIA Triton, ROS, Kaggle, JupyterLab, IBM watsonx, Google Vertex AI, Microsoft AzureML, Agent Skills, VS Code, TF Edge TPU, DVCLive, YAML2ModelGraph
 ---
 
 # Ultralytics Integrations
@@ -93,6 +93,8 @@ Explore the links to learn more about each integration and how to get the most o
 - [AMD Xilinx](xilinx.md): Export Ultralytics YOLO with `format="xilinx"` for AMD Versal AI Edge Series Gen 2 NPUs using AMD Quark INT8 quantization and Vitis AI compilation, with notes on Zynq, Kria and VEK280 targets.
 
 - [Axelera AI](axelera.md): Explore Metis accelerators and the Voyager SDK for running Ultralytics models with efficient edge inference.
+
+- [AXERA](axera.md): Compile Ultralytics YOLO models to the AXERA `.axmodel` format with the Pulsar2 compiler for INT8 inference on AXERA NPUs such as the AX650, or BF16 on the AX8860.
 
 - [DEEPX](deepx.md): Export Ultralytics YOLO models to the DEEPX `.dxnn` format for power-efficient INT8 inference on DEEPX NPU hardware, targeting embedded and edge AI applications.
 

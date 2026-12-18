@@ -2,7 +2,7 @@
 plans: [free, pro, enterprise]
 title: Trained Model Management
 comments: true
-description: Manage trained YOLO models on Ultralytics Platform. Upload weights, review metrics and validation plots, export to 25 formats, clone, move, and deploy.
+description: Manage trained YOLO models on Ultralytics Platform. Upload weights, review metrics and validation plots, export to 26 formats, clone, move, and deploy.
 keywords: Ultralytics Platform, models, model management, export, ONNX, TensorRT, CoreML, YOLO
 ---
 
@@ -62,7 +62,7 @@ flowchart TD
     C --> D[Predict]
     C --> E[Export]
     C --> F[Deploy]
-    E --> G[25 formats]
+    E --> G[26 formats]
 ```
 
 ## Model Page Tabs
@@ -166,7 +166,7 @@ Run interactive inference directly in the browser:
 
 ### Export Tab
 
-Export your model to 25 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details.
+Export your model to 26 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details.
 
 ### Deploy Tab
 
@@ -225,7 +225,7 @@ flowchart TD
     F --> G
 ```
 
-[Export your model](https://www.ultralytics.com/blog/how-to-export-ultralytics-yolo-models-using-ultralytics-platform) to 25 deployment formats:
+[Export your model](https://www.ultralytics.com/blog/how-to-export-ultralytics-yolo-models-using-ultralytics-platform) to 26 deployment formats:
 
 1. Navigate to the **Export** tab
 2. Select target format
@@ -246,7 +246,7 @@ Connect [Slack alerts](../integrations/slack.md) to receive a message when an ex
 
 ### Supported Formats
 
-The Platform supports export to [25 deployment formats](../../modes/export.md#export-formats): TorchScript, ONNX, OpenVINO, TensorRT, CoreML, Apple Core AI, TF SavedModel, TF GraphDef, TF Edge TPU, LiteRT, PaddlePaddle, MNN, NCNN, IMX500, RKNN, ExecuTorch, Axelera, DEEPX, Qualcomm (QNN), Hailo, Huawei Ascend, AMD Xilinx, [NXP i.MX95](../../integrations/nxp.md), [ST Edge AI](../../integrations/stedgeai.md), and [D-Robotics RDK](../../integrations/rdk.md).
+The Platform supports export to [26 deployment formats](../../modes/export.md#export-formats): TorchScript, ONNX, OpenVINO, TensorRT, CoreML, Apple Core AI, TF SavedModel, TF GraphDef, TF Edge TPU, LiteRT, [NXP i.MX95](../../integrations/nxp.md), PaddlePaddle, MNN, NCNN, IMX500, RKNN, [D-Robotics RDK](../../integrations/rdk.md), ExecuTorch, Axelera, DEEPX, Qualcomm (QNN), Hailo, Huawei Ascend, AMD Xilinx, [ST Edge AI](../../integrations/stedgeai.md), and [AXERA](../../integrations/axera.md).
 
 ### Format Selection Guide
 
@@ -257,12 +257,13 @@ The Platform supports export to [25 deployment formats](../../modes/export.md#ex
 | **Intel Hardware** | OpenVINO            | CPUs, GPUs, and NPUs                                                                       |
 | **Apple Devices**  | CoreML or Core AI   | iOS, macOS, Apple Silicon                                                                  |
 | **Android**        | LiteRT or NCNN      | LiteRT (Google's on-device runtime) or NCNN for ARM                                        |
+| **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime                                     |
 | **Web Browsers**   | LiteRT.js or ONNX   | LiteRT.js or ONNX via ONNX Runtime Web                                                     |
 | **Edge Devices**   | TF Edge TPU or RKNN | Coral and Rockchip (see [supported chips](#rknn-chip-support))                             |
-| **AMD Versal**     | AMD Xilinx          | Versal AI Edge Series Gen 2 NPUs, compiled with AMD Vitis AI                               |
-| **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime                                     |
-| **STM32**          | ST Edge AI          | STM32 MCUs and STM32N6 NPU, compiled with ST Edge AI Core                                  |
 | **D-Robotics RDK** | D-Robotics          | RDK X5 BPU, compiled with `hb_mapper`; detect, segment, pose and OBB add a CPU `tail.onnx` |
+| **AMD Versal**     | AMD Xilinx          | Versal AI Edge Series Gen 2 NPUs, compiled with AMD Vitis AI                               |
+| **STM32**          | ST Edge AI          | STM32 MCUs and STM32N6 NPU, compiled with ST Edge AI Core                                  |
+| **AXERA NPUs**     | AXERA               | AX650 and AX8860 support INT8. AX8860 also supports BF16.                                  |
 | **General**        | ONNX                | Works with most runtimes                                                                   |
 
 ### NVIDIA Jetson TensorRT Targets
@@ -349,14 +350,15 @@ Some export formats have architecture or task restrictions:
 | Format         | Restriction                                                                                                                                                                                               |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **IMX500**     | Available only for `YOLOv8n` and `YOLO11n` detect, segment, classify, and pose models; INT8 only                                                                                                          |
+| **D-Robotics** | INT8 `.bin` for the RDK X5 BPU, zipped with `metadata.yaml`, plus a [`tail.onnx` to run on the CPU](../../integrations/rdk.md#output-format) for detect, segment, pose, and OBB; no batch or embedded NMS |
 | **Axelera**    | INT8 only                                                                                                                                                                                                 |
 | **DEEPX**      | INT8 only; runs on [DX-RT 3.5.0 or newer](../../integrations/deepx.md#runtime-installation)                                                                                                               |
+| **Qualcomm**   | Fixed W8A16 quantization; select a [supported HTP target](../../integrations/qnn.md#supported-htp-targets). Dragonwing IQ-8275 is supported with `name=iq-8275`; IQ-615 is unsupported                    |
 | **Hailo**      | INT8 HEF output; select Hailo-8, Hailo-8L, Hailo-10H, Hailo-15H, or Hailo-15L. YOLOv8, YOLO11, and YOLO26 only; for YOLO26, detect, semantic, depth, and classify                                         |
 | **Huawei**     | FP16 .om output; Ascend310P1, Ascend310P3, Ascend310B1, and Ascend310B4 targets                                                                                                                           |
 | **Xilinx**     | INT8 Vitis AI output; select a [Versal AI Edge Series Gen 2 device](../../integrations/xilinx.md) and compile it to `.rai` with AMD Vitis AI                                                              |
-| **Qualcomm**   | Fixed W8A16 quantization; select a [supported HTP target](../../integrations/qnn.md#supported-htp-targets). Dragonwing IQ-8275 is supported with `name=iq-8275`; IQ-615 is unsupported                    |
-| **D-Robotics** | INT8 `.bin` for the RDK X5 BPU, zipped with `metadata.yaml`, plus a [`tail.onnx` to run on the CPU](../../integrations/rdk.md#output-format) for detect, segment, pose, and OBB; no batch or embedded NMS |
 | **ST Edge AI** | FP32 (default) or whole-graph INT8 `.onnx` output to [compile with ST Edge AI Core](../../integrations/stedgeai.md#deploy-to-stm32); no batch, dynamic, or NMS options                                    |
+| **AXERA**      | [Compiled `.axmodel`](../../integrations/axera.md#output-format) zipped with metadata and, for INT8 detect, segment, pose and OBB models, `tail.onnx`. Fixed input size and batch 1.                      |
 
 !!! note "Additional Export Rules"
 
@@ -456,7 +458,7 @@ Remove a model you no longer need:
 - [**Inference**](../deploy/inference.md): Test models in the browser with the Predict tab
 - [**Endpoints**](../deploy/endpoints.md): Deploy models to production with dedicated endpoints
 - [**Cloud Training**](cloud-training.md): Configure and run training jobs on cloud GPUs
-- [**Export Formats**](../../modes/export.md): Full guide to all 25 export formats
+- [**Export Formats**](../../modes/export.md): Full guide to all 26 export formats
 
 ## FAQ
 

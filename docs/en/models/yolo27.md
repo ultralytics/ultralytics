@@ -28,10 +28,7 @@ sizes — N, S, M and L — and supports [object detection](../tasks/detect.md),
 to detection, instance segmentation, and pose estimation. Semantic segmentation, depth estimation, classification,
 and oriented object detection use the CNN architecture.
 
-Across its four detection scales, YOLO27 reaches **42.6-60.5 mAP on COCO** at **0.44-1.86 ms latency on an NVIDIA
-RTX PRO 6000** — and up to **61.4 mAP** with YOLO27l at a larger 800-pixel input. YOLO27l is the **first Ultralytics
-model to surpass 60 mAP on COCO**, while the compact YOLO27n/s improve on YOLO26n/s accuracy at essentially the same
-speed.
+At 640 pixels, YOLO27 reaches **42.6–60.5 mAP on COCO** with **0.479–1.904 ms** of NMS-free inference time per image on an NVIDIA RTX PRO 6000. YOLO27l is the first Ultralytics model to surpass 60 mAP on COCO and reaches **61.4 mAP** at 800 pixels.
 
 !!! example "Quickstart (after release)"
 
@@ -130,8 +127,11 @@ of predict for multi-object tracking across video frames.
 
 Detection accuracy is reported on the COCO validation set. See [YOLO Performance Metrics](../guides/yolo-performance-metrics.md) for explanations of mAP, precision, and recall. For accuracy beyond COCO, see
 [Ultralytics Benchmark](../datasets/detect/ultralytics-benchmark.md), which measures macro mAP<sub>50-95</sub> across 37
-real-world detection datasets spanning medical imaging, remote sensing, industrial, retail, and more. Inference speed is measured on an NVIDIA RTX PRO 6000
-([TensorRT](../integrations/tensorrt.md) 11, FP16) for GPU and an AMD EPYC 9655 ([ONNX Runtime](../integrations/onnx.md), FP32) for CPU. After release, accuracy numbers can be reproduced
+real-world detection datasets spanning medical imaging, remote sensing, industrial, retail, and more.
+
+Latency is the mean inference time per image after warmup at batch size 1, excluding preprocessing and external postprocessing. The ± value shows one standard deviation (1σ). We used eight AMD EPYC 9655 cores with [ONNX Runtime](../integrations/onnx.md) 1.32 FP32 and an NVIDIA RTX PRO 6000 with [TensorRT](../integrations/tensorrt.md) 11.5 FP16.
+
+After release, accuracy numbers can be reproduced
 with `yolo val model=yolo27n.pt data=coco.yaml imgsz=640 nms=False save_json=True`.
 The detection, instance segmentation, and pose tables use the NMS-free head and COCO evaluation. N/S pose
 validation uses rectangular batches (`rect=True`).
@@ -140,84 +140,86 @@ validation uses rectangular batches (`rect=True`).
 
     These research results may change during final R&D. Public weights and reproduction instructions will accompany the release.
 
+<benchmark-chart models="YOLO27,YOLO26"></benchmark-chart>
+
 !!! tip "Performance"
 
     === "Detection (COCO)"
 
         See [Detection Docs](../tasks/detect.md) for usage examples with these models trained on [COCO](../datasets/detect/coco.md), which include 80 pretrained classes. The table uses a 640-pixel input; the overview also reports YOLO27l at 800 pixels.
 
-        | Model   | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | Speed<br><sup>CPU ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT11<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-        | ------- | --------------------------- | --------------------------------- | ------------------------------------ | --------------------------------------------------- | ------------------------ | ----------------------- |
-        | YOLO27n | 640                         | 42.6                              | 16.1 ± 1.6                           | 0.44 ± 0.00                                         | 3.0                      | 7.2                     |
-        | YOLO27s | 640                         | 50.1                              | 33.2 ± 0.1                           | 0.64 ± 0.00                                         | 11.8                     | 28.2                    |
-        | YOLO27m | 640                         | 56.4                              | 74.8 ± 0.5                           | 1.01 ± 0.00                                         | 24.6                     | 64.6                    |
-        | YOLO27l | 640                         | **60.5**                          | 149.6 ± 1.4                          | 1.86 ± 0.00                                         | 72.3                     | 166.7                   |
+        | Model   | size<br><sup>(pixels)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | ------- | --------------------------- | --------------------------------- | ------------------------------ | ------------------------------ | ------------------------ | ----------------------- |
+        | YOLO27n | 640                         | 42.6                              | 7.91 ± 0.33                    | 0.479 ± 0.001                  | 3.0                      | 7.2                     |
+        | YOLO27s | 640                         | 50.1                              | 21.89 ± 0.06                   | 0.680 ± 0.003                  | 11.8                     | 28.2                    |
+        | YOLO27m | 640                         | 56.4                              | 53.55 ± 0.27                   | 1.039 ± 0.002                  | 24.6                     | 64.6                    |
+        | YOLO27l | 640                         | **60.5**                          | 130.71 ± 0.34                  | 1.904 ± 0.002                  | 72.3                     | 166.7                   |
 
     === "Segmentation (COCO)"
 
         See [Segmentation Docs](../tasks/segment.md) for usage examples with these models trained on [COCO](../datasets/segment/coco.md), which include 80 pretrained classes.
 
-        | Model       | size<br><sup>(pixels)</sup> | mAP<sup>box</sup><sub>50-95</sub> | mAP<sup>mask</sup><sub>50-95</sub> | Speed<br><sup>CPU ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT11<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-        | ----------- | --------------------------- | --------------------------------- | ---------------------------------- | ------------------------------------ | --------------------------------------------------- | ------------------------ | ----------------------- |
-        | YOLO27n-seg | 640                         | 42.3                              | 36.4                               | 22.0 ± 2.2                           | 0.51 ± 0.00                                         | 3.0                      | 11.2                    |
-        | YOLO27s-seg | 640                         | 50.0                              | 42.5                               | 45.8 ± 0.1                           | 0.75 ± 0.00                                         | 11.6                     | 43.1                    |
-        | YOLO27m-seg | 640                         | 55.6                              | 47.4                               | 107.7 ± 0.2                          | 1.21 ± 0.00                                         | 27.0                     | 114.2                   |
-        | YOLO27l-seg | 640                         | 60.1                              | 50.8                               | 202.0 ± 0.7                          | 2.11 ± 0.00                                         | 75.2                     | 220.8                   |
+        | Model       | size<br><sup>(pixels)</sup> | mAP<sup>box</sup><sub>50-95</sub> | mAP<sup>mask</sup><sub>50-95</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | ----------- | --------------------------- | --------------------------------- | ---------------------------------- | ------------------------------ | ------------------------------ | ------------------------ | ----------------------- |
+        | YOLO27n-seg | 640                         | 42.3                              | 36.4                               | 11.87 ± 0.07                   | 0.563 ± 0.001                  | 3.0                      | 11.2                    |
+        | YOLO27s-seg | 640                         | 50.0                              | 42.5                               | 32.66 ± 0.06                   | 0.789 ± 0.007                  | 11.6                     | 43.1                    |
+        | YOLO27m-seg | 640                         | 55.6                              | 47.4                               | 85.57 ± 0.15                   | 1.269 ± 0.004                  | 27.0                     | 114.2                   |
+        | YOLO27l-seg | 640                         | 60.1                              | 50.8                               | 164.01 ± 0.30                  | 2.212 ± 0.030                  | 75.2                     | 220.8                   |
 
     === "Semantic Segmentation (Cityscapes)"
 
         See [Semantic Segmentation Docs](../tasks/semantic.md) for usage examples with these models trained on [Cityscapes](../datasets/semantic/cityscapes.md), which include 19 pretrained classes.
 
-        | Model       | size<br><sup>(pixels)</sup> | mIoU<sup>val</sup> | Speed<br><sup>CPU ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT11<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-        | ----------- | --------------------------- | ------------------ | ------------------------------------ | --------------------------------------------------- | ------------------------ | ----------------------- |
-        | YOLO27n-sem | 1024 &times; 2048           | 79.4               | 95.6 ± 3.0                           | 0.70 ± 0.00                                         | 2.0                      | 34.0                    |
-        | YOLO27s-sem | 1024 &times; 2048           | 81.8               | 169.6 ± 0.9                          | 1.21 ± 0.00                                         | 7.8                      | 131.5                   |
-        | YOLO27m-sem | 1024 &times; 2048           | 83.2               | 336.9 ± 2.8                          | 2.18 ± 0.00                                         | 16.1                     | 385.4                   |
-        | YOLO27l-sem | 1024 &times; 2048           | 84.1               | 787.1 ± 2.2                          | 5.56 ± 0.00                                         | 44.8                     | 1085.8                  |
+        | Model       | size<br><sup>(pixels)</sup> | mIoU<sup>val</sup> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | ----------- | --------------------------- | ------------------ | ------------------------------ | ------------------------------ | ------------------------ | ----------------------- |
+        | YOLO27n-sem | 1024 &times; 2048           | 79.4               | 67.89 ± 0.22                   | 0.694 ± 0.001                  | 2.0                      | 34.0                    |
+        | YOLO27s-sem | 1024 &times; 2048           | 81.8               | 154.32 ± 0.22                  | 1.187 ± 0.002                  | 7.8                      | 131.5                   |
+        | YOLO27m-sem | 1024 &times; 2048           | 83.2               | 335.97 ± 1.24                  | 2.230 ± 0.019                  | 16.1                     | 385.4                   |
+        | YOLO27l-sem | 1024 &times; 2048           | 84.1               | 896.31 ± 1.86                  | 5.573 ± 0.009                  | 44.8                     | 1085.8                  |
 
     === "Depth Estimation (NYU Depth V2)"
 
         See [Depth Estimation Docs](../tasks/depth.md) for usage examples with these models pretrained on a broad multi-dataset mix and evaluated on [NYU Depth V2](../datasets/depth/nyu-depth-v2.md).
 
-        | Model         | size<br><sup>(pixels)</sup> | δ<sup>NYU\*</sup><sub>1</sub> | δ<sup>KITTI-580\*</sup><sub>1</sub> | δ<sup>bench mean</sup><sub>1</sub> | Speed<br><sup>CPU ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT11<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-        | ------------- | --------------------------- | ----------------------------- | ----------------------------------- | ---------------------------------- | ------------------------------------ | --------------------------------------------------- | ------------------------ | ----------------------- |
-        | YOLO27n-depth | 768                         | 0.8314                        | 0.8256                              | 0.7238                             | 47.2 ± 4.0                           | 0.79 ± 0.00                                         | 5.4                      | 49.3                    |
-        | YOLO27s-depth | 768                         | 0.8682                        | 0.7835                              | 0.7454                             | 72.1 ± 0.5                           | 0.97 ± 0.00                                         | 13.0                     | 77.3                    |
-        | YOLO27m-depth | 768                         | 0.8652                        | 0.7746                              | 0.7476                             | 120.2 ± 0.4                          | 1.34 ± 0.00                                         | 23.4                     | 143.6                   |
-        | YOLO27l-depth | 768                         | 0.8711                        | 0.8041                              | 0.7527                             | 253.7 ± 0.5                          | 2.65 ± 0.00                                         | 59.3                     | 341.8                   |
+        | Model         | size<br><sup>(pixels)</sup> | δ<sup>NYU\*</sup><sub>1</sub> | δ<sup>KITTI-580\*</sup><sub>1</sub> | δ<sup>bench mean</sup><sub>1</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | ------------- | --------------------------- | ----------------------------- | ----------------------------------- | ---------------------------------- | ------------------------------ | ------------------------------ | ------------------------ | ----------------------- |
+        | YOLO27n-depth | 768                         | 0.8314                        | 0.8256                              | 0.7238                             | 34.96 ± 0.06                   | 0.606 ± 0.007                  | 5.4                      | 49.3                    |
+        | YOLO27s-depth | 768                         | 0.8682                        | 0.7835                              | 0.7454                             | 56.18 ± 0.08                   | 0.771 ± 0.001                  | 13.0                     | 77.3                    |
+        | YOLO27m-depth | 768                         | 0.8652                        | 0.7746                              | 0.7476                             | 101.66 ± 0.15                  | 1.055 ± 0.010                  | 23.4                     | 143.6                   |
+        | YOLO27l-depth | 768                         | 0.8711                        | 0.8041                              | 0.7527                             | 232.57 ± 0.37                  | 2.351 ± 0.032                  | 59.3                     | 341.8                   |
 
     === "Classification (ImageNet)"
 
         See [Classification Docs](../tasks/classify.md) for usage examples with these models trained on [ImageNet](../datasets/classify/imagenet.md), which include 1000 pretrained classes.
 
-        | Model       | size<br><sup>(pixels)</sup> | Speed<br><sup>CPU ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT11<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B) at 224</sup> |
-        | ----------- | --------------------------- | ------------------------------------ | --------------------------------------------------- | ------------------------ | ------------------------------ |
-        | YOLO27n-cls | 224                         | 1.9 ± 0.0                            | 0.18 ± 0.00                                         | 2.9                      | 0.5                            |
-        | YOLO27s-cls | 224                         | 3.1 ± 0.1                            | 0.22 ± 0.00                                         | 6.9                      | 1.7                            |
-        | YOLO27m-cls | 224                         | 6.0 ± 0.6                            | 0.29 ± 0.00                                         | 12.4                     | 6.1                            |
-        | YOLO27l-cls | 224                         | 16.7 ± 0.1                           | 0.56 ± 0.00                                         | 32.8                     | 18.5                           |
+        | Model       | size<br><sup>(pixels)</sup> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B) at 224</sup> |
+        | ----------- | --------------------------- | ------------------------------ | ------------------------------ | ------------------------ | ------------------------------ |
+        | YOLO27n-cls | 224                         | 0.59 ± 0.00                    | 0.163 ± 0.000                  | 2.9                      | 0.5                            |
+        | YOLO27s-cls | 224                         | 1.32 ± 0.00                    | 0.192 ± 0.000                  | 6.9                      | 1.7                            |
+        | YOLO27m-cls | 224                         | 3.53 ± 0.15                    | 0.231 ± 0.002                  | 12.4                     | 6.1                            |
+        | YOLO27l-cls | 224                         | 9.58 ± 0.29                    | 0.366 ± 0.004                  | 32.8                     | 18.5                           |
 
     === "Pose (COCO)"
 
         See [Pose Estimation Docs](../tasks/pose.md) for usage examples with these models trained on [COCO](../datasets/pose/coco.md), which include 1 pretrained class, 'person'.
 
-        | Model        | size<br><sup>(pixels)</sup> | mAP<sup>pose</sup><sub>50-95</sub> | mAP<sup>pose</sup><sub>50</sub> | Speed<br><sup>CPU ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT11<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-        | ------------ | --------------------------- | ---------------------------------- | ------------------------------- | ------------------------------------ | --------------------------------------------------- | ------------------------ | ----------------------- |
-        | YOLO27n-pose | 640                         | 61.0                               | 85.8                            | 19.6 ± 0.1                           | 0.48 ± 0.00                                         | 3.1                      | 9.2                     |
-        | YOLO27s-pose | 640                         | 66.6                               | 88.5                            | 36.6 ± 0.2                           | 0.69 ± 0.00                                         | 11.2                     | 31.1                    |
-        | YOLO27m-pose | 640                         | 73.3                               | 91.0                            | 85.8 ± 0.9                           | 1.14 ± 0.01                                         | 24.6                     | 68.1                    |
-        | YOLO27l-pose | 640                         | 76.1                               | 92.4                            | 203.9 ± 4.0                          | 2.26 ± 0.01                                         | 74.2                     | 183.3                   |
+        | Model        | size<br><sup>(pixels)</sup> | mAP<sup>pose</sup><sub>50-95</sub> | mAP<sup>pose</sup><sub>50</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | ------------ | --------------------------- | ---------------------------------- | ------------------------------- | ------------------------------ | ------------------------------ | ------------------------ | ----------------------- |
+        | YOLO27n-pose | 640                         | 61.0                               | 85.8                            | 9.21 ± 0.05                    | 0.490 ± 0.001                  | 3.1                      | 9.2                     |
+        | YOLO27s-pose | 640                         | 66.6                               | 88.5                            | 24.22 ± 0.33                   | 0.680 ± 0.001                  | 11.2                     | 31.1                    |
+        | YOLO27m-pose | 640                         | 73.3                               | 91.0                            | 61.68 ± 0.12                   | 1.124 ± 0.034                  | 24.6                     | 68.1                    |
+        | YOLO27l-pose | 640                         | 76.1                               | 92.4                            | 163.87 ± 0.33                  | 2.174 ± 0.002                  | 74.2                     | 183.3                   |
 
     === "OBB (DOTAv1)"
 
         See [Oriented Detection Docs](../tasks/obb.md) for usage examples with these models trained on [DOTAv1](../datasets/obb/dota-v2.md#dota-v10), which include 15 pretrained classes.
 
-        | Model       | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50-95</sub> | mAP<sup>test</sup><sub>50</sub> | Speed<br><sup>CPU ONNX<br>(ms)</sup> | Speed<br><sup>RTX PRO 6000 TensorRT11<br>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
-        | ----------- | --------------------------- | ---------------------------------- | ------------------------------- | ------------------------------------ | --------------------------------------------------- | ------------------------ | ----------------------- |
-        | YOLO27n-obb | 1024                        | 54.0                               | 80.3                            | 42.6 ± 0.2                           | 0.56 ± 0.00                                         | 3.0                      | 19.7                    |
-        | YOLO27s-obb | 1024                        | 55.8                               | 81.6                            | 88.2 ± 0.6                           | 0.97 ± 0.00                                         | 10.9                     | 76.6                    |
-        | YOLO27m-obb | 1024                        | 55.9                               | 82.6                            | 188.0 ± 0.7                          | 1.68 ± 0.00                                         | 22.8                     | 221.7                   |
-        | YOLO27l-obb | 1024                        | 57.2                               | 82.7                            | 455.8 ± 1.1                          | 3.84 ± 0.00                                         | 68.7                     | 622.6                   |
+        | Model       | size<br><sup>(pixels)</sup> | mAP<sup>test</sup><sub>50-95</sub> | mAP<sup>test</sup><sub>50</sub> | CPU latency<br><sup>(ms)</sup> | GPU latency<br><sup>(ms)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+        | ----------- | --------------------------- | ---------------------------------- | ------------------------------- | ------------------------------ | ------------------------------ | ------------------------ | ----------------------- |
+        | YOLO27n-obb | 1024                        | 54.0                               | 80.3                            | 24.75 ± 0.15                   | 0.627 ± 0.002                  | 3.0                      | 19.7                    |
+        | YOLO27s-obb | 1024                        | 55.8                               | 81.6                            | 70.91 ± 0.32                   | 0.997 ± 0.002                  | 10.9                     | 76.6                    |
+        | YOLO27m-obb | 1024                        | 55.9                               | 82.6                            | 173.85 ± 0.45                  | 1.618 ± 0.002                  | 22.8                     | 221.7                   |
+        | YOLO27l-obb | 1024                        | 57.2                               | 82.7                            | 462.11 ± 1.16                  | 3.876 ± 0.003                  | 68.7                     | 622.6                   |
 
 _Params and FLOPs values are for the fused model after Conv/BatchNorm folding and removal of the unused detection branch. Detection, instance segmentation, and pose measurements select the NMS-free head with `nms=False`; N/S accuracy depends on the selected head. FLOPs include decoder attention matrix multiplications. Pretrained checkpoints retain the full training architecture and may show higher counts._
 
@@ -294,8 +296,8 @@ of detection-head computation, and the training improvements above keep the accu
 
 ### What accuracy and inference speed does YOLO27l achieve on COCO?
 
-YOLO27l is the first Ultralytics model to surpass 60 mAP on COCO, reaching 60.5 mAP at a 640-pixel input (1.9 ms on
-an NVIDIA RTX PRO 6000) and 61.4 mAP at an 800-pixel input (2.4 ms). It combines the UltraViT backbone, multi-scale
+YOLO27l is the first Ultralytics model to surpass 60 mAP on COCO, reaching 60.5 mAP at a 640-pixel input (1.904 ms on
+an NVIDIA RTX PRO 6000) and 61.4 mAP at an 800-pixel input (2.455 ms). It combines the UltraViT backbone, multi-scale
 feature fusion, and a query-based detector that produces final detections directly, without NMS.
 
 ### When will YOLO27 be available?

@@ -109,7 +109,7 @@ train_results = model.train(
 metrics = model.val()
 
 # Perform object detection on an image
-results = model("https://ultralytics.com/images/bus.jpg")  # Predict on an image
+results = model("path/to/image.jpg")  # Predict on an image
 results[0].show()  # Display results
 
 # Export the model to ONNX format for deployment
@@ -127,7 +127,7 @@ Discover more examples in the YOLO [Python Docs](https://docs.ultralytics.com/us
 Ultralytics supports a wide range of YOLO models, from early versions like [YOLOv3](https://docs.ultralytics.com/models/yolov3) to the latest [YOLO26](https://docs.ultralytics.com/models/yolo26). The tables below showcase YOLO26 models for every supported task: [Detection](https://docs.ultralytics.com/tasks/detect) and [Segmentation](https://docs.ultralytics.com/tasks/segment) models are pretrained on [COCO](https://docs.ultralytics.com/datasets/detect/coco), [Semantic Segmentation](https://docs.ultralytics.com/tasks/semantic) models on [Cityscapes](https://docs.ultralytics.com/datasets/semantic/cityscapes), [Depth Estimation](https://docs.ultralytics.com/tasks/depth) models on a broad multi-dataset mix (evaluated on [NYU Depth V2](https://cs.nyu.edu/~fergus/datasets/nyu_depth_v2.html)), [Classification](https://docs.ultralytics.com/tasks/classify) models on [ImageNet](https://docs.ultralytics.com/datasets/classify/imagenet), [Pose Estimation](https://docs.ultralytics.com/tasks/pose) models on [COCO-Pose](https://docs.ultralytics.com/datasets/pose/coco), and [OBB](https://docs.ultralytics.com/tasks/obb) models on [DOTAv1](https://docs.ultralytics.com/datasets/obb/dota-v2#dota-v10). [Tracking](https://docs.ultralytics.com/modes/track) mode is compatible with Detection, Segmentation, Pose, and OBB models. The listed [pretrained models](https://docs.ultralytics.com/models) download automatically from the latest Ultralytics [release](https://github.com/ultralytics/assets/releases) on first use.
 
 <a href="https://docs.ultralytics.com/tasks" target="_blank">
-    <img width="100%" src="https://cdn.ul.run/i/47c0f7d8d7c867c6e6ff55384de2f8f6.avif" alt="YOLO26 outputs for detection, instance and semantic segmentation, depth estimation, classification, pose, and oriented boxes">
+    <img width="100%" src="https://cdn.ul.run/i/c99d914c3958d0755b5a3d7204b6f24a.avif" alt="Ultralytics YOLO supported tasks">
 </a>
 <br>
 <br>
@@ -256,7 +256,7 @@ Check the [OBB Docs](https://docs.ultralytics.com/tasks/obb) for usage examples.
 Track training metrics and compare runs with [Ultralytics Platform](https://docs.ultralytics.com/platform/train/cloud-training#remote-training) or [Weights & Biases](https://docs.ultralytics.com/integrations/weights-biases). See [all integrations](https://docs.ultralytics.com/integrations) for dataset labeling with [Roboflow](https://docs.ultralytics.com/integrations/roboflow) and deployment with [Intel OpenVINO](https://docs.ultralytics.com/integrations/openvino).
 
 <a href="https://platform.ultralytics.com" target="_blank">
-    <img width="100%" src="https://cdn.ul.run/i/d325ace32c1e49e6637adbe5e2262970.avif" alt="Ultralytics Platform workflow from image annotation to training metrics and model deployment, with supported integrations">
+    <img width="100%" src="https://github.com/ultralytics/assets/raw/main/yolov8/banner-integrations.png" alt="Ultralytics active learning integrations">
 </a>
 
 ## 🤝 Contribute

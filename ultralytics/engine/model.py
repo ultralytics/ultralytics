@@ -557,7 +557,7 @@ class Model(torch.nn.Module):
             or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
         ):
             current = (predictor or self._smart_load("predictor"))(overrides=args, _callbacks=self.callbacks)
-            current.setup_model(model=self.model, verbose=is_cli)
+            current.setup_model(model=self.model, verbose=is_cli and current.args.verbose)
             self.predictor, cfg = current, current.args
         else:  # the predictor applies cfg under its lock, so concurrent calls never run with each other's args
             base_args = {

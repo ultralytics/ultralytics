@@ -41,7 +41,7 @@ The Ultralytics Python API provides pretrained PaddlePaddle RT-DETR models with 
 
 Baidu released RTDETRv2 in July 2024, which further improves on the original architecture.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["RTDETRv2"]'></canvas>
+<benchmark-chart models="RTDETRv2"></benchmark-chart>
 
 ## Usage Examples
 

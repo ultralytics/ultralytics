@@ -51,6 +51,7 @@ from ultralytics.utils.checks import check_imgsz
 from ultralytics.utils.metrics import _match_iou
 from ultralytics.utils.ops import Profile, linear_sum_assignment
 from ultralytics.utils.torch_utils import (
+    BLOCKING_TRANSFER_DEVICES,
     attempt_compile,
     autocast,
     get_torch_device_backend,
@@ -453,7 +454,7 @@ class BaseValidator:
         """Move annotations to the model device, keeping full-resolution evaluation images on the host."""
         for key, value in batch.items():
             if key != "img" and isinstance(value, torch.Tensor):
-                batch[key] = value.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+                batch[key] = value.to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         return batch
 
     def postprocess(self, preds):

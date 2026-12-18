@@ -14,12 +14,12 @@ from typing import Any
 import cv2
 import numpy as np
 import torch
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from ultralytics.utils import IS_JUPYTER, LOGGER, TryExcept, ops, threaded
 from ultralytics.utils.checks import FONT, is_ascii
 from ultralytics.utils.files import increment_path
-from ultralytics.utils.plots import Plots, _font, _font_name, _rtl
+from ultralytics.utils.plots import Plots, _font, _font_name, _image_draw, _rtl
 from ultralytics.utils.torch_utils import TORCH_1_10
 
 
@@ -288,22 +288,16 @@ def colorize_depth(
     return color
 
 
-def _text_mask(font, text: str) -> np.ndarray:
-    """Rasterize text as an (h, w) float32 alpha mask anchored at its origin."""
-    text = _rtl(text)
-    im = Image.new("L", font.getsize(text))
-    ImageDraw.Draw(im).text((0, 0), text, fill=255, font=font)
-    return np.asarray(im, np.float32) / 255
-
-
-@lru_cache(maxsize=256)
-def _label_patch(font, text: str, color: tuple, txt_color: tuple) -> np.ndarray:
-    """Return an opaque (h + 1, w + 1, 3) uint8 box label, cached so repeated labels skip FreeType and blending."""
+def _text_patch(font, text: str, color: tuple | None = None, txt_color: tuple | int = 255) -> np.ndarray:
+    """Rasterize a float32 alpha mask or an opaque box label in the caller's channel order."""
     text = _rtl(text)
     w, h = font.getsize(text)
-    im = Image.new("RGB", (w + 1, h + 1), color)  # channels pass through in the caller's (BGR) order
-    ImageDraw.Draw(im).text((0, 0), text, fill=txt_color, font=font)
-    return np.asarray(im)
+    im = Image.new("L", (w, h)) if color is None else Image.new("RGB", (w + 1, h + 1), color)
+    _image_draw(im).text((0, 0), text, fill=txt_color, font=font)
+    return np.asarray(im, np.float32) / 255 if color is None else np.asarray(im)
+
+
+_label_patch = lru_cache(maxsize=256)(_text_patch)  # cache repeated box labels only
 
 
 class Annotator:
@@ -641,7 +635,7 @@ class Annotator:
         """
         self._to_numpy()
         if self.pil:
-            masks = [_text_mask(self.font, line) for line in text.split("\n")]  # per line, raqm rejects newlines
+            masks = [_text_patch(self.font, line) for line in text.split("\n")]  # per line, raqm rejects newlines
             x, y = xy
             if anchor == "bottom":  # start y from font bottom
                 y += 1 - max(m.shape[0] for m in masks)
@@ -776,6 +770,20 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         on_plot(fname)
 
 
+def _obb_crops(im: np.ndarray, boxes: np.ndarray, direction: np.ndarray | None = None) -> list[np.ndarray]:
+    """Warp oriented boxes upright, with the top edge running along the page's reading direction."""
+    p = np.asarray(boxes, dtype=np.float32).reshape(-1, 4, 2)
+    x = p[:, :, 0] if direction is None else p @ direction
+    start = (np.roll(x, 1, axis=1) - x).argmax(1)  # left end of the edge spanning furthest right
+    p = p[np.arange(len(p))[:, None], (start[:, None] + np.arange(2, 6)) % 4]
+    sizes = np.linalg.norm(p[:, :1] - p[:, [3, 1]], axis=2)
+    crops = []
+    for corners, (w, h) in zip(p, np.maximum(1, np.rint(sizes).astype(int))):
+        matrix = cv2.getAffineTransform(corners[:3], np.float32([[w, h], [w, 0], [0, 0]]))
+        crops.append(cv2.warpAffine(im, matrix, (w, h)).reshape(h, w, -1))
+    return crops
+
+
 def save_one_box(
     xyxy,
     im,
@@ -816,13 +824,10 @@ def save_one_box(
     """
     xyxy = torch.as_tensor(xyxy, dtype=torch.float32)  # float so integer boxes keep fractional centers and gain/pad
     if xyxy.shape[-2:] == (4, 2):  # OBB corners: warp the box upright at its size, then crop the whole warp below
-        p = xyxy.reshape(4, 2).cpu().numpy()
-        p = np.roll(p, 2 - int((np.roll(p[:, 0], 1) - p[:, 0]).argmax()), 0)  # top edge spanning furthest right
-        w, h = (max(round(float(np.linalg.norm(p[0] - p[i]))), 1) for i in (3, 1))
-        M = cv2.getAffineTransform(p[:3], np.float32([[w, h], [w, 0], [0, 0]]))
-        im, xyxy = cv2.warpAffine(im, M, (w, h)).reshape(h, w, -1), torch.tensor([0.0, 0.0, w, h])
+        im = _obb_crops(im, xyxy.reshape(4, 2).cpu().numpy())[0]
         if gain == 1 and pad == 0 and not square and not save:  # the crop is the whole warp: skip the box math
             return im if BGR or im.shape[2] == 1 else im[..., ::-1]
+        xyxy = torch.tensor([0.0, 0.0, im.shape[1], im.shape[0]])
     b = ops.xyxy2xywh(xyxy.view(-1, 4))  # boxes
     if square:
         b[:, 2:] = b[:, 2:].max(1)[0].unsqueeze(1)  # attempt rectangle to square
@@ -890,6 +895,7 @@ def plot_images(
         - 4+ channels: Cropped to first 3 channels
     """
     images = np.zeros((0, 3, 640, 640), dtype=np.float32) if images is None else images
+    labels = labels.copy()
     for k in ("cls", "bboxes", "conf", "masks", "keypoints", "batch_idx", "images", "semantic_mask", "depth"):
         if k not in labels:
             continue
@@ -1262,7 +1268,7 @@ def plot_tune_results(results_file: str = "tune_results.ndjson", exclude_zero_fi
     n = max(1, math.ceil(len(keys) ** 0.5))
     chart = Plots(510 * n, 510 * n)
     dot = Image.new("L", (52, 52))
-    ImageDraw.Draw(dot).ellipse((0, 0, 51, 51), fill=204)
+    _image_draw(dot).ellipse((0, 0, 51, 51), fill=204)
     dot = dot.resize((13, 13), Image.LANCZOS)
     for i, k in enumerate(keys):
         v = x[:, i]

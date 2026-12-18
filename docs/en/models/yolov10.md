@@ -54,7 +54,7 @@ YOLOv10 comes in various model scales to cater to different application needs:
 
 ## Performance
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv10"]'></canvas>
+<benchmark-chart models="YOLOv10"></benchmark-chart>
 
 At release, YOLOv10 outperformed previous YOLO versions and other state-of-the-art models in accuracy and efficiency. For example, YOLOv10s is 1.8x faster than [RT-DETR-R18](../models/rtdetr.md) with similar AP on the COCO dataset, and YOLOv10b has 46% less latency and 25% fewer parameters than [YOLOv9-C](../models/yolov9.md) with the same performance.
 

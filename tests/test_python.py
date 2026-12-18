@@ -526,6 +526,19 @@ def test_predict_classes_with_max_det(model_name, nms):
     assert len(reused) > 1  # classes=[0]/max_det=1 from the previous call must not leak into this one
 
 
+def test_predict_checkpoint_max_det(tmp_path):
+    """The checkpoint limit survives explicit predictions and a dictionary transfer followed by save and reload."""
+    path = tmp_path / "dense.pt"
+    ckpt = {"model": YOLO(CFG).model, "train_args": {"max_det": 1500}}
+    torch.save(ckpt, path)
+    model = YOLO(path)
+    image = np.zeros((320, 320, 3), dtype=np.uint8)
+    assert len(model(image, imgsz=320, nms=False, conf=0, max_det=1)[0]) == 1
+    assert len(model(image, imgsz=320, nms=False, conf=0)[0]) == 1500
+    YOLO(CFG).load(ckpt).save(path)
+    assert len(YOLO(path)(image, imgsz=320, nms=False, conf=0)[0]) == 1500
+
+
 @pytest.mark.parametrize("model", MODELS)
 def test_predict_visualize(model):
     """Test model prediction methods with 'visualize=True' to generate prediction visualizations."""
@@ -619,6 +632,25 @@ def test_single_check_channel_order_and_contiguity():
     ):
         assert tuple(im[0, 0].tolist()) == expected
         assert im.flags["C_CONTIGUOUS"]
+
+
+def test_inference_source_multispectral_tiff(tmp_path):
+    """Keep TIFF bands from local paths and preserve edits on caller-supplied PIL images."""
+    path = tmp_path / "bands.tiff"
+    pages = [Image.new("L", (32, 16), value) for value in range(5)]
+    pages[0].save(path, save_all=True, append_images=pages[1:])
+    single = next(iter(load_inference_source(path, channels=5)))[1][0]
+    paths, images, _ = next(iter(load_inference_source([path, single], channels=5)))
+    assert paths[0] == str(path)
+    np.testing.assert_array_equal(images[0], single)
+
+    path = tmp_path / "rgba.tif"
+    Image.new("RGBA", (32, 16), (100, 110, 120, 255)).save(path)
+    with Image.open(path) as im:
+        im.thumbnail((16, 8))
+        im.paste((10, 20, 30, 40), (0, 0, *im.size))
+        edited = next(iter(load_inference_source([im], channels=4)))[1][0]
+    np.testing.assert_array_equal(edited, np.full((8, 16, 4), (30, 20, 10, 40), dtype=np.uint8))
 
 
 @pytest.mark.slow
@@ -744,6 +776,18 @@ def test_tracktrack_new_lifecycle():
         if tracker.frame_id == 2:
             assert tracker.tracked_stracks[0].state != TrackState.Tracked, "frame_id==1 track confirmed after 2 hits"
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
+
+
+def test_kalman_update_keeps_covariance_symmetric():
+    """The Kalman update returns an exactly symmetric covariance, even if rounding made the input slightly asymmetric."""
+    from ultralytics.trackers.utils.kalman_filter import KalmanFilterXYWH
+
+    kf = KalmanFilterXYWH()
+    box = np.array([320.0, 320.0, 100.0, 200.0])
+    mean, covariance = kf.initiate(box)
+    asymmetry = np.triu(np.full_like(covariance, 1e-6), 1)
+    _, covariance = kf.update(mean, covariance + asymmetry - asymmetry.T, box)
+    assert np.array_equal(covariance, covariance.T), "covariance not symmetric"
 
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
@@ -1888,6 +1932,19 @@ def test_scale_masks_odd_letterbox_pad():
         scaled = ops.scale_masks(masks, im0_shape, ratio_pad=ratio_pad)
         assert (scaled > 0.5).all()  # every original pixel is content: no padded row or column survived the crop
         assert torch.equal(scaled, ops.scale_masks(masks, im0_shape))  # the ratio_pad=None crop is unchanged
+
+
+def test_dense_obb_nms():
+    """Block boundaries and early stopping preserve the full Fast NMS ordering."""
+    from ultralytics.utils.metrics import batch_probiou
+    from ultralytics.utils.nms import TorchNMS, nms_boxes
+
+    boxes = torch.rand(513, 5, generator=torch.Generator().manual_seed(7))
+    scores = torch.linspace(1, 0, len(boxes))
+    boxes[256:384] = boxes[:128]  # duplicates across blocks
+    full = TorchNMS.fast_nms(boxes, scores, 0.7, iou_func=batch_probiou)
+    for limit in (100, 300, None):
+        assert torch.equal(nms_boxes(boxes, scores, 0.7, rotated=True, max_det=limit), full[:limit])
 
 
 def test_nms_end2end_classes_before_max_det():

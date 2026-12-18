@@ -413,10 +413,11 @@ class BasePredictor:
                 LOGGER.info("")
             if self.args.iou is None:  # Model.predict resets a reused predictor's args to the defaults
                 self.args.iou = self.default_iou
-            if self.args.max_det is None:
-                self.args.max_det = PREDICT_MAX_DET
             if self.model is None:
                 self.setup_model(model)
+            if self.args.max_det is None:
+                saved = getattr(self.model.model, "ckpt_max_det", None) if self.model.format == "pt" else None
+                self.args.max_det = max(PREDICT_MAX_DET, saved or 0)
             if not getattr(self.model, "base_model", True) and (
                 unsupported := [k for k in ("augment", "embed", "visualize") if getattr(self.args, k)]
             ):
@@ -622,12 +623,12 @@ class BasePredictor:
             base, k = p.stem, 1
             # same-stem sources (bus.jpg + bus.png, a/clip.mp4 + b/clip.mp4) get -2, -3..., as does a video whose
             # <base>_<frame> labels would overwrite an earlier image's (clip_1.jpg + clip.mp4; images load first)
-            while base in self._bases or (
-                key == p and any(re.fullmatch(rf"{re.escape(base)}_[1-9]\d*", b) for b in self._bases)
+            while base.casefold() in self._bases or (
+                key == p and any(re.fullmatch(rf"{re.escape(base.casefold())}_[1-9]\d*", b) for b in self._bases)
             ):
                 k += 1
                 base = f"{p.stem}-{k}"
-            self._bases.add(base)
+            self._bases.add(base.casefold())
             self._sources[key] = base
         base = self._sources[key]
         self.txt_path = self.save_dir / "labels" / (base + ("" if self.dataset.mode == "image" else f"_{frame}"))

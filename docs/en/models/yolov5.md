@@ -44,7 +44,7 @@ This table summarizes the YOLOv5u model variants and their support for the Train
 
 Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv5"]'></canvas>
+<benchmark-chart models="YOLOv5"></benchmark-chart>
 
 !!! tip "Performance"
 

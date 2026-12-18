@@ -600,7 +600,7 @@ class LoadPilAndNumpy:
             im = ImageOps.exif_transpose(im) if im.getexif().get(274, 1) in range(2, 9) else im  # skip the upright copy
             if im.mode.startswith("I;16"):  # convert() clips 16-bit values at 255, scale them like cv2 does
                 im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))
-            flag = "L" if channels == 1 else "RGBA" if channels == 4 and im.mode == "RGBA" else "RGB"
+            flag = "L" if channels == 1 else im.mode if (channels, im.mode) in ((2, "LA"), (4, "RGBA")) else "RGB"
             im = np.asarray(im if im.mode == flag else im.convert(flag))  # convert() copies even when mode matches
         elif im.dtype == np.uint16:  # e.g. cv2.IMREAD_UNCHANGED frames, scaled to 8 bits like imread and PIL I;16
             im = (im >> 8).astype(np.uint8)
@@ -613,11 +613,9 @@ class LoadPilAndNumpy:
         if im.ndim != 3 or not all(im.shape):
             raise ValueError(f"Expected a single (H, W, C) image, but got array of shape {im.shape}")
         if pil:
-            return (
-                im
-                if channels == 1
-                else cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if im.shape[2] == 4 else cv2.COLOR_RGB2BGR)
-            )
+            if im.shape[2] <= 2:
+                return im
+            return cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if im.shape[2] == 4 else cv2.COLOR_RGB2BGR)
         c = im.shape[2]
         if c == channels:
             return im
@@ -628,8 +626,9 @@ class LoadPilAndNumpy:
             if u8 and channels == 3:
                 return cv2.cvtColor(im[..., 0], cv2.COLOR_GRAY2BGR)
             return np.repeat(im, channels, axis=2)
-        if channels == 1:
-            return cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)[..., None]
+        if channels == 1 or (channels == 2 and c == 4):  # OpenCV expands gray-alpha PNGs to BGRA
+            gray = cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)
+            return gray[..., None] if channels == 1 else np.dstack((gray, im[..., 3]))
         return cv2.cvtColor(im, cv2.COLOR_BGRA2BGR) if u8 and c == 4 else np.ascontiguousarray(im[..., :3])
 
     def __len__(self) -> int:

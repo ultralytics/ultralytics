@@ -304,7 +304,7 @@ Measured with `ultralytics` 8.4.211, TensorRT 11.4.0, PyTorch 2.15.0, and CUDA 1
 
 ### YOLO26s INT8 Accuracy on TensorRT 11.5
 
-Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **1.80 points**. Both engines used TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the entire branch in floating point; the comparison above was measured with 8.4.211, before the change.
+Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **1.80 points**. Both engines used TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the one-to-one classification branch in floating point; the TensorRT 11.4 INT8 results in the benchmark tables above were measured with `ultralytics` 8.4.211, before the change.
 
 | One-to-one classification layers kept in floating point | mAP50-95 | mAP50 |
 | ------------------------------------------------------- | -------- | ----- |

@@ -12,7 +12,8 @@ PP-OCRv6 reads them. Each word comes back with a line number, coordinates, and s
 
 ## Run Scene Text OCR with YOLO26
 
-The [OCR solution](../reference/solutions/ocr.md) runs on CPU with Python 3.8+ or on NVIDIA GPUs with Python 3.11+.
+[Install](../quickstart.md) `ultralytics>=8.4.248` to run these examples.
+The [OCR solution](../reference/solutions/ocr.md) supports Python 3.8+ on CPU and Python 3.11+ on NVIDIA GPUs.
 The first run downloads YOLO26m-Text (47 MB) and PP-OCRv6 (77 MB) and installs ONNX Runtime if needed.
 Reuse one `OCR` instance across files to load the models only once.
 
@@ -47,7 +48,7 @@ Reuse one `OCR` instance across files to load the models only once.
         ocr = solutions.OCR(show_boxes=False, verbose=False)
         with pdfium.PdfDocument("document.pdf") as doc:
             for number, page in enumerate(doc, 1):
-                with closing(page.render(scale=150 / 72)) as bitmap:
+                with closing(page), closing(page.render(scale=150 / 72)) as bitmap:
                     result = ocr(bitmap.to_numpy())
                 print(number, " ".join(word["text"] for word in result.texts))
         ```
@@ -100,9 +101,9 @@ Select the parcel to read its shipping label. The demo shows mean detection conf
 
 <yolo-ocr></yolo-ocr>
 
-|                                                         Input                                                          |                                                                        OCR result: 113 words in 23 lines                                                                        |
-| :--------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Part of a blank IRS Form 8802 with printed field labels](https://cdn.ul.run/i/65193c38435f0505dbbcd7031e102195.avif) | ![The same form with a box and the recognized text drawn over each of the 113 words read by Ultralytics YOLO26 OCR](https://cdn.ul.run/i/39c244f30a97866ac3844bac656ef475.avif) |
+|                                                         Input                                                          |                                                Example OCR annotations                                                 |
+| :--------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------: |
+| ![Part of a blank IRS Form 8802 with printed field labels](https://cdn.ul.run/i/65193c38435f0505dbbcd7031e102195.avif) | ![The form with recognized words and their bounding boxes](https://cdn.ul.run/i/39c244f30a97866ac3844bac656ef475.avif) |
 
 <p align="center">
   <br>
@@ -157,7 +158,8 @@ Check `len(ocr.boxes)` immediately after reading a page. It includes detections 
 - **At the limit**, try `ocr(image, max_det=4096)`. The published YOLO26-Text checkpoints save a limit of 1,500.
   PyTorch prediction defaults to 1,000 or the higher `max_det` saved during training. An explicit value overrides it.
 - **Below the limit**, small print can disappear when the detector resizes the page. Render at 300 dpi and try
-  `ocr(image, imgsz=3200, max_det=4096)`. For dense tables, compare `max_det=8192` and a higher DPI if memory allows.
+  `ocr(image, imgsz=3200, max_det=4096)`. For dense spreadsheets, compare a 600 dpi render with
+  `ocr(image, imgsz=3840, max_det=8192)` if memory allows.
 
 ## How Scene Text OCR Works
 

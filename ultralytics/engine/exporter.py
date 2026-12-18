@@ -213,7 +213,7 @@ def export_formats():
             ".aimodel",
             True,
             False,
-            ["batch", "quantize", "embed"],
+            ["batch", "data", "quantize", "fraction", "embed"],
             "base",
         ],
         [
@@ -523,6 +523,7 @@ INT8_FORMATS = frozenset(
         "openvino",
         "engine",
         "coreml",
+        "coreai",
         "edgetpu",
         "litert",
         "nxp",
@@ -539,7 +540,8 @@ INT8_FORMATS = frozenset(
         "axera",
     }
 )
-W8A16_FORMATS = frozenset({"coreml", "litert", "qnn"})  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
+# INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
+W8A16_FORMATS = frozenset({"coreml", "coreai", "litert", "qnn"})
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
 FP32_UNSUPPORTED_FORMATS = frozenset(
     {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "axera"}
@@ -1715,6 +1717,7 @@ class Exporter:
             quantize=self.args.quantize,
             metadata=self.metadata,
             prefix=prefix,
+            calibration_dataset=self.get_int8_calibration_dataloader(prefix) if self.args.quantize == 8 else None,
         )
 
     @try_export

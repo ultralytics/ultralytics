@@ -25,9 +25,10 @@ def torch2coreai(
     model: torch.nn.Module,
     im: torch.Tensor,
     output_file: Path | str,
-    quantize: int | None = None,
+    quantize: int | str | None = None,
     metadata: dict | None = None,
     prefix: str = "",
+    calibration_dataset: torch.utils.data.DataLoader | None = None,
 ) -> str:
     """Export a PyTorch model to an Apple Core AI `.aimodel` asset.
 
@@ -35,9 +36,12 @@ def torch2coreai(
         model (torch.nn.Module): Model to export.
         im (torch.Tensor): Example input driving `torch.export`.
         output_file (Path | str): Destination `.aimodel` asset directory.
-        quantize (int | None): 16 for an FP16 asset, None or 32 for FP32.
+        quantize (int | str | None): 16 for an FP16 asset, 8 for INT8 weights and activations, 'w8a16' for INT8
+            weights with FP16 activations, None or 32 for FP32.
         metadata (dict | None): Ultralytics metadata, written into the asset's own metadata.json.
         prefix (str): Log message prefix.
+        calibration_dataset (DataLoader | None): Batches of uint8 images that calibrate the activation ranges of
+            `quantize=8`.
 
     Returns:
         (str): Path to the exported asset.
@@ -49,7 +53,23 @@ def torch2coreai(
 
     LOGGER.info(f"\n{prefix} starting export with coreai-torch {coreai_torch.__version__}...")
 
-    if quantize == 16:
+    if quantize in {8, "w8a16"}:
+        check_requirements("coreai-opt>=0.5.0")
+        from coreai_opt.quantization import Quantizer, QuantizerConfig
+
+        if quantize == 8:  # one INT8 scale over the head's concatenated boxes and scores rounds every score to 0,
+            # so the head's own decode ops stay FP16 while its convs are INT8
+            config = QuantizerConfig().set_module_name(f"model.{len(model.model) - 1}", None)
+        else:
+            config = QuantizerConfig.presets.w8()
+        quantizer = Quantizer(model, config)
+        prepared = quantizer.prepare((im,))
+        if calibration_dataset is not None:
+            with torch.no_grad(), quantizer.calibration_mode():
+                for batch in calibration_dataset:
+                    prepared(batch["img"].to(im.dtype) / 255)
+        model = quantizer.finalize()
+    if quantize in {16, 8, "w8a16"}:
         model, im = model.half(), im.half()
 
     with torch.no_grad():

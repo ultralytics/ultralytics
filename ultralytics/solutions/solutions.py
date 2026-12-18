@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
-from functools import lru_cache, partial
+from functools import cached_property, lru_cache, partial
 from typing import Any
 
 import cv2
@@ -132,11 +132,13 @@ class BaseSolution:
             safe_download(f"{ASSETS_URL}/{d_s}")  # download source from ultralytics assets
             self.CFG["source"] = d_s  # set default source
 
-        # Initialize environment and region setup
-        self.env_check = check_imshow(warn=True)
         self.track_history = defaultdict(list)
-
         self.profilers = self._Profile(device=self.device), self._Profile(device=self.device)  # inference, solution
+
+    @cached_property
+    def env_check(self) -> bool:
+        """Check display support only when a solution needs to open a window."""
+        return check_imshow(warn=True)
 
     def adjust_box_label(self, cls: int | str, conf: float, track_id: int | None = None) -> str | None:
         """Format a class or recognized word according to the label and confidence display settings.

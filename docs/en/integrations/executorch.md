@@ -330,7 +330,7 @@ val predictions = outputs[0].toTensor().dataAsFloatArray
 
 ### Embedded Linux
 
-On a board that runs Python, such as a Raspberry Pi with a 64-bit operating system, install the package with `pip install ultralytics` and load the directory with `YOLO()` as in the [Quickstart](#quickstart); the `executorch` packages for ARM Linux are 64-bit only. In a C++ application, use the ExecuTorch C++ API:
+On a board that runs Python, such as a [Raspberry Pi](../guides/raspberry-pi.md#use-executorch-on-raspberry-pi-5) with a 64-bit operating system, install the package with `pip install ultralytics` and load the directory with `YOLO()` as in the [Quickstart](#quickstart); the `executorch` packages for ARM Linux are 64-bit only. In a C++ application, use the ExecuTorch C++ API:
 
 ```cpp
 #include <executorch/extension/module/module.h>

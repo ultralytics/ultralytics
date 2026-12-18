@@ -74,6 +74,8 @@ class BaseSolution:
         >>> solution.display_output(image)
     """
 
+    _Profile = ops.Profile
+
     def __init__(self, is_cli: bool = False, **kwargs: Any) -> None:
         """Initialize the BaseSolution class with configuration settings and YOLO model.
 
@@ -134,10 +136,7 @@ class BaseSolution:
         self.env_check = check_imshow(warn=True)
         self.track_history = defaultdict(list)
 
-        self.profilers = (
-            ops.Profile(device=self.device),  # track
-            ops.Profile(device=self.device),  # solution
-        )
+        self.profilers = self._Profile(device=self.device), self._Profile(device=self.device)  # inference, solution
 
     def adjust_box_label(self, cls: int, conf: float, track_id: int | None = None) -> str | None:
         """Generate a formatted label for a bounding box.

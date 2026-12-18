@@ -34,7 +34,7 @@ The following metrics are important for YOLO26 and broadly applicable across dif
 
 - **Precision and Recall:** [Precision](https://www.ultralytics.com/glossary/precision) quantifies the proportion of true positives among all positive predictions, assessing the model's capability to avoid false positives. [Recall](https://www.ultralytics.com/glossary/recall) calculates the proportion of true positives among all actual positives, measuring the model's ability to detect all instances of a class.
 
-- **F1 Score:** The [F1 Score](https://www.ultralytics.com/glossary/f1-score) is the harmonic mean of precision and recall, providing a balanced assessment of a model's performance while considering both false positives and false negatives.
+- **F1 Score:** The [F1 Score](https://www.ultralytics.com/glossary/f1-score) is the harmonic mean of precision and recall, providing a balanced assessment of a model's performance while considering both false positives and [false negatives](https://www.ultralytics.com/glossary/false-negative).
 
 ## How to Calculate Metrics for YOLO26 Model
 

@@ -12,49 +12,49 @@ PP-OCRv6 reads them. Each word comes back with a line number, coordinates, and s
 
 ## Run Scene Text OCR with YOLO26
 
-Use Python 3.11+ for the default [OCR solution](../reference/solutions/ocr.md). The first run downloads
-YOLO26m-Text (47 MB) and PP-OCRv6 (77 MB) and installs ONNX Runtime 1.26+ if needed. Create one `OCR` instance
-and reuse it across files. On Python 3.8 to 3.10, pass a [custom recognizer](#use-a-custom-recognizer).
+[Install](../quickstart.md) `ultralytics>=8.4.248` to run these examples.
+The [OCR solution](../reference/solutions/ocr.md) supports Python 3.8+ on CPU and Python 3.11+ on NVIDIA GPUs.
+The first run downloads YOLO26m-Text (47 MB) and PP-OCRv6 (77 MB) and installs ONNX Runtime if needed.
+Reuse one `OCR` instance across files to load the models only once.
 
 !!! example "Read an image, scan a PDF, or annotate a video"
 
     === "Image"
 
         ```python
-        import cv2
-
         from ultralytics import solutions
 
-        ocr = solutions.OCR()
-        im0 = cv2.imread("path/to/image.jpg")  # JPEG, PNG, or another OpenCV image format
-        assert im0 is not None, "Error reading image file"
-        result = ocr(im0)
-        cv2.imwrite("ocr.jpg", result.plot_im)
-
-        for text in result.texts:
-            print(text["line"], text["text"], text["confidence"])
+        ocr = solutions.OCR(show_boxes=False)
+        result = ocr("page.jpg")
+        for word in result.texts:
+            print(word["line"], word["text"], word["confidence"])
         ```
+
+        Pass a local image path, a PIL image, or a BGR NumPy array. To draw the words, use `solutions.OCR()`
+        and save `result.plot_im` with `cv2.imwrite("ocr.jpg", result.plot_im)`.
 
     === "PDF"
 
-        Install `pymupdf` separately. Render [one page at a time](https://www.ultralytics.com/blog/yolo-ocr-python#read-a-pdf)
-        so the first result is available while the rest of the document is still on disk.
+        Install `pypdfium2` and render one page at a time. Start at 150 dpi and increase the resolution for
+        [small print](#why-are-words-missing-on-dense-pages).
 
         ```python
-        import cv2
-        import numpy as np
-        import pymupdf
+        from contextlib import closing
+
+        import pypdfium2 as pdfium
 
         from ultralytics import solutions
 
-        ocr = solutions.OCR(verbose=False)
-        with pymupdf.open("document.pdf") as doc:
-            for page in doc:
-                pix = page.get_pixmap(dpi=150, alpha=False)
-                rgb = np.frombuffer(pix.samples_mv, np.uint8).reshape(pix.height, pix.width, 3)
-                result = ocr(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
-                print(page.number + 1, " ".join(word["text"] for word in result.texts))
+        ocr = solutions.OCR(show_boxes=False, verbose=False)
+        with pdfium.PdfDocument("document.pdf") as doc:
+            for number, page in enumerate(doc, 1):
+                with closing(page), closing(page.render(scale=150 / 72)) as bitmap:
+                    result = ocr(bitmap.to_numpy())
+                print(number, " ".join(word["text"] for word in result.texts))
         ```
+
+        [PDFium](https://pypdfium2.readthedocs.io/en/stable/python_api.html#incompatibility-with-threading) requires serial calls
+        within each process. Use separate processes to render PDFs in parallel.
 
     === "Video (CLI)"
 
@@ -64,13 +64,10 @@ and reuse it across files. On Python 3.8 to 3.10, pass a [custom recognizer](#us
 
         The CLI saves `ocr.avi` under `runs`. Use Python to access the recognized text.
 
-For upright pages where you only need plain text, try [reading by line](#read-upright-documents-by-line).
-
 ## OCR Results
 
-`result.plot_im` is the annotated image. `result.texts` contains one record per nonempty read, or an empty list if
-nothing was read. The [result](../reference/solutions/solutions.md#ultralytics.solutions.solutions.SolutionResults)
-uses coordinates from the original image, even for rotated pages.
+`result.texts` contains one record per nonempty read. The [result](../reference/solutions/solutions.md#ultralytics.solutions.solutions.SolutionResults)
+uses original image coordinates, even on rotated pages. For a PDF, these are pixels on the rendered page.
 
 | Key                    | Type                | Description                                                      |
 | ---------------------- | ------------------- | ---------------------------------------------------------------- |
@@ -95,8 +92,8 @@ with open("words.json", "w", encoding="utf-8") as f:
     json.dump(words, f, ensure_ascii=False)
 ```
 
-On the [benchmark photos](#benchmarks), this filter raised word precision from 76.0% to 83.7% and reduced recall
-from 75.6% to 74.9% with the default recognizer on GPU.
+On the [benchmark photos](#benchmarks), this filter raised word precision from 76.3% to 82.9% and reduced recall
+from 76.2% to 75.6% with the default recognizer on GPU.
 
 ### Try the Demo
 
@@ -104,9 +101,9 @@ Select the parcel to read its shipping label. The demo shows mean detection conf
 
 <yolo-ocr></yolo-ocr>
 
-|                                                         Input                                                          |                                                                        OCR result: 113 words in 23 lines                                                                        |
-| :--------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| ![Part of a blank IRS Form 8802 with printed field labels](https://cdn.ul.run/i/65193c38435f0505dbbcd7031e102195.avif) | ![The same form with a box and the recognized text drawn over each of the 113 words read by Ultralytics YOLO26 OCR](https://cdn.ul.run/i/39c244f30a97866ac3844bac656ef475.avif) |
+|                                                         Input                                                          |                                                Example OCR annotations                                                 |
+| :--------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------: |
+| ![Part of a blank IRS Form 8802 with printed field labels](https://cdn.ul.run/i/65193c38435f0505dbbcd7031e102195.avif) | ![The form with recognized words and their bounding boxes](https://cdn.ul.run/i/39c244f30a97866ac3844bac656ef475.avif) |
 
 <p align="center">
   <br>
@@ -129,6 +126,7 @@ the next multiple of 32. Compare [accuracy and latency](#benchmarks) on images l
 | -------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Read finer print           | `imgsz=1920`                          | Helps only with larger source images. More pixels and words cost time.                         |
 | Reduce download size       | `model="yolo26n-text.pt"`             | A 5.7 MB detector with lower word accuracy.                                                    |
+| Reduce CPU latency         | `recognizer="openvino"`               | Runs PP-OCRv6 on CPU with OpenVINO. Check accuracy on your hardware.                           |
 | Read English faster on CPU | `recognizer="en_PP-OCRv5_mobile_rec"` | A smaller alphabet and lower accuracy on mixed-language images.                                |
 | Reduce NVIDIA GPU latency  | `recognizer="tensorrt"`               | Faster recognition after [building the engine](#can-i-run-pp-ocrv6-recognition-with-tensorrt). |
 
@@ -138,31 +136,30 @@ pages. To train a detector, see the [Scene Text OBB dataset](../datasets/obb/sce
 
 ### `OCR` Arguments
 
-| Argument      | Type                      | Default             | Description                                                                                                                                                                                       |
-| ------------- | ------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`       | `str`                     | `'yolo26m-text.pt'` | Text detector. You can also [use your own detection, OBB, or segmentation model](#read-text-inside-your-own-detections) with one word or line per region.                                         |
-| `imgsz`       | `int`, `tuple`, or `list` | `1600`              | Cap the long side or pass a target (height, width). Other detector names retain a default of 1280.                                                                                                |
-| `recognizer`  | `str` or `Callable`       | `'paddleocr'`       | PP-OCRv6 on ONNX Runtime. You can select [TensorRT](#can-i-run-pp-ocrv6-recognition-with-tensorrt), a [language model](#supported-languages), or a [custom recognizer](#use-a-custom-recognizer). |
-| `line_width`  | `int`                     | `2`                 | Width of the text outlines in pixels.                                                                                                                                                             |
-| `show`        | `bool`                    | `False`             | Display the annotated image in a window. Use `result.plot_im` in a notebook or on a headless server.                                                                                              |
-| `show_labels` | `bool`                    | `True`              | Draw recognized text on the image. Turn this off to keep only the outlines.                                                                                                                       |
-| `show_conf`   | `bool`                    | `True`              | Append recognition confidence to each visible text label.                                                                                                                                         |
-| `verbose`     | `bool`                    | `True`              | Log the input shape, detection counts, and processing time.                                                                                                                                       |
+| Argument      | Type                      | Default             | Description                                                                                                                                                                                         |
+| ------------- | ------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`       | `str`                     | `'yolo26m-text.pt'` | Text detector. You can also [use your own detection, OBB, or segmentation model](#read-text-inside-your-own-detections) with one word or line per region.                                           |
+| `imgsz`       | `int`, `tuple`, or `list` | `1600`              | Cap the long side or pass a target (height, width). Other detector names retain a default of 1280.                                                                                                  |
+| `recognizer`  | `str` or `Callable`       | `'paddleocr'`       | PP-OCRv6 on ONNX Runtime. Choose OpenVINO, [TensorRT](#can-i-run-pp-ocrv6-recognition-with-tensorrt), a [language model](#supported-languages), or a [custom recognizer](#use-a-custom-recognizer). |
+| `show_boxes`  | `bool`                    | `True`              | Set to `False` to skip drawing. Word polygons and scores are still returned.                                                                                                                        |
+| `line_width`  | `int`                     | `2`                 | Width of the text outlines in pixels.                                                                                                                                                               |
+| `show`        | `bool`                    | `False`             | Display the annotated image in a window. Use `result.plot_im` in a notebook or on a headless server.                                                                                                |
+| `show_labels` | `bool`                    | `True`              | Draw recognized text on the image. Turn this off to keep only the outlines.                                                                                                                         |
+| `show_conf`   | `bool`                    | `True`              | Append recognition confidence to each visible text label.                                                                                                                                           |
+| `verbose`     | `bool`                    | `True`              | Log the input shape, detection counts, and processing time.                                                                                                                                         |
 
-For the detector, `OCR` accepts the [solution arguments](../solutions/index.md#solutions-arguments) `conf`, `iou`,
-`classes`, `device`, `imgsz`, `max_det`, and `quantize`. Built-in recognizers use the detector's NVIDIA GPU when
-available and the CPU otherwise.
+Set [detector options](../solutions/index.md#solutions-arguments) such as `classes`, `device`, and `quantize` when you
+create `OCR`. You can override `conf`, `iou`, `imgsz`, and `max_det` for one image without reloading either model.
 
 ### Why are words missing on dense pages?
 
-Check `len(ocr.boxes)` after reading a page. Empty reads are omitted from `result.texts`, so its length can hide a
-detection limit.
+Check `len(ocr.boxes)` immediately after reading a page. It includes detections with empty reads.
 
-- **At 1,500 boxes**, you have reached the default limit saved in YOLO26-Text checkpoints. Try
-  `solutions.OCR(max_det=4096)` and compare the extra words and processing time.
-- **Below the limit**, small print may be lost during resizing. Try rendering the PDF at 300 dpi and
-  increasing `imgsz` to 3200. Check the box count again at this size. For very dense tables, try
-  `solutions.OCR(imgsz=3200, max_det=8192)` if memory allows.
+- **At the limit**, try `ocr(image, max_det=4096)`. The published YOLO26-Text checkpoints save a limit of 1,500.
+  PyTorch prediction defaults to 1,000 or the higher `max_det` saved during training. An explicit value overrides it.
+- **Below the limit**, small print can disappear when the detector resizes the page. Render at 300 dpi and try
+  `ocr(image, imgsz=3200, max_det=4096)`. For dense spreadsheets, compare a 600 dpi render with
+  `ocr(image, imgsz=3840, max_det=8192)` if memory allows.
 
 ## How Scene Text OCR Works
 
@@ -170,8 +167,8 @@ YOLO-OCR estimates page rotation from elongated word boxes and crops each word d
 with a margin of 15% of the text height. It reads up to eight wide crops in both directions and keeps the more
 confident orientation. A page with only short, nearly square words may stay unrotated.
 
-The recognizer reads the remaining crops in batches of eight sorted by width. OCR groups words at similar heights
-into lines and splits a line at gaps wider than 1.5 times the line height. For segmentation masks, it reads the
+The recognizer reads the remaining crops in batches of eight sorted by width. OCR groups words by baseline
+and splits a line at gaps wider than 1.25 times the line height. For segmentation masks, it reads the
 smallest enclosing rotated rectangle and returns the original outline.
 
 ## Supported Languages
@@ -219,12 +216,10 @@ For license plates or serial numbers, pass your detection, OBB, or segmentation 
 contain a single line of text along its long side. Set `imgsz` to your detector's training size.
 
 ```python
-import cv2
-
 from ultralytics import solutions
 
 ocr = solutions.OCR(model="path/to/license-plate-detector.pt", classes=[0], imgsz=640)
-result = ocr(cv2.imread("path/to/image.jpg"))
+result = ocr("path/to/image.jpg")
 print([item["text"] for item in result.texts])
 ```
 
@@ -252,115 +247,90 @@ For another [script](#read-other-scripts), include the file extension, as in
 `TextRecognizer("korean_PP-OCRv5_mobile_rec.onnx")`. Tall crops are tried sideways first. Correct upside-down
 crops yourself or use `solutions.OCR` on the original page.
 
-### Read Upright Documents by Line
+## Use a Custom Recognizer
 
-On upright pages with horizontal text, you can reduce CPU work by reading one crop per line. This produces plain
-text without orientation correction, word coordinates, or annotations. Check column order, numbers, and long lines
-on representative pages before switching.
-
-```python
-import cv2
-import numpy as np
-
-from ultralytics import YOLO
-from ultralytics.solutions.ocr import OCR, TextRecognizer
-
-detector = YOLO("yolo26n-text.pt")
-recognize = TextRecognizer(device="cpu")
-image = cv2.imread("page.png")
-imgsz = min(1280, (max(image.shape[:2]) + 31) // 32 * 32)  # Round small pages up to the nearest stride.
-result = detector(image, imgsz=imgsz, max_det=4096, device="cpu", verbose=False)[0]
-boxes = result.obb.xyxyxyxy.cpu().numpy()
-crops = []
-for line in OCR.lines(boxes):
-    points = boxes[line].reshape(-1, 2)
-    x1, y1 = np.maximum(0, np.floor(points.min(0)).astype(int))
-    x2, y2 = np.minimum(image.shape[1::-1], np.ceil(points.max(0)).astype(int))
-    if x2 > x1 and y2 > y1:
-        crops.append(image[y1:y2, x1:x2])
-
-for text, _ in recognize(crops, batch=1):
-    print(text)
-```
-
-Reuse both models across pages. For a smaller CPU recognizer, replace the `recognize` assignment with the
-PP-OCRv6 small model bundled in the optional `rapidocr==3.10.1` package.
+Pass a configured `TextRecognizer` to read crops in batches. For example, the optional `rapidocr==3.10.1`
+package includes a smaller PP-OCRv6 model. Use it with the same detector, rotation handling, and word coordinates.
 
 ```python
 from importlib.metadata import distribution
 
+from ultralytics import solutions
+from ultralytics.solutions.ocr import TextRecognizer
+
 weights = distribution("rapidocr").locate_file("rapidocr/models/PP-OCRv6_rec_small.onnx")
 recognize = TextRecognizer(str(weights), device="cpu")
+ocr = solutions.OCR(recognizer=recognize, show_boxes=False)
+print(ocr("page.jpg").texts)
 ```
 
-## Use a Custom Recognizer
-
-Pass your function as `solutions.OCR(recognizer=my_reader)`. It receives one nonempty BGR NumPy crop per call and
-must return a single `(text, confidence)` pair. Return `""` for unreadable text and a numeric score for confidence.
-OCR compares scores from both orientations, so a constant score prevents it from choosing the better read.
+You can also pass a function as `recognizer`. It receives one BGR NumPy crop per call and returns
+`(text, confidence)`. Use `""` for unreadable text and a numeric score that OCR can compare across rotations.
 
 ## Benchmarks
 
-On 300 [HierText](https://github.com/google-research-datasets/hiertext) validation photos, the default in
-Ultralytics 8.4.246 read more words correctly and reduced JPEG-to-result time. YOLO26x-Text at 1600 scored
-slightly higher and took longer. For faster processing on an NVIDIA GPU, keep the default detector and try TensorRT.
+On 300 [HierText](https://github.com/google-research-datasets/hiertext) validation photos, changing only the
+recognizer runtime cut mean file-to-result time by 32% on CPU with OpenVINO and 44% on GPU with TensorRT.
+Both stayed within 0.03 percentage points of the default word F1 on the same device.
 
 === "File to Result"
 
-    Mean milliseconds per image, including JPEG decoding, detection, recognition, reading order, and annotation.
-    Lower is faster. Word F1 is for ONNX Runtime on GPU. Each row uses PP-OCRv6 medium.
+    Mean milliseconds per JPEG, including decoding, detection, recognition, reading order, and drawing.
+    All rows use PP-OCRv6 medium. The first three metrics use ONNX Runtime. The last column switches recognition
+    to TensorRT. Lower times are better.
 
-    | Detector                       | `imgsz`  | Word F1 (%) | CPU      | GPU      | GPU with TensorRT |
-    | ------------------------------ | -------- | ----------- | -------- | -------- | ----------------- |
-    | YOLO26x-Text (8.4.245 default) | 1280     | 72.26       | 1901     | 124.6    | 67.6              |
-    | YOLO26n-Text                   | 1280     | 73.04       | 1021     | 85.0     | 46.7              |
-    | YOLO26s-Text                   | 1600     | 74.29       | 1016     | 82.2     | 44.3              |
-    | **YOLO26m-Text (default)**     | **1600** | **75.80**   | **1209** | **86.6** | **48.1**          |
-    | YOLO26l-Text                   | 1600     | 75.58       | 1283     | 89.5     | 50.4              |
-    | YOLO26x-Text                   | 1280     | 75.28       | 1478     | 99.1     | 55.6              |
-    | YOLO26x-Text                   | 1600     | 75.93       | 1702     | 100.6    | 56.5              |
+    | Detector                   | `imgsz`  | GPU word F1 (%) | CPU (ms) | GPU (ms) | GPU + TensorRT (ms) |
+    | -------------------------- | -------- | --------------- | -------- | -------- | ------------------- |
+    | YOLO26n-Text               | 1280     | 73.67           | 1116     | 89.1     | 51.5                |
+    | YOLO26s-Text               | 1600     | 74.49           | 1056     | 90.1     | 50.3                |
+    | **YOLO26m-Text (default)** | **1600** | **76.23**       | **1322** | **97.0** | **54.1**            |
+    | YOLO26l-Text               | 1600     | 75.94           | 1532     | 103.3    | 57.6                |
+    | YOLO26x-Text               | 1280     | 76.23           | 1660     | 110.5    | 64.8                |
+    | YOLO26x-Text               | 1600     | 76.69           | 1946     | 107.4    | 66.9                |
 
 === "Detector Size"
 
-    Word F1 (%) with the TensorRT recognizer. Higher is better. The photos were at most 1600 pixels on the long side,
-    so a higher cap would process the same pixels.
+    Word F1 (%) with the TensorRT recognizer. Higher is better. The longest side of each photo was at most
+    1600 pixels, so a higher cap would process the same pixels.
 
     | Detector     | `imgsz=640` | `imgsz=960` | `imgsz=1280` | `imgsz=1600` |
     | ------------ | ----------- | ----------- | ------------ | ------------ |
-    | YOLO26n-Text | 69.37       | 72.26       | **73.03**    | 72.46        |
-    | YOLO26s-Text | 71.43       | 72.68       | 73.32        | **74.23**    |
-    | YOLO26m-Text | 73.17       | 73.85       | 75.09        | **75.80**    |
-    | YOLO26l-Text | 73.41       | 74.38       | 75.01        | **75.56**    |
-    | YOLO26x-Text | 74.05       | 74.54       | 75.26        | **75.95**    |
+    | YOLO26n-Text | 69.78       | 72.92       | **73.67**    | 72.95        |
+    | YOLO26s-Text | 71.85       | 73.75       | 74.16        | **74.53**    |
+    | YOLO26m-Text | 73.60       | 74.66       | 76.20        | **76.21**    |
+    | YOLO26l-Text | 73.76       | 75.00       | **75.97**    | 75.95        |
+    | YOLO26x-Text | 74.69       | 75.17       | 76.20        | **76.68**    |
 
 === "Recognizer"
 
-    YOLO26m-Text at `imgsz=1600`. The English and Latin models reduce latency but cover fewer characters.
+    YOLO26m-Text at `imgsz=1600`. The English and Latin models cover fewer characters.
 
-    | `recognizer`                | GPU word F1 (%) | CPU (ms) | GPU (ms) |
-    | --------------------------- | --------------- | -------- | -------- |
-    | `paddleocr`                 | 75.80           | 1209     | 86.6     |
-    | `tensorrt`                  | 75.80           | —        | 48.1     |
-    | `en_PP-OCRv5_mobile_rec`    | 72.51           | 780      | 67.9     |
-    | `latin_PP-OCRv5_mobile_rec` | 72.70           | 760      | 69.9     |
+    | `recognizer`                | CPU F1 (%) | CPU (ms) | GPU F1 (%) | GPU (ms) |
+    | --------------------------- | ---------- | -------- | ---------- | -------- |
+    | `paddleocr`                 | 75.89      | 1322     | 76.23      | 97.0     |
+    | `openvino`                  | 75.87      | 900      | —          | —        |
+    | `tensorrt`                  | —          | —        | 76.21      | 54.1     |
+    | `en_PP-OCRv5_mobile_rec`    | 72.68      | 819      | 72.68      | 73.8     |
+    | `latin_PP-OCRv5_mobile_rec` | 72.76      | 863      | 72.80      | 76.0     |
 
 - **Accuracy** uses 29,039 legible words on 300 photos sampled evenly by image ID. We lowercase each word,
   keep letters and digits, drop words shorter than two characters, and count matches per image including repeats.
   This score ignores position and reading order.
-- **Timing** averages the median of three warm passes per file. We used one NVIDIA RTX PRO 6000 Blackwell Server
-  Edition with ONNX Runtime 1.32 or TensorRT 11.5. CPU timings use eight AMD EPYC 9655 cores per worker on every
-  sixth photo (50 images). Model loading and engine building are excluded. Pages with more words take longer.
+- **Timing** averages the median of three warm passes per file with Ultralytics 8.4.248, eight AMD EPYC 9655
+  cores per CPU worker or one NVIDIA RTX PRO 6000 Blackwell Server Edition, and ONNX Runtime 1.32,
+  OpenVINO 2026.5 or TensorRT 11.5. Model loading and engine building are excluded.
 
 ## Dependencies and Licenses
 
-| Component       | Required                                              | Role                                                         | License                                                       |
-| --------------- | ----------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |
-| Ultralytics     | Yes                                                   | YOLO detection, crop geometry, and result orchestration      | AGPL-3.0 or [Enterprise](https://www.ultralytics.com/license) |
-| ONNX Runtime    | For all but callables and `"tensorrt"` on NVIDIA GPUs | Recognition runtime, 1.26+ on Python 3.11+                   | MIT                                                           |
-| PP-OCRv6 medium | For `"paddleocr"` and `"tensorrt"`                    | Recognition weights from the Ultralytics assets release      | Apache-2.0                                                    |
-| PP-OCRv5 mobile | For a PP-OCRv5 language model name                    | Language recognition weights from the Ultralytics assets     | Apache-2.0                                                    |
-| TensorRT        | Only for `recognizer="tensorrt"`                      | FP16 PP-OCRv6 engine on NVIDIA GPUs, instead of ONNX Runtime | NVIDIA proprietary                                            |
-| Custom callable | No                                                    | User-owned recognition integration                           | Defined by the backend                                        |
+| Component       | Required                                     | Role                                                         | License                                                                       |
+| --------------- | -------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Ultralytics     | Yes                                          | YOLO detection, crop geometry, and result orchestration      | AGPL-3.0 or [Enterprise](https://www.ultralytics.com/license)                 |
+| ONNX Runtime    | Default and language recognizers             | 1.12+ on CPU or 1.26+ on CUDA                                | MIT                                                                           |
+| OpenVINO        | `recognizer="openvino"`                      | CPU recognition, 2025.4+                                     | [Apache-2.0](https://github.com/openvinotoolkit/openvino/blob/master/LICENSE) |
+| PP-OCRv6 medium | `"paddleocr"`, `"openvino"` and `"tensorrt"` | Default recognition weights                                  | Apache-2.0                                                                    |
+| PP-OCRv5 mobile | For a PP-OCRv5 language model name           | Language recognition weights from the Ultralytics assets     | Apache-2.0                                                                    |
+| TensorRT        | Only for `recognizer="tensorrt"`             | FP16 PP-OCRv6 engine on NVIDIA GPUs, instead of ONNX Runtime | NVIDIA proprietary                                                            |
+| Custom callable | No                                           | User-owned recognition integration                           | Defined by the backend                                                        |
 
 PP-OCRv6 and PP-OCRv5 weights download on first use. Review the model card, such as
 [PP-OCRv6 medium](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec) or

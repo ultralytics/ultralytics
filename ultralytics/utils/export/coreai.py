@@ -21,6 +21,26 @@ def _remainder_scalar(x: torch.Tensor, s: float) -> torch.Tensor:
     return x - s * torch.floor(x / s)
 
 
+def _upsample_bilinear2d(
+    x: torch.Tensor, output_size: list[int] | None, align_corners: bool, scale_factors: list[float] | None
+) -> torch.Tensor:
+    """Decompose align_corners=True bilinear resizing into two matmuls.
+
+    The Neural Engine compiler fails or crashes on the native op next to INT8 weights, and runs it slower in FP16.
+    """
+    if not align_corners:
+        return NotImplemented
+
+    def weights(n: int, m: int) -> torch.Tensor:  # (m, n) linear interpolation matrix from n to m samples
+        src = torch.arange(m, dtype=torch.float32, device=x.device) * ((n - 1) / max(m - 1, 1))
+        i = torch.arange(n, dtype=torch.float32, device=x.device)
+        return (1 - (src[:, None] - i).abs()).clamp(min=0).to(x.dtype)
+
+    h, w = x.shape[-2:]
+    oh, ow = output_size or (int(h * scale_factors[0]), int(w * scale_factors[1]))
+    return weights(h, oh) @ x @ weights(w, ow).T
+
+
 def torch2coreai(
     model: torch.nn.Module,
     im: torch.Tensor,
@@ -61,7 +81,8 @@ def torch2coreai(
             # so the head's own decode ops stay FP16 while its convs are INT8
             config = QuantizerConfig().set_module_name(f"model.{len(model.model) - 1}", None)
         else:
-            config = QuantizerConfig.presets.w8()
+            # INT8 ConvTranspose2d weights fail the Neural Engine compile, so they stay FP16
+            config = QuantizerConfig.presets.w8().set_module_type(torch.nn.ConvTranspose2d, None)
         quantizer = Quantizer(model, config)
         prepared = quantizer.prepare((im,))
         if calibration_dataset is not None:
@@ -76,6 +97,7 @@ def torch2coreai(
         ep = torch.export.export(model, (im,))
     table = coreai_torch.get_decomp_table()
     table[torch.ops.aten.remainder.Scalar] = _remainder_scalar  # (index % nc) in the end2end head
+    table[torch.ops.aten.upsample_bilinear2d.vec] = _upsample_bilinear2d  # Depth head feature fusion
     ep = ep.run_decompositions(table)
 
     converter = TorchConverter()

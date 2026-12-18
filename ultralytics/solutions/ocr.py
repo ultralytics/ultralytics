@@ -187,7 +187,7 @@ class OCR(BaseSolution):
             BaseBackend.read_metadata(detector) if isinstance(detector, (str, Path)) else getattr(detector, "yaml", {})
         )
         channels = int(meta.get("channels", 3))
-        self.input_channels = 3 if channels == 1 else channels  # keep color for reading with a grayscale detector
+        self.input_channels = {1: 3, 2: 4}.get(channels, channels)  # keep color for reading with a grayscale detector
         self._detect_lock = threading.Lock()
         recognizer = self.CFG["recognizer"]
         if isinstance(recognizer, str):  # PaddleOCR model name, e.g. 'korean_PP-OCRv5_mobile_rec'

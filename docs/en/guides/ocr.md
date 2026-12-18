@@ -277,39 +277,39 @@ Both stayed within 0.03 percentage points of the default word F1 on the same dev
     All rows use PP-OCRv6 medium. The first three metrics use ONNX Runtime. The last column switches recognition
     to TensorRT. Lower times are better.
 
-    | Detector | `imgsz` | GPU word F1 (%) | CPU (ms) | GPU (ms) | GPU + TensorRT (ms) |
-    | --- | --- | --- | --- | --- | --- |
-    | YOLO26n-Text | 1280 | 73.67 | 1116 | 89.1 | 51.5 |
-    | YOLO26s-Text | 1600 | 74.49 | 1056 | 90.1 | 50.3 |
-    | **YOLO26m-Text (default)** | **1600** | **76.23** | **1322** | **97.0** | **54.1** |
-    | YOLO26l-Text | 1600 | 75.94 | 1532 | 103.3 | 57.6 |
-    | YOLO26x-Text | 1280 | 76.23 | 1660 | 110.5 | 64.8 |
-    | YOLO26x-Text | 1600 | 76.69 | 1946 | 107.4 | 66.9 |
+    | Detector                   | `imgsz`  | GPU word F1 (%) | CPU (ms) | GPU (ms) | GPU + TensorRT (ms) |
+    | -------------------------- | -------- | --------------- | -------- | -------- | ------------------- |
+    | YOLO26n-Text               | 1280     | 73.67           | 1116     | 89.1     | 51.5                |
+    | YOLO26s-Text               | 1600     | 74.49           | 1056     | 90.1     | 50.3                |
+    | **YOLO26m-Text (default)** | **1600** | **76.23**       | **1322** | **97.0** | **54.1**            |
+    | YOLO26l-Text               | 1600     | 75.94           | 1532     | 103.3    | 57.6                |
+    | YOLO26x-Text               | 1280     | 76.23           | 1660     | 110.5    | 64.8                |
+    | YOLO26x-Text               | 1600     | 76.69           | 1946     | 107.4    | 66.9                |
 
 === "Detector Size"
 
     Word F1 (%) with the TensorRT recognizer. Higher is better. The longest side of each photo was at most
     1600 pixels, so a higher cap would process the same pixels.
 
-    | Detector | `imgsz=640` | `imgsz=960` | `imgsz=1280` | `imgsz=1600` |
-    | --- | --- | --- | --- | --- |
-    | YOLO26n-Text | 69.78 | 72.92 | **73.67** | 72.95 |
-    | YOLO26s-Text | 71.85 | 73.75 | 74.16 | **74.53** |
-    | YOLO26m-Text | 73.60 | 74.66 | 76.20 | **76.21** |
-    | YOLO26l-Text | 73.76 | 75.00 | **75.97** | 75.95 |
-    | YOLO26x-Text | 74.69 | 75.17 | 76.20 | **76.68** |
+    | Detector     | `imgsz=640` | `imgsz=960` | `imgsz=1280` | `imgsz=1600` |
+    | ------------ | ----------- | ----------- | ------------ | ------------ |
+    | YOLO26n-Text | 69.78       | 72.92       | **73.67**    | 72.95        |
+    | YOLO26s-Text | 71.85       | 73.75       | 74.16        | **74.53**    |
+    | YOLO26m-Text | 73.60       | 74.66       | 76.20        | **76.21**    |
+    | YOLO26l-Text | 73.76       | 75.00       | **75.97**    | 75.95        |
+    | YOLO26x-Text | 74.69       | 75.17       | 76.20        | **76.68**    |
 
 === "Recognizer"
 
     YOLO26m-Text at `imgsz=1600`. The English and Latin models cover fewer characters.
 
-    | `recognizer` | CPU F1 (%) | CPU (ms) | GPU F1 (%) | GPU (ms) |
-    | --- | --- | --- | --- | --- |
-    | `paddleocr` | 75.89 | 1322 | 76.23 | 97.0 |
-    | `openvino` | 75.87 | 900 | — | — |
-    | `tensorrt` | — | — | 76.21 | 54.1 |
-    | `en_PP-OCRv5_mobile_rec` | 72.68 | 819 | 72.68 | 73.8 |
-    | `latin_PP-OCRv5_mobile_rec` | 72.76 | 863 | 72.80 | 76.0 |
+    | `recognizer`                | CPU F1 (%) | CPU (ms) | GPU F1 (%) | GPU (ms) |
+    | --------------------------- | ---------- | -------- | ---------- | -------- |
+    | `paddleocr`                 | 75.89      | 1322     | 76.23      | 97.0     |
+    | `openvino`                  | 75.87      | 900      | —          | —        |
+    | `tensorrt`                  | —          | —        | 76.21      | 54.1     |
+    | `en_PP-OCRv5_mobile_rec`    | 72.68      | 819      | 72.68      | 73.8     |
+    | `latin_PP-OCRv5_mobile_rec` | 72.76      | 863      | 72.80      | 76.0     |
 
 - **Accuracy** uses 29,039 legible words on 300 photos sampled evenly by image ID. We lowercase each word,
   keep letters and digits, drop words shorter than two characters, and count matches per image including repeats.

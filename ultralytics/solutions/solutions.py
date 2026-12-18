@@ -831,7 +831,8 @@ class SolutionResults:
         speed_dict (dict[int, int]): Estimated speed in km/h per track ID from SpeedEstimator.
         total_crop_objects (int): Total number of cropped objects using ObjectCropper class.
         texts (list[dict]): OCR text, geometry, confidence, and detection index records.
-        detection_speed (dict[str, float]): OCR detector preprocessing, inference and postprocessing times in milliseconds.
+        detection_speed (dict[str, float]): OCR detector preprocessing, inference and postprocessing times in
+            milliseconds.
         speed (dict[str, float]): Performance timing information for tracking and solution processing.
     """
 

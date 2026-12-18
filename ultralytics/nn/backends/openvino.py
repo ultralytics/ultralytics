@@ -18,8 +18,8 @@ from .base import BaseBackend
 class OpenVINOBackend(BaseBackend):
     """Intel OpenVINO inference backend for Intel hardware acceleration.
 
-    Loads OpenVINO IR directories, XML files, or ONNX models. Supports automatic device
-    selection and Intel-specific device targeting.
+    Loads OpenVINO IR directories, XML files, or ONNX models. Supports automatic device selection and Intel-specific
+    device targeting.
     """
 
     def load_model(self, weight: str | Path) -> None:

@@ -48,7 +48,8 @@ class SolutionConfig:
         iou (float, optional): NMS IoU threshold; None uses the predict default.
         conf (float): Confidence threshold for keeping predictions.
         device (str, optional): Device to run inference on (e.g., 'cpu', '0' for CUDA GPU).
-        max_det (int, optional): Maximum detections per image. None uses the predict default, including higher checkpoint limits.
+        max_det (int, optional): Maximum detections per image. None uses the predict default, including higher
+            checkpoint limits.
         quantize (int | str | None): Inference precision, e.g. 16 (FP16). Only PyTorch and TorchScript models compute in
             it, and only off CPU; elsewhere the artifact and runtime decide, though 16 rounds OpenVINO inputs. Replaces
             the deprecated half flag.
@@ -57,9 +58,9 @@ class SolutionConfig:
             for solutions that read no track IDs.
         verbose (bool): Enable verbose logging output for debugging or diagnostics.
         data (str): Path to image directory used for similarity search.
-        recognizer (str | Callable): PP-OCRv6 on ONNX Runtime ('paddleocr'), OpenVINO ('openvino' on CPU), or
-            TensorRT ('tensorrt' on NVIDIA GPUs), a PaddleOCR model name such as
-            'korean_PP-OCRv5_mobile_rec' on ONNX Runtime, or a callable returning `(text, confidence)` from a BGR crop.
+        recognizer (str | Callable): PP-OCRv6 on ONNX Runtime ('paddleocr'), OpenVINO ('openvino' on CPU), or TensorRT
+            ('tensorrt' on NVIDIA GPUs), a PaddleOCR model name such as 'korean_PP-OCRv5_mobile_rec' on ONNX Runtime, or
+            a callable returning `(text, confidence)` from a BGR crop.
 
     Methods:
         update: Update the configuration with user-defined keyword arguments and raise error on invalid keys.

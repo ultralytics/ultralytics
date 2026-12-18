@@ -413,10 +413,11 @@ class BasePredictor:
                 LOGGER.info("")
             if self.args.iou is None:  # Model.predict resets a reused predictor's args to the defaults
                 self.args.iou = self.default_iou
-            if self.args.max_det is None:
-                self.args.max_det = PREDICT_MAX_DET
             if self.model is None:
                 self.setup_model(model)
+            if self.args.max_det is None:
+                saved = getattr(self.model.model, "ckpt_max_det", None) if self.model.format == "pt" else None
+                self.args.max_det = max(PREDICT_MAX_DET, saved or 0)
             if not getattr(self.model, "base_model", True) and (
                 unsupported := [k for k in ("augment", "embed", "visualize") if getattr(self.args, k)]
             ):

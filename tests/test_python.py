@@ -527,13 +527,16 @@ def test_predict_classes_with_max_det(model_name, nms):
 
 
 def test_predict_checkpoint_max_det(tmp_path):
-    """A dense checkpoint raises the default again after an explicit limit on a reused predictor."""
+    """The checkpoint limit survives explicit predictions and a dictionary transfer followed by save and reload."""
     path = tmp_path / "dense.pt"
-    torch.save({"model": YOLO(CFG).model, "train_args": {"max_det": 1500}}, path)
+    ckpt = {"model": YOLO(CFG).model, "train_args": {"max_det": 1500}}
+    torch.save(ckpt, path)
     model = YOLO(path)
     image = np.zeros((320, 320, 3), dtype=np.uint8)
     assert len(model(image, imgsz=320, nms=False, conf=0, max_det=1)[0]) == 1
     assert len(model(image, imgsz=320, nms=False, conf=0)[0]) == 1500
+    YOLO(CFG).load(ckpt).save(path)
+    assert len(YOLO(path)(image, imgsz=320, nms=False, conf=0)[0]) == 1500
 
 
 @pytest.mark.parametrize("model", MODELS)

@@ -310,39 +310,39 @@ slightly higher and took longer. For faster processing on an NVIDIA GPU, keep th
     Mean milliseconds per image, including JPEG decoding, detection, recognition, reading order, and annotation.
     Lower is faster. Word F1 is for ONNX Runtime on GPU. Each row uses PP-OCRv6 medium.
 
-    | Detector | `imgsz` | Word F1 (%) | CPU | GPU | GPU with TensorRT |
-    | --- | --- | --- | --- | --- | --- |
-    | YOLO26x-Text (8.4.245 default) | 1280 | 72.26 | 1901 | 124.6 | 67.6 |
-    | YOLO26n-Text | 1280 | 73.04 | 1021 | 85.0 | 46.7 |
-    | YOLO26s-Text | 1600 | 74.29 | 1016 | 82.2 | 44.3 |
-    | **YOLO26m-Text (default)** | **1600** | **75.80** | **1209** | **86.6** | **48.1** |
-    | YOLO26l-Text | 1600 | 75.58 | 1283 | 89.5 | 50.4 |
-    | YOLO26x-Text | 1280 | 75.28 | 1478 | 99.1 | 55.6 |
-    | YOLO26x-Text | 1600 | 75.93 | 1702 | 100.6 | 56.5 |
+    | Detector                       | `imgsz`  | Word F1 (%) | CPU      | GPU      | GPU with TensorRT |
+    | ------------------------------ | -------- | ----------- | -------- | -------- | ----------------- |
+    | YOLO26x-Text (8.4.245 default) | 1280     | 72.26       | 1901     | 124.6    | 67.6              |
+    | YOLO26n-Text                   | 1280     | 73.04       | 1021     | 85.0     | 46.7              |
+    | YOLO26s-Text                   | 1600     | 74.29       | 1016     | 82.2     | 44.3              |
+    | **YOLO26m-Text (default)**     | **1600** | **75.80**   | **1209** | **86.6** | **48.1**          |
+    | YOLO26l-Text                   | 1600     | 75.58       | 1283     | 89.5     | 50.4              |
+    | YOLO26x-Text                   | 1280     | 75.28       | 1478     | 99.1     | 55.6              |
+    | YOLO26x-Text                   | 1600     | 75.93       | 1702     | 100.6    | 56.5              |
 
 === "Detector Size"
 
     Word F1 (%) with the TensorRT recognizer. Higher is better. The photos were at most 1600 pixels on the long side,
     so a higher cap would process the same pixels.
 
-    | Detector | `imgsz=640` | `imgsz=960` | `imgsz=1280` | `imgsz=1600` |
-    | --- | --- | --- | --- | --- |
-    | YOLO26n-Text | 69.37 | 72.26 | **73.03** | 72.46 |
-    | YOLO26s-Text | 71.43 | 72.68 | 73.32 | **74.23** |
-    | YOLO26m-Text | 73.17 | 73.85 | 75.09 | **75.80** |
-    | YOLO26l-Text | 73.41 | 74.38 | 75.01 | **75.56** |
-    | YOLO26x-Text | 74.05 | 74.54 | 75.26 | **75.95** |
+    | Detector     | `imgsz=640` | `imgsz=960` | `imgsz=1280` | `imgsz=1600` |
+    | ------------ | ----------- | ----------- | ------------ | ------------ |
+    | YOLO26n-Text | 69.37       | 72.26       | **73.03**    | 72.46        |
+    | YOLO26s-Text | 71.43       | 72.68       | 73.32        | **74.23**    |
+    | YOLO26m-Text | 73.17       | 73.85       | 75.09        | **75.80**    |
+    | YOLO26l-Text | 73.41       | 74.38       | 75.01        | **75.56**    |
+    | YOLO26x-Text | 74.05       | 74.54       | 75.26        | **75.95**    |
 
 === "Recognizer"
 
     YOLO26m-Text at `imgsz=1600`. The English and Latin models reduce latency but cover fewer characters.
 
-    | `recognizer` | GPU word F1 (%) | CPU (ms) | GPU (ms) |
-    | --- | --- | --- | --- |
-    | `paddleocr` | 75.80 | 1209 | 86.6 |
-    | `tensorrt` | 75.80 | — | 48.1 |
-    | `en_PP-OCRv5_mobile_rec` | 72.51 | 780 | 67.9 |
-    | `latin_PP-OCRv5_mobile_rec` | 72.70 | 760 | 69.9 |
+    | `recognizer`                | GPU word F1 (%) | CPU (ms) | GPU (ms) |
+    | --------------------------- | --------------- | -------- | -------- |
+    | `paddleocr`                 | 75.80           | 1209     | 86.6     |
+    | `tensorrt`                  | 75.80           | —        | 48.1     |
+    | `en_PP-OCRv5_mobile_rec`    | 72.51           | 780      | 67.9     |
+    | `latin_PP-OCRv5_mobile_rec` | 72.70           | 760      | 69.9     |
 
 - **Accuracy** uses 29,039 legible words on 300 photos sampled evenly by image ID. We lowercase each word,
   keep letters and digits, drop words shorter than two characters, and count matches per image including repeats.

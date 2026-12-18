@@ -36,6 +36,11 @@ def build_env(env_id, root):
     package = f"{REPO}[{','.join(recipe['extras'])}]"
     indexes = [token for flag, url in recipe["indexes"] for token in (flag, url)]
     index_strategy = ["--index-strategy", "unsafe-best-match"] if indexes else []
+    if env_id == "isolated-axelera":
+        # uv 0.14 rejects this wheel's `clang++` console script; pip installs it correctly.
+        subprocess.run(
+            [str(python), "-m", "pip", "install", "axelera-riscv-llvm-toolchain-minimal", *indexes], check=True
+        )
     torch = [f"torch{recipe['torch']}"] if recipe["torch"] else []
     subprocess.run(
         [

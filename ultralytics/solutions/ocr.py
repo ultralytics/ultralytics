@@ -17,6 +17,7 @@ import torch
 from PIL import Image
 
 from ultralytics.data.loaders import LoadPilAndNumpy
+from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
 from ultralytics.utils import checks, ops
 from ultralytics.utils.checks import check_python, check_requirements, check_tensorrt, rocm_is_available
@@ -181,6 +182,9 @@ class OCR(BaseSolution):
         model = kwargs.setdefault("model", "yolo26m-text.pt")
         kwargs.setdefault("imgsz", 1600 if Path(str(model)).name == "yolo26m-text.pt" else 1280)
         super().__init__(**kwargs)
+        detector = self.model.model
+        meta = BaseBackend.read_metadata(detector) if isinstance(detector, (str, Path)) else detector.yaml
+        self.input_channels = max(3, int(meta.get("channels", 3)))  # retain color and any detector bands
         self._detect_lock = threading.Lock()
         recognizer = self.CFG["recognizer"]
         if isinstance(recognizer, str):  # PaddleOCR model name, e.g. 'korean_PP-OCRv5_mobile_rec'
@@ -286,7 +290,7 @@ class OCR(BaseSolution):
     ) -> SolutionResults:
         """Read a BGR array, PIL image or local image file. Detector overrides apply only to this image."""
         if not isinstance(im0, np.ndarray):
-            im0 = LoadPilAndNumpy._single_check(im0)
+            im0 = LoadPilAndNumpy._single_check(im0, self.input_channels)
         imgsz = self.CFG["imgsz"] if imgsz is None else imgsz
         if isinstance(imgsz, int):  # never upscale smaller images
             imgsz = min(imgsz, -(-max(im0.shape[:2]) // 32) * 32)

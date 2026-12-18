@@ -167,8 +167,9 @@ class BaseSolution:
         track = self.CFG["tracker"] is not None
         with self.profilers[0]:
             infer = partial(self.model.track, persist=True) if track else self.model.predict
-            args = {**self.track_add_args, **{k: v for k, v in kwargs.items() if v is not None}}
-            self.tracks = infer(source=im0, classes=self.classes, verbose=False, **args)[0]
+            args = dict(self.track_add_args, classes=self.classes, verbose=False)
+            args.update((k, v) for k, v in kwargs.items() if v is not None)
+            self.tracks = infer(source=im0, **args)[0]
         is_obb = self.tracks.obb is not None
         self.track_data = self.tracks.obb if is_obb else self.tracks.boxes  # Extract tracks for OBB or object detection
 

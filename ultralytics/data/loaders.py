@@ -592,7 +592,7 @@ class LoadPilAndNumpy:
         if isinstance(im, (str, Path)):
             if (bands := imread(im, IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED))) is None:
                 raise FileNotFoundError(f"Image Not Found {im}")
-            return np.atleast_3d(bands)
+            return bands
         if not isinstance(im, (Image.Image, np.ndarray)):
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)

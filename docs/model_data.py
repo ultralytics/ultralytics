@@ -2,8 +2,10 @@
 """
 YOLO model metadata and README benchmark plot.
 
-Latency in ms/image uses batch 1, ONNX Runtime 1.32 FP32 on eight EPYC 9655 cores (cpu) and TensorRT 11.5 FP16
-on RTX PRO 6000 (rtx6000). External NMS is excluded. YOLO26 uses its default head. YOLO27 and YOLOv10 are NMS-free.
+Latency in ms/image uses batch 1, ONNX Runtime 1.32 FP32 on eight EPYC 9655 cores (cpu), TensorRT 11.5 FP16
+on RTX PRO 6000 (rtx6000) and, for models the Ultralytics package exports, Core AI FP16 with the Neural Engine
+preferred on an Apple M5 Pro MacBook Pro with macOS 27.3, timed in Swift (coreai). External NMS is excluded.
+YOLO26 uses its default head. YOLO27 and YOLOv10 are NMS-free.
 FLOPs values mirror each model's own docs page, which is their source of truth.
 
 From the repository root, run `python -m docs.model_data` to write model_data.json
@@ -33,11 +35,11 @@ data = {
         "github": "https://github.com/ultralytics/ultralytics",
         "docs": "https://docs.ultralytics.com/models/yolo26",
         "performance": {
-            "n": {"size": 640, "map": 40.9, "cpu": 5.49, "rtx6000": 0.447, "params": 2.4, "flops": 5.5},
-            "s": {"size": 640, "map": 48.6, "cpu": 15.83, "rtx6000": 0.592, "params": 9.5, "flops": 20.9},
-            "m": {"size": 640, "map": 53.1, "cpu": 47.82, "rtx6000": 0.924, "params": 20.4, "flops": 68.4},
-            "l": {"size": 640, "map": 55.0, "cpu": 59.54, "rtx6000": 1.251, "params": 24.8, "flops": 86.8},
-            "x": {"size": 640, "map": 57.5, "cpu": 125.82, "rtx6000": 1.859, "params": 55.7, "flops": 194.4},
+            "n": {"size": 640, "map": 40.9, "cpu": 5.49, "rtx6000": 0.447, "coreai": 1.74, "params": 2.4, "flops": 5.5},
+            "s": {"size": 640, "map": 48.6, "cpu": 15.83, "rtx6000": 0.592, "coreai": 3.53, "params": 9.5, "flops": 20.9},
+            "m": {"size": 640, "map": 53.1, "cpu": 47.82, "rtx6000": 0.924, "coreai": 10.39, "params": 20.4, "flops": 68.4},
+            "l": {"size": 640, "map": 55.0, "cpu": 59.54, "rtx6000": 1.251, "coreai": 12.03, "params": 24.8, "flops": 86.8},
+            "x": {"size": 640, "map": 57.5, "cpu": 125.82, "rtx6000": 1.859, "coreai": 25.05, "params": 55.7, "flops": 194.4},
         },
     },
     "YOLO12": {
@@ -48,11 +50,11 @@ data = {
         "github": "https://github.com/sunsmarterjie/yolov12",
         "docs": "https://docs.ultralytics.com/models/yolo12",
         "performance": {
-            "n": {"size": 640, "map": 40.6, "cpu": 10.80, "rtx6000": 0.809, "params": 2.6, "flops": 7.5},
-            "s": {"size": 640, "map": 48.0, "cpu": 21.01, "rtx6000": 1.172, "params": 9.3, "flops": 23.3},
-            "m": {"size": 640, "map": 52.5, "cpu": 57.08, "rtx6000": 1.570, "params": 20.2, "flops": 70.7},
-            "l": {"size": 640, "map": 53.7, "cpu": 79.33, "rtx6000": 2.655, "params": 26.4, "flops": 95.4},
-            "x": {"size": 640, "map": 55.2, "cpu": 156.88, "rtx6000": 3.378, "params": 59.1, "flops": 208.9},
+            "n": {"size": 640, "map": 40.6, "cpu": 10.80, "rtx6000": 0.809, "coreai": 3.38, "params": 2.6, "flops": 7.5},
+            "s": {"size": 640, "map": 48.0, "cpu": 21.01, "rtx6000": 1.172, "coreai": 6.85, "params": 9.3, "flops": 23.3},
+            "m": {"size": 640, "map": 52.5, "cpu": 57.08, "rtx6000": 1.570, "coreai": 16.94, "params": 20.2, "flops": 70.7},
+            "l": {"size": 640, "map": 53.7, "cpu": 79.33, "rtx6000": 2.655, "coreai": 25.68, "params": 26.4, "flops": 95.4},
+            "x": {"size": 640, "map": 55.2, "cpu": 156.88, "rtx6000": 3.378, "coreai": 45.30, "params": 59.1, "flops": 208.9},
         },
     },
     "YOLO11": {
@@ -63,11 +65,11 @@ data = {
         "github": "https://github.com/ultralytics/ultralytics",
         "docs": "https://docs.ultralytics.com/models/yolo11",
         "performance": {
-            "n": {"size": 640, "map": 39.5, "cpu": 8.66, "rtx6000": 0.399, "params": 2.6, "flops": 6.5},
-            "s": {"size": 640, "map": 47.0, "cpu": 19.01, "rtx6000": 0.523, "params": 9.4, "flops": 21.6},
-            "m": {"size": 640, "map": 51.5, "cpu": 48.47, "rtx6000": 0.898, "params": 20.1, "flops": 68.1},
-            "l": {"size": 640, "map": 53.4, "cpu": 60.03, "rtx6000": 1.269, "params": 25.3, "flops": 87.2},
-            "x": {"size": 640, "map": 54.7, "cpu": 127.95, "rtx6000": 1.854, "params": 56.9, "flops": 195.3},
+            "n": {"size": 640, "map": 39.5, "cpu": 8.66, "rtx6000": 0.399, "coreai": 1.70, "params": 2.6, "flops": 6.5},
+            "s": {"size": 640, "map": 47.0, "cpu": 19.01, "rtx6000": 0.523, "coreai": 3.34, "params": 9.4, "flops": 21.6},
+            "m": {"size": 640, "map": 51.5, "cpu": 48.47, "rtx6000": 0.898, "coreai": 10.17, "params": 20.1, "flops": 68.1},
+            "l": {"size": 640, "map": 53.4, "cpu": 60.03, "rtx6000": 1.269, "coreai": 11.77, "params": 25.3, "flops": 87.2},
+            "x": {"size": 640, "map": 54.7, "cpu": 127.95, "rtx6000": 1.854, "coreai": 24.74, "params": 56.9, "flops": 195.3},
         },
     },
     "YOLOv10": {
@@ -78,12 +80,12 @@ data = {
         "github": "https://github.com/THU-MIG/yolov10",
         "docs": "https://docs.ultralytics.com/models/yolov10",
         "performance": {
-            "n": {"size": 640, "map": 38.5, "cpu": 9.08, "rtx6000": 0.433, "params": 2.3, "flops": 6.7},
-            "s": {"size": 640, "map": 46.3, "cpu": 17.32, "rtx6000": 0.575, "params": 7.2, "flops": 21.6},
-            "m": {"size": 640, "map": 51.1, "cpu": 41.81, "rtx6000": 0.952, "params": 15.4, "flops": 59.1},
-            "b": {"size": 640, "map": 52.5, "cpu": 64.40, "rtx6000": 1.089, "params": 19.1, "flops": 92.0},
-            "l": {"size": 640, "map": 53.2, "cpu": 83.23, "rtx6000": 1.303, "params": 24.4, "flops": 120.3},
-            "x": {"size": 640, "map": 54.4, "cpu": 119.55, "rtx6000": 1.705, "params": 29.5, "flops": 160.4},
+            "n": {"size": 640, "map": 38.5, "cpu": 9.08, "rtx6000": 0.433, "coreai": 1.72, "params": 2.3, "flops": 6.7},
+            "s": {"size": 640, "map": 46.3, "cpu": 17.32, "rtx6000": 0.575, "coreai": 3.12, "params": 7.2, "flops": 21.6},
+            "m": {"size": 640, "map": 51.1, "cpu": 41.81, "rtx6000": 0.952, "coreai": 6.24, "params": 15.4, "flops": 59.1},
+            "b": {"size": 640, "map": 52.5, "cpu": 64.40, "rtx6000": 1.089, "coreai": 8.87, "params": 19.1, "flops": 92.0},
+            "l": {"size": 640, "map": 53.2, "cpu": 83.23, "rtx6000": 1.303, "coreai": 10.90, "params": 24.4, "flops": 120.3},
+            "x": {"size": 640, "map": 54.4, "cpu": 119.55, "rtx6000": 1.705, "coreai": 15.57, "params": 29.5, "flops": 160.4},
         },
     },
     "YOLOv9": {
@@ -94,11 +96,11 @@ data = {
         "github": "https://github.com/WongKinYiu/yolov9",
         "docs": "https://docs.ultralytics.com/models/yolov9",
         "performance": {
-            "t": {"size": 640, "map": 38.3, "cpu": 11.19, "rtx6000": 0.767, "params": 2.0, "flops": 7.7},
-            "s": {"size": 640, "map": 46.8, "cpu": 23.50, "rtx6000": 0.890, "params": 7.2, "flops": 26.7},
-            "m": {"size": 640, "map": 51.4, "cpu": 60.96, "rtx6000": 1.107, "params": 20.1, "flops": 76.8},
-            "c": {"size": 640, "map": 53.0, "cpu": 73.07, "rtx6000": 1.188, "params": 25.5, "flops": 102.8},
-            "e": {"size": 640, "map": 55.6, "cpu": 174.56, "rtx6000": 2.459, "params": 58.1, "flops": 192.5},
+            "t": {"size": 640, "map": 38.3, "cpu": 11.19, "rtx6000": 0.767, "coreai": 1.81, "params": 2.0, "flops": 7.7},
+            "s": {"size": 640, "map": 46.8, "cpu": 23.50, "rtx6000": 0.890, "coreai": 3.15, "params": 7.2, "flops": 26.7},
+            "m": {"size": 640, "map": 51.4, "cpu": 60.96, "rtx6000": 1.107, "coreai": 7.52, "params": 20.1, "flops": 76.8},
+            "c": {"size": 640, "map": 53.0, "cpu": 73.07, "rtx6000": 1.188, "coreai": 8.94, "params": 25.5, "flops": 102.8},
+            "e": {"size": 640, "map": 55.6, "cpu": 174.56, "rtx6000": 2.459, "coreai": 254.08, "params": 58.1, "flops": 192.5},
         },
     },
     "YOLOv8": {
@@ -109,11 +111,11 @@ data = {
         "github": "https://github.com/ultralytics/ultralytics",
         "docs": "https://docs.ultralytics.com/models/yolov8",
         "performance": {
-            "n": {"size": 640, "map": 37.3, "cpu": 9.54, "rtx6000": 0.328, "params": 3.2, "flops": 8.7},
-            "s": {"size": 640, "map": 44.9, "cpu": 20.86, "rtx6000": 0.492, "params": 11.2, "flops": 28.6},
-            "m": {"size": 640, "map": 50.2, "cpu": 52.42, "rtx6000": 0.836, "params": 25.9, "flops": 78.9},
-            "l": {"size": 640, "map": 52.9, "cpu": 101.19, "rtx6000": 1.295, "params": 43.7, "flops": 165.1},
-            "x": {"size": 640, "map": 53.9, "cpu": 164.01, "rtx6000": 1.744, "params": 68.2, "flops": 257.8},
+            "n": {"size": 640, "map": 37.3, "cpu": 9.54, "rtx6000": 0.328, "coreai": 1.73, "params": 3.2, "flops": 8.7},
+            "s": {"size": 640, "map": 44.9, "cpu": 20.86, "rtx6000": 0.492, "coreai": 3.09, "params": 11.2, "flops": 28.6},
+            "m": {"size": 640, "map": 50.2, "cpu": 52.42, "rtx6000": 0.836, "coreai": 6.86, "params": 25.9, "flops": 78.9},
+            "l": {"size": 640, "map": 52.9, "cpu": 101.19, "rtx6000": 1.295, "coreai": 12.78, "params": 43.7, "flops": 165.1},
+            "x": {"size": 640, "map": 53.9, "cpu": 164.01, "rtx6000": 1.744, "coreai": 19.93, "params": 68.2, "flops": 257.8},
         },
     },
     "YOLOv7": {
@@ -357,7 +359,7 @@ data = {
             "x": {"size": 640, "map": 58.3, "cpu": 291.91, "rtx6000": 1.861, "params": 118.0, "flops": 174.1},
         },
     },
-}
+}  # fmt: skip
 
 
 def plot_benchmarks():

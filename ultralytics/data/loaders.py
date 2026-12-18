@@ -27,6 +27,7 @@ from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.patches import PIL_FALLBACK_SUFFIXES, imread
 
 YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "youtu.be"}
+IMREAD_FLAGS = {1: cv2.IMREAD_GRAYSCALE, 3: cv2.IMREAD_COLOR}
 
 
 @dataclass
@@ -433,7 +434,7 @@ class LoadImagesAndVideos:
         self.mode = "video" if ni == 0 else "image"  # default to video if no images
         self.vid_stride = vid_stride  # video frame-rate stride
         self.bs = batch
-        self.cv2_flag = {1: cv2.IMREAD_GRAYSCALE, 3: cv2.IMREAD_COLOR}.get(channels, cv2.IMREAD_UNCHANGED)
+        self.cv2_flag = IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED)
         if videos and not images:  # mixed sources open the first video after the images
             self._new_video(videos[0])
         else:
@@ -581,17 +582,17 @@ class LoadPilAndNumpy:
         self.count = 0
 
     @staticmethod
-    def _single_check(im: Image.Image | np.ndarray | Path, channels: int = 3) -> np.ndarray:
+    def _single_check(im: Image.Image | np.ndarray | str | Path, channels: int = 3) -> np.ndarray:
         """Validate an image and normalize its channel count.
 
         Notes:
             - PIL inputs are converted to NumPy and returned in OpenCV-compatible BGR order for color images.
             - NumPy color inputs are assumed to use OpenCV-compatible BGR order.
         """
-        if isinstance(im, Path):  # a multispectral TIFF path retained by autocast_list
-            if (bands := imread(im, cv2.IMREAD_UNCHANGED)) is None:
+        if isinstance(im, (str, Path)):
+            if (bands := imread(im, IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED))) is None:
                 raise FileNotFoundError(f"Image Not Found {im}")
-            return bands
+            return np.atleast_3d(bands)
         if not isinstance(im, (Image.Image, np.ndarray)):
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)

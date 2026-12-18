@@ -9,11 +9,12 @@ import warnings
 from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import cv2
 import numpy as np
 import torch
+from PIL import Image
 
 from ultralytics.data.loaders import LoadPilAndNumpy
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
@@ -25,7 +26,7 @@ from ultralytics.utils.torch_utils import select_device
 
 
 class TextRecognizer:
-    """PP-OCRv6 text-line recognizer on ONNX Runtime or TensorRT, reading BGR line crops in width-sorted batches.
+    """Read BGR line crops in width-sorted batches with PP-OCRv6 on ONNX Runtime, OpenVINO or TensorRT.
 
     Examples:
         >>> recognize = TextRecognizer()
@@ -33,41 +34,48 @@ class TextRecognizer:
         >>> recognize = TextRecognizer(device=0, engine=True)  # FP16 TensorRT on NVIDIA GPUs
     """
 
-    def __init__(self, model: str = "PP-OCRv6_medium_rec.onnx", device: str | int | None = None, engine: bool = False):
+    MODEL = "PP-OCRv6_medium_rec.onnx"
+    input_size = (3200, 48)  # maximum width and fixed height of a recognition batch
+
+    def __init__(self, model: str = MODEL, device: str | int | None = None, engine: bool | Literal["openvino"] = False):
         """Load the recognizer on the NVIDIA GPU `device` when available, else on CPU, with its embedded character set.
 
-        With `engine=True` on an NVIDIA GPU it runs as an FP16 TensorRT engine, built once per TensorRT version and GPU
+        Use `engine="openvino"` to read the ONNX model directly on CPU. With `engine=True` on an NVIDIA GPU
+        it runs as an FP16 TensorRT engine, built once per TensorRT version and GPU
         architecture and cached next to the ONNX model. A `.engine` `model` loads that engine as is.
         """
-        device = select_device("cpu" if device is None and not torch.cuda.is_available() else device, verbose=False)
+        if engine == "openvino" or (device is None and not torch.cuda.is_available()):
+            device = "cpu"
+        device = select_device(device, verbose=False)
         cuda = getattr(device, "type", "cpu") == "cuda" and not rocm_is_available()  # others, AMD too, read on CPU
         model = str(attempt_download_asset(model))
         if model.endswith(".engine") and not cuda:
             raise ValueError(f"TensorRT engine '{model}' needs an NVIDIA CUDA device, not device={device}.")
-        engine |= model.endswith(".engine")
         self.session = None
-        if engine and cuda:  # one TensorRT context, whose output buffer every batch reuses, so one batch at a time
-            self.backend, self.lock = self.load_engine(model, device), threading.Lock()
+        if engine == "openvino":
+            from ultralytics.nn.backends.openvino import OpenVINOBackend
+
+            self.backend = OpenVINOBackend(model, device)
+        elif cuda and (engine or model.endswith(".engine")):
+            self.backend = self.load_engine(model, device)
         else:
-            # Interchangeable ONNX Runtime builds, as the ONNX backend checks them, so a GPU build is never replaced.
-            # 1.26 hands outputs to torch via DLPack and needs Python 3.11+
-            check_python("3.11")
-            builds = (
-                (checks.ONNXRUNTIME_CUDA, "onnxruntime-gpu", "onnxruntime-windowsml")  # Jetson lacks [cuda]
-                if cuda
-                else ("onnxruntime", "onnxruntime-gpu", "onnxruntime-vitisai", "onnxruntime-windowsml")
-            )
-            check_requirements([tuple(f"{b}{',' * ('<' in b)}>=1.26.0" for b in builds)])
+            if cuda:  # CUDA passes results to torch via DLPack, available from ONNX Runtime 1.26
+                check_python("3.11")
+                builds = (checks.ONNXRUNTIME_CUDA, "onnxruntime-gpu", "onnxruntime-windowsml")
+                check_requirements([tuple(f"{b}{',' * ('<' in b)}>=1.26.0" for b in builds)])
+            else:  # PP-OCRv6 uses ONNX opset 17
+                check_requirements([tuple(f"{b}>=1.12.0" for b in checks.ONNXRUNTIME_BUILDS)])
             from ultralytics.nn.backends.onnx import ONNXBackend
 
             # Heuristic cuDNN algorithms: the default exhaustive search re-benchmarks every new width and batch
             options = {"cudnn_conv_algo_search": "HEURISTIC"}
             self.backend = ONNXBackend(model, device if cuda else torch.device("cpu"), cuda_options=options)
             # Concurrent reads with per-call IO bindings; character probabilities stay on the recognizer's device
-            self.session, self.lock = self.backend.session, nullcontext()
+            self.session = self.backend.session
             self.output = self.backend.output_names[0], self.backend.device.type, self.backend.device.index or 0
+        self.lock = nullcontext() if self.session else threading.Lock()  # OpenVINO and TensorRT reuse output buffers
         # Shorter batches save CPU work on PP-OCRv6. CUDA benefits from reusing the standard input shape.
-        self.min_width = 192 if not cuda and Path(model).name == "PP-OCRv6_medium_rec.onnx" else 320
+        self.min_width = 192 if not cuda and Path(model).name == self.MODEL else 320
         alphabet = self.backend.metadata["character"]
         self.characters = ["", *alphabet.split("\n"), " "]  # CTC alphabet: blank, the model's characters, then space
 
@@ -109,33 +117,43 @@ class TextRecognizer:
         Width-sorted batches of 8 keep padding close to each line's own width: batches of 32 merged words on a dense
         page.
         """
-        tall = [i for i, crop in enumerate(crops) if crop.shape[0] >= 1.5 * crop.shape[1]]
+        max_width, height = self.input_size
+        tall = dict.fromkeys(i for i, crop in enumerate(crops) if crop.shape[0] >= 1.5 * crop.shape[1])
         reads, group = [("", 0.0)] * len(crops), range(len(crops))
         io = self.session and self.session.io_binding()
         for upright in False, True:  # tall crops sideways, then upright where that read one character or none
             lines = {}
             for i in group:
                 crop = cv2.rotate(crops[i], cv2.ROTATE_90_COUNTERCLOCKWISE) if i in tall and not upright else crops[i]
-                width = min(3200, max(1, round(48 * crop.shape[1] / crop.shape[0])))
+                width = min(max_width, max(1, round(height * crop.shape[1] / crop.shape[0])))
                 lines[i] = crop, width
             order = sorted(lines, key=lambda i: lines[i][1])
             for start in range(0, len(order), batch):
                 indices = order[start : start + batch]
-                x = np.zeros((len(indices), 3, 48, max(self.min_width, lines[indices[-1]][1])), np.float32)
+                x = np.zeros((len(indices), 3, height, max(self.min_width, lines[indices[-1]][1])), np.float32)
                 for j, i in enumerate(indices):
                     crop, width = lines[i]
-                    x[j, :, :, :width] = cv2.resize(crop, (width, 48)).transpose(2, 0, 1) / 127.5 - 1
-                with self.lock:  # TensorRT: read this batch before the next one overwrites its output buffer
-                    if io is None:
-                        with torch.cuda.device(self.backend.device):  # from any thread, on the engine's GPU
-                            probs = self.backend.forward(torch.from_numpy(x).to(self.backend.device))[0]
-                    else:
+                    if crop.shape[:2] != (height, width):
+                        crop = cv2.resize(crop, (width, height))
+                    x[j, :, :, :width] = crop.transpose(2, 0, 1) / 127.5 - 1
+                with self.lock:  # OpenVINO and TensorRT reuse a single request or execution context
+                    if io is not None:
                         io.bind_cpu_input("x", x)
                         io.bind_output(*self.output)
                         self.session.run_with_iobinding(io)
-                        probs = torch.from_dlpack(io.get_outputs()[0])
-                    best = probs.max(-1)
-                    scores, ids = best.values.cpu().numpy(), best.indices.cpu().numpy()
+                        value = io.get_outputs()[0]
+                        probs = torch.from_dlpack(value) if self.backend.device.type == "cuda" else value.numpy()
+                    elif self.backend.device.type == "cpu":
+                        probs = self.backend(torch.from_numpy(x), share_outputs=True)[0]
+                    else:
+                        with torch.cuda.device(self.backend.device):  # from any thread, on the engine's GPU
+                            probs = self.backend(torch.from_numpy(x).to(self.backend.device))[0]
+                    if self.backend.device.type == "cuda":
+                        best = probs.max(-1)
+                        scores, ids = best.values.cpu().numpy(), best.indices.cpu().numpy()
+                    else:  # CPU argmax over the 18k-character alphabet
+                        ids = probs.argmax(-1)
+                        scores = np.take_along_axis(probs, ids[..., None], -1)[..., 0]
                 keep = ids != 0  # CTC: drop blanks and repeats
                 keep[:, 1:] &= ids[:, 1:] != ids[:, :-1]
                 for i, score, chars, valid in zip(indices, scores, ids, keep):
@@ -161,13 +179,18 @@ class OCR(BaseSolution):
         """Initialize OCR with a YOLO text detector and the PP-OCRv6 recognizer or a custom crop-recognition callable."""
         kwargs["tracker"] = None
         model = kwargs.setdefault("model", "yolo26m-text.pt")
-        kwargs.setdefault("imgsz", 1600 if model == "yolo26m-text.pt" else 1280)
+        kwargs.setdefault("imgsz", 1600 if Path(str(model)).name == "yolo26m-text.pt" else 1280)
         super().__init__(**kwargs)
         self._detect_lock = threading.Lock()
         recognizer = self.CFG["recognizer"]
         if isinstance(recognizer, str):  # PaddleOCR model name, e.g. 'korean_PP-OCRv5_mobile_rec'
-            model = "PP-OCRv6_medium_rec" if recognizer in {"paddleocr", "tensorrt"} else recognizer
-            self.recognize = TextRecognizer(f"{model}.onnx", self.CFG["device"], engine=recognizer == "tensorrt")
+            if recognizer in {"paddleocr", "openvino", "tensorrt"}:
+                engine = "openvino" if recognizer == "openvino" else recognizer == "tensorrt"
+                self.recognize = TextRecognizer(device=self.CFG["device"], engine=engine)
+            else:
+                self.recognize = TextRecognizer(f"{recognizer}.onnx", self.CFG["device"])
+        elif isinstance(recognizer, TextRecognizer):
+            self.recognize = recognizer
         elif callable(recognizer):
             self.recognize = lambda crops: [(text, float(confidence)) for text, confidence in map(recognizer, crops)]
         else:
@@ -175,20 +198,17 @@ class OCR(BaseSolution):
 
     @staticmethod
     def lines(polygons: np.ndarray) -> list[list[int]]:
-        """Group word polygons into lines in reading order: baseline bands, split at gaps wider than 1.5 text heights.
-
-        A word joins a band within half the smaller of its and the band's heights, so a large heading and the small
-        text beside it stay separate lines.
-        """
+        """Group words by approximate baseline, splitting lines at gaps wider than 1.25 text heights."""
         if not len(polygons):
             return []
         xs, ys = np.asarray(polygons).transpose(2, 0, 1)
         left, right = xs.min(1), xs.max(1)
-        centers, heights = ys.mean(1), np.ptp(ys, axis=1)
-        bands = []  # [mean center y, max height, indices] per band
-        for i in np.lexsort((left, centers)).tolist():
-            y, h = float(centers[i]), float(heights[i])
-            if bands and abs(y - bands[-1][0]) <= max(min(h, bands[-1][1]), 1.0) * 0.5:
+        heights = np.ptp(ys, axis=1)
+        baselines = ys.mean(1) + 0.25 * heights  # leave room for descenders below the baseline
+        bands = []  # [mean baseline, max height, indices] per band
+        for i in np.lexsort((left, baselines)).tolist():
+            y, h = float(baselines[i]), float(heights[i])
+            if bands and abs(y - bands[-1][0]) <= max(min(h, bands[-1][1]), 1.0) * 0.55:
                 band = bands[-1]
                 band[0] = (band[0] * len(band[2]) + y) / (len(band[2]) + 1)
                 band[1] = max(band[1], h)
@@ -200,7 +220,7 @@ class OCR(BaseSolution):
             indices.sort(key=left.__getitem__)
             lines.append(indices[:1])
             for i in indices[1:]:
-                if left[i] - right[lines[-1][-1]] > 1.5 * h:
+                if left[i] - right[lines[-1][-1]] > 1.25 * h:
                     lines.append([i])
                 else:
                     lines[-1].append(i)
@@ -234,15 +254,14 @@ class OCR(BaseSolution):
         boxes[:, 2:4] += 0.3 * h[:, None]  # 15% of text height on each side, even for long words
         rects = ops.xywhr2xyxyxyxy(boxes)
         im0 = np.ascontiguousarray(im0)  # otherwise OpenCV copies a channel-reversed page for every crop
+        size = recognize.input_size if isinstance(recognize, TextRecognizer) else None
         turns = []
         for sign in (1, -1):
-            crops = _obb_crops(im0, rects, sign * rotation[:, 0])
-            widest = sorted(range(len(crops)), key=lambda i: crops[i].shape[1])[-8:]
-            trial = dict(zip(widest, recognize([crops[i] for i in widest])))
-            turns.append((sign, crops, trial))
-        sign, crops, reads = max(turns, key=lambda t: sum(c for _, c in t[2].values()))
-        rest = [i for i in range(len(crops)) if i not in reads]
-        reads.update(zip(rest, recognize([crops[i] for i in rest])))
+            indices, crops = _obb_crops(im0, rects, sign * rotation[:, 0], widest=8, size=size)
+            turns.append((sign, dict(zip(indices, recognize(crops)))))
+        sign, reads = max(turns, key=lambda t: sum(c for _, c in t[1].values()))
+        rest = [i for i in range(len(rects)) if i not in reads]
+        reads.update(zip(rest, recognize(_obb_crops(im0, rects[rest], sign * rotation[:, 0], size=size))))
         return [
             {
                 "text": reads[i][0],
@@ -256,15 +275,26 @@ class OCR(BaseSolution):
             if reads.get(i, ("",))[0]
         ]
 
-    def process(self, im0: np.ndarray) -> SolutionResults:
-        """Detect words, then read them and return them in reading order with their line numbers."""
+    def process(
+        self,
+        im0: np.ndarray | Image.Image | str | Path,
+        *,
+        imgsz: int | tuple[int, int] | None = None,
+        conf: float | None = None,
+        iou: float | None = None,
+        max_det: int | None = None,
+    ) -> SolutionResults:
+        """Read a BGR array, PIL image or local image file. Detector overrides apply only to this image."""
+        if not isinstance(im0, np.ndarray):
+            im0 = LoadPilAndNumpy._single_check(im0)
+        imgsz = self.CFG["imgsz"] if imgsz is None else imgsz
+        if isinstance(imgsz, int):  # never upscale smaller images
+            imgsz = min(imgsz, -(-max(im0.shape[:2]) // 32) * 32)
         with self._detect_lock:  # extract_tracks replaces these attributes on the next page, even during recognition
-            if isinstance(self.CFG["imgsz"], int):  # never upscale: smaller images run at their own size
-                self.track_add_args["imgsz"] = min(self.CFG["imgsz"], -(-max(im0.shape[:2]) // 32) * 32)
-            self.extract_tracks(im0)
-            boxes, confs, masks = self.boxes, self.confs, self.tracks.masks
+            self.extract_tracks(im0, imgsz=imgsz, conf=conf, iou=iou, max_det=max_det)
+            boxes, confs, tracks = self.boxes, self.confs, self.tracks
         im0 = LoadPilAndNumpy._single_check(im0)  # three-channel BGR to read and draw, whatever the detector took
-        outlines = masks.xy if masks is not None else None
+        outlines = tracks.masks.xy if tracks.masks is not None else None
         if outlines is not None:  # segmentation: each mask's minimum-area rectangle
             polygons = np.array([ops.xywhr2xyxyxyxy(ops.xyxyxyxy2xywhr(p[None]))[0] for p in outlines])
         elif len(boxes) and boxes.ndim == 3:  # OBB corners
@@ -279,12 +309,15 @@ class OCR(BaseSolution):
             }
             for word in self.read_words(im0, polygons.astype(np.float32), self.recognize)
         ]
-        annotator = SolutionAnnotator(
-            im0.copy(), self.line_width, max(self.line_width * 6, 12), example="".join(t["text"] for t in texts)
-        )
-        for t in texts:
-            label = (f"{t['text']} {t['confidence']:.2f}" if self.show_conf else t["text"]) if self.show_labels else ""
-            annotator.box_label(t["polygon"], label, color=(0, 255, 0), txt_color=(0, 0, 0))
-        result = SolutionResults(plot_im=annotator.result(), texts=texts)
+        plot_im = im0.copy()
+        if self.CFG["show_boxes"] and texts:
+            annotator = SolutionAnnotator(
+                plot_im, self.line_width, max(self.line_width * 6, 12), example="".join(t["text"] for t in texts)
+            )
+            for t in texts:
+                label = self.adjust_box_label(t["text"], t["confidence"])
+                annotator.box_label(t["polygon"], label, color=(0, 255, 0), txt_color=(0, 0, 0))
+            plot_im = annotator.result()
+        result = SolutionResults(plot_im=plot_im, texts=texts, detection_speed=tracks.speed)
         self.display_output(result.plot_im)
         return result

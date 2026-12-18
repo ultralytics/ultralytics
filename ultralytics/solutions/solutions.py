@@ -138,29 +138,26 @@ class BaseSolution:
 
         self.profilers = self._Profile(device=self.device), self._Profile(device=self.device)  # inference, solution
 
-    def adjust_box_label(self, cls: int, conf: float, track_id: int | None = None) -> str | None:
-        """Generate a formatted label for a bounding box.
-
-        This method constructs a label string for a bounding box using the class index and confidence score. Optionally
-        includes the track ID if provided. The label format adapts based on the display settings defined in
-        `self.show_conf` and `self.show_labels`.
+    def adjust_box_label(self, cls: int | str, conf: float, track_id: int | None = None) -> str | None:
+        """Format a class or recognized word according to the label and confidence display settings.
 
         Args:
-            cls (int): The class index of the detected object.
+            cls (int | str): Class index or recognized text.
             conf (float): The confidence score of the detection.
             track_id (int, optional): The unique identifier for the tracked object.
 
         Returns:
             (str | None): The formatted label string if `self.show_labels` is True; otherwise, None.
         """
-        name = ("" if track_id is None else f"{track_id} ") + self.names[cls]
+        name = ("" if track_id is None else f"{track_id} ") + (cls if isinstance(cls, str) else self.names[cls])
         return (f"{name} {conf:.2f}" if self.show_conf else name) if self.show_labels else None
 
-    def extract_tracks(self, im0: np.ndarray) -> None:
+    def extract_tracks(self, im0: np.ndarray, **kwargs: Any) -> None:
         """Apply object tracking, or prediction when `tracker` is None, and extract boxes from an image or frame.
 
         Args:
             im0 (np.ndarray): The input image or frame.
+            **kwargs (Any): Prediction settings for this image only.
 
         Examples:
             >>> solution = BaseSolution()
@@ -170,7 +167,8 @@ class BaseSolution:
         track = self.CFG["tracker"] is not None
         with self.profilers[0]:
             infer = partial(self.model.track, persist=True) if track else self.model.predict
-            self.tracks = infer(source=im0, classes=self.classes, verbose=False, **self.track_add_args)[0]
+            args = {**self.track_add_args, **{k: v for k, v in kwargs.items() if v is not None}}
+            self.tracks = infer(source=im0, classes=self.classes, verbose=False, **args)[0]
         is_obb = self.tracks.obb is not None
         self.track_data = self.tracks.obb if is_obb else self.tracks.boxes  # Extract tracks for OBB or object detection
 
@@ -833,6 +831,7 @@ class SolutionResults:
         speed_dict (dict[int, int]): Estimated speed in km/h per track ID from SpeedEstimator.
         total_crop_objects (int): Total number of cropped objects using ObjectCropper class.
         texts (list[dict]): OCR text, geometry, confidence, and detection index records.
+        detection_speed (dict[str, float]): OCR detector preprocessing, inference and postprocessing times in milliseconds.
         speed (dict[str, float]): Performance timing information for tracking and solution processing.
     """
 

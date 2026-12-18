@@ -1518,6 +1518,11 @@ class Exporter:
     @try_export
     def export_coreml(self, prefix=colorstr("CoreML:")):  # noqa: B008
         """Export YOLO model to CoreML format."""
+        LOGGER.warning(
+            f"{prefix} Core AI (format='coreai') is Apple's newer framework for iOS 27 and macOS 27, with faster "
+            "INT8 models; Ultralytics will deprecate CoreML export in a future release. "
+            "See https://docs.ultralytics.com/integrations/coreai"
+        )
         mlmodel = self.args.format == "mlmodel"  # legacy *.mlmodel export format requested
         from ultralytics.utils.export.coreml import IOSDetectModel, pipeline_coreml, torch2coreml
 

@@ -20,6 +20,7 @@ TensorFlow SavedModel   | `saved_model`             | yolo26n_saved_model/
 TensorFlow GraphDef     | `pb`                      | yolo26n.pb
 TensorFlow Edge TPU     | `edgetpu`                 | yolo26n_edgetpu.tflite
 LiteRT                  | `litert`                  | yolo26n.tflite
+NXP                     | `nxp`                     | yolo26n_nxp.tflite
 PaddlePaddle            | `paddle`                  | yolo26n_paddle_model/
 MNN                     | `mnn`                     | yolo26n.mnn
 NCNN                    | `ncnn`                    | yolo26n_ncnn_model/
@@ -33,7 +34,6 @@ Qualcomm QNN            | `qnn`                     | yolo26n_qnn.onnx
 Hailo                   | `hailo`                   | yolo26n_hailo_model/
 Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
-NXP                     | `nxp`                     | yolo26n_nxp.tflite
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 AXERA                   | `axera`                   | yolo26n_axera_model/
 """

@@ -6,7 +6,8 @@ from pathlib import Path
 
 import torch
 
-from ultralytics.utils import LOGGER
+from ultralytics.utils import LINUX, LOGGER
+from ultralytics.utils.checks import check_requirements
 
 from .base import BaseBackend
 
@@ -26,13 +27,12 @@ class AxeraBackend(BaseBackend):
         Raises:
             ImportError: If the ``axengine`` Python package is not installed.
         """
-        try:
-            import axengine
-        except ImportError as e:
-            raise ImportError(
-                "AXERA inference requires the 'axengine' runtime from https://github.com/AXERA-TECH/pyaxengine. "
-                "See https://docs.ultralytics.com/integrations/axera"
-            ) from e
+        if LINUX:
+            check_requirements(
+                "axengine",
+                cmds="https://github.com/AXERA-TECH/pyaxengine/releases/download/0.1.3.rc3/axengine-0.1.3-py3-none-any.whl",
+            )
+        import axengine
 
         LOGGER.info(f"Loading {weight} for AXERA inference...")
         w = Path(weight)

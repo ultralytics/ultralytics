@@ -3,21 +3,23 @@
 from __future__ import annotations
 
 import json
+import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
-from ultralytics.utils import LOGGER, YAML
+from ultralytics.utils import LINUX, LOGGER, YAML
+from ultralytics.utils.checks import check_requirements, check_uv
 
 
 def onnx2axera(
     onnx_file: str | Path,
-    output_dir: str | Path,
     name: str,
     quantize: int,
-    images: list[str],
+    images: list[Path],
     head: str | None = None,
     metadata: dict | None = None,
     prefix: str = "",
@@ -26,10 +28,9 @@ def onnx2axera(
 
     Args:
         onnx_file (str | Path): Input ONNX model path.
-        output_dir (str | Path): Directory to write the compiled .axmodel into.
         name (str): Target chip passed to Pulsar2 as ``--target_hardware``, e.g. ``"AX650"``.
         quantize (int): ``8`` for INT8, or ``16`` for BF16 on chips that support it.
-        images (list[str]): Calibration image files.
+        images (list[Path]): Calibration images with unique filenames.
         head (str | None, optional): ONNX node-name scope of the model head. INT8 graphs end at its per-level output
             convs and the decode is saved as ``tail.onnx`` to run on the host in FP32. Defaults to None.
         metadata (dict | None, optional): Optional metadata to save as YAML. Defaults to None.
@@ -38,32 +39,36 @@ def onnx2axera(
     Returns:
         (str): Path to the exported AXERA model directory.
     """
-    if not shutil.which("pulsar2"):
-        raise FileNotFoundError(
-            "AXERA export requires the Pulsar2 'pulsar2' compiler, which was not found on PATH. Install the 'axnn' "
-            "wheel from https://huggingface.co/AXERA-TECH/Pulsar2. See https://docs.ultralytics.com/integrations/axera"
-        )
     import onnx
 
     from ultralytics.utils.export.onnx import head_outputs
 
-    output_dir = Path(output_dir).resolve()
-    shutil.rmtree(output_dir, ignore_errors=True)  # a re-export would keep another chip's model and INT8 tail
-    output_dir.mkdir(parents=True)
+    onnx_file = Path(onnx_file)
+    output_dir = onnx_file.with_name(f"{onnx_file.stem}_axera_model")
     graph = onnx.load(onnx_file).graph
     outputs = head_outputs(graph, head) if head and quantize == 8 else []
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        model = str(onnx_file)
+        compiler = shutil.which("pulsar2") or Path(sys.executable).with_name("pulsar2")
+        if not Path(compiler).is_file():
+            arch = platform.machine()
+            if LINUX and sys.version_info[:2] == (3, 13) and arch in {"x86_64", "aarch64"}:
+                wheel = f"https://huggingface.co/AXERA-TECH/Pulsar2/resolve/06c5197bc3ebe837c98a2768fa5f57bf75e9a116/9.0/axnn-9.0-cp313-cp313-linux_{arch}.whl"
+                if check_uv():  # uv rejects the unused onnxcli dependency's invalid Python specifier >=3.6.*
+                    (tmp / "exclude.txt").write_text("onnxcli")
+                    wheel += f' --excludes "{tmp / "exclude.txt"}"'
+                check_requirements("axnn", cmds=wheel)
+            if not Path(compiler).is_file():
+                raise FileNotFoundError(
+                    "AXERA export requires Pulsar2 on PATH. See https://docs.ultralytics.com/integrations/axera"
+                )
+        model = str(onnx_file.resolve())
         if outputs:
             model = str(tmp / "body.onnx")
             onnx.utils.extract_model(str(onnx_file), model, [x.name for x in graph.input], outputs)
-            onnx.utils.extract_model(
-                str(onnx_file), str(output_dir / "tail.onnx"), outputs, [x.name for x in graph.output]
-            )
         with zipfile.ZipFile(tmp / "calib.zip", "w") as z:
-            for i, f in enumerate(images):
-                z.write(f, f"{i}{Path(f).suffix}")  # unique names without spaces
+            for image in images:
+                z.write(image, Path(image).name)
         config = {
             "input": model,
             "output_dir": str(tmp),
@@ -91,8 +96,14 @@ def onnx2axera(
         }
         (tmp / "config.json").write_text(json.dumps(config))
         LOGGER.info(f"\n{prefix} starting export with Pulsar2 for {name}...")
-        subprocess.run(["pulsar2", "build", "--config", str(tmp / "config.json")], check=True)
-        shutil.copy(tmp / "compiled.axmodel", output_dir / f"{Path(onnx_file).stem}.axmodel")
+        subprocess.run([compiler, "build", "--config", str(tmp / "config.json")], check=True)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(tmp / "compiled.axmodel", output_dir / f"{onnx_file.stem}.axmodel")
+        tail = output_dir / "tail.onnx"
+        if outputs:
+            onnx.utils.extract_model(str(onnx_file), str(tail), outputs, [x.name for x in graph.output])
+        else:
+            tail.unlink(missing_ok=True)
 
     if metadata is not None:
         YAML.save(output_dir / "metadata.yaml", metadata)

@@ -22,12 +22,10 @@ AXERA is a different company from [Axelera AI](axelera.md), which Ultralytics ex
 
 ## Quickstart
 
-Pulsar2 ships as `axnn` wheels for one Python version per release on [Hugging Face](https://huggingface.co/AXERA-TECH/Pulsar2), not on PyPI. Pulsar2 9.0 provides `axnn-9.0-cp313` wheels, so install it in a Python 3.13 environment on Linux, then install Ultralytics:
+On Linux x86-64 or aarch64 with Python 3.13, install Ultralytics and run the export. Ultralytics automatically installs [Pulsar2 9.0](https://huggingface.co/AXERA-TECH/Pulsar2) from AXERA's `axnn` wheel if `pulsar2` is missing. You can also put an existing `pulsar2` installation on `PATH`.
 
 ```bash
-pip install https://huggingface.co/AXERA-TECH/Pulsar2/resolve/main/9.0/axnn-9.0-cp313-cp313-linux_x86_64.whl
-pip install ultralytics
-pulsar2 version # version: 9.0
+pip install -U ultralytics
 ```
 
 !!! example "Export"
@@ -46,8 +44,6 @@ pulsar2 version # version: 9.0
         ```bash
         yolo export model=yolo26n.pt format=axera name=AX650 # creates 'yolo26n_axera_model/'
         ```
-
-The export of YOLO26n took about 45 seconds on a server CPU.
 
 ## Supported Tasks
 
@@ -84,7 +80,7 @@ INT8 cannot hold the pixel-range box values and the 0-1 class scores of the deco
 
 ## Deploy
 
-Install the `axengine` wheel from the [pyaxengine releases](https://github.com/AXERA-TECH/pyaxengine/releases) on the device, copy the exported directory to it, and use it like any Ultralytics model:
+Install the AXERA board runtime or AXCL driver for your device and copy the exported directory to it. On Linux, Ultralytics installs the [axengine Python package](https://github.com/AXERA-TECH/pyaxengine/releases) automatically on first use.
 
 ```python
 from ultralytics import YOLO
@@ -120,11 +116,11 @@ Latency was not measured: the simulator runs on the CPU. Measure it on the devic
 
 ## Limitations and Troubleshooting
 
-- **`pulsar2` not found**: the export fails with `AXERA export requires the Pulsar2 'pulsar2' compiler, which was not found on PATH.` Install the `axnn` wheel as in the [Quickstart](#quickstart).
+- **Missing compiler**. With automatic installation disabled, install the matching [Pulsar2 wheel](https://huggingface.co/AXERA-TECH/Pulsar2/tree/main/9.0) in a Linux Python 3.13 environment and put its bin directory on `PATH`.
 - **`cannot enable executable stack as shared object requires`**: Pulsar2 9.0 fails this way on glibc 2.41, such as Debian 13. It runs on Debian 12, which has glibc 2.36.
-- **BF16 on the AX650**: `quantize=16` with `name="AX650"` fails inside Pulsar2 with a `QuantError`. Use INT8, or `name="AX8860"`.
+- **BF16 on the AX650**. The exporter rejects `quantize=16` for the AX650. Use INT8 or choose `name="AX8860"` for BF16.
 - **Fixed input**: the model runs at its export `imgsz` with a batch size of 1. Export again to change the image size.
-- **`axengine` not installed**: `YOLO("yolo26n_axera_model")` fails with `AXERA inference requires the 'axengine' runtime`. Install it on the device as in [Deploy](#deploy).
+- **No providers found**. Check that the device has the AxEngine or AXCL runtime installed. The Python wheel does not include device drivers.
 
 ## FAQ
 

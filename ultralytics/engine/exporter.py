@@ -15,6 +15,7 @@ TensorFlow SavedModel   | `saved_model`             | yolo26n_saved_model/
 TensorFlow GraphDef     | `pb`                      | yolo26n.pb
 TensorFlow Edge TPU     | `edgetpu`                 | yolo26n_edgetpu.tflite
 LiteRT                  | `litert`                  | yolo26n.tflite
+NXP                     | `nxp`                     | yolo26n_nxp.tflite
 PaddlePaddle            | `paddle`                  | yolo26n_paddle_model/
 MNN                     | `mnn`                     | yolo26n.mnn
 NCNN                    | `ncnn`                    | yolo26n_ncnn_model/
@@ -28,7 +29,6 @@ Qualcomm QNN            | `qnn`                     | yolo26n_qnn.onnx
 Hailo                   | `hailo`                   | yolo26n_hailo_model/
 Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
-NXP                     | `nxp`                     | yolo26n_nxp.tflite
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
 AXERA                   | `axera`                   | yolo26n_axera_model/
 
@@ -57,6 +57,7 @@ Inference:
                          yolo26n.pb                 # TensorFlow GraphDef
                          yolo26n_edgetpu.tflite     # TensorFlow Edge TPU
                          yolo26n.tflite             # LiteRT
+                         yolo26n_nxp.tflite         # NXP
                          yolo26n_paddle_model       # PaddlePaddle
                          yolo26n.mnn                # MNN
                          yolo26n_ncnn_model         # NCNN
@@ -777,11 +778,10 @@ class Exporter:
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
         if fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk", "axera"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
-        if fmt == "axera" and not self.args.name:
-            LOGGER.warning(
-                "AXERA export requires a missing 'name' arg for the target chip. Using default name='AX650'."
-            )
-            self.args.name = "AX650"
+        if fmt == "axera":
+            self.args.name = self.args.name or "AX650"
+            if self.args.quantize == 16 and self.args.name == "AX650":
+                raise ValueError("AX650 supports INT8 only. Use quantize=8 or name='AX8860' for BF16.")
         if fmt == "hailo":
             assert LINUX and not ARM64, "Hailo export is only supported on Linux x86_64."
             blocks = {str(x[2]) for x in model.yaml.get("backbone", []) + model.yaml.get("head", [])}
@@ -1771,7 +1771,6 @@ class Exporter:
         with tempfile.TemporaryDirectory() as tmp:
             return onnx2axera(
                 onnx_file=self.export_onnx(),
-                output_dir=self.file.parent / f"{self.file.stem}_axera_model",
                 name=self.args.name,
                 quantize=self.args.quantize,
                 images=self._link_calibration_images(self.get_int8_calibration_dataloader(prefix).dataset, tmp),

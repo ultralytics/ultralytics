@@ -26,6 +26,7 @@ Usage - formats:
                          yolo26n.pb                 # TensorFlow GraphDef
                          yolo26n_edgetpu.tflite     # TensorFlow Edge TPU
                          yolo26n.tflite             # LiteRT
+                         yolo26n_nxp.tflite         # NXP
                          yolo26n_paddle_model       # PaddlePaddle
                          yolo26n.mnn                # MNN
                          yolo26n_ncnn_model         # NCNN

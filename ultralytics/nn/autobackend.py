@@ -112,19 +112,19 @@ class AutoBackend(nn.Module):
             | ONNX Runtime          | *.onnx                 |
             | ONNX OpenCV DNN       | *.onnx (dnn=True)      |
             | OpenVINO              | *_openvino_model/      |
+            | TensorRT              | *.engine               |
             | CoreML                | *.mlpackage            |
             | Core AI               | *.aimodel              |
-            | TensorRT              | *.engine               |
             | TensorFlow SavedModel | *_saved_model/         |
             | TensorFlow GraphDef   | *.pb                   |
             | TensorFlow Edge TPU   | *_edgetpu.tflite       |
             | LiteRT                | *.tflite               |
+            | NXP                   | *_nxp.tflite           |
             | PaddlePaddle          | *_paddle_model/        |
             | MNN                   | *.mnn                  |
             | NCNN                  | *_ncnn_model/          |
             | IMX                   | *_imx_model/           |
             | RKNN                  | *_rknn_model/          |
-            | AXERA                 | *_axera_model/         |
             | Triton Inference      | http:// or grpc:// URL |
             | ExecuTorch            | *_executorch_model/    |
             | Axelera AI            | *_axelera_model/       |
@@ -133,8 +133,8 @@ class AutoBackend(nn.Module):
             | Hailo                 | *_hailo_model/         |
             | Huawei Ascend         | *_ascend_model/        |
             | AMD Xilinx            | *_xilinx_model/        |
-            | NXP                   | *_nxp.tflite           |
             | ST Edge AI            | *_stedgeai.onnx        |
+            | AXERA                 | *_axera_model/         |
 
     Attributes:
         backend (BaseBackend): The loaded inference backend instance.
@@ -183,13 +183,13 @@ class AutoBackend(nn.Module):
         "triton": TritonBackend,
         "executorch": ExecuTorchBackend,
         "axelera": AxeleraBackend,
-        "axera": AxeraBackend,
         "deepx": DeepXBackend,
         "qnn": QNNBackend,
         "hailo": HailoBackend,
         "ascend": AscendBackend,
         "xilinx": ONNXBackend,
         "stedgeai": STEdgeAIBackend,
+        "axera": AxeraBackend,
     }
     # Runtimes that map PyTorch device names onto their own hardware, 'xpu' and 'npu' onto the Intel GPU and NPU
     INTEL_FORMATS = frozenset({"openvino", "litert"})

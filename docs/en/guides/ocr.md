@@ -13,12 +13,12 @@ PP-OCRv6 reads them. Each word comes back with a line number, coordinates, and s
 ## Run Scene Text OCR with YOLO26
 
 Use Python 3.11+ for the default [OCR solution](../reference/solutions/ocr.md). The first run downloads
-YOLO26x-Text (126 MB) and PP-OCRv6 (77 MB) and installs ONNX Runtime 1.26+ if needed.
-On Python 3.8 to 3.10, pass a [custom recognizer](#use-a-custom-recognizer).
+YOLO26m-Text (47 MB) and PP-OCRv6 (77 MB) and installs ONNX Runtime 1.26+ if needed. Create one `OCR` instance
+and reuse it across files. On Python 3.8 to 3.10, pass a [custom recognizer](#use-a-custom-recognizer).
 
-!!! example "Read an image or annotate a video"
+!!! example "Read an image, scan a PDF, or annotate a video"
 
-    === "Python"
+    === "Image"
 
         ```python
         import cv2
@@ -26,7 +26,7 @@ On Python 3.8 to 3.10, pass a [custom recognizer](#use-a-custom-recognizer).
         from ultralytics import solutions
 
         ocr = solutions.OCR()
-        im0 = cv2.imread("path/to/image.jpg")
+        im0 = cv2.imread("path/to/image.jpg")  # JPEG, PNG, or another OpenCV image format
         assert im0 is not None, "Error reading image file"
         result = ocr(im0)
         cv2.imwrite("ocr.jpg", result.plot_im)
@@ -35,7 +35,28 @@ On Python 3.8 to 3.10, pass a [custom recognizer](#use-a-custom-recognizer).
             print(text["line"], text["text"], text["confidence"])
         ```
 
-    === "CLI"
+    === "PDF"
+
+        Install `pymupdf` separately. Render [one page at a time](https://www.ultralytics.com/blog/yolo-ocr-python#read-a-pdf)
+        so the first result is available while the rest of the document is still on disk.
+
+        ```python
+        import cv2
+        import numpy as np
+        import pymupdf
+
+        from ultralytics import solutions
+
+        ocr = solutions.OCR(verbose=False)
+        with pymupdf.open("document.pdf") as doc:
+            for page in doc:
+                pix = page.get_pixmap(dpi=150, alpha=False)
+                rgb = np.frombuffer(pix.samples_mv, np.uint8).reshape(pix.height, pix.width, 3)
+                result = ocr(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+                print(page.number + 1, " ".join(word["text"] for word in result.texts))
+        ```
+
+    === "Video (CLI)"
 
         ```bash
         yolo solutions ocr source="path/to/video.mp4"
@@ -43,8 +64,7 @@ On Python 3.8 to 3.10, pass a [custom recognizer](#use-a-custom-recognizer).
 
         The CLI saves `ocr.avi` under `runs`. Use Python to access the recognized text.
 
-For PDFs, [render each page as an image](https://www.ultralytics.com/blog/yolo-ocr-python#read-a-pdf) and reuse the
-same `ocr` instance. For upright pages where you only need plain text, try [reading by line](#read-upright-documents-by-line).
+For upright pages where you only need plain text, try [reading by line](#read-upright-documents-by-line).
 
 ## OCR Results
 
@@ -75,8 +95,8 @@ with open("words.json", "w", encoding="utf-8") as f:
     json.dump(words, f, ensure_ascii=False)
 ```
 
-On the [benchmark photos](#benchmarks), this filter raised word precision from 77.6% to 86.8% and reduced recall
-from 77.3% to 76.2%.
+On the [benchmark photos](#benchmarks), this filter raised word precision from 76.0% to 83.7% and reduced recall
+from 75.6% to 74.9% with the default recognizer on GPU.
 
 ### Try the Demo
 
@@ -101,26 +121,27 @@ Select the parcel to read its shipping label. The demo shows mean detection conf
 
 ## Choose a Model and Recognizer
 
-Start with YOLO26x-Text at `imgsz=1280` and PP-OCRv6 for word locations and rotated text. Change one setting at a time
-and measure the full `ocr(im0)` call on your images. These [benchmarks](#benchmarks) used HierText photos.
+Start with `solutions.OCR()`. The default YOLO26m-Text detector uses up to 1600 pixels on the long side, so it
+can retain small print without running the largest detector. Small images run at their own size rounded up to
+the next multiple of 32. Compare [accuracy and latency](#benchmarks) on images like yours.
 
-| Goal                       | Setting                               | Measured trade-off                                                                      |
-| -------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------- |
-| Read small print           | `imgsz=1920`                          | Word F1 rose from 77.4 to 78.0. Larger images can take longer and produce more crops.   |
-| Reduce download size       | `model="yolo26n-text.pt"`             | The detector shrank from 126 to 5.7 MB. Word F1 fell to 73.6.                           |
-| Read English faster on CPU | `recognizer="en_PP-OCRv5_mobile_rec"` | Latency fell from 1540 to 835 ms per image. Word F1 on the GPU evaluation fell to 73.1. |
-| Reduce NVIDIA GPU latency  | `recognizer="tensorrt"`               | Latency fell from 106.3 to 57.7 ms per image. Word F1 changed by less than 0.02 points. |
+| Goal                       | Pass to `solutions.OCR()`             | Trade-off                                                                                      |
+| -------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Read finer print           | `imgsz=1920`                          | Helps only with larger source images. More pixels and words cost time.                         |
+| Reduce download size       | `model="yolo26n-text.pt"`             | A 5.7 MB detector with lower word accuracy.                                                    |
+| Read English faster on CPU | `recognizer="en_PP-OCRv5_mobile_rec"` | A smaller alphabet and lower accuracy on mixed-language images.                                |
+| Reduce NVIDIA GPU latency  | `recognizer="tensorrt"`               | Faster recognition after [building the engine](#can-i-run-pp-ocrv6-recognition-with-tensorrt). |
 
 [YOLO26-Text checkpoints](https://platform.ultralytics.com/ultralytics-yolo/yolo26-text) come in five sizes from
-`n` to `x`. For small print, try `solutions.OCR(model="yolo26m-text.pt", imgsz=1920)`. It reached 77.5 word F1
-on the same photos. To train a detector, see the [Scene Text OBB dataset](../datasets/obb/scene-text.md).
+`n` to `x`. For sideways scans with many numbers, compare `model="yolo26l-text.pt", imgsz=1600` on your own
+pages. To train a detector, see the [Scene Text OBB dataset](../datasets/obb/scene-text.md).
 
 ### `OCR` Arguments
 
 | Argument      | Type                      | Default             | Description                                                                                                                                                                                       |
 | ------------- | ------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`       | `str`                     | `'yolo26x-text.pt'` | Text detector. You can also [use your own detection, OBB, or segmentation model](#read-text-inside-your-own-detections) with one word or line per region.                                         |
-| `imgsz`       | `int`, `tuple`, or `list` | `1280`              | Cap the long side, rounded up to a multiple of 32, or pass a target (height, width).                                                                                                              |
+| `model`       | `str`                     | `'yolo26m-text.pt'` | Text detector. You can also [use your own detection, OBB, or segmentation model](#read-text-inside-your-own-detections) with one word or line per region.                                         |
+| `imgsz`       | `int`, `tuple`, or `list` | `1600`              | Cap the long side or pass a target (height, width). Other detector names retain a default of 1280.                                                                                                |
 | `recognizer`  | `str` or `Callable`       | `'paddleocr'`       | PP-OCRv6 on ONNX Runtime. You can select [TensorRT](#can-i-run-pp-ocrv6-recognition-with-tensorrt), a [language model](#supported-languages), or a [custom recognizer](#use-a-custom-recognizer). |
 | `line_width`  | `int`                     | `2`                 | Width of the text outlines in pixels.                                                                                                                                                             |
 | `show`        | `bool`                    | `False`             | Display the annotated image in a window. Use `result.plot_im` in a notebook or on a headless server.                                                                                              |
@@ -140,12 +161,14 @@ detection limit.
 - **At 1,500 boxes**, you have reached the default limit saved in YOLO26-Text checkpoints. Try
   `solutions.OCR(max_det=4096)` and compare the extra words and processing time.
 - **Below the limit**, small print may be lost during resizing. Try rendering the PDF at 300 dpi and
-  increasing `imgsz` to 3200. Raising `max_det` alone cannot recover words the detector missed.
+  increasing `imgsz` to 3200. Check the box count again at this size. For very dense tables, try
+  `solutions.OCR(imgsz=3200, max_det=8192)` if memory allows.
 
 ## How Scene Text OCR Works
 
-YOLO-OCR estimates page rotation from elongated word boxes. It reads up to eight wide crops in both directions
-and uses the more confident orientation for the page. A page with only short, nearly square words may stay unrotated.
+YOLO-OCR estimates page rotation from elongated word boxes and crops each word directly from the original image
+with a margin of 15% of the text height. It reads up to eight wide crops in both directions and keeps the more
+confident orientation. A page with only short, nearly square words may stay unrotated.
 
 The recognizer reads the remaining crops in batches of eight sorted by width. OCR groups words at similar heights
 into lines and splits a line at gaps wider than 1.5 times the line height. For segmentation masks, it reads the
@@ -278,80 +301,55 @@ OCR compares scores from both orientations, so a constant score prevents it from
 
 ## Benchmarks
 
-We tested YOLO-OCR on 300 photos sampled evenly from the [HierText](https://github.com/google-research-datasets/hiertext)
-validation split. Long sides ranged from 480 to 1600 pixels. The default pipeline returned 107 words per photo
-on average.
+On 300 [HierText](https://github.com/google-research-datasets/hiertext) validation photos, the default in
+Ultralytics 8.4.246 read more words correctly and reduced JPEG-to-result time. YOLO26x-Text at 1600 scored
+slightly higher and took longer. For faster processing on an NVIDIA GPU, keep the default detector and try TensorRT.
 
-- **Word F1 (%)** uses 29,543 legible ground-truth words and Ultralytics 8.4.234. We lowercase text, keep letters
-  and digits, discard words shorter than two characters, and match words within each image regardless of position.
-- **Latency (ms)** measures the full `ocr(im0)` call including annotation, starting with a decoded image.
-  GPU tests used Ultralytics 8.4.216 on one NVIDIA RTX PRO 6000 Blackwell Server Edition with ONNX Runtime 1.32
-  and TensorRT 11.5. The CPU tab covers 50 of the same photos.
+=== "File to Result"
 
-=== "Accuracy by Image Size"
+    Mean milliseconds per image, including JPEG decoding, detection, recognition, reading order, and annotation.
+    Lower is faster. Word F1 is for ONNX Runtime on GPU. Each row uses PP-OCRv6 medium.
 
-    Word F1 with `recognizer="paddleocr"`, higher is better. The best value for each model is in bold. Photos smaller
-    than `imgsz` run at their own size rounded up to a multiple of 32, so `imgsz=1920` ran these photos at up to 1600
-    pixels.
+    | Detector | `imgsz` | Word F1 (%) | CPU | GPU | GPU with TensorRT |
+    | --- | --- | --- | --- | --- | --- |
+    | YOLO26x-Text (8.4.245 default) | 1280 | 72.26 | 1901 | 124.6 | 67.6 |
+    | YOLO26n-Text | 1280 | 73.04 | 1021 | 85.0 | 46.7 |
+    | YOLO26s-Text | 1600 | 74.29 | 1016 | 82.2 | 44.3 |
+    | **YOLO26m-Text (default)** | **1600** | **75.80** | **1209** | **86.6** | **48.1** |
+    | YOLO26l-Text | 1600 | 75.58 | 1283 | 89.5 | 50.4 |
+    | YOLO26x-Text | 1280 | 75.28 | 1478 | 99.1 | 55.6 |
+    | YOLO26x-Text | 1600 | 75.93 | 1702 | 100.6 | 56.5 |
 
-    | Model        | `imgsz=640` | `imgsz=960` | `imgsz=1280` | `imgsz=1920` |
-    | ------------ | ----------- | ----------- | ------------ | ------------ |
-    | YOLO26n-Text | 66.5        | 71.7        | 73.6         | **74.2**     |
-    | YOLO26s-Text | 69.6        | 73.3        | 75.2         | **76.6**     |
-    | YOLO26m-Text | 71.6        | 74.7        | 76.5         | **77.5**     |
-    | YOLO26l-Text | 71.9        | 74.8        | 76.6         | **77.6**     |
-    | YOLO26x-Text | 72.7        | 75.1        | 77.4         | **78.0**     |
+=== "Detector Size"
 
-=== "Accuracy by recognizer"
+    Word F1 (%) with the TensorRT recognizer. Higher is better. The photos were at most 1600 pixels on the long side,
+    so a higher cap would process the same pixels.
 
-    Word F1 at `imgsz=1280`, higher is better. The best value for each model is in bold.
+    | Detector | `imgsz=640` | `imgsz=960` | `imgsz=1280` | `imgsz=1600` |
+    | --- | --- | --- | --- | --- |
+    | YOLO26n-Text | 69.37 | 72.26 | **73.03** | 72.46 |
+    | YOLO26s-Text | 71.43 | 72.68 | 73.32 | **74.23** |
+    | YOLO26m-Text | 73.17 | 73.85 | 75.09 | **75.80** |
+    | YOLO26l-Text | 73.41 | 74.38 | 75.01 | **75.56** |
+    | YOLO26x-Text | 74.05 | 74.54 | 75.26 | **75.95** |
 
-    | Model        | `paddleocr` | `tensorrt` | `en_PP-OCRv5_mobile_rec` | `latin_PP-OCRv5_mobile_rec` |
-    | ------------ | ----------- | ---------- | ------------------------ | --------------------------- |
-    | YOLO26n-Text | **73.6**    | **73.6**   | 69.8                     | 70.0                        |
-    | YOLO26s-Text | **75.2**    | **75.2**   | 71.5                     | 71.6                        |
-    | YOLO26m-Text | **76.5**    | **76.5**   | 72.9                     | 72.5                        |
-    | YOLO26l-Text | **76.6**    | **76.6**   | 72.6                     | 72.2                        |
-    | YOLO26x-Text | 77.4        | **77.5**   | 73.1                     | 73.0                        |
+=== "Recognizer"
 
-=== "Latency by recognizer"
+    YOLO26m-Text at `imgsz=1600`. The English and Latin models reduce latency but cover fewer characters.
 
-    Milliseconds per image at `imgsz=1280`, lower is better. We averaged the median of three passes per photo
-    over all 300 photos. The detector column is the YOLO26-Text prediction step alone, with `recognizer="paddleocr"`.
+    | `recognizer` | GPU word F1 (%) | CPU (ms) | GPU (ms) |
+    | --- | --- | --- | --- |
+    | `paddleocr` | 75.80 | 1209 | 86.6 |
+    | `tensorrt` | 75.80 | — | 48.1 |
+    | `en_PP-OCRv5_mobile_rec` | 72.51 | 780 | 67.9 |
+    | `latin_PP-OCRv5_mobile_rec` | 72.70 | 760 | 69.9 |
 
-    | Model        | Detector only | `paddleocr` | `tensorrt` | `en_PP-OCRv5_mobile_rec` | `latin_PP-OCRv5_mobile_rec` |
-    | ------------ | ------------- | ----------- | ---------- | ------------------------ | --------------------------- |
-    | YOLO26n-Text | 6.9           | 93.6        | 47.7       | 72.1                     | 73.3                        |
-    | YOLO26s-Text | 7.1           | 95.8        | 47.8       | 73.4                     | 74.9                        |
-    | YOLO26m-Text | 8.8           | 95.9        | 49.5       | 74.3                     | 76.5                        |
-    | YOLO26l-Text | 10.6          | 99.6        | 52.4       | 77.6                     | 79.2                        |
-    | YOLO26x-Text | 16.4          | 106.3       | 57.7       | 84.0                     | 85.3                        |
-
-=== "Latency by word count"
-
-    Milliseconds per image at `imgsz=1280` with `recognizer="paddleocr"`, lower is better. Photos are grouped by the
-    number of words YOLO26x-Text returned. The three groups contain 81, 152, and 67 photos respectively.
-
-    | Model        | 50 or fewer words | 51 to 150 words | more than 150 words |
-    | ------------ | ----------------- | --------------- | ------------------- |
-    | YOLO26n-Text | 53.7              | 86.3            | 158.4               |
-    | YOLO26s-Text | 53.9              | 88.6            | 162.6               |
-    | YOLO26m-Text | 54.6              | 88.7            | 162.2               |
-    | YOLO26l-Text | 58.7              | 92.5            | 164.9               |
-    | YOLO26x-Text | 64.7              | 99.7            | 171.6               |
-
-=== "CPU latency"
-
-    Milliseconds per image at `imgsz=1280` on every sixth photo (50 photos averaging 104 words each). We ran one pass
-    on an AMD EPYC 9655 with 8 CPU threads. GPU times cover the same photos. Lower is better.
-
-    | Model        | CPU, `paddleocr` | CPU, `en_PP-OCRv5_mobile_rec` | GPU, `paddleocr` | GPU, `tensorrt` |
-    | ------------ | ---------------- | ----------------------------- | ---------------- | --------------- |
-    | YOLO26n-Text | 1048             | 437                           | 89.3             | 44.9            |
-    | YOLO26s-Text | 1092             | -                             | 89.6             | 45.2            |
-    | YOLO26m-Text | 1244             | -                             | 90.4             | 48.2            |
-    | YOLO26l-Text | 1302             | -                             | 93.7             | 49.9            |
-    | YOLO26x-Text | 1540             | 835                           | 103.4            | 57.2            |
+- **Accuracy** uses 29,039 legible words on 300 photos sampled evenly by image ID. We lowercase each word,
+  keep letters and digits, drop words shorter than two characters, and count matches per image including repeats.
+  This score ignores position and reading order.
+- **Timing** averages the median of three warm passes per file. We used one NVIDIA RTX PRO 6000 Blackwell Server
+  Edition with ONNX Runtime 1.32 or TensorRT 11.5. CPU timings use eight AMD EPYC 9655 cores per worker on every
+  sixth photo (50 images). Model loading and engine building are excluded. Pages with more words take longer.
 
 ## Dependencies and Licenses
 
@@ -375,12 +373,12 @@ licenses are separate.
 ### Can I run PP-OCRv6 recognition with TensorRT?
 
 Use `solutions.OCR(recognizer="tensorrt")` or `TextRecognizer(device=0, engine=True)` on NVIDIA GPUs.
-The first run builds an FP16 engine in about 30 seconds and caches it beside the ONNX model by TensorRT version
+The first run can take over a minute. It builds an FP16 engine and caches it beside the ONNX model by TensorRT version
 and GPU architecture. You can also pass a compatible `.engine` path to `TextRecognizer`. On other devices,
 `recognizer="tensorrt"` falls back to ONNX Runtime.
 
-Similar F1 scores can hide individual differences. With YOLO26x-Text, TensorRT read 330 of 32,045 words differently
-from ONNX Runtime. Two separately built engines differed on 168 of 32,046 words.
+FP16 can change individual reads even when aggregate scores are close. Check representative pages and critical
+fields such as serial numbers before switching runtimes.
 
 ### Does OCR track text across video frames?
 

@@ -601,9 +601,9 @@ class LoadPilAndNumpy:
             if im.mode.startswith("I;16"):  # convert() clips 16-bit values at 255, scale them like cv2 does
                 im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))
             flag = "L" if channels == 1 or im.mode in {"1", "L", "I", "F"} else "RGB"
-            if im.mode != flag and (channels, im.mode) not in ((2, "LA"), (4, "RGBA")):
-                im = im.convert(flag)
-            im = np.asarray(im)
+            if channels in {2, 4} and (im.mode in {"LA", "RGBA"} or "transparency" in im.info):
+                flag = "LA" if channels == 2 and im.mode == "LA" else "RGBA"
+            im = np.asarray(im if im.mode == flag else im.convert(flag))  # convert() copies even when mode matches
         elif im.dtype == np.uint16:  # e.g. cv2.IMREAD_UNCHANGED frames, scaled to 8 bits like imread and PIL I;16
             im = (im >> 8).astype(np.uint8)
         elif im.dtype.kind == "f":  # 0-255 floats as uint8: cv2, PIL (classify) and MPS reject some float dtypes
@@ -616,7 +616,7 @@ class LoadPilAndNumpy:
             raise ValueError(f"Expected a single (H, W, C) image, but got array of shape {im.shape}")
         c = im.shape[2]
         if pil and c >= 3:
-            return cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if c == 4 else cv2.COLOR_RGB2BGR)
+            im = cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if c == 4 else cv2.COLOR_RGB2BGR)
         if c == channels:
             return im
         if c == 2:  # gray + alpha
@@ -626,9 +626,10 @@ class LoadPilAndNumpy:
             if u8 and channels == 3:
                 return cv2.cvtColor(im[..., 0], cv2.COLOR_GRAY2BGR)
             return np.repeat(im, channels, axis=2)
-        if channels == 1 or (channels == 2 and c == 4):  # OpenCV expands gray-alpha PNGs to BGRA
+        if channels in {1, 2}:
             gray = cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)
-            return gray[..., None] if channels == 1 else np.dstack((gray, im[..., 3]))
+            # OpenCV expands gray-alpha PNGs to BGRA. With no alpha, repeat gray as for a one-band input.
+            return gray[..., None] if channels == 1 else np.dstack((gray, im[..., 3] if c == 4 else gray))
         return cv2.cvtColor(im, cv2.COLOR_BGRA2BGR) if u8 and c == 4 else np.ascontiguousarray(im[..., :3])
 
     def __len__(self) -> int:

@@ -687,7 +687,7 @@ class Exporter:
             overrides (dict, optional): Configuration overrides.
             _callbacks (dict, optional): Dictionary of callback functions.
         """
-        self.args = get_cfg(cfg, overrides)
+        self.args = get_cfg(cfg, {**(overrides or {}), "mode": "export"})
         if self.args.iou is None:
             self.args.iou = PREDICT_IOU  # export-time NMS serves predict
         if self.args.max_det is None:

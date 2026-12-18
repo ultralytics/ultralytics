@@ -30,6 +30,7 @@ Huawei Ascend           | `ascend`                  | yolo26n_ascend_model/
 AMD Xilinx              | `xilinx`                  | yolo26n_xilinx_model/
 NXP                     | `nxp`                     | yolo26n_nxp.tflite
 ST Edge AI              | `stedgeai`                | yolo26n_stedgeai.onnx
+Arm Ethos-U             | `ethos`                   | yolo26n_ethos_model/
 
 Requirements:
     $ pip install "ultralytics[export]"
@@ -328,6 +329,7 @@ def export_formats():
             ["quantize", "data", "fraction", "opset", "simplify"],
             "base",
         ],
+        ["Arm Ethos-U", "ethos", "_ethos_model", False, False, ["data", "quantize", "fraction", "name"], "ethos"],
     ]
     return dict(zip(["Format", "Argument", "Suffix", "CPU", "GPU", "Arguments", "Env"], zip(*x)))
 
@@ -485,6 +487,15 @@ EXPORT_ENVS = {
         "env": {},
         "smoke": ["yolo export format=qnn model=yolo26n.pt imgsz=32 data=coco8.yaml"],
     },
+    "ethos": {
+        "python": "3.13",
+        "extras": ["export-base", "export-executorch"],
+        "torch": ">=2.13",
+        "requirements": ["tosa-tools", "ethos-u-vela"],
+        "indexes": [],
+        "env": {},
+        "smoke": ["yolo export format=ethos model=yolo26n.pt imgsz=32 data=coco8.yaml"],
+    },
 }
 
 
@@ -524,12 +535,13 @@ INT8_FORMATS = frozenset(
         "xilinx",
         "executorch",
         "stedgeai",
+        "ethos",
     }
 )
 W8A16_FORMATS = frozenset({"coreml", "litert", "qnn"})  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
 FP32_UNSUPPORTED_FORMATS = frozenset(
-    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp"}
+    {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "ethos"}
 )
 # (label, supporting formats) per quantize precision, used to list valid options in errors. 32/None (FP32) is universal except FP32_UNSUPPORTED_FORMATS.
 QUANTIZE_PRECISIONS = (
@@ -650,6 +662,7 @@ class Exporter:
         export_ascend: Export model to Huawei Ascend format.
         export_xilinx: Export model to AMD Xilinx Vitis AI format.
         export_stedgeai: Export model to ST Edge AI ONNX format.
+        export_ethos: Export model to Arm Ethos-U ExecuTorch format.
 
     Examples:
         Export a YOLO26 model to TorchScript format
@@ -757,6 +770,7 @@ class Exporter:
             "xilinx",
             "nxp",
             "rdk",
+            "ethos",
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
@@ -787,6 +801,13 @@ class Exporter:
             hailo_archs = ("hailo8", "hailo8l", "hailo10h", "hailo15h", "hailo15l")
             if self.args.name not in hailo_archs:
                 raise ValueError(f"Invalid Hailo architecture '{self.args.name}'. Valid names are {hailo_archs}.")
+        if fmt == "ethos":
+            if not self.args.name:
+                LOGGER.warning(
+                    "Arm Ethos-U export requires a missing 'name' arg for the target NPU. "
+                    "Using default name='ethos-u85-256'."
+                )
+            self.args.name = str(self.args.name or "ethos-u85-256").lower()
         if fmt == "imx":
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
@@ -815,12 +836,17 @@ class Exporter:
             nc = head.linear.out_features if isinstance(head, Classify) else getattr(head, "nc", 999)
             model.names = default_class_names(nc=nc)
         model.names = check_class_names(model.names)
-        if hasattr(model, "end2end"):  # the Axelera runtime decodes the NMS-free head, so nms=None keeps it there
+        # The Axelera and Arm Ethos-U runtimes decode the NMS-free head, so nms=None keeps it there. Ethos-U exports
+        # the raw one-to-one outputs of a YOLO26 Detect head (ethos_wrapper), no top-k: TOSA has none.
+        ethos_raw_head = fmt == "ethos" and type(head) is Detect and getattr(head, "reg_max", 0) == 1
+        if hasattr(model, "end2end"):
             model.end2end = self.args.nms is False or (
-                fmt == "axelera" and getattr(head, "one2one_cv2", None) is not None
+                (fmt == "axelera" or ethos_raw_head) and getattr(head, "one2one_cv2", None) is not None
             )
         if getattr(model, "end2end", False):
-            if fmt in {"rknn", "ncnn", "executorch", "paddle", "imx", "edgetpu", "qnn", "nxp", "stedgeai"}:
+            if fmt in {"rknn", "ncnn", "executorch", "paddle", "imx", "edgetpu", "qnn", "nxp", "stedgeai"} or (
+                fmt == "ethos" and not ethos_raw_head
+            ):
                 # Disable the end2end branch for formats without top-k support
                 model.end2end = False
                 LOGGER.warning("This export format does not support end2end models, disabling the end2end branch.")
@@ -1026,10 +1052,14 @@ class Exporter:
             from ultralytics.utils.export.stedgeai import stedgeai_wrapper
 
             model = stedgeai_wrapper(model)
-        if fmt == "executorch":
+        if fmt in {"executorch", "ethos"}:
             from ultralytics.utils.export.executorch import executorch_wrapper
 
             model = executorch_wrapper(model)
+        if fmt == "ethos":
+            from ultralytics.utils.export.ethos import ethos_wrapper
+
+            model = ethos_wrapper(model)
         for m in model.modules():
             if isinstance(m, SPPF):
                 m.export = True
@@ -1677,6 +1707,22 @@ class Exporter:
             prefix=prefix,
             calibration_dataset=self.get_int8_calibration_dataloader(prefix) if self.args.quantize == 8 else None,
             fp16=self.args.quantize == 16,
+        )
+
+    @try_export
+    def export_ethos(self, prefix=colorstr("Ethos:")):  # noqa: B008
+        """Export YOLO model to Arm Ethos-U NPU ExecuTorch *.pte format."""
+        assert TORCH_2_9, f"ExecuTorch requires torch>=2.9.0 but torch=={TORCH_VERSION} is installed"
+        from ultralytics.utils.export.ethos import torch2ethos
+
+        return torch2ethos(
+            self.model,
+            self.file,
+            self.im,
+            dataset=self.get_int8_calibration_dataloader(prefix),
+            target=self.args.name,
+            metadata=self.metadata,
+            prefix=prefix,
         )
 
     @try_export

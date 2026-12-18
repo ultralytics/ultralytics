@@ -600,8 +600,10 @@ class LoadPilAndNumpy:
             im = ImageOps.exif_transpose(im) if im.getexif().get(274, 1) in range(2, 9) else im  # skip the upright copy
             if im.mode.startswith("I;16"):  # convert() clips 16-bit values at 255, scale them like cv2 does
                 im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))
-            flag = "L" if channels == 1 else im.mode if (channels, im.mode) in ((2, "LA"), (4, "RGBA")) else "RGB"
-            im = np.asarray(im if im.mode == flag else im.convert(flag))  # convert() copies even when mode matches
+            flag = "L" if channels == 1 or im.mode in {"1", "L", "I", "F"} else "RGB"
+            if im.mode != flag and (channels, im.mode) not in ((2, "LA"), (4, "RGBA")):
+                im = im.convert(flag)
+            im = np.asarray(im)
         elif im.dtype == np.uint16:  # e.g. cv2.IMREAD_UNCHANGED frames, scaled to 8 bits like imread and PIL I;16
             im = (im >> 8).astype(np.uint8)
         elif im.dtype.kind == "f":  # 0-255 floats as uint8: cv2, PIL (classify) and MPS reject some float dtypes
@@ -612,11 +614,9 @@ class LoadPilAndNumpy:
         # ahead of the cvtColor calls, which assert on an empty input instead of raising this message.
         if im.ndim != 3 or not all(im.shape):
             raise ValueError(f"Expected a single (H, W, C) image, but got array of shape {im.shape}")
-        if pil:
-            if im.shape[2] <= 2:
-                return im
-            return cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if im.shape[2] == 4 else cv2.COLOR_RGB2BGR)
         c = im.shape[2]
+        if pil and c >= 3:
+            return cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if c == 4 else cv2.COLOR_RGB2BGR)
         if c == channels:
             return im
         if c == 2:  # gray + alpha

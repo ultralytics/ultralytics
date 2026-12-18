@@ -36,8 +36,8 @@ def torch2coreai(
         model (torch.nn.Module): Model to export.
         im (torch.Tensor): Example input driving `torch.export`.
         output_file (Path | str): Destination `.aimodel` asset directory.
-        quantize (int | str | None): 16 for an FP16 asset, 8 for INT8 weights and activations, 'w8a16' for INT8
-            weights with FP16 activations, None or 32 for FP32.
+        quantize (int | str | None): 16 for an FP16 asset, 8 for INT8 weights and activations, 'w8a16' for INT8 weights
+            with FP16 activations, None or 32 for FP32.
         metadata (dict | None): Ultralytics metadata, written into the asset's own metadata.json.
         prefix (str): Log message prefix.
         calibration_dataset (DataLoader | None): Batches of uint8 images that calibrate the activation ranges of

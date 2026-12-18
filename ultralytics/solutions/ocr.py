@@ -151,6 +151,9 @@ class OCR(BaseSolution):
         >>> print(result.texts)
     """
 
+    class _Profile(ops.Profile, threading.local):
+        """Keep both timers on the calling thread while detection and recognition overlap across pages."""
+
     def __init__(self, **kwargs: Any) -> None:
         """Initialize OCR with a YOLO text detector and the PP-OCRv6 recognizer or a custom crop-recognition callable."""
         kwargs["tracker"] = None

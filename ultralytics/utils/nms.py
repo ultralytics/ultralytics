@@ -1,14 +1,18 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-import sys
+from __future__ import annotations
+
 import time
 
+import numpy as np
 import torch
 
 from ultralytics.utils import LOGGER, PREDICT_IOU, PREDICT_MAX_DET
 from ultralytics.utils.metrics import batch_probiou, box_iou
 from ultralytics.utils.ops import xywh2xyxy
 from ultralytics.utils.torch_utils import TORCH_1_13
+
+TORCHVISION_NMS_MIN = 128  # more boxes run torchvision's NMS kernel, imported (~1s) only when first needed
 
 
 def non_max_suppression(
@@ -26,6 +30,7 @@ def non_max_suppression(
     rotated: bool = False,
     end2end: bool = False,
     return_idxs: bool = False,
+    candidates=None,
 ):
     """Perform non-maximum suppression (NMS) on prediction results.
 
@@ -52,6 +57,7 @@ def non_max_suppression(
         rotated (bool): Whether to handle Oriented Bounding Boxes (OBB).
         end2end (bool): Whether the model is end-to-end and doesn't require NMS.
         return_idxs (bool): Whether to return the indices of kept detections.
+        candidates (list | None): Optional destination for each image's detections before suppression.
 
     Returns:
         (list[torch.Tensor] | tuple[list[torch.Tensor], list[torch.Tensor]]): List of detections per image with shape
@@ -94,8 +100,7 @@ def non_max_suppression(
     prediction = prediction.transpose(-1, -2)  # shape(1,84,6300) to shape(1,6300,84)
     b, a = xc.nonzero(as_tuple=True)  # image and anchor index of every candidate in the batch
     # One NMS call for the whole batch, bounded by its suppression-mask memory
-    batched = bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and "torchvision" in sys.modules
-    batched &= len(b) <= min(max_nms, 8192)
+    batched = bs > 1 and not (rotated or multi_label) and xc.is_cuda and TORCH_1_13 and len(b) <= min(max_nms, 8192)
     box, cls, mask = prediction[b, a].split((4, nc, extra), 1)
     if multi_label:
         i, j = torch.where(cls > conf_thres)
@@ -109,23 +114,28 @@ def non_max_suppression(
         filt = (det[:, 5:6] == classes).any(1)
         det, b, a = det[filt], b[filt], a[filt]
 
+    if not batched or candidates is not None:
+        counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
+        detections = det.split(counts)
+        if candidates is not None:
+            candidates.extend(detections)
     if batched:
-        import torchvision
-
         # The class offsets of the loop below, then one row offset per image that float64 adds without rounding
         boxes = (det[:, :4] + det[:, 5:6] * (0 if agnostic else max_wh)).double()
         boxes[:, 1::2] += (b * ((nc + 1) * max_wh))[:, None]
-        i = torchvision.ops.nms(boxes, det[:, 4].double(), iou_thres)
+        i = nms_boxes(boxes, det[:, 4].double(), iou_thres)
         i = i[b[i].argsort(stable=True)]  # group by image, each still in descending confidence order
         counts = torch.bincount(b[i], minlength=bs).tolist()
         output = [v[:max_det] for v in det[i].split(counts)]
         return (output, [v[:max_det] for v in a[i].split(counts)]) if return_idxs else output
 
+    if not rotated and prediction.device.type != "xpu" and min(max(counts, default=0), max_nms) > TORCHVISION_NMS_MIN:
+        import torchvision  # noqa: F401, before the time limit starts: large candidate sets use its NMS kernel
+
     t = time.time()
     output = [torch.zeros((0, 6 + extra), device=prediction.device)] * bs
     keepi = [torch.empty(0, dtype=torch.long, device=prediction.device)] * bs  # to store the kept idxs
-    counts = [len(b)] if bs == 1 else torch.bincount(b, minlength=bs).tolist()
-    for xi, (x, xk) in enumerate(zip(det.split(counts), a.split(counts))):  # image index, (preds, preds indices)
+    for xi, (x, xk) in enumerate(zip(detections, a.split(counts))):  # image index, (preds, preds indices)
         # Check shape
         n = x.shape[0]  # number of boxes
         if not n:  # no boxes
@@ -137,8 +147,7 @@ def non_max_suppression(
         c = x[:, 5:6] * (0 if agnostic else max_wh)  # classes
         scores = x[:, 4]  # scores
         boxes = torch.cat((x[:, :2] + c, x[:, 2:4], x[:, -1:]), dim=-1) if rotated else x[:, :4] + c
-        i = nms_boxes(boxes, scores, iou_thres, rotated=rotated)
-        i = i[:max_det]  # limit detections
+        i = nms_boxes(boxes, scores, iou_thres, rotated=rotated, max_det=max_det)
 
         output[xi], keepi[xi] = x[i], xk[i]
         if (time.time() - t) > time_limit:
@@ -148,16 +157,30 @@ def non_max_suppression(
     return (output, keepi) if return_idxs else output
 
 
-def nms_boxes(boxes: torch.Tensor, scores: torch.Tensor, iou: float, rotated: bool = False) -> torch.Tensor:
-    """Suppress boxes already offset by class, retaining the existing device-specific NMS implementation."""
-    if rotated:
-        return TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
-    # Keep torchvision lazy and preserve XPU's native torch path.
-    if boxes.device.type != "xpu" and "torchvision" in sys.modules:
+def nms_boxes(
+    boxes: torch.Tensor, scores: torch.Tensor, iou: float, rotated: bool = False, max_det: int | None = None
+) -> torch.Tensor:
+    """Suppress boxes already offset by class and return up to max_det indices in descending score order."""
+    if rotated and boxes.device.type == "cpu" and len(boxes) > 256:
+        # Dense text: Fast NMS compares each column only with earlier rows, including those already suppressed.
+        order = scores.argsort(descending=True)
+        boxes = boxes[order]
+        keep = torch.zeros_like(order, dtype=torch.bool)
+        for j in range(0, len(boxes), 256):
+            overlaps = batch_probiou(boxes[: j + 256], boxes[j : j + 256])
+            keep[j : j + 256] = ~(overlaps.triu_(diagonal=1 - j) > iou).any(0)
+            if max_det is not None and keep[: j + 256].sum() >= max_det:
+                break
+        indices = order[keep]
+    elif rotated:
+        indices = TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
+    elif len(boxes) > TORCHVISION_NMS_MIN and boxes.device.type != "xpu":  # torchvision has no XPU kernel
         import torchvision
 
-        return torchvision.ops.nms(boxes, scores, iou)
-    return TorchNMS.nms(boxes, scores, iou)
+        indices = torchvision.ops.nms(boxes, scores, iou)
+    else:
+        indices = TorchNMS.nms(boxes, scores, iou)
+    return indices[:max_det]
 
 
 class TorchNMS:
@@ -224,7 +247,10 @@ class TorchNMS:
 
     @staticmethod
     def nms(boxes: torch.Tensor, scores: torch.Tensor, iou_threshold: float) -> torch.Tensor:
-        """Optimized NMS with early termination that matches torchvision behavior exactly.
+        """Greedy NMS matching torchvision, run on the host after a single device-to-host copy.
+
+        Each kept box, in descending score order, suppresses the later boxes that overlap it by more than the threshold.
+        Overlaps are evaluated in blocks of 256 sorted boxes against the boxes still kept, bounding memory.
 
         Args:
             boxes (torch.Tensor): Bounding boxes with shape (N, 4) in xyxy format.
@@ -232,7 +258,7 @@ class TorchNMS:
             iou_threshold (float): IoU threshold for suppression.
 
         Returns:
-            (torch.Tensor): Indices of boxes to keep after NMS.
+            (torch.Tensor): Indices of boxes to keep after NMS, sorted by descending score.
 
         Examples:
             Apply NMS to a set of boxes
@@ -240,44 +266,23 @@ class TorchNMS:
             >>> scores = torch.tensor([0.9, 0.8])
             >>> keep = TorchNMS.nms(boxes, scores, 0.5)
         """
-        if boxes.numel() == 0:
-            return torch.empty((0,), dtype=torch.int64, device=boxes.device)
-
-        # Pre-allocate and extract coordinates once
-        x1, y1, x2, y2 = boxes.unbind(1)
-        areas = (x2 - x1) * (y2 - y1)
-
-        # Sort by scores descending
-        order = scores.argsort(0, descending=True)
-
-        # Pre-allocate keep list with maximum possible size
-        keep = torch.zeros(order.numel(), dtype=torch.int64, device=boxes.device)
-        keep_idx = 0
-        while order.numel() > 0:
-            i = order[0]
-            keep[keep_idx] = i
-            keep_idx += 1
-
-            if order.numel() == 1:
-                break
-            # Vectorized IoU calculation for remaining boxes
-            rest = order[1:]
-            xx1 = torch.maximum(x1[i], x1[rest])
-            yy1 = torch.maximum(y1[i], y1[rest])
-            xx2 = torch.minimum(x2[i], x2[rest])
-            yy2 = torch.minimum(y2[i], y2[rest])
-
-            # Fast intersection and IoU
-            w = (xx2 - xx1).clamp_(min=0)
-            h = (yy2 - yy1).clamp_(min=0)
-            inter = w * h
-            # Early exit: skip IoU calculation if no intersection
-            if inter.sum() == 0:
-                # No overlaps with current box, keep all remaining boxes
-                order = rest
-                continue
-            iou = inter / (areas[i] + areas[rest] - inter)
-            # Keep boxes with IoU <= threshold
-            order = rest[iou <= iou_threshold]
-
-        return keep[:keep_idx]
+        f64 = boxes.dtype == torch.float64  # torchvision accumulates in float64 for float64 boxes, otherwise float32
+        dtype = torch.float64 if f64 or scores.dtype == torch.float64 else torch.float32  # sort at score precision
+        x = torch.cat((boxes.to(dtype), scores[:, None].to(dtype)), 1).detach().cpu().numpy()
+        order = np.argsort(-x[:, 4], kind="stable")
+        x1, y1, x2, y2 = x[order, :4].astype(np.float64 if f64 else np.float32, copy=False).T
+        # torchvision compares IoUs in float64 on CPU and against a float32 threshold on accelerators; an array, as
+        # NumPy 1.x would cast a float64 scalar down to the float32 IoUs
+        thr = np.array([iou_threshold if boxes.device.type == "cpu" else np.float32(iou_threshold)], np.float64)
+        keep = np.ones(len(order), dtype=bool)
+        with np.errstate(invalid="ignore", divide="ignore"):  # degenerate boxes give NaN IoUs that suppress nothing
+            area = (x2 - x1) * (y2 - y1)
+            for s in range(0, len(order), 256):
+                r, c = np.arange(s, min(s + 256, len(order)))[:, None], np.flatnonzero(keep[s:]) + s
+                w = (np.minimum(x2[r], x2[c]) - np.maximum(x1[r], x1[c])).clip(0)
+                inter = w * (np.minimum(y2[r], y2[c]) - np.maximum(y1[r], y1[c])).clip(0)
+                over = (inter / (area[r] + area[c] - inter) > thr) & (c > r)
+                for i, row in zip(r[:, 0].tolist(), over):
+                    if keep[i]:
+                        keep[c[row]] = False
+        return torch.from_numpy(order[keep]).to(boxes.device)

@@ -116,7 +116,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Qualcomm QNN](qnn.md): Compile Ultralytics YOLO models locally into the QNN (AI Engine Direct) context-binary format with the [ONNX Runtime](https://onnxruntime.ai/) QNN Execution Provider for inference on the Hexagon NPU of Snapdragon and Dragonwing devices.
 
-- [Raspberry Pi](../guides/raspberry-pi.md): Run YOLO26 models on Raspberry Pi 4 and 5, with NCNN export and Raspberry Pi 5 benchmarks across eight formats.
+- [Raspberry Pi](../guides/raspberry-pi.md): Run YOLO26 models on Raspberry Pi 4 and 5, with ExecuTorch and NCNN export and Raspberry Pi 5 benchmarks across eight formats.
 
 - [Rockchip RKNN](rockchip-rknn.md): Developed by [Rockchip](https://www.rock-chips.com/), RKNN is a neural network inference framework optimized for Rockchip's hardware platforms, particularly their NPUs, for real-time AI inference on edge devices.
 
@@ -154,7 +154,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Ray Tune](ray-tune.md): Run [hyperparameter tuning](https://www.ultralytics.com/glossary/hyperparameter-tuning) for your Ultralytics models at any scale.
 
-- [Roboflow](roboflow.md): Facilitate dataset labeling and management for Ultralytics models, offering annotation tools to label images.
+- [Roboflow](roboflow.md): Import existing datasets into Ultralytics Platform or train locally from a YOLO export.
 
 - [TensorBoard](tensorboard.md): Visualize your Ultralytics training runs and monitor model metrics.
 

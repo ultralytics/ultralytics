@@ -456,11 +456,6 @@ nav:
           - Songdo Vision OBB: datasets/obb/songdo-vision-obb.md
       - Multi-Object Tracking:
           - datasets/track/index.md
-      - Explorer:
-          - datasets/explorer/index.md
-          - Explorer API: datasets/explorer/api.md
-          - Explorer Dashboard Demo: datasets/explorer/dashboard.md
-          - VOC Exploration Example: datasets/explorer/explorer.md
   - Solutions:
       - Solutions: solutions/index.md
       - Analytics: guides/analytics.md
@@ -472,7 +467,7 @@ nav:
       - Object Counting: guides/object-counting.md
       - Object Counting in Regions: guides/region-counting.md
       - Object Cropping: guides/object-cropping.md
-      - OCR: guides/ocr.md
+      - YOLO-OCR: guides/ocr.md
       - Parking Management: guides/parking-management.md
       - Queue Management: guides/queue-management.md
       - Security Alarm System: guides/security-alarm-system.md
@@ -881,8 +876,8 @@ nav:
               - openvino: reference/utils/export/openvino.md
               - paddle: reference/utils/export/paddle.md
               - qnn: reference/utils/export/qnn.md
-              - rknn: reference/utils/export/rknn.md
               - rdk: reference/utils/export/rdk.md
+              - rknn: reference/utils/export/rknn.md
               - stedgeai: reference/utils/export/stedgeai.md
               - tensorflow: reference/utils/export/tensorflow.md
               - torchscript: reference/utils/export/torchscript.md
@@ -896,6 +891,7 @@ nav:
           - nms: reference/utils/nms.md
           - ops: reference/utils/ops.md
           - patches: reference/utils/patches.md
+          - plots: reference/utils/plots.md
           - plotting: reference/utils/plotting.md
           - tal: reference/utils/tal.md
           - torch_utils: reference/utils/torch_utils.md

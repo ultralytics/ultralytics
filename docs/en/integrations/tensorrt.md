@@ -35,7 +35,7 @@ Install the Ultralytics package on a machine with an NVIDIA GPU and CUDA. On Lin
 pip install ultralytics
 ```
 
-For other installation methods, see the [installation guide](../quickstart.md). Then [export your model](https://academy.ultralytics.com/courses/yolo-in-production/optimize-with-tensorrt) and load the exported engine to run inference or validate its accuracy. Inference and validation require an NVIDIA GPU. Building a YOLO26n engine takes one to three minutes on an NVIDIA T4.
+For other installation methods, see the [installation guide](../quickstart.md). Then [export your model](https://academy.ultralytics.com/courses/yolo-in-production/optimize-with-tensorrt) and load the exported engine to run inference or validate its accuracy. Inference and validation require an NVIDIA GPU.
 
 !!! example "Export"
 
@@ -236,7 +236,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Benchmarks
 
-The [YOLO26 model page](../models/yolo26.md) lists the TensorRT 10 speed of every model on an NVIDIA T4 GPU for all tasks except semantic segmentation.
+The [YOLO26 model page](../models/yolo26.md) reports TensorRT 11.5 FP16 latency on an NVIDIA RTX PRO 6000 for every task.
 
 ### FP32, FP16, and INT8 Compared
 
@@ -301,6 +301,15 @@ The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines
 For NVIDIA Jetson and DGX Spark, see the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) and the [DGX Spark guide](../guides/nvidia-dgx-spark.md).
 
 Measured with `ultralytics` 8.4.211, TensorRT 11.4.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing.
+
+### YOLO26s INT8 Accuracy on TensorRT 11.5
+
+Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **1.80 points**. Both engines used TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the one-to-one classification branch in floating point; the TensorRT 11.4 INT8 results in the benchmark tables above were measured with `ultralytics` 8.4.211, before the change.
+
+| One-to-one classification layers kept in floating point | mAP50-95 | mAP50 |
+| ------------------------------------------------------- | -------- | ----- |
+| Output convolution only                                 | 44.33    | 59.60 |
+| Entire branch                                           | 46.13    | 62.51 |
 
 ## About TensorRT
 

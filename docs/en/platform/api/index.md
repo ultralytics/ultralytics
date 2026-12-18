@@ -132,7 +132,7 @@ Authorization: Bearer YOUR_API_KEY
 
     ```javascript
     const response = await fetch("https://api.ultralytics.com/v1/account/summary", {
-      headers: { Authorization: "Bearer YOUR_API_KEY" },
+        headers: { Authorization: "Bearer YOUR_API_KEY" },
     });
     const account = await response.json();
     ```
@@ -362,6 +362,9 @@ Returns the full dataset object under a `dataset` key, including `classNames`, `
 user-defined `metadata` object. While an import of 10,000 or more images is processing, editors also receive
 `processingProgress` with `stage`, `percent`, and, when known, `processed`, `total`, and `objects` (cloud objects
 scanned).
+
+A cloned dataset also returns `clonedFrom`, the source dataset's ID, and, when you can view the source,
+`cloneSource` with its current `owner` and `dataset` for building the next request.
 
 ### Create Dataset
 
@@ -1222,7 +1225,8 @@ starts a run.
 `GET` on the same path (`client.datasets.batch(owner, dataset)`) returns the in-flight run and its progress, or the last
 finished run until it is dismissed, whose `results` include `partialImages` when a generative model's run kept only the
 complete boxes of truncated output; `DELETE` (`client.datasets.delete_batch(owner, dataset)`) cancels an in-flight run or
-settles billing and dismisses the finished summary.
+settles billing and dismisses the finished summary. It returns `action` (`cancelled`, `dismissed`, or `none` when
+there was nothing to cancel or dismiss) and `jobId` (null without a run).
 
 The same endpoint [blurs faces](../data/datasets.md#blur-faces) with `"operation": "blur"`, `confidence` (default
 `0.25`), and `boxScale` (`0.5`–`1.5`, default `1`); `imageId` limits the run to one image. It creates no version and
@@ -1261,7 +1265,8 @@ Filename or content conflicts return `409` until you choose a basket-wide `confl
 DELETE /v1/images/bulk
 ```
 
-**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`)
+**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`; `sample=...`
+needs `ultralytics-platform>=0.2.10`)
 
 ```json
 {
@@ -1272,7 +1277,12 @@ DELETE /v1/images/bulk
 Deletes up to 1,000 images from a single dataset and returns `deletedCount` and `deletedImageIds`. To delete by
 filter instead, send the same [`where` selection](#copy-or-move-images) as Copy or Move Images and continue with
 `nextCursor`. Each call commits on its own, so retrying a filtered delete after a timeout can delete the next matching
-batch.
+batch. Without `sample`, a filtered delete takes matches in ascending ID order, never at random.
+
+To delete a random subset in one call, send `where` without `limit` or `cursor` plus `sample`: `size` is the number of
+images to delete (up to 5,000) and `total` is the matching count from [List Dataset Images](#list-dataset-images) with
+the same filters and `hasError=false`. Platform deletes exactly `size` images in the same stable shuffle as
+`sort=random`; if the matching count has changed, it returns `409` and deletes nothing.
 
 ### Get Signed Image URLs
 
@@ -1928,6 +1938,8 @@ GET /v1/models/{owner}/{project}/{model}/exports
 | `status`  | string | Filter by `queued`, `starting`, `running`, `completed`, `failed`, or `cancelled` |
 | `limit`   | int    | Maximum exports to return (default: 20, max: 100)                                |
 
+**Response:** `exports` (newest first, up to `limit`), `statusCounts`, and `region`. `statusCounts` maps each status to the number of the model's exports that match the `status` filter, counted before `limit` applies, for example `{"completed": 12, "failed": 1}`. Statuses with no matching exports are omitted.
+
 ### Create Export
 
 ```http
@@ -1970,7 +1982,8 @@ While an export of the same format is in flight for the model, a new request ret
 
 **Supported Formats:**
 
-Use the `format` argument in the table below. PyTorch is the source format. [D-Robotics RDK](../../integrations/rdk.md) requires local export on Linux x86-64, and [AXERA](../../integrations/axera.md) requires local export with the Pulsar2 compiler.
+Use the `format` argument from any row of the shared export table below. PyTorch is the source format
+and is not an API export target.
 
 {% include "macros/export-table.md" %}
 
@@ -2050,6 +2063,8 @@ GET /v1/deployments/{owner}
 | `limit`   | int    | Maximum deployments to return (default: 20, max: 100)                |
 
 Anonymous callers must filter by one public model; listing a whole workspace requires authentication.
+
+**Response:** `deployments` (newest first, up to `limit`), `total`, `statusCounts`, and `region`. `total` is the number of deployments that match the `status` and `model` filters, counted before `limit` applies, and `statusCounts` splits that number by status, for example `{"ready": 3, "stopped": 2}`. Statuses with no matching deployments are omitted.
 
 ### Create Deployment
 
@@ -2287,6 +2302,13 @@ PUT /v1/workflows
 Send `version: 0` to create an agent. To update one, send its `id` and the `version` returned by your last list or save;
 a stale `version` returns `409`, so list the agent again and retry. A graph whose connections form a cycle or give a
 block more than one input returns `400`.
+
+An edge from a **Gate** follows **True** by default. Set `"sourceHandle": "false"` on the edge to follow **False**.
+
+A source **Dataset** block filters images before applying `maxInputs`. Set `config.labels` to `"all"`, `"labeled"`,
+or `"unlabeled"`. For a class filter, supply the numeric ID and exact name, such as `{"labels": 0, "className": "person"}`.
+On the destination, set `config.copy` to `"images"` (default), `"all"`, or `"selected"` to
+[choose which annotations to keep](../agents.md#collect-images-for-review).
 
 ```python
 from ultralytics_platform import Platform

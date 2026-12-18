@@ -237,7 +237,7 @@ class Results(SimpleClass, DataExportMixin):
         save_txt: Save detection results to a text file.
         save_crop: Save cropped detection images to specified directory.
         summary: Convert inference results to a summarized dictionary.
-        to_df: Convert detection results to a Polars DataFrame.
+        to_df: Return detection results as a built-in table.
         to_json: Convert detection results to JSON format.
         to_csv: Convert detection results to a CSV format.
 
@@ -742,11 +742,11 @@ class Results(SimpleClass, DataExportMixin):
         if self.probs is not None:
             return f"{', '.join(f'{self.names[j]} {self.probs.data[j]:.2f}' for j in self.probs.top5)}, "
         if boxes:
-            counts = torch.as_tensor(boxes.cls, dtype=torch.int64).bincount()  # no-op for torch, converts numpy()
+            counts = torch.as_tensor(boxes.cpu().cls, dtype=torch.int64).bincount()  # count on host, no GPU kernels
             return "".join(f"{n} {self.names[i]}{'s' * (n > 1)}, " for i, n in enumerate(counts.tolist()) if n > 0)
         if self.depth is not None:
-            d = self.depth.data
-            d = d[d > 0]
+            d = self.depth.data.reshape(-1)
+            d = d if (d > 0).all() else d[d > 0]  # skip the masked copy when every pixel is valid
             return f"depth {float(d.min()):.2f}-{float(d.max()):.2f}m, " if len(d) else "depth (no valid pixels), "
         return ""
 

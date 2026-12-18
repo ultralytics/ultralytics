@@ -7,6 +7,6 @@
 | `conf`       | `float`         | `0.25`         | Minimum confidence for detections passed to SAM.                                                                                                                 |
 | `iou`        | `float`         | `None`         | IoU threshold for suppressing overlapping detections before segmentation. Leave unset to use the prediction default (`0.5`).                                     |
 | `imgsz`      | `int`           | `640`          | Target detector image size in pixels, rounded up to a multiple of the model stride.                                                                              |
-| `max_det`    | `int`           | `None`         | Maximum box prompts per image. Leave unset to use the prediction default (`1000`).                                                                               |
+| `max_det`    | `int`           | `None`         | Maximum box prompts per image. Defaults to `1000` or the higher limit saved in a PyTorch checkpoint.                                                             |
 | `classes`    | `list[int]`     | `None`         | Limit annotations to detector class IDs, for example `[0, 1]` for people and bicycles with COCO weights.                                                         |
 | `output_dir` | `str` or `Path` | `None`         | Directory for YOLO polygon labels. Defaults to `<data>_auto_annotate_labels` beside the image directory. Images with no valid polygons receive empty text files. |

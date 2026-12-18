@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import functools
 import glob
 import inspect
@@ -30,7 +31,7 @@ from ultralytics.utils import (
     GIT,
     IS_COLAB,
     IS_DOCKER,
-    IS_KAGGLE,
+    IS_JUPYTER,
     IS_PIP_PACKAGE,
     LINUX,
     LOGGER,
@@ -52,6 +53,7 @@ from ultralytics.utils import (
     downloads,
     env_bool,
     is_github_action_running,
+    is_pip_package,
     url2file,
 )
 from ultralytics.utils.files import missing_path_hint
@@ -163,13 +165,19 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
         >>> parse_requirements(package="ultralytics")
     """
     if package:
-        from packaging.markers import Marker  # scoped, 'packaging' is a matplotlib dependency
+        if not is_pip_package("packaging"):
+            check_requirements("packaging")
+        if is_pip_package("packaging"):
+            from packaging.markers import Marker
+        else:
+            LOGGER.warning("Install packaging to include conditional dependencies in the report.")
+            Marker = None
 
         requires = [
             x
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
             if ("extra == " in x) == bool(extra)
-            and (";" not in x or Marker(x.partition(";")[2]).evaluate({"extra": extra}))
+            and (";" not in x or (Marker and Marker(x.partition(";")[2]).evaluate({"extra": extra})))
         ]
     else:
         requires = Path(file_path).read_text().splitlines()
@@ -452,25 +460,54 @@ def check_font(font=FONT):
     Returns:
         (Path | str | None): Resolved font file path, or None if the font is not found locally and cannot be downloaded.
     """
-    from matplotlib import font_manager  # scope for faster 'import ultralytics'
-
-    # Check USER_CONFIG_DIR
-    name = Path(font).name
+    path = Path(font).expanduser()
+    if path.is_file():
+        return path.resolve()
+    name = path.name
     file = USER_CONFIG_DIR / name
-    if file.exists():
+    if file.is_file():
         return file
 
-    # Check system fonts in matplotlib's cached list only: findSystemFonts() rescans the OS (8s on macOS), and a miss
-    # is routine (e.g. Arial.Unicode.ttf on macOS) until the download below lands in USER_CONFIG_DIR
-    matches = [f.fname for f in font_manager.fontManager.ttflist if font in f.fname and os.path.exists(f.fname)]
-    if any(matches):
-        return matches[0]
+    # Pillow searches by exact filename, but Arial Unicode MS ships under several names and cases.
+    key = name.casefold()
+    unicode_names = {
+        FONT_UNICODE.casefold(),
+        "arial unicode.ttf",
+        "arial unicode ms.ttf",
+        "arialuni.ttf",
+        "arialunicodems.ttf",
+    }
+    if key == FONT.casefold() or key in unicode_names:
+        names = {key} if key == FONT.casefold() else unicode_names
+        home = Path(os.path.expanduser("~"))
+        if MACOS:
+            dirs = (Path("/System/Library/Fonts/Supplemental"), home / "Library/Fonts", Path("/Library/Fonts"))
+        elif WINDOWS:
+            local = Path(os.getenv("LOCALAPPDATA", home / "AppData/Local"))
+            dirs = (local / "Microsoft/Windows/Fonts", Path(os.getenv("WINDIR", "C:/Windows")) / "Fonts")
+        else:
+            local = Path(os.getenv("XDG_DATA_HOME") or home / ".local/share")
+            system = (os.getenv("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+            dirs = (home / ".fonts", local / "fonts", *(Path(d) / "fonts" for d in system if d))
+            cached = home / ".config/Ultralytics" / name  # Reuse an existing cache when YOLO_CONFIG_DIR changes.
+            if cached.is_file():
+                return cached
+        for directory in (USER_CONFIG_DIR, *dirs):
+            for root, _, files in os.walk(directory):
+                for filename in files:
+                    if filename.casefold() in names and (Path(root) / filename).is_file():
+                        return Path(root) / filename
+                if directory == USER_CONFIG_DIR:
+                    break
+    else:
+        from PIL import ImageFont
 
-    # Download to USER_CONFIG_DIR if missing
-    url = f"{ASSETS_URL}/{name}"
-    if downloads.is_url(url, check=True):
-        downloads.safe_download(url=url, file=file)
-        return file
+        with contextlib.suppress(OSError):
+            return ImageFont.truetype(name, 10).path
+
+    if ONLINE:
+        with contextlib.suppress(ConnectionError):  # Optional fonts can fall back to Pillow's default.
+            return downloads.safe_download(url=f"{ASSETS_URL}/{name}", file=file, retry=0)
 
 
 def check_python(minimum: str = "3.8.0", hard: bool = True, verbose: bool = False) -> bool:
@@ -589,7 +626,11 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?([<>!=~]+.*)?", r_stripped)
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
-                if check_version(metadata.version(name), required) and all(
+                if not check_version(metadata.version(name), required):
+                    continue
+                if match[2] and not check_requirements("packaging", install=install):  # extra markers
+                    continue
+                if all(
                     metadata.version(x.name)  # raises PackageNotFoundError while a requested extra is not installed
                     for extra in (match[2].split(",") if match[2] else ())
                     for x in parse_requirements(package=name, extra=extra.strip())
@@ -909,7 +950,7 @@ def check_imshow(warn=False):
     """
     try:
         if LINUX:
-            assert not IS_COLAB and not IS_KAGGLE
+            assert not IS_JUPYTER
             assert "DISPLAY" in os.environ, "The DISPLAY environment variable isn't set."
         cv2.imshow("test", np.zeros((8, 8, 3), dtype=np.uint8))  # show a small 8-pixel image
         cv2.waitKey(1)
@@ -1129,7 +1170,7 @@ def print_args(args: dict | None = None, show_file=True, show_func=False):
         return clean_url(v) if (isinstance(v, str) and v.startswith("http") and len(v) > 100) else v
 
     x = inspect.currentframe().f_back  # previous frame
-    file, _, func, _, _ = inspect.getframeinfo(x)
+    file, func = x.f_code.co_filename, x.f_code.co_name
     if args is None:  # get args automatically
         args, _, _, frm = inspect.getargvalues(x)
         args = {k: v for k, v in frm.items() if k in args}
@@ -1197,7 +1238,9 @@ def is_intel():
     if "intel" in get_cpu_info().lower():
         return True
 
-    # Check GPU via xpu-smi
+    # Check GPU via xpu-smi, skipping the ~15 ms spawn attempt when it is not installed
+    if not shutil.which("xpu-smi"):
+        return False
     try:
         result = subprocess.run(["xpu-smi", "discovery"], capture_output=True, text=True, timeout=5, check=False)
         return "intel" in result.stdout.lower()

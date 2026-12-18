@@ -66,6 +66,7 @@ from ultralytics.utils import (
     MACOS,
     TQDM,
     WEIGHTS_DIR,
+    Polars,
     is_github_action_running,
 )
 from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, check_imgsz, check_yolo, is_rockchip
@@ -103,8 +104,7 @@ def benchmark(
         **kwargs (Any): Export options; nms selects the same head for native and exported benchmarks.
 
     Returns:
-        (polars.DataFrame): A Polars DataFrame of string-formatted benchmark results for each format, including status,
-            file size, metric, inference time, and FPS.
+        (Polars): A built-in table of string-formatted benchmark results, one row per format.
 
     Examples:
         Benchmark a YOLO model with default settings:
@@ -118,15 +118,6 @@ def benchmark(
     device = kwargs.pop("device")
     imgsz = check_imgsz(imgsz)
     assert imgsz[0] == imgsz[1] if isinstance(imgsz, list) else True, "benchmark() only supports square imgsz."
-
-    import polars as pl  # scope for faster 'import ultralytics'
-
-    pl.Config.set_tbl_cols(-1)  # Show all columns
-    pl.Config.set_tbl_rows(-1)  # Show all rows
-    pl.Config.set_tbl_width_chars(1000)  # Use a wide cap; older Polars panics on -1
-    pl.Config.set_tbl_hide_column_data_types(True)  # Hide data types
-    pl.Config.set_tbl_hide_dataframe_shape(True)  # Hide shape info
-    pl.Config.set_tbl_formatting("ASCII_BORDERS_ONLY_CONDENSED")
 
     format_arg = format.lower()
     intel = format_arg in AutoBackend.INTEL_FORMATS  # these runtimes map 'xpu' and 'npu' onto Intel devices
@@ -277,24 +268,23 @@ def benchmark(
 
     # Print results
     check_yolo(device="cpu" if intel else device)  # print system info
-    df = pl.DataFrame(y, schema=["Format", "Status❔", "Size (MB)", key, "Inference time (ms/im)", "FPS"], orient="row")
-    df = df.with_row_index(" ", offset=1)  # add index info
-    df_display = df.with_columns(pl.all().cast(pl.String).fill_null("-"))
+    columns = (" ", "Format", "Status❔", "Size (MB)", key, "Inference time (ms/im)", "FPS")
+    table = Polars({k: "-" if v is None else str(v) for k, v in zip(columns, (i, *row))} for i, row in enumerate(y, 1))
 
     name = model.model_name
     dt = time.time() - t0
     legend = "Benchmarks legend:  - ✅ Success  - ❎ Export passed but validation failed  - ❌️ Export failed"
-    s = f"\nBenchmarks complete for {name} on {data} at imgsz={imgsz} ({dt:.2f}s)\n{legend}\n{df_display}\n"
+    s = f"\nBenchmarks complete for {name} on {data} at imgsz={imgsz} ({dt:.2f}s)\n{legend}\n{table._format()}\n"
     LOGGER.info(s)
     with open("benchmarks.log", "a", errors="ignore", encoding="utf-8") as f:
         f.write(s)
 
     if verbose and isinstance(verbose, float):
-        metrics = df[key].to_numpy()  # values to compare to floor
+        metrics = (row[3] for row in y if row[3] is not None)
         floor = verbose  # minimum metric floor to pass, i.e. = 0.29 mAP for YOLOv5n
         assert all(x > floor for x in metrics if not np.isnan(x)), f"Benchmark failure: metric(s) < floor {floor}"
 
-    return df_display
+    return table
 
 
 class ProfileModels:

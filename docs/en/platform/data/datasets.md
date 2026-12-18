@@ -14,7 +14,9 @@ A dataset is ready to train once processing has completed and it has at least on
 
 ## Collect Images with Agents
 
-Use [Agents](../agents.md#collect-images-for-review) to add images to a dataset when a model detection meets a condition, such as confidence within a chosen range. Connect the condition to a **Dataset** block and select a destination you can edit. Images arrive unlabeled in the `train` split; existing copies are skipped. Review and label them with the existing [annotation editor](annotation.md).
+Use [Agents](../agents.md#collect-images-for-review) to filter a split by annotation status or class, then route images to another dataset based on model predictions. For example, collect unannotated images where YOLO detects a person.
+
+The destination **Dataset** block defaults to **Images only**, which copies unlabeled images into `train`. With compatible datasets you can edit, choose **All annotations** or **Selected class only** to keep existing labels and the original split. Existing copies are skipped. Review the results in the [annotation editor](annotation.md).
 
 ## Upload Dataset
 
@@ -152,7 +154,7 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     }
     ```
 
-    COCO annotations are automatically converted during upload. Detection (`bbox`), segmentation (`segmentation` polygons), and pose (`keypoints`) tasks are supported, and an object stored as several polygons is joined into one polygon. Category IDs are remapped to a dense 0-indexed sequence across all annotation files. For converting between formats, see [format conversion tools](../../datasets/detect/index.md#port-or-convert-label-formats).
+    COCO annotations are automatically converted during upload. Detection (`bbox`), segmentation (`segmentation` polygons), and pose (`keypoints`) tasks are supported, and an object stored as several polygons is joined into one polygon. Classes are matched across annotation files by category name, so split files that number their categories differently keep each label on the class its own file names, and category IDs are remapped to a dense 0-indexed sequence. For converting between formats, see [format conversion tools](../../datasets/detect/index.md#port-or-convert-label-formats).
 
 === "Classification Layouts"
 
@@ -176,6 +178,8 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
         └── dogs/
     ```
 
+    Each image takes its split from a folder above its class folder whose name starts with `train`, `val` or `test` (so `train2017/` counts as `train`), or, in the `class/split/image.jpg` layout, from the split folder inside the class folder. A class folder is never read as a split, so classes such as `valve`, `test_tube` or `train_station` stay in the split their parent folder names. A flat `class/image.jpg` archive puts every image in `train` and creates no `val` split, so before training move some images with [bulk move-to-split](#bulk-move-to-split) or [split redistribution](#split-redistribution).
+
 === "Depth"
 
     Depth archives keep RGB images and paired targets in parallel `images/` and `depth/` folders. Targets may be
@@ -193,7 +197,7 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     train: images/train
     val: images/val
     nc: 1
-    names: {0: depth}
+    names: { 0: depth }
     depth_scale: 1000 # PNG value 1000 = 1 meter
     ```
 
@@ -217,8 +221,8 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     train: images/train
     val: images/val
     masks_dir: masks # optional when the folder is named masks/
-    names: {0: road, 1: car}
-    label_mapping: {7: 0, 26: 1} # optional: source pixel IDs to class IDs
+    names: { 0: road, 1: car }
+    label_mapping: { 7: 0, 26: 1 } # optional: source pixel IDs to class IDs
     ```
 
     Masks pair with images by relative path and stem and must match the image size. Pixel values not listed in
@@ -313,7 +317,7 @@ File uploads and URL imports skip conflicts without prompting: an image is not a
 
 !!! info "Stored Image Encoding"
 
-    TIFF originals are stored byte-for-byte, except multi-band floating-point TIFFs in datasets of up to 3 channels, which training cannot read: they keep their first three bands, are scaled to 8-bit, and are re-encoded. AVIF and WebP originals are stored byte-for-byte when no resize or color change is needed. Everything else is re-encoded — WebP sources stay WebP, and all other sources (JPEG, PNG, BMP, HEIC, JP2, DNG, MPO, converted TIFF, and resized or color-changed AVIF) become JPEG at quality 92. Your original filename and source extension are retained as metadata.
+    TIFF originals are stored byte-for-byte, except floating-point TIFFs, grayscale or multi-band, in datasets of up to 3 channels, which training cannot read: they keep at most their first three bands, are scaled to 8-bit, and are re-encoded. AVIF and WebP originals are stored byte-for-byte when no resize or color change is needed. Everything else is re-encoded — WebP sources stay WebP, and all other sources (JPEG, PNG, BMP, HEIC, JP2, DNG, MPO, converted TIFF, and resized or color-changed AVIF) become JPEG at quality 92. Your original filename and source extension are retained as metadata.
 
 ![Ultralytics Platform Datasets Upload Progress Bar](https://cdn.ul.run/i/17de3eb93ee619a53dbaad3c3a73f6f4.avif)<!-- screenshot -->
 
@@ -1038,6 +1042,8 @@ Workspace viewers can inspect metadata, while members with edit access can repla
 When viewing a public dataset you do not own, click `Clone Dataset` to open the clone dialog. Review the destination workspace, name, visibility, and license, then confirm the clone. The copy includes all images, annotations, and class definitions unless you pick only some of its **Splits** or one of its saved **Versions**, and **Existing dataset** adds the images without labels to a dataset you own instead. To copy only some images, tick them in **Grid** or **Compact** view and click **Clone Images**; its **Annotations** switch decides whether their labels come along. A clone always goes to a different workspace than its source: to duplicate a dataset in its own workspace, or to copy images between datasets you can edit, create or open the destination dataset and use [Copy and Paste](#copy-and-move-images) instead. Public source datasets stay public by default unless the workspace's [default dataset visibility](../account/settings.md#default-visibility) is Private. If the original dataset has a copyleft license, the clone inherits it and the license selector is locked.
 
 For a new dataset, the clone dialog keeps **Clone Dataset** disabled while the URL is already used in the target workspace. Cloning requires enough remaining storage quota to hold the copy.
+
+A dataset created by cloning shows **Forked from** under its name and stats, linking to the source dataset's current owner and URL. The link appears only to viewers who can still open the source, so it is hidden when the source is deleted or private to a workspace they are not in.
 
 !!! note "Connected Datasets"
 

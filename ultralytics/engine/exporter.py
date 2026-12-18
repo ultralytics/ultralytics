@@ -90,7 +90,7 @@ import torch
 
 from ultralytics import __version__
 from ultralytics.cfg import QUANTIZE_DOCS_URL, TASK2CALIBRATIONDATA, TASK2DATA, get_cfg
-from ultralytics.data.build import InfiniteDataLoader, build_dataloader, build_yolo_dataset
+from ultralytics.data.build import InfiniteDataLoader, build_yolo_dataset
 from ultralytics.data.dataset import ClassificationDataset
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.autobackend import AutoBackend, check_class_names, default_class_names
@@ -357,15 +357,7 @@ EXPORT_ENVS = {
         "python": "3.12",
         "extras": ["export-base", "export-tensorflow"],
         "torch": None,
-        "requirements": [
-            "onnx2tf>=1.26.3,<1.29.0",
-            "tf_keras<=2.19.0",
-            "sng4onnx>=1.0.1",
-            "onnx_graphsurgeon>=0.3.26",
-            "ai-edge-litert>=1.2.0",
-            "onnxruntime",
-            "protobuf>=5",
-        ],
+        "requirements": [],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=saved_model model=yolo26n.pt imgsz=32"],
@@ -783,7 +775,7 @@ class Exporter:
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
-        if fmt in {"axelera", "hailo", "xilinx", "nxp", "axera"} and not self.args.data:
+        if fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk", "axera"} and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "axera" and not self.args.name:
             LOGGER.warning(
@@ -819,7 +811,8 @@ class Exporter:
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
             if not self.args.nms and model.task in {"detect", "pose", "segment"}:
-                LOGGER.warning("IMX export requires nms=True, setting nms=True.")
+                if self.args.nms is False:  # only an explicit nms=False is overridden, unset nms just defaults to True
+                    LOGGER.warning("IMX export requires nms=True, setting nms=True.")
                 self.args.nms = True
             self.args.max_det = min(self.args.max_det, 500)  # IMX500 converter limit for NMS output detections
             if model.task not in {"detect", "pose", "classify", "segment"}:
@@ -1102,7 +1095,8 @@ class Exporter:
             # predict/val accept both forms.
             model = ClassMapModel(model)
 
-        y = NMSModel(model, self.args)(im) if self.args.nms and fmt not in {"coreml", "imx"} else model(im)  # dry run
+        # Dry run on one image: it caches the head anchors, which depend only on imgsz, and gives the output shapes
+        y = (NMSModel(model, self.args) if self.args.nms and fmt not in {"coreml", "imx"} else model)(im[:1])
         if self.args.quantize == 16 and fmt in {"onnx", "torchscript"} and self.device.type != "cpu":
             im, model = im.half(), model.half()  # to FP16
 
@@ -1110,10 +1104,11 @@ class Exporter:
         self.im = im
         self.model = model
         self.file = file
+        b = im.shape[0]  # every output leads with the batch dimension
         self.output_shape = (
-            tuple(y.shape)
+            (b, *y.shape[1:])
             if isinstance(y, torch.Tensor)
-            else tuple(tuple(x.shape if isinstance(x, torch.Tensor) else []) for x in y)
+            else tuple((b, *x.shape[1:]) if isinstance(x, torch.Tensor) else () for x in y)
         )
         self.pretty_name = Path(self.model.yaml.get("yaml_file", self.file)).stem.replace("yolo", "YOLO")
         data = model.args["data"] if hasattr(model, "args") and isinstance(model.args, dict) else ""
@@ -1164,12 +1159,11 @@ class Exporter:
         if f:
             square = self.imgsz[0] == self.imgsz[1]
             imgsz = self.imgsz[0] if square else str(self.imgsz)[1:-1].replace(" ", "")
-            q = "quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
-            d = f"data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
+            q = " quantize=16" if self.args.quantize == 16 else ""  # FP16 inference flag for the val/predict hint
+            d = f" data={data}" if check_data_portable(data) else ""  # omit host paths that would not run here
             inference_commands = (
-                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz} {q}"
-                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz} "
-                f"{d} {q}"
+                f"\nPredict:         yolo predict task={model.task} model={f} imgsz={imgsz}{q}"
+                f"\nValidate:        yolo val task={model.task} model={f} imgsz={imgsz}{d}{q}"
                 if fmt in AutoBackend._BACKEND_MAP
                 else ""
             )
@@ -1222,14 +1216,16 @@ class Exporter:
             raise ValueError(f"The calibration dataset must have at least 1 image, but found {n} images.")
         if self.args.format == "axelera" and n < 100:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
-        elif self.args.format != "axelera" and n < 300:
+        elif self.args.format not in {"axelera", "hailo"} and n < 300:  # Hailo warns against its own 1,024 minimum
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
-        if n < self.args.batch:  # repeat images to fill one batch, static graphs and TensorRT calibrators need it
-            sampler = [i % n for i in range(self.args.batch)]
-            return InfiniteDataLoader(
-                dataset, self.args.batch, sampler=sampler, collate_fn=getattr(dataset, "collate_fn", None)
-            )
-        return build_dataloader(dataset, batch=self.args.batch, workers=0, drop_last=True)  # required for batch loading
+        # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
+        # fewer than `batch`: static graphs and TensorRT calibrators need it
+        b, g = self.args.batch, torch.Generator().manual_seed(0)  # a private generator leaves the global RNG untouched
+        order = torch.randperm(n, generator=g).tolist()
+        sampler = [order[i % n] for i in range(max(n - n % b, b))]
+        return InfiniteDataLoader(
+            dataset, b, sampler=sampler, generator=g, collate_fn=getattr(dataset, "collate_fn", None)
+        )
 
     def _int8_calibration_images(self, prefix=""):
         """Collect calibration batches directly into one BHWC float32 array."""
@@ -1624,16 +1620,18 @@ class Exporter:
             "TensorFlow exports not supported on macOS with Python>=3.13: the ai-edge-litert macOS wheel fails to load "
             "(missing libpywrap_litert_common.dylib). TensorFlow export works on Linux Python 3.13."
         )
-        from ultralytics.utils.export.tensorflow import onnx2saved_model
+        from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
+        if self.metadata["head"] == "RTDETRDecoder":
+            self.args.opset = self.args.opset or 19
+            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
+        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
+        check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder
 
         # Export to ONNX
-        if self.metadata["head"] == "RTDETRDecoder":
-            self.args.opset = self.args.opset or 19
-            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
         self.args.simplify = True
         f_onnx = self.export_onnx()  # ensure ONNX is available
         try:
@@ -1644,8 +1642,7 @@ class Exporter:
                 # built inline as a temporary so onnx2saved_model's `del images` frees it before the conversion phase
                 images=self._int8_calibration_images(prefix) if self.args.quantize == 8 and self.args.data else None,
                 disable_group_convolution=self.args.format == "edgetpu",
-                # TensorFlow and onnxruntime-gpu are CUDA-only
-                cuda=self.device.type == "cuda" and not rocm_is_available(),
+                cuda=cuda,
                 prefix=prefix,
             )
         finally:
@@ -1738,12 +1735,13 @@ class Exporter:
     @try_export
     def export_rknn(self, prefix=colorstr("RKNN:")):  # noqa: B008
         """Export YOLO model to RKNN format with optional INT8 quantization."""
-        from ultralytics.utils.export.rknn import onnx2rknn
+        from ultralytics.utils.export.rknn import check_rknn_requirements, onnx2rknn
 
         if self.args.opset and self.args.opset > 19:
             LOGGER.warning(f"{prefix} rknn-toolkit2 requires opset<=19, setting opset=19.")
         self.args.opset = min(self.args.opset or 19, 19)  # rknn-toolkit expects opset<=19
         self.im = self.im[:1]  # RKNN Toolkit expands the batch after calibrating the batch-1 ONNX model
+        check_rknn_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
         f_onnx = self.export_onnx()
         output_dir = Path(str(self.file).replace(self.file.suffix, f"_rknn_model{os.sep}"))
         rknn_dataset = None
@@ -1930,12 +1928,13 @@ class Exporter:
 
         calibration_images = self._int8_calibration_images(prefix)  # fixed set, every DFC pass must see the same images
         calibration_size = len(calibration_images)
-        LOGGER.warning(
-            f"\nHailo level-2 optimization will use {calibration_size} calibration images. "
-            "Hailo recommends at least 1,024 representative images for best accuracy. "
-            'Pass data="path/to/dataset.yaml". '
-            "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
-        )
+        if calibration_size < 1024:
+            LOGGER.warning(
+                f"{prefix} level-2 optimization will use {calibration_size} calibration images. "
+                "Hailo recommends at least 1,024 representative images for best accuracy. "
+                'Pass data="path/to/dataset.yaml". '
+                "See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model"
+            )
         head_index = len(self.model.model) - 1
         head = self.model.model[head_index]
         one2one = getattr(self.model, "end2end", False)
@@ -2182,7 +2181,8 @@ class NMSModel(torch.nn.Module):
             (torch.Tensor | tuple): Tensor of shape (B, max_det, 4 + 2 + extra_shape) where B is the batch size, or a
                 tuple of (detections, proto) for segmentation models, followed by any `embed` feature maps.
         """
-        from torchvision.ops import nms
+        if not self.obb:  # OBB runs its own rotated NMS, so it skips the slow torchvision import
+            from torchvision.ops import nms
 
         preds = self.model(x)
         pred = preds[0] if isinstance(preds, tuple) else preds

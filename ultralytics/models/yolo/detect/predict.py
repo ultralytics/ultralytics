@@ -83,14 +83,15 @@ class DetectionPredictor(BasePredictor):
         spatial = isinstance(feats, torch.Tensor)
         save_feats = feats is not None and not spatial
         confidence, classes = self.args.conf, self.args.classes
-        if spatial and self.args.task == "detect" and (trackers := getattr(self, "trackers", ())):
-            tracker = trackers[0]
+        candidates = None
+        trackers = getattr(self, "trackers", ()) if self.args.mode == "track" and self.args.task == "detect" else ()
+        if trackers and hasattr(tracker := trackers[0], "recovery_floor"):
             # The tracker reads its scene from every class and applies `classes` itself, unless NMS is class-agnostic or
             # tiles are merged under one max_det.
-            classes = classes if self.args.agnostic_nms or self.args.tile else None
-            # Retain low-score recovery candidates while respecting stricter detector confidence cutoffs.
-            if confidence <= tracker.args.track_low_thresh:
-                confidence = min(confidence, tracker.recovery_floor)
+            if not (self.args.agnostic_nms or self.args.tile):
+                classes, candidates = None, []
+            # Keep the scene statistics independent of the confidence required to start or report a track.
+            confidence = min(confidence, tracker.recovery_floor)
         iou = kwargs.pop("iou", self.args.iou)
         preds = nms.non_max_suppression(
             preds,
@@ -103,6 +104,7 @@ class DetectionPredictor(BasePredictor):
             end2end=getattr(self.model, "end2end", False),
             rotated=self.args.task == "obb",
             return_idxs=save_feats,
+            candidates=candidates,
         )
         if classes is not self.args.classes and max(map(len, preds)) > self.args.max_det:  # cap as filtered NMS does
             for i, p in enumerate(preds):
@@ -118,6 +120,10 @@ class DetectionPredictor(BasePredictor):
 
         results = self.construct_results(preds, img, orig_imgs, **kwargs)
 
+        if candidates:
+            for r, raw in zip(results, candidates):
+                if len(r) and (iou > 0.5 or len(r) < len(raw)):
+                    r._candidates = raw, img.shape[-2:]
         if spatial:  # Consume this batch before tile merging.
             self._feats = None
             obj_feats = [
@@ -126,7 +132,9 @@ class DetectionPredictor(BasePredictor):
             ]
         if spatial or save_feats:
             for r, f in zip(results, obj_feats):
-                r.feats = f  # add object features to results
+                if save_feats and (keep := vars(r).pop("_mask_keep", None)) is not None:
+                    f = f[keep]
+                r.feats = f
 
         return results
 
@@ -157,7 +165,7 @@ class DetectionPredictor(BasePredictor):
             fmap = fmap.float()
         samples = F.grid_sample(fmap[None], grid[None].to(fmap.dtype), align_corners=False)
         points = F.normalize(samples[0].permute(1, 2, 0).float(), dim=-1)
-        features = F.normalize(points.flatten(1), dim=-1)
+        features = points.flatten(1) * 0.5  # Four unit vectors have a combined norm of two.
         return features.reshape(len(boxes), 256, -1).mean(2) if features.shape[1] % 256 == 0 else features
 
     @staticmethod

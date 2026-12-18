@@ -44,7 +44,7 @@ It then runs the LiteRT export and writes `yolo26n.tflite` next to the checkpoin
 - **Precision**: `quantize=16`, and the earlier `half=True`, stop with `quantize=16 (FP16) is not supported; format='litert' supports quantize=8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 'w8a32' (dynamic INT8), 32 or None (FP32).` `quantize=8`, and the earlier `int8=True`, write `yolo26n_int8.tflite`, calibrated on the task's default dataset, `coco8.yaml` for detection, when `data` is not set.
 - **`nms`**: `nms` was a TF.js export argument and is not a LiteRT one, so `nms=True` logs `format=litert does not support embedded NMS; using nms=None.`
 - **Export host**: the export runs on Linux x86-64 and on macOS with Apple silicon, with Python 3.10 or newer. On Windows and on Linux ARM64 it stops with `LiteRT export only supported on Linux x86 and macOS`.
-- **Packages**: the first export installs `litert-torch`, `ai-edge-litert`, and `ai-edge-quantizer` in place of TensorFlow. After a plain `pip install ultralytics`, that install can replace PyTorch and [stop the first export](litert.md#limitations-and-troubleshooting); installing `ultralytics[export-litert]` beforehand avoids it.
+- **Packages**: the first export installs `litert-torch`, `ai-edge-litert`, and `litert-quantizer` in place of TensorFlow. After a plain `pip install ultralytics`, that install can replace PyTorch and [stop the first export](litert.md#limitations-and-troubleshooting); installing `ultralytics[export-litert]` beforehand avoids it.
 
 ## Migrate to LiteRT
 

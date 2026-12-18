@@ -82,7 +82,7 @@ Compare [YOLO11](../models/yolo11.md) and [YOLO26](../models/yolo26.md) on your 
 - [End-to-End NMS-Free Inference](../guides/end2end-detection.md): YOLO26 offers NMS-free inference with `nms=False`. Its default one-to-many path uses NMS for accuracy.
 - DFL Removal: YOLO26 removes the Distribution Focal Loss module, simplifying export and improving compatibility with edge and low-power devices.
 - MuSGD Optimizer: A hybrid of SGD and Muon (inspired by Moonshot AI's Kimi K2) for more stable training and faster convergence.
-- CPU Performance: YOLO26n runs up to 43% faster than YOLO11n on CPU ONNX inference (Intel Xeon CPU @ 2.00 GHz), making it well suited to devices without GPUs.
+- **CPU performance** — YOLO26n takes 5.49 ms per image on eight AMD EPYC 9655 cores with ONNX Runtime, compared with 8.66 ms for YOLO11n.
 - Task-Specific Optimizations: Enhanced segmentation with semantic loss and multi-scale protos, Residual Log-Likelihood Estimation (RLE) for more accurate pose estimation, and improved OBB decoding with angle loss.
 - Tasks: Both models support [object detection](https://www.ultralytics.com/glossary/object-detection) and [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation), while YOLO26 also adds [semantic segmentation](../tasks/semantic.md) for dense pixel-level prediction and [monocular depth estimation](../tasks/depth.md) for per-pixel depth. Both models also support classification, pose estimation, and oriented object detection (OBB) in a unified framework.
 

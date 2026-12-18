@@ -41,7 +41,7 @@ def onnx2axera(
     """
     import onnx
 
-    from ultralytics.utils.export.onnx import head_outputs
+    from ultralytics.utils.export.onnx import head_outputs, save_head_tail
 
     onnx_file = Path(onnx_file)
     output_dir = onnx_file.with_name(f"{onnx_file.stem}_axera_model")
@@ -54,10 +54,11 @@ def onnx2axera(
             arch = platform.machine()
             if LINUX and sys.version_info[:2] == (3, 13) and arch in {"x86_64", "aarch64"}:
                 wheel = f"https://huggingface.co/AXERA-TECH/Pulsar2/resolve/06c5197bc3ebe837c98a2768fa5f57bf75e9a116/9.0/axnn-9.0-cp313-cp313-linux_{arch}.whl"
+                cmds = ""
                 if check_uv():  # uv rejects the unused onnxcli dependency's invalid Python specifier >=3.6.*
                     (tmp / "exclude.txt").write_text("onnxcli")
-                    wheel += f' --excludes "{tmp / "exclude.txt"}"'
-                check_requirements("axnn", cmds=wheel)
+                    cmds = f'--excludes "{tmp / "exclude.txt"}"'
+                check_requirements(f"axnn @ {wheel}", cmds=cmds)
             if not Path(compiler).is_file():
                 raise FileNotFoundError(
                     "AXERA export requires Pulsar2 on PATH. See https://docs.ultralytics.com/integrations/axera"
@@ -99,11 +100,7 @@ def onnx2axera(
         subprocess.run([compiler, "build", "--config", str(tmp / "config.json")], check=True)
         output_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy(tmp / "compiled.axmodel", output_dir / f"{onnx_file.stem}.axmodel")
-        tail = output_dir / "tail.onnx"
-        if outputs:
-            onnx.utils.extract_model(str(onnx_file), str(tail), outputs, [x.name for x in graph.output])
-        else:
-            tail.unlink(missing_ok=True)
+        save_head_tail(onnx_file, output_dir, outputs, graph)
 
     if metadata is not None:
         YAML.save(output_dir / "metadata.yaml", metadata)

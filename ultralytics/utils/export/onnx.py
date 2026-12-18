@@ -103,3 +103,21 @@ def head_outputs(graph, head):
         if n.op_type == "Conv" and head in n.name and "/dfl/" not in n.name and n.output[0] in ends
     ]
     return outputs + [x.name for x in graph.output if x.name != "output0"] if outputs else []  # e.g. segment protos
+
+
+def save_head_tail(onnx_file, output_dir, inputs, graph):
+    """Save the FP32 decoder after an NPU head cut or remove a stale decoder on whole-graph export.
+
+    Args:
+        onnx_file (str | Path): Full ONNX model including the decoder.
+        output_dir (Path): Export directory containing the compiled model.
+        inputs (list[str]): NPU output names in the order received by the decoder.
+        graph (onnx.GraphProto): Graph of the full model.
+    """
+    import onnx
+
+    tail = output_dir / "tail.onnx"
+    if inputs:
+        onnx.utils.extract_model(str(onnx_file), str(tail), inputs, [x.name for x in graph.output])
+    else:
+        tail.unlink(missing_ok=True)

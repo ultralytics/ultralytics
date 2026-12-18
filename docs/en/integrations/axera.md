@@ -22,7 +22,7 @@ AXERA is a different company from [Axelera AI](axelera.md), which Ultralytics ex
 
 ## Quickstart
 
-On Linux x86-64 or aarch64 with Python 3.13, install Ultralytics and run the export. Ultralytics automatically installs [Pulsar2 9.0](https://huggingface.co/AXERA-TECH/Pulsar2) from AXERA's `axnn` wheel if `pulsar2` is missing. You can also put an existing `pulsar2` installation on `PATH`.
+Use Python 3.13 on Linux x86-64 or aarch64 with a compatible glibc, such as Debian 12. Install Ultralytics and run the export. Ultralytics automatically installs [Pulsar2 9.0](https://huggingface.co/AXERA-TECH/Pulsar2) from AXERA's `axnn` wheel if `pulsar2` is missing. You can also put an existing `pulsar2` installation on `PATH`.
 
 ```bash
 pip install -U ultralytics
@@ -56,7 +56,7 @@ All seven Ultralytics tasks export with [YOLO26](../models/yolo26.md) models: [d
 | `format`   | `str`                     | `'axera'`    | Target format for the exported model.                                                                                                                                           |
 | `name`     | `str`                     | `'AX650'`    | Target chip, passed to Pulsar2 as `--target_hardware`, such as `'AX650'` or `'AX8860'`.                                                                                         |
 | `quantize` | `int`                     | `8`          | `8` for INT8, or `16` for BF16 weights and activations on the AX8860.                                                                                                           |
-| `imgsz`    | `int` or `tuple`          | `640`        | Image size of the model input. The compiled model has a fixed input shape and a batch size of 1.                                                                                |
+| `imgsz`    | `int` or `tuple`          | checkpoint   | Input size from training, e.g. `640` for YOLO26n. The compiled model has a fixed input shape and a batch size of 1.                                                             |
 | `data`     | `str`                     | task default | Dataset YAML whose `val` split, or the `split` you set, provides the calibration images. Defaults to the calibration dataset of the task, such as `coco128.yaml` for detection. |
 | `fraction` | `float`, `int`, or `list` | `1.0`        | Calibration subset: a ratio, an image count, or a `[train, val, test]` list. Pulsar2 calibrates on every image of the subset.                                                   |
 | `opset`    | `int`                     | `None`       | ONNX opset of the intermediate graph.                                                                                                                                           |
@@ -76,7 +76,7 @@ Pulsar2 sets the INT8 range of each layer from the calibration images, so they s
 | `tail.onnx`       | INT8 detect, segment, pose and OBB models only: the decoding of the head outputs into raw predictions, run on the CPU in `float32`. |
 | `metadata.yaml`   | Class names, task, image size, stride and export arguments.                                                                         |
 
-INT8 cannot hold the pixel-range box values and the 0-1 class scores of the decoding in one scale, so an INT8 graph ends at the per-level output convolutions of the head and `tail.onnx` finishes the decoding. BF16 models and the other tasks compile the whole graph. The outputs of `tail.onnx`, or of a whole-graph model, are the same raw predictions as the [ONNX export](onnx.md#output-format), so apply NMS to them. Semantic segmentation is the exception: it returns per-class logits instead of a class map.
+INT8 cannot hold the pixel-range box values and the 0-1 class scores of the decoding in one scale, so an INT8 graph ends at the per-level output convolutions of the head and `tail.onnx` finishes the decoding. BF16 models and the other tasks compile the whole graph. For detection, segmentation, pose and OBB outside Ultralytics, apply NMS to the raw boxes as in [ONNX export](onnx.md#output-format). Semantic segmentation returns per-class logits instead of a class map.
 
 ## Deploy
 
@@ -117,7 +117,7 @@ Latency was not measured: the simulator runs on the CPU. Measure it on the devic
 ## Limitations and Troubleshooting
 
 - **Missing compiler**. With automatic installation disabled, install the matching [Pulsar2 wheel](https://huggingface.co/AXERA-TECH/Pulsar2/tree/main/9.0) in a Linux Python 3.13 environment and put its bin directory on `PATH`.
-- **`cannot enable executable stack as shared object requires`**: Pulsar2 9.0 fails this way on glibc 2.41, such as Debian 13. It runs on Debian 12, which has glibc 2.36.
+- **`cannot enable executable stack as shared object requires`**: Pulsar2 9.0 requires an executable stack. Use a Debian 12 export environment (glibc 2.36) if your system blocks loading the compiler libraries, as Debian 13 does by default.
 - **BF16 on the AX650**. The exporter rejects `quantize=16` for the AX650. Use INT8 or choose `name="AX8860"` for BF16.
 - **Fixed input**: the model runs at its export `imgsz` with a batch size of 1. Export again to change the image size.
 - **No providers found**. Check that the device has the AxEngine or AXCL runtime installed. The Python wheel does not include device drivers.

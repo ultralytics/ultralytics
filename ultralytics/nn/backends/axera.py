@@ -29,8 +29,7 @@ class AxeraBackend(BaseBackend):
         """
         if LINUX:
             check_requirements(
-                "axengine",
-                cmds="https://github.com/AXERA-TECH/pyaxengine/releases/download/0.1.3.rc3/axengine-0.1.3-py3-none-any.whl",
+                "axengine @ https://github.com/AXERA-TECH/pyaxengine/releases/download/0.1.3.rc3/axengine-0.1.3-py3-none-any.whl"
             )
         import axengine
 

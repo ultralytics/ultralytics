@@ -622,7 +622,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
         satisfied = False
 
         for candidate in candidates:
-            r_stripped = candidate.rpartition("/")[-1].replace(".git", "")  # replace git+https://org/repo.git -> 'repo'
+            r_stripped = candidate.partition(" @ ")[0].rpartition("/")[-1].replace(".git", "")  # PEP 508 or git URL
             match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?([<>!=~]+.*)?", r_stripped)
             name, required = match[1], match[3].strip() if match[3] else ""
             try:

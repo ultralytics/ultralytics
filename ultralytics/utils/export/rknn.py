@@ -107,7 +107,7 @@ def onnx2rknn(
         if head:
             import onnx
 
-            from ultralytics.utils.export.onnx import head_outputs
+            from ultralytics.utils.export.onnx import head_outputs, save_head_tail
 
             graph = onnx.load(onnx_file).graph
             outputs = head_outputs(graph, head)
@@ -122,7 +122,7 @@ def onnx2rknn(
     output_dir.mkdir(parents=True)
     _check_rknn_return(rknn.export_rknn(str(output_dir / f"{Path(onnx_file).stem}-{name}.rknn")), "export_rknn")
     if outputs:
-        onnx.utils.extract_model(onnx_file, str(output_dir / "tail.onnx"), outputs, [x.name for x in graph.output])
+        save_head_tail(onnx_file, output_dir, outputs, graph)
     if metadata:
         YAML.save(output_dir / "metadata.yaml", metadata)
     return str(output_dir)

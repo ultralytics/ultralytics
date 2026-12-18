@@ -515,7 +515,6 @@ FP16_FORMATS = frozenset(
         "ascend",
         "executorch",
         "qnn",
-        "axera",
     }
 )
 INT8_FORMATS = frozenset(
@@ -548,6 +547,7 @@ FP32_UNSUPPORTED_FORMATS = frozenset(
 # (label, supporting formats) per quantize precision, used to list valid options in errors. 32/None (FP32) is universal except FP32_UNSUPPORTED_FORMATS.
 QUANTIZE_PRECISIONS = (
     ("16 (FP16)", FP16_FORMATS),
+    ("16 (BF16 on AX8860)", {"axera"}),
     ("8 (INT8)", INT8_FORMATS),
     ("'w8a16' (INT8 weights + INT16 activations)", W8A16_FORMATS),
     ("'w8a32' (dynamic INT8)", W8A32_FORMATS),
@@ -576,8 +576,8 @@ def validate_args(format, passed_args, valid_args):
         if format not in FP32_UNSUPPORTED_FORMATS:
             options.append("32 or None (FP32)")
         hint = f"format='{format}' supports quantize={', '.join(options)}. See {QUANTIZE_DOCS_URL}"
-        if passed_args.quantize == 16:  # FP16
-            assert format in FP16_FORMATS, f"ERROR ❌️ quantize=16 (FP16) is not supported; {hint}"
+        if passed_args.quantize == 16:
+            assert format in FP16_FORMATS or format == "axera", f"ERROR ❌️ quantize=16 (FP16) is not supported; {hint}"
         elif passed_args.quantize == 8:  # INT8
             assert format in INT8_FORMATS, f"ERROR ❌️ quantize=8 (INT8) is not supported; {hint}"
         elif passed_args.quantize == "w8a16":  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)

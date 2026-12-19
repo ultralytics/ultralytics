@@ -320,7 +320,8 @@ class Instances:
             padh (int): Vertical padding added to y coordinates.
         """
         assert not self.normalized, "you should add padding with absolute coordinates."
-        self._bboxes.add(offset=(padw, padh, padw, padh))
+        offset = (padw, padh, padw, padh) if self._bboxes.format == "xyxy" else (padw, padh, 0, 0)
+        self._bboxes.add(offset=offset)
         self.segments[..., 0] += padw
         self.segments[..., 1] += padh
         if self.keypoints is not None:

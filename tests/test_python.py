@@ -2515,3 +2515,27 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
     )
     annos = load_yolo_dota(str(tmp_path), split="train")
     assert len(annos) == 1 and annos[0]["label"].shape == (2, 9)  # both rows parsed
+
+
+def test_instances_add_padding_preserves_size():
+    """Instances.add_padding shifts box origin/center without altering width or height for xywh and ltwh formats."""
+    from ultralytics.utils.instance import Instances
+
+    xyxy = np.array([[10.0, 20.0, 30.0, 30.0]], dtype=np.float32)
+    for fmt, box, expected in (
+        ("xyxy", xyxy.copy(), np.array([[15.0, 27.0, 35.0, 37.0]], dtype=np.float32)),
+        (
+            "xywh",
+            np.array([[20.0, 25.0, 20.0, 10.0]], dtype=np.float32),
+            np.array([[25.0, 32.0, 20.0, 10.0]], dtype=np.float32),
+        ),
+        (
+            "ltwh",
+            np.array([[10.0, 20.0, 20.0, 10.0]], dtype=np.float32),
+            np.array([[15.0, 27.0, 20.0, 10.0]], dtype=np.float32),
+        ),
+    ):
+        inst = Instances(box, bbox_format=fmt, normalized=False)
+        inst.add_padding(5, 7)
+        assert np.allclose(inst.bboxes, expected), f"{fmt}: {inst.bboxes} != {expected}"
+        assert np.allclose(inst.bbox_areas, [200.0]), f"{fmt}: area changed to {inst.bbox_areas}"

@@ -1019,7 +1019,7 @@ Visibility is set when creating a dataset in the `New Dataset` dialog using a to
 Dataset metadata is edited inline directly on the dataset page — no dialog needed:
 
 - **Name**: Click the dataset name to edit it. Changes auto-save on blur or `Enter`. Names are limited to 100 characters.
-- **Description**: Click the description (or "Add a description..." placeholder) to edit. Changes auto-save. Descriptions are limited to 1,000 characters.
+- **Description**: Click the description (or "Add a description..." placeholder) to edit it in Markdown, which supports links and lists. It saves when you click outside or press `Ctrl+Enter` (`Cmd+Enter` on Mac), `Escape` cancels, and the saved description shows rendered. Descriptions are limited to 1,000 characters, and a long one shows its first four lines until you hover over, tap, or focus it.
 - **Task type**: Click the task badge to select a different task type.
 - **License**: Click the license selector to change the dataset license.
 - **Icon**: Click the dataset icon to upload your own image, promote one of the dataset's own images to the icon, or pick a letter and color.

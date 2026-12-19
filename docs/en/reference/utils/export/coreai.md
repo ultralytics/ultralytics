@@ -12,10 +12,6 @@ keywords: Ultralytics, ultralytics.utils.export.coreai, API reference, YOLO, Pyt
 
 <br>
 
-## ::: ultralytics.utils.export.coreai.use_macos_coreai
-
-<br><br><hr><br>
-
 ## ::: ultralytics.utils.export.coreai._remainder_scalar
 
 <br><br><hr><br>

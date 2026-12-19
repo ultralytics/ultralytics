@@ -2,24 +2,12 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import torch
 
-from ultralytics.utils import LOGGER, MACOS, MACOS_VERSION
-from ultralytics.utils.checks import check_requirements
-
-
-def use_macos_coreai() -> None:
-    """Select the Core AI framework of macOS 27+ before `coreai.runtime` is first imported.
-
-    `coreai-core` 1.0.0 looks up its own distribution under the wrong name, treats PyPI installs as development builds,
-    and loads the runtime it bundles instead, which fails on macOS 27.3 with `Unresolved symbol: MPSGraph`
-    (apple/coreai-torch#172).
-    """
-    if MACOS and int(MACOS_VERSION.split(".")[0]) >= 27:
-        os.environ.setdefault("USE_OS_COREAI", "1")
+from ultralytics.utils import LOGGER
+from ultralytics.utils.checks import check_coreai_requirements, check_requirements
 
 
 def _remainder_scalar(x: torch.Tensor, s: float) -> torch.Tensor:
@@ -80,8 +68,7 @@ def torch2coreai(
     """
     if quantize == 8 and calibration_dataset is None:
         raise ValueError("Core AI quantize=8 export requires a calibration dataset.")
-    check_requirements("coreai-torch>=0.4.3")
-    use_macos_coreai()
+    check_coreai_requirements()
     import coreai_torch
     from coreai.runtime import AIModelAssetMetadata
     from coreai_torch import TorchConverter

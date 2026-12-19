@@ -294,7 +294,7 @@ The [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) (8.9.15 a
 yolo export model=yolo26n.pt format=coreai quantize=16 imgsz=640
 ```
 
-Through the iOS SDK on an iPhone 17 Pro with iOS 27.2.1, Core AI YOLO26n models were faster end to end than the INT8 Core ML assets of the SDK for all seven tasks, in FP16, W8A16, and INT8, see [Apple M5 Pro and iPhone 17 Pro](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai) and the SDK's [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md). The SDK and the Flutter plugin keep Core ML as their default, because Core AI needs iOS 27.
+Through the iOS SDK 8.9.25 on an iPhone 17 Pro with iOS 27.2.1, Core AI YOLO26n models were faster end to end than the INT8 Core ML assets of the SDK for all seven tasks, in FP16, W8A16, and INT8, see [Apple M5 Pro and iPhone 17 Pro](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai) and the SDK's [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md). The SDK and the Flutter plugin keep Core ML as their default, because Core AI needs iOS 27.
 
 ### Core AI or Core ML
 

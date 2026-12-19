@@ -723,8 +723,8 @@ def check_coreai_requirements():
     """Check and install Core AI requirements, and select the Core AI framework of macOS 27+ for `coreai.runtime`.
 
     `coreai-core` 1.0.0 looks up its own distribution under the wrong name, treats PyPI installs as development builds,
-    and loads the runtime it bundles instead, which fails FP16 assets on macOS 27.3 with `Unresolved symbol: MPSGraph`
-    (apple/coreai-torch#172, #173). The variable is read when `coreai.runtime` is first imported.
+    and loads the runtime it bundles instead, which fails on FP16 YOLO26 assets other than classification on macOS 27.3
+    with `Unresolved symbol: MPSGraph` (apple/coreai-torch#172, #173). The variable is read when `coreai.runtime` is first imported.
     """
     check_requirements("coreai-torch>=0.4.3")
     if MACOS and int(MACOS_VERSION.split(".")[0]) >= 27 and "USE_LOCAL_COREAI" not in os.environ:

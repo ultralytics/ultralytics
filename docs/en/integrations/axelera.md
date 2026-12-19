@@ -8,6 +8,8 @@ keywords: Axelera AI, Metis AIPU, Voyager SDK, Edge AI, YOLOv8, YOLO11, YOLO26, 
 
 [Axelera AI](https://axelera.ai/) Metis® AIPUs run models compiled into the `.axm` format by the compiler of the Voyager SDK. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="axelera"` creates a `yolo26n_axelera_model/` directory that holds an INT8 `.axm` file. The export runs on a Linux computer and needs no Metis device; prediction and validation run on Metis hardware.
 
+Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860 NPUs Ultralytics exports to with `format="axera"`.
+
 ## At a Glance
 
 | Property          | Details                                                                                                                                    |

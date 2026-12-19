@@ -1683,7 +1683,7 @@ Runs one of Platform's [class-prompted annotation models](../data/annotation.md#
 an image you send, with no project or deployment of your own, and finds the classes you name. An API key is
 required, and each successful image is billed to the workspace's credit balance, except with `vlm-2b` and `vlm-4b`,
 which are free for a limited time and need no credits. Provider models such as `gemma`, `gpt-6.2-sol` and
-`gemini-4-argon` also require a provider key in the workspace's
+`gemini-helium` also require a provider key in the workspace's
 [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation).
 For `gemma`, save a **Google Gemini** API key. The Platform processing fee applies even when [Google's free tier](https://aistudio.google.com/docs/pricing#gemma-4) covers the tokens.
 

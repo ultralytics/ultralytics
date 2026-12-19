@@ -145,7 +145,7 @@ start from the canvas: open a saved agent at `https://platform.ultralytics.com/a
 ## Troubleshooting
 
 - **The run exceeds the shared trial limits:** select a dedicated deployment, including an eligible free deployment, or reduce the image resolution, input count, and model/provider calls.
-- **The deployment is preparing or stopped:** wait for it to become ready or start it from [Deployments](deploy/index.md).
+- **The execution deployment shows Preparing… or Unavailable:** **Run** stays disabled until the selected deployment is ready. A new deployment shows **Preparing…** until it is ready, so wait for it. A deployment that is stopped, failed, deleted, or renamed shows **Unavailable**: start a stopped one from [Deployments](deploy/index.md), or pick **Shared trial · 60 seconds** or another ready deployment in the execution selector next to **Run**.
 - **A provider key is missing:** [connect the selected provider](account/api-keys.md#provider-keys-for-agents-and-annotation) in **Settings > API Keys**. In a team workspace, ask the workspace owner to add or replace the key.
 - **No images reach the destination:** check the source split and **Include images**, then compare the Gate counts with the branch connected to the destination.
 - **Collected images have no labels:** check **Copy** on the destination. **Images only** drops labels. To keep existing labels, choose **All annotations** or **Selected class only**.

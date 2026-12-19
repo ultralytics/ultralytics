@@ -294,7 +294,7 @@ The [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) (8.9.15 a
 yolo export model=yolo26n.pt format=coreai quantize=16 imgsz=640
 ```
 
-Through the iOS SDK 8.9.25 on an iPhone 17 Pro with iOS 27.3, Core AI YOLO26n models were faster end to end than the INT8 Core ML assets of the SDK for all seven tasks, in FP16, W8A16, and INT8, see [Apple M5 Pro and iPhone 17 Pro](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai) and the SDK's [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md). The SDK and the Flutter plugin keep Core ML as their default, because Core AI needs iOS 27.
+Through the iOS SDK 8.9.25 on an iPhone 17 Pro with iOS 27.3, Core AI YOLO26n models were faster end to end than the INT8 Core ML assets of the SDK for all seven tasks, in FP16, W8A16, and INT8, see [Apple M5 Pro and iPhone 17 Pro](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai) and the SDK's [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md). The SDK and the Flutter plugin keep Core ML as their default, because Core AI needs iOS 27. In the Flutter plugin, this faster Core AI decoding for segmentation, semantic segmentation, pose, and OBB models needs [0.8.3](https://github.com/ultralytics/yolo-flutter-app/releases/tag/v0.8.3) with Swift Package Manager; CocoaPods builds stay on iOS SDK 8.9.24 and decode these tasks more slowly.
 
 ### Core AI or Core ML
 
@@ -424,7 +424,7 @@ Core AI was introduced with iOS 27 and macOS 27 as Apple's framework for running
 
 ### Does Core AI replace Core ML for Ultralytics YOLO models?
 
-No, Ultralytics exports both Core AI and Core ML models, and the two formats are expected to coexist while apps move to the 27 generation of Apple's operating systems. Core ML remains the default of the Ultralytics iOS SDK and Flutter plugin and the format for earlier operating systems and embedded NMS, and Apple continues to support it. Any later change of the default depends on the adoption of those operating systems, stable Core AI tooling, and on-device performance. See [Core AI or Core ML](#core-ai-or-core-ml).
+Not yet. Ultralytics exports both formats, but every Core ML export now logs a warning that Ultralytics will deprecate Core ML export in a future release and points to Core AI. Core ML remains the default of the Ultralytics iOS SDK and Flutter plugin and the format for earlier Apple operating systems and embedded NMS, so start new apps that can require iOS 27 or macOS 27 with Core AI. See [Core AI or Core ML](#core-ai-or-core-ml).
 
 ### Can I export or test an Ultralytics Core AI model without a Mac?
 

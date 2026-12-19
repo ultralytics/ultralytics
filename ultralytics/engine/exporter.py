@@ -213,7 +213,7 @@ def export_formats():
             ".aimodel",
             True,
             False,
-            ["batch", "quantize", "embed"],
+            ["batch", "data", "quantize", "fraction", "embed"],
             "base",
         ],
         [
@@ -523,6 +523,7 @@ INT8_FORMATS = frozenset(
         "openvino",
         "engine",
         "coreml",
+        "coreai",
         "edgetpu",
         "litert",
         "nxp",
@@ -539,7 +540,8 @@ INT8_FORMATS = frozenset(
         "axera",
     }
 )
-W8A16_FORMATS = frozenset({"coreml", "litert", "qnn"})  # INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
+# INT8 weights + 16-bit activations (FP16; INT16 on LiteRT)
+W8A16_FORMATS = frozenset({"coreml", "coreai", "litert", "qnn"})
 W8A32_FORMATS = frozenset({"litert"})  # INT8 weights + FP32 activations (dynamic/weight-only INT8, no calibration)
 FP32_UNSUPPORTED_FORMATS = frozenset(
     {"edgetpu", "imx", "rknn", "rdk", "axelera", "deepx", "qnn", "hailo", "ascend", "xilinx", "nxp", "axera"}
@@ -549,7 +551,7 @@ QUANTIZE_PRECISIONS = (
     ("16 (FP16)", FP16_FORMATS),
     ("16 (BF16 on AX8860)", {"axera"}),
     ("8 (INT8)", INT8_FORMATS),
-    ("'w8a16' (INT8 weights + INT16 activations)", W8A16_FORMATS),
+    ("'w8a16' (INT8 weights + 16-bit activations)", W8A16_FORMATS),
     ("'w8a32' (dynamic INT8)", W8A32_FORMATS),
 )
 
@@ -1001,7 +1003,8 @@ class Exporter:
                 f"other precisions."
             )
             self.args.quantize = 8  # the graph carries Q/DQ nodes whether or not INT8 was requested
-        if self.args.quantize in {8, "w8a16"} and not self.args.data and not self.qat and "data" in fmt_keys:
+        calibrated = self.args.quantize == 8 or (self.args.quantize == "w8a16" and fmt != "coreai")  # weight-only
+        if calibrated and not self.args.data and not self.qat and "data" in fmt_keys:
             self.args.data = DEFAULT_CFG.data or TASK2DATA[getattr(model, "task", "detect")]  # assign default data
             LOGGER.warning(
                 f"INT8 export requires a missing 'data' arg for calibration. Using default 'data={self.args.data}'."
@@ -1515,6 +1518,11 @@ class Exporter:
     @try_export
     def export_coreml(self, prefix=colorstr("CoreML:")):  # noqa: B008
         """Export YOLO model to CoreML format."""
+        LOGGER.warning(
+            f"{prefix} Core AI (format='coreai') is Apple's newer framework for iOS 27 and macOS 27, with faster "
+            "INT8 models; Ultralytics will deprecate CoreML export in a future release. "
+            "See https://docs.ultralytics.com/integrations/coreai"
+        )
         mlmodel = self.args.format == "mlmodel"  # legacy *.mlmodel export format requested
         from ultralytics.utils.export.coreml import IOSDetectModel, pipeline_coreml, torch2coreml
 
@@ -1715,6 +1723,7 @@ class Exporter:
             quantize=self.args.quantize,
             metadata=self.metadata,
             prefix=prefix,
+            calibration_dataset=self.get_int8_calibration_dataloader(prefix) if self.args.quantize == 8 else None,
         )
 
     @try_export

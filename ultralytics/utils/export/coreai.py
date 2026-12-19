@@ -21,27 +21,53 @@ def _remainder_scalar(x: torch.Tensor, s: float) -> torch.Tensor:
     return x - s * torch.floor(x / s)
 
 
+def _upsample_bilinear2d(
+    x: torch.Tensor, output_size: list[int] | None, align_corners: bool, scale_factors: list[float] | None
+) -> torch.Tensor:
+    """Decompose align_corners=True bilinear resizing into two matmuls.
+
+    The Neural Engine compiler fails or crashes on the native op next to INT8 weights, and runs it slower in FP16.
+    """
+    if not align_corners:
+        return NotImplemented
+
+    def weights(n: int, m: int) -> torch.Tensor:  # (m, n) linear interpolation matrix from n to m samples
+        src = torch.arange(m, dtype=torch.float32, device=x.device) * ((n - 1) / max(m - 1, 1))
+        i = torch.arange(n, dtype=torch.float32, device=x.device)
+        return (1 - (src[:, None] - i).abs()).clamp(min=0).to(x.dtype)
+
+    h, w = x.shape[-2:]
+    oh, ow = output_size or (int(h * scale_factors[0]), int(w * scale_factors[1]))
+    return weights(h, oh) @ x @ weights(w, ow).T
+
+
 def torch2coreai(
     model: torch.nn.Module,
     im: torch.Tensor,
     output_file: Path | str,
-    quantize: int | None = None,
+    quantize: int | str | None = None,
     metadata: dict | None = None,
     prefix: str = "",
+    calibration_dataset: torch.utils.data.DataLoader | None = None,
 ) -> str:
     """Export a PyTorch model to an Apple Core AI `.aimodel` asset.
 
     Args:
-        model (torch.nn.Module): Model to export.
-        im (torch.Tensor): Example input driving `torch.export`.
+        model (torch.nn.Module): FP32 model to export, calibrated in FP32 and cast to the requested precision.
+        im (torch.Tensor): FP32 example input driving `torch.export`.
         output_file (Path | str): Destination `.aimodel` asset directory.
-        quantize (int | None): 16 for an FP16 asset, None or 32 for FP32.
+        quantize (int | str | None): 16 for an FP16 asset, 8 for INT8 weights and activations, 'w8a16' for INT8 weights
+            with FP16 activations, None or 32 for FP32.
         metadata (dict | None): Ultralytics metadata, written into the asset's own metadata.json.
         prefix (str): Log message prefix.
+        calibration_dataset (DataLoader | None): Required for `quantize=8`. Each batch supplies uint8 images under the
+            `img` key to calibrate the activation ranges.
 
     Returns:
         (str): Path to the exported asset.
     """
+    if quantize == 8 and calibration_dataset is None:
+        raise ValueError("Core AI quantize=8 export requires a calibration dataset.")
     check_requirements("coreai-torch>=0.4.3")
     import coreai_torch
     from coreai.runtime import AIModelAssetMetadata
@@ -49,13 +75,35 @@ def torch2coreai(
 
     LOGGER.info(f"\n{prefix} starting export with coreai-torch {coreai_torch.__version__}...")
 
-    if quantize == 16:
+    if quantize in {8, "w8a16"}:
+        check_requirements("coreai-opt>=0.5.0")
+        from coreai_opt.quantization import Quantizer, QuantizerConfig
+
+        if quantize == 8:
+            from ultralytics.nn.tasks import BaseModel
+
+            config = QuantizerConfig()
+            if isinstance(model, BaseModel):
+                # One INT8 scale over boxes and scores rounds every score to 0. Keep decode FP16 and convs INT8.
+                config = config.set_module_name(f"model.{len(model.model) - 1}", None)
+        else:
+            # INT8 ConvTranspose2d weights fail the Neural Engine compile, so they stay FP16
+            config = QuantizerConfig.presets.w8().set_module_type(torch.nn.ConvTranspose2d, None)
+        quantizer = Quantizer(model, config)
+        prepared = quantizer.prepare((im,))
+        if quantize == 8:
+            with torch.no_grad(), quantizer.calibration_mode():
+                for batch in calibration_dataset:
+                    prepared(batch["img"].to(im.dtype) / 255)
+        model = quantizer.finalize()
+    if quantize in {16, 8, "w8a16"}:
         model, im = model.half(), im.half()
 
     with torch.no_grad():
         ep = torch.export.export(model, (im,))
     table = coreai_torch.get_decomp_table()
     table[torch.ops.aten.remainder.Scalar] = _remainder_scalar  # (index % nc) in the end2end head
+    table[torch.ops.aten.upsample_bilinear2d.vec] = _upsample_bilinear2d  # Depth head feature fusion
     ep = ep.run_decompositions(table)
 
     converter = TorchConverter()

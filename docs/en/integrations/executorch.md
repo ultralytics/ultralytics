@@ -445,6 +445,10 @@ The tables below compare PyTorch with FP32 and INT8 ExecuTorch models of every Y
 
 Measured with `ultralytics` 8.4.215, `executorch` 1.6.0, PyTorch 2.15.0, and ONNX Runtime 1.32.0 at `batch=1`. Accuracy is on the last 500 images of COCO val2017 in sorted order, so it differs from the values for the full validation set on the [YOLO26 model page](../models/yolo26.md); the INT8 models were calibrated on the first 500 with `data=coco.yaml fraction=0.1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing; the two runs differed by up to 8%.
 
+!!! note "More runtime optimizations coming soon"
+
+    Further ExecuTorch runtime optimizations are in progress and will ship in upcoming Ultralytics releases, so expect these inference times to improve.
+
 ## About ExecuTorch
 
 <p align="center">

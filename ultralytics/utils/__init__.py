@@ -259,7 +259,7 @@ class Polars(list):
         from io import StringIO
 
         output = StringIO()
-        writer = csv.DictWriter(output, fieldnames=self.columns)
+        writer = csv.DictWriter(output, fieldnames=self.columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(self)
         return output.getvalue()

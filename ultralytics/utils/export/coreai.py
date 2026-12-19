@@ -60,8 +60,8 @@ def torch2coreai(
             with FP16 activations, None or 32 for FP32.
         metadata (dict | None): Ultralytics metadata, written into the asset's own metadata.json.
         prefix (str): Log message prefix.
-        calibration_dataset (DataLoader | None): Required for `quantize=8`. Each batch supplies uint8 images under
-            the `img` key to calibrate the activation ranges.
+        calibration_dataset (DataLoader | None): Required for `quantize=8`. Each batch supplies uint8 images under the
+            `img` key to calibrate the activation ranges.
 
     Returns:
         (str): Path to the exported asset.

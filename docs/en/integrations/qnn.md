@@ -173,12 +173,12 @@ For FP16, each generation selects the reference phone SoC in the table. The Snap
 
 W8A16 calibrates per-channel 8-bit weights and 16-bit activations with ONNX Runtime's QDQ flow. FP16 (`quantize=16`) compiles the float graph directly for the selected SoC and skips calibration. The Snapdragon 888 (`name=68`) supports W8A16 only.
 
-| `quantize`         | Result                                                                                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB.                                                                                                |
-| `16`               | FP16 context binary. YOLO26n is 6.4 MB. Needs no calibration `data`.                                                                    |
-| `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).`  |
-| `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).` |
+| `quantize`         | Result                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB.                                                                                                 |
+| `16`               | FP16 context binary. YOLO26n is 6.4 MB. Needs no calibration `data`.                                                                     |
+| `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + 16-bit activations).`  |
+| `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + 16-bit activations).` |
 
 Both precisions use `float32` input and output tensors, except for the semantic class map. To export FP16 for a Snapdragon X Elite, run:
 

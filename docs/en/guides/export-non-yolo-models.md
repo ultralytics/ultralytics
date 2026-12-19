@@ -381,7 +381,7 @@ Yes. torchvision classifiers, detectors, and segmentation models export to `.mlp
 
 ### Can I quantize my exported model to INT8 or FP16?
 
-Yes, for several formats. Pass `quantize=16` for FP16 or `quantize=8` for INT8 when exporting to OpenVINO, CoreML, or MNN; `onnx2saved_model` takes `quantize=8` for an INT8 LiteRT file, and NCNN and Core AI export FP32 by default, take `quantize=16` for FP16, and have no INT8 path. INT8 in OpenVINO additionally requires a `calibration_dataset` argument for [post-training quantization](https://www.ultralytics.com/glossary/model-quantization). See each format's integration page for quantization trade-offs.
+Yes, for several formats. Pass `quantize=16` for FP16 or `quantize=8` for INT8 when exporting to OpenVINO, CoreML, Core AI, or MNN. `onnx2saved_model` takes `quantize=8` for an INT8 LiteRT file. NCNN exports FP32 by default, takes `quantize=16` for FP16, and has no INT8 path. Core AI also supports `quantize="w8a16"` for INT8 weights with FP16 activations. For `quantize=8`, OpenVINO and Core AI require a `calibration_dataset` argument for [post-training quantization](https://www.ultralytics.com/glossary/model-quantization). See each format's integration page for quantization trade-offs.
 
 ### How do I verify an exported model matches the original?
 

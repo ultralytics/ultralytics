@@ -60,12 +60,14 @@ def torch2coreai(
             with FP16 activations, None or 32 for FP32.
         metadata (dict | None): Ultralytics metadata, written into the asset's own metadata.json.
         prefix (str): Log message prefix.
-        calibration_dataset (DataLoader | None): Batches of uint8 images that calibrate the activation ranges of
-            `quantize=8`.
+        calibration_dataset (DataLoader | None): Required for `quantize=8`. Each batch supplies uint8 images under
+            the `img` key to calibrate the activation ranges.
 
     Returns:
         (str): Path to the exported asset.
     """
+    if quantize == 8 and calibration_dataset is None:
+        raise ValueError("Core AI quantize=8 export requires a calibration dataset.")
     check_requirements("coreai-torch>=0.4.3")
     import coreai_torch
     from coreai.runtime import AIModelAssetMetadata
@@ -77,15 +79,19 @@ def torch2coreai(
         check_requirements("coreai-opt>=0.5.0")
         from coreai_opt.quantization import Quantizer, QuantizerConfig
 
-        if quantize == 8:  # one INT8 scale over the head's concatenated boxes and scores rounds every score to 0,
-            # so the head's own decode ops stay FP16 while its convs are INT8
-            config = QuantizerConfig().set_module_name(f"model.{len(model.model) - 1}", None)
+        if quantize == 8:
+            from ultralytics.nn.tasks import BaseModel
+
+            config = QuantizerConfig()
+            if isinstance(model, BaseModel):
+                # One INT8 scale over boxes and scores rounds every score to 0. Keep decode FP16 and convs INT8.
+                config = config.set_module_name(f"model.{len(model.model) - 1}", None)
         else:
             # INT8 ConvTranspose2d weights fail the Neural Engine compile, so they stay FP16
             config = QuantizerConfig.presets.w8().set_module_type(torch.nn.ConvTranspose2d, None)
         quantizer = Quantizer(model, config)
         prepared = quantizer.prepare((im,))
-        if calibration_dataset is not None:
+        if quantize == 8:
             with torch.no_grad(), quantizer.calibration_mode():
                 for batch in calibration_dataset:
                     prepared(batch["img"].to(im.dtype) / 255)

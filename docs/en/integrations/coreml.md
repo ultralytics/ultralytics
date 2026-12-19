@@ -268,7 +268,7 @@ The SDK runs Core ML models through Vision's `VNCoreMLRequest`, which scales eac
 - **Inference needs macOS**: on Linux, predicting or validating with `YOLO("yolo26n.mlpackage")` fails with `Model prediction is only supported on macOS version 10.13 or later.` Validate the PyTorch checkpoint there, or copy the package to a Mac.
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false`, the export fails with `No module named 'coremltools'` in an environment without the package.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='coreml' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export the checkpoint you started the fine-tuning from with `quantize=8` instead, or export the fine-tuned checkpoint to [ONNX](onnx.md) or [TensorRT](tensorrt.md).
-- **`quantize="w8a32"`**: fails with `quantize='w8a32' is not supported; format='coreml' supports quantize=16 (FP16), 8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 32 or None (FP32).` For Core ML, `'w8a16'` is the same export as `8`, with FP16 computation.
+- **`quantize="w8a32"`**: fails with `quantize='w8a32' is not supported; format='coreml' supports quantize=16 (FP16), 8 (INT8), 'w8a16' (INT8 weights + 16-bit activations), 32 or None (FP32).` For Core ML, `'w8a16'` is the same export as `8`, with FP16 computation.
 - **Embedded NMS on other tasks**: `nms=True` works for detect, segment, and pose models. For OBB and classification models the export logs `CoreML 'nms=True' is only supported for detect, segment and pose models. Forcing 'nms=None'.`, for semantic segmentation and depth estimation models `'nms=True' is not valid for semantic models. Forcing 'nms=None'.` (or `depth models`), and for RT-DETR models `'nms=True' is not available for end2end models or non-YOLO heads. Forcing 'nms=None'.` All of them write the output of a default export.
 - **Embedded NMS precision**: an `nms=True` export without `quantize` is FP16. `quantize=32` gives an FP32 pipeline for a detection model, and for segmentation and pose models the export logs `CoreML 'nms=True' requires FP16 for segment models. Forcing 'quantize=16'.` (or `pose models`)
 - **Embedded NMS and validation**: an `nms=True` export removes boxes below its `conf` before `val` sees them, so it scores lower than the same model with external NMS: on COCO val2017, an FP16 YOLO26n export with `nms=True` reached 33.8 mAP<sup>val</sup> 50-95 with the default `conf=0.25` and 39.9 when exported with `conf=0.001`, still 1.0 below the 40.9 of a default FP16 export. Export with `conf=0.001` to validate such a model, and choose the deployment threshold separately.
@@ -285,7 +285,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Measured Performance
 
-The tables below were measured on an iPhone 17 Pro and on an Apple M4 Mac. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints for every task.
+The tables below were measured on an iPhone 17 Pro and on Macs with an Apple M4 or M5 Pro. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints for every task.
 
 ### iPhone 17 Pro
 

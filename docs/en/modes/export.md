@@ -145,7 +145,7 @@ Use the `quantize` argument to request the export precision. String values are c
 | `8`, `"8"`, `"int8"`, `"w8a8"`     | `8`             | INT8 weights and activations                                                    |
 | `16`, `"16"`, `"fp16"`, `"w16a16"` | `16`            | FP16 weights and activations                                                    |
 | `32`, `"32"`, `"fp32"`, `"w32a32"` | `32`            | FP32 export; same as unset except CoreML NMS ML Programs, which default to FP16 |
-| `"w8a16"`                          | `"w8a16"`       | INT8 weights with 16-bit activations (FP16; INT16 on LiteRT)                    |
+| `"w8a16"`                          | `"w8a16"`       | INT8 weights, FP16 activations on Core ML and Core AI, INT16 on LiteRT and QNN  |
 | `"w8a32"`                          | `"w8a32"`       | INT8 weights with FP32 activations (LiteRT dynamic INT8, no calibration needed) |
 
 The legacy `half=True` and `int8=True` flags are still accepted with deprecation warnings and forward to `quantize=16` and `quantize=8`.
@@ -182,11 +182,11 @@ Not every export format supports every precision. Explicit `quantize` requests e
 | ST Edge AI    | ✅                | ❌                | ✅         | ❌                | INT8 quantizes the whole graph in the ONNX Runtime QDQ format; box and keypoint outputs are normalized to `[0, 1]` so the head quantizes too.                                                                                                           |
 | AXERA         | ❌                | ✅ AX8860 (BF16)  | ✅ auto    | ❌                | INT8 by default; `quantize=16` builds BF16 weights and activations, on the AX8860 only.                                                                                                                                                                 |
 
-For INT8 and W8A16 exports, provide representative calibration data with `data`, such as `data="coco8.yaml"`, unless the target integration documents a default or auto-enabled behavior. The LiteRT `"w8a32"` (dynamic INT8) scheme needs no calibration data.
+For INT8 and W8A16 exports that quantize activations, provide representative calibration data with `data`, such as `data="coco8.yaml"`, unless the target integration documents a default or auto-enabled behavior. Core ML INT8, Core ML and Core AI W8A16, and LiteRT `"w8a32"` (dynamic INT8) need no calibration data.
 
 ### Quantization-Aware Training
 
-The INT8 exports above are [post-training quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ): ranges are observed in a single calibration pass over `data`. [Quantization-aware training (QAT)](https://www.ultralytics.com/glossary/quantization-aware-training-qat) instead learns weights that tolerate INT8 by fine-tuning with fake-quantization in the loop, which recovers accuracy that calibration alone loses. Pass `quantize=8` to `train` to fine-tune a pretrained checkpoint, then export it as usual:
+The calibrated INT8 exports above are [post-training quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ): ranges are observed in a single calibration pass over `data`. [Quantization-aware training (QAT)](https://www.ultralytics.com/glossary/quantization-aware-training-qat) instead learns weights that tolerate INT8 by fine-tuning with fake-quantization in the loop, which recovers accuracy that calibration alone loses. Pass `quantize=8` to `train` to fine-tune a pretrained checkpoint, then export it as usual:
 
 !!! example
 

@@ -551,7 +551,7 @@ QUANTIZE_PRECISIONS = (
     ("16 (FP16)", FP16_FORMATS),
     ("16 (BF16 on AX8860)", {"axera"}),
     ("8 (INT8)", INT8_FORMATS),
-    ("'w8a16' (INT8 weights + INT16 activations)", W8A16_FORMATS),
+    ("'w8a16' (INT8 weights + 16-bit activations)", W8A16_FORMATS),
     ("'w8a32' (dynamic INT8)", W8A32_FORMATS),
 )
 

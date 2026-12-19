@@ -124,7 +124,7 @@ Predict and Validate with an exported Ultralytics YOLO26 Core AI model run only 
         yolo val model=yolo26n.aimodel data=coco8.yaml
         ```
 
-`YOLO()` runs an `.aimodel` asset with the Python runtime of `coreai-core`, which Ultralytics points at the Core AI framework of macOS 27 and newer. There an FP16 YOLO26n detection asset took 16 ms per image through `predict` on an Apple M5 Pro with macOS 27.3, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). Use `predict` and `val` to check the predictions and the accuracy of an export, and measure its speed in your app.
+`YOLO()` runs an `.aimodel` asset with the Python runtime of `coreai-core`, which Ultralytics points at the Core AI framework of macOS 27 and newer. There an FP16 YOLO26n detection asset took 16 ms per image through `predict` on an Apple M5 Pro with macOS 27.3, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). Use `val` and `predict` to check the accuracy and the predictions of an export, and measure its speed in your app.
 
 ## Supported Tasks
 
@@ -220,7 +220,7 @@ In the FP32 cells, the largest difference is 0.0068. Direct calls of the Python 
 
 ### Run with the Core AI Python Runtime
 
-To run the asset on a Mac without the Ultralytics package, load it with the `coreai.runtime` module of `coreai-core`, which `coreai-torch` installs. Loading the model and running it are asynchronous calls:
+To run the asset on a Mac without the Ultralytics package, load it with the `coreai.runtime` module of `coreai-core`, which `coreai-torch` installs. Loading the model and running it are asynchronous calls: On macOS 27 and newer, set `USE_OS_COREAI=1` before `coreai.runtime` is first imported, for example with `USE_OS_COREAI=1 python script.py`, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 
 ```python
 # Export first: yolo export model=yolo26n.pt format=coreai nms=False
@@ -242,7 +242,7 @@ async def main():
 print(asyncio.run(main()))
 ```
 
-On `bus.jpg`, letterboxed as Ultralytics does it, these calls returned the same 5 detections, classes, and scores as `YOLO()` with the FP32 asset, and so did an FP16 `nms=False` asset with a `float16` array. Run it on a Mac with `coreai-core` installed, and on macOS 27 and newer set `USE_OS_COREAI=1` before the first `coreai.runtime` import, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
+On `bus.jpg`, letterboxed as Ultralytics does it, these calls returned the same 5 detections, classes, and scores as `YOLO()` with the FP32 asset, and so did an FP16 `nms=False` asset with a `float16` array. Run it on a Mac with `coreai-core` installed.
 
 ## Deploy
 
@@ -326,7 +326,7 @@ Use Core ML when an application needs earlier Apple operating systems, the defau
 ## Limitations and Troubleshooting
 
 - **Inference needs macOS on Apple silicon**: on Linux, `YOLO("yolo26n.aimodel")` succeeds, but the first `predict` or `val` fails with `RuntimeError: The operation could not be completed. No such file or directory` when the Core AI runtime opens the asset. Export on Linux, then predict and validate on a Mac or on the device. `yolo benchmark` reports this format as `inference requires macOS` on Linux.
-- **Core AI runtime on macOS**: `coreai-core` 1.0.0 looks up its own distribution under the name `apple-coreai`, so it treats a PyPI install as a development build, logs `Dev installation detected. Using local Core AI Framework.`, and loads the runtime it bundles instead of the Core AI framework of macOS ([apple/coreai-torch#172](https://github.com/apple/coreai-torch/issues/172)). On macOS 27.3 that runtime failed on every YOLO26 asset with `RuntimeError: Kernel MPSGraph invoked with invalid parameters. Unresolved symbol: MPSGraph (initialize)`, and on macOS 27.2.1 it took 1.7 to 1.8 s per image for YOLO26n detection. On macOS 27 and newer, Ultralytics therefore sets `USE_OS_COREAI=1` before it first imports the runtime, unless the variable is already set, and logs `Dev installation detected but USE_OS_COREAI environment variable is set. Using OS Core AI Framework.` With it, `predict` and `val` worked for all seven tasks on an Apple M5 Pro with macOS 27.3, and an FP16 YOLO26n detection asset took 16 ms per image through `predict`, also right after its export in the same process.
+- **Core AI runtime on macOS**: `coreai-core` 1.0.0 looks up its own distribution under the name `apple-coreai`, so it treats a PyPI install as a development build, logs `Dev installation detected. Using local Core AI Framework.`, and loads the runtime it bundles instead of the Core AI framework of macOS ([apple/coreai-torch#172](https://github.com/apple/coreai-torch/issues/172)). On macOS 27.3 that runtime failed on every YOLO26 asset with `RuntimeError: Kernel MPSGraph invoked with invalid parameters. Unresolved symbol: MPSGraph (initialize)`. On macOS 27.2.1 both it and the framework of macOS took 1.7 to 2.0 s per image for YOLO26n detection. On macOS 27 and newer, Ultralytics therefore sets `USE_OS_COREAI=1` before it first imports the runtime, unless it or `USE_LOCAL_COREAI` is already set, and logs `Dev installation detected but USE_OS_COREAI environment variable is set. Using OS Core AI Framework.` With it, `val` and `predict` worked for all seven tasks on an Apple M5 Pro with macOS 27.3, and an FP16 YOLO26n detection asset took 16 ms per image through `predict`, also right after its export in the same process.
 - **Export host**: the export runs on macOS 26 or newer on Apple silicon and on x86-64 Linux, the platforms of the `coreai-core` packages. Elsewhere, for example on ARM64 Linux such as a Raspberry Pi and, by the code, on Windows, it fails with `Core AI export requires macOS>=26 on Apple silicon or x86_64 Linux, the platforms coreai-core publishes.` The Linux package needs glibc 2.34 or newer, for example Ubuntu 22.04 or newer.
 - **Python version**: `coreai-torch` needs Python 3.11 or newer. On Python 3.10, the first export tries to install it and fails with `No matching distribution found for coreai-torch>=0.4.3` and then `No module named 'coreai_torch'`. On Python 3.15, `pip install "ultralytics[export-coreai]"` installs no Core AI package, because the extra covers Python 3.11 to 3.14; the first export installs it with pip, or install it yourself with `pip install coreai-torch`.
 - **PyTorch version**: with PyTorch older than 2.8 the export fails with `Core AI export requires torch>=2.8.0 but torch==2.7.1+cpu is installed`. With PyTorch newer than 2.13, `coreai-torch` 0.4.4 warns `coreai-torch has only been validated with torch<=2.13.0; found torch 2.15.0. Some functionality may not work as expected.` The FP32 and FP16 comparisons used PyTorch 2.15.0 and 2.8.0, with 2.13.0 in one comparison and 2.16.0 on the M5 Pro.
@@ -434,7 +434,7 @@ Export FP16 (`quantize=16`) for the accuracy of the PyTorch model: it halves the
 
 ### Which Core AI runtime does `YOLO()` use on my Mac?
 
-`coreai-core` 1.0.0 loads the runtime it bundles even when it was installed from PyPI ([apple/coreai-torch#172](https://github.com/apple/coreai-torch/issues/172)). That runtime failed on every Ultralytics YOLO26 asset on macOS 27.3 and took 1.7 to 1.8 s per image on macOS 27.2.1. On macOS 27 and newer, Ultralytics selects the Core AI framework of macOS with `USE_OS_COREAI=1`, where an FP16 YOLO26n detection asset took 16 ms per image through `predict` on an Apple M5 Pro. See [Limitations and Troubleshooting](#limitations-and-troubleshooting).
+`coreai-core` 1.0.0 loads the runtime it bundles even when it was installed from PyPI ([apple/coreai-torch#172](https://github.com/apple/coreai-torch/issues/172)). That runtime failed on every Ultralytics YOLO26 asset on macOS 27.3. On macOS 27.2.1 both it and the framework of macOS took 1.7 to 2.0 s per image. On macOS 27 and newer, Ultralytics selects the Core AI framework of macOS with `USE_OS_COREAI=1`, where an FP16 YOLO26n detection asset took 16 ms per image through `predict` on an Apple M5 Pro. See [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 
 ### Can I rename an Ultralytics Core ML `.mlpackage` to `.aimodel`?
 

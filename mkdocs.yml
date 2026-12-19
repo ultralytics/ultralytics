@@ -540,6 +540,7 @@ nav:
           - Clearml Logging: yolov5/tutorials/clearml-logging-integration.md
   - Integrations:
       - Integrations: integrations/index.md
+      - Contribute a Hardware Integration: integrations/hardware-integration.md
       - Export formats:
           - Alibaba MNN: integrations/mnn.md
           - Apple Core AI: integrations/coreai.md

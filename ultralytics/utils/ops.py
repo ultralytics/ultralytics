@@ -121,7 +121,8 @@ def merge_tiles(
     if not rotated:
         boxes[:, 2:4].add_(offsets)
     corners = xywhr2xyxyxyxy(boxes) if rotated else boxes.reshape(-1, 2, 2)
-    extent = torch.cat((corners.amin(1), corners.amax(1)), 1)
+    # PyTorch<1.9 raises on reductions of empty tensors
+    extent = torch.cat((corners.amin(1), corners.amax(1)), 1) if len(boxes) else boxes.new_zeros(0, 4)
     # A box touching an interior window edge is a cut fragment when another window sees it clear of its own interior
     # edges, because that window saw the whole object.
     border = own.new_tensor([0, 0, shape[1], shape[0]])

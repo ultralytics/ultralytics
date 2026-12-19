@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 
 from ultralytics.utils import LOGGER
-from ultralytics.utils.checks import check_requirements
+from ultralytics.utils.checks import check_coreai_requirements, check_requirements
 
 
 def _remainder_scalar(x: torch.Tensor, s: float) -> torch.Tensor:
@@ -68,7 +68,7 @@ def torch2coreai(
     """
     if quantize == 8 and calibration_dataset is None:
         raise ValueError("Core AI quantize=8 export requires a calibration dataset.")
-    check_requirements("coreai-torch>=0.4.3")
+    check_coreai_requirements()
     import coreai_torch
     from coreai.runtime import AIModelAssetMetadata
     from coreai_torch import TorchConverter

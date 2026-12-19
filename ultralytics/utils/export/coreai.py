@@ -15,10 +15,10 @@ def use_macos_coreai() -> None:
     """Select the Core AI framework of macOS 27+ before `coreai.runtime` is first imported.
 
     `coreai-core` 1.0.0 looks up its own distribution under the wrong name, treats PyPI installs as development builds,
-    and loads the runtime it bundles instead, which fails on macOS 27.3 with `Unresolved symbol: MPSGraph`. An explicit
-    `USE_LOCAL_COREAI` keeps the bundled runtime.
+    and loads the runtime it bundles instead, which fails on macOS 27.3 with `Unresolved symbol: MPSGraph`
+    (apple/coreai-torch#172).
     """
-    if MACOS and int(MACOS_VERSION.split(".")[0]) >= 27 and "USE_LOCAL_COREAI" not in os.environ:
+    if MACOS and int(MACOS_VERSION.split(".")[0]) >= 27:
         os.environ.setdefault("USE_OS_COREAI", "1")
 
 

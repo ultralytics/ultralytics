@@ -201,6 +201,10 @@ warnings.filterwarnings("ignore", category=FutureWarning, module="timm")  # mobi
 warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)  # ONNX/TorchScript export tracer warnings
 warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit")  # TorchScript export/inference
 warnings.filterwarnings("ignore", category=UserWarning, message=".*prim::Constant.*")  # ONNX shape warning
+warnings.filterwarnings("ignore", "`create_unbacked_symint` is deprecated", FutureWarning, "torchvision")  # NMS export
+warnings.filterwarnings("ignore", r"`isinstance\(treespec, LeafSpec\)` is deprecated", FutureWarning)  # torch 2.13
+# Detect and RT-DETR heads cache anchors in forward, which torch.export reports as attribute assignments
+warnings.filterwarnings("ignore", r"The tensor attributes? (self\.[\w.]+, )*self\.[\w.]+\.anchors\b", UserWarning)
 warnings.filterwarnings("ignore", category=DeprecationWarning, module="coremltools")  # CoreML np.bool deprecation
 warnings.filterwarnings("ignore", category=UserWarning, message="Output, .* has been renamed")  # CoreML output names
 warnings.filterwarnings("ignore", message="Number of distinct clusters")  # CoreML INT8 k-means palettization

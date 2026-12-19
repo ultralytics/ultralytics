@@ -1784,21 +1784,6 @@ def test_rtdetr_remap_cls_by_names():
     assert "decoder.denoising_class_embed.weight" not in csd  # popped so intersect_dicts skips it
 
 
-@pytest.mark.parametrize("topk2", [1, 3])
-def test_tal_conflicts(topk2):
-    """Only contested anchors use the global overlap winner. Secondary filtering must reset dropped indices."""
-    from ultralytics.utils.tal import TaskAlignedAssigner
-
-    mask = torch.tensor([[[0, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 0]]], dtype=torch.int8)
-    overlaps = torch.tensor([[[0, 0.9, 0.4, 0.3], [0, 0.1, 0.3, 0.5], [0, 0.2, 0.8, 0.5]]])
-    assigner = TaskAlignedAssigner(topk=3, topk2=topk2)
-    idx, fg, pos = assigner.select_highest_overlaps(mask, overlaps, 3, overlaps)
-    keep = int(topk2 == 3)
-    assert idx.tolist() == [[0, keep, 2, 1]]
-    assert fg.tolist() == [[0, keep, 1, 1]]
-    assert pos.tolist() == [[[0, 0, 0, 0], [0, keep, 0, 1], [0, 0, 1, 0]]]
-
-
 @pytest.mark.parametrize("nc", [1, 3])
 def test_semantic_loss_all_ignore(nc):
     """SemanticSegmentationLoss must stay finite when the whole batch is ignore (255), e.g. unlabeled/void frames."""

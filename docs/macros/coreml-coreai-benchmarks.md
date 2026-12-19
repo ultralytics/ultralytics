@@ -41,23 +41,23 @@ Size in MB (10^6 bytes):
 - These are model times on a Mac. In an app, image conversion and NMS add to them: see the iPhone 17 Pro results below.
 - Exported with `coremltools` 9.0 and PyTorch 2.7.1 for Core ML, and `coreai-torch` 0.4.4, `coreai-core` 1.0.0, `coreai-opt` 0.5.0, and PyTorch 2.16.0 for Core AI.
 
-End-to-end time in milliseconds through the [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) 8.9.25 on an iPhone 17 Pro with iOS 27.2.1, from the image to the decoded results: image conversion, inference, and NMS or other postprocessing. Each value is the median of three interleaved rounds of 15 calls after 3 warmup calls on [bus.jpg](https://ultralytics.com/images/bus.jpg) (`boats.jpg` for OBB), in a Release build with the SDK's default hardware acceleration. Core ML is the official INT8 NMS-free asset of the SDK. The Core AI models use the raw head, decoded by the SDK, at 640 pixels (224 for classification). The [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md) of the SDK has the per-stage times.
+End-to-end time in milliseconds through the [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) 8.9.25 on an iPhone 17 Pro with iOS 27.3, from the image to the decoded results: image conversion, inference, and NMS or other postprocessing. Each value is the median of three interleaved rounds of 15 calls after 3 warmup calls on [bus.jpg](https://ultralytics.com/images/bus.jpg) (`boats.jpg` for OBB), in a Release build with the SDK's default hardware acceleration. Core ML is the official INT8 NMS-free asset of the SDK. The Core AI models use the raw head, decoded by the SDK, at 640 pixels (224 for classification). The [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md) of the SDK has the per-stage times.
 
 | Model         | Task     | Core ML INT8, NMS-free | Core AI FP16 | Core AI W8A16 | Core AI INT8 |
 | ------------- | -------- | ---------------------- | ------------ | ------------- | ------------ |
-| YOLO26n       | Detect   | 3.17                   | 2.61         | 2.55          | **2.35**     |
-| YOLO26s       | Detect   | 4.61                   | 4.06         | 4.05          | **3.34**     |
-| YOLO26m       | Detect   | 8.18                   | 10.19        | 8.33          | **5.25**     |
-| YOLO26l       | Detect   | 10.46                  | 12.13        | 10.12         | **6.94**     |
-| YOLO26x       | Detect   | 21.68                  | 26.63        | 20.58         | **12.92**    |
-| YOLO26n-seg   | Segment  | 4.29                   | 3.74         | 4.09          | **3.38**     |
-| YOLO26n-sem   | Semantic | 4.42                   | 4.34         | 4.34          | **4.26**     |
-| YOLO26n-depth | Depth    | 4.56                   | 4.45         | 4.34          | **3.76**     |
-| YOLO26n-cls   | Classify | 1.83                   | 0.99         | **0.91**      | 0.96         |
-| YOLO26n-pose  | Pose     | 3.05                   | 2.56         | 2.54          | **2.30**     |
-| YOLO26n-obb   | OBB      | 4.54                   | 2.96         | 2.97          | **2.58**     |
+| YOLO26n       | Detect   | 3.03                   | 2.60         | 2.58          | **2.38**     |
+| YOLO26s       | Detect   | 4.59                   | 4.17         | 4.11          | **3.35**     |
+| YOLO26m       | Detect   | 7.93                   | 9.63         | 8.05          | **5.27**     |
+| YOLO26l       | Detect   | 9.25                   | 11.24        | 9.44          | **6.47**     |
+| YOLO26x       | Detect   | 19.73                  | 23.34        | 18.86         | **11.75**    |
+| YOLO26n-seg   | Segment  | 4.26                   | 3.74         | 3.91          | **3.43**     |
+| YOLO26n-sem   | Semantic | 4.38                   | 4.36         | 4.31          | **4.23**     |
+| YOLO26n-depth | Depth    | 4.61                   | 4.38         | 4.29          | **3.78**     |
+| YOLO26n-cls   | Classify | 1.77                   | 0.97         | **0.91**      | 0.94         |
+| YOLO26n-pose  | Pose     | 3.05                   | 2.65         | 2.59          | **2.32**     |
+| YOLO26n-obb   | OBB      | 4.23                   | 2.95         | 3.03          | **2.60**     |
 
 - **Every tested Core AI precision of YOLO26n is faster than Core ML for all seven tasks.** Core AI INT8 is the fastest for every task but classification, and 1.4x to 1.7x faster than Core ML for YOLO26s to x.
-- **Larger FP16 models are slower in Core AI**: FP16 YOLO26m, l, and x take 16% to 25% longer than the INT8 Core ML assets, so use INT8 or W8A16 for them.
+- **Larger FP16 models are slower in Core AI**: FP16 YOLO26m, l, and x take 18% to 22% longer than the INT8 Core ML assets, and W8A16 is level with them (2% slower to 4% faster), so use INT8 for them.
 - Core AI spends about 1 ms per image on the SDK's image conversion, which Core ML does inside its inference call.
-- Detection found the same 5 boxes on `bus.jpg` in every format, classification the same top-1 class, pose the same 4 people, and OBB the same 30 boxes on `boats.jpg`.
+- YOLO26n detection found the same 5 boxes on `bus.jpg` in every format, classification the same top-1 class, pose the same 4 people, and OBB the same 30 boxes on `boats.jpg`.

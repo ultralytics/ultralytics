@@ -140,13 +140,13 @@ Set `embed=n` to add the first `n` Detect feature maps, finest first, as the las
 
 Use the `quantize` argument to request the export precision. String values are case-insensitive, and Ultralytics canonicalizes accepted aliases before export:
 
-| Request values                     | Canonical value | Meaning                                                                         |
-| ---------------------------------- | --------------- | ------------------------------------------------------------------------------- |
-| `8`, `"8"`, `"int8"`, `"w8a8"`     | `8`             | INT8 weights and activations                                                    |
-| `16`, `"16"`, `"fp16"`, `"w16a16"` | `16`            | FP16 weights and activations                                                    |
-| `32`, `"32"`, `"fp32"`, `"w32a32"` | `32`            | FP32 export; same as unset except CoreML NMS ML Programs, which default to FP16 |
-| `"w8a16"`                          | `"w8a16"`       | INT8 weights, FP16 activations on Core ML and Core AI, INT16 on LiteRT and QNN  |
-| `"w8a32"`                          | `"w8a32"`       | INT8 weights with FP32 activations (LiteRT dynamic INT8, no calibration needed) |
+| Request values                     | Canonical value | Meaning                                                                               |
+| ---------------------------------- | --------------- | ------------------------------------------------------------------------------------- |
+| `8`, `"8"`, `"int8"`, `"w8a8"`     | `8`             | INT8 weights and activations                                                          |
+| `16`, `"16"`, `"fp16"`, `"w16a16"` | `16`            | FP16 weights and activations                                                          |
+| `32`, `"32"`, `"fp32"`, `"w32a32"` | `32`            | FP32 export; same as unset except CoreML NMS ML Programs, which default to FP16       |
+| `"w8a16"`                          | `"w8a16"`       | INT8 weights, FP16 activations on Core ML and Core AI, INT16 on LiteRT, UINT16 on QNN |
+| `"w8a32"`                          | `"w8a32"`       | INT8 weights with FP32 activations (LiteRT dynamic INT8, no calibration needed)       |
 
 The legacy `half=True` and `int8=True` flags are still accepted with deprecation warnings and forward to `quantize=16` and `quantize=8`.
 

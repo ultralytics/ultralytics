@@ -53,8 +53,8 @@ def torch2coreai(
     """Export a PyTorch model to an Apple Core AI `.aimodel` asset.
 
     Args:
-        model (torch.nn.Module): Model to export.
-        im (torch.Tensor): Example input driving `torch.export`.
+        model (torch.nn.Module): FP32 model to export, calibrated in FP32 and cast to the requested precision.
+        im (torch.Tensor): FP32 example input driving `torch.export`.
         output_file (Path | str): Destination `.aimodel` asset directory.
         quantize (int | str | None): 16 for an FP16 asset, 8 for INT8 weights and activations, 'w8a16' for INT8 weights
             with FP16 activations, None or 32 for FP32.

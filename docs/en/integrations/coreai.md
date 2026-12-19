@@ -387,7 +387,7 @@ split beneath it.
 
 {% include "macros/coreml-coreai-benchmarks.md" %}
 
-On `bus.jpg` (`boats.jpg` for OBB), the INT8 and W8A16 YOLO26n models matched the FP16 detection and segmentation results. Semantic classes agreed on 98.7% (INT8) and 99.4% (W8A16) of pixels, depth correlations were 0.998 and 1.000, and the top-1 class and pose detections matched. OBB returned 170 and 167 detections against 168. The iOS SDK limits its output to 30 results per image by default.
+On `bus.jpg` (`boats.jpg` for OBB), the INT8 and W8A16 YOLO26n models matched the FP16 detection and segmentation results. Semantic classes agreed on 98.7% (INT8) and 99.4% (W8A16) of pixels, depth correlations were 0.998 and 1.000, and the top-1 class and pose detections matched. OBB returned 170 and 167 detections against 168. These are `YOLO()` predictions on the M5 Pro; the iOS SDK returns at most 30 results per image by default.
 
 ### Accuracy
 

@@ -28,6 +28,9 @@ class CoreAIBackend(BaseBackend):
         """
         LOGGER.info(f"Loading {weight} for Apple Core AI inference...")
         check_requirements("coreai-torch>=0.4.3")
+        from ultralytics.utils.export.coreai import use_macos_coreai
+
+        use_macos_coreai()
         from coreai.runtime import AIModel
 
         w = Path(weight)

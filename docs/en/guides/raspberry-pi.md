@@ -138,7 +138,7 @@ Convert your [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo2
 
 !!! tip "Arm Runtime for YOLO26n"
 
-    Arm maintains an [open-source runtime](https://github.com/arm/Optimized-Runtimes/tree/main/yolo26-raspberry-pi-5) built for YOLO26n detection on the Raspberry Pi 5. Arm reports 36.60 ms per image at an image size of 640, compared with 67.20 ms for NCNN in the same test, at a similar mAP<sub>50-95</sub>. The runtime is separate from the Ultralytics export formats. To run it, follow [Arm's learning path](https://learn.arm.com/learning-paths/embedded-and-microcontrollers/yolo26-arm-runtime/). For a worked example on a live camera, see the [Raspberry Pi bird camera project](https://www.ultralytics.com/blog/raspberry-pi-bird-camera), which saves a snapshot each time YOLO26n detects a bird.
+    Arm maintains an [open-source runtime](https://github.com/arm/Optimized-Runtimes/tree/main/yolo26-raspberry-pi-5) built for YOLO26n detection on the Raspberry Pi 5. Arm reports 36.60 ms per image at an image size of 640, compared with 67.20 ms for NCNN in the same test, at a similar mAP<sub>50-95</sub>. The runtime is separate from the Ultralytics export formats. To run it, follow [Arm's learning path](https://learn.arm.com/learning-paths/embedded-and-microcontrollers/yolo26-arm-runtime/). For a worked example on a live camera, see the [Raspberry Pi bird camera project](https://www.ultralytics.com/blog/raspberry-pi-bird-camera), which saves a timestamped snapshot when YOLO26n detects a bird.
 
 ## Use NCNN on Raspberry Pi 4
 

@@ -38,5 +38,26 @@ Size in MB (10^6 bytes):
 - **Core AI INT8 is the fastest at every size**: 1.5x to 1.6x faster than Core ML INT8 for YOLO26m, l, and x, at 0.7 to 1.5 lower mAP<sup>val</sup> 50-95 and about the same download size.
 - **For accuracy at the smallest size**, Core ML INT8 and Core AI W8A16 both store 8-bit weights: Core ML INT8 keeps the FP16 accuracy, Core AI W8A16 loses 0.1 to 0.4 mAP<sup>val</sup> 50-95. Core AI W8A16 is faster for YOLO26n and s, Core ML INT8 for YOLO26m, l, and x.
 - **FP16**: Core AI is faster than Core ML at every size, by 3% to 24%.
-- These are model times on a Mac. In an app, image conversion and NMS add to them, and an iPhone can rank the formats differently: see the [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md) of the Ultralytics iOS SDK.
+- These are model times on a Mac. In an app, image conversion and NMS add to them: see the iPhone 17 Pro results below.
 - Exported with `coremltools` 9.0 and PyTorch 2.7.1 for Core ML, and `coreai-torch` 0.4.4, `coreai-core` 1.0.0, `coreai-opt` 0.5.0, and PyTorch 2.16.0 for Core AI.
+
+End-to-end time in milliseconds through the [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) on an iPhone 17 Pro with iOS 27.2.1, from the image to the decoded results: image conversion, inference, and NMS or other postprocessing. Each value is the median of three interleaved rounds of 15 calls after 3 warmup calls on [bus.jpg](https://ultralytics.com/images/bus.jpg) (`boats.jpg` for OBB), in a Release build with the SDK's default hardware acceleration. Core ML is the official INT8 NMS-free asset of the SDK. The Core AI models use the raw head, decoded by the SDK, at 640 pixels (224 for classification). The [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md) of the SDK has the per-stage times.
+
+| Model         | Task     | Core ML INT8, NMS-free | Core AI FP16 | Core AI W8A16 | Core AI INT8 |
+| ------------- | -------- | ---------------------- | ------------ | ------------- | ------------ |
+| YOLO26n       | Detect   | 3.17                   | 2.61         | 2.55          | **2.35**     |
+| YOLO26s       | Detect   | 4.61                   | 4.06         | 4.05          | **3.34**     |
+| YOLO26m       | Detect   | 8.18                   | 10.19        | 8.33          | **5.25**     |
+| YOLO26l       | Detect   | 10.46                  | 12.13        | 10.12         | **6.94**     |
+| YOLO26x       | Detect   | 21.68                  | 26.63        | 20.58         | **12.92**    |
+| YOLO26n-seg   | Segment  | 4.29                   | 3.74         | 4.09          | **3.38**     |
+| YOLO26n-sem   | Semantic | 4.42                   | 4.34         | 4.34          | **4.26**     |
+| YOLO26n-depth | Depth    | 4.56                   | 4.45         | 4.34          | **3.76**     |
+| YOLO26n-cls   | Classify | 1.83                   | 0.99         | **0.91**      | 0.96         |
+| YOLO26n-pose  | Pose     | 3.05                   | 2.56         | 2.54          | **2.30**     |
+| YOLO26n-obb   | OBB      | 4.54                   | 2.96         | 2.97          | **2.58**     |
+
+- **Every Core AI precision of YOLO26n is faster than Core ML for all seven tasks.** Core AI INT8 is the fastest for every task but classification, and 1.4x to 1.7x faster than Core ML for YOLO26s to x.
+- **Larger FP16 models are slower in Core AI**: FP16 YOLO26m, l, and x take 16% to 25% longer than the INT8 Core ML assets, so use INT8 or W8A16 for them.
+- Core AI spends about 1 ms per image on the SDK's image conversion, which Core ML does inside its inference call.
+- Detection found the same 5 boxes on `bus.jpg` in every format, pose the same 4 people, classification the same top-1 class, and OBB the same 30 boxes on `boats.jpg`.

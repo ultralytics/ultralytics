@@ -2818,7 +2818,10 @@ class RandomLoadText(BaseTransform):
             valid_labels = len(pos_labels) + len(neg_labels)
             num_padding = self.max_samples - valid_labels
             if num_padding > 0:
-                texts += random.choices(self.padding_value, k=num_padding)
+                # Padding texts are negatives, so a positive's text there would also mark its objects as absent
+                pos_texts = {text for label in pos_labels for text in class_texts[label]}
+                padding = [text for text in self.padding_value if text not in pos_texts] or self.padding_value
+                texts += random.choices(padding, k=num_padding)
 
         return {"valid_idx": valid_idx, "new_cls": np.array(new_cls), "texts": texts}
 

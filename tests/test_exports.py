@@ -177,7 +177,7 @@ def test_modelopt_quantize_onnx_requires_int8_dataset():
 
 def test_head_output_pattern_topk():
     """Check INT8 head exclusion covers the end-to-end TopK and Flatten nodes of the head only when a TopK exists."""
-    from onnx import helper
+    helper = pytest.importorskip("onnx.helper")
 
     head = [  # YOLO26 head node names: bare convs and DFL are excluded, convs inside a Conv block are not
         ("Conv", "/model.23/cv2.0/cv2.0.2/Conv"),

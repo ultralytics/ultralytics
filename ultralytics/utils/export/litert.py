@@ -6,6 +6,7 @@ import json
 import math
 import subprocess
 import sys
+import threading
 import types
 import zipfile
 from pathlib import Path
@@ -16,6 +17,8 @@ import torch
 from ultralytics.nn.modules import OBB, Classify, Depth, Detect
 from ultralytics.utils import LOGGER, TORCH_VERSION
 from ultralytics.utils.export.engine import _NormalizeCoords
+
+_QUANT_LOCK = threading.Lock()
 
 
 def _litert_grouped_topk(x: torch.Tensor, k: int, groups: int) -> tuple[torch.Tensor, torch.Tensor]:
@@ -32,9 +35,9 @@ def _litert_gather(self, x: torch.Tensor, index: torch.Tensor) -> torch.Tensor:
 
 
 def _litert_depth_forward(self, x: list[torch.Tensor]) -> torch.Tensor:
-    """Predict depth without EXP (unsupported on MediaTek NPUs) using (sigmoid(y/2) / sigmoid(-y/2))**2."""
+    """Predict depth without EXP or POW (NPU-safe) using (sigmoid(y/2) / sigmoid(-y/2)) squared."""
     y = (self.cal_a * self.log_depth(x) + self.cal_b) / 2
-    depth = (torch.sigmoid(y) / torch.sigmoid(-y)) ** 2
+    depth = (r := torch.sigmoid(y) / torch.sigmoid(-y)) * r
     if self.export:
         depth = torch.nn.functional.interpolate(depth, scale_factor=4.0, mode="bilinear", align_corners=True)
         if self.format == "litert":  # no-op ReLU stops the Intel NPU compiler corrupting the final reshape
@@ -42,12 +45,10 @@ def _litert_depth_forward(self, x: list[torch.Tensor]) -> torch.Tensor:
     return depth
 
 
-def _litert_obb_decode_bboxes(self, bboxes: torch.Tensor, anchors: torch.Tensor, angle: torch.Tensor) -> torch.Tensor:
+def _litert_obb_decode_bboxes(bboxes: torch.Tensor, anchors: torch.Tensor, angle: torch.Tensor) -> torch.Tensor:
     """Decode rotated boxes like dist2rbox without SIN, COS, FLOOR, or ROUND (unsupported on MediaTek NPUs)."""
-    q = torch.ops.quantized_decomposed  # registered by litert_torch
-    turns = q.dequantize_per_tensor(
-        q.quantize_per_tensor(angle / (2 * math.pi), 1.0, 0, -128, 127, torch.int8), 1.0, 0, -128, 127, torch.int8
-    )
+    q, p = torch.ops.quantized_decomposed, (1.0, 0, -128, 127, torch.int8)  # registered by litert_torch
+    turns = q.dequantize_per_tensor(q.quantize_per_tensor(angle / (2 * math.pi), *p), *p)
     h = (angle - 2 * math.pi * turns) / 2  # [-pi/2, pi/2]
     h2 = h * h
     sin = h * (1 + h2 * (-1 / 6 + h2 * (1 / 120 + h2 * (-1 / 5040 + h2 / 362880))))
@@ -124,7 +125,7 @@ def torch2litert(
             m._grouped_topk = _litert_grouped_topk
             m._gather = types.MethodType(_litert_gather, m)
         if isinstance(m, OBB):
-            m.decode_bboxes = types.MethodType(_litert_obb_decode_bboxes, m)
+            m.decode_bboxes = _litert_obb_decode_bboxes
         if isinstance(m, Depth):
             m.forward = types.MethodType(_litert_depth_forward, m)
 
@@ -164,34 +165,30 @@ def torch2litert(
                     algorithm_key=recipe.AlgorithmName.NO_QUANTIZE,
                 )
                 # Classify linear uses FP16 weights with float logits: dynamic w8a32 breaks MediaTek NPU partitioning
-                fp16_cfg = qtyping.TensorQuantizationConfig(num_bits=16, dtype=qtyping.TensorDataType.FLOAT)
-                qt.update_quantization_recipe(
+                qt.add_weight_only_config(
                     regex=r"Classify_\d+/torch\.nn\.modules\.linear",
                     operation_name=qtyping.TFLOperationName.FULLY_CONNECTED,
+                    num_bits=16,
                     algorithm_key=recipe.AlgorithmName.FLOAT_CASTING,
-                    op_config=qtyping.OpQuantizationConfig(
-                        weight_tensor_config=fp16_cfg,
-                        compute_precision=qtyping.ComputePrecision.FLOAT,
-                        explicit_dequantize=True,
-                    ),
                 )
+            result = qt.calibrate(
+                {"serving_default": calib_samples}, mode=calibrator.CalibrationMode.CALIBRATION_PROFILER_BASED
+            )
             # Floor per-channel symmetric int8 weight scales so dead folded-BN channels never overflow int32 biases
-            orig_scale = uqt.tensor_zp_scale_from_min_max
+            with _QUANT_LOCK:
+                orig_scale = uqt.tensor_zp_scale_from_min_max
 
-            def _safe_zp_scale(min_value, max_value, num_bits, symmetric, *args, **kwargs):
-                zp, scale = orig_scale(min_value, max_value, num_bits, symmetric, *args, **kwargs)
-                if symmetric and num_bits == 8 and isinstance(scale, np.ndarray) and scale.size > 1:
-                    scale = np.maximum(scale, np.float32(1e-5))
-                return zp, scale
+                def _safe_zp_scale(min_value, max_value, num_bits, symmetric, *args, **kwargs):
+                    zp, scale = orig_scale(min_value, max_value, num_bits, symmetric, *args, **kwargs)
+                    if symmetric and num_bits == 8 and isinstance(scale, np.ndarray) and scale.size > 1:
+                        scale = np.maximum(scale, np.float32(1e-5))
+                    return zp, scale
 
-            uqt.tensor_zp_scale_from_min_max = _safe_zp_scale
-            try:
-                res = qt.calibrate(
-                    {"serving_default": calib_samples}, mode=calibrator.CalibrationMode.CALIBRATION_PROFILER_BASED
-                )
-                qt.quantize(calibration_result=res).export_model(str(tflite_file), overwrite=True)
-            finally:
-                uqt.tensor_zp_scale_from_min_max = orig_scale
+                uqt.tensor_zp_scale_from_min_max = _safe_zp_scale
+                try:
+                    qt.quantize(calibration_result=result).export_model(str(tflite_file), overwrite=True)
+                finally:
+                    uqt.tensor_zp_scale_from_min_max = orig_scale
         else:  # dynamic / weight-only INT8: int8 weights, FP32 activations, no calibration needed
             LOGGER.info(f"{prefix} applying dynamic INT8 quantization (int8 weights + FP32 activations)...")
             qt.load_quantization_recipe(recipe.dynamic_wi8_afp32())

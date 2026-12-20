@@ -79,7 +79,7 @@ For other installation methods, see the [installation guide](../quickstart.md). 
         from ultralytics import YOLO
 
         # Load the exported LiteRT model
-        model = YOLO("yolo26n.tflite")
+        model = YOLO("yolo26n_int8.tflite")
 
         # Run inference
         results = model("https://ultralytics.com/images/bus.jpg")
@@ -89,7 +89,7 @@ For other installation methods, see the [installation guide](../quickstart.md). 
 
         ```bash
         # Run inference with the exported LiteRT model
-        yolo predict model=yolo26n.tflite source='https://ultralytics.com/images/bus.jpg'
+        yolo predict model=yolo26n_int8.tflite source='https://ultralytics.com/images/bus.jpg'
         ```
 
 !!! example "Validate"
@@ -100,7 +100,7 @@ For other installation methods, see the [installation guide](../quickstart.md). 
         from ultralytics import YOLO
 
         # Load the exported LiteRT model
-        model = YOLO("yolo26n.tflite")
+        model = YOLO("yolo26n_int8.tflite")
 
         # Validate accuracy on the COCO8 dataset
         metrics = model.val(data="coco8.yaml")
@@ -110,7 +110,7 @@ For other installation methods, see the [installation guide](../quickstart.md). 
 
         ```bash
         # Validate the exported LiteRT model
-        yolo val model=yolo26n.tflite data=coco8.yaml
+        yolo val model=yolo26n_int8.tflite data=coco8.yaml
         ```
 
 ## Supported Tasks
@@ -119,16 +119,16 @@ LiteRT export supports all seven Ultralytics tasks with [YOLOv8](../models/yolov
 
 ## Export Arguments
 
-| Argument   | Type                      | Default    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ---------- | ------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`   | `str`                     | `'litert'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                                                                                                                                                                                        |
-| `imgsz`    | `int` or `tuple`          | `640`      | Image size of the model input: an integer for square images or a tuple `(height, width)`. When not passed, the export uses the size the checkpoint was trained at. The official YOLO26 checkpoints use `640` for detect, segment, and pose models and for semantic models pretrained on ADE20K, `1024` for OBB models and for semantic models pretrained on Cityscapes, `768` for depth, and `224` for classify.                                          |
-| `quantize` | `int` or `str`            | `None`     | Quantization scheme: `'w8a32'` (INT8 weights, FP32 activations, no calibration), `8` (INT8 weights and activations, calibrated on `data`), or `'w8a16'` (INT8 weights, INT16 activations, calibrated on `data`); `32`/unset is FP32. `16` raises an error, and a checkpoint trained with `quantize=8` cannot be exported to LiteRT, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). Replaces the deprecated `half`/`int8` flags. |
-| `data`     | `str`                     | `None`     | Dataset YAML used for calibration with `quantize=8` and `'w8a16'`; classification instead takes a dataset directory or a built-in dataset name. Calibration uses the `val` split unless `split` is set. If omitted, Ultralytics uses the task calibration dataset (`coco128.yaml` for detection, `coco128-seg.yaml` for segmentation, `imagenet100` for classification, `dota128.yaml` for OBB, `cityscapes8.yaml`, `depth8.yaml`, `coco8-pose.yaml`).    |
-| `fraction` | `float`, `int`, or `list` | `1.0`      | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                                  |
-| `nms`      | `bool`, optional          | `None`     | Select raw output (`None`, default) or the NMS-free head (`False`, FP32 and `'w8a32'` exports only). Embedded NMS (`True`) is not available for LiteRT. See [output format](#output-format).                                                                                                                                                                                                                                                              |
-| `batch`    | `int`                     | `1`        | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                                                                                                                                                                                                     |
-| `device`   | `str`                     | `None`     | The export always runs on the CPU, whatever value is passed.                                                                                                                                                                                                                                                                                                                                                                                              |
+| Argument   | Type                      | Default    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`   | `str`                     | `'litert'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `imgsz`    | `int` or `tuple`          | `640`      | Image size of the model input: an integer for square images or a tuple `(height, width)`. When not passed, the export uses the size the checkpoint was trained at. The official YOLO26 checkpoints use `640` for detect, segment, and pose models and for semantic models pretrained on ADE20K, `1024` for OBB models and for semantic models pretrained on Cityscapes, `768` for depth, and `224` for classify.                                                                                        |
+| `quantize` | `int` or `str`            | `None`     | Quantization scheme: `'w8a32'` (INT8 weights, FP32 activations, no calibration), `8` (INT8 weights and activations, calibrated on `data`), or `'w8a16'` (INT8 weights, INT16 activations, calibrated on `data`); `32`/unset is FP32. `16` raises an error, and a checkpoint trained with `quantize=8` cannot be exported to LiteRT, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). Replaces the deprecated `half`/`int8` flags.                                               |
+| `data`     | `str`                     | `None`     | Dataset YAML used for calibration with `quantize=8` and `'w8a16'`; classification instead takes a dataset directory or a built-in dataset name. Calibration uses the `val` split unless `split` is set. If omitted, Ultralytics uses the task calibration dataset (`coco128.yaml` for detection, `coco128-seg.yaml` for segmentation, `cityscapes8.yaml` for semantic segmentation, `depth8.yaml` for depth, `imagenet100` for classification, `coco8-pose.yaml` for pose, and `dota128.yaml` for OBB). |
+| `fraction` | `float`, `int`, or `list` | `1.0`      | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                                                                                |
+| `nms`      | `bool`, optional          | `None`     | Select raw output (`None`, default) or the NMS-free head (`False`, FP32 and `'w8a32'` exports only). Embedded NMS (`True`) is not available for LiteRT. See [output format](#output-format).                                                                                                                                                                                                                                                                                                            |
+| `batch`    | `int`                     | `1`        | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `device`   | `str`                     | `None`     | The export always runs on the CPU, whatever value is passed.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
 

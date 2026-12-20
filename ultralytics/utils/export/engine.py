@@ -134,12 +134,10 @@ def torch2onnx(
 
 
 def head_output_pattern(graph) -> re.Pattern:
-    """Return a pattern for the head's output layers in an ONNX graph: bare convolutions, DFL and end-to-end TopK."""
+    """Return a pattern for the head's output layers in an ONNX graph: its bare convolutions and DFL."""
     # search, not match: nms=True exports prefix every name with "/model"; torch<1.13 and YOLO-NAS graphs have none
     head = max((int(m[1]) for n in graph.node if (m := re.search(r"/model\.(\d+)/", n.name))), default=-1)
-    # End-to-end heads pick their detections with TopK: INT8 Q/DQ on its inputs caps every score at the calibrated range
-    topk = r"|(TopK|Flatten)(_\d+)?$" if any(n.op_type == "TopK" for n in graph.node) else ""
-    return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/{topk})")
+    return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
 
 
 def modelopt_quantize_onnx(

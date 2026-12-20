@@ -595,7 +595,7 @@ def test_export_nxp(task, tmp_path):
 )
 def test_export_litert_matrix(task, quantize):
     """Test YOLO export to LiteRT format (FP32, static INT8, static w8a16, and dynamic w8a32) for various tasks."""
-    file = Path(YOLO(TASK2MODEL[task]).export(format="litert", imgsz=32, quantize=quantize))
+    file = Path(YOLO(TASK2MODEL[task]).export(format="litert", imgsz=32, quantize=quantize, data=TASK2DATA[task]))
     assert file.is_file() and file.suffix == ".tflite", f"LiteRT export is not a single .tflite for '{task}': {file}"
     # Contract: exports keep float32 graph I/O (int8/int16 stays internal) so downstream runtimes feed/read floats
     # without boundary (de)quantization; an int8/int16 I/O regression would silently break on-device consumers.

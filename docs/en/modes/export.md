@@ -80,7 +80,7 @@ Available YOLO26 export formats are in the table below. You can export to any fo
 
 In [Ultralytics Platform](../platform/train/models.md#export-model), open a model’s **Export** tab to see which formats it supports and download completed exports.
 
-[![Ultralytics Platform Export tab showing available formats and completed exports](https://cdn.ul.run/i/d5716199766bea7ab5ee097b0cc343e6.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform Export tab showing available formats and completed exports](https://cdn.ul.run/i/645bc9efd7aaf3fc223ae9d9942a2e38.avif)](https://platform.ultralytics.com)
 
 ## Where Exported Models Are Saved
 

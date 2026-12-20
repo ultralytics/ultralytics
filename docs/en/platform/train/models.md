@@ -3,14 +3,14 @@ plans: [free, pro, enterprise]
 title: Trained Model Management
 comments: true
 description: Manage trained YOLO models on Ultralytics Platform. Upload weights, review metrics and validation plots, export to 26 formats, clone, move, and deploy.
-keywords: Ultralytics Platform, models, model management, export, ONNX, TensorRT, CoreML, YOLO
+keywords: Ultralytics Platform, models, model management, export, ONNX, TensorRT, CoreML, Core AI, YOLO
 ---
 
 # Models
 
 [Ultralytics Platform](https://platform.ultralytics.com) provides model management for training, analyzing, and deploying YOLO models. Upload pretrained models or train new ones directly on the platform.
 
-![Ultralytics Platform Model Page Overview Tab](https://cdn.ul.run/i/54e0474716ba6a34834ae9168f4c6297.avif)<!-- screenshot -->
+![Ultralytics Platform Model Page Overview Tab](https://cdn.ul.run/i/24e2c4e9a3262000b0eda96918d83d9c.avif)<!-- screenshot -->
 
 ## Upload Model
 
@@ -242,7 +242,7 @@ While the model's source dataset exists, each export carries the dataset's curre
 
 Connect [Slack alerts](../integrations/slack.md) to receive a message when an export is ready or fails.
 
-![Ultralytics Platform Model Export Tab Format List](https://cdn.ul.run/i/d5716199766bea7ab5ee097b0cc343e6.avif)<!-- screenshot -->
+![Ultralytics Platform Model Export Tab Format List](https://cdn.ul.run/i/645bc9efd7aaf3fc223ae9d9942a2e38.avif)<!-- screenshot -->
 
 ### Supported Formats
 
@@ -255,7 +255,7 @@ The Platform supports export to [26 deployment formats](../../modes/export.md#ex
 | **NVIDIA GPUs**    | TensorRT            | Select the same GPU family as the deployment device                                        |
 | **NVIDIA Jetson**  | TensorRT            | Select the intended target and check its validation status                                 |
 | **Intel Hardware** | OpenVINO            | CPUs, GPUs, and NPUs                                                                       |
-| **Apple Devices**  | CoreML or Core AI   | iOS, macOS, Apple Silicon                                                                  |
+| **Apple Devices**  | CoreML or Core AI   | iOS, macOS, Apple Silicon. Core AI exports at FP32, FP16 (default), INT8, or W8A16         |
 | **Android**        | LiteRT or NCNN      | LiteRT (Google's on-device runtime) or NCNN for ARM                                        |
 | **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime                                     |
 | **Web Browsers**   | LiteRT.js or ONNX   | LiteRT.js or ONNX via ONNX Runtime Web                                                     |
@@ -367,7 +367,7 @@ Some export formats have architecture or task restrictions:
     - CoreML exports with batch sizes greater than `1` use `dynamic=true`.
     - Unsupported format/model combinations are disabled in the export dialog before you launch.
     - Only one export per format can run at a time for a given model.
-    - INT8 and W8A16 exports that use calibration data (every format except CoreML and MNN, which quantize weights only) calibrate on Ultralytics' default dataset for the model's task (for example `coco8.yaml` or `coco128.yaml` for detection), not on your dataset. To calibrate on your own images, export with Python or the CLI and pass `data`.
+    - INT8 and W8A16 exports that use calibration data (every format except CoreML, MNN, and Core AI W8A16, which quantize weights only) calibrate on Ultralytics' default dataset for the model's task (for example `coco8.yaml` or `coco128.yaml` for detection), not on your dataset. To calibrate on your own images, export with Python or the CLI and pass `data`.
 
 ## Move Models Between Projects
 

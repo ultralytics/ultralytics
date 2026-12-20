@@ -334,7 +334,7 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 [Deep OC-SORT](https://arxiv.org/abs/2302.11813) augments OC-SORT with appearance information and camera-motion compensation:
 
 - **Appearance matching:** cosine embedding distance is gated by overlap and fused with motion cost.
-- **Dynamic appearance EMA:** track embeddings update with an EMA whose smoothing factor adapts to detection confidence.
+- **Dynamic appearance EMA:** track embeddings update with an [exponential moving average (EMA)](https://www.ultralytics.com/glossary/exponential-moving-average-ema) whose smoothing factor adapts to detection confidence.
 - **Camera Motion Compensation:** Kalman states are warped frame-to-frame via sparse optical flow, ORB, or ECC.
 
 **Best for:** crowded or moving-camera scenes where ID swaps between visually different but spatially close objects are common.

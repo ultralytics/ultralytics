@@ -104,6 +104,10 @@ class ClassificationPredictor(BasePredictor):
 
         # Snapshot reused backend output buffers before the next inference.
         preds = (preds[0] if isinstance(preds, (list, tuple)) else preds).clone()
+        if self.args.classes is not None:  # zero the other classes so top1 and top5 come from the requested ones
+            drop = torch.ones(preds.shape[1], dtype=torch.bool, device=preds.device)
+            drop[torch.as_tensor(self.args.classes, device=preds.device).flatten()] = False
+            preds[:, drop] = 0
         return [
             Results(orig_img, path=img_path, names=self.model.names, probs=pred)
             for pred, orig_img, img_path in zip(preds, orig_imgs, self.batch[0])

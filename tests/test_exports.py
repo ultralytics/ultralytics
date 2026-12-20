@@ -29,7 +29,7 @@ from ultralytics.utils import (
     WINDOWS,
     checks,
 )
-from ultralytics.utils.export.engine import modelopt_quantize_onnx, torch2onnx
+from ultralytics.utils.export.engine import head_output_pattern, modelopt_quantize_onnx, torch2onnx
 from ultralytics.utils.torch_utils import (
     TORCH_1_10,
     TORCH_1_11,
@@ -173,6 +173,43 @@ def test_modelopt_quantize_onnx_requires_int8_dataset():
     """Check INT8 ModelOpt quantization fails early without calibration data."""
     with pytest.raises(ValueError, match="requires a calibration dataset"):
         modelopt_quantize_onnx("model.onnx", quantize=8)
+
+
+def test_head_output_pattern_topk():
+    """Check INT8 head exclusion covers the end-to-end TopK and Flatten nodes of the head only when a TopK exists."""
+    from onnx import helper
+
+    head = [  # YOLO26 head node names: bare convs and DFL are excluded, convs inside a Conv block are not
+        ("Conv", "/model.23/cv2.0/cv2.0.2/Conv"),
+        ("Conv", "/model.23/cv2.0/cv2.0.0/conv/Conv"),
+        ("Conv", "/model.23/dfl/conv/Conv"),
+        ("Sigmoid", "/model.23/Sigmoid"),
+    ]
+    topk = [
+        ("TopK", "/model.23/TopK"),
+        ("TopK", "/model.23/TopK_2"),
+        ("Flatten", "/model.23/Flatten"),
+        ("Flatten", "/model.23/Flatten_3"),
+    ]
+    backbone = [("Conv", "/model.22/m/Conv"), ("TopK", "/model.22/TopK"), ("Flatten", "/model.22/Flatten")]
+
+    def pattern(nodes):
+        graph = helper.make_graph(
+            [helper.make_node(op, ["x"], [f"{n}_output_0"], name=n) for op, n in nodes], "g", [], []
+        )
+        return head_output_pattern(graph)
+
+    # No TopK in the graph: the TopK/Flatten names stay unmatched
+    p = pattern(head + backbone[:1] + [("Flatten", "/model.23/Flatten")])
+    assert [bool(p.match(n)) for _, n in head] == [True, False, True, False]
+    assert not p.match("/model.23/Flatten")
+    assert not p.match("/model.22/m/Conv")
+
+    # TopK in the graph: the head's TopK and Flatten nodes are matched, other modules' nodes are not
+    p = pattern(head + topk + backbone)
+    assert [bool(p.match(n)) for _, n in head] == [True, False, True, False]
+    assert all(p.match(n) for _, n in topk)
+    assert not any(p.match(n) for _, n in backbone)
 
 
 def test_int8_calibration_validates_split():

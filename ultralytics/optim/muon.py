@@ -6,6 +6,8 @@ from __future__ import annotations
 import torch
 from torch import optim
 
+from ultralytics.utils.torch_utils import TORCH_2_3
+
 
 def zeropower_via_newtonschulz5(G: torch.Tensor, eps: float = 1e-7) -> torch.Tensor:
     """Compute the zeroth power / orthogonalization of matrix G using Newton-Schulz iteration.
@@ -88,6 +90,12 @@ def muon_update(
     """
     single = isinstance(grad, torch.Tensor)
     grads, momentums = ([grad], [momentum]) if single else (grad, momentum)
+    updates = _muon_update(grads, momentums, beta, nesterov)
+    return updates[0] if single else updates
+
+
+def _muon_update(grads, momentums, beta, nesterov, graphs=None, slot=0):
+    """Keep momentum and the learning-rate schedule outside the stateless CUDA graph."""
     torch._foreach_mul_(momentums, beta)
     torch._foreach_add_(momentums, grads, alpha=1 - beta)
     if nesterov:
@@ -95,6 +103,33 @@ def muon_update(
         torch._foreach_add_(updates, grads, alpha=1 - beta)
     else:
         updates = list(momentums)
+    if graphs is None or not (TORCH_2_3 and torch.version.cuda and updates[0].is_cuda):
+        return _orthogonalize(grads, updates)
+    if torch.compiler.is_compiling() or torch.cuda.is_current_stream_capturing() or torch.is_autocast_enabled():
+        return _orthogonalize(grads, updates)
+
+    # One layout per group. Use eager execution for other streams, devices or changing sets of gradients.
+    stream = torch.cuda.current_stream()
+    layout = (stream, [(x.shape, x.stride(), x.dtype, x.device) for x in updates])
+    if slot not in graphs and all(x.device == stream.device for x in updates):
+        inputs = [x.clone() for x in updates]  # Never capture gradients or optimizer state.
+        graph, side = torch.cuda.CUDAGraph(), torch.cuda.Stream()
+        side.wait_stream(stream)
+        with torch.cuda.stream(side):
+            _orthogonalize(inputs, inputs.copy())  # Warm up batched matmuls on the capture stream.
+        with torch.cuda.graph(graph, stream=side, capture_error_mode="thread_local"):
+            outputs = _orthogonalize(inputs, inputs.copy())
+        graphs[slot] = layout, inputs, graph, outputs
+    if slot not in graphs or graphs[slot][0] != layout:
+        return _orthogonalize(grads, updates)
+    _, inputs, graph, outputs = graphs[slot]
+    torch._foreach_copy_(inputs, updates)
+    graph.replay()
+    return outputs
+
+
+def _orthogonalize(grads, updates):
+    """Orthogonalize batches of matrices and restore their original layout."""
     buckets = {}  # group matrices by (columns, scale) for batched orthogonalization
     for i, u in enumerate(updates):
         # flatten in the update's own memory order, a view for NCHW and NHWC alike: permuting columns permutes
@@ -124,7 +159,7 @@ def muon_update(
         for j, (i, m, stride) in enumerate(items):
             x = X[j, : m.size(0)]
             updates[i] = x.as_strided(grads[i].shape, stride) if stride else x.reshape(grads[i].shape)
-    return updates[0] if single else updates
+    return updates
 
 
 class MuSGD(optim.Optimizer):
@@ -206,6 +241,7 @@ class MuSGD(optim.Optimizer):
         super().__init__(params, defaults)
         self.muon = muon
         self.sgd = sgd
+        self._graphs = {}
 
     @torch.no_grad()
     def step(self, closure=None):
@@ -231,7 +267,7 @@ class MuSGD(optim.Optimizer):
             with torch.enable_grad():
                 loss = closure()
 
-        for group in self.param_groups:
+        for i, group in enumerate(self.param_groups):
             params = [p for p in group["params"] if p.grad is not None]
             if not params:
                 continue
@@ -241,20 +277,14 @@ class MuSGD(optim.Optimizer):
                     self.state[p]["momentum_buffer"] = torch.zeros_like(p)
                     if group["use_muon"]:
                         self.state[p]["momentum_buffer_SGD"] = torch.zeros_like(p)
+            grads = [p.grad for p in params]
+            buffers = [self.state[p]["momentum_buffer"] for p in params]
             if group["use_muon"]:
-                updates = muon_update(
-                    [p.grad for p in params],
-                    [self.state[p]["momentum_buffer"] for p in params],
-                    beta=momentum,
-                    nesterov=nesterov,
-                )
+                updates = _muon_update(grads, buffers, momentum, nesterov, self._graphs, i)
                 torch._foreach_add_(params, updates, alpha=-(lr * self.muon))
                 buffers = [self.state[p]["momentum_buffer_SGD"] for p in params]
                 lr *= self.sgd
-            else:
-                buffers = [self.state[p]["momentum_buffer"] for p in params]
             # SGD update
-            grads = [p.grad for p in params]
             if group["weight_decay"] != 0:
                 grads = torch._foreach_add(grads, params, alpha=group["weight_decay"])
             torch._foreach_mul_(buffers, momentum)

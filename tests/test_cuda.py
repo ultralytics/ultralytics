@@ -38,6 +38,23 @@ def test_checks():
     assert torch.cuda.device_count() == CUDA_DEVICE_COUNT
 
 
+@pytest.mark.skipif(not DEVICES or not TORCH_2_3 or not torch.version.cuda, reason="Requires CUDA graph support")
+def test_musgd_replay():
+    """Each CUDA replay must use the current gradient and update the momentum buffer exactly once."""
+    from ultralytics.optim.muon import MuSGD, muon_update
+
+    with torch.cuda.device(DEVICES[0]):
+        weight = torch.nn.Parameter(torch.randn(32, 16, device="cuda"))
+        momentum = torch.zeros_like(weight)
+        optimizer = MuSGD([weight], lr=1.0, momentum=0.9, use_muon=True, muon=1.0, sgd=0.0)
+        for _ in range(3):
+            weight.grad = torch.randn_like(weight)
+            expected = weight.detach() - muon_update(weight.grad, momentum, beta=0.9, nesterov=False)
+            optimizer.step()
+            assert torch.equal(weight, expected)
+            assert torch.equal(optimizer.state[weight]["momentum_buffer"], momentum)
+
+
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
 def test_amp():
     """Test AMP training checks."""

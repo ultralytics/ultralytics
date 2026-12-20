@@ -57,8 +57,8 @@ class DETRLoss(nn.Module):
             use_vfl (bool): Whether to use VarifocalLoss.
             use_uni_match (bool): Whether to use fixed layer for auxiliary branch label assignment.
             uni_match_ind (int): Index of fixed layer for uni_match.
-            gamma (float): The focusing parameter that controls how much the loss focuses on hard-to-classify examples.
-            alpha (float): The balancing factor used to address class imbalance.
+            gamma (float): Focusing parameter for FocalLoss; VarifocalLoss keeps gamma=2.0 as in RT-DETR.
+            alpha (float): Balancing factor for FocalLoss; VarifocalLoss keeps alpha=0.75 as in RT-DETR.
         """
         super().__init__()
 
@@ -69,7 +69,7 @@ class DETRLoss(nn.Module):
         self.loss_gain = loss_gain
         self.aux_loss = aux_loss
         self.fl = FocalLoss(gamma, alpha) if use_fl else None
-        self.vfl = VarifocalLoss(gamma, alpha) if use_vfl else None
+        self.vfl = VarifocalLoss() if use_vfl else None
 
         self.use_uni_match = use_uni_match
         self.uni_match_ind = uni_match_ind

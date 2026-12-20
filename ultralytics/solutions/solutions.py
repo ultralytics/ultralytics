@@ -113,7 +113,8 @@ class BaseSolution:
         # Load Model and store additional information (classes, show_conf, show_label)
         if self.CFG["model"] is None:
             self.CFG["model"] = "yolo26n.pt"
-        self.model = YOLO(self.CFG["model"])
+        if getattr(self, "model", None) is None:
+            self.model = YOLO(self.CFG["model"])
         self.names = self.model.names
         self.classes = self.CFG["classes"]
         self.show_conf = self.CFG["show_conf"]

@@ -124,7 +124,7 @@ the next multiple of 32. Compare [accuracy and latency](#benchmarks) on images l
 
 | Goal                       | Pass to `solutions.OCR()`             | Trade-off                                                                                      |
 | -------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Single 9-script crop-free model | `model="yolo26-ocr.pt"`          | Single 82 MB checkpoint covering 9 global scripts (Latin, CJK, Japanese, Cyrillic, Korean, Devanagari, Thai, Arabic) without PP-OCRv6; add `recognizer="openvino"` for CPU VNNI INT8. |
+| Single 9-script crop-free model | `model="yolo26m-ocr.pt"`              | Single 82 MB checkpoint covering 9 global scripts (Latin, CJK, Japanese, Cyrillic, Korean, Devanagari, Thai, Arabic) without PP-OCRv6. |
 | Read finer print           | `imgsz=1920`                          | Helps only with larger source images. More pixels and words cost time.                         |
 | Reduce download size       | `model="yolo26n-text.pt"`             | A 5.7 MB detector with lower word accuracy.                                                    |
 | Reduce CPU latency         | `recognizer="openvino"`               | Runs PP-OCRv6 on CPU with OpenVINO. Check accuracy on your hardware.                           |

@@ -382,7 +382,7 @@ LPDDR5X memory and Android 16 / API 36. Its 3 nm
 
 **Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using release (R8) `ultralytics_yolo` `0.9.3`
 and the official static INT8 `v0.7.0` assets with `litert-npu-runtime-mediatek:2.5.0`. Every NPU row passed
-`isNonCpuFullyAccelerated()` (7/7 full MediaTek NPU execution, including depth, OBB, and classify).
+`isNonCpuFullyAccelerated()` (7/7 full MediaTek NPU execution, including depth, classify, and OBB).
 
 For the Android deployment workflow, see the [MediaTek Dimensity guide](mediatek.md).
 

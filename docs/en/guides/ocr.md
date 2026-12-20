@@ -122,14 +122,14 @@ Start with `solutions.OCR()`. The default YOLO26m-Text detector uses up to 1600 
 can retain small print without running the largest detector. Small images run at their own size rounded up to
 the next multiple of 32. Compare [accuracy and latency](#benchmarks) on images like yours.
 
-| Goal                            | Pass to `solutions.OCR()`             | Trade-off                                                                                                                              |
-| ------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Goal                            | Pass to `solutions.OCR()`             | Trade-off                                                                                                                                                           |
+| ------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Single 9-script crop-free model | `model="yolo26m-ocr.pt"`              | Single 82 MB checkpoint covering 9 global scripts (Latin, Simplified & Traditional Chinese, Japanese, Cyrillic, Korean, Devanagari, Thai, Arabic) without PP-OCRv6. |
-| Read finer print                | `imgsz=1920`                          | Helps only with larger source images. More pixels and words cost time.                                                                 |
-| Reduce download size            | `model="yolo26n-text.pt"`             | A 5.7 MB detector with lower word accuracy.                                                                                            |
-| Reduce CPU latency              | `recognizer="openvino"`               | Runs PP-OCRv6 on CPU with OpenVINO. Check accuracy on your hardware.                                                                   |
-| Read English faster on CPU      | `recognizer="en_PP-OCRv5_mobile_rec"` | A smaller alphabet and lower accuracy on mixed-language images.                                                                        |
-| Reduce NVIDIA GPU latency       | `recognizer="tensorrt"`               | Faster recognition after [building the engine](#can-i-run-pp-ocrv6-recognition-with-tensorrt).                                         |
+| Read finer print                | `imgsz=1920`                          | Helps only with larger source images. More pixels and words cost time.                                                                                              |
+| Reduce download size            | `model="yolo26n-text.pt"`             | A 5.7 MB detector with lower word accuracy.                                                                                                                         |
+| Reduce CPU latency              | `recognizer="openvino"`               | Runs PP-OCRv6 on CPU with OpenVINO. Check accuracy on your hardware.                                                                                                |
+| Read English faster on CPU      | `recognizer="en_PP-OCRv5_mobile_rec"` | A smaller alphabet and lower accuracy on mixed-language images.                                                                                                     |
+| Reduce NVIDIA GPU latency       | `recognizer="tensorrt"`               | Faster recognition after [building the engine](#can-i-run-pp-ocrv6-recognition-with-tensorrt).                                                                      |
 
 [YOLO26-Text checkpoints](https://platform.ultralytics.com/ultralytics-yolo/yolo26-text) come in five sizes from
 `n` to `x`. For sideways scans with many numbers, compare `model="yolo26l-text.pt", imgsz=1600` on your own

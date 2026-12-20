@@ -206,21 +206,21 @@ class OCR(BaseSolution):
     class _Stage(nn.Module):
         """Depthwise-separable inverted residual block with optional squeeze-excite gating."""
 
-        def __init__(self, a: int, b: int, se: bool = False, step: int = 1):
+        def __init__(self, a: int, b: int, fc_mid: int, se_mid: int = 0, step: int = 1):
             super().__init__()
             self.local = nn.Conv2d(a, a, 3, (step, 1), 1, groups=a)
             self.gate = (
                 nn.Sequential(
                     nn.AdaptiveAvgPool2d(1),
-                    nn.Conv2d(a, a // 4, 1),
+                    nn.Conv2d(a, se_mid, 1),
                     nn.ReLU(),
-                    nn.Conv2d(a // 4, a, 1),
+                    nn.Conv2d(se_mid, a, 1),
                     nn.Hardsigmoid(),
                 )
-                if se
+                if se_mid
                 else None
             )
-            self.fc = nn.Sequential(nn.Conv2d(a, 2 * a, 1), nn.GELU(), nn.Conv2d(2 * a, b, 1))
+            self.fc = nn.Sequential(nn.Conv2d(a, fc_mid, 1), nn.GELU(), nn.Conv2d(fc_mid, b, 1))
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
             x = self.local(x)
@@ -232,26 +232,26 @@ class OCR(BaseSolution):
     class _Attend(nn.Module):
         """Pre-norm multi-head self-attention block for CTC sequence modeling."""
 
-        def __init__(self, d: int, d_ff: int):
+        def __init__(self, d: int, d_ff: int, nh: int):
             super().__init__()
-            self.nh = d // 24
+            self.nh, self.hd = nh, d // nh
             self.qkv = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, 3 * d))
             self.proj = nn.Linear(d, d)
             self.ff = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, d_ff), nn.SiLU(), nn.Linear(d_ff, d))
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
-            q, k, v = self.qkv(x).reshape(x.shape[0], -1, 3, self.nh, 24).permute(2, 0, 3, 1, 4).unbind()
+            q, k, v = self.qkv(x).reshape(x.shape[0], -1, 3, self.nh, self.hd).permute(2, 0, 3, 1, 4).unbind()
             if hasattr(F, "scaled_dot_product_attention"):
                 attn = F.scaled_dot_product_attention(q, k, v)
             else:
-                attn = (q @ k.transpose(-2, -1) * (24**-0.5)).softmax(-1) @ v
+                attn = (q @ k.transpose(-2, -1) * (self.hd**-0.5)).softmax(-1) @ v
             x = x + self.proj(attn.transpose(1, 2).flatten(2))
             return x + self.ff(x)
 
     class _Head(nn.Module):
         """Size-agnostic crop-free CTC recognition head reading aligned (P0, P2) features."""
 
-        def __init__(self, sd: dict[str, torch.Tensor], stage_cls: type[nn.Module], attend_cls: type[nn.Module]):
+        def __init__(self, sd: dict[str, torch.Tensor], attn_heads: int | None = None):
             super().__init__()
             c0, c1, c2 = (
                 sd["p0_proj.0.weight"].shape[1],
@@ -261,13 +261,23 @@ class OCR(BaseSolution):
             p2c, fm, s0 = sd["p2_bias"].shape[1], sd["fine.0.weight"].shape[0], sd["spatial.0.weight"].shape[0]
             d, d_in = sd["project.weight"].shape[:2]
             d_ff = sd["temporal.0.ff.1.weight"].shape[0]
+            nh = attn_heads or (d // 24 if d % 24 == 0 else max(1, d // 32))
+            if d % nh:
+                raise ValueError(f"Attention width {d} is not divisible by {nh} heads.")
             n_attn = sum(1 for k in sd if k.startswith("temporal.") and k.endswith(".proj.weight"))
-            stages = []
+            specs = []
             i = 4
             while f"spatial.{i}.local.weight" in sd:
                 a, b = sd[f"spatial.{i}.local.weight"].shape[0], sd[f"spatial.{i}.fc.2.weight"].shape[0]
-                stages.append(stage_cls(a, b, f"spatial.{i}.gate.1.weight" in sd, 2 if (i > 5 and a != b) else 1))
+                fc_mid = sd[f"spatial.{i}.fc.0.weight"].shape[0]
+                se_mid = sd[f"spatial.{i}.gate.1.weight"].shape[0] if f"spatial.{i}.gate.1.weight" in sd else 0
+                specs.append((a, b, fc_mid, se_mid))
                 i += 1
+            stride2 = set([idx for idx, (a, b, _, _) in enumerate(specs) if a != b][-2:])
+            stages = [
+                OCR._Stage(a, b, fc_mid, se_mid, 2 if idx in stride2 else 1)
+                for idx, (a, b, fc_mid, se_mid) in enumerate(specs)
+            ]
             self.p0_proj = nn.Sequential(nn.Conv2d(c0, c1, 3, 2, 1), nn.SiLU(inplace=True), nn.Conv2d(c1, c2, 3, 1, 1))
             self.register_buffer("p2_bias", torch.zeros(1, p2c, 1, 1))
             self.fine = nn.Sequential(nn.Conv2d(c2, fm, 2), nn.ReLU(), nn.Conv2d(fm, c2, 2), nn.ReLU())
@@ -282,7 +292,7 @@ class OCR(BaseSolution):
             self.skip = nn.Conv2d(d_in, d, 1)
             self.project = nn.Conv2d(d_in, d, 1)
             self.context = nn.Conv2d(d, d, (1, 7), padding=(0, 3), groups=d)
-            self.temporal = nn.Sequential(*(attend_cls(d, d_ff) for _ in range(n_attn)), nn.LayerNorm(d, eps=1e-6))
+            self.temporal = nn.Sequential(*(OCR._Attend(d, d_ff, nh) for _ in range(n_attn)), nn.LayerNorm(d, eps=1e-6))
             self.out = nn.Linear(d, sd["out.weight"].shape[0])
 
         def forward(self, f0: torch.Tensor, f2: torch.Tensor, v1: torch.Tensor, v2: torch.Tensor):
@@ -306,17 +316,25 @@ class OCR(BaseSolution):
     def __init__(self, **kwargs: Any) -> None:
         """Initialize OCR with a YOLO text detector and PP-OCRv6, or a unified crop-free `yolo26*-ocr.pt` model."""
         kwargs["tracker"] = None
+        explicit_prec = any(k in kwargs for k in ("quantize", "half", "int8"))
         model = kwargs.setdefault("model", "yolo26m-text.pt")
         self._vocab = None
-        if isinstance(model, (str, Path)) and Path(model).suffix == ".pt":
-            path = attempt_download_asset(model)
-            if zipfile.is_zipfile(path):
-                with zipfile.ZipFile(path) as zf:
-                    is_native = any(
-                        n.endswith("/data.pkl") and b"yolo26-ocr-v1" in zf.read(n)[:4096] for n in zf.namelist()
-                    )
+        if isinstance(model, (str, Path)):
+            m = str(checks.check_model_file_from_stem(str(model).strip()))
+            if m.lower().endswith(".pt") and not m.lower().startswith(checks.REMOTE_FILE_PREFIXES):
+                path = attempt_download_asset(m)
+                is_native = False
+                if zipfile.is_zipfile(path):
+                    try:
+                        with zipfile.ZipFile(path) as zf:
+                            is_native = any(
+                                (n == "data.pkl" or n.endswith("/data.pkl")) and b"yolo26-ocr-v1" in zf.read(n)
+                                for n in zf.namelist()
+                            )
+                    except zipfile.BadZipFile:
+                        is_native = False
                 if is_native:
-                    if kwargs.get("recognizer", "paddleocr") not in {None, "paddleocr"}:
+                    if kwargs.get("recognizer", "paddleocr") not in (None, "paddleocr"):
                         raise ValueError(
                             "Unified crop-free OCR checkpoints use their built-in head; omit `recognizer`."
                         )
@@ -331,8 +349,8 @@ class OCR(BaseSolution):
                     det.model[2]._ocr_p2 = nn.Conv2d(p2_w.shape[1], p2_w.shape[0], 1, bias=False).eval()
                     det.model[2]._ocr_p2.weight.data.copy_(p2_w)
                     det.model[2]._p2 = None
-                    det.model[2].register_forward_hook(lambda m, i, o: setattr(m, "_p2", m._ocr_p2(o)))
-                    det._ocr_head = self._Head(ckpt["head"], self._Stage, self._Attend).float().eval()
+                    det.model[2].register_forward_hook(lambda mod, _, out: setattr(mod, "_p2", mod._ocr_p2(out)))
+                    det._ocr_head = self._Head(ckpt["head"], ckpt.get("attn_heads")).float().eval()
                     det._ocr_head.load_state_dict(ckpt["head"])
                     det.names, det.ckpt_max_det = {0: "text"}, 2048
                     yolo = YOLO.__new__(YOLO)
@@ -341,21 +359,22 @@ class OCR(BaseSolution):
                     yolo.predictor = yolo.trainer = yolo.metrics = yolo.cfg = None
                     yolo.model, yolo.ckpt, yolo.task, yolo.ckpt_path, yolo.model_name = (
                         det,
-                        ckpt,
+                        {},
                         "obb",
                         str(path),
                         str(path),
                     )
                     yolo.overrides = {"model": str(path), "task": "obb"}
+                    del yolo.training
                     self.model, self._vocab = yolo, list(ckpt["vocab"])
                     kwargs.setdefault("imgsz", int(ckpt.get("imgsz", 1600)))
-                    if torch.cuda.is_available() and kwargs.get("device") != "cpu":
-                        kwargs.setdefault("quantize", 16)
         kwargs.setdefault("imgsz", 1600 if Path(str(model)).name == "yolo26m-text.pt" else 1280)
         super().__init__(**kwargs)
         self._detect_lock = threading.Lock()
         if self._vocab is not None:
             self.input_channels = 3
+            if not explicit_prec and select_device(self.CFG["device"], verbose=False).type == "cuda":
+                self.CFG["quantize"] = self.track_add_args["quantize"] = 16
             return
         detector = self.model.model
         meta = (
@@ -400,11 +419,8 @@ class OCR(BaseSolution):
             return []
         boxes = ops.xyxyxyxy2xywhr(polygons)
         angle = self._page_angle(boxes)
-        lb_h, lb_w = p0.shape[-2:]
-        gain = min(lb_h / im0_shape[0], lb_w / im0_shape[1])
-        new_h, new_w = max(round(im0_shape[0] * gain), 1), max(round(im0_shape[1] * gain), 1)
+        py, px, new_h, new_w = ops.letterbox_span(p0.shape[-2:], im0_shape)
         gx, gy = new_w / im0_shape[1], new_h / im0_shape[0]
-        px, py = round((lb_w - new_w) / 2 - 0.1), round((lb_h - new_h) / 2 - 0.1)
         b = boxes.copy()
         b[:, 0], b[:, 1], b[:, 2], b[:, 3] = b[:, 0] * gx + px, b[:, 1] * gy + py, b[:, 2] * gx, b[:, 3] * gy
         turns = np.floor((angle - b[:, 4]) / (math.pi / 2) + 0.5)
@@ -440,9 +456,17 @@ class OCR(BaseSolution):
             ), mask
 
         vocab, n_vocab = self._vocab, len(self._vocab)
-        ctx = torch.autocast("cpu", dtype=torch.bfloat16) if (not p0.is_cuda and TORCH_2_0) else nullcontext()
+        hw_bf16 = (
+            p0.device.type == "cpu"
+            and TORCH_2_0
+            and (
+                getattr(torch.cpu, "_is_amx_tile_supported", lambda: False)()
+                or getattr(torch.cpu, "_is_avx512_bf16_supported", lambda: False)()
+            )
+        )
+        ctx = torch.autocast("cpu", dtype=torch.bfloat16) if hw_bf16 else nullcontext()
 
-        def decode_crops(cr: torch.Tensor) -> tuple[list[str], torch.Tensor]:
+        def decode_crops(cr: torch.Tensor) -> tuple[list[str], list[float]]:
             width = (48 * cr[:, 2] / cr[:, 3].clamp(min=1.0)).round().long().clamp(1, 3200)
             groups: dict[int, list[int]] = {}
             for i, wi in enumerate(width.tolist()):
@@ -473,19 +497,29 @@ class OCR(BaseSolution):
             for chunk, seq in batches:
                 for idx, row in zip(chunk, seq.cpu().tolist()):
                     words[idx] = "".join(vocab[c] for c in row if 0 < c < n_vocab)
-            return words, scores
+            return words, scores.cpu().tolist()
 
-        words, scores = decode_crops(crops)
         top = torch.topk(crops[:, 2], min(8, len(crops))).indices
-        if float(scores[top].mean()) < 0.84:
+        top_words, top_scores = decode_crops(crops.index_select(0, top))
+        if sum(top_scores) < 0.84 * len(top_scores):
             opp = crops.index_select(0, top).clone()
             opp[:, 4] += math.pi
-            if decode_crops(opp)[1].sum() > scores[top].sum():
+            opp_words, opp_scores = decode_crops(opp)
+            if sum(opp_scores) > sum(top_scores):
                 angle += math.pi
                 crops[:, 4] += math.pi
-                words, scores = decode_crops(crops)
+                top_words, top_scores = opp_words, opp_scores
+        words, scores_list = [""] * len(crops), [0.0] * len(crops)
+        top_list = top.cpu().tolist()
+        for idx, word, score in zip(top_list, top_words, top_scores):
+            words[idx], scores_list[idx] = word, score
+        top_set = set(top_list)
+        rest = [i for i in range(len(crops)) if i not in top_set]
+        if rest:
+            r_words, r_scores = decode_crops(crops.index_select(0, top.new_tensor(rest)))
+            for idx, word, score in zip(rest, r_words, r_scores):
+                words[idx], scores_list[idx] = word, score
         rot = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
-        scores_list = scores.cpu().tolist()
         return [
             {
                 "text": (
@@ -594,12 +628,16 @@ class OCR(BaseSolution):
         if isinstance(imgsz, int):  # never upscale smaller images
             imgsz = min(imgsz, -(-max(im0.shape[:2]) // 32) * 32)
         with self._detect_lock:  # extract_tracks replaces these attributes on the next page, even during recognition
-            self.extract_tracks(im0, imgsz=imgsz, conf=conf, iou=iou, max_det=max_det)
-            boxes, confs, tracks = self.boxes, self.confs, self.tracks
-            if self._vocab is not None:
-                det = self.model.predictor.model.model
-                p0, p2, head = det.model[0].p0, det.model[2]._p2, det._ocr_head
-                det.model[0].p0 = det.model[2]._p2 = None
+            try:
+                self.extract_tracks(im0, imgsz=imgsz, conf=conf, iou=iou, max_det=max_det)
+                boxes, confs, tracks = self.boxes, self.confs, self.tracks
+                if self._vocab is not None:
+                    det = self.model.predictor.model.model
+                    p0, p2, head = det.model[0].p0, det.model[2]._p2, det._ocr_head
+            finally:
+                if self._vocab is not None and getattr(self.model.predictor, "model", None) is not None:
+                    det = self.model.predictor.model.model
+                    det.model[0].p0 = det.model[2]._p2 = None
         im0 = LoadPilAndNumpy._single_check(im0)  # three-channel BGR to read and draw, whatever the detector took
         outlines = tracks.masks.xy if tracks.masks is not None else None
         if outlines is not None:  # segmentation: each mask's minimum-area rectangle

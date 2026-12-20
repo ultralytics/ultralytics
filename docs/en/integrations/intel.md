@@ -6,7 +6,7 @@ keywords: YOLO26, Intel Core Ultra, Intel, Panther Lake, Lunar Lake, Meteor Lake
 
 # Ultralytics YOLO on Intel Core Ultra CPU, GPU, and NPU
 
-Intel Core Ultra processors combine CPU cores, an integrated Intel GPU, and an Intel AI Boost [NPU](https://www.ultralytics.com/glossary/neural-processing-unit-npu) on one chip. There is no Intel-specific export format: export an Ultralytics YOLO26 model with the [OpenVINO export](openvino.md) (`format="openvino"`) and run it on any of the three devices with the `device` argument. For training, PyTorch built for Intel GPUs runs `.pt` models on the integrated GPU with `device=xpu`.
+Intel Core Ultra processors combine CPU cores, an integrated Intel GPU, and an Intel AI Boost [NPU](https://www.ultralytics.com/glossary/neural-processing-unit-npu) on one chip. Export an Ultralytics YOLO26 model once to [OpenVINO](openvino.md) (`format="openvino"`), Intel's inference toolkit, and run it on any of the three devices with the `device` argument. For training, PyTorch built for Intel GPUs runs `.pt` models on the integrated GPU with `device=xpu`.
 
 ## At a Glance
 
@@ -62,7 +62,7 @@ python -c "import openvino as ov; print(ov.Core().available_devices)" # ['CPU', 
 
 ### Choose a Device
 
-Export once and pass `device` at validation or prediction time: `cpu` for the CPU, `xpu` for the integrated GPU, and `npu` for the NPU. For an INT8 model that runs on the NPU, add `device=npu` to the export (the [`device` export argument](openvino.md#export-arguments)) and pass a dataset YAML of your own images in `data` for [calibration](openvino.md#int8-quantization); the examples use COCO128.
+Export once and pass `device` at validation or prediction time: `cpu` for the CPU, `xpu` for the integrated GPU, and `npu` for the NPU. For the fastest INT8 model on the NPU, add `device=npu` to the export (the [`device` export argument](openvino.md#export-arguments)), which selects symmetric INT8 activations, and pass a dataset YAML of your own images in `data` for [calibration](openvino.md#int8-quantization); the examples use COCO128.
 
 !!! example "Export and run on the CPU, GPU, or NPU"
 
@@ -73,7 +73,7 @@ Export once and pass `device` at validation or prediction time: `cpu` for the CP
 
         model = YOLO("yolo26n.pt")
         model.export(format="openvino")  # FP32: creates 'yolo26n_openvino_model/'
-        model.export(format="openvino", quantize=8, data="coco128.yaml", device="npu")  # INT8 for the NPU
+        model.export(format="openvino", quantize=8, data="coco128.yaml", device="npu")  # symmetric INT8, faster on the NPU
 
         ov_model = YOLO("yolo26n_openvino_model/")
         results = ov_model("https://ultralytics.com/images/bus.jpg", device="xpu")  # or "cpu", "npu"

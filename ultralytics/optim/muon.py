@@ -6,7 +6,7 @@ from __future__ import annotations
 import torch
 from torch import optim
 
-from ultralytics.utils.torch_utils import TORCH_2_3
+from ultralytics.utils.checks import check_version
 
 
 def zeropower_via_newtonschulz5(G: torch.Tensor, eps: float = 1e-7) -> torch.Tensor:
@@ -45,8 +45,8 @@ def zeropower_via_newtonschulz5(G: torch.Tensor, eps: float = 1e-7) -> torch.Ten
     a, b, c = 3.4445, -4.7750, 2.0315
     for _ in range(5):
         A = X @ X.transpose(-2, -1)
-        B = torch.baddbmm(A, A, A, beta=b, alpha=c)  # b * A + c * A @ A
-        X = torch.baddbmm(X, B, X, beta=a)  # a * X + B @ X
+        A = torch.baddbmm(A, A, A, beta=b, alpha=c)  # b * A + c * A @ A
+        X = torch.baddbmm(X, A, X, beta=a)  # a * X + A @ X
     if G.size(-2) > G.size(-1):
         X = X.transpose(-2, -1)
     return X.reshape(G.shape)
@@ -95,39 +95,31 @@ def muon_update(
 
 
 def _muon_update(grads, momentums, beta, nesterov, graphs=None, slot=0):
-    """Keep momentum and the learning-rate schedule outside the stateless CUDA graph."""
+    """Replay only the stateless projection, with one CUDA workspace per group."""
+    replay = None
+    if graphs is not None and grads[0].is_cuda and not (torch.compiler.is_compiling() or torch.is_autocast_enabled()):
+        stream = torch.cuda.current_stream()
+        if not torch.cuda.is_current_stream_capturing() and all(m.device == stream.device for m in momentums):
+            layout = stream, [(m.shape, m.stride(), m.dtype) for m in momentums]
+            if slot not in graphs:
+                inputs = [torch.zeros_like(m) for m in momentums]
+                run = torch.cuda.make_graphed_callables(
+                    lambda: torch._foreach_copy_(inputs, _orthogonalize(inputs, inputs.copy())),
+                    (),
+                    num_warmup_iters=1,
+                    capture_error_mode="thread_local",
+                )
+                graphs[slot] = layout, inputs, run
+            if graphs[slot][0] == layout:
+                _, inputs, replay = graphs[slot]
+
     torch._foreach_mul_(momentums, beta)
     torch._foreach_add_(momentums, grads, alpha=1 - beta)
+    updates = torch._foreach_copy_(inputs, momentums) if replay else momentums
     if nesterov:
-        updates = list(torch._foreach_mul(momentums, beta))
+        updates = torch._foreach_mul_(updates, beta) if replay else torch._foreach_mul(updates, beta)
         torch._foreach_add_(updates, grads, alpha=1 - beta)
-    else:
-        updates = list(momentums)
-    if graphs is None or not (TORCH_2_3 and torch.version.cuda and updates[0].is_cuda):
-        return _orthogonalize(grads, updates)
-    if torch.compiler.is_compiling() or torch.cuda.is_current_stream_capturing() or torch.is_autocast_enabled():
-        return _orthogonalize(grads, updates)
-
-    # One layout per group. Use eager execution for other streams, devices or changing sets of gradients.
-    stream = torch.cuda.current_stream()
-    layout = (stream, [(x.shape, x.stride(), x.dtype, x.device) for x in updates])
-    if slot not in graphs and all(x.device == stream.device for x in updates):
-        inputs = [x.clone() for x in updates]  # Never capture gradients or optimizer state.
-        graph, side = torch.cuda.CUDAGraph(), torch.cuda.Stream()
-        side.wait_stream(stream)
-        with torch.cuda.stream(side):
-            _orthogonalize(inputs, inputs.copy())  # Warm up batched matmuls on the capture stream.
-        stream.wait_stream(side)
-        with torch.cuda.graph(graph, stream=side, capture_error_mode="thread_local"):
-            outputs = _orthogonalize(inputs, inputs.copy())
-        graphs[slot] = layout, inputs, graph, outputs
-    elif slot in graphs and graphs[slot][0] == layout:
-        _, inputs, graph, outputs = graphs[slot]
-        torch._foreach_copy_(inputs, updates)
-    else:
-        return _orthogonalize(grads, updates)
-    graph.replay()
-    return outputs
+    return replay() if replay else _orthogonalize(grads, list(updates))
 
 
 def _orthogonalize(grads, updates):
@@ -243,7 +235,7 @@ class MuSGD(optim.Optimizer):
         super().__init__(params, defaults)
         self.muon = muon
         self.sgd = sgd
-        self._graphs = {}
+        self._graphs = {} if torch.version.cuda and check_version(torch.__version__, "2.14.0") else None
 
     @torch.no_grad()
     def step(self, closure=None):

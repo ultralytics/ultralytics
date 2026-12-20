@@ -117,13 +117,15 @@ def _muon_update(grads, momentums, beta, nesterov, graphs=None, slot=0):
         side.wait_stream(stream)
         with torch.cuda.stream(side):
             _orthogonalize(inputs, inputs.copy())  # Warm up batched matmuls on the capture stream.
+        stream.wait_stream(side)
         with torch.cuda.graph(graph, stream=side, capture_error_mode="thread_local"):
             outputs = _orthogonalize(inputs, inputs.copy())
         graphs[slot] = layout, inputs, graph, outputs
-    if slot not in graphs or graphs[slot][0] != layout:
+    elif slot in graphs and graphs[slot][0] == layout:
+        _, inputs, graph, outputs = graphs[slot]
+        torch._foreach_copy_(inputs, updates)
+    else:
         return _orthogonalize(grads, updates)
-    _, inputs, graph, outputs = graphs[slot]
-    torch._foreach_copy_(inputs, updates)
     graph.replay()
     return outputs
 

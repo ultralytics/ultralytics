@@ -12,42 +12,10 @@ keywords: Ultralytics, ultralytics.solutions.ocr, API reference, YOLO, Python
 
 <br>
 
-## ::: ultralytics.solutions.ocr._DetailStem
-
-<br><br><hr><br>
-
-## ::: ultralytics.solutions.ocr._OCRBackbone
-
-<br><br><hr><br>
-
-## ::: ultralytics.solutions.ocr._OCRStage
-
-<br><br><hr><br>
-
-## ::: ultralytics.solutions.ocr._OCRAttend
-
-<br><br><hr><br>
-
-## ::: ultralytics.solutions.ocr._OCRHead
-
-<br><br><hr><br>
-
-## ::: ultralytics.solutions.ocr._NativeOCR
-
-<br><br><hr><br>
-
 ## ::: ultralytics.solutions.ocr.TextRecognizer
 
 <br><br><hr><br>
 
 ## ::: ultralytics.solutions.ocr.OCR
-
-<br><br><hr><br>
-
-## ::: ultralytics.solutions.ocr._arabic_bidi
-
-<br><br><hr><br>
-
-## ::: ultralytics.solutions.ocr._ctc_decode
 
 <br><br>

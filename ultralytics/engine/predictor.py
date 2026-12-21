@@ -151,6 +151,7 @@ class BasePredictor:
 
     scale_fill = False
     default_iou = PREDICT_IOU
+    default_max_det = PREDICT_MAX_DET
 
     def __init__(
         self,
@@ -420,7 +421,7 @@ class BasePredictor:
                 self.setup_model(model)
             if self.args.max_det is None:
                 saved = getattr(self.model.model, "ckpt_max_det", None) if self.model.format == "pt" else None
-                self.args.max_det = max(PREDICT_MAX_DET, saved or 0)
+                self.args.max_det = max(self.default_max_det, saved or 0)
             if not getattr(self.model, "base_model", True) and (
                 unsupported := [k for k in ("augment", "embed", "visualize") if getattr(self.args, k)]
             ):
@@ -451,6 +452,7 @@ class BasePredictor:
             if (  # overlap loading with inference; each batch carries a snapshot of the loader's mode, frame and fps
                 (self.device.type == "cuda" or getattr(self.model, "prefetch", False))
                 and isinstance(dataset, LoadImagesAndVideos)
+                and not any(getattr(dataset, "pdf_flag", ()))  # PDFium requires serial calls on the calling thread
                 and (dataset.nf > dataset.ni or len(dataset) > 1)
             ):
                 batches = _prefetch((batch, copy(dataset)) for batch in dataset)

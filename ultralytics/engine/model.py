@@ -788,6 +788,8 @@ class Model(torch.nn.Module):
             'path/to/exported/model.onnx'
         """
         self._check_is_pytorch_model()
+        if self.task == "ocr":
+            return str(self.model.export(**kwargs))
         from .exporter import Exporter, export_formats
 
         custom = {

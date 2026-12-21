@@ -53,7 +53,8 @@ IMG_FORMATS = {
     "webp",
 }
 VID_FORMATS = {"asf", "avi", "gif", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ts", "wmv", "webm"}  # videos
-FORMATS_HELP_MSG = f"Supported formats are:\nimages: {IMG_FORMATS}\nvideos: {VID_FORMATS}"
+PDF_FORMATS = {"pdf"}  # documents
+FORMATS_HELP_MSG = f"Supported formats are:\nimages: {IMG_FORMATS}\nvideos: {VID_FORMATS}\ndocuments: {PDF_FORMATS}"
 DATASET_KEY_TYPES = {  # dataset YAML keys and their permitted types
     "path": (str,),
     "train": (str, list),

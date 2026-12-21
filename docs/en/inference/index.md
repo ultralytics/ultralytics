@@ -425,7 +425,7 @@ let results = model.predict("aerial.jpg")?;
 
 ## Scene text OCR
 
-[Ultralytics YOLO-OCR](../guides/ocr.md) pairs a YOLO26-Text detector with PP-OCRv6. In Rust, `TextRecognizer` reads the words inside the oriented boxes. Use `--ocr` to run both stages from the CLI. Boxes of detection models and masks of segmentation models work too: a mask is read from the minimum-area rectangle around its outline and keeps the outline as its polygon. Each crop is turned upright, text the orientation classifier finds upside down is read again turned around, and the texts come back in reading order. The recognizer runs on the detector's device.
+In Rust, `TextRecognizer` pairs a YOLO26-Text detector with ONNX recognition to read words inside oriented boxes. Use `--ocr` to run both stages from the CLI. Boxes of detection models and masks of segmentation models work too: a mask is read from the minimum-area rectangle around its outline and keeps the outline as its polygon. Each crop is turned upright, text the orientation classifier finds upside down is read again turned around, and the texts come back in reading order. The recognizer runs on the detector's device. For the single unified Python model, see [Ultralytics YOLO-OCR](../guides/ocr.md).
 
 ```bash
 # Auto-downloads yolo26n-text.onnx and the PaddleOCR models
@@ -438,7 +438,7 @@ ultralytics-inference predict --ocr --model yolo26x-text.onnx --source sign.jpg 
 ultralytics-inference predict --ocr korean_PP-OCRv5_mobile_rec --source sign.jpg
 ```
 
-For other scripts, pass any PP-OCRv5 language model from the [OCR guide](../guides/ocr.md#read-other-scripts) to `--ocr` (or its `.onnx` file to `TextRecognizer::new` in place of `DEFAULT_RECOGNIZER`). These models download automatically.
+For other scripts in Rust, pass a PP-OCRv5 language model name to `--ocr` (or its `.onnx` file to `TextRecognizer::new` in place of `DEFAULT_RECOGNIZER`). These models download automatically.
 
 The library example loads the image with the `image` crate, so add it next to the package with `cargo add image`.
 
@@ -619,7 +619,7 @@ Export from the Python package, for example with the [ONNX integration](../integ
 
 ### Can it read text in images?
 
-Yes. `--ocr` reads scene text with a YOLO26-Text detector and PaddleOCR, like [Ultralytics YOLO-OCR in Python](../guides/ocr.md), and also works on the boxes or masks of your own detect and segment models. See [scene text OCR](#scene-text-ocr).
+Yes. `--ocr` reads scene text in Rust using a YOLO26-Text detector and ONNX recognizer, and also works on the boxes or masks of your own detect and segment models. See [scene text OCR](#scene-text-ocr) (or [Ultralytics YOLO-OCR](../guides/ocr.md) for the single unified Python model).
 
 ### How do I find small objects in large images?
 

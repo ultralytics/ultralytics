@@ -89,7 +89,7 @@ The model weights and the example image download automatically, and the annotate
 
 - [Ultralytics YOLO-OCR](guides/ocr.md)
 
-    Read signs and scanned documents with YOLO26-Text and PP-OCRv6.
+    Read signs and scanned documents across 9 global scripts with unified crop-free YOLO26-OCR.
 
 - [Monocular depth estimation](tasks/depth.md)
 

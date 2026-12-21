@@ -215,6 +215,7 @@ class Results(SimpleClass, DataExportMixin):
         probs (Probs | None): Classification probabilities.
         keypoints (Keypoints | None): Detected keypoints.
         obb (OBB | None): Oriented bounding boxes.
+        texts (list[dict] | None): Per-word OCR records with text, confidence, polygon, line, and detection index.
         semantic_mask (SemanticMask | None): Semantic segmentation class map.
         depth (DepthMap | None): Per-pixel depth map.
         speed (dict): Dictionary containing inference speed information.
@@ -263,6 +264,7 @@ class Results(SimpleClass, DataExportMixin):
         speed: dict[str, float] | None = None,
         semantic_mask: torch.Tensor | None = None,
         depth: torch.Tensor | None = None,
+        texts: list[dict[str, Any]] | None = None,
     ) -> None:
         """Initialize the Results class for storing and manipulating inference results.
 
@@ -279,6 +281,7 @@ class Results(SimpleClass, DataExportMixin):
             speed (dict | None): A dictionary containing preprocess, inference, and postprocess speeds (ms/image).
             semantic_mask (torch.Tensor | None): A 2D tensor of class IDs for semantic segmentation results.
             depth (torch.Tensor | None): A 2D float tensor of per-pixel depth values (H, W).
+            texts (list[dict[str, Any]] | None): Ordered OCR word records with text, confidence, line, and polygon.
 
         Notes:
             For the default pose model, keypoint indices for human body pose estimation are:
@@ -296,6 +299,7 @@ class Results(SimpleClass, DataExportMixin):
         self.obb = OBB(obb, self.orig_shape) if obb is not None else None
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
+        self.texts = texts
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
         self.colors = None
@@ -438,6 +442,8 @@ class Results(SimpleClass, DataExportMixin):
             ...     result_cpu = result.cpu()
         """
         r = self.new()
+        if fn != "__getitem__" and self.texts is not None:
+            r.texts = self.texts
         for k in self._keys:
             v = getattr(self, k)
             if v is None:
@@ -594,7 +600,7 @@ class Results(SimpleClass, DataExportMixin):
             font_size,
             font,
             pil or (pred_probs is not None and show_probs),  # Classify tasks default to pil=True
-            example=names,
+            example="".join(t["text"] for t in self.texts) if self.texts else names,
         )
 
         # Plot Segment results
@@ -616,8 +622,17 @@ class Results(SimpleClass, DataExportMixin):
 
         ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None  # drawn newest first
 
+        # Plot OCR results
+        if self.texts is not None and show_boxes:
+            for t in self.texts:
+                label = (
+                    (f"{t['text']} {t['confidence']:.2f}" if conf else t["text"])
+                    if labels
+                    else (f"{t['confidence']:.2f}" if conf else None)
+                )
+                annotator.box_label(t["polygon"], label, color=(0, 255, 0), txt_color=(0, 0, 0))
         # Plot Detect results
-        if pred_boxes is not None and show_boxes:
+        elif pred_boxes is not None and show_boxes:
             coords = (pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy).tolist()[::-1]
             classes, confs = pred_boxes.cls.tolist()[::-1], pred_boxes.conf.tolist()[::-1]
             for i, box in enumerate(coords):
@@ -890,6 +905,18 @@ class Results(SimpleClass, DataExportMixin):
         """
         # Create list of detection dictionaries
         results = []
+        if self.texts is not None:
+            h, w = self.orig_shape if normalize else (1, 1)
+            return [
+                {
+                    "text": t["text"],
+                    "line": t["line"],
+                    "confidence": round(t["confidence"], decimals),
+                    "detection_confidence": round(t["detection_confidence"], decimals),
+                    "polygon": [[round(x / w, decimals), round(y / h, decimals)] for x, y in t["polygon"]],
+                }
+                for t in self.texts
+            ]
         if self.probs is not None:
             # Return top 5 classification results
             for class_id, conf in zip(self.probs.top5, self.probs.top5conf.tolist()):

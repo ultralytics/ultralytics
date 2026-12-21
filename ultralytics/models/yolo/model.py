@@ -139,6 +139,10 @@ class YOLO(Model):
                 "validator": yolo.semantic.SemanticSegmentationValidator,
                 "predictor": yolo.semantic.SemanticSegmentationPredictor,
             },
+            "ocr": {
+                "model": yolo.ocr.OCRModel,
+                "predictor": yolo.ocr.OCRPredictor,
+            },
         }
 
 

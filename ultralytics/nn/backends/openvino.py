@@ -30,8 +30,7 @@ class OpenVINOBackend(BaseBackend):
         """
         LOGGER.info(f"Loading {weight} for OpenVINO inference...")
         w = Path(weight)
-        # Older ONNX frontends reject PP-OCRv6's dynamic Reshape.
-        check_requirements("openvino>=2025.4.0" if w.suffix == ".onnx" else "openvino>=2024.0.0")
+        check_requirements("openvino>=2024.0.0")
         import openvino as ov
 
         core = ov.Core()
@@ -111,12 +110,11 @@ class OpenVINOBackend(BaseBackend):
         self.prefetch = device_name == "CPU"
         self.ov = ov
 
-    def forward(self, im: torch.Tensor, *, share_outputs: bool = False) -> list[np.ndarray]:
+    def forward(self, im: torch.Tensor) -> list[np.ndarray]:
         """Run Intel OpenVINO inference.
 
         Args:
             im (torch.Tensor): Model input tensor in BCHW format.
-            share_outputs (bool): Return views valid only until the next inference on this model.
 
         Returns:
             (list[np.ndarray]): Model predictions as a list of numpy arrays, one per output layer.
@@ -129,4 +127,4 @@ class OpenVINOBackend(BaseBackend):
             ov_model.reshape(list(im.shape))
             self.ov_compiled_model = self.compile_model(ov_model)
 
-        return list(self.ov_compiled_model(im, share_outputs=share_outputs).values())
+        return list(self.ov_compiled_model(im).values())

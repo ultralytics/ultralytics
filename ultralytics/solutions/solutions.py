@@ -113,8 +113,7 @@ class BaseSolution:
         # Load Model and store additional information (classes, show_conf, show_label)
         if self.CFG["model"] is None:
             self.CFG["model"] = "yolo26n.pt"
-        if getattr(self, "model", None) is None:
-            self.model = YOLO(self.CFG["model"])
+        self.model = YOLO(self.CFG["model"])
         self.names = self.model.names
         self.classes = self.CFG["classes"]
         self.show_conf = self.CFG["show_conf"]
@@ -834,9 +833,6 @@ class SolutionResults:
         region_counts (dict[str, int]): The count of objects within a specific region.
         speed_dict (dict[int, int]): Estimated speed in km/h per track ID from SpeedEstimator.
         total_crop_objects (int): Total number of cropped objects using ObjectCropper class.
-        texts (list[dict]): OCR text, geometry, confidence, and detection index records.
-        detection_speed (dict[str, float]): OCR detector preprocessing, inference and postprocessing times in
-            milliseconds.
         speed (dict[str, float]): Performance timing information for tracking and solution processing.
     """
 
@@ -862,7 +858,6 @@ class SolutionResults:
         self.region_counts = {}
         self.speed_dict = {}  # for speed estimation
         self.total_crop_objects = 0
-        self.texts = []
         self.speed = {}
 
         # Override with user-defined values

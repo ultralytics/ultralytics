@@ -13,6 +13,7 @@ from ultralytics.utils.ops import xywh2xyxy
 from ultralytics.utils.torch_utils import TORCH_1_13
 
 TORCHVISION_NMS_MIN = 128  # more boxes run torchvision's NMS kernel, imported (~1s) only when first needed
+_XPU_TORCHVISION_NMS = None  # whether torchvision.ops.nms runs on XPU, decided by the first XPU call
 
 
 def non_max_suppression(
@@ -175,13 +176,42 @@ def nms_boxes(
         indices = order[keep]
     elif rotated:
         indices = TorchNMS.fast_nms(boxes, scores, iou, iou_func=batch_probiou)
-    elif len(boxes) > TORCHVISION_NMS_MIN and boxes.device.type != "xpu":  # torchvision has no XPU kernel
-        import torchvision
+    elif len(boxes) > TORCHVISION_NMS_MIN:
+        if boxes.device.type == "xpu":
+            indices = xpu_torchvision_nms(boxes, scores, iou)
+            if indices is None:
+                indices = TorchNMS.nms(boxes, scores, iou)
+        else:
+            import torchvision
 
-        indices = torchvision.ops.nms(boxes, scores, iou)
+            indices = torchvision.ops.nms(boxes, scores, iou)
     else:
         indices = TorchNMS.nms(boxes, scores, iou)
     return indices[:max_det]
+
+
+def xpu_torchvision_nms(boxes: torch.Tensor, scores: torch.Tensor, iou: float) -> torch.Tensor | None:
+    """Run torchvision NMS on XPU, or return None so the caller falls back to TorchNMS.
+
+    The first XPU call decides for the process: without torchvision or its XPU NMS kernel, every later call returns
+    None. After a successful call, a RuntimeError such as running out of memory falls back for that call only.
+    """
+    global _XPU_TORCHVISION_NMS
+    if _XPU_TORCHVISION_NMS is False:
+        return None
+    try:
+        import torchvision
+
+        i = torchvision.ops.nms(boxes, scores, iou)
+    except (ImportError, RuntimeError) as e:
+        if _XPU_TORCHVISION_NMS and not isinstance(e, NotImplementedError):
+            LOGGER.debug(f"torchvision NMS failed on XPU, using TorchNMS for this call: {e}")
+        else:
+            LOGGER.warning(f"torchvision NMS is unavailable on XPU, using slower TorchNMS: {e}")
+            _XPU_TORCHVISION_NMS = False
+        return None
+    _XPU_TORCHVISION_NMS = True
+    return i
 
 
 class TorchNMS:

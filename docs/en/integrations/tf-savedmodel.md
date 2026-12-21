@@ -330,13 +330,13 @@ The tables below compare PyTorch, the ONNX export, and the TF SavedModel of ever
 
     Milliseconds per image, lower is better, as the mean of two runs. The fastest format for each model is in bold.
 
-    | Model   | `imgsz` | PyTorch  | ONNX FP32 | TF SavedModel FP32 |
-    | ------- | ------- | -------- | --------- | ------------------ |
-    | YOLO26n | 640     | **9.8**  | 16.5      | 14.1               |
-    | YOLO26s | 640     | 24.9     | 29.4      | **24.5**           |
-    | YOLO26m | 640     | 59.6     | **55.4**  | 56.5               |
-    | YOLO26l | 640     | 78.7     | **68.0**  | 72.8               |
-    | YOLO26x | 640     | 137.5    | **130.0** | 136.7              |
+    | Model   | `imgsz` | PyTorch | ONNX FP32 | TF SavedModel FP32 |
+    | ------- | ------- | ------- | --------- | ------------------ |
+    | YOLO26n | 640     | **9.8** | 16.5      | 14.1               |
+    | YOLO26s | 640     | 24.9    | 29.4      | **24.5**           |
+    | YOLO26m | 640     | 59.6    | **55.4**  | 56.5               |
+    | YOLO26l | 640     | 78.7    | **68.0**  | 72.8               |
+    | YOLO26x | 640     | 137.5   | **130.0** | 136.7              |
 
 === "Accuracy"
 

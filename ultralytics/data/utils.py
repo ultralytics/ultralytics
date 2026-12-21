@@ -29,10 +29,10 @@ from ultralytics.utils import (
     emojis,
     is_dir_writeable,
 )
-from ultralytics.utils.checks import FONT, FONT_UNICODE, check_file, check_font, is_ascii, normalize_platform_uri
+from ultralytics.utils.checks import check_file, normalize_platform_uri
 from ultralytics.utils.downloads import download, safe_download
 from ultralytics.utils.files import missing_path_hint
-from ultralytics.utils.ops import segments2boxes
+from ultralytics.utils.ops import segments2boxes, xywhn2xyxy
 from ultralytics.utils.patches import imread
 from ultralytics.utils.plotting import Colors
 
@@ -534,30 +534,17 @@ def visualize_image_annotations(image_path: str, txt_path: str, label_map: dict[
         >>> label_map = {0: "cat", 1: "dog", 2: "bird"}  # Should include all annotated classes
         >>> visualize_image_annotations("path/to/image.jpg", "path/to/annotations.txt", label_map)
     """
-    import matplotlib.pyplot as plt
+    from ultralytics.utils.plotting import Annotator, colors
 
-    from ultralytics.utils.plotting import colors
-
-    img = np.array(ImageOps.exif_transpose(Image.open(image_path)))  # upright, as dataloaders read it for training
-    img_height, img_width = img.shape[:2]
-    annotations = []
+    with Image.open(image_path) as image:
+        img = ImageOps.exif_transpose(image)
+        annotator = Annotator(img, line_width=2, example=str(label_map))
     with open(txt_path, encoding="utf-8") as file:
         for line in file:
-            class_id, x_center, y_center, width, height = map(float, line.split())
-            x = (x_center - width / 2) * img_width
-            y = (y_center - height / 2) * img_height
-            w = width * img_width
-            h = height * img_height
-            annotations.append((x, y, w, h, int(class_id)))
-    _, ax = plt.subplots(1)  # Plot the image and annotations
-    for x, y, w, h, label in annotations:
-        color = tuple(c / 255 for c in colors(label, False))  # Get and normalize an RGB color for Matplotlib
-        rect = plt.Rectangle((x, y), w, h, linewidth=2, edgecolor=color, facecolor="none")  # Create a rectangle
-        ax.add_patch(rect)
-        luminance = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]  # Formula for luminance
-        ax.text(x, y - 5, label_map[label], color="white" if luminance < 0.5 else "black", backgroundcolor=color)
-    ax.imshow(img)
-    plt.show()
+            class_id, x, y, w, h = map(float, line.split())
+            box = xywhn2xyxy(np.array([x, y, w, h]), *img.size)
+            annotator.box_label(box, label_map[int(class_id)], colors(int(class_id), True))
+    annotator.show()
 
 
 def polygon2mask(
@@ -837,7 +824,6 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
             LOGGER.info(f"Dataset download {s}\n")
     if data.get("masks_dir") is None and (path / "masks").is_dir():  # after download so scripts can create it
         data["masks_dir"] = "masks"  # PNG semantic masks in the default folder select SemanticDataset
-    check_font(FONT if is_ascii(data["names"]) else FONT_UNICODE)  # download fonts
 
     return data  # dictionary
 

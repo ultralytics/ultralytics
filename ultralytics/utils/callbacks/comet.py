@@ -23,10 +23,6 @@ try:
     # Ensures certain logging functions only run for supported tasks
     COMET_SUPPORTED_TASKS = ["detect", "segment"]
 
-    # Names of plots created by Ultralytics that are logged to Comet
-    EVALUATION_PLOT_NAMES = "F1_curve", "P_curve", "R_curve", "PR_curve"
-    METRICS_PLOT_PREFIX = "Box", "Mask", "Pose"
-    PLOT_FILENAMES = "confusion_matrix.png", "confusion_matrix_normalized.png", "labels.jpg"
     RESULTS_TABLE_NAME = "results.csv"
     ARGS_YAML_NAME = "args.yaml"
 
@@ -439,8 +435,8 @@ def _log_plots(experiment, trainer) -> None:
         >>> from ultralytics.utils.callbacks.comet import _log_plots
         >>> _log_plots(experiment, trainer)
     """
-    names = [f"{prefix}{plots}.png" for plots in EVALUATION_PLOT_NAMES for prefix in METRICS_PLOT_PREFIX]
-    _log_images(experiment, [f for f in (trainer.save_dir / n for n in (*names, *PLOT_FILENAMES)) if f.exists()], None)
+    paths = [p for p in (*trainer.plots, *trainer.validator.plots) if "batch" not in p.name]
+    _log_images(experiment, paths, None)
 
 
 def _log_model(experiment, trainer) -> None:

@@ -12,7 +12,7 @@ from ultralytics.data import ClassificationDataset, build_dataloader
 from ultralytics.engine.validator import BaseValidator
 from ultralytics.utils import LOGGER, RANK
 from ultralytics.utils.metrics import ClassifyMetrics, ConfusionMatrix
-from ultralytics.utils.plotting import plot_images
+from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES
 
 
 class ClassificationValidator(BaseValidator):
@@ -84,7 +84,7 @@ class ClassificationValidator(BaseValidator):
 
     def preprocess(self, batch: dict[str, Any]) -> dict[str, Any]:
         """Preprocess input batch by moving data to device and converting to appropriate dtype."""
-        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         batch["img"] = batch["img"].half() if self.args.quantize == 16 else batch["img"].float()
         return self.preprocess_targets(batch)
 
@@ -123,8 +123,7 @@ class ClassificationValidator(BaseValidator):
         if not self.metrics.multi_label:  # the confusion matrix counts one class per image
             self.confusion_matrix.process_cls_preds(self.pred, self.targets)
             if self.args.plots:
-                for normalize in True, False:
-                    self.confusion_matrix.plot(save_dir=self.save_dir, normalize=normalize, on_plot=self.on_plot)
+                self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
         self.metrics.speed = self.speed
         self.metrics.save_dir = self.save_dir
         self.metrics.confusion_matrix = self.confusion_matrix
@@ -189,11 +188,10 @@ class ClassificationValidator(BaseValidator):
         """
         cls = batch["cls"]
         batch_idx, cls = cls.nonzero().T if cls.ndim == 2 else (torch.arange(len(cls)), cls)  # multi-hot to rows
-        plot_images(
+        self._plot_images(
             labels={"img": batch["img"], "batch_idx": batch_idx, "cls": cls},
             fname=self.save_dir / f"val_batch{ni}_labels.jpg",
             names=self.names,
-            on_plot=self.on_plot,
         )
 
     def plot_predictions(self, batch: dict[str, Any], preds: torch.Tensor, ni: int) -> None:
@@ -211,9 +209,8 @@ class ClassificationValidator(BaseValidator):
             >>> validator.plot_predictions(batch, preds, 0)
         """
         i, c = (preds > 0.5).nonzero().T if self.metrics.multi_label else (torch.arange(len(preds)), preds.argmax(1))
-        plot_images(
-            {"img": batch["img"], "batch_idx": i, "cls": c, "conf": preds[i, c]},
+        self._plot_images(
+            labels={"img": batch["img"], "batch_idx": i, "cls": c, "conf": preds[i, c]},
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
-            on_plot=self.on_plot,
         )  # pred

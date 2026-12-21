@@ -109,7 +109,8 @@ def onnx2tf(onnx_file: str | Path):
 
     Every ONNX node maps to TensorFlow ops. Values produced by spatial ops are held channels-last and stay so through
     elementwise and axis ops, so convolutional graphs convert without Transpose ops; any other op first takes its inputs
-    back to the ONNX channels-first layout and follows ONNX semantics exactly. Nodes with constant inputs are folded.
+    back to the ONNX channels-first layout and follows ONNX semantics. Nodes with constant inputs are folded. Operators
+    and attributes are covered as PyTorch exports them; an unsupported one fails the export with the name of its node.
 
     Args:
         onnx_file (str | Path): ONNX file path.
@@ -118,7 +119,6 @@ def onnx2tf(onnx_file: str | Path):
         (tf.types.experimental.ConcreteFunction): Function mapping the model inputs to the list of model outputs,
             with 4D inputs and outputs in NHWC layout.
     """
-    import contextlib
     import functools
     import math
 
@@ -166,8 +166,8 @@ def onnx2tf(onnx_file: str | Path):
         return j if not cl or j == 0 else r - 1 if j == 1 else j - 1
 
     def arg(j, name=None):
-        """Return the constant value of input j, or of the attribute that held it in older opsets."""
-        return a[name] if name in a else first(i[j]) if len(i) > j and isinstance(v.get(i[j]), np.ndarray) else None
+        """Return input j or the attribute that held it in older opsets."""
+        return a[name] if name in a else first(i[j]) if len(i) > j and i[j] else None
 
     def window(x, kernel, strides, dilations, p, value=0.0, ceil=False, same=True):
         """Return x and the TensorFlow padding mode that reproduce ONNX pads p (all begins, then all ends)."""
@@ -189,7 +189,7 @@ def onnx2tf(onnx_file: str | Path):
         """Apply convolution f once per group."""
         return tf.concat([f(x, w) for x, w in zip(tf.split(x, g, -1), tf.split(w, g, -1))], -1)
 
-    def normalize(x, axes, scale, bias):
+    def normalize(x, axes, scale, bias=0):
         """Normalize x over axes to zero mean and unit variance, then scale and shift."""
         mean, var = tf.nn.moments(x, list(axes), keepdims=True)
         return (x - mean) * tf.math.rsqrt(var + a.get("epsilon", 1e-5)) * scale + bias
@@ -207,16 +207,6 @@ def onnx2tf(onnx_file: str | Path):
             y += tf.gather_nd(x, index, batch_dims=1) * weight[..., None]
         return y
 
-    def clip(x, *_):
-        """Clip x to the optional lower and upper bounds."""
-        low, high = arg(1, "min"), arg(2, "max")
-        x = x if low is None else tf.maximum(x, low)
-        return x if high is None else tf.minimum(x, high)
-
-    def fold(f):
-        """Apply binary function f across any number of inputs."""
-        return lambda *xs: functools.reduce(f, xs)
-
     def index(f):
         """Wrap index reduction f in the (x, axes, keepdims) signature of the other reductions."""
         return lambda x, axes, keep: tf.expand_dims(f(x, axes[0]), axes[0]) if keep else f(x, axes[0])
@@ -228,7 +218,6 @@ def onnx2tf(onnx_file: str | Path):
         "Atan": tf.atan,
         "Cast": lambda x: tf.cast(x, onnx.helper.tensor_dtype_to_np_dtype(a["to"])),
         "Ceil": tf.math.ceil,
-        "Clip": clip,
         "Cos": tf.cos,
         "Div": lambda x, y: (tf.truncatediv if tf.as_dtype(x.dtype).is_integer else tf.divide)(x, y),
         "Elu": lambda x: tf.where(x > 0, x, a.get("alpha", 1.0) * (tf.exp(x) - 1)),
@@ -246,16 +235,16 @@ def onnx2tf(onnx_file: str | Path):
         "Less": tf.less,
         "LessOrEqual": tf.less_equal,
         "Log": tf.math.log,
-        "Max": fold(tf.maximum),
-        "Mean": lambda *xs: tf.add_n(xs) / len(xs),
-        "Min": fold(tf.minimum),
+        "Max": lambda *xs: functools.reduce(tf.maximum, xs),
+        "Mean": lambda *xs: tf.convert_to_tensor(functools.reduce(tf.add, xs)) / len(xs),
+        "Min": lambda *xs: functools.reduce(tf.minimum, xs),
         "Mish": lambda x: x * tf.tanh(tf.nn.softplus(x)),
         "Mod": lambda x, y: (tf.truncatemod if a.get("fmod") else tf.math.floormod)(x, y),
         "Mul": tf.multiply,
         "Neg": tf.negative,
         "Not": tf.logical_not,
         "Or": tf.logical_or,
-        "Pow": lambda x, y: tf.pow(x, tf.cast(y, x.dtype)),
+        "Pow": lambda x, y: tf.cast(tnp.power(x, y), x.dtype),
         "PRelu": lambda x, slope: tf.nn.relu(x) - slope * tf.nn.relu(-x),
         "Reciprocal": tf.math.reciprocal,
         "Relu": tf.nn.relu,
@@ -266,7 +255,7 @@ def onnx2tf(onnx_file: str | Path):
         "Softplus": tf.nn.softplus,
         "Sqrt": tf.sqrt,
         "Sub": tf.subtract,
-        "Sum": fold(tf.add),
+        "Sum": lambda *xs: functools.reduce(tf.add, xs),
         "Tan": tf.tan,
         "Tanh": tf.tanh,
         "Where": tf.where,
@@ -286,13 +275,14 @@ def onnx2tf(onnx_file: str | Path):
     }
 
     general = {  # ops that follow ONNX semantics on inputs in the ONNX layout
-        "Constant": lambda: onnx.numpy_helper.to_array(a["value"]),
+        "Constant": lambda: next(  # a tensor, or a number or list of numbers in a value_* attribute
+            onnx.numpy_helper.to_array(x) if k == "value" else np.array(x, np.int64 if "int" in k else np.float32)
+            for k, x in a.items()
+        ),
         "ConstantOfShape": lambda x: tf.fill(x, onnx.numpy_helper.to_array(a["value"])[0] if "value" in a else 0.0),
         "CumSum": lambda x, axis: tf.cumsum(x, int(axis), bool(a.get("exclusive")), bool(a.get("reverse"))),
         "Einsum": lambda *xs: tf.einsum(a["equation"].decode(), *xs),
         "Flatten": lambda x: tf.reshape(x, [math.prod(tuple(x.shape)[: a.get("axis", 1)]), -1]),
-        "GatherElements": lambda x, indices: tnp.take_along_axis(x, indices, a.get("axis", 0)),
-        "GatherND": lambda x, indices: tf.gather_nd(x, indices, batch_dims=a.get("batch_dims", 0)),
         "Gemm": lambda x, w, b=0.0: (
             tf.matmul(x, w, bool(a.get("transA")), bool(a.get("transB"))) * a.get("alpha", 1.0) + b * a.get("beta", 1.0)
         ),
@@ -300,7 +290,6 @@ def onnx2tf(onnx_file: str | Path):
         "MatMul": tf.matmul,
         "NonZero": lambda x: tf.transpose(tf.where(x)),
         "Range": tf.range,
-        "ScatterND": tf.tensor_scatter_nd_update,
         "Tile": tf.tile,
         "Transpose": lambda x: tf.transpose(x, a.get("perm")),
     }
@@ -317,7 +306,7 @@ def onnx2tf(onnx_file: str | Path):
             if op == "Conv":
                 w, g = tr(first(i[1]), [*range(2, nd + 2), 1, 0]), a.get("group", 1)  # filters as (*kernel, in, out)
                 x, pad = window(x, w.shape[:nd], s, d, p)
-                conv = functools.partial(tf.nn.convolution, strides=s, padding=pad, dilations=d)
+                conv = partial(tf.nn.convolution, strides=s, padding=pad, dilations=d)
                 if g == 1:
                     y = conv(x, w)
                 elif nd == 2 and g == x.shape[-1] and isinstance(w, np.ndarray):  # depthwise
@@ -325,11 +314,13 @@ def onnx2tf(onnx_file: str | Path):
                 else:
                     y = grouped(conv, x, w, g)
             elif op == "ConvTranspose":
+                if any(j != 1 for j in d):
+                    raise NotImplementedError("dilated ConvTranspose")
                 w, extra = tr(first(i[1]), [*range(2, nd + 2), 1, 0]), a.get("output_padding", [0] * nd)
-                full = [(n - 1) * s + (k - 1) * d + 1 for n, s, k, d in zip(x.shape[1:-1], s, w.shape[:nd], d)]
+                full = [(n - 1) * s + k for n, s, k in zip(x.shape[1:-1], s, w.shape[:nd])]
 
                 def conv(x, w):
-                    return tf.nn.conv_transpose(x, w, [x.shape[0], *full, w.shape[-2]], s, "VALID", dilations=d)
+                    return tf.nn.conv_transpose(x, w, [x.shape[0], *full, w.shape[-2]], s, "VALID")
 
                 y = conv(x, w) if a.get("group", 1) == 1 else grouped(conv, x, w, a["group"])
                 if any(e > p for e, p in zip(extra, p[nd:])):
@@ -338,28 +329,37 @@ def onnx2tf(onnx_file: str | Path):
             elif op in {"MaxPool", "AveragePool"}:
                 k, avg = a["kernel_shape"], op == "AveragePool"
                 ceil, include = a.get("ceil_mode"), a.get("count_include_pad")
-                pool = functools.partial(tf.nn.pool, window_shape=k, strides=s, dilations=d)
+                pool = partial(tf.nn.pool, window_shape=k, strides=s, dilations=d)
                 xp, pad = window(x, k, s, d, p, 0.0 if avg else tf.as_dtype(x.dtype).min, ceil, not include)
                 y = pool(xp, pooling_type="AVG" if avg else "MAX", padding=pad)
-                if avg and not include and xp is not x:  # average over the unpadded elements only
-                    ones = window(tf.ones_like(x), k, s, d, p, 0.0, ceil, False)[0]
-                    y /= pool(ones, pooling_type="AVG", padding="VALID")
+                if avg and xp is not x and (ceil or not include):  # count explicit pads only when requested
+                    ones = tf.ones_like(x[:1, ..., :1])
+                    if include:
+                        ones, p = tf.pad(ones, [[0, 0], *zip(p, p[nd:]), [0, 0]], constant_values=1), [0] * nd
+                    pads = [[b, max(m - n - b, 0)] for b, m, n in zip(p, xp.shape[1:-1], ones.shape[1:-1])]
+                    y /= pool(tf.pad(ones, [[0, 0], *pads, [0, 0]]), pooling_type="AVG", padding="VALID")
             elif op in {"GlobalAveragePool", "GlobalMaxPool"}:
                 y = (tf.reduce_mean if op == "GlobalAveragePool" else tf.reduce_max)(x, list(range(1, nd + 1)), True)
             elif op in {"Resize", "Upsample"}:
-                size = arg(3)
+                mode, method = a.get("coordinate_transformation_mode", b"asymmetric"), a.get("mode", b"nearest")
+                size, hw = arg(3), np.array(x.shape[1:3], np.float32)
                 if size is None:
-                    size = [int(n * f) for n, f in zip(x.shape[1:3], arg(2 if len(i) > 2 else 1)[2:])]
-                mode = a.get("coordinate_transformation_mode", b"asymmetric")
-                resize = {b"nearest": tf.raw_ops.ResizeNearestNeighbor, b"linear": tf.raw_ops.ResizeBilinear}
-                y = resize[a.get("mode", b"nearest")](
-                    images=x,
-                    size=[int(n) for n in size[-2:]],
-                    align_corners=mode == b"align_corners",
-                    half_pixel_centers=mode.endswith(b"half_pixel"),
-                )
+                    scales = arg(2 if len(i) > 2 else 1)[2:]
+                    size = np.floor(hw * scales)
+                    if not np.array_equal(scales, size / hw):  # TensorFlow samples at the ratio of the sizes
+                        raise NotImplementedError(f"Resize scales {scales} of size {hw}")
+                size = size[-2:].astype(np.int32)
+                corners = mode == b"align_corners"
+                half = mode == b"half_pixel" or (mode == b"pytorch_half_pixel" and 1 not in size)
+                if method == b"nearest" and mode == b"asymmetric" and a.get("nearest_mode", b"floor") == b"floor":
+                    y = tf.raw_ops.ResizeNearestNeighbor(images=x, size=size)
+                elif method == b"linear" and (corners or half or mode == b"asymmetric") and not a.get("antialias"):
+                    y = tf.raw_ops.ResizeBilinear(images=x, size=size, align_corners=corners, half_pixel_centers=half)
+                else:
+                    raise NotImplementedError(f"unsupported Resize: {a}")
             elif op == "GridSample":
-                assert a.get("mode", b"linear").endswith(b"linear") and a.get("padding_mode", b"zeros") == b"zeros"
+                if not a.get("mode", b"linear").endswith(b"linear") or a.get("padding_mode", b"zeros") != b"zeros":
+                    raise NotImplementedError("unsupported GridSample")
                 y = grid_sample(x, first(i[1]))
             elif op == "DepthToSpace":
                 if a.get("mode") == b"CRD":  # reorder the channels to TensorFlow's depth-column-row
@@ -376,33 +376,41 @@ def onnx2tf(onnx_file: str | Path):
             if op.startswith("Conv") and len(i) > 2:
                 y = tf.nn.bias_add(y, v[i[2]])
             return y, nd > 0
-        if op in reduce or op in {"Concat", "Split", "Slice", "Pad", "Softmax", "LogSoftmax"}:
+        if op in reduce or op in {"Clip", "Concat", "Split", "Slice", "Pad", "Softmax", "LogSoftmax"}:
             xs, cl = align(i if op == "Concat" else i[:1])
             x, r = xs[0], len(xs[0].shape)
-            if op == "Concat":
+            if op == "Clip":
+                low, high = arg(1, "min"), arg(2, "max")
+                x = x if low is None else tf.maximum(x, low)
+                y = x if high is None else tf.minimum(x, high)
+            elif op == "Concat":
                 y = tf.concat(xs, ax(a["axis"], r, cl))
-            elif op == "Split":
-                sizes = arg(1, "split")
-                y = tf.split(x, len(o) if sizes is None else list(sizes), ax(a.get("axis", 0), r, cl))
+            elif op == "Split":  # Edge TPU compiler fails when it partitions the outputs of a split
+                sizes, axis = arg(1, "split"), ax(a.get("axis", 0), r, cl)
+                n, count = x.shape[axis], len(o)
+                ends = np.minimum(np.cumsum([math.ceil(n / count)] * count if sizes is None else sizes), n)
+                y = [x[(slice(None),) * axis + (slice(int(b), int(e)),)] for b, e in zip([0, *ends], ends)]
             elif op == "Slice":
                 axes, steps = arg(3, "axes"), arg(4)
-                b, e = (  # int32 bounds, or tensors when dynamic
-                    v[i[j]] if arg(j, k) is None else np.clip(arg(j, k), -(2**31), 2**31 - 1).astype(np.int32)
-                    for j, k in ((1, "starts"), (2, "ends"))
+                b, e = (  # int32 bounds, as ONNX marks an open end with INT64_MAX or INT64_MIN
+                    tf.saturate_cast(t, tf.int32)
+                    if tf.is_tensor(t)
+                    else np.clip(t, -(2**31), 2**31 - 1).astype(np.int32)
+                    for t in (arg(1, "starts"), arg(2, "ends"))
                 )
                 y = [slice(None)] * r
                 for j in range(b.shape[0]):
                     step = None if steps is None else int(steps[j])
                     y[ax(j if axes is None else axes[j], r, cl)] = slice(b[j], e[j], step)
-                y = x[tuple(y)]
+                y = tf.convert_to_tensor(x)[tuple(y)]
             elif op == "Pad":
                 pads, value, order = arg(1, "pads"), arg(2, "value"), [0, *range(2, r), 1] if cl else list(range(r))
-                if pads is None:  # dynamic
-                    pads = tf.gather(tf.transpose(tf.reshape(v[i[1]], [2, -1])), order)
+                if tf.is_tensor(pads):
+                    pads = tf.gather(tf.transpose(tf.reshape(pads, [2, -1])), order)
                 else:
                     pads = np.reshape(pads, (2, -1)).T[order]
                 mode = a.get("mode", b"constant").decode().upper()
-                y = tf.pad(x, pads, mode, constant_values=0 if value is None else np.reshape(value, ()))
+                y = tf.pad(x, pads, mode, constant_values=0 if value is None else value)
             elif op in reduce:
                 keep = bool(a.get("keepdims", 1))
                 axes = [a.get("axis", 0)] if op.startswith("Arg") else arg(1, "axes")
@@ -417,9 +425,8 @@ def onnx2tf(onnx_file: str | Path):
             return general[op](*xs), False
         x, r = xs[0], len(xs[0].shape)
         if op == "Reshape":
-            shape = arg(1)
-            shape = xs[1] if shape is None else [x.shape[j] if n == 0 else int(n) for j, n in enumerate(shape)]
-            y = tf.reshape(x, shape)
+            shape = xs[1]  # a constant 0 copies the input dimension
+            y = tf.reshape(x, shape if tf.is_tensor(shape) else [int(n) or x.shape[j] for j, n in enumerate(shape)])
         elif op == "Squeeze":
             axes = arg(1, "axes")
             y = tf.squeeze(x, None if axes is None else [int(j) for j in axes])
@@ -428,43 +435,58 @@ def onnx2tf(onnx_file: str | Path):
             for j in sorted(int(j) % (r + len(axes)) for j in axes):
                 y = tf.expand_dims(y, j)
         elif op == "Expand":
-            shape = arg(1)
-            if shape is None or None in tuple(x.shape):
-                shape = tf.broadcast_dynamic_shape(tf.shape(x, tf.int64), xs[1])
+            shape = xs[1]
+            if tf.is_tensor(shape) or None in x.shape:
+                shape = tf.broadcast_dynamic_shape(tf.shape(x, tf.int64), shape)
             else:
                 shape = np.broadcast_shapes(tuple(x.shape), tuple(shape))
             y = tf.broadcast_to(x, shape)
         elif op == "Shape":
             y = np.array(x.shape, np.int64) if None not in tuple(x.shape) else tf.shape(x, tf.int64)
             y = y[a.get("start", 0) : a.get("end")]
-        elif op == "Gather":
-            axis, indices = a.get("axis", 0), arg(1)
-            indices = xs[1] if indices is None or x.shape[axis] is None else indices % x.shape[axis]
-            y = tf.gather(x, indices, axis=axis)
-        elif op in {"ScatterElements", "Scatter"}:
-            grid = tf.meshgrid(*(tf.range(n, dtype=tf.int64) for n in xs[1].shape), indexing="ij")
-            grid[a.get("axis", 0) % r] = xs[1]
-            y = tf.tensor_scatter_nd_update(x, tf.stack(grid, -1), xs[2])
+        elif op in {"Gather", "GatherND", "GatherElements", "Scatter", "ScatterND", "ScatterElements"}:
+            idx, axis, batch = xs[1], a.get("axis", 0) % r, a.get("batch_dims", 0)
+            if isinstance(idx, np.ndarray):  # negative constant indices count from the end
+                idx = idx % tuple(x.shape)[slice(batch, batch + idx.shape[-1]) if op.endswith("ND") else axis]
+            if op == "Gather":
+                return tf.gather(x, idx, axis=axis), False
+            if not op.endswith("ND"):
+                shape = idx.shape if None not in idx.shape else tf.unstack(tf.shape(idx))
+                grid = tf.meshgrid(*(tf.range(n, dtype=idx.dtype) for n in shape), indexing="ij")
+                grid[axis] = idx
+                idx = tf.stack(grid, -1)
+            if op.startswith("Gather"):
+                y = tf.gather_nd(x, idx, batch_dims=batch)
+            else:
+                scatter = {
+                    b"none": tf.tensor_scatter_nd_update,
+                    b"add": tf.tensor_scatter_nd_add,
+                    b"min": tf.tensor_scatter_nd_min,
+                    b"max": tf.tensor_scatter_nd_max,
+                }
+                y = scatter[a.get("reduction", b"none")](x, idx, xs[2])
         elif op == "Trilu":
-            n = tf.shape(x)[-2:]
-            above = tf.range(n[1])[None] - tf.range(n[0])[:, None] - (0 if arg(1) is None else int(arg(1)))
-            y = tf.where(above >= 0 if a.get("upper", 1) else above <= 0, x, tf.zeros_like(x))
+            n, k = tf.shape(x, tf.int64)[-2:], 0 if len(xs) == 1 else xs[1]
+            diagonal = tf.range(n[1])[None] - tf.range(n[0])[:, None]
+            y = tf.where(diagonal >= k if a.get("upper", 1) else diagonal <= k, x, tf.zeros_like(x))
         elif op == "TopK":
-            axis, sign, k = a.get("axis", -1) % r, 1 if a.get("largest", 1) else -1, arg(1, "k")
-            k = tf.cast(tf.reshape(xs[1], []), tf.int32) if k is None else int(np.reshape(k, ()))
-            y = tf.math.top_k(x * sign if axis == r - 1 else tnp.moveaxis(x * sign, axis, -1), k)
-            y = [y[0] * sign, tf.cast(y[1], tf.int64)]
-            y = y if axis == r - 1 else [tnp.moveaxis(y, -1, axis) for y in y]
+            axis, largest, k = a.get("axis", -1) % r, a.get("largest", 1), arg(1, "k")
+            k = tf.cast(tf.reshape(k, []), tf.int32) if tf.is_tensor(k) else int(np.reshape(k, ()))
+            invert = tf.bitwise.invert if tf.as_dtype(x.dtype).is_integer else tf.negative
+            x = x if axis == r - 1 else tnp.moveaxis(x, axis, -1)
+            values, indices = tf.math.top_k(x if largest else invert(x), k)
+            y = [values if largest else invert(values), tf.cast(indices, tf.int64)]
+            y = y if axis == r - 1 else [tnp.moveaxis(t, -1, axis) for t in y]
         elif op == "NonMaxSuppression":
-            n, iou, score = (None if arg(j) is None else np.reshape(arg(j), ()) for j in (2, 3, 4))
+            n, iou, score = (None if t is None else tf.reshape(t, []) for t in (arg(2), arg(3), arg(4)))
             y = []
             for b, c in np.ndindex(*xs[1].shape[:2]):  # per batch and class
                 keep = tf.image.non_max_suppression(
                     x[b],
                     xs[1][b, c],
-                    int(min(n, 2**31 - 1)),
-                    0.0 if iou is None else float(iou),
-                    -np.inf if score is None else float(score),
+                    0 if n is None else tf.saturate_cast(n, tf.int32),
+                    0.0 if iou is None else iou,
+                    -np.inf if score is None else score,
                 )
                 y.append(tf.stack([tf.zeros_like(keep) + b, tf.zeros_like(keep) + c, keep], 1))
             y = tf.cast(tf.concat(y, 0), tf.int64)

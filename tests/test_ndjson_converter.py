@@ -3,6 +3,9 @@
 import asyncio
 import json
 import threading
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from functools import partial
 from http.server import SimpleHTTPRequestHandler
 from socketserver import ThreadingTCPServer
@@ -12,12 +15,20 @@ import numpy as np
 import pytest
 
 from ultralytics.data.converter import convert_ndjson_to_yolo
-from ultralytics.data.utils import load_depth, save_depth_png
-from ultralytics.utils import YAML
+from ultralytics.data.dataset import ClassificationDataset
+from ultralytics.data.utils import check_cls_dataset, load_depth, save_depth_png
+from ultralytics.utils import DEFAULT_CFG, YAML
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
     """Serve converter fixtures without writing requests to the test log."""
+
+    def do_GET(self):
+        self.server.counts[self.path] += 1
+        if self.path == "/resume-val.jpg" and self.server.counts[self.path] == 1:
+            self.send_error(404)
+        else:
+            super().do_GET()
 
     def log_message(self, _format, *args):
         pass
@@ -53,7 +64,7 @@ def _write_manifest(path, base_url, *, missing_depth=False, depth_scale=None):
 
 
 @pytest.fixture
-def depth_server(tmp_path):
+def image_server(tmp_path):
     """Serve paired image and depth fixtures over HTTP."""
     source = tmp_path / "source"
     source.mkdir()
@@ -63,20 +74,21 @@ def depth_server(tmp_path):
         save_depth_png(source / f"{split}.png", depth)
     # ThreadingHTTPServer resolves its own FQDN on bind, which stalls ~35 s on GitHub macOS runners
     server = ThreadingTCPServer(("127.0.0.1", 0), partial(_QuietHandler, directory=source))
+    server.counts = Counter()
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_address[1]}", depth
+        yield f"http://127.0.0.1:{server.server_address[1]}", depth, server.counts
     finally:
         server.shutdown()
         server.server_close()
         thread.join()
 
 
-def test_convert_depth_ndjson_downloads_image_target_pairs(tmp_path, depth_server):
+def test_convert_depth_ndjson_downloads_image_target_pairs(tmp_path, image_server):
     """Download depth targets beside images using matching indexed stems and the default scale."""
-    base_url, depth = depth_server
+    base_url, depth, _ = image_server
     manifest = tmp_path / "depth.ndjson"
     _write_manifest(manifest, base_url)
 
@@ -95,9 +107,9 @@ def test_convert_depth_ndjson_downloads_image_target_pairs(tmp_path, depth_serve
         np.testing.assert_allclose(load_depth(yaml_path.parent / "depth" / split / f"{index}.png"), depth, atol=1e-3)
 
 
-def test_convert_depth_ndjson_preserves_scale(tmp_path, depth_server):
+def test_convert_depth_ndjson_preserves_scale(tmp_path, image_server):
     """Copy a dataset-level PNG scale into the generated training YAML."""
-    base_url, _ = depth_server
+    base_url, _, _ = image_server
     manifest = tmp_path / "depth.ndjson"
     _write_manifest(manifest, base_url, depth_scale=256)
 
@@ -106,9 +118,9 @@ def test_convert_depth_ndjson_preserves_scale(tmp_path, depth_server):
     assert data["depth_scale"] == 256
 
 
-def test_convert_depth_ndjson_reuses_existing_conversion(tmp_path, depth_server, monkeypatch):
+def test_convert_depth_ndjson_reuses_existing_conversion(tmp_path, image_server, monkeypatch):
     """Reuse a complete subset and reconvert when its completion marker is invalidated."""
-    base_url, _ = depth_server
+    base_url, _, _ = image_server
     manifest = tmp_path / "depth.ndjson"
     _write_manifest(manifest, base_url)
     yaml_path = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "datasets", fraction=[1, 1]))
@@ -126,9 +138,9 @@ def test_convert_depth_ndjson_reuses_existing_conversion(tmp_path, depth_server,
     assert depth_path.is_file()
 
 
-def test_convert_depth_ndjson_removes_incomplete_pair(tmp_path, depth_server):
+def test_convert_depth_ndjson_removes_incomplete_pair(tmp_path, image_server):
     """Fail depth conversion without leaving an image whose paired target failed to download."""
-    base_url, _ = depth_server
+    base_url, _, _ = image_server
     manifest = tmp_path / "incomplete.ndjson"
     _write_manifest(manifest, base_url, missing_depth=True)
 
@@ -160,9 +172,9 @@ def test_convert_depth_ndjson_rejects_missing_url(tmp_path):
         asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "datasets"))
 
 
-def test_convert_ndjson_selects_split_fractions(tmp_path, depth_server):
+def test_convert_ndjson_selects_split_fractions(tmp_path, image_server):
     """Select requested splits while preserving full metadata and two-item list behavior."""
-    base_url, _ = depth_server
+    base_url, _, _ = image_server
     records = [
         {"type": "dataset", "task": "detect", "name": "数据集"},
         *[
@@ -196,3 +208,73 @@ def test_convert_ndjson_selects_split_fractions(tmp_path, depth_server):
     yaml_path = asyncio.run(convert_ndjson_to_yolo(manifest, tmp_path / "datasets", fraction=0.05))
     train = {p.name for p in (yaml_path.parent / "images" / "train").glob("*")}
     assert train == {"1.jpg"}  # round(9 * 0.05) == 0, yet a nonzero fraction must never write an empty split
+
+
+@pytest.mark.parametrize("task", ["detect", "classify"])
+def test_ndjson_conversion_concurrency_and_resume(tmp_path, task, image_server):
+    """Test concurrent conversions share work and interrupted conversions resume before publishing completion."""
+    base_url, _, counts = image_server
+    for name in ("concurrent", "resume"):
+        for split in ("train", "val"):
+            cv2.imwrite(str(tmp_path / "source" / f"{name}-{split}.jpg"), np.zeros((16, 16, 3), dtype=np.uint8))
+    annotations = {"classification": [7]} if task == "classify" else {"boxes": [[0, 0.5, 0.5, 1, 1]]}
+
+    def write_ndjson(name):
+        path = tmp_path / f"{name}.ndjson"
+        records = [
+            {"type": "dataset", "task": task, "class_names": {"7": "item", "8": "rare"}},
+            {
+                "file": "train.jpg",
+                "url": f"{base_url}/{name}-train.jpg",
+                "split": "train",
+                "annotations": annotations,
+            },
+            {
+                "file": "val.jpg",
+                "url": f"{base_url}/{name}-val.jpg",
+                "split": "val",
+                "annotations": {"classification": [8]} if task == "classify" else annotations,
+            },
+        ]
+        path.write_text("\n".join(json.dumps(record) for record in records))
+        return path
+
+    concurrent = write_ndjson("concurrent")
+    jobs = 2
+    barrier = threading.Barrier(jobs)
+
+    def convert(path):
+        barrier.wait()
+        return asyncio.run(convert_ndjson_to_yolo(path, tmp_path))
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        results = list(pool.map(convert, [concurrent] * jobs))
+    assert len(set(results)) == 1
+    assert sum(counts.values()) == 2
+    if task == "classify":
+        assert check_cls_dataset(results[0])["nc"] == 2
+        args = copy(DEFAULT_CFG)
+        train = ClassificationDataset(results[0] / "train", args)
+        val = ClassificationDataset(results[0] / "val", args)
+        assert train.samples[0][1] == 0
+        assert val.samples[0][1] == 1
+        assert ClassificationDataset(results[0] / "val", args).samples[0][1] == 1
+
+    resume = write_ndjson("resume")
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = [pool.submit(convert, resume) for _ in range(jobs)]
+        errors, results = [], []
+        for future in futures:
+            try:
+                results.append(future.result())
+            except RuntimeError as error:
+                errors.append(str(error))
+    assert len(errors) == len(results) == 1 and "Downloaded 1/2 images" in errors[0]
+    result = results[0]
+    marker = result / ".ndjson.yaml" if task == "classify" else result
+    assert YAML.load(marker)["complete"] is True
+    assert counts["/resume-train.jpg"] == 1
+    assert counts["/resume-val.jpg"] == 2
+    request_count = sum(counts.values())
+    asyncio.run(convert_ndjson_to_yolo(resume, tmp_path))
+    assert sum(counts.values()) == request_count

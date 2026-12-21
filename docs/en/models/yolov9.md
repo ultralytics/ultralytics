@@ -87,7 +87,7 @@ By benchmarking, you can ensure that your model not only performs well in contro
 
 ## Performance on MS COCO Dataset
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv9"]'></canvas>
+<benchmark-chart models="YOLOv9"></benchmark-chart>
 
 At release, YOLOv9 set new benchmarks on the [COCO dataset](../datasets/detect/coco.md) across various model sizes. The table below lists the [accuracy](https://www.ultralytics.com/glossary/accuracy), parameters, and FLOPs of each YOLOv9 model available in Ultralytics.
 

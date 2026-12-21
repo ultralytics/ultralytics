@@ -58,10 +58,10 @@ void Predictor::load_metadata() {
     for (int i = 0; i < metadata.outputs_size(); ++i) {
         const auto& output = metadata.outputs(i);
         output_names_.push_back(output.name());
-        output_fp16_.push_back(output.datatype() == "FP16");
+        output_types_.push_back(output.datatype());
         output_shapes.emplace_back(output.shape().begin(), output.shape().end());
     }
-    task_ = InferTask(output_shapes, static_cast<int>(CocoNames().size()));
+    task_ = InferTask(output_shapes, static_cast<int>(CocoNames().size()), imgsz_);
 }
 
 std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) {
@@ -118,11 +118,16 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
         const uint8_t* raw = nullptr;
         size_t bytes = 0;
         Check(result->RawData(output_names_[i], &raw, &bytes), "failed to read output data");
-        if (output_fp16_[i]) {
+        if (output_types_[i] == "FP16") {
             const size_t count = bytes / sizeof(uint16_t);
             const uint16_t* half_out = reinterpret_cast<const uint16_t*>(raw);
             storage[i].resize(count);
             for (size_t j = 0; j < count; ++j) storage[i][j] = HalfToFloat(half_out[j]);
+        } else if (output_types_[i] == "UINT8") {  // semantic class map
+            storage[i].assign(raw, raw + bytes);
+        } else if (output_types_[i] == "INT32") {
+            const int32_t* ids = reinterpret_cast<const int32_t*>(raw);
+            storage[i].assign(ids, ids + bytes / sizeof(int32_t));
         } else {
             const size_t count = bytes / sizeof(float);
             storage[i].assign(reinterpret_cast<const float*>(raw), reinterpret_cast<const float*>(raw) + count);
@@ -136,7 +141,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
     // can be dynamic (e.g. [-1, 84, -1]), which is ambiguous between detect/pose/obb;
     // the real inference result carries fixed dimensions. Preprocessing is unaffected
     // (only Classify differs, and that is unambiguous from the 2D metadata shape).
-    if (config_.task == Task::Unknown) task_ = InferTask(shapes, static_cast<int>(names_.size()));
+    if (config_.task == Task::Unknown) task_ = InferTask(shapes, static_cast<int>(names_.size()), imgsz_);
 
     const float* data = storage[main_idx].data();
     const std::vector<int64_t>& shp = shapes[main_idx];

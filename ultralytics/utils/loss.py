@@ -136,32 +136,29 @@ class BboxLoss(nn.Module):
         imgsz: torch.Tensor,
         stride: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Compute CIoU and DFL (or L1 when reg_max <= 1) losses for bounding boxes."""
-        fg_mask = fg_mask.nonzero(as_tuple=True)  # index once; long-index gathers and their backward do not sync
-        weight = target_scores[fg_mask].sum(-1, keepdim=True)
-        iou = bbox_iou(pred_bboxes[fg_mask], target_bboxes[fg_mask], xywh=False, CIoU=True)
+        """Compute overlap and DFL (or L1 when reg_max <= 1) losses for foreground boxes."""
+        fg = fg_mask.nonzero(as_tuple=True)  # gather once before computing distances for the selected anchors
+        weight = target_scores[fg].sum(-1, keepdim=True)
+        pred_dist = pred_dist[fg]
+        anchors = anchor_points.expand(*fg_mask.shape, 2)[fg]
+        iou, target_ltrb = self._iou_and_dist(pred_bboxes[fg], target_bboxes[fg], anchors)
         loss_iou = ((1.0 - iou) * weight).sum() / target_scores_sum
 
-        # DFL loss
-        if self.dfl_loss:
-            target_ltrb = bbox2dist(anchor_points, target_bboxes, self.dfl_loss.reg_max - 1)
-            loss_dfl = self.dfl_loss(pred_dist[fg_mask].view(-1, self.dfl_loss.reg_max), target_ltrb[fg_mask]) * weight
-            loss_dfl = loss_dfl.sum() / target_scores_sum
+        if self.dfl_loss:  # DFLoss clamps the target distances to the bin range
+            dist = self.dfl_loss(pred_dist.view(-1, self.dfl_loss.reg_max), target_ltrb)
         else:
-            target_ltrb = bbox2dist(anchor_points, target_bboxes)
-            # normalize ltrb by image size
-            target_ltrb = target_ltrb * stride
-            target_ltrb[..., 0::2].div_(imgsz[1])
-            target_ltrb[..., 1::2].div_(imgsz[0])
-            pred_dist = pred_dist * stride
-            pred_dist[..., 0::2].div_(imgsz[1])
-            pred_dist[..., 1::2].div_(imgsz[0])
-            loss_dfl = (
-                F.l1_loss(pred_dist[fg_mask], target_ltrb[fg_mask], reduction="none").mean(-1, keepdim=True) * weight
-            )
-            loss_dfl = loss_dfl.sum() / target_scores_sum
+            stride = stride.expand(*fg_mask.shape, 4)[fg]
+            pred_dist, target_ltrb = pred_dist * stride, target_ltrb * stride
+            for x in (pred_dist, target_ltrb):
+                x[..., 0::2].div_(imgsz[1])
+                x[..., 1::2].div_(imgsz[0])
+            dist = F.l1_loss(pred_dist, target_ltrb, reduction="none").mean(-1, keepdim=True)
 
-        return loss_iou, loss_dfl
+        return loss_iou, (dist * weight).sum() / target_scores_sum
+
+    def _iou_and_dist(self, pred, target, anchors):
+        """Return CIoU and the target distances from each anchor to its box edges."""
+        return bbox_iou(pred, target, xywh=False, CIoU=True), bbox2dist(anchors, target)
 
 
 class RLELoss(nn.Module):
@@ -236,44 +233,9 @@ class RotatedBboxLoss(BboxLoss):
         """Initialize the RotatedBboxLoss module; DFL is used when reg_max > 1, otherwise an L1 distance loss."""
         super().__init__(reg_max)
 
-    def forward(
-        self,
-        pred_dist: torch.Tensor,
-        pred_bboxes: torch.Tensor,
-        anchor_points: torch.Tensor,
-        target_bboxes: torch.Tensor,
-        target_scores: torch.Tensor,
-        target_scores_sum: torch.Tensor,
-        fg_mask: torch.Tensor,
-        imgsz: torch.Tensor,
-        stride: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Compute ProbIoU and DFL (or L1 when reg_max <= 1) losses for rotated bounding boxes."""
-        weight = target_scores[fg_mask].sum(-1, keepdim=True)
-        iou = probiou(pred_bboxes[fg_mask], target_bboxes[fg_mask], floor=self.floor)
-        loss_iou = ((1.0 - iou) * weight).sum() / target_scores_sum
-
-        # DFL loss
-        if self.dfl_loss:
-            target_ltrb = rbox2dist(
-                target_bboxes[..., :4], anchor_points, target_bboxes[..., 4:5], reg_max=self.dfl_loss.reg_max - 1
-            )
-            loss_dfl = self.dfl_loss(pred_dist[fg_mask].view(-1, self.dfl_loss.reg_max), target_ltrb[fg_mask]) * weight
-            loss_dfl = loss_dfl.sum() / target_scores_sum
-        else:
-            target_ltrb = rbox2dist(target_bboxes[..., :4], anchor_points, target_bboxes[..., 4:5])
-            target_ltrb = target_ltrb * stride
-            target_ltrb[..., 0::2].div_(imgsz[1])
-            target_ltrb[..., 1::2].div_(imgsz[0])
-            pred_dist = pred_dist * stride
-            pred_dist[..., 0::2].div_(imgsz[1])
-            pred_dist[..., 1::2].div_(imgsz[0])
-            loss_dfl = (
-                F.l1_loss(pred_dist[fg_mask], target_ltrb[fg_mask], reduction="none").mean(-1, keepdim=True) * weight
-            )
-            loss_dfl = loss_dfl.sum() / target_scores_sum
-
-        return loss_iou, loss_dfl
+    def _iou_and_dist(self, pred, target, anchors):
+        """Return ProbIoU and the target distances in the rotated box frame."""
+        return probiou(pred, target, floor=self.floor), rbox2dist(target[..., :4], anchors, target[..., 4:5])
 
 
 class MultiChannelDiceLoss(nn.Module):
@@ -560,19 +522,19 @@ class v8SegmentationLoss(v8DetectionLoss):
                 imgsz,
             )
             if pred_semantic is not None:
-                sem_idx = batch["sem_masks"].to(self.device).long().unsqueeze(1)  # Nx1xHxW
-                if self.overlap:
-                    present = masks != 0  # NxHxW
-                else:
-                    batch_idx = batch["batch_idx"].view(-1)  # [total_instances]
-                    present = torch.zeros(batch_size, *masks.shape[-2:], dtype=torch.bool, device=self.device)
-                    for i in range(batch_size):
-                        instance_mask_i = masks[batch_idx == i]  # [num_instances_i, H, W]
-                        if len(instance_mask_i):
-                            present[i] = instance_mask_i.sum(dim=0) != 0
-                # One-hot targets zeroed at uncovered pixels, without F.one_hot's int64 NxHxWxC intermediate
-                sem_masks = torch.zeros(sem_idx.shape[0], self.nc, *sem_idx.shape[2:], device=self.device)
-                sem_masks.scatter_(1, sem_idx, present.unsqueeze(1).float())  # NxCxHxW
+                sem_idx = batch["sem_masks"].to(self.device, dtype=torch.float32).unsqueeze(1)
+                present = masks.unsqueeze(1)
+                # Nearest copies pixels, so resize before combining instances and expanding to nc channels.
+                size = pred_semantic.shape[2:]
+                if sem_idx.shape[2:] != size:
+                    sem_idx = F.interpolate(sem_idx, size, mode="nearest")
+                    present = F.interpolate(present, size, mode="nearest")
+                if not self.overlap:
+                    # Count covered pixels per image with integers for deterministic index_add_ on MPS.
+                    counts = torch.zeros(batch_size, 1, *size, dtype=torch.int32, device=self.device)
+                    present = counts.index_add_(0, batch["batch_idx"].view(-1).long(), (present != 0).int())
+                sem_masks = masks.new_zeros(batch_size, self.nc, *size)
+                sem_masks.scatter_(1, sem_idx.long(), (present != 0).float())  # zero at uncovered pixels
 
                 loss[4] = self.bcedice_loss(pred_semantic, sem_masks)
                 loss[4].mul_(self.hyp.box)  # seg gain
@@ -1104,7 +1066,7 @@ class v8OBBLoss(v8DetectionLoss):
             mask_gt,
         )
 
-        target_scores_sum = max(target_scores.sum(), 1)
+        target_scores_sum = target_scores.sum().clamp_(min=1)
 
         # Cls loss
         # loss[1] = self.varifocal_loss(pred_scores, target_scores, target_labels) / target_scores_sum  # VFL way

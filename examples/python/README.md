@@ -22,38 +22,22 @@ The inference examples support **every task** ([detect](https://docs.ultralytics
 
 ## ✅ How to Test
 
-The inference examples follow the same flow: **export a model → install the requirements → run the script**. Install the [Ultralytics package](https://docs.ultralytics.com/quickstart) first (`pip install ultralytics`) so the `yolo export` command is available.
-
-> [!NOTE]
-> ONNXRuntime reads the task, class names, and input size from the model metadata, so the same script handles any model. **OpenCV-DNN** reads no metadata and infers the task from the output shapes, so semantic, depth, classify, grid OBB, and RT-DETR models need `--task`, and models not exported at 640 need `--imgsz`.
-
-### ONNXRuntime
+Run these commands from the repository root with [Ultralytics installed](https://docs.ultralytics.com/quickstart). Export the model once, then run either backend on the same image.
 
 ```bash
-# 1. Export any model and task: the task and class names are read from the metadata
-yolo export model=yolo26n.pt format=onnx opset=12 # or -seg / -sem / -depth / -cls / -pose / -obb
-
-# 2. Install
-cd examples/python/ONNXRuntime && pip install -r requirements.txt
-
-# 3. Run: task auto-detected, result written to the --out path
-python main.py --model yolo26n.onnx --source bus.jpg
-```
-
-### OpenCV-DNN
-
-```bash
-# 1. Export yolo26n.onnx (grid by default, end-to-end with nms=False)
+# Use opset 12 for compatibility with OpenCV DNN
 yolo export model=yolo26n.pt format=onnx opset=12
 
-# 2. Install
-cd examples/python/OpenCV-DNN && pip install -r requirements.txt
+# ONNX Runtime
+pip install -r examples/python/ONNXRuntime/requirements.txt
+python examples/python/ONNXRuntime/main.py --model yolo26n.onnx --source ultralytics/assets/bus.jpg --out ort.jpg
 
-# 3. Run (add --task for semantic, depth, classify, grid OBB, and RT-DETR, and --imgsz if not 640)
-python main.py --model yolo26n.onnx --source bus.jpg
+# OpenCV DNN
+pip install -r examples/python/OpenCV-DNN/requirements.txt
+python examples/python/OpenCV-DNN/main.py --model yolo26n.onnx --source ultralytics/assets/bus.jpg --out dnn.jpg
 ```
 
-See each example's own `README.md` for full details and configuration options.
+[ONNX Runtime](ONNXRuntime) reads the task, class names, and input size from the [ONNX metadata](https://docs.ultralytics.com/integrations/onnx#output-format). [OpenCV DNN](OpenCV-DNN) infers the task from the output shapes. Pass `--task` for semantic, depth, classify, grid OBB, and RT-DETR models, and `--imgsz` for input sizes other than 640.
 
 ## 🤝 Contributing
 

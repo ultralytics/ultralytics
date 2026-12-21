@@ -299,14 +299,11 @@ with open("image.jpg", "rb") as f:
     formData.append("iou", "0.5");
     formData.append("imgsz", "640");
 
-    const response = await fetch(
-      "https://YOUR_DEPLOYMENT_URL.run.app/predict",
-      {
+    const response = await fetch("https://YOUR_DEPLOYMENT_URL.run.app/predict", {
         method: "POST",
         headers: { Authorization: "Bearer YOUR_API_KEY" },
         body: formData,
-      }
-    );
+    });
 
     const result = await response.json();
     console.log(result);
@@ -387,10 +384,10 @@ Response format varies by task:
 
     ```json
     {
-      "class": 0,
-      "name": "person",
-      "confidence": 0.92,
-      "box": {"x1": 100, "y1": 50, "x2": 300, "y2": 400}
+        "class": 0,
+        "name": "person",
+        "confidence": 0.92,
+        "box": { "x1": 100, "y1": 50, "x2": 300, "y2": 400 }
     }
     ```
 
@@ -398,11 +395,11 @@ Response format varies by task:
 
     ```json
     {
-      "class": 0,
-      "name": "person",
-      "confidence": 0.92,
-      "box": {"x1": 100, "y1": 50, "x2": 300, "y2": 400},
-      "segments": {"x": [100, 150, ...], "y": [50, 60, ...]}
+        "name": "person",
+        "class": 0,
+        "confidence": 0.65,
+        "box": { "x1": 1, "y1": 550, "x2": 74, "y2": 872 },
+        "segments": { "x": [14, 27, 46, 57, 74, 1], "y": [872, 756, 753, 795, 768, 551] }
     }
     ```
 
@@ -410,15 +407,15 @@ Response format varies by task:
 
     ```json
     {
-      "results": [
-        {"class": 0, "name": "road", "pixel_ratio": 0.42},
-        {"class": 1, "name": "building", "pixel_ratio": 0.23}
-      ],
-      "semantic_mask": {
-        "shape": [1080, 1920],
-        "encoding": "png",
-        "data": "<base64 PNG>"
-      }
+        "results": [
+            { "class": 0, "name": "road", "pixel_ratio": 0.42 },
+            { "class": 1, "name": "building", "pixel_ratio": 0.23 }
+        ],
+        "semantic_mask": {
+            "shape": [1080, 1920],
+            "encoding": "png",
+            "data": "<base64 PNG>"
+        }
     }
     ```
 
@@ -428,15 +425,15 @@ Response format varies by task:
 
     ```json
     {
-      "results": [],
-      "depth": {
-        "shape": [480, 640],
-        "encoding": "png",
-        "data": "<base64 grayscale PNG>",
-        "min": 0.31,
-        "max": 79.9,
-        "bits": 8
-      }
+        "results": [],
+        "depth": {
+            "shape": [480, 640],
+            "encoding": "png",
+            "data": "<base64 grayscale PNG>",
+            "min": 0.31,
+            "max": 79.9,
+            "bits": 8
+        }
     }
     ```
 
@@ -458,15 +455,15 @@ Response format varies by task:
 
     ```json
     {
-      "class": 0,
-      "name": "person",
-      "confidence": 0.92,
-      "box": {"x1": 100, "y1": 50, "x2": 300, "y2": 400},
-      "keypoints": {
-        "x": [200, ...],
-        "y": [75, ...],
-        "visible": [0.95, ...]
-      }
+        "name": "person",
+        "class": 0,
+        "confidence": 0.86,
+        "box": { "x1": 49, "y1": 396, "x2": 239, "y2": 907 },
+        "keypoints": {
+            "x": [141, 148, 131, 152, 108, 159, 87, 185, 117, 162, 164, 153, 98, 168, 86, 189, 73],
+            "y": [445, 436, 436, 440, 439, 491, 492, 568, 567, 568, 551, 641, 643, 752, 753, 860, 862],
+            "visible": [0.99, 0.91, 1.0, 0.13, 0.98, 0.99, 1.0, 0.91, 0.96, 0.85, 0.93, 1.0, 1.0, 0.99, 0.99, 1.0, 0.99]
+        }
     }
     ```
 
@@ -476,10 +473,10 @@ Response format varies by task:
 
     ```json
     {
-      "results": [
-        {"class": 0, "name": "cat", "confidence": 0.95},
-        {"class": 1, "name": "dog", "confidence": 0.03}
-      ]
+        "results": [
+            { "class": 0, "name": "cat", "confidence": 0.95 },
+            { "class": 1, "name": "dog", "confidence": 0.03 }
+        ]
     }
     ```
 
@@ -489,19 +486,19 @@ Response format varies by task:
 
     ```json
     {
-      "class": 0,
-      "name": "ship",
-      "confidence": 0.89,
-      "box": {
-        "x1": 105,
-        "y1": 48,
-        "x2": 295,
-        "y2": 55,
-        "x3": 290,
-        "y3": 395,
-        "x4": 110,
-        "y4": 402
-      }
+        "class": 0,
+        "name": "ship",
+        "confidence": 0.89,
+        "box": {
+            "x1": 105,
+            "y1": 48,
+            "x2": 295,
+            "y2": 55,
+            "x3": 290,
+            "y3": 395,
+            "x4": 110,
+            "y4": 402
+        }
     }
     ```
 

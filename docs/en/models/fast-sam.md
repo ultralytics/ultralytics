@@ -38,7 +38,7 @@ FastSAM is designed to address the limitations of the [Segment Anything Model (S
 
 4. **Based on YOLOv8-seg:** FastSAM is based on YOLOv8-seg, an object detector equipped with an instance segmentation branch. This allows it to effectively produce the segmentation masks of all instances in an image.
 
-5. **Competitive Results on Benchmarks:** On the object proposal task on [MS COCO](../datasets/detect/coco.md), FastSAM achieves high scores at a significantly faster speed than SAM on a single NVIDIA RTX 3090, demonstrating its efficiency and capability.
+5. **Inference latency:** FastSAM-s averaged [2.39 ms per image on an NVIDIA RTX PRO 6000](sam-3.md#sam-comparison-vs-yolo) and [20.23 ms on eight AMD EPYC 9655 cores](#fastsam-comparison-vs-yolo) with PyTorch 2.16.
 
 6. **Practical Applications:** The approach provides a practical solution for many vision tasks, running tens to hundreds of times faster than earlier segment anything methods.
 
@@ -59,18 +59,16 @@ Here we compare FastSAM-s with Meta's SAM variants and Ultralytics segmentation 
 
 | Model                                                                                      | Size<br><sup>(MB)</sup> | Parameters<br><sup>(M)</sup> | Speed (CPU)<br><sup>(ms/im)</sup> |
 | ------------------------------------------------------------------------------------------ | ----------------------- | ---------------------------- | --------------------------------- |
-| [Meta SAM-b](sam.md)                                                                       | 375                     | 93.7                         | 41703                             |
-| [Meta SAM2-b](sam-2.md)                                                                    | 162                     | 80.8                         | 28867                             |
-| [Meta SAM2-t](sam-2.md)                                                                    | 78.1                    | 38.9                         | 23430                             |
-| [MobileSAM](mobile-sam.md)                                                                 | 40.7                    | 10.1                         | 23802                             |
-| FastSAM-s with YOLOv8 [backbone](https://www.ultralytics.com/glossary/backbone)            | 23.9                    | 11.8                         | 58.0                              |
-| Ultralytics [YOLOv8n-seg](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-seg) | 7.1 (11.0x smaller)     | 3.4 (11.4x less)             | 24.8 (945x faster)                |
-| Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg) | **6.2** (12.6x smaller) | 2.9 (13.4x less)             | **24.3** (964x faster)            |
-| Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) | 6.7 (11.7x smaller)     | **2.7** (14.4x less)         | 25.2 (930x faster)                |
+| [Meta SAM-b](sam.md)                                                                       | 375                     | 93.7                         | 46284.48                          |
+| [Meta SAM2-b](sam-2.md)                                                                    | 162                     | 80.8                         | 45659.06                          |
+| [Meta SAM2-t](sam-2.md)                                                                    | 78.1                    | 38.9                         | 43751.82                          |
+| [MobileSAM](mobile-sam.md)                                                                 | 40.7                    | 10.1                         | 45537.02                          |
+| FastSAM-s with YOLOv8 [backbone](https://www.ultralytics.com/glossary/backbone)            | 23.9                    | 11.8                         | 20.23                             |
+| Ultralytics [YOLOv8n-seg](https://platform.ultralytics.com/ultralytics/yolov8/yolov8n-seg) | 7.1 (11.0x smaller)     | 3.4 (11.4x less)             | 12.13                             |
+| Ultralytics [YOLO11n-seg](https://platform.ultralytics.com/ultralytics/yolo11/yolo11n-seg) | **6.2** (12.6x smaller) | 2.9 (13.4x less)             | **10.24**                         |
+| Ultralytics [YOLO26n-seg](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-seg) | 6.7 (11.7x smaller)     | **2.7** (14.4x less)         | 12.45                             |
 
-This comparison demonstrates the substantial differences in model sizes and speeds between SAM variants and YOLO segmentation models. While SAM provides unique automatic segmentation capabilities, YOLO models, particularly YOLOv8n-seg, YOLO11n-seg and YOLO26n-seg, are significantly smaller, faster, and more computationally efficient.
-
-SAM speeds measured with PyTorch, YOLO speeds measured with ONNX Runtime. Tests run on a 2025 Apple M4 Air with 16GB of RAM using `torch==2.10.0`, `ultralytics==8.4.31`, and `onnxruntime==1.24.4`. To reproduce this test:
+CPU timings use eight EPYC 9655 cores, Ultralytics 8.4.244, PyTorch 2.16 (SAM and FastSAM) and ONNX Runtime 1.32 FP32 (YOLO). We averaged six runs for automatic SAM masks and 100 for FastSAM and YOLO on `bus.jpg` and `zidane.jpg` after warmup (batch 1). The models produce different kinds of masks.
 
 !!! example
 
@@ -83,20 +81,20 @@ SAM speeds measured with PyTorch, YOLO speeds measured with ONNX Runtime. Tests 
         for file in ["sam_b.pt", "sam2_b.pt", "sam2_t.pt", "mobile_sam.pt"]:
             model = SAM(file)
             model.info()
-            model(ASSETS)
+            model(ASSETS, batch=1, device="cpu")
 
         # Profile FastSAM-s
         model = FastSAM("FastSAM-s.pt")
         model.info()
-        model(ASSETS)
+        model(ASSETS, batch=1, device="cpu")
 
         # Profile YOLO models (ONNX)
         for file_name in ["yolov8n-seg.pt", "yolo11n-seg.pt", "yolo26n-seg.pt"]:
             model = YOLO(file_name)
             model.info()
-            onnx_path = model.export(format="onnx", dynamic=True, nms=False)  # YOLO26 NMS-free head; no-op for YOLOv8/YOLO11
+            onnx_path = model.export(format="onnx", dynamic=True)
             model = YOLO(onnx_path)
-            model(ASSETS)
+            model(ASSETS, batch=1, device="cpu")
         ```
 
 ## Usage Examples

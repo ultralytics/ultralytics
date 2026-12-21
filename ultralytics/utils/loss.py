@@ -21,7 +21,7 @@ from ultralytics.utils.tal import (
     dist2rbox,
     make_anchors,
 )
-from ultralytics.utils.torch_utils import autocast, interpolate_bilinear
+from ultralytics.utils.torch_utils import TORCH_1_9, autocast, interpolate_bilinear
 
 from .metrics import bbox_iou, probiou
 from .tal import bbox2dist, rbox2dist
@@ -351,15 +351,18 @@ class v8DetectionLoss:
         )
         self.bbox_loss = BboxLoss(m.reg_max).to(device)
         self.proj = torch.arange(m.reg_max, dtype=torch.float, device=device)
-        self._anchor_key = None
+        self._anchors = {}
 
     def _cached_anchors(self, feats: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
         """Return cached anchor points and stride tensors for the current feature shapes, dtype, and device."""
-        key = (tuple(f.shape[2:] for f in feats), feats[0].dtype, feats[0].device)
-        if self._anchor_key != key:
-            self._anchor_key = key
-            self._anchors = make_anchors(feats, self.stride, 0.5)
-        return self._anchors
+        f0 = feats[0]
+        key = (f0.dtype, f0.device, *[f.shape[2:] for f in feats])
+        if (anchors := self._anchors.get(key)) is None:
+            if len(self._anchors) >= 64:
+                self._anchors.clear()
+            with torch.inference_mode(False) if TORCH_1_9 else torch.no_grad():
+                self._anchors[key] = anchors = make_anchors(feats, self.stride, 0.5)
+        return anchors
 
     def preprocess(self, targets: torch.Tensor, batch_size: int, scale_tensor: torch.Tensor) -> torch.Tensor:
         """Pad targets into a (batch_size, max_targets, 5) tensor of class and pixel xyxy boxes per image."""

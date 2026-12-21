@@ -804,8 +804,8 @@ def test_score_weight_demotes_uncertain():
 
 def test_ivw_fusion_uses_dfl_variance():
     """With depth_bins present, ivw_fusion must weight the direct cue by its DFL spread (not the constant 1.0 fallback),
-    pulling the fused z away from the plain geomean when the DFL distribution is narrow (low variance) while the
-    stereo cue is highly uncertain.
+    pulling the fused z away from the plain geomean when the DFL distribution is narrow (low variance) while the stereo
+    cue is highly uncertain.
     """
     import math
 

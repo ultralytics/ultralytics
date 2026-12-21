@@ -1222,7 +1222,8 @@ class Exporter:
             raise ValueError(f"The calibration dataset must have at least 1 image, but found {n} images.")
         if self.args.format == "axelera" and n < 100:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
-        elif self.args.format not in {"axelera", "hailo"} and n < 300:  # Hailo warns against its own 1,024 minimum
+        # Core AI reads 64 batches whatever the dataset size, and Hailo warns against its own 1,024 minimum
+        elif self.args.format not in {"axelera", "coreai", "hailo"} and n < 300:
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
         # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
         # fewer than `batch`: static graphs and TensorRT calibrators need it

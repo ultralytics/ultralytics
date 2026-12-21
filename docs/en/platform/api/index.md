@@ -1515,7 +1515,8 @@ Accepted fields include `name`, `description`, `color`, `metadata`, `status`, `l
 `trainResults`, `epochs`, `bestEpoch`, `bestFitness`, `version`, `trainingError`, and `starred`. Send `starred` alone to star or unstar for yourself: with any other field the update returns `400`. Passing `projectId` on its
 own moves the model into another project of the same owner; the response returns the model's `slug` in the destination,
 `renamed: true` when that slug was already taken there, and `409` while the model is still training. A `name` change
-that changes the slug returns `409` while training is starting.
+that changes the slug returns `409` while training is starting, and a `status` change returns `409` while a cloud
+training job is starting or active.
 
 ```json
 {
@@ -1814,12 +1815,12 @@ POST /v1/training/start
 
 **Python SDK:** `client.training.start(model_id=..., train_args=...)`
 
-| Field                   | Type    | Required | Description                                                                                                                                                                |
-| ----------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `modelId`               | string  | Yes      | ID of the model to train                                                                                                                                                   |
-| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required. `data` is a `ul://username/datasets/slug` dataset URI or a built-in dataset YAML such as `coco8.yaml` |
-| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                                                                                                                                     |
-| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)                                                                                                          |
+| Field                   | Type    | Required | Description                                                                                                                                                                                              |
+| ----------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`               | string  | Yes      | ID of the model to train                                                                                                                                                                                 |
+| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required. `data` is a `ul://username/datasets/slug` dataset URI or a built-in dataset YAML such as `coco8.yaml`. An unknown key returns `400` |
+| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                                                                                                                                                                   |
+| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)                                                                                                                                        |
 
 === "cURL"
 

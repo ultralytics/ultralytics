@@ -93,7 +93,7 @@ Use the same **Gate** block for detection counts and [confidence](https://www.ul
 
 Confidence filters examine individual detections. An image with scores of `0.3` and `0.9` passes a `0.25–0.5` range because one detection matches. Images with no detections do not pass a confidence condition. Set the prediction model's confidence cutoff low enough to retain the detections you want to evaluate.
 
-To collect these matches, load **Collect Uncertain Detections**, choose a source split, select a ready deployment, and set a review dataset.
+To collect these matches for [human-in-the-loop review](https://www.ultralytics.com/glossary/human-in-the-loop-hitl), load **Collect Uncertain Detections**, choose a source split, select a ready deployment, and set a review dataset.
 
 ### Collect Images for Review
 

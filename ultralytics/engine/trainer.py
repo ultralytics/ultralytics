@@ -1293,6 +1293,14 @@ class BaseTrainer:
             else {}
         )
         optimizer = (partial(MuSGD, muon=muon, sgd=sgd) if use_muon else getattr(optim, name))(params=g, **fused)
+        if fused and name == "SGD":
+            # Fused SGD allocates momentum buffers with empty_like and leaves them unwritten when the kernel skips an
+            # inf step (pytorch/pytorch#203973, still open), so overflow on the first step would carry garbage into
+            # every later one. Zero buffers are the exact cold start: the first applied step computes momentum * 0 +
+            # grad, which is the update the foreach path makes with a freshly cloned buffer.
+            for group in optimizer.param_groups:
+                for param in group["params"]:
+                    optimizer.state[param]["momentum_buffer"] = torch.zeros_like(param)
 
         LOGGER.info(
             f"{colorstr('optimizer:')} {type(optimizer).__name__}(lr={lr}, momentum={momentum}) with parameter groups "

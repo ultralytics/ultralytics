@@ -304,6 +304,10 @@ feature fusion, and a query-based detector that produces final detections direct
 
 YOLO27 is undergoing final R&D, with a launch anticipated in early 2027. No launch date has been set. Model weights and implementation code are not publicly available yet.
 
+### What license will YOLO27 use?
+
+YOLO27 is not released yet, and licensing specific to YOLO27 will be confirmed at launch. Current Ultralytics YOLO models such as [YOLO26](yolo26.md) are available under AGPL-3.0 and the Ultralytics Enterprise License, and models you train on your own dataset are AGPL-3.0 by default. Under these terms, if you use Ultralytics YOLO in a closed-source product or a private internal tool, including as an [exported model](../modes/export.md), you need an Ultralytics Enterprise License. This applies unless you hold rights to use Ultralytics YOLO under a separate agreement with Ultralytics or one of its authorized licensees. The AGPL-3.0 route means open-sourcing your entire project under AGPL-3.0. [Join the YOLO27 waitlist](https://www.ultralytics.com/yolo/yolo27) for launch details, use the [license checker](https://www.ultralytics.com/license#license-qualification-survey) to get a recommendation for your project, or [request an Enterprise License](https://www.ultralytics.com/license#license-form). For a full walkthrough of internal tools, SaaS and embedded use, read [Is YOLO free for commercial use?](https://www.ultralytics.com/blog/is-yolo-free-for-commercial-use).
+
 ### How do I get started with YOLO27?
 
 For a runnable baseline today, follow [Quickstart](../quickstart.md) with `yolo26n.pt`. Once YOLO27 ships, check the [usage examples](#usage-examples) for the required package version and model names before changing your application.

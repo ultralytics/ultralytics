@@ -61,3 +61,23 @@ End-to-end time in milliseconds through the [Ultralytics iOS SDK](https://github
 - **Larger FP16 models are slower in Core AI**: FP16 YOLO26m, l, and x take 20% to 21% longer than the INT8 Core ML assets, and W8A16 is level with them (1% slower to 3% faster), so use INT8 for them.
 - Core AI spends about 1 ms per image on the SDK's image conversion, which Core ML does inside its inference call.
 - YOLO26n detection found the same 5 boxes on `bus.jpg` in every format, classification the same top-1 class, pose the same 4 people, and OBB the same 30 boxes on `boats.jpg`.
+
+The same models through the same SDK in its Mac Catalyst app on the MacBook Pro with an Apple M5 Pro and macOS 27.3, measured the same way. These are end-to-end times, so they are higher than the model times of the first table:
+
+| Model         | Task     | Core ML INT8, NMS-free | Core AI FP16 | Core AI W8A16 | Core AI INT8 |
+| ------------- | -------- | ---------------------- | ------------ | ------------- | ------------ |
+| YOLO26n       | Detect   | 4.08                   | 3.21         | 3.22          | **3.07**     |
+| YOLO26s       | Detect   | 5.97                   | 5.08         | 5.03          | **4.32**     |
+| YOLO26m       | Detect   | 10.12                  | 12.20        | 10.18         | **7.20**     |
+| YOLO26l       | Detect   | 11.88                  | 13.58        | 11.60         | **8.41**     |
+| YOLO26x       | Detect   | 22.16                  | 26.48        | 21.76         | **14.83**    |
+| YOLO26n-seg   | Segment  | 5.31                   | 4.84         | 4.83          | **4.61**     |
+| YOLO26n-sem   | Semantic | 4.96                   | 3.93         | 3.87          | **3.72**     |
+| YOLO26n-depth | Depth    | 5.95                   | 5.51         | 5.47          | **4.72**     |
+| YOLO26n-cls   | Classify | 2.74                   | 1.38         | **1.33**      | **1.33**     |
+| YOLO26n-pose  | Pose     | 4.19                   | 3.24         | 3.20          | **2.95**     |
+| YOLO26n-obb   | OBB      | 4.60                   | 3.26         | 3.21          | **3.07**     |
+
+- **Core AI INT8 is the fastest precision for every model on the Mac**, level with W8A16 for classification: 1.3x faster than Core ML for YOLO26n detection and 1.4x to 1.5x for YOLO26s to x. FP16 YOLO26m, l, and x take 14% to 21% longer than the INT8 Core ML assets.
+- **On the CPU, use Core ML**: with the SDK pinned to the CPU (`useGpu: false`), Core AI INT8 YOLO26n detection took 30.2 ms on the iPhone against 9.1 ms for the Core ML asset with `.cpuOnly`.
+- The SDK's [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md) lists all 35 INT8 models of the seven tasks on both devices.

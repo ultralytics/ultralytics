@@ -163,15 +163,15 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 The sizes of the `.aimodel` asset for the official YOLO26n checkpoints at their default export size, in MB (10^6 bytes). The export log prints the size in MiB, as `(9.4 MB)` and `(4.8 MB)` for the detection model:
 
-| Task     | Model              | FP32 (MB) | FP16 (MB) |
-| -------- | ------------------ | --------- | --------- |
-| Detect   | `yolo26n.pt`       | 9.9       | 5.0       |
-| Segment  | `yolo26n-seg.pt`   | 11.1      | 5.6       |
-| Semantic | `yolo26n-sem.pt`   | 6.3       | 3.2       |
-| Depth    | `yolo26n-depth.pt` | 20.8      | 10.4      |
-| Classify | `yolo26n-cls.pt`   | 11.3      | 5.7       |
-| Pose     | `yolo26n-pose.pt`  | 11.9      | 6.0       |
-| OBB      | `yolo26n-obb.pt`   | 10.2      | 5.2       |
+| Task     | Model              | FP32 (MB) | FP16 (MB) | INT8 (MB) |
+| -------- | ------------------ | --------- | --------- | --------- |
+| Detect   | `yolo26n.pt`       | 9.9       | 5.0       | 2.9       |
+| Segment  | `yolo26n-seg.pt`   | 11.1      | 5.6       | 3.3       |
+| Semantic | `yolo26n-sem.pt`   | 6.3       | 3.2       | 1.8       |
+| Depth    | `yolo26n-depth.pt` | 20.8      | 10.4      | 6.2       |
+| Classify | `yolo26n-cls.pt`   | 11.3      | 5.7       | 4.6       |
+| Pose     | `yolo26n-pose.pt`  | 11.9      | 6.0       | 3.4       |
+| OBB      | `yolo26n-obb.pt`   | 10.2      | 5.2       | 2.9       |
 
 ## Output Format
 
@@ -402,17 +402,28 @@ YOLO26n detection on the last 500 images of COCO val2017 in sorted order, valida
 
 Measured with `ultralytics` 8.4.218, `coreai-torch` 0.4.4, `coreai-core` 1.0.0, and PyTorch 2.15.0 on Python 3.14.
 
+INT8 (`quantize=8`) against FP16 for the YOLO26n models with the raw head on the full validation sets, COCO val2017 and NYU Depth V2 for depth, through `YOLO()` on an Apple M5 Pro with macOS 27.3:
+
+| Model         | Metric                         | Core AI FP16 | Core AI INT8 |
+| ------------- | ------------------------------ | ------------ | ------------ |
+| YOLO26n       | mAP<sup>val</sup> 50-95        | 40.9         | 40.4         |
+| YOLO26n-seg   | mAP<sup>val</sup> 50-95 (mask) | 34.4         | 34.0         |
+| YOLO26n-pose  | mAP<sup>val</sup> 50-95 (pose) | 56.8         | 56.1         |
+| YOLO26n-depth | δ1                             | 0.800        | 0.795        |
+
+- **INT8** costs YOLO26n 0.4 to 0.7 mAP<sup>val</sup> 50-95 against FP16, and 0.005 δ1 for depth. For YOLO26s to x detection, see the [500-image comparison](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai).
+
 ### Size
 
-The size of the `.aimodel` asset of each YOLO26 detection model at 640 pixels, in MB (10^6 bytes), exported on Linux:
+The size of the `.aimodel` asset of each YOLO26 detection model at 640 pixels, in MB (10^6 bytes), exported on Linux in FP32 and FP16 and on macOS in INT8 (`quantize=8`):
 
-| Model   | FP32 (MB) | FP16 (MB) |
-| ------- | --------- | --------- |
-| YOLO26n | 9.9       | 5.0       |
-| YOLO26s | 38.2      | 19.2      |
-| YOLO26m | 81.9      | 41.0      |
-| YOLO26l | 99.5      | 49.9      |
-| YOLO26x | 223.2     | 111.7     |
+| Model   | FP32 (MB) | FP16 (MB) | INT8 (MB) |
+| ------- | --------- | --------- | --------- |
+| YOLO26n | 9.9       | 5.0       | 2.9       |
+| YOLO26s | 38.2      | 19.2      | 10.0      |
+| YOLO26m | 81.9      | 41.0      | 21.0      |
+| YOLO26l | 99.5      | 49.9      | 25.6      |
+| YOLO26x | 223.2     | 111.7     | 56.6      |
 
 ## About Core AI
 

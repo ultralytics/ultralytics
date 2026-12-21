@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
-from functools import lru_cache, partial
+from functools import cached_property, lru_cache, partial
 from typing import Any
 
 import cv2
@@ -74,6 +74,8 @@ class BaseSolution:
         >>> solution.display_output(image)
     """
 
+    _Profile = ops.Profile
+
     def __init__(self, is_cli: bool = False, **kwargs: Any) -> None:
         """Initialize the BaseSolution class with configuration settings and YOLO model.
 
@@ -130,38 +132,34 @@ class BaseSolution:
             safe_download(f"{ASSETS_URL}/{d_s}")  # download source from ultralytics assets
             self.CFG["source"] = d_s  # set default source
 
-        # Initialize environment and region setup
-        self.env_check = check_imshow(warn=True)
         self.track_history = defaultdict(list)
+        self.profilers = self._Profile(device=self.device), self._Profile(device=self.device)  # inference, solution
 
-        self.profilers = (
-            ops.Profile(device=self.device),  # track
-            ops.Profile(device=self.device),  # solution
-        )
+    @cached_property
+    def env_check(self) -> bool:
+        """Check display support only when a solution needs to open a window."""
+        return check_imshow(warn=True)
 
-    def adjust_box_label(self, cls: int, conf: float, track_id: int | None = None) -> str | None:
-        """Generate a formatted label for a bounding box.
-
-        This method constructs a label string for a bounding box using the class index and confidence score. Optionally
-        includes the track ID if provided. The label format adapts based on the display settings defined in
-        `self.show_conf` and `self.show_labels`.
+    def adjust_box_label(self, cls: int | str, conf: float, track_id: int | None = None) -> str | None:
+        """Format a class or recognized word according to the label and confidence display settings.
 
         Args:
-            cls (int): The class index of the detected object.
+            cls (int | str): Class index or recognized text.
             conf (float): The confidence score of the detection.
             track_id (int, optional): The unique identifier for the tracked object.
 
         Returns:
             (str | None): The formatted label string if `self.show_labels` is True; otherwise, None.
         """
-        name = ("" if track_id is None else f"{track_id} ") + self.names[cls]
+        name = ("" if track_id is None else f"{track_id} ") + (cls if isinstance(cls, str) else self.names[cls])
         return (f"{name} {conf:.2f}" if self.show_conf else name) if self.show_labels else None
 
-    def extract_tracks(self, im0: np.ndarray) -> None:
+    def extract_tracks(self, im0: np.ndarray, **kwargs: Any) -> None:
         """Apply object tracking, or prediction when `tracker` is None, and extract boxes from an image or frame.
 
         Args:
             im0 (np.ndarray): The input image or frame.
+            **kwargs (Any): Prediction settings for this image only.
 
         Examples:
             >>> solution = BaseSolution()
@@ -171,7 +169,9 @@ class BaseSolution:
         track = self.CFG["tracker"] is not None
         with self.profilers[0]:
             infer = partial(self.model.track, persist=True) if track else self.model.predict
-            self.tracks = infer(source=im0, classes=self.classes, verbose=False, **self.track_add_args)[0]
+            args = dict(self.track_add_args, classes=self.classes, verbose=False)
+            args.update((k, v) for k, v in kwargs.items() if v is not None)
+            self.tracks = infer(source=im0, **args)[0]
         is_obb = self.tracks.obb is not None
         self.track_data = self.tracks.obb if is_obb else self.tracks.boxes  # Extract tracks for OBB or object detection
 
@@ -834,6 +834,8 @@ class SolutionResults:
         speed_dict (dict[int, int]): Estimated speed in km/h per track ID from SpeedEstimator.
         total_crop_objects (int): Total number of cropped objects using ObjectCropper class.
         texts (list[dict]): OCR text, geometry, confidence, and detection index records.
+        detection_speed (dict[str, float]): OCR detector preprocessing, inference and postprocessing times in
+            milliseconds.
         speed (dict[str, float]): Performance timing information for tracking and solution processing.
     """
 

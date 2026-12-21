@@ -37,7 +37,7 @@ pip install torch==2.9.1 torchvision==0.24.1 ultralytics
 pip install hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl # Hailo-8/8L; for Hailo-10H/15 install the 5.x wheel instead
 ```
 
-Installing the DFC wheel replaces some packages that Ultralytics installed: `numpy` with 1.26.4, `matplotlib` with 3.9.4, and `typing-extensions` with 4.12.2 (DFC 3.34.0) or 4.13.0 (DFC 5.5.0); DFC 5.5.0 also pins PyTorch 2.9.1 and torchvision 0.24.1, which the install above already uses. It adds `scipy` 1.12.0, `protobuf` 3.20.3, `onnxruntime` 1.18.0, `keras` 3.5.0, `onnx` 1.16.0 or 1.17.0, and TensorFlow 2.18.0 or 2.19.1. pip then reports that the installed `opencv-python` requires `numpy>=2`, which did not stop any export for this page. The first export installs `onnxslim` and its dependency `colorama` and changes none of these versions.
+Installing the DFC wheel replaces some packages that Ultralytics installed: `numpy` with 1.26.4 and `typing-extensions` with 4.12.2 (DFC 3.34.0) or 4.13.0 (DFC 5.5.0); DFC 5.5.0 also pins PyTorch 2.9.1 and torchvision 0.24.1, which the install above already uses. It adds `scipy` 1.12.0, `protobuf` 3.20.3, `onnxruntime` 1.18.0, `keras` 3.5.0, `onnx` 1.16.0 or 1.17.0, and TensorFlow 2.18.0 or 2.19.1. pip then reports that the installed `opencv-python` requires `numpy>=2`, which did not stop any export for this page. The first export installs `onnxslim` and its dependency `colorama` and changes none of these versions.
 
 | Requirement      | Version                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -191,9 +191,7 @@ The export reads the images of the `val` split of `data`, letterboxes them to `i
 
 ```text
 Hailo: collecting INT8 calibration images from 'data=coco128.yaml'
-WARNING ⚠️ Hailo: >300 images recommended for INT8 calibration, found 128 images.
-WARNING ⚠️
-Hailo level-2 optimization will use 128 calibration images. Hailo recommends at least 1,024 representative images for best accuracy. Pass data="path/to/dataset.yaml". See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model
+WARNING ⚠️ Hailo: level-2 optimization will use 128 calibration images. Hailo recommends at least 1,024 representative images for best accuracy. Pass data="path/to/dataset.yaml". See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model
 ```
 
 DFC 3.34.0 then computed its activation statistics on 64 of those images (`Using dataset with 64 entries for calibration`) and fine-tuned on all of them (`Using dataset with 128 entries for finetune`). For an Ultralytics YOLO26 model you deploy, pass a dataset of images from the deployment scene:

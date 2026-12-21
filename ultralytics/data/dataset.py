@@ -1238,8 +1238,8 @@ class ClassificationDataset:
         base (torchvision.datasets.ImageFolder): The underlying ImageFolder dataset.
         cache_ram (bool): Indicates if caching in RAM is enabled.
         cache_disk (bool): Indicates if caching on disk is enabled.
-        samples (list): A list of lists, each containing the path to an image, its class index, path to its .npy cache
-            file, and a None placeholder.
+        samples (list): A list of samples, each holding the path to an image and its class index, plus its tile window
+            and source index when tiling.
         img_cache (BaseDataset._ImageCache): Contiguous RAM cache of decoded images, set when caching in RAM.
         torch_transforms (callable): PyTorch transforms to be applied to the images.
         root (str): Root directory of the dataset.
@@ -1317,8 +1317,6 @@ class ClassificationDataset:
             LOGGER.warning(
                 f"{self.prefix}Skipping {n - len(self.samples)} samples from classes the model lacks: {sorted(extra)}"
             )
-        # Same persistent image.npy naming as BaseDataset.npy_files, never rename or relocate existing caches
-        self.samples = [[*list(x), Path(x[0]).with_suffix(".npy"), None] for x in self.samples]  # file, index, npy, im
         if self.cache_disk and not all(os.access(d, os.W_OK) for d in {os.path.dirname(s[0]) for s in self.samples}):
             self.cache_disk = False
             LOGGER.warning(f"{self.prefix}Skipping caching images to disk, directory not writable")
@@ -1362,13 +1360,14 @@ class ClassificationDataset:
 
     def get_image_and_label(self, i: int, full: bool = False) -> dict:
         """Read a source once and transform its image or tile, preserving source identity for validation."""
-        f, j, fn, _, *tile = self.samples[i]
+        f, j, *tile = self.samples[i]
         source = tile[1] if tile else i
         if self.cache_ram:
             im = self.img_cache[source]
         elif self.tile and self._source_image[0] == f:
             im = self._source_image[1]
         elif self.cache_disk:
+            fn = Path(f).with_suffix(".npy")  # BaseDataset.npy_files naming, never rename existing caches
             if not fn.exists() or fn.stat().st_mtime < Path(f).stat().st_mtime:
                 _replace_image(fn, lambda tmp: np.save(tmp, self.imread(f), allow_pickle=False))
             im = np.load(fn)

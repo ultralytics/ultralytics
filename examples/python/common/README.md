@@ -5,6 +5,9 @@ A small module shared across the [Ultralytics YOLO](https://docs.ultralytics.com
 An example uses it by adding this folder to the import path:
 
 ```python
+import sys
+from pathlib import Path
+
 sys.path.append(str(Path(__file__).resolve().parents[1] / "common"))
 import yolo_common as yolo
 ```

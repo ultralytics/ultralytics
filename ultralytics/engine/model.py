@@ -544,7 +544,14 @@ class Model(torch.nn.Module):
             x in ARGV for x in ("predict", "track", "mode=predict", "mode=track")
         )
 
-        custom = {"conf": 0.25, "batch": 1, "save": is_cli, "mode": "predict", "rect": True, "embed": None}
+        custom = {
+            "conf": 0.18 if self.task == "ocr" else 0.25,
+            "batch": 1,
+            "save": is_cli,
+            "mode": "predict",
+            "rect": True,
+            "embed": None,
+        }
         kwargs = _handle_deprecation(kwargs)
         prompts = kwargs.pop("prompts", None)  # for SAM-type models and YOLOE visual prompts
         args = {**self.overrides, **custom, **kwargs}  # highest priority args on the right

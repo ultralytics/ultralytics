@@ -7,6 +7,7 @@ import math
 import os
 import re
 import threading
+import unicodedata
 import uuid
 from copy import deepcopy
 from pathlib import Path
@@ -280,7 +281,7 @@ class OCRModel(nn.Module):
         self.pt_path = pt_path
         self.stride = torch.tensor([32.0])
         self.ckpt_max_det = 2048
-        imgsz = int(ckpt.get("imgsz", 1600))
+        imgsz = int(ckpt.get("imgsz", 1920))
         self.args = {**DEFAULT_CFG_DICT, "task": "ocr", "imgsz": imgsz, "max_det": 2048}
         self.eval()
         if device is not None:
@@ -301,7 +302,7 @@ class OCRModel(nn.Module):
         """Export this `.pt` OCR model to a presaved OpenVINO directory or single-file TensorRT `.engine`."""
         fmt = format.lower().strip()
         src_path = Path(self.pt_path)
-        raw_imgsz = kwargs.get("imgsz") or self.args.get("imgsz", 1600)
+        raw_imgsz = kwargs.get("imgsz") or self.args.get("imgsz", 1920)
         imgsz = max(int(x) for x in raw_imgsz) if isinstance(raw_imgsz, (list, tuple)) else int(raw_imgsz)
         workspace = 4.0 if workspace is None else workspace
         if fmt == "openvino":
@@ -416,7 +417,7 @@ class OCRModel(nn.Module):
                             "p0": {2: "h", 3: "w"},
                             "p2": {2: "h4", 3: "w4"},
                         },
-                        {"images": ((1, 3, 32, 32), (1, 3, 1024, 1600), (1, 3, 2048, 2048))},
+                        {"images": ((1, 3, 32, 32), (1, 3, 1280, 1920), (1, 3, 2048, 2048))},
                     )
                     head_b = _build(
                         head_fp16,
@@ -611,6 +612,7 @@ class OCRPredictor(OBBPredictor):
     """Predictor for unified crop-free YOLO26-OCR models returning `Results` with `obb` and `texts`."""
 
     _LTR_RUN = re.compile(r"[0-9\u0660-\u0669\u06F0-\u06F9A-Za-z.,:/+%-]+")
+    default_iou = 0.45
     default_max_det = 2048
 
     def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
@@ -646,7 +648,7 @@ class OCRPredictor(OBBPredictor):
         return [lb(image=x) for x in im]
 
     @staticmethod
-    def lines(polygons: np.ndarray) -> list[list[int]]:
+    def lines(polygons: np.ndarray, rtl: np.ndarray | None = None) -> list[list[int]]:
         """Group words by approximate baseline, splitting lines at gaps wider than 1.25 text heights."""
         if not len(polygons):
             return []
@@ -667,12 +669,13 @@ class OCRPredictor(OBBPredictor):
         out = []
         for _, h, indices in sorted(bands, key=lambda band: band[0]):
             indices.sort(key=left.__getitem__)
-            out.append(indices[:1])
+            segs = [indices[:1]]
             for i in indices[1:]:
-                if left[i] - right[out[-1][-1]] > 1.25 * h:
-                    out.append([i])
+                if left[i] - right[segs[-1][-1]] > 1.25 * h:
+                    segs.append([i])
                 else:
-                    out[-1].append(i)
+                    segs[-1].append(i)
+            out.extend([s[::-1] for s in segs[::-1]] if rtl is not None and any(rtl[i] for i in indices) else segs)
         return out
 
     @torch.no_grad()
@@ -773,24 +776,46 @@ class OCRPredictor(OBBPredictor):
             r_words, r_scores = decode_crops(crops.index_select(0, top.new_tensor(rest)))
             for idx, word, score in zip(rest, r_words, r_scores):
                 words[idx], scores_list[idx] = word, score
-        return self._order_texts(
-            [
-                {
-                    "text": (
-                        self._LTR_RUN.sub(lambda m: m.group(0)[::-1], words[i][::-1])
-                        if any(0x0600 <= ord(c) <= 0x06FF for c in words[i])
-                        else words[i]
-                    ),
-                    "confidence": scores_list[i],
-                    "detection_confidence": confs[i],
-                    "detection_index": i,
-                    "polygon": polygons[i].tolist(),
-                }
-                for i in range(len(words))
-            ],
-            polygons,
-            angle,
-        )
+        kept_idx = [i for i in range(len(words)) if words[i] and scores_list[i] >= 0.6]
+        items = [
+            {
+                "text": (
+                    self._LTR_RUN.sub(lambda m: m.group(0)[::-1], words[i][::-1])
+                    if any(0x0600 <= ord(c) <= 0x06FF for c in words[i])
+                    else words[i]
+                ),
+                "confidence": scores_list[i],
+                "detection_confidence": confs[i],
+                "detection_index": i,
+                "polygon": polygons[i].tolist(),
+            }
+            for i in kept_idx
+        ]
+        polys_k = polygons[kept_idx] if kept_idx else polygons[:0]
+        if len(items) > 1:
+            x0, y0 = polys_k[:, :, 0].min(1), polys_k[:, :, 1].min(1)
+            x1, y1 = polys_k[:, :, 0].max(1), polys_k[:, :, 1].max(1)
+            areas = np.maximum((x1 - x0) * (y1 - y0), 1.0)
+            texts_n = [unicodedata.normalize("NFKC", it["text"]).strip().casefold() for it in items]
+            cleans = [re.sub(r"\W+", "", t) for t in texts_n]
+            keep, order = np.ones(len(items), dtype=bool), np.argsort(-areas)
+            for pos, i in enumerate(order):
+                if not keep[i]:
+                    continue
+                rem = order[pos + 1 :]
+                rem = rem[keep[rem]]
+                if not len(rem):
+                    break
+                inter = np.maximum(0.0, np.minimum(x1[i], x1[rem]) - np.maximum(x0[i], x0[rem])) * np.maximum(
+                    0.0, np.minimum(y1[i], y1[rem]) - np.maximum(y0[i], y0[rem])
+                )
+                iomin = inter / areas[rem]
+                ti, ci = texts_n[i], cleans[i]
+                for j, ov in zip(rem[iomin >= 0.65], iomin[iomin >= 0.65]):
+                    if ov >= 0.88 or (texts_n[j] and texts_n[j] in ti) or (cleans[j] and cleans[j] in ci):
+                        keep[j] = False
+            items, polys_k = [it for it, k in zip(items, keep) if k], polys_k[keep]
+        return self._order_texts(items, polys_k, angle)
 
     @classmethod
     def _order_texts(
@@ -800,12 +825,11 @@ class OCRPredictor(OBBPredictor):
         if not items:
             return []
         rot = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
+        rtl = np.array([any(0x0600 <= ord(c) <= 0x06FF for c in it["text"]) for it in items], dtype=bool)
         return [
             {**items[i], "line": k}
-            for k, line in enumerate(cls.lines(polygons @ rot if angle else polygons))
-            for i in (
-                reversed(line) if any(0x0600 <= ord(c) <= 0x06FF for j in line for c in items[j]["text"]) else line
-            )
+            for k, line in enumerate(cls.lines(polygons @ rot if angle else polygons, rtl=rtl))
+            for i in line
             if items[i]["text"]
         ]
 

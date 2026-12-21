@@ -1153,9 +1153,9 @@ class Exporter:
 
         # Export
         if is_tf_format:
-            f, keras_model = self.export_saved_model()
+            f, function = self.export_saved_model()
             if fmt == "pb":
-                f = self.export_pb(keras_model=keras_model)
+                f = self.export_pb(function)
             if fmt == "edgetpu":
                 f = self.export_edgetpu(tflite_model=Path(f) / f"{self.file.stem}_full_integer_quant.tflite")
         else:
@@ -1627,15 +1627,8 @@ class Exporter:
     @try_export
     def export_saved_model(self, prefix=colorstr("TensorFlow SavedModel:")):  # noqa: B008
         """Export YOLO model to TensorFlow SavedModel format."""
-        assert not (MACOS and IS_PYTHON_MINIMUM_3_13), (
-            "TensorFlow exports not supported on macOS with Python>=3.13: the ai-edge-litert macOS wheel fails to load "
-            "(missing libpywrap_litert_common.dylib). TensorFlow export works on Linux Python 3.13."
-        )
         from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
-        if self.metadata["head"] == "RTDETRDecoder":
-            self.args.opset = self.args.opset or 19
-            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
         cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
         check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
@@ -1646,13 +1639,11 @@ class Exporter:
         self.args.simplify = True
         f_onnx = self.export_onnx()  # ensure ONNX is available
         try:
-            keras_model = onnx2saved_model(
+            function = onnx2saved_model(
                 f_onnx,
                 f,
                 quantize=self.args.quantize,
-                # built inline as a temporary so onnx2saved_model's `del images` frees it before the conversion phase
                 images=self._int8_calibration_images(prefix) if self.args.quantize == 8 and self.args.data else None,
-                disable_group_convolution=self.args.format == "edgetpu",
                 cuda=cuda,
                 prefix=prefix,
             )
@@ -1660,18 +1651,17 @@ class Exporter:
             if self.args.format == "edgetpu":
                 Path(f_onnx).unlink()  # the tf_wrapper ONNX outputs normalized boxes, never leave it as <stem>.onnx
         YAML.save(f / "metadata.yaml", self.metadata)  # add metadata.yaml
-        # Add TFLite metadata
         for file in f.rglob("*.tflite"):
-            file.unlink() if "quant_with_int16_act.tflite" in str(file) else self._add_tflite_metadata(file)
+            self._add_tflite_metadata(file)
 
-        return str(f), keras_model  # or keras_model = tf.saved_model.load(f, tags=None, options=None)
+        return str(f), function
 
     @try_export
-    def export_pb(self, keras_model, prefix=colorstr("TensorFlow GraphDef:")):  # noqa: B008
+    def export_pb(self, function, prefix=colorstr("TensorFlow GraphDef:")):  # noqa: B008
         """Export YOLO model to TensorFlow GraphDef *.pb format https://github.com/leimao/Frozen-Graph-TensorFlow."""
         from ultralytics.utils.export.tensorflow import keras2pb
 
-        return keras2pb(keras_model, output_file=self.file.with_suffix(".pb"), prefix=prefix)
+        return keras2pb(function, output_file=self.file.with_suffix(".pb"), prefix=prefix)
 
     @try_export
     def export_axelera(self, prefix=colorstr("Axelera:")):  # noqa: B008
@@ -2180,7 +2170,6 @@ class NMSModel(torch.nn.Module):
         self.model = model
         self.args = args
         self.obb = model.task == "obb"
-        self.is_tf = self.args.format == "saved_model"
 
     def forward(self, x):
         """Perform inference with NMS post-processing. Supports Detect, Segment, OBB and Pose.
@@ -2230,10 +2219,7 @@ class NMSModel(torch.nn.Module):
             nms_fn = (
                 partial(
                     TorchNMS.fast_nms,
-                    use_triu=not (
-                        self.is_tf  # onnx2tf fails on Trilu
-                        or (self.args.opset or 14) < 14  # no Trilu before opset 14
-                    ),
+                    use_triu=(self.args.opset or 14) >= 14,  # no Trilu before opset 14
                     iou_func=batch_probiou,
                     exit_early=False,
                 )

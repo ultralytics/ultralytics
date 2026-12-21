@@ -16,12 +16,11 @@ from ultralytics.utils.checks import (
     IS_PYTHON_MINIMUM_3_13,
     ONNXRUNTIME_BUILDS,
     ONNXRUNTIME_CUDA,
-    check_python,
     check_requirements,
     check_version,
     parse_requirements,
 )
-from ultralytics.utils.downloads import attempt_download_asset, safe_download
+from ultralytics.utils.downloads import safe_download
 from ultralytics.utils.tal import make_anchors
 
 
@@ -86,16 +85,12 @@ def check_tf_requirements(cuda: bool = False):
     Args:
         cuda (bool, optional): True to require GPU onnxruntime. Defaults to False.
     """
-    check_python(">=3.10")  # onnx2tf requires Python>=3.10
-    builds = metadata.packages_distributions().get("tensorflow", [])  # any installed TensorFlow build is accepted
-    onnx = "onnx>=1.12.0,<2.0.0"
+    # Any installed TensorFlow build is accepted
+    builds = [
+        d.metadata["Name"] for d in metadata.distributions() if "tensorflow\n" in (d.read_text("top_level.txt") or "")
+    ]
+    onnx = "onnx>=1.13.0,<2.0.0"
     requirements = [
-        "onnx2tf>=1.26.3,<1.29.0",  # pin to avoid h5py build issues on aarch64
-        # required by 'onnx2tf'; with TensorFlow pinned below, the resolver picks its matching tf_keras release
-        "tf_keras" if builds else f"tf_keras{'>2.19.0' if IS_PYTHON_MINIMUM_3_13 else '<=2.19.0'}",
-        "sng4onnx>=1.0.1",  # required by 'onnx2tf' package
-        "onnx_graphsurgeon>=0.3.26",  # required by 'onnx2tf' package
-        "ai-edge-litert>=1.2.0",  # required by 'onnx2tf' package
         onnx,
         "onnxslim>=0.1.82",
         # Interchangeable candidates so an installed variant is never dual-installed over
@@ -109,34 +104,428 @@ def check_tf_requirements(cuda: bool = False):
     check_requirements(requirements, constrain=[onnx, *(f"{b}=={metadata.version(b)}" for b in builds)])
 
 
+def onnx2tf(onnx_file: str | Path):
+    """Build a channels-last TensorFlow function from an ONNX model.
+
+    Every ONNX node maps to TensorFlow ops. Values produced by spatial ops are held channels-last and stay so through
+    elementwise and axis ops, so convolutional graphs convert without Transpose ops; any other op first takes its inputs
+    back to the ONNX channels-first layout and follows ONNX semantics exactly. Nodes with constant inputs are folded.
+
+    Args:
+        onnx_file (str | Path): ONNX file path.
+
+    Returns:
+        (tf.types.experimental.ConcreteFunction): Function mapping the model inputs to the list of model outputs,
+            with 4D inputs and outputs in NHWC layout.
+    """
+    import contextlib
+    import functools
+    import math
+
+    import onnx
+    import tensorflow as tf
+
+    graph = onnx.load(onnx_file).graph
+    v = {x.name: onnx.numpy_helper.to_array(x) for x in graph.initializer}  # values by name
+    last = set()  # names of values held channels-last, all others are in the ONNX channels-first layout
+    inputs = [x for x in graph.input if x.name not in v]
+    a, i = {}, []  # attributes and input names of the node being converted
+    tnp = tf.experimental.numpy
+
+    def tr(x, perm):
+        """Transpose a constant eagerly or a tensor in the graph."""
+        return x.transpose(perm) if isinstance(x, np.ndarray) else tf.transpose(x, perm)
+
+    def first(k):
+        """Return value k in the ONNX channels-first layout."""
+        r = len(v[k].shape)
+        return tr(v[k], [0, r - 1, *range(1, r - 1)]) if k in last else v[k]
+
+    def to_last(x):
+        """Move the channels of a channels-first value last."""
+        return tr(x, [0, *range(2, len(x.shape)), 1])
+
+    def align(names):
+        """Return the named values in one shared layout, channels-last if the highest-rank value is."""
+        r = max(len(v[k].shape) for k in names)
+        if not any(k in last and len(v[k].shape) == r for k in names):
+            return [first(k) for k in names], False
+        xs = []
+        for k in names:
+            x = v[k]
+            if k not in last or len(x.shape) < r:
+                x = first(k)
+                if len(x.shape):  # broadcast to rank r as ONNX would, then move the channels last
+                    x = to_last(x[(None,) * (r - len(x.shape))] if len(x.shape) < r else x)
+            xs.append(x)
+        return xs, True
+
+    def ax(j, r, cl):
+        """Return ONNX axis j of a rank-r value as the axis that holds it in a channels-last or ONNX layout."""
+        j = int(j) % r
+        return j if not cl or j == 0 else r - 1 if j == 1 else j - 1
+
+    def arg(j, name=None):
+        """Return the constant value of input j, or of the attribute that held it in older opsets."""
+        return a[name] if name in a else first(i[j]) if len(i) > j and isinstance(v.get(i[j]), np.ndarray) else None
+
+    def window(x, kernel, strides, dilations, p, value=0.0, ceil=False, same=True):
+        """Return x and the TensorFlow padding mode that reproduce ONNX pads p (all begins, then all ends)."""
+        pads = []
+        for n, k, s, d, b, e in zip(x.shape[1:-1], kernel, strides, dilations, p, p[len(kernel) :]):
+            k = (k - 1) * d + 1  # dilated kernel size
+            out = (n + b + e - k + (s - 1 if ceil else 0)) // s + 1
+            if ceil and (out - 1) * s >= n + b:  # the last window must start inside the input or its begin pad
+                out -= 1
+            e = max((out - 1) * s + k - n - b, 0)  # end pad that the output reads
+            t = max((-(n // -s) - 1) * s + k - n, 0)  # total pad of TensorFlow SAME
+            same &= (b, e) == (t // 2, t - t // 2)
+            pads.append([b, e])
+        if not any(map(any, pads)):
+            return x, "VALID"
+        return (x, "SAME") if same else (tf.pad(x, [[0, 0], *pads, [0, 0]], constant_values=value), "VALID")
+
+    def grouped(f, x, w, g):
+        """Apply convolution f once per group."""
+        return tf.concat([f(x, w) for x, w in zip(tf.split(x, g, -1), tf.split(w, g, -1))], -1)
+
+    def normalize(x, axes, scale, bias):
+        """Normalize x over axes to zero mean and unit variance, then scale and shift."""
+        mean, var = tf.nn.moments(x, list(axes), keepdims=True)
+        return (x - mean) * tf.math.rsqrt(var + a.get("epsilon", 1e-5)) * scale + bias
+
+    def grid_sample(x, grid):
+        """Sample channels-last images x bilinearly at grid xy in [-1, 1], with zeros outside the image."""
+        size = tf.constant([x.shape[2], x.shape[1]], grid.dtype)  # width, height
+        grid = (grid + 1) * (size - 1) / 2 if a.get("align_corners") else ((grid + 1) * size - 1) / 2
+        low, y = tf.floor(grid), 0.0
+        for corner in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            xy = low + corner
+            inside = tf.reduce_all((xy >= 0) & (xy <= size - 1), -1)
+            weight = tf.reduce_prod(1 - tf.abs(grid - xy), -1) * tf.cast(inside, grid.dtype)
+            index = tf.cast(tf.clip_by_value(xy, 0, size - 1), tf.int32)[..., ::-1]
+            y += tf.gather_nd(x, index, batch_dims=1) * weight[..., None]
+        return y
+
+    def clip(x, *_):
+        """Clip x to the optional lower and upper bounds."""
+        low, high = arg(1, "min"), arg(2, "max")
+        x = x if low is None else tf.maximum(x, low)
+        return x if high is None else tf.minimum(x, high)
+
+    def fold(f):
+        """Apply binary function f across any number of inputs."""
+        return lambda *xs: functools.reduce(f, xs)
+
+    def index(f):
+        """Wrap index reduction f in the (x, axes, keepdims) signature of the other reductions."""
+        return lambda x, axes, keep: tf.expand_dims(f(x, axes[0]), axes[0]) if keep else f(x, axes[0])
+
+    elementwise = {  # ops that broadcast their inputs elementwise, so they run in either layout
+        "Abs": tf.abs,
+        "Add": tf.add,
+        "And": tf.logical_and,
+        "Atan": tf.atan,
+        "Cast": lambda x: tf.cast(x, onnx.helper.tensor_dtype_to_np_dtype(a["to"])),
+        "Ceil": tf.math.ceil,
+        "Clip": clip,
+        "Cos": tf.cos,
+        "Div": lambda x, y: (tf.truncatediv if tf.as_dtype(x.dtype).is_integer else tf.divide)(x, y),
+        "Elu": lambda x: tf.where(x > 0, x, a.get("alpha", 1.0) * (tf.exp(x) - 1)),
+        "Equal": tf.equal,
+        "Erf": tf.math.erf,
+        "Exp": tf.exp,
+        "Floor": tf.floor,
+        "Gelu": lambda x: tf.nn.gelu(x, a.get("approximate") == b"tanh"),
+        "Greater": tf.greater,
+        "GreaterOrEqual": tf.greater_equal,
+        "HardSigmoid": lambda x: tf.clip_by_value(x * a.get("alpha", 0.2) + a.get("beta", 0.5), 0, 1),
+        "HardSwish": lambda x: x * tf.nn.relu6(x + 3) / 6,
+        "Identity": tf.identity,
+        "LeakyRelu": lambda x: tf.nn.leaky_relu(x, a.get("alpha", 0.01)),
+        "Less": tf.less,
+        "LessOrEqual": tf.less_equal,
+        "Log": tf.math.log,
+        "Max": fold(tf.maximum),
+        "Mean": lambda *xs: tf.add_n(xs) / len(xs),
+        "Min": fold(tf.minimum),
+        "Mish": lambda x: x * tf.tanh(tf.nn.softplus(x)),
+        "Mod": lambda x, y: (tf.truncatemod if a.get("fmod") else tf.math.floormod)(x, y),
+        "Mul": tf.multiply,
+        "Neg": tf.negative,
+        "Not": tf.logical_not,
+        "Or": tf.logical_or,
+        "Pow": lambda x, y: tf.pow(x, tf.cast(y, x.dtype)),
+        "PRelu": lambda x, slope: tf.nn.relu(x) - slope * tf.nn.relu(-x),
+        "Reciprocal": tf.math.reciprocal,
+        "Relu": tf.nn.relu,
+        "Round": tf.round,
+        "Sigmoid": tf.sigmoid,
+        "Sign": tf.sign,
+        "Sin": tf.sin,
+        "Softplus": tf.nn.softplus,
+        "Sqrt": tf.sqrt,
+        "Sub": tf.subtract,
+        "Sum": fold(tf.add),
+        "Tan": tf.tan,
+        "Tanh": tf.tanh,
+        "Where": tf.where,
+        "Xor": tf.math.logical_xor,
+    }
+    spatial = {"Conv", "ConvTranspose", "MaxPool", "AveragePool", "GlobalAveragePool", "GlobalMaxPool", "Resize"}
+    spatial |= {"Upsample", "GridSample", "DepthToSpace", "SpaceToDepth", "BatchNormalization", "InstanceNormalization"}
+    reduce = {  # ops that reduce over axes, as (x, axes, keepdims)
+        "ArgMax": index(tf.argmax),
+        "ArgMin": index(tf.argmin),
+        "ReduceL2": tf.math.reduce_euclidean_norm,
+        "ReduceMax": tf.reduce_max,
+        "ReduceMean": tf.reduce_mean,
+        "ReduceMin": tf.reduce_min,
+        "ReduceProd": tf.reduce_prod,
+        "ReduceSum": tf.reduce_sum,
+    }
+
+    general = {  # ops that follow ONNX semantics on inputs in the ONNX layout
+        "Constant": lambda: onnx.numpy_helper.to_array(a["value"]),
+        "ConstantOfShape": lambda x: tf.fill(x, onnx.numpy_helper.to_array(a["value"])[0] if "value" in a else 0.0),
+        "CumSum": lambda x, axis: tf.cumsum(x, int(axis), bool(a.get("exclusive")), bool(a.get("reverse"))),
+        "Einsum": lambda *xs: tf.einsum(a["equation"].decode(), *xs),
+        "Flatten": lambda x: tf.reshape(x, [math.prod(tuple(x.shape)[: a.get("axis", 1)]), -1]),
+        "GatherElements": lambda x, indices: tnp.take_along_axis(x, indices, a.get("axis", 0)),
+        "GatherND": lambda x, indices: tf.gather_nd(x, indices, batch_dims=a.get("batch_dims", 0)),
+        "Gemm": lambda x, w, b=0.0: (
+            tf.matmul(x, w, bool(a.get("transA")), bool(a.get("transB"))) * a.get("alpha", 1.0) + b * a.get("beta", 1.0)
+        ),
+        "LayerNormalization": lambda x, *wb: normalize(x, range(a.get("axis", -1) % len(x.shape), len(x.shape)), *wb),
+        "MatMul": tf.matmul,
+        "NonZero": lambda x: tf.transpose(tf.where(x)),
+        "Range": tf.range,
+        "ScatterND": tf.tensor_scatter_nd_update,
+        "Tile": tf.tile,
+        "Transpose": lambda x: tf.transpose(x, a.get("perm")),
+    }
+
+    def convert(op, o):
+        """Return the outputs of the node being converted and whether they are channels-last."""
+        if op in elementwise:
+            xs, cl = align([k for k in i if k])
+            return elementwise[op](*xs), cl
+        if op in spatial:
+            x = v[i[0]] if i[0] in last or len(v[i[0]].shape) < 3 else to_last(v[i[0]])
+            nd = len(x.shape) - 2  # spatial dimensions
+            s, d, p = a.get("strides", [1] * nd), a.get("dilations", [1] * nd), a.get("pads", [0] * 2 * nd)
+            if op == "Conv":
+                w, g = tr(first(i[1]), [*range(2, nd + 2), 1, 0]), a.get("group", 1)  # filters as (*kernel, in, out)
+                x, pad = window(x, w.shape[:nd], s, d, p)
+                conv = functools.partial(tf.nn.convolution, strides=s, padding=pad, dilations=d)
+                if g == 1:
+                    y = conv(x, w)
+                elif nd == 2 and g == x.shape[-1] and isinstance(w, np.ndarray):  # depthwise
+                    y = tf.nn.depthwise_conv2d(x, w.reshape(*w.shape[:2], g, -1), [1, *s, 1], pad, dilations=d)
+                else:
+                    y = grouped(conv, x, w, g)
+            elif op == "ConvTranspose":
+                w, extra = tr(first(i[1]), [*range(2, nd + 2), 1, 0]), a.get("output_padding", [0] * nd)
+                full = [(n - 1) * s + (k - 1) * d + 1 for n, s, k, d in zip(x.shape[1:-1], s, w.shape[:nd], d)]
+
+                def conv(x, w):
+                    return tf.nn.conv_transpose(x, w, [x.shape[0], *full, w.shape[-2]], s, "VALID", dilations=d)
+
+                y = conv(x, w) if a.get("group", 1) == 1 else grouped(conv, x, w, a["group"])
+                if any(e > p for e, p in zip(extra, p[nd:])):
+                    y = tf.pad(y, [[0, 0], *([0, max(e - p, 0)] for e, p in zip(extra, p[nd:])), [0, 0]])
+                y = y[(slice(None), *(slice(b, n - p + e) for b, n, p, e in zip(p, full, p[nd:], extra)))]
+            elif op in {"MaxPool", "AveragePool"}:
+                k, avg = a["kernel_shape"], op == "AveragePool"
+                ceil, include = a.get("ceil_mode"), a.get("count_include_pad")
+                pool = functools.partial(tf.nn.pool, window_shape=k, strides=s, dilations=d)
+                xp, pad = window(x, k, s, d, p, 0.0 if avg else tf.as_dtype(x.dtype).min, ceil, not include)
+                y = pool(xp, pooling_type="AVG" if avg else "MAX", padding=pad)
+                if avg and not include and xp is not x:  # average over the unpadded elements only
+                    ones = window(tf.ones_like(x), k, s, d, p, 0.0, ceil, False)[0]
+                    y /= pool(ones, pooling_type="AVG", padding="VALID")
+            elif op in {"GlobalAveragePool", "GlobalMaxPool"}:
+                y = (tf.reduce_mean if op == "GlobalAveragePool" else tf.reduce_max)(x, list(range(1, nd + 1)), True)
+            elif op in {"Resize", "Upsample"}:
+                size = arg(3)
+                if size is None:
+                    size = [int(n * f) for n, f in zip(x.shape[1:3], arg(2 if len(i) > 2 else 1)[2:])]
+                mode = a.get("coordinate_transformation_mode", b"asymmetric")
+                resize = {b"nearest": tf.raw_ops.ResizeNearestNeighbor, b"linear": tf.raw_ops.ResizeBilinear}
+                y = resize[a.get("mode", b"nearest")](
+                    images=x,
+                    size=[int(n) for n in size[-2:]],
+                    align_corners=mode == b"align_corners",
+                    half_pixel_centers=mode.endswith(b"half_pixel"),
+                )
+            elif op == "GridSample":
+                assert a.get("mode", b"linear").endswith(b"linear") and a.get("padding_mode", b"zeros") == b"zeros"
+                y = grid_sample(x, first(i[1]))
+            elif op == "DepthToSpace":
+                if a.get("mode") == b"CRD":  # reorder the channels to TensorFlow's depth-column-row
+                    y = tf.reshape(x, [*x.shape[:3], -1, a["blocksize"] ** 2])
+                    x = tf.reshape(tf.transpose(y, [0, 1, 2, 4, 3]), x.shape)
+                y = tf.nn.depth_to_space(x, a["blocksize"])
+            elif op == "SpaceToDepth":
+                y = tf.nn.space_to_depth(x, a["blocksize"])
+            elif op == "BatchNormalization":
+                scale = v[i[1]] / np.sqrt(v[i[4]] + a.get("epsilon", 1e-5))
+                y = x * scale + (v[i[2]] - v[i[3]] * scale)
+            else:  # InstanceNormalization
+                y = normalize(x, range(1, nd + 1), v[i[1]], v[i[2]])
+            if op.startswith("Conv") and len(i) > 2:
+                y = tf.nn.bias_add(y, v[i[2]])
+            return y, nd > 0
+        if op in reduce or op in {"Concat", "Split", "Slice", "Pad", "Softmax", "LogSoftmax"}:
+            xs, cl = align(i if op == "Concat" else i[:1])
+            x, r = xs[0], len(xs[0].shape)
+            if op == "Concat":
+                y = tf.concat(xs, ax(a["axis"], r, cl))
+            elif op == "Split":
+                sizes = arg(1, "split")
+                y = tf.split(x, len(o) if sizes is None else list(sizes), ax(a.get("axis", 0), r, cl))
+            elif op == "Slice":
+                axes, steps = arg(3, "axes"), arg(4)
+                b, e = (  # int32 bounds, or tensors when dynamic
+                    v[i[j]] if arg(j, k) is None else np.clip(arg(j, k), -(2**31), 2**31 - 1).astype(np.int32)
+                    for j, k in ((1, "starts"), (2, "ends"))
+                )
+                y = [slice(None)] * r
+                for j in range(b.shape[0]):
+                    step = None if steps is None else int(steps[j])
+                    y[ax(j if axes is None else axes[j], r, cl)] = slice(b[j], e[j], step)
+                y = x[tuple(y)]
+            elif op == "Pad":
+                pads, value, order = arg(1, "pads"), arg(2, "value"), [0, *range(2, r), 1] if cl else list(range(r))
+                if pads is None:  # dynamic
+                    pads = tf.gather(tf.transpose(tf.reshape(v[i[1]], [2, -1])), order)
+                else:
+                    pads = np.reshape(pads, (2, -1)).T[order]
+                mode = a.get("mode", b"constant").decode().upper()
+                y = tf.pad(x, pads, mode, constant_values=0 if value is None else np.reshape(value, ()))
+            elif op in reduce:
+                keep = bool(a.get("keepdims", 1))
+                axes = [a.get("axis", 0)] if op.startswith("Arg") else arg(1, "axes")
+                if cl and not keep:  # the rank changes, so reduce in the ONNX layout
+                    x, cl = first(i[0]), False
+                y = reduce[op](x, None if axes is None or not len(axes) else [ax(j, r, cl) for j in axes], keep)
+            else:
+                y = (tf.nn.softmax if op == "Softmax" else tf.nn.log_softmax)(x, ax(a.get("axis", -1), r, cl))
+            return y, cl
+        xs = [first(k) for k in i if k]  # inputs in the ONNX layout
+        if op in general:
+            return general[op](*xs), False
+        x, r = xs[0], len(xs[0].shape)
+        if op == "Reshape":
+            shape = arg(1)
+            shape = xs[1] if shape is None else [x.shape[j] if n == 0 else int(n) for j, n in enumerate(shape)]
+            y = tf.reshape(x, shape)
+        elif op == "Squeeze":
+            axes = arg(1, "axes")
+            y = tf.squeeze(x, None if axes is None else [int(j) for j in axes])
+        elif op == "Unsqueeze":
+            y, axes = x, arg(1, "axes")
+            for j in sorted(int(j) % (r + len(axes)) for j in axes):
+                y = tf.expand_dims(y, j)
+        elif op == "Expand":
+            shape = arg(1)
+            if shape is None or None in tuple(x.shape):
+                shape = tf.broadcast_dynamic_shape(tf.shape(x, tf.int64), xs[1])
+            else:
+                shape = np.broadcast_shapes(tuple(x.shape), tuple(shape))
+            y = tf.broadcast_to(x, shape)
+        elif op == "Shape":
+            y = np.array(x.shape, np.int64) if None not in tuple(x.shape) else tf.shape(x, tf.int64)
+            y = y[a.get("start", 0) : a.get("end")]
+        elif op == "Gather":
+            axis, indices = a.get("axis", 0), arg(1)
+            indices = xs[1] if indices is None or x.shape[axis] is None else indices % x.shape[axis]
+            y = tf.gather(x, indices, axis=axis)
+        elif op in {"ScatterElements", "Scatter"}:
+            grid = tf.meshgrid(*(tf.range(n, dtype=tf.int64) for n in xs[1].shape), indexing="ij")
+            grid[a.get("axis", 0) % r] = xs[1]
+            y = tf.tensor_scatter_nd_update(x, tf.stack(grid, -1), xs[2])
+        elif op == "Trilu":
+            n = tf.shape(x)[-2:]
+            above = tf.range(n[1])[None] - tf.range(n[0])[:, None] - (0 if arg(1) is None else int(arg(1)))
+            y = tf.where(above >= 0 if a.get("upper", 1) else above <= 0, x, tf.zeros_like(x))
+        elif op == "TopK":
+            axis, sign, k = a.get("axis", -1) % r, 1 if a.get("largest", 1) else -1, arg(1, "k")
+            k = tf.cast(tf.reshape(xs[1], []), tf.int32) if k is None else int(np.reshape(k, ()))
+            y = tf.math.top_k(x * sign if axis == r - 1 else tnp.moveaxis(x * sign, axis, -1), k)
+            y = [y[0] * sign, tf.cast(y[1], tf.int64)]
+            y = y if axis == r - 1 else [tnp.moveaxis(y, -1, axis) for y in y]
+        elif op == "NonMaxSuppression":
+            n, iou, score = (None if arg(j) is None else np.reshape(arg(j), ()) for j in (2, 3, 4))
+            y = []
+            for b, c in np.ndindex(*xs[1].shape[:2]):  # per batch and class
+                keep = tf.image.non_max_suppression(
+                    x[b],
+                    xs[1][b, c],
+                    int(min(n, 2**31 - 1)),
+                    0.0 if iou is None else float(iou),
+                    -np.inf if score is None else float(score),
+                )
+                y.append(tf.stack([tf.zeros_like(keep) + b, tf.zeros_like(keep) + c, keep], 1))
+            y = tf.cast(tf.concat(y, 0), tf.int64)
+        else:
+            raise NotImplementedError("unsupported operator")
+        return y, False
+
+    def run(*images):
+        """Convert the graph node by node for the given input tensors."""
+        nonlocal a, i
+        for x, k in zip(images, inputs):
+            v[k.name] = x
+            if len(x.shape) == 4:
+                last.add(k.name)
+        for n in graph.node:
+            a, i = {x.name: onnx.helper.get_attribute_value(x) for x in n.attribute}, list(n.input)
+            const = all(isinstance(v[k], np.ndarray) for k in i if k)
+            try:
+                with tf.init_scope() if const else contextlib.nullcontext():  # nodes with constant inputs fold eagerly
+                    ys, cl = convert(n.op_type, n.output)
+            except Exception as e:
+                raise NotImplementedError(f"TensorFlow export failed at ONNX node '{n.name}' ({n.op_type}): {e}") from e
+            for k, y in zip(n.output, ys if isinstance(ys, (list, tuple)) else [ys]):
+                v[k] = y.numpy() if const and not isinstance(y, np.ndarray) else y
+                if cl:
+                    last.add(k)
+        return [
+            first(k) if len(v[k].shape) != 4 else v[k] if k in last else to_last(v[k])
+            for k in (x.name for x in graph.output)
+        ]
+
+    specs = []
+    for x in inputs:
+        shape = [d.dim_value or None for d in x.type.tensor_type.shape.dim]
+        shape = [shape[0], *shape[2:], shape[1]] if len(shape) == 4 else shape
+        specs.append(tf.TensorSpec(shape, onnx.helper.tensor_dtype_to_np_dtype(x.type.tensor_type.elem_type), x.name))
+    return tf.function(run, autograph=False).get_concrete_function(*specs)
+
+
 def onnx2saved_model(
     onnx_file: str,
     output_dir: Path | str,
     quantize: int | str | None = None,
     images: np.ndarray | None = None,
-    disable_group_convolution: bool = False,
     cuda: bool = False,
     prefix: str = "",
 ):
-    """Convert an ONNX model to TensorFlow SavedModel format using onnx2tf.
+    """Convert an ONNX model to TensorFlow SavedModel format.
 
     Args:
         onnx_file (str): ONNX file path.
         output_dir (Path | str): Output directory path for the SavedModel.
-        quantize (int | str | None): Precision scheme, 8 for INT8.
-        images (np.ndarray | None, optional): Calibration images for INT8 quantization in BHWC format.
-        disable_group_convolution (bool, optional): Disable group convolution optimization. Defaults to False.
+        quantize (int | str | None): Precision scheme, 8 to also write the full-integer INT8 TFLite model that the Edge
+            TPU compiler reads.
+        images (np.ndarray | None, optional): Calibration images for INT8 quantization in BHWC format, 0-255.
         cuda (bool, optional): True if exporting on a CUDA device; selects GPU onnxruntime and keeps GPUs visible to
             TensorFlow, which are otherwise hidden so CPU exports never touch GPU memory. Defaults to False.
         prefix (str, optional): Logging prefix. Defaults to "".
 
     Returns:
-        (keras.Model): Converted Keras model.
-
-    Notes:
-        - Auto-installs tensorflow, onnx2tf, and all required dependencies if not present.
-        - Downloads the onnx2tf calibration sample data file if not already present.
-        - Removes temporary files and renames quantized models after conversion.
+        (tf.types.experimental.ConcreteFunction): Converted TensorFlow function with NHWC input.
     """
     check_tf_requirements(cuda)
     import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
@@ -156,110 +545,42 @@ def onnx2saved_model(
     )
 
     output_dir = Path(output_dir)
-    use_int8 = quantize == 8
-    # Pre-download calibration file to fix https://github.com/PINTO0309/onnx2tf/issues/545
-    onnx2tf_file = Path("calibration_image_sample_data_20x128x128x3_float32.npy")
-    if not onnx2tf_file.exists():
-        attempt_download_asset(f"{onnx2tf_file}.zip", unzip=True, delete=True)
-    np_data = None
-    if use_int8:
-        tmp_file = output_dir / "tmp_tflite_int8_calibration_images.npy"  # int8 calibration images file
-        if images is not None:
-            output_dir.mkdir(parents=True, exist_ok=True)
-            np.save(str(tmp_file), images)  # BHWC
-            del images
-            np_data = [["images", tmp_file, [[[[0, 0, 0]]]], [[[[255, 255, 255]]]]]]
-
-    # Patch onnx.helper for onnx_graphsurgeon compatibility with ONNX>=1.17
-    # The float32_to_bfloat16 function was removed in ONNX 1.17, but onnx_graphsurgeon still uses it
-    import onnx.helper
-
-    if not hasattr(onnx.helper, "float32_to_bfloat16"):
-        import struct
-
-        def float32_to_bfloat16(fval):
-            """Convert float32 to bfloat16 (truncates lower 16 bits of mantissa)."""
-            ival = struct.unpack("=I", struct.pack("=f", fval))[0]
-            return ival >> 16
-
-        onnx.helper.float32_to_bfloat16 = float32_to_bfloat16
-
-    import importlib
-    import inspect
-    import pathlib
-
-    import onnx2tf.ops.TopK as _t
-
-    _path = pathlib.Path(inspect.getfile(_t))
-    _text = _path.read_text()
-    _patched = _text.replace(
-        "k_tensor = int(k_tensor)",
-        "k_tensor = int(k_tensor.squeeze()) if hasattr(k_tensor, 'squeeze') else int(k_tensor)",
-    )
-    if _patched != _text:  # write only when unpatched; site-packages may be read-only (pre-patched containers)
-        try:
-            _path.write_text(_patched)
-            importlib.reload(_t)
-        except OSError as e:  # read-only install: continue unpatched, only TopK-containing models are affected
-            LOGGER.warning(f"{prefix} unable to apply onnx2tf TopK patch: {e}")
-    import onnx2tf  # scoped for after ONNX export for reduced conflict during import
-    import tf_keras
-
-    LOGGER.info(f"{prefix} starting TFLite export with onnx2tf {onnx2tf.__version__}...")
-    interactive = tf_keras.utils.is_interactive_logging_enabled()
-    tf_keras.utils.disable_interactive_logging()  # onnx2tf<2.1 prints every captured tensor when saving the SavedModel
-    try:
-        keras_model = onnx2tf.convert(
-            input_onnx_file_path=onnx_file,
-            output_folder_path=str(output_dir),
-            not_use_onnxsim=True,
-            verbosity="error",  # note INT8-FP16 activation bug https://github.com/ultralytics/ultralytics/issues/15873
-            output_integer_quantized_tflite=use_int8,
-            custom_input_op_name_np_data_path=np_data,
-            enable_batchmatmul_unfold=not use_int8,  # fix lower no. of detected objects on GPU delegate
-            output_signaturedefs=True,  # fix error with Attention block group convolution
-            output_nms_with_dynamic_tensor=True,  # fix repeated top box when NMS keeps fewer than max_det boxes
-            disable_group_convolution=disable_group_convolution,  # fix error with group convolution
-        )
-    finally:
-        if interactive:
-            tf_keras.utils.enable_interactive_logging()
-
-    # Remove/rename TFLite models
-    if use_int8:
-        tmp_file.unlink(missing_ok=True)
-        for file in output_dir.rglob("*_dynamic_range_quant.tflite"):
-            file.rename(file.with_name(file.stem.replace("_dynamic_range_quant", "_int8") + file.suffix))
-        for file in output_dir.rglob("*_integer_quant_with_int16_act.tflite"):
-            file.unlink()  # delete extra fp16 activation TFLite files
-    return keras_model
+    model = tf.Module()
+    model.serving_default = function = onnx2tf(onnx_file)
+    tf.saved_model.save(model, str(output_dir), signatures=function)
+    if quantize == 8:
+        converter = tf.lite.TFLiteConverter.from_concrete_functions([function], model)
+        converter.optimizations = [tf.lite.Optimize.DEFAULT]
+        converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+        converter.representative_dataset = lambda: ([x[None] / 255] for x in images)
+        converter.inference_input_type = converter.inference_output_type = tf.int8
+        (output_dir / f"{Path(onnx_file).stem}_full_integer_quant.tflite").write_bytes(converter.convert())
+    return function
 
 
-def keras2pb(keras_model, output_file: Path | str, prefix: str = "") -> str:
-    """Convert a Keras model to TensorFlow GraphDef (.pb) format.
+def keras2pb(model, output_file: Path | str, prefix: str = "") -> str:
+    """Write a TensorFlow function as a frozen GraphDef (.pb) file.
 
     Args:
-        keras_model (keras.Model): Keras model to convert to frozen graph format.
+        model (tf.types.experimental.ConcreteFunction): Function that `onnx2saved_model` returns.
         output_file (Path | str): Output ``.pb`` file path.
         prefix (str, optional): Logging prefix. Defaults to "".
 
     Returns:
         (str): Path to the exported ``.pb`` file.
-
-    Notes:
-        Creates a frozen graph by converting variables to constants for inference optimization.
     """
     import tensorflow as tf
     from tensorflow.python.framework.convert_to_constants import convert_variables_to_constants_v2
 
     LOGGER.info(f"\n{prefix} starting export with tensorflow {tf.__version__}...")
-    m = tf.function(lambda x: keras_model(x))  # full model
-    m = m.get_concrete_function(tf.TensorSpec(keras_model.inputs[0].shape, keras_model.inputs[0].dtype))
-    frozen_func = convert_variables_to_constants_v2(m)
-    frozen_func.graph.as_graph_def()
+    m = tf.function(lambda x: model(x))  # input named x
+    m = m.get_concrete_function(tf.TensorSpec(model.inputs[0].shape, model.inputs[0].dtype))
     output_file = Path(output_file)
     tf.io.write_graph(
-        graph_or_graph_def=frozen_func.graph, logdir=str(output_file.parent), name=output_file.name, as_text=False
+        graph_or_graph_def=convert_variables_to_constants_v2(m).graph,
+        logdir=str(output_file.parent),
+        name=output_file.name,
+        as_text=False,
     )
     return str(output_file)
 

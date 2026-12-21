@@ -250,21 +250,21 @@ The Platform supports export to [26 deployment formats](../../modes/export.md#ex
 
 ### Format Selection Guide
 
-| Target             | Recommended Format  | Notes                                                                                      |
-| ------------------ | ------------------- | ------------------------------------------------------------------------------------------ |
-| **NVIDIA GPUs**    | TensorRT            | Select the same GPU family as the deployment device                                        |
-| **NVIDIA Jetson**  | TensorRT            | Select the intended target and check its validation status                                 |
-| **Intel Hardware** | OpenVINO            | CPUs, GPUs, and NPUs                                                                       |
-| **Apple Devices**  | CoreML or Core AI   | iOS, macOS, Apple Silicon. Core AI exports at FP32, FP16 (default), INT8, or W8A16         |
-| **Android**        | LiteRT or NCNN      | LiteRT (Google's on-device runtime) or NCNN for ARM                                        |
-| **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime                                     |
-| **Web Browsers**   | LiteRT.js or ONNX   | LiteRT.js or ONNX via ONNX Runtime Web                                                     |
-| **Edge Devices**   | TF Edge TPU or RKNN | Coral and Rockchip (see [supported chips](#rknn-chip-support))                             |
-| **D-Robotics RDK** | D-Robotics          | RDK X5 BPU, compiled with `hb_mapper`; detect, segment, pose and OBB add a CPU `tail.onnx` |
-| **AMD Versal**     | AMD Xilinx          | Versal AI Edge Series Gen 2 NPUs, compiled with AMD Vitis AI                               |
-| **STM32**          | ST Edge AI          | STM32 MCUs and STM32N6 NPU, compiled with ST Edge AI Core                                  |
-| **AXERA NPUs**     | AXERA               | AX650 and AX8860 support INT8. AX8860 also supports BF16.                                  |
-| **General**        | ONNX                | Works with most runtimes                                                                   |
+| Target             | Recommended Format  | Notes                                                                                                                            |
+| ------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **NVIDIA GPUs**    | TensorRT            | Select the same GPU family as the deployment device                                                                              |
+| **NVIDIA Jetson**  | TensorRT            | Select the intended target and check its validation status                                                                       |
+| **Intel Hardware** | OpenVINO            | CPUs, GPUs, and NPUs                                                                                                             |
+| **Apple Devices**  | CoreML or Core AI   | iOS, macOS, Apple Silicon. Core AI exports at FP32, FP16 (default), INT8, or W8A16                                               |
+| **Android**        | LiteRT or NCNN      | LiteRT exports at FP32, INT8 (default), W8A16, or W8A32; INT8 runs on Snapdragon and MediaTek NPUs, GPUs, and CPUs. NCNN for ARM |
+| **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime                                                                           |
+| **Web Browsers**   | LiteRT.js or ONNX   | LiteRT.js or ONNX via ONNX Runtime Web                                                                                           |
+| **Edge Devices**   | TF Edge TPU or RKNN | Coral and Rockchip (see [supported chips](#rknn-chip-support))                                                                   |
+| **D-Robotics RDK** | D-Robotics          | RDK X5 BPU, compiled with `hb_mapper`; detect, segment, pose and OBB add a CPU `tail.onnx`                                       |
+| **AMD Versal**     | AMD Xilinx          | Versal AI Edge Series Gen 2 NPUs, compiled with AMD Vitis AI                                                                     |
+| **STM32**          | ST Edge AI          | STM32 MCUs and STM32N6 NPU, compiled with ST Edge AI Core                                                                        |
+| **AXERA NPUs**     | AXERA               | AX650 and AX8860 support INT8. AX8860 also supports BF16.                                                                        |
+| **General**        | ONNX                | Works with most runtimes                                                                                                         |
 
 ### NVIDIA Jetson TensorRT Targets
 

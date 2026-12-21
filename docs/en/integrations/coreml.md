@@ -10,7 +10,7 @@ keywords: YOLO26, Core ML, CoreML, Core ML export, mlpackage, ML Program, Apple 
 
 !!! note "Apple's new Core AI format"
 
-    Apple has introduced the new [Core AI framework and `.aimodel` format](coreai.md) for the iOS 27 and macOS 27 generation, and Ultralytics exports it with `format="coreai"`. On an Apple M5 Pro, Core AI INT8 models ran 1.5x to 1.6x faster than Core ML INT8 models at about the same size, and on an iPhone 17 Pro they were faster end to end for all seven tasks, see [Core ML and Core AI](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai). Ultralytics will deprecate Core ML export in a future release, and Core ML exports log a warning that points to Core AI. Core ML remains the default format of the Ultralytics iOS and Flutter SDKs, which load Core AI as an opt-in on iOS 27 devices, and the format for earlier Apple operating systems.
+    Apple has introduced the new [Core AI framework and `.aimodel` format](coreai.md) for the iOS 27 and macOS 27 generation, and Ultralytics exports it with `format="coreai"`. On an Apple M5 Pro, Core AI INT8 models ran 1.4x to 1.5x faster than Core ML INT8 models at about the same size, and on an iPhone 17 Pro they were faster end to end for all seven tasks, see [Core ML and Core AI](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai). Ultralytics will deprecate Core ML export in a future release, and Core ML exports log a warning that points to Core AI. Core ML remains the default format of the Ultralytics iOS and Flutter SDKs, which load Core AI as an opt-in on iOS 27 devices, and the format for earlier Apple operating systems.
 
 ## At a Glance
 

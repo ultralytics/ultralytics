@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import cycle, islice
 from pathlib import Path
 
 import torch
@@ -77,12 +78,16 @@ def torch2coreai(
 
     if quantize in {8, "w8a16"}:
         check_requirements("coreai-opt>=0.5.0")
-        from coreai_opt.quantization import Quantizer, QuantizerConfig
+        from coreai_opt.quantization import ModuleQuantizerConfig, QuantizationSpec, Quantizer, QuantizerConfig
 
         if quantize == 8:
             from ultralytics.nn.tasks import BaseModel
 
-            config = QuantizerConfig()
+            # SiLU outputs are one-sided, so a symmetric range spends half of the 256 levels on values that never occur
+            act = QuantizationSpec(dtype=torch.int8, qscheme="asymmetric")
+            config = QuantizerConfig(
+                global_config=ModuleQuantizerConfig(op_input_spec={"*": act}, op_output_spec={"*": act})
+            )
             if isinstance(model, BaseModel):
                 # One INT8 scale over boxes and scores rounds every score to 0. Keep decode FP16 and convs INT8.
                 config = config.set_module_name(f"model.{len(model.model) - 1}", None)
@@ -93,7 +98,9 @@ def torch2coreai(
         prepared = quantizer.prepare((im,))
         if quantize == 8:
             with torch.no_grad(), quantizer.calibration_mode():
-                for batch in calibration_dataset:
+                # The ranges are moving averages that start at the first batch: a few updates leave them too narrow
+                # (4 images cost YOLO26n-pose 5 mAP), and past 64 a larger dataset only adds export time
+                for batch in islice(cycle(calibration_dataset), 64):
                     prepared(batch["img"].to(im.dtype) / 255)
         model = quantizer.finalize()
     if quantize in {16, 8, "w8a16"}:

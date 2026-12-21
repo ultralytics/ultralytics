@@ -114,7 +114,7 @@ export-tensorflow = [
     "tensorflow>2.19.0; python_version >= '3.13'",
     "tf_keras<=2.19.0; python_version >= '3.10' and python_version < '3.13'", # onnx2tf and its dependencies need Python>=3.10
     "tf_keras>2.19.0; python_version >= '3.13'",
-    "onnx2tf>=1.26.3,<1.29.0; python_version >= '3.10'", # pin to avoid h5py build issues on aarch64
+    "onnx2tf>=1.26.3,<1.30.0; python_version >= '3.10'", # pin to avoid h5py build issues on aarch64
     "sng4onnx>=1.0.1; python_version >= '3.10'",
     "onnx_graphsurgeon>=0.3.26; python_version >= '3.10'",
     "ai-edge-litert>=1.2.0; python_version >= '3.10'",

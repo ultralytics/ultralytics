@@ -395,9 +395,9 @@ Ultralytics provides ready-to-use solutions for common computer vision applicati
         yolo solutions parking source="path/to/video.mp4" json_file="bounding_boxes.json" model="yolo26n.pt"
         ```
 
-    === "OCR"
+    === "YOLO-OCR"
 
-        Read text in a video and save it annotated with the recognized words:
+        Use [Ultralytics YOLO-OCR](../guides/ocr.md) to save an annotated video. To access the words in code, use [Python](../guides/ocr.md#ocr-results).
 
         ```bash
         yolo solutions ocr source="path/to/video.mp4" # specify video file path

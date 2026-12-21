@@ -229,6 +229,7 @@ class KalmanFilterXYAH:
 
         new_mean = mean + np.dot(innovation, kalman_gain.T)
         new_covariance = covariance - np.linalg.multi_dot((kalman_gain, projected_cov, kalman_gain.T))
+        new_covariance = (new_covariance + new_covariance.T) / 2
         return new_mean, new_covariance
 
     def gating_distance(

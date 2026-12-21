@@ -81,7 +81,7 @@ Under the hood, the Streamlit application uses the [Ultralytics solutions module
 2. Processes each frame through the YOLO26 model
 3. Applies object detection with your specified confidence and IoU thresholds
 4. Displays both the original and annotated frames in real time
-5. Optionally enables object tracking if selected
+5. Optionally enables object tracking for webcam and video sources with detect, segment, pose and OBB models
 
 The application provides a clean, user-friendly interface with controls to adjust model parameters and start/stop inference at any time.
 

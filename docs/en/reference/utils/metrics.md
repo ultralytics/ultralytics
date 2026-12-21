@@ -112,6 +112,10 @@ keywords: Ultralytics, metrics, model validation, performance analysis, IoU, con
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.metrics._plot_curve
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.metrics.compute_ap
 
 <br><br><hr><br>

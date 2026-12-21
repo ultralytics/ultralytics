@@ -237,7 +237,7 @@ class Results(SimpleClass, DataExportMixin):
         save_txt: Save detection results to a text file.
         save_crop: Save cropped detection images to specified directory.
         summary: Convert inference results to a summarized dictionary.
-        to_df: Convert detection results to a Polars DataFrame.
+        to_df: Return detection results as a built-in table.
         to_json: Convert detection results to JSON format.
         to_csv: Convert detection results to a CSV format.
 
@@ -742,11 +742,11 @@ class Results(SimpleClass, DataExportMixin):
         if self.probs is not None:
             return f"{', '.join(f'{self.names[j]} {self.probs.data[j]:.2f}' for j in self.probs.top5)}, "
         if boxes:
-            counts = torch.as_tensor(boxes.cls, dtype=torch.int64).bincount()  # no-op for torch, converts numpy()
+            counts = torch.as_tensor(boxes.cpu().cls, dtype=torch.int64).bincount()  # count on host, no GPU kernels
             return "".join(f"{n} {self.names[i]}{'s' * (n > 1)}, " for i, n in enumerate(counts.tolist()) if n > 0)
         if self.depth is not None:
-            d = self.depth.data
-            d = d[d > 0]
+            d = self.depth.data.reshape(-1)
+            d = d if (d > 0).all() else d[d > 0]  # skip the masked copy when every pixel is valid
             return f"depth {float(d.min()):.2f}-{float(d.max()):.2f}m, " if len(d) else "depth (no valid pixels), "
         return ""
 
@@ -1736,10 +1736,7 @@ class OBB(BaseTensor):
             - The returned format is compatible with standard object detection metrics and visualization tools.
             - The property uses caching to improve performance for repeated access.
         """
-        x = self.xyxyxyxy[..., 0]
-        y = self.xyxyxyxy[..., 1]
-        return (
-            torch.stack([x.amin(1), y.amin(1), x.amax(1), y.amax(1)], -1)
-            if isinstance(x, torch.Tensor)
-            else np.stack([x.min(1), y.min(1), x.max(1), y.max(1)], -1)
-        )
+        c = self.xyxyxyxy
+        if isinstance(c, torch.Tensor):
+            return torch.cat((c.amin(1), c.amax(1)), -1) if len(c) else c.new_zeros(0, 4)  # PyTorch<1.9 safe
+        return np.concatenate((c.min(1), c.max(1)), -1)

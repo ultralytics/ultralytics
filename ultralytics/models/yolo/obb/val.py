@@ -11,9 +11,8 @@ import torch
 
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import LOGGER, ops
-from ultralytics.utils.metrics import OBBMetrics, batch_probiou
-from ultralytics.utils.nms import TorchNMS
-from ultralytics.utils.plotting import plot_images
+from ultralytics.utils.metrics import OBBMetrics
+from ultralytics.utils.nms import nms_boxes
 
 
 class OBBValidator(DetectionValidator):
@@ -121,14 +120,13 @@ class OBBValidator(DetectionValidator):
         keys = preds[0].keys()
         max_det = max_det or self.args.max_det
         batched_preds = {k: torch.cat([x[k][:max_det] for x in preds], dim=0) for k in keys}
-        plot_images(
+        self._plot_images(
             images=batch["img"],
             labels=batched_preds,
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
             class_colors=self.data.get("colors"),
-            on_plot=self.on_plot,
         )
 
     def pred_to_json(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> None:
@@ -244,7 +242,7 @@ class OBBValidator(DetectionValidator):
                 b = bbox[:, :5].clone()
                 b[:, :2].add_(c)
                 # 0.3 could get results close to the ones from official merging script, even slightly better.
-                i = TorchNMS.fast_nms(b, scores, 0.3, iou_func=batch_probiou)
+                i = nms_boxes(b, scores, 0.3, rotated=True)
                 bbox = bbox[i]
 
                 b = ops.xywhr2xyxyxyxy(bbox[:, :5]).view(-1, 8)

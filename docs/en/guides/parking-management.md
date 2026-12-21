@@ -53,6 +53,7 @@ A parking management system built with [Ultralytics YOLO26](https://github.com/u
 
         - **Linux**: (Debian/Ubuntu): `sudo apt install python3-tk`
         - **Fedora**: `sudo dnf install python3-tkinter`
+        - **SLES/openSUSE**: `sudo zypper install python3-tk`
         - **Arch**: `sudo pacman -S tk`
         - **Windows**: Reinstall Python and enable the checkbox `tcl/tk and IDLE` on **Optional Features** during installation
         - **macOS**: Reinstall Python from [https://www.python.org/downloads/macos/](https://www.python.org/downloads/macos/) or `brew install python-tk`

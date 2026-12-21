@@ -81,7 +81,7 @@ To conveniently manage your project, create a `pyproject.toml` file with the fol
 name = "YOUR_PROJECT_NAME"
 version = "0.0.1"
 description = "YOUR_PROJECT_DESCRIPTION"
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.10"
 dependencies = [
    "ultralytics>=8.4.0",
    "fastapi[all]>=0.89.1",
@@ -101,297 +101,132 @@ build-backend = "setuptools.build_meta"
 
 ### Create inference logic with Ultralytics YOLO26
 
-Now that you have the project structure and dependencies set up, you can implement the core YOLO26 inference logic. Create a `src/app.py` file that will handle model loading, image processing, and prediction, using the [Ultralytics Python API](../usage/python.md).
+Create `src/app.py`. Load [YOLO26 Nano](../models/yolo26.md) once and use the [Ultralytics Python API](../usage/python.md) to return one prediction per image. Keep the model call [thread-safe](yolo-thread-safe-inference.md) because FastAPI can run several requests at once.
 
 ```python
 # src/app.py
+import base64
+import io
 
+from PIL import Image
 
 from ultralytics import YOLO
+from ultralytics.utils import ThreadingLocked
 
-# Model initialization and readiness state
-model_yolo = None
-_model_ready = False
-
-
-def _initialize_model():
-    """Initialize the YOLO model."""
-    global model_yolo, _model_ready
-
-    try:
-        # Use pretrained YOLO26n model from Ultralytics base image
-        model_yolo = YOLO("yolo26n.pt")
-        _model_ready = True
-
-    except Exception as e:
-        print(f"Error initializing YOLO model: {e}")
-        _model_ready = False
-        model_yolo = None
+model = YOLO("yolo26n.pt")
 
 
-# Initialize model on module import
-_initialize_model()
+@ThreadingLocked()
+def run_inference(image: Image.Image, confidence: float, annotate: bool) -> dict:
+    """Return detections and an optional annotated JPEG for one image."""
+    result = model(image, conf=confidence, verbose=False)[0]
 
-
-def is_model_ready() -> bool:
-    """Check if the model is ready for inference."""
-    return _model_ready and model_yolo is not None
-```
-
-This will load the model once when the container starts, and the model will be shared across all requests. If your model will be handling heavy inference load, it is recommended to select a machine type with more memory when importing a model in Vertex AI at a later step.
-
-Next, create two utility functions for input and output image processing with `pillow`. YOLO26 supports PIL images natively.
-
-```python
-def get_image_from_bytes(binary_image: bytes) -> Image.Image:
-    """Convert image from bytes to PIL RGB format."""
-    input_image = Image.open(io.BytesIO(binary_image)).convert("RGB")
-    return input_image
-```
-
-```python
-def get_bytes_from_image(image: Image.Image) -> bytes:
-    """Convert PIL image to bytes."""
-    return_image = io.BytesIO()
-    image.save(return_image, format="JPEG", quality=85)
-    return_image.seek(0)
-    return return_image.getvalue()
-```
-
-Finally, implement the `run_inference` function that will handle the object detection. In this example, we will extract bounding boxes, class names, and confidence scores from the model predictions. The function will return a dictionary with detections and raw results for further processing or annotation.
-
-```python
-def run_inference(input_image: Image.Image, confidence_threshold: float = 0.5) -> Dict[str, Any]:
-    """Run inference on an image using YOLO26n model."""
-    # Check if model is ready
-    if not is_model_ready():
-        print("Model not ready for inference")
-        return {"detections": [], "results": None}
-
-    try:
-        # Make predictions and get raw results
-        results = model_yolo.predict(
-            imgsz=640, source=input_image, conf=confidence_threshold, save=False, augment=False, verbose=False
-        )
-
-        # Extract detections (bounding boxes, class names, and confidences)
-        detections = []
-        if results and len(results) > 0:
-            result = results[0]
-            if result.boxes is not None and len(result.boxes.xyxy) > 0:
-                boxes = result.boxes
-
-                # Convert tensors to numpy for processing
-                xyxy = boxes.xyxy.cpu().numpy()
-                conf = boxes.conf.cpu().numpy()
-                cls = boxes.cls.cpu().numpy().astype(int)
-
-                # Create detection dictionaries
-                for i in range(len(xyxy)):
-                    detection = {
-                        "xmin": float(xyxy[i][0]),
-                        "ymin": float(xyxy[i][1]),
-                        "xmax": float(xyxy[i][2]),
-                        "ymax": float(xyxy[i][3]),
-                        "confidence": float(conf[i]),
-                        "class": int(cls[i]),
-                        "name": model_yolo.names.get(int(cls[i]), f"class_{int(cls[i])}"),
-                    }
-                    detections.append(detection)
-
-        return {
-            "detections": detections,
-            "results": results,  # Keep raw results for annotation
+    # Convert the detector's pixel coordinates to the response format
+    detections = [
+        {
+            "class": result.names[int(cls)],
+            "confidence": score,
+            "bbox": {"xmin": x1, "ymin": y1, "xmax": x2, "ymax": y2},
         }
-    except Exception as e:
-        # If there's an error, return empty structure
-        print(f"Error in YOLO detection: {e}")
-        return {"detections": [], "results": None}
-```
+        for x1, y1, x2, y2, score, cls in result.boxes.data.tolist()
+    ]
+    prediction = {"detections": detections, "detection_count": len(detections)}
 
-Optionally, you can add a function to annotate the image with bounding boxes and labels using the Ultralytics built-in plotting method. This will be useful if you want to return annotated images in the prediction response.
-
-```python
-def get_annotated_image(results: list) -> Image.Image:
-    """Get annotated image using Ultralytics built-in plot method."""
-    if not results or len(results) == 0:
-        raise ValueError("No results provided for annotation")
-
-    result = results[0]
-    # Use Ultralytics built-in plot method with PIL output
-    return result.plot(pil=True)
+    # Draw the same detections without running the model again
+    if annotate and detections:
+        buffer = io.BytesIO()
+        result.plot(pil=True).save(buffer, format="JPEG", quality=85)
+        prediction["annotated_image"] = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return prediction
 ```
 
 ### Create HTTP inference server with FastAPI
 
-Now that you have the core YOLO26 inference logic, you can create a FastAPI application to serve it. This will include the health check and prediction endpoints required by Vertex AI.
-
-First, create `src/main.py`, add the imports, create the FastAPI app, and configure logging for Vertex AI. Because Vertex AI treats stderr as error output, it makes sense to pipe the logs to stdout.
+Create `src/main.py`. Importing `app.py` loads the weights before the server starts accepting requests, so the health check only succeeds once the model has loaded. Vertex AI sets the port and endpoint paths through environment variables. The defaults below let you test locally.
 
 ```python
 # src/main.py
+from __future__ import annotations
 
+import base64
+import io
+import os
 import sys
 
-from fastapi import FastAPI
+import uvicorn
+from app import run_inference
+from fastapi import FastAPI, HTTPException
 from loguru import logger
+from PIL import Image
+from pydantic import BaseModel
 
 app = FastAPI()
-
-# Configure logger
 logger.remove()
-logger.add(
-    sys.stdout,
-    colorize=True,
-    format="<green>{time:HH:mm:ss}</green> | <level>{message}</level>",
-    level=10,
-)
-logger.add("log.log", rotation="1 MB", level="DEBUG", compression="zip")
-```
+logger.add(sys.stdout)
 
-For full Vertex AI compliance, define the required endpoints in environment variables and set the size limit for requests. It is recommended to use [private Vertex AI endpoints](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/predictions/choose-endpoint-type) for production deployments. This way you will have a higher request payload limit (10 MB instead of 1.5 MB for public endpoints), together with robust security and access control.
 
-```python
-# Vertex AI environment variables
-AIP_HTTP_PORT = int(os.getenv("AIP_HTTP_PORT", "8080"))
-AIP_HEALTH_ROUTE = os.getenv("AIP_HEALTH_ROUTE", "/health")
-AIP_PREDICT_ROUTE = os.getenv("AIP_PREDICT_ROUTE", "/predict")
-
-# Request size limit (10 MB for private endpoints, 1.5 MB for public)
-MAX_REQUEST_SIZE = 10 * 1024 * 1024  # 10 MB in bytes
-```
-
-Add two Pydantic models for validating your requests and responses:
-
-```python
-# Pydantic models for request/response
 class PredictionRequest(BaseModel):
     instances: list
-    parameters: Optional[Dict[str, Any]] = None
+    parameters: dict | None = None
 
 
-class PredictionResponse(BaseModel):
-    predictions: list
-```
-
-Add the health check endpoint to verify your model readiness. **This is important for Vertex AI**, as without a dedicated health check its orchestrator will be pinging random sockets and will not be able to determine if the model is ready for inference. Your check must return `200 OK` for success and `503 Service Unavailable` for failure:
-
-```python
-# Health check endpoint
-@app.get(AIP_HEALTH_ROUTE, status_code=status.HTTP_200_OK)
+@app.get(os.getenv("AIP_HEALTH_ROUTE", "/health"))
 def health_check():
-    """Health check endpoint for Vertex AI."""
-    if not is_model_ready():
-        raise HTTPException(status_code=503, detail="Model not ready")
+    """Report readiness after the model has loaded."""
     return {"status": "healthy"}
-```
 
-You now have everything to implement the prediction endpoint that will handle the inference requests. It will accept an image file, run the inference, and return the results. Note that the image must be base64-encoded, which increases the payload size by roughly 33%.
 
-```python
-@app.post(AIP_PREDICT_ROUTE, response_model=PredictionResponse)
-async def predict(request: PredictionRequest):
-    """Prediction endpoint for Vertex AI."""
-    try:
-        predictions = []
+@app.post(os.getenv("AIP_PREDICT_ROUTE", "/predict"))
+def predict(request: PredictionRequest):
+    """Return predictions in the same order as the input images."""
+    params = request.parameters or {}
+    confidence = params.get("confidence", 0.5)
+    annotate = params.get("return_annotated_image", False)
+    predictions = []
+    for instance in request.instances:
+        if not isinstance(instance, dict) or not isinstance(instance.get("image"), str):
+            raise HTTPException(status_code=400, detail="Each instance needs a base64 image")
 
-        for instance in request.instances:
-            if isinstance(instance, dict):
-                if "image" in instance:
-                    image_data = base64.b64decode(instance["image"])
-                    input_image = get_image_from_bytes(image_data)
-                else:
-                    raise HTTPException(status_code=400, detail="Instance must contain 'image' field")
-            else:
-                raise HTTPException(status_code=400, detail="Invalid instance format")
+        # Decode each image before passing it to YOLO
+        try:
+            data = base64.b64decode(instance["image"], validate=True)
+            image = Image.open(io.BytesIO(data)).convert("RGB")
+        except (ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid image") from exc
 
-            # Extract YOLO26 parameters if provided
-            parameters = request.parameters or {}
-            confidence_threshold = parameters.get("confidence", 0.5)
-            return_annotated_image = parameters.get("return_annotated_image", False)
+        predictions.append(run_inference(image, confidence, annotate))
 
-            # Run inference with YOLO26n model
-            result = run_inference(input_image, confidence_threshold=confidence_threshold)
-            detections_list = result["detections"]
+    logger.info("Processed {} images", len(predictions))
+    return {"predictions": predictions}
 
-            # Format predictions for Vertex AI
-            detections = []
-            for detection in detections_list:
-                formatted_detection = {
-                    "class": detection["name"],
-                    "confidence": detection["confidence"],
-                    "bbox": {
-                        "xmin": detection["xmin"],
-                        "ymin": detection["ymin"],
-                        "xmax": detection["xmax"],
-                        "ymax": detection["ymax"],
-                    },
-                }
-                detections.append(formatted_detection)
 
-            # Build prediction response
-            prediction = {"detections": detections, "detection_count": len(detections)}
-
-            # Add annotated image if requested and detections exist
-            if (
-                return_annotated_image
-                and result["results"]
-                and result["results"][0].boxes is not None
-                and len(result["results"][0].boxes) > 0
-            ):
-                annotated_image = get_annotated_image(result["results"])
-                img_bytes = get_bytes_from_image(annotated_image)
-                prediction["annotated_image"] = base64.b64encode(img_bytes).decode("utf-8")
-
-            predictions.append(prediction)
-
-        logger.info(
-            f"Processed {len(request.instances)} instances, found {sum(len(p['detections']) for p in predictions)} total detections"
-        )
-
-        return PredictionResponse(predictions=predictions)
-
-    except HTTPException:
-        # Re-raise HTTPException as-is (don't catch and convert to 500)
-        raise
-    except Exception as e:
-        logger.error(f"Prediction error: {e}")
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}")
-```
-
-Finally, add the application entry point to run the FastAPI server.
-
-```python
 if __name__ == "__main__":
-    import uvicorn
-
-    logger.info(f"Starting server on port {AIP_HTTP_PORT}")
-    logger.info(f"Health check route: {AIP_HEALTH_ROUTE}")
-    logger.info(f"Predict route: {AIP_PREDICT_ROUTE}")
-    uvicorn.run(app, host="0.0.0.0", port=AIP_HTTP_PORT)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("AIP_HTTP_PORT", "8080")))
 ```
 
-You now have a complete FastAPI application that can serve YOLO26 inference requests. You can test it locally by installing the dependencies and running the server, for example, with uv.
+Set `return_annotated_image` to `true` in `parameters` to include a JPEG with boxes when objects are detected. Base64 encoding increases the payload size by about 33%, so keep requests within the [limit for your endpoint type](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/predictions/choose-endpoint-type).
+
+From the project directory, install the dependencies and start the server with [uv](https://docs.astral.sh/uv/).
 
 ```bash
-# Install dependencies
-uv pip install -e .
-
-# Run the FastAPI server directly
 uv run src/main.py
 ```
 
-To test the server, you can query both the `/health` and `/predict` endpoints using cURL. Put a test image in the `tests` folder. Then, in your terminal, run the following commands:
+Save a test image as `tests/test_image.jpg`. In another terminal, run these commands from the same directory.
 
 ```bash
-# Test health endpoint
+# Check that the model is ready
 curl http://localhost:8080/health
 
-# Test predict endpoint with base64 encoded image
-curl -X POST -H "Content-Type: application/json" -d "{\"instances\": [{\"image\": \"$(base64 -i tests/test_image.jpg)\"}]}" http://localhost:8080/predict
+# Stream the JSON body so large images fit within the shell argument limit
+{
+  printf '{"instances":[{"image":"'
+  base64 < tests/test_image.jpg | tr -d '\n'
+  printf '"}]}'
+} | curl -H "Content-Type: application/json" --data-binary @- http://localhost:8080/predict
 ```
 
-You should receive a JSON response with the detected objects. On your first request, expect a short delay, as Ultralytics needs to pull and load the YOLO26 model.
+The health check returns `{"status":"healthy"}`. The prediction response contains a `predictions` array with the detections and count for each image. Stop the local server with **Ctrl+C** before running the container on the same port.
 
 ## 2. Extend the Ultralytics Docker image with your application
 
@@ -412,18 +247,12 @@ FROM ultralytics/ultralytics:latest
 
 ENV PYTHONUNBUFFERED=1
 
-# Install FastAPI and dependencies
-RUN uv pip install --system fastapi[all] uvicorn[standard] loguru
-
 WORKDIR /app
 COPY src/ ./src/
 COPY pyproject.toml ./
 
-# Install the application package
-RUN uv pip install --system -e .
-
-RUN mkdir -p /app/logs
-ENV PYTHONPATH=/app/src
+# Install the same dependencies as the local server
+RUN uv pip install --system .
 
 # Port for Vertex AI
 EXPOSE 8080
@@ -450,15 +279,7 @@ Once the image build is completed, you can test the Docker image locally:
 docker run --platform linux/amd64 -p 8080:8080 IMAGE_NAME:IMAGE_VERSION
 ```
 
-Your Docker container is now running a FastAPI server on port `8080`, ready to accept inference requests. You can test both the `/health` and the `/predict` endpoint with the same cURL commands as before:
-
-```bash
-# Test health endpoint
-curl http://localhost:8080/health
-
-# Test predict endpoint with base64 encoded image
-curl -X POST -H "Content-Type: application/json" -d "{\"instances\": [{\"image\": \"$(base64 -i tests/test_image.jpg)\"}]}" http://localhost:8080/predict
-```
+Run the same [health and prediction requests](#create-http-inference-server-with-fastapi) against the container on port `8080`.
 
 ## 3. Upload the Docker image to GCP Artifact Registry
 

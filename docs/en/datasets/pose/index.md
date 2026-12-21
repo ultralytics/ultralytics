@@ -61,7 +61,7 @@ The `train`, `val`, and `test` fields point to the training, validation, and tes
         val: val.txt
         kpt_shape: [17, 3] # required for pose datasets
         names:
-          0: person
+            0: person
         ```
 
     === "train.txt"

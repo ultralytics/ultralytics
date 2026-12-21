@@ -35,7 +35,7 @@ Size in MB (10^6 bytes):
 | YOLO26l | 25.3                     | 25.3         | 50.0         | 49.9         | **25.2**      | 25.6         |
 | YOLO26x | **56.2**                 | **56.2**     | 111.8        | 111.7        | **56.2**      | 56.6         |
 
-- **Core AI INT8 is the fastest at every size**: 1.4x to 1.5x faster than Core ML INT8 for YOLO26m, l, and x, at 0.3 to 0.7 lower mAP<sup>val</sup> 50-95 and about the same download size. Its activations are asymmetric: symmetric ones, the `coreai-opt` default, ran 5% to 8% faster and scored 0.6 to 1.2 lower mAP<sup>val</sup> 50-95.
+- **Core AI INT8 is the fastest at every size**: 1.4x to 1.5x faster than Core ML INT8, at 0.3 to 0.7 lower mAP<sup>val</sup> 50-95 and about the same download size. Its activations are asymmetric: symmetric ones, the `coreai-opt` default, ran 5% to 8% faster and scored 0.5 to 1.3 lower mAP<sup>val</sup> 50-95 with the same calibration.
 - **For accuracy at the smallest size**, Core ML INT8 and Core AI W8A16 both store 8-bit weights: Core ML INT8 stays within 0.3 mAP of Core ML FP16, Core AI W8A16 loses 0.1 to 0.4 mAP<sup>val</sup> 50-95. Core AI W8A16 is faster for YOLO26n and s, Core ML INT8 for YOLO26m, l, and x.
 - **FP16**: Core AI is faster than Core ML at every size, by 3% to 24%.
 - These are model times on a Mac. In an app, image conversion and NMS add to them: see the iPhone 17 Pro results below.

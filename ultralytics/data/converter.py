@@ -11,6 +11,7 @@ import random
 import shutil
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import AsyncExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -765,6 +766,9 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         replace (bool): Whether to delete the original image files after conversion (directory inputs only).
         zip (bool): Whether to zip the converted directory into a zip file (directory inputs only).
 
+    Raises:
+        FileExistsError: If a single image's output TIFF exists. Directory conversion warns and skips that image.
+
     Examples:
         Convert a single image
         >>> from ultralytics.data.converter import convert_to_multispectral
@@ -779,12 +783,8 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
     if path.is_dir():
         # Process directory
         im_files = [f for ext in (IMG_FORMATS - {"tif", "tiff"}) for f in path.rglob(f"*.{ext}")]
-        outputs = set()
         for im_path in im_files:
             try:
-                if (output := im_path.with_suffix(".tiff")) in outputs:
-                    raise FileExistsError(f"{output} was already converted from another image with the same stem")
-                outputs.add(output)
                 convert_to_multispectral(im_path, n_channels)
                 if replace:
                     im_path.unlink()
@@ -795,7 +795,7 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
             zip_directory(path)
     else:
         # Process a single image
-        output_path = str(path.with_suffix(".tiff"))  # str: Pillow < 8.4 rejects Path for compressed TIFFs
+        output_path = path.with_suffix(".tiff")
         img = imread(path)  # BGR, so channels are already in ascending wavelength order
 
         # Interpolate all pixels at once with linear interpolation and extrapolation across RGB wavelengths
@@ -804,9 +804,15 @@ def convert_to_multispectral(path: str | Path, n_channels: int = 10, replace: bo
         seg = np.clip(np.searchsorted(xp, target_wavelengths) - 1, 0, len(xp) - 2)  # segment per target
         w = (target_wavelengths - xp[seg]) / (xp[seg + 1] - xp[seg])  # weights (<0 or >1 -> extrapolation)
         multispectral = img[..., seg] * (1 - w) + img[..., seg + 1] * w
-        pages = [Image.fromarray(page) for page in np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1)]
+        first, *rest = (Image.fromarray(p) for p in np.clip(multispectral, 0, 255).astype(np.uint8).transpose(2, 0, 1))
         # LZW with a horizontal predictor (TIFF tag 317), as OpenCV writes TIFFs
-        pages[0].save(output_path, save_all=True, append_images=pages[1:], compression="tiff_lzw", tiffinfo={317: 2})
+        output = output_path.open("x+b")  # Pillow reads TIFF directory entries while saving.
+        try:
+            with output:
+                first.save(output, "TIFF", save_all=True, append_images=rest, compression="tiff_lzw", tiffinfo={317: 2})
+        except BaseException:
+            output_path.unlink(missing_ok=True)  # Only clean up a file created by this attempt.
+            raise
         LOGGER.info(f"Converted {output_path}")
 
 
@@ -956,8 +962,6 @@ async def _convert_ndjson_to_yolo(
     split: str | None = None,
 ) -> Path:
     """Convert a resolved NDJSON source while its conversion lock is held."""
-    check_requirements("aiohttp")
-    import aiohttp
 
     def read_records():
         with ndjson_path.open(encoding="utf-8") as file:
@@ -1131,7 +1135,7 @@ async def _convert_ndjson_to_yolo(
             return None
         return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
-    async def ensure_file(session, path, url):
+    async def ensure_file(path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
         if path.exists():
             return True
@@ -1154,7 +1158,7 @@ async def _convert_ndjson_to_yolo(
             error = None
             delay = 2**attempt
             try:
-                async with session.get(url, timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30)) as response:
+                async with session.get(url) as response:
                     response.raise_for_status()
                     data = await response.read()
                 # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
@@ -1192,8 +1196,8 @@ async def _convert_ndjson_to_yolo(
                 )
         return False
 
-    async def process_record(session, semaphore, record):
-        """Process single image record with async session."""
+    async def process_record(record):
+        """Process one image and any paired depth target."""
         async with semaphore:
             split, original_name = record["split"], record["file"]
             annotations = record.get("annotations", {})
@@ -1213,36 +1217,35 @@ async def _convert_ndjson_to_yolo(
                         break
                     label_path.write_text("\n".join(lines_to_write) + "\n" if lines_to_write else "")
 
-            image_ok = await ensure_file(session, image_path, record.get("url"))
-            if not is_depth:
-                return image_ok
-
-            stem = original_name.rsplit(".", 1)[0] or original_name
-            depth_path = dataset_dir / "depth" / split / f"{stem}.png"
-            depth_ok = await ensure_file(session, depth_path, record["depth"]["url"])
-            if not image_ok or not depth_ok:
-                image_path.unlink(missing_ok=True)
-                depth_path.unlink(missing_ok=True)
-                return False
-            return True
+            ok = await ensure_file(image_path, record.get("url"))
+            if is_depth:
+                stem = original_name.rsplit(".", 1)[0] or original_name
+                depth_path = dataset_dir / "depth" / split / f"{stem}.png"
+                ok = await ensure_file(depth_path, record["depth"]["url"]) and ok
+                if not ok:
+                    image_path.unlink(missing_ok=True)
+                    depth_path.unlink(missing_ok=True)
+            pbar.update(1)
+            return ok
 
     # Keep download concurrency high without creating one live coroutine per record for very large datasets.
     semaphore = asyncio.Semaphore(min(128, len(image_records)))
-    async with aiohttp.ClientSession(trust_env=True) as session:
+    async with AsyncExitStack() as stack:
+        if not local_path:  # local manifests with a path copy all images from disk
+            check_requirements("aiohttp")
+            import aiohttp
+
+            timeout = aiohttp.ClientTimeout(sock_connect=30, sock_read=30)
+            session = await stack.enter_async_context(aiohttp.ClientSession(trust_env=True, timeout=timeout))
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "
             f"using {split_counts['train']} train, {split_counts['val']} val, {split_counts['test']} test images",
         )
 
-        async def tracked_process(record):
-            result = await process_record(session, semaphore, record)
-            pbar.update(1)
-            return result
-
         success_count = 0
         for start in range(0, len(image_records), 1024):
-            results = await asyncio.gather(*[tracked_process(record) for record in image_records[start : start + 1024]])
+            results = await asyncio.gather(*[process_record(record) for record in image_records[start : start + 1024]])
             success_count += sum(results)
         pbar.close()
 

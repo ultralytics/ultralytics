@@ -71,23 +71,23 @@ To test images without writing code, open the [Predict tab in Ultralytics Platfo
 
 The table marks continuous or multi-image sources with ✅. Use `stream=True` to iterate over them without retaining every result.
 
-| Source                                                | Example                                    | Type            | Notes                                                                                        |
-| ----------------------------------------------------- | ------------------------------------------ | --------------- | -------------------------------------------------------------------------------------------- |
-| image                                                 | `'image.jpg'`                              | `str` or `Path` | Single image file.                                                                           |
-| URL                                                   | `'https://ultralytics.com/images/bus.jpg'` | `str`           | URL to an image.                                                                             |
-| screenshot ✅                                         | `'screen'`                                 | `str`           | Capture the screen continuously until stopped.                                               |
-| PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels.                                                                |
-| [OpenCV](https://www.ultralytics.com/glossary/opencv) | `cv2.imread('image.jpg')`                  | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                |
-| NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                |
-| torch                                                 | `torch.zeros(16,3,320,640)`                | `torch.Tensor`  | BCHW format with RGB channels `float32 (0.0-1.0)`.                                           |
-| CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV file containing paths to images, videos, or directories.                                 |
-| video ✅                                              | `'video.mp4'`                              | `str` or `Path` | Video file in formats like MP4, AVI, etc.                                                    |
-| directory ✅                                          | `'path/'`                                  | `str` or `Path` | Path to a directory containing images or videos.                                             |
-| glob ✅                                               | `'path/*.jpg'`                             | `str`           | Glob pattern to match multiple files. Use the `*` character as a wildcard.                   |
-| YouTube ✅                                            | `'https://youtu.be/LNwODJXcvt4'`           | `str`           | URL to a YouTube video.                                                                      |
-| stream ✅                                             | `'rtsp://example.com/media.mp4'`           | `str`           | URL for streaming protocols such as RTSP, RTMP, TCP, or an IP address.                       |
-| multi-stream ✅                                       | `'list.streams'`                           | `str` or `Path` | `*.streams` text file with one stream URL per row, i.e., 8 streams will run at batch-size 8. |
-| webcam ✅                                             | `0`                                        | `int`           | Index of the connected camera device to run inference on.                                    |
+| Source                                                | Example                                    | Type            | Notes                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
+| image                                                 | `'image.jpg'`                              | `str` or `Path` | Single image file.                                                                             |
+| URL                                                   | `'https://ultralytics.com/images/bus.jpg'` | `str`           | URL to an image.                                                                               |
+| screenshot ✅                                         | `'screen'`                                 | `str`           | Capture the screen continuously until stopped.                                                 |
+| PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels.                                                                  |
+| [OpenCV](https://www.ultralytics.com/glossary/opencv) | `cv2.imread('image.jpg')`                  | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
+| NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
+| torch                                                 | `torch.zeros(16,3,320,640)`                | `torch.Tensor`  | BCHW format with RGB channels `float32 (0.0-1.0)`.                                             |
+| CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV file containing paths to images, videos, or directories.                                   |
+| video ✅                                              | `'video.mp4'`                              | `str` or `Path` | Video file in formats like MP4, AVI, etc.                                                      |
+| directory ✅                                          | `'path/'`                                  | `str` or `Path` | Path to a directory containing images or videos.                                               |
+| glob ✅                                               | `'path/*.jpg'`                             | `str`           | Glob pattern to match multiple files. Use the `*` character as a wildcard.                     |
+| YouTube ✅                                            | `'https://youtu.be/LNwODJXcvt4'`           | `str`           | URL to a YouTube video.                                                                        |
+| stream ✅                                             | `'rtsp://example.com/media.mp4'`           | `str`           | URL for streaming protocols such as RTSP, RTSPS, RTMP, RTMPS, TCP, UDP, RTP, or an IP address. |
+| multi-stream ✅                                       | `'list.streams'`                           | `str` or `Path` | `*.streams` text file with one stream URL per row, i.e., 8 streams will run at batch-size 8.   |
+| webcam ✅                                             | `0`                                        | `int`           | Index of the connected camera device to run inference on.                                      |
 
 Below are code examples for using each source type:
 
@@ -298,7 +298,7 @@ Below are code examples for using each source type:
 
     === "Stream"
 
-        Use the stream mode to run inference on live video streams using RTSP, RTMP, TCP, or IP address protocols. If a single stream is provided, the model runs inference with a [batch size](https://www.ultralytics.com/glossary/batch-size) of 1. For multiple streams, a `.streams` text file can be used to perform batched inference, where the batch size is determined by the number of streams provided (e.g., batch-size 8 for 8 streams).
+        Use the stream mode to run inference on live video streams using RTSP, RTSPS, RTMP, RTMPS, TCP, UDP, RTP, or IP address protocols. If a single stream is provided, the model runs inference with a [batch size](https://www.ultralytics.com/glossary/batch-size) of 1. For multiple streams, a `.streams` text file can be used to perform batched inference, where the batch size is determined by the number of streams provided (e.g., batch-size 8 for 8 streams).
 
         ```python
         from ultralytics import YOLO
@@ -307,7 +307,7 @@ Below are code examples for using each source type:
         model = YOLO("yolo26n.pt")
 
         # Single stream with batch-size 1 inference
-        source = "rtsp://example.com/media.mp4"  # RTSP, RTMP, TCP, or IP streaming address
+        source = "rtsp://example.com/media.mp4"  # RTSP, RTSPS, RTMP, RTMPS, TCP, UDP, RTP, or IP streaming address
 
         # Run inference on the source
         results = model(source, stream=True)  # generator of Results objects
@@ -620,9 +620,11 @@ IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
 | `save_txt()`  | `str`                  | Saves detection results to a text file and returns the path to the saved file.                                  |
 | `save_crop()` | `None`                 | Saves cropped detection images to specified directory.                                                          |
 | `summary()`   | `List[Dict[str, Any]]` | Converts inference results to a summarized dictionary with optional normalization.                              |
-| `to_df()`     | `DataFrame`            | Converts detection results to a Polars DataFrame.                                                               |
+| `to_df()`     | `Polars`               | Returns a built-in table of row dictionaries. Select a column with `table["confidence"]`.                       |
 | `to_csv()`    | `str`                  | Converts detection results to CSV format.                                                                       |
 | `to_json()`   | `str`                  | Converts detection results to JSON format.                                                                      |
+
+For a third-party Polars DataFrame, use `polars.DataFrame(result.to_df())` with Polars installed.
 
 For more details see the [`Results` class documentation](../reference/engine/results.md).
 
@@ -902,8 +904,8 @@ The `plot()` method supports various arguments to customize the output:
         train: images/train
         val: images/val
         names:
-          0: helmet
-          1: no-helmet
+            0: helmet
+            1: no-helmet
         colors: ["#00c853", "#ff1744"] # helmet green, no-helmet red
         ```
 

@@ -20,6 +20,7 @@ from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_13, select_device,
 from .backends import (
     AscendBackend,
     AxeleraBackend,
+    AxeraBackend,
     CoreAIBackend,
     CoreMLBackend,
     DeepXBackend,
@@ -111,13 +112,14 @@ class AutoBackend(nn.Module):
             | ONNX Runtime          | *.onnx                 |
             | ONNX OpenCV DNN       | *.onnx (dnn=True)      |
             | OpenVINO              | *_openvino_model/      |
+            | TensorRT              | *.engine               |
             | CoreML                | *.mlpackage            |
             | Core AI               | *.aimodel              |
-            | TensorRT              | *.engine               |
             | TensorFlow SavedModel | *_saved_model/         |
             | TensorFlow GraphDef   | *.pb                   |
             | TensorFlow Edge TPU   | *_edgetpu.tflite       |
             | LiteRT                | *.tflite               |
+            | NXP                   | *_nxp.tflite           |
             | PaddlePaddle          | *_paddle_model/        |
             | MNN                   | *.mnn                  |
             | NCNN                  | *_ncnn_model/          |
@@ -131,8 +133,8 @@ class AutoBackend(nn.Module):
             | Hailo                 | *_hailo_model/         |
             | Huawei Ascend         | *_ascend_model/        |
             | AMD Xilinx            | *_xilinx_model/        |
-            | NXP                   | *_nxp.tflite           |
             | ST Edge AI            | *_stedgeai.onnx        |
+            | AXERA                 | *_axera_model/         |
 
     Attributes:
         backend (BaseBackend): The loaded inference backend instance.
@@ -187,6 +189,7 @@ class AutoBackend(nn.Module):
         "ascend": AscendBackend,
         "xilinx": ONNXBackend,
         "stedgeai": STEdgeAIBackend,
+        "axera": AxeraBackend,
     }
     # Runtimes that map PyTorch device names onto their own hardware, 'xpu' and 'npu' onto the Intel GPU and NPU
     INTEL_FORMATS = frozenset({"openvino", "litert"})
@@ -236,9 +239,9 @@ class AutoBackend(nn.Module):
         # Set device
         if (
             isinstance(device, torch.device)
-            and torch.cuda.is_available()
             and device.type == "cuda"
             and format not in {"pt", "torchscript", "engine", "onnx", "paddle"}
+            and torch.cuda.is_available()
         ):
             device = torch.device("cpu")
 
@@ -278,7 +281,7 @@ class AutoBackend(nn.Module):
         elif channels_last:
             LOGGER.warning(f"'channels_last=True' applies only to native PyTorch models, ignoring format='{format}'.")
 
-        self.nhwc = format in {"coreml", "saved_model", "pb", "edgetpu", "rknn"}
+        self.nhwc = format in {"coreml", "saved_model", "pb", "edgetpu", "rknn", "axera"}
         self.format = format
 
         # Ensure backend has names (fallback to default if not set by metadata)
@@ -390,8 +393,6 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.utils.nms import non_max_suppression
 
-        if not self.end2end:
-            import torchvision  # noqa (import here triggers torchvision NMS use in nms.py)
         if self.format in {"pt", "torchscript", "onnx", "engine", "saved_model", "pb", "triton"} and (
             self.device.type != "cpu" or self.format in {"triton", "torchscript"}
         ):

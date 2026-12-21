@@ -305,6 +305,9 @@ def onnx2tf(onnx_file: str | Path):
             s, d, p = a.get("strides", [1] * nd), a.get("dilations", [1] * nd), a.get("pads", [0] * 2 * nd)
             if op == "Conv":
                 w, g = tr(first(i[1]), [*range(2, nd + 2), 1, 0]), a.get("group", 1)  # filters as (*kernel, in, out)
+                if a.get("auto_pad") == b"SAME_UPPER":  # PyTorch padding="same", which requires a stride of 1
+                    t = [(k - 1) * d for k, d in zip(w.shape[:nd], d)]
+                    p = [n // 2 for n in t] + [n - n // 2 for n in t]
                 x, pad = window(x, w.shape[:nd], s, d, p)
                 conv = partial(tf.nn.convolution, strides=s, padding=pad, dilations=d)
                 if g == 1:
@@ -355,6 +358,7 @@ def onnx2tf(onnx_file: str | Path):
                     y = tf.raw_ops.ResizeNearestNeighbor(images=x, size=size)
                 elif method == b"linear" and (corners or half or mode == b"asymmetric") and not a.get("antialias"):
                     y = tf.raw_ops.ResizeBilinear(images=x, size=size, align_corners=corners, half_pixel_centers=half)
+                    y = tf.cast(y, x.dtype)  # from float32
                 else:
                     raise NotImplementedError(f"unsupported Resize: {a}")
             elif op == "GridSample":
@@ -368,11 +372,11 @@ def onnx2tf(onnx_file: str | Path):
                 y = tf.nn.depth_to_space(x, a["blocksize"])
             elif op == "SpaceToDepth":
                 y = tf.nn.space_to_depth(x, a["blocksize"])
-            elif op == "BatchNormalization":
-                scale = v[i[1]] / np.sqrt(v[i[4]] + a.get("epsilon", 1e-5))
+            elif op == "BatchNormalization" and not a.get("training_mode"):
+                scale = v[i[1]] * (v[i[4]] + a.get("epsilon", 1e-5)) ** -0.5
                 y = x * scale + (v[i[2]] - v[i[3]] * scale)
-            else:  # InstanceNormalization
-                y = normalize(x, range(1, nd + 1), v[i[1]], v[i[2]])
+            else:  # InstanceNormalization, or BatchNormalization without running statistics
+                y = normalize(x, range(int(op == "InstanceNormalization"), nd + 1), v[i[1]], v[i[2]])
             if op.startswith("Conv") and len(i) > 2:
                 y = tf.nn.bias_add(y, v[i[2]])
             return y, nd > 0
@@ -410,6 +414,10 @@ def onnx2tf(onnx_file: str | Path):
                 else:
                     pads = np.reshape(pads, (2, -1)).T[order]
                 mode = a.get("mode", b"constant").decode().upper()
+                if mode == "EDGE":  # repeat the border values, which tf.pad cannot
+                    for j, (b, e) in enumerate(pads):
+                        x = tf.gather(x, np.clip(np.arange(-b, x.shape[j] + e), 0, x.shape[j] - 1), axis=j)
+                    return x, cl
                 y = tf.pad(x, pads, mode, constant_values=0 if value is None else value)
             elif op in reduce:
                 keep = bool(a.get("keepdims", 1))
@@ -425,8 +433,10 @@ def onnx2tf(onnx_file: str | Path):
             return general[op](*xs), False
         x, r = xs[0], len(xs[0].shape)
         if op == "Reshape":
-            shape = xs[1]  # a constant 0 copies the input dimension
-            y = tf.reshape(x, shape if tf.is_tensor(shape) else [int(n) or x.shape[j] for j, n in enumerate(shape)])
+            shape = xs[1]  # a constant 0 copies the input dimension unless allowzero is set
+            if not (tf.is_tensor(shape) or a.get("allowzero")):
+                shape = [int(n) or x.shape[j] for j, n in enumerate(shape)]
+            y = tf.reshape(x, shape)
         elif op == "Squeeze":
             axes = arg(1, "axes")
             y = tf.squeeze(x, None if axes is None else [int(j) for j in axes])

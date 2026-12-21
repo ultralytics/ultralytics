@@ -519,7 +519,7 @@ class ConfusionMatrix(DataExportMixin):
 
         iou = iou.cpu().numpy()
         gt_match = np.full(len(gt_classes), -1)
-        candidates = np.flatnonzero((iou >= iou_thres).any(0))
+        candidates = np.flatnonzero((iou > 0 if iou_thres <= 0 else iou >= iou_thres).any(0))
         for det_idx in candidates[np.argsort(-detections["conf"].cpu().numpy()[candidates], kind="stable")]:
             gt_idx = iou[:, det_idx].argmax()
             if (overlap := iou[gt_idx, det_idx]) > 0 and overlap >= iou_thres:  # zero marks claimed targets

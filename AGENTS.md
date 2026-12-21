@@ -79,7 +79,7 @@ Paths are under `ultralytics/` unless they start with `docs/` or `tests/`.
 - Versions are `MAJOR.MINOR.PATCH`, no suffixes. Bumping `__version__` in `ultralytics/__init__.py` releases: on push to main, `publish.yml` tags, creates the GitHub release, and publishes to PyPI.
 - Ultralytics Actions adds license headers and pushes auto-format commits (`format.yml`), and `docs.yml` pushes ruff fixes and "Auto-update Ultralytics Docs Reference" commits to same-repo PR branches; don't add or revert headers by hand.
 - Google-style docstrings with types in parentheses (`arg1 (int): ...`).
-- Tasks and modes always appear in the order of the `TASKS` and `MODES` tuples in `cfg/__init__.py` (`detect, segment, semantic, depth, classify, pose, obb`; `train, val, predict, export, track, benchmark`) — in tables, navs, prose, code, and the Ultralytics Platform.
+- Tasks and modes always appear in the order of the `TASKS` and `MODES` tuples in `cfg/__init__.py` (`detect, segment, semantic, depth, classify, pose, obb, s3d`; `train, val, predict, export, track, benchmark`) — in tables, navs, prose, code, and the Ultralytics Platform.
 - Precision is the single `quantize` arg and `nms` is tri-state (`None` external NMS, `True` embed NMS on export, `False` NMS-free head where supported); `_handle_deprecation` maps legacy `half`/`int8`/`end2end` onto them, so never use those in new code or docs.
 
 ## Pitfalls

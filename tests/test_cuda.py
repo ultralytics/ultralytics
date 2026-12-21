@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from tests import CUDA_DEVICE_COUNT, CUDA_IS_AVAILABLE, MODEL, SOURCE
+from tests import CUDA_DEVICE_COUNT, CUDA_IS_AVAILABLE, MODEL, PAIRED_SOURCE_TASKS, SOURCE
 from ultralytics import YOLO
 from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS
 from ultralytics.utils import ASSETS, IS_JETSON, WEIGHTS_DIR
@@ -71,7 +71,11 @@ def test_onnx_dynamic_spatial_outputs(tmp_path):
     [  # generate all combinations except for exclusion cases
         (task, dynamic, batch, simplify, nms)
         for task, dynamic, batch, simplify, nms in product(
-            ["detect"] if IS_JETSON else sorted(TASKS), [True, False], [1, 2], [True, False], [None, True, False]
+            ["detect"] if IS_JETSON else sorted(set(TASKS) - PAIRED_SOURCE_TASKS),
+            [True, False],
+            [1, 2],
+            [True, False],
+            [None, True, False],
         )
         if not ((task == "classify" and nms is True) or (task == "obb" and nms is True and not TORCH_1_13))
     ],
@@ -101,7 +105,9 @@ def test_export_onnx_matrix(task, dynamic, batch, simplify, nms):
         (task, dynamic, quantize, batch)
         # Limit Jetson task coverage for slow CI speed; full task coverage remains on GPU CI.
         # for task, dynamic, quantize, batch in product(TASKS, [True, False], [8, 16], [1, 2])
-        for task, dynamic, quantize, batch in product(["detect"] if IS_JETSON else sorted(TASKS), [True], [8, 16], [2])
+        for task, dynamic, quantize, batch in product(
+            ["detect"] if IS_JETSON else sorted(set(TASKS) - PAIRED_SOURCE_TASKS), [True], [8, 16], [2]
+        )
     ]
     + [("detect", False, 8, 2)],  # exercise TensorRT 7-10 implicit INT8 quantization on GPU CI
 )

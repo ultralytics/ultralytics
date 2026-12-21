@@ -149,7 +149,11 @@ class BaseValidator:
             self.args.conf = 0.01 if self.args.task == "obb" else 0.001  # reduce OBB val memory usage
         if self.args.iou is None:
             self.args.iou = 0.7  # highest mAP; predict defaults to 0.5
-        self.args.imgsz = check_imgsz(self.args.imgsz, max_dim=1)
+        # NOTE: allow rectangular val imgsz=[h,w] for s3d
+        if getattr(self.args, "task", None) == "s3d":
+            self.args.imgsz = check_imgsz(self.args.imgsz, min_dim=2, max_dim=2)
+        else:
+            self.args.imgsz = check_imgsz(self.args.imgsz, max_dim=1)
 
         self.plots = {}
         self._plot_threads = []
@@ -287,9 +291,14 @@ class BaseValidator:
                     f"Setting batch={self.args.batch} input of shape ({self.args.batch}, 3, {imgsz[0]}, {imgsz[1]})"
                 )
 
-            self.data = (check_cls_dataset if self.args.task == "classify" else check_det_dataset)(
-                self.args.data, split=self.args.split
-            )
+            if self.args.task == "s3d" and str(self.args.data).rsplit(".", 1)[-1] in {"yaml", "yml"}:
+                # For s3d, use task-specific get_dataset() to handle stereo paths/metadata
+                if not (isinstance(self.data, dict) and self.data.get("channels") == 6):
+                    self.data = self.get_dataset()
+            else:
+                self.data = (check_cls_dataset if self.args.task == "classify" else check_det_dataset)(
+                    self.args.data, split=self.args.split
+                )
 
             if self.device.type in {"cpu", "mps"}:
                 self.args.workers = 0  # faster CPU val as time dominated by inference, not dataloading

@@ -261,7 +261,7 @@ Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVI
 
 ### Android NPU Setup
 
-The [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs a static INT8 (`quantize=8`) model exported with Ultralytics 8.4.251 or newer on the phone's NPU only when `useGpu` is `true` (the default), the app packages LiteRT's runtime for that NPU vendor, the phone runs Android 12 or later, and the whole model compiles for the NPU. Otherwise the plugin runs the model on the GPU, or on the XNNPACK CPU backend when the GPU cannot compile it. The plugin adds no NPU runtime itself, so add the runtime of each vendor you target to `android/app/build.gradle`, and set `useLegacyPackaging = true` so that Android extracts the native libraries LiteRT loads:
+The [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs a static INT8 (`quantize=8`) model exported with Ultralytics 8.4.251 or newer on the phone's NPU only when `useGpu` is `true` (the default), the app packages LiteRT's runtime for that NPU vendor, the phone runs Android 12 or later, and the whole model compiles for the NPU. Otherwise, with `useGpu` true, the plugin runs the model on the GPU, or on the XNNPACK CPU backend when the GPU cannot compile it; with `useGpu: false` it runs on the CPU. The plugin adds no NPU runtime itself, so add the runtime of each vendor you target to `android/app/build.gradle`, and set `useLegacyPackaging = true` so that Android extracts the native libraries LiteRT loads:
 
 ```groovy
 android {

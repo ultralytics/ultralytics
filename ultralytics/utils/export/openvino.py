@@ -57,7 +57,7 @@ def torch2openvino(
         ignored_scope = None
         # Keep the head decode float: one INT8 scale over boxes and scores, or over the exp of depth, clips it
         if head is not None:
-            ignored_scope = nncf.IgnoredScope(
+            ignored_scope = (getattr(nncf, "Scope", None) or nncf.IgnoredScope)(  # nncf>=3.5 renamed it to Scope
                 names=[
                     op.get_friendly_name()
                     for op in ov_model.get_ordered_ops()

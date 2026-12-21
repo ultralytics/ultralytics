@@ -1,14 +1,14 @@
 ---
 comments: true
-description: Customize the Ultralytics YOLO trainer to log custom metrics, weight classes, freeze the backbone, set per-layer learning rates, sync BatchNorm, and clip gradients.
-keywords: Ultralytics, YOLO, Custom Trainer, DetectionTrainer, BaseTrainer, Custom Metrics, F1 Score, Class Weights, Backbone Freezing, Per-Layer Learning Rate, SyncBatchNorm, Gradient Clipping, Multi-GPU Training, Fine-Tuning, Transfer Learning
+description: Subclass the Ultralytics YOLO26 task trainer and pass it to model.train(trainer=...) to log per-class F1, set class weights, pick best.pt by mAP50, unfreeze the backbone, set per-layer learning rates, use SyncBatchNorm, and clip gradients.
+keywords: Ultralytics, YOLO, Custom Trainer, DetectionTrainer, BaseTrainer, Custom Metrics, F1 Score, Class Weights, Backbone Freezing, Per-Layer Learning Rate, SyncBatchNorm, Gradient Clipping, Multi-GPU Training, Fine-Tuning, Transfer Learning, YOLO26, SegmentationTrainer, build_optimizer, optimizer_step
 ---
 
 # Customizing Trainer
 
-The Ultralytics training pipeline is built around `BaseTrainer` and task-specific trainers like `DetectionTrainer`. These classes handle the training loop, validation, checkpointing, and logging out of the box. When you need more control — tracking custom metrics, adjusting loss weighting, or implementing learning rate schedules — you can subclass the trainer and override specific methods.
+The Ultralytics training pipeline is built around `BaseTrainer` and task-specific trainers like `DetectionTrainer`, which handle the training loop, validation, checkpointing, and logging. To change behavior that no [training argument](../usage/cfg.md#train-settings) exposes, subclass the trainer for your model's task, override one method, and pass the class to `model.train(trainer=...)`. Check the arguments first: class weighting (`cls_pw`), layer freezing (`freeze`), loss gains (`box`, `cls`, `dfl`), and the optimizer (`optimizer`, `lr0`) need no subclass. The [Advanced Customization](../usage/engine.md) page explains the `BaseTrainer` architecture, and the [`BaseTrainer` reference](../reference/engine/trainer.md) lists every method you can override.
 
-This guide walks through seven common customizations:
+This guide walks through eight common customizations of Ultralytics YOLO and RT-DETR training:
 
 1. [Logging custom metrics (F1 score)](#logging-custom-metrics) at the end of each [epoch](https://www.ultralytics.com/glossary/epoch)
 2. [Adding class weights](#adding-class-weights) to handle class imbalance
@@ -17,14 +17,11 @@ This guide walks through seven common customizations:
 5. [Specifying per-layer learning rates](#per-layer-learning-rates)
 6. [Synchronizing BatchNorm across GPUs](#synchronized-batchnorm-for-multi-gpu-training) for multi-GPU training
 7. [Configuring gradient clipping](#configurable-gradient-clipping) for stability tuning
-
-!!! tip "Prerequisites"
-
-    Before reading this guide, make sure you're familiar with the basics of [training YOLO models](../modes/train.md) and the [Advanced Customization](../usage/engine.md) page, which covers the `BaseTrainer` architecture.
+8. [Training with partial class annotations](#training-with-partial-class-annotations) when datasets cover different classes
 
 ## How Custom Trainers Work
 
-The `YOLO` model class accepts a `trainer` parameter in the `train()` method. This allows you to pass your own trainer class that extends the default behavior:
+The Ultralytics `YOLO` model class accepts a `trainer` parameter in the `train()` method. This allows you to pass your own trainer class that extends the default behavior:
 
 ```python
 from ultralytics import YOLO
@@ -41,7 +38,9 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=10, trainer=CustomTrainer)
 ```
 
-Your custom trainer inherits all functionality from `DetectionTrainer`, so you only need to override the specific methods you want to customize.
+Pass the class, not an instance; `train()` builds the trainer itself. Your custom trainer inherits all functionality from `DetectionTrainer`, so you only need to override the specific methods you want to customize.
+
+Subclass the trainer your model trains with by default: `DetectionTrainer` for YOLO detection models, and `SegmentationTrainer`, `SemanticSegmentationTrainer`, `DepthTrainer`, `ClassificationTrainer`, `PoseTrainer`, or `OBBTrainer` from `ultralytics.models.yolo.<task>` for the other tasks; RT-DETR, YOLO-World, and YOLOE models use `RTDETRTrainer`, `WorldTrainer`, and `YOLOETrainer` (`YOLOESegTrainer` for YOLOE segmentation). A `DetectionTrainer` subclass passed to a `yolo26n-seg.pt` model trains without the mask loss and then fails at the first validation with `AttributeError`; with a `yolo26n-cls.pt` model it stops with `No labels found`.
 
 ## Logging Custom Metrics
 
@@ -83,7 +82,7 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=5, trainer=MetricsTrainer)
 ```
 
-This logs the mean F1 score across all classes represented in validation and a per-class breakdown after each validation run.
+This logs the mean F1 score across all classes represented in validation and a per-class breakdown after each epoch's validation; the final evaluation of `best.pt` does not call `validate()` and logs no F1. The same override works for segment, pose, and OBB trainers, where `metrics.box` holds the box F1 and `metrics.seg` or `metrics.pose` the mask or keypoint metrics.
 
 !!! note "Available Metrics"
 
@@ -102,7 +101,7 @@ This logs the mean F1 score across all classes represented in validation and a p
 
 ## Adding Class Weights
 
-Set `cls_pw` between `0.0` and `1.0` to apply normalized inverse-frequency weights to the classification loss. Override the existing weight computation only when you need hand-picked ratios:
+Setting `cls_pw` above `0` already applies [frequency-based class weights](../modes/train.md#how-do-i-train-a-model-on-an-imbalanced-dataset) to the classification loss. Override `compute_class_weights()` only when you need hand-picked ratios:
 
 ```python
 import numpy as np
@@ -123,10 +122,16 @@ class WeightedTrainer(DetectionTrainer):
 
 
 model = YOLO("yolo26n.pt")
-model.train(data="custom.yaml", epochs=10, cls_pw=1.0, trainer=WeightedTrainer)
+model.train(data="coco8.yaml", epochs=10, cls_pw=1.0, trainer=WeightedTrainer)
 ```
 
-`set_class_weights()` normalizes these values to a mean of 1.0 and stores them on the model, where the existing detection loss applies them. The indices above require a dataset with at least two classes.
+`set_class_weights()` normalizes these values to a mean of 1.0, logs them as `Class weights:`, and stores them on the model, where the existing loss applies them. The override runs only with `cls_pw` above `0` (the default `0.0` skips class weighting) and is never called by the RT-DETR, YOLO-World, and YOLOE trainers. The indices above require a dataset with at least two classes.
+
+## Training with Partial Class Annotations
+
+When merging detection datasets with different class coverage, unannotated classes in an image act as false negatives under standard binary cross-entropy. A custom `DetectionTrainer` can attach an image-level boolean class coverage mask and mask out unknown negative targets while keeping classification loss for covered classes and assigned positives.
+
+The external [yolo-annotation-coverage repository](https://github.com/adventcavalier/yolo-annotation-coverage) provides a complete `CoverageTrainer` example, unit tests, and a reproducible 3-seed benchmark training `yolo26n` from random initialization on 8,726 LVIS v1 training images with natural federated class gaps and evaluating on all 5,000 exhaustively annotated COCO `val2017` images (`person`, `chair`, `cup`, `bottle`), improving paired COCO mAP<sub>50-95</sub> across all three seeds (+3.92 ± 0.35 pp at epoch 100 and +2.14 ± 0.39 pp at `best.pt`). The implementation adapts Chapter 3 of Jonathan Hart's [_Machine Learning for Digital Appraisal of Book Conditions_](https://proquest.com/docview/3419190957) and targets whole-class gaps per image rather than missing instances within an annotated class.
 
 ## Saving the Best Model by Custom Metric
 
@@ -155,18 +160,7 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=20, trainer=CustomSaveTrainer)
 ```
 
-`BaseTrainer.validate()` updates `best_fitness` using the default metric, so capture its previous value before calling it.
-
-!!! note "Available Metrics"
-
-    Common metrics available in `self.metrics` after validation include:
-
-    | Key                    | Description         |
-    | ---------------------- | ------------------- |
-    | `metrics/precision(B)` | Precision           |
-    | `metrics/recall(B)`    | Recall              |
-    | `metrics/mAP50(B)`     | mAP at IoU 0.5      |
-    | `metrics/mAP50-95(B)`  | mAP at IoU 0.5:0.95 |
+`BaseTrainer.validate()` updates `best_fitness` using the default metric, so capture its previous value before calling it. [Early stopping](../modes/train.md#train-settings) (`patience`) follows the returned fitness too. For detection, the other keys are `metrics/precision(B)`, `metrics/recall(B)`, and `metrics/mAP50-95(B)`; segment and pose runs add `(M)` and `(P)` keys.
 
 ## Freezing and Unfreezing the Backbone
 
@@ -210,13 +204,9 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=20, freeze=10, trainer=FreezingTrainer)
 ```
 
-The `freeze=10` parameter freezes the first 10 layers (indices 0-9) at training start, which covers most of the YOLO26 backbone. The backbone spans layers 0-10, so `freeze=10` leaves the final C2PSA block (layer 10) trainable; use `freeze=11` to freeze the entire backbone. The `on_train_epoch_start` callback fires at the beginning of each epoch and unfreezes those requested layers once the freeze period is complete, while preserving permanently frozen DFL and distillation-teacher parameters.
+`freeze=10` freezes layers 0-9 at training start; see [Freezing Layers](finetuning-guide.md#freezing-layers) for the YOLO26 backbone depth and the other `freeze` forms. The [`on_train_epoch_start`](../usage/callbacks.md#trainer-callbacks) callback fires at the beginning of each epoch and, once `FREEZE_EPOCHS` have passed, unfreezes the requested layers and returns their BatchNorm layers to training mode. A run resumed after that epoch never reaches the check and keeps the layers frozen. Layers the trainer always freezes stay frozen: `.dfl` on heads with `reg_max > 1` and the teacher in [knowledge distillation](knowledge-distillation.md).
 
-!!! tip "Choosing What to Freeze"
-
-    - `freeze=10` freezes the first 10 layers, indices 0-9 (most of the YOLO26 backbone; use `freeze=11` to include the final C2PSA block at layer 10)
-    - `freeze=[0, 1, 2, 3]` freezes specific layers by index
-    - Higher `FREEZE_EPOCHS` values give the head more time to adapt before the backbone changes
+The callback works on a single GPU only. With multiple GPUs, DistributedDataParallel is built while the layers are still frozen, so the gradients of the unfrozen layers are not synchronized and each GPU's copy of the model drifts apart. For multi-GPU training, run the two phases as separate `train()` calls, as in [Two-Stage Fine-Tuning](finetuning-guide.md#two-stage-fine-tuning).
 
 ## Per-Layer Learning Rates
 
@@ -263,13 +253,13 @@ model = YOLO("yolo26n.pt")
 model.train(data="coco8.yaml", epochs=20, trainer=PerLayerLRTrainer)
 ```
 
-### RT-DETR Variant
-
 For RT-DETR, use the same override with `RTDETRTrainer` as the parent and load the checkpoint with `RTDETR("rtdetr-l.pt")`.
+
+In both variants the checkpoint stores the split parameter groups, so [resume](../modes/train.md#resuming-interrupted-trainings) the run with the same trainer, `YOLO("path/to/last.pt").train(resume=True, trainer=PerLayerLRTrainer)`; resuming without it raises `ValueError: loaded state dict has a different number of parameter groups`.
 
 ## Synchronized BatchNorm for Multi-GPU Training
 
-When [training on multiple GPUs](https://www.ultralytics.com/glossary/distributed-training) with DistributedDataParallel, the default `BatchNorm2d` layers compute statistics independently on each GPU. For RT-DETR fine-tuning and other recipes that use small per-GPU batch sizes, per-GPU batch statistics can be noisy. PyTorch's `SyncBatchNorm` synchronizes mean and variance across all ranks for a single global batch statistic, which often improves convergence at the cost of a small inter-GPU communication overhead.
+When [training on multiple GPUs](https://www.ultralytics.com/glossary/distributed-training) with DistributedDataParallel, the default `BatchNorm2d` layers compute statistics independently on each GPU. For RT-DETR fine-tuning and other recipes that use small per-GPU batch sizes, per-GPU batch statistics can be noisy. PyTorch's `SyncBatchNorm` synchronizes mean and variance across all ranks for a single global batch statistic, at the cost of inter-GPU communication in every BatchNorm layer.
 
 The conversion has to happen after the model is on the GPU but before DDP wraps it. The cleanest hook for this is `set_model_attributes()`, which `BaseTrainer` calls in exactly that window:
 
@@ -294,19 +284,11 @@ model = RTDETR("rtdetr-l.pt")
 model.train(data="coco8.yaml", epochs=20, device=[0, 1], trainer=SyncBNTrainer)
 ```
 
-The `world_size > 1` guard ensures the trainer is safe to use in single-GPU runs as well; on a single GPU the conversion is skipped and training proceeds with regular `BatchNorm2d`. The same pattern works for YOLO by switching the parent class to `DetectionTrainer`.
-
-!!! tip "When to use SyncBatchNorm"
-
-    | Scenario                                       | Recommendation           |
-    | ---------------------------------------------- | ------------------------ |
-    | Multi-GPU training, small per-GPU batch (≤ 16) | Enable                   |
-    | Multi-GPU training, large per-GPU batch (≥ 32) | Optional; minor benefit  |
-    | Single-GPU training                            | Not applicable (skipped) |
+The `world_size > 1` guard ensures the trainer is safe to use in single-GPU runs as well; on a single GPU the conversion is skipped and training proceeds with regular `BatchNorm2d`. The same pattern works for YOLO by switching the parent class to `DetectionTrainer`. The saved RT-DETR checkpoint keeps the `SyncBatchNorm` layers and loads for prediction and validation on a single GPU or CPU.
 
 ## Configurable Gradient Clipping
 
-The default trainer clips gradients to `max_norm=10.0` in `optimizer_step()`, a loose value tuned for YOLO models where gradients rarely exceed it. DETR-family detectors (RT-DETR, DEIM, DINO) typically use much tighter values such as `0.1` to stabilize the decoder's cross-attention layers, where gradient magnitudes can spike. To override the clip value, subclass the trainer and override `optimizer_step()`:
+The default trainer clips the total gradient norm to `max_norm=10.0` in `optimizer_step()`, and this limit is active on nearly every step: training on COCO128 at the default `batch=16` with Ultralytics 8.4.244, the unclipped norm ran 120-300 for YOLO26n, whose detection loss is multiplied by the batch size, and 48-106 for RT-DETR-l. The [original RT-DETR recipe](https://github.com/lyuwenyu/RT-DETR/blob/main/rtdetr_pytorch/configs/rtdetr/include/optimizer.yml) clips at `0.1`, about 800 times below the RT-DETR-l median, so measure the norm on your own run before choosing a value. To override the clip value, subclass the trainer and override `optimizer_step()`:
 
 ```python
 import torch
@@ -340,65 +322,12 @@ model.train(data="coco8.yaml", epochs=20, trainer=CustomClipTrainer)
 
 The same trainer works for YOLO by switching the parent class to `DetectionTrainer` (`from ultralytics.models.yolo.detect import DetectionTrainer`) and loading a YOLO checkpoint with `YOLO("yolo26n.pt")`. The `optimizer_step` body is unchanged.
 
-!!! tip "Typical `clip_grad_norm` values"
-
-    | Architecture family          | Typical `max_norm` |
-    | ---------------------------- | ------------------ |
-    | RT-DETR / DEIM / DETR family | `0.1`              |
-    | YOLO (Ultralytics default)   | `10.0`             |
-    | Disable clipping             | `0`                |
-
 ## FAQ
 
-### How do I pass a custom trainer to YOLO?
+### Does a custom trainer work with multi-GPU training?
 
-Pass your custom trainer class (not an instance) to the `trainer` parameter in `model.train()`:
+Yes, a custom trainer works with Ultralytics YOLO multi-GPU training: with `device=[0, 1]`, the trainer class is sent to each DistributedDataParallel worker with `cloudpickle`, so a class defined in the training script needs no separate module. Each worker builds the trainer again from the class and the callbacks already registered, so a callback added in `__init__` is registered twice in every worker and must be safe to run twice, as `unfreeze_backbone` is, though [unfreezing the backbone](#freezing-and-unfreezing-the-backbone) needs a single GPU.
 
-```python
-from ultralytics import YOLO
-from ultralytics.models.yolo.detect import DetectionTrainer
+### Do I need the custom trainer to use the trained weights?
 
-
-class MyCustomTrainer(DetectionTrainer):
-    """A custom trainer that extends DetectionTrainer."""
-
-
-model = YOLO("yolo26n.pt")
-model.train(data="coco8.yaml", trainer=MyCustomTrainer)
-```
-
-The `YOLO` class handles trainer instantiation internally. See the [Advanced Customization](../usage/engine.md) page for more details on the trainer architecture.
-
-### Which BaseTrainer methods can I override?
-
-Key methods available for customization:
-
-| Method               | Purpose                           |
-| -------------------- | --------------------------------- |
-| `validate()`         | Run validation and return metrics |
-| `build_optimizer()`  | Construct the optimizer           |
-| `save_model()`       | Save training checkpoints         |
-| `get_model()`        | Return the model instance         |
-| `get_validator()`    | Return the validator instance     |
-| `get_dataloader()`   | Build the dataloader              |
-| `preprocess_batch()` | Preprocess input batch            |
-| `label_loss_items()` | Format loss items for logging     |
-
-For the full API reference, see the [`BaseTrainer` documentation](../reference/engine/trainer.md).
-
-### Can I use callbacks instead of subclassing the trainer?
-
-Yes, for simpler customizations, [callbacks](../usage/callbacks.md) are often sufficient. Available callback events include `on_train_start`, `on_train_epoch_start`, `on_train_epoch_end`, `on_fit_epoch_end`, and `on_model_save`. These allow you to hook into the training loop without subclassing. The backbone freezing example above demonstrates this approach.
-
-### How do I customize the loss function without subclassing the model?
-
-If your change is simpler (such as adjusting loss gains), you can modify the [hyperparameters](https://www.ultralytics.com/glossary/hyperparameter-tuning) directly:
-
-```python
-from ultralytics import YOLO
-
-model = YOLO("yolo26n.pt")
-model.train(data="coco8.yaml", box=10.0, cls=1.5, dfl=2.0)
-```
-
-On YOLO26, `dfl` scales the logged `l1_loss` because its detection head uses `reg_max: 1`; on models with `reg_max > 1` it scales `dfl_loss`.
+No, an Ultralytics YOLO checkpoint stores the model and its training arguments (and, until training finishes, the optimizer state), not the trainer class, so `YOLO("runs/detect/train/weights/best.pt")` predicts and validates in any script without it. The exception is a `get_model()` override that returns your own model class: that class must be importable when the checkpoint is loaded. To resume an interrupted run, pass the same trainer again, as [Per-Layer Learning Rates](#per-layer-learning-rates) shows.

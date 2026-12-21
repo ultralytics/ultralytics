@@ -12,10 +12,10 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_BREAK_SYSTEM_PACKAGES=1 \
     UV_BREAK_SYSTEM_PACKAGES=1
 
-# Downloads to user config dir
-ADD https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
+# Share fonts across users and config directories
+ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.Unicode.ttf \
-    /root/.config/Ultralytics/
+    /usr/local/share/fonts/
 
 # Install dependencies and cleanup
 ADD https://developer.download.nvidia.com/compute/cudss/0.7.1/local_installers/cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb .
@@ -23,7 +23,7 @@ RUN dpkg -i cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb && \
     cp /var/cudss-local-tegra-repo-ubuntu2204-0.7.1/cudss-*-keyring.gpg /usr/share/keyrings/ && \
     apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
-    git python3-pip libopenmpi-dev libopenblas-base libomp-dev cudss && \
+    libfribidi0 git python3-pip libopenmpi-dev libopenblas-base libomp-dev cudss && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

@@ -142,7 +142,7 @@ def postprocess(outputs: list[np.ndarray], img: np.ndarray, imgsz: tuple[int, in
     if task == "segment":
         r["masks"] = _masks(outputs[1][0], extra, boxes, img.shape[:2], imgsz, crop)
     elif task == "pose":
-        kpts = extra.reshape(len(extra), -1, kpt_dim).copy()  # (x, y[, visibility]) per keypoint
+        kpts = extra.reshape(len(extra), extra.shape[1] // kpt_dim, kpt_dim).copy()  # (x, y[, visibility]) per keypoint
         kpts[..., :2] = (kpts[..., :2] - [left, top]) / gain
         r["kpts"] = kpts
     return r

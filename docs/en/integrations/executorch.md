@@ -10,14 +10,14 @@ keywords: YOLO26, ExecuTorch, ExecuTorch export, pte, XNNPACK, PyTorch, INT8 qua
 
 ## At a Glance
 
-| Property          | Details                                                                                                              |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `format` argument | `executorch`                                                                                                         |
-| Output            | `yolo26n_executorch_model/`, a directory with `model.pte` and [`metadata.yaml`](#output-format)                      |
-| Runs on           | ARM and x86 CPUs through XNNPACK: Android and iOS devices, embedded Linux boards such as the Raspberry Pi, desktops  |
-| Runtime           | ExecuTorch: the `executorch` Python package, or the ExecuTorch libraries for Android, iOS, and C++                   |
-| Precision         | FP32 (default), FP16, and INT8. YOLO26n is 9.9 MB in FP32, 9.8 MB in FP16, and 3.2 MB in INT8                        |
-| Export host       | Linux x86-64 and macOS on Apple silicon, with Python 3.10 or newer and PyTorch 2.9 or newer. The export needs no GPU |
+| Property          | Details                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `format` argument | `executorch`                                                                                                                    |
+| Output            | `yolo26n_executorch_model/`, a directory with `model.pte` and [`metadata.yaml`](#output-format)                                 |
+| Runs on           | ARM and x86 CPUs through XNNPACK: Android and iOS devices, embedded Linux boards such as the Raspberry Pi, desktops             |
+| Runtime           | ExecuTorch: the `executorch` Python package, or the ExecuTorch libraries for Android, iOS, and C++                              |
+| Precision         | FP32 (default), FP16, and INT8. YOLO26n is 9.9 MB in FP32, 9.8 MB in FP16, and 3.2 MB in INT8                                   |
+| Export host       | Linux x86-64 and ARM64, and macOS on Apple silicon, with Python 3.10 or newer and PyTorch 2.9 or newer. The export needs no GPU |
 
 !!! tip "Export in the cloud"
 
@@ -36,12 +36,12 @@ The first export installs the [`executorch`](https://pypi.org/project/executorch
 
 To install `executorch` before the first export, run `pip install "ultralytics[export-executorch]"` instead, which also limits `numpy` to 2.3.5 or older; the export then installs nothing. For an editable repository install, use `pip install -e ".[export-base,export-executorch]"`. The export has these version requirements:
 
-| Requirement      | Version                                                                                                                                                                                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python           | 3.10 or newer for FP32 and 3.11 or newer for FP16 and INT8. FP32 exports ran with every version from 3.10 to 3.15 and INT8 exports with 3.11 to 3.15. On Python 3.10, pip installs PyTorch 2.14.1 and `executorch` 1.5.1, which exports FP32 only                    |
-| PyTorch          | 2.9.0 or newer for FP32, the version the export checks for; the oldest version run for this page was 2.12.1. FP16 and INT8 need PyTorch 2.15.0, the version that `executorch` 1.6.0 requires                                                                         |
-| `executorch`     | Installed by the first export. FP16 and INT8 need 1.6.0 or newer. The first export installed 1.6.0 with PyTorch 2.15.0, 1.5.1 with PyTorch 2.13.0 and 2.14.1, and 1.3.1 with PyTorch 2.12.1; below PyTorch 2.13, Ultralytics installs `executorch` older than 1.5    |
-| Operating system | `executorch` 1.6.0 has packages for Linux x86-64 and ARM64 with glibc 2.28 or newer, macOS 14 or newer on Apple silicon, and Windows x86-64. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M4; ARM64 Linux and Windows were not run |
+| Requirement      | Version                                                                                                                                                                                                                                                                                |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python           | 3.10 or newer for FP32 and 3.11 or newer for FP16 and INT8. FP32 exports ran with every version from 3.10 to 3.15 and INT8 exports with 3.11 to 3.15. On Python 3.10, pip installs PyTorch 2.14.1 and `executorch` 1.5.1, which exports FP32 only                                      |
+| PyTorch          | 2.9.0 or newer for FP32, the version the export checks for; the oldest version run for this page was 2.12.1. FP16 and INT8 need PyTorch 2.15.0, the version that `executorch` 1.6.0 requires                                                                                           |
+| `executorch`     | Installed by the first export. FP16 and INT8 need 1.6.0 or newer. The first export installed 1.6.0 with PyTorch 2.15.0, 1.5.1 with PyTorch 2.13.0 and 2.14.1, and 1.3.1 with PyTorch 2.12.1; below PyTorch 2.13, Ultralytics installs `executorch` older than 1.5                      |
+| Operating system | `executorch` 1.6.0 has packages for Linux x86-64 and ARM64 with glibc 2.28 or newer, macOS 14 or newer on Apple silicon, and Windows x86-64. Exports for this page ran on Ubuntu 24.04 x86-64, on macOS 27 with an Apple M4, and on Debian 13 on a Raspberry Pi 5; Windows was not run |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export your model and load the exported directory to run inference or validate its accuracy:
 
@@ -330,7 +330,7 @@ val predictions = outputs[0].toTensor().dataAsFloatArray
 
 ### Embedded Linux
 
-On a board that runs Python, such as a Raspberry Pi with a 64-bit operating system, install the package with `pip install ultralytics` and load the directory with `YOLO()` as in the [Quickstart](#quickstart); the `executorch` packages for ARM Linux are 64-bit only, and this was not run on a board for this page. In a C++ application, use the ExecuTorch C++ API:
+On a board that runs Python, such as a [Raspberry Pi](../guides/raspberry-pi.md#use-executorch-on-raspberry-pi-5) with a 64-bit operating system, install the package with `pip install ultralytics` and load the directory with `YOLO()` as in the [Quickstart](#quickstart); the `executorch` packages for ARM Linux are 64-bit only. In a C++ application, use the ExecuTorch C++ API:
 
 ```cpp
 #include <executorch/extension/module/module.h>
@@ -370,32 +370,34 @@ const auto outputs = module.forward(input_tensor);
 - **Fixed input shape**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='executorch'`. Export again to change the image size or the batch size.
 - **RT-DETR in INT8**: a `quantize=8` export of RT-DETR-L failed with `Missing out variants: {'quantized_decomposed::dequantize_per_channel'}` in both of two runs. The FP32 export works.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='executorch' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export the checkpoint you started the fine-tuning from with `quantize=8` instead.
-- **Windows and ARM64 Linux**: `executorch` has packages for both, but exports there were not run for this page, and the Ultralytics tests skip the ExecuTorch export on Windows.
+- **Windows**: `executorch` has a package for it, but exports there were not run for this page, and the Ultralytics tests skip the ExecuTorch export on Windows.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
 
 ## Benchmarks
 
-The Ultralytics team benchmarked YOLO26 models on a Raspberry Pi 5, comparing speed and accuracy between PyTorch and ExecuTorch.
+The Ultralytics team benchmarked YOLO26 models on a Raspberry Pi 5, comparing speed and accuracy between PyTorch and ExecuTorch at FP32 and FP16.
 
 !!! tip "Performance"
 
     === "Raspberry Pi 5"
 
-        | Model   | Format     | Status | Size (MB) | metrics/mAP50-95(B) | Inference time (ms/im) |
-        | ------- | ---------- | ------ | --------- | ------------------- | ---------------------- |
-        | YOLO26n | PyTorch    | ✅     | 5.3       | 0.4790              | 314.80                 |
-        | YOLO26n | ExecuTorch | ✅     | 9.4       | 0.4800              | 142                    |
-        | YOLO26s | PyTorch    | ✅     | 19.5      | 0.5730              | 930.90                 |
-        | YOLO26s | ExecuTorch | ✅     | 36.5      | 0.5780              | 376.1                  |
+        | Model   | Format            | Status | Size (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
+        | ------- | ----------------- | ------ | --------- | ---------------------- | ---------------------- |
+        | YOLO26n | PyTorch           | ✅     | 5.3       | 0.4805                 | 357.77                 |
+        | YOLO26n | ExecuTorch (FP32) | ✅     | 9.4       | 0.4805                 | 126.08                 |
+        | YOLO26n | ExecuTorch (FP16) | ✅     | 9.4       | 0.4804                 | 64.60                  |
+        | YOLO26s | PyTorch           | ✅     | 19.5      | 0.5701                 | 1042.28                |
+        | YOLO26s | ExecuTorch (FP32) | ✅     | 36.4      | 0.5701                 | 345.30                 |
+        | YOLO26s | ExecuTorch (FP16) | ✅     | 36.4      | 0.5682                 | 162.56                 |
 
-    Benchmarked with Ultralytics 8.4.9
+    Benchmarked with Ultralytics 8.4.239
 
     !!! note
 
         Inference time does not include pre/post-processing.
 
-This table was recorded with that earlier version and was not measured again for this page; its validation dataset and image size are not recorded. Its Size column is the whole export directory in MiB (2^20 bytes); a current YOLO26n export is also 9.4 in that unit, and 9.9 MB in the Size table below. The [Raspberry Pi guide](../guides/raspberry-pi.md#raspberry-pi-5-yolo26-benchmarks) compares ExecuTorch with seven other formats on the same board.
+The models were validated on COCO128 at an image size of 640. The Size column is the whole export directory in MiB (2^20 bytes), so the FP32 YOLO26n export is 9.4 here and 9.9 MB in the Size table below. The [Raspberry Pi guide](../guides/raspberry-pi.md#raspberry-pi-5-yolo26-benchmarks) compares ExecuTorch with seven other formats on the same board.
 
 ### FP32 and INT8 on a Server CPU
 
@@ -459,7 +461,7 @@ Measured with `ultralytics` 8.4.215, `executorch` 1.6.0, PyTorch 2.15.0, and ONN
 
 ### Does an ExecuTorch model from Ultralytics use the GPU or NPU of a phone?
 
-No. The export lowers the model to XNNPACK only, which runs on the CPU. ExecuTorch has other backends, such as Core ML, Vulkan, and Qualcomm AI Engine, but a model has to be lowered to them at export, and Ultralytics does not do that. To use the GPU or NPU with an Ultralytics export, see [Core ML](coreml.md) for Apple devices, [Qualcomm QNN](qnn.md) for Snapdragon NPUs, and [LiteRT](litert.md) for Android GPUs.
+No. The export lowers the model to XNNPACK only, which runs on the CPU. ExecuTorch has other backends, such as Core ML, Vulkan, and Qualcomm AI Engine, but a model has to be lowered to them at export, and Ultralytics does not do that. To use the GPU or NPU with an Ultralytics export, see [Core ML](coreml.md) for Apple devices, [Qualcomm QNN](qnn.md) for Snapdragon NPUs, and [LiteRT](litert.md) for Android GPUs and Snapdragon and MediaTek NPUs.
 
 ### Should I use ExecuTorch or LiteRT for a mobile app?
 

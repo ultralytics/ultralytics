@@ -173,12 +173,12 @@ For FP16, each generation selects the reference phone SoC in the table. The Snap
 
 W8A16 calibrates per-channel 8-bit weights and 16-bit activations with ONNX Runtime's QDQ flow. FP16 (`quantize=16`) compiles the float graph directly for the selected SoC and skips calibration. The Snapdragon 888 (`name=68`) supports W8A16 only.
 
-| `quantize`         | Result                                                                                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB.                                                                                                |
-| `16`               | FP16 context binary. YOLO26n is 6.4 MB. Needs no calibration `data`.                                                                    |
-| `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).`  |
-| `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + INT16 activations).` |
+| `quantize`         | Result                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| unset or `'w8a16'` | W8A16 context binary. YOLO26n is 3.6 MB.                                                                                                 |
+| `16`               | FP16 context binary. YOLO26n is 6.4 MB. Needs no calibration `data`.                                                                     |
+| `8`                | Fails with `quantize=8 (INT8) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + 16-bit activations).`  |
+| `32`               | Fails with `quantize=32 (FP32) is not supported; format='qnn' supports quantize=16 (FP16), 'w8a16' (INT8 weights + 16-bit activations).` |
 
 Both precisions use `float32` input and output tensors, except for the semantic class map. To export FP16 for a Snapdragon X Elite, run:
 
@@ -279,8 +279,9 @@ names = ast.literal_eval(session.get_modelmeta().custom_metadata_map["names"])  
 On a Windows on Snapdragon laptop, or a Linux ARM64 board whose BSP provides the HTP runtime (see [Qualcomm Linux Boards](#qualcomm-linux-boards)), install the package with `pip install ultralytics onnxruntime-qnn` and copy `yolo26n_qnn.onnx` to it. `YOLO("yolo26n_qnn.onnx")` then registers the QNN Execution Provider and runs the context binary with its HTP backend. The exports made with `onnxruntime-qnn` 2.8.0 for this page ran on such a laptop, see the [Windows measurements](#windows-on-snapdragon-laptop).
 
 - **Matching HTP**: export with the `name` of the HTP generation of your device.
-- **Android apps**: the README of the [Flutter plugin](#ultralytics-flutter-plugin) lists the setup it uses for `_qnn.onnx` models: the `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.29.0` and `com.qualcomm.qti:qnn-runtime:2.51.0` packages, and `useLegacyPackaging = true` in `packagingOptions.jniLibs`, because the Hexagon DSP loader needs real `.so` files. It also says that exports made before Ultralytics 8.4.188 with `onnxruntime-qnn` 2.4 or newer fail to load there with `Input name not found`. This setup was not run with the exports of this page.
+- **Android apps**: the README of the [Flutter plugin](#ultralytics-flutter-plugin) lists the setup it uses for `_qnn.onnx` models: the `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.29.0` and `com.qualcomm.qti:qnn-runtime:2.53.0` packages, and `useLegacyPackaging = true` in `packagingOptions.jniLibs`, because the Hexagon DSP loader needs real `.so` files. It also says that exports made before Ultralytics 8.4.188 with `onnxruntime-qnn` 2.4 or newer fail to load there with `Input name not found`. This setup was not run with the exports of this page.
 - **NPU only**: on a Snapdragon device the context binary runs only on the HTP. For the Adreno GPU or the CPU, export a [LiteRT](litert.md) or a standard [ONNX](onnx.md) model instead; the [Android measurements](#android-phone) compare LiteRT on the CPU and GPU with QNN on the NPU.
+- **LiteRT or QNN on Android**: since Ultralytics 8.4.251, a static INT8 [LiteRT](litert.md#android-npu-setup) model (`quantize=8`) also runs all seven YOLO26 tasks fully on the Hexagon NPU of Snapdragon phones with Hexagon v68 to v81. Choose LiteRT for one `.tflite` file that runs on Snapdragon and MediaTek NPUs and, in the Flutter plugin, falls back to the GPU or CPU on other phones. Choose QNN for a context binary compiled for one [HTP generation](#supported-htp-targets), [W8A16 or FP16 precision](#precision), or an ONNX Runtime app, including on Windows on Snapdragon and Qualcomm Linux boards. Measure both on your target device before you choose.
 - **Fixed input shape**: the model always runs at its export `imgsz` and `batch`, which Ultralytics reads from the ONNX metadata. An `imgsz` passed to `predict` or `val` is ignored. Smaller batches are padded, and a `batch=2` model also ran predictions on one and on three images.
 - **File name**: keep `_qnn.onnx` at the end of the file name, because Ultralytics recognizes the format by it. A copy named `yolo26n_npu.onnx` loads as a plain ONNX model and fails with `EPContext node generated by 'QNNExecutionProvider' is not compatible with any execution provider added to the session.`
 
@@ -297,7 +298,7 @@ On a Dragonwing board such as the IQ-8275 with Qualcomm Linux or a Yocto BSP, th
 - **[ONNX Runtime QNN Execution Provider](https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html)**: options, supported operators, and the Android and Windows packages of the provider that loads `_qnn.onnx` files.
 - **[Qualcomm AI Engine Direct SDK](https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk)**: Qualcomm's reference for QNN and QAIRT.
 - **[Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app)**: Android apps with QNN, LiteRT, and Core ML models.
-- **[LiteRT](litert.md)** and **[MediaTek Dimensity](mediatek.md)**: Android deployment on the CPU and GPU, and on MediaTek NPUs.
+- **[LiteRT](litert.md)** and **[MediaTek Dimensity](mediatek.md)**: Android deployment on Snapdragon and MediaTek NPUs, the GPU, and the CPU.
 - **[Model deployment options](../guides/model-deployment-options.md)**: compare QNN with the other export formats.
 
 ## Limitations and Troubleshooting
@@ -331,7 +332,7 @@ The tables below give the latency of one image on two Snapdragon devices, measur
 | YOLO26n-obb   | OBB      | 640                         | 36.3<br><sup>2.0 / 33.2 / 1.2</sup>    | 10.1<br><sup>2.6 / 5.9 / 1.6</sup>     | **8.1**<br><sup>1.9 / 5.1 / 1.0</sup>  |
 
 - **Speed** values are **single-image burst latencies**: the mean of 15 runs after 3 warmup runs on `bus.jpg`, measured with the [Flutter plugin's](https://github.com/ultralytics/yolo-flutter-app) `0.7.1` on-device benchmark harness and the official `v0.7.0` assets (Ultralytics 8.4.188 exports). Backend order rotated between tasks in one sequential sweep. Native logs confirmed that every CPU row used LiteRT CPU/XNNPACK, every GPU row delegated the complete graph to LiteRT OpenCL (`LITERT_CL`), and every NPU row used the QNN Hexagon HTP backend.
-- The CPU and GPU columns are the `w8a32` [LiteRT](litert.md#xiaomi-17) models of the same release, so the table compares the NPU with the other processors of the same phone.
+- The CPU and GPU columns are the `w8a32` [LiteRT](litert.md#xiaomi-17) models of the same `0.7.1` sweep; see [LiteRT Xiaomi 17](litert.md#xiaomi-17) for `0.9.3` static INT8 LiteRT Hexagon NPU results (3.8 ms detect, 8.2 ms depth, 3.1 ms OBB).
 - The detailed benchmark record is in the [Flutter performance doc](https://github.com/ultralytics/yolo-flutter-app/blob/main/doc/performance.md).
 - Compare other Android devices in the [LiteRT integration](litert.md#measured-performance), including the [MediaTek Dimensity guide](mediatek.md#measured-performance), and Apple devices in the [Core ML integration](coreml.md#measured-performance).
 

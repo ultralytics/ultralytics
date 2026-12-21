@@ -114,7 +114,7 @@ The server generates tools from the same OpenAPI document as the [API reference]
 Example prompts:
 
 - "Which of my Ultralytics models has the highest mAP50-95?"
-- "Create a dataset from this Roboflow project and auto-annotate the unlabeled images."
+- "Create a dataset from my connected Amazon S3 bucket, add the classes car and person, and auto-annotate the unlabeled images."
 - "How much would 100 epochs of YOLO26s on my newest dataset cost? If my credits cover it, start it."
 - "Export my best model to ONNX and deploy it in the region closest to Frankfurt."
 

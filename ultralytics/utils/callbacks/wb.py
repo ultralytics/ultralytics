@@ -1,5 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import numpy as np
+
 from ultralytics.utils import TESTS_RUNNING
 from ultralytics.utils.torch_utils import model_info_for_loggers
 
@@ -32,12 +34,7 @@ def _custom_table(x, y, classes, title="Precision Recall Curve", x_title="Recall
     Returns:
         (wandb.plot.CustomChart): A wandb custom chart object suitable for logging, showing the metric visualization.
     """
-    import polars as pl  # scope for faster 'import ultralytics'
-    import polars.selectors as cs
-
-    df = pl.DataFrame({"class": classes, "y": y, "x": x}).with_columns(cs.numeric().round(3))
-    data = df.select(["class", "y", "x"]).rows()
-
+    data = list(zip(classes, np.round(y, 3).tolist(), np.round(x, 3).tolist()))
     fields = {"x": "x", "y": "y", "class": "class"}
     string_fields = {"title": title, "x-axis-title": x_title, "y-axis-title": y_title}
     return wb.plot_table(
@@ -76,8 +73,6 @@ def _plot_curve(
     Notes:
         The function leverages the '_custom_table' function to generate the actual visualization.
     """
-    import numpy as np
-
     # Create new x
     x_new = np.linspace(x[0], x[-1], num_x).round(5)
 
@@ -91,6 +86,12 @@ def _plot_curve(
         y_log.extend(np.interp(x_new, x, yi))  # interpolate y to new x
         classes.extend([names[i]] * len(x_new))  # add class names
     wb.log({id: _custom_table(x_log, y_log, classes, title, x_title, y_title)}, commit=False)
+
+
+def on_plot_figure(path, figure, raster):
+    """Log the chart in the current W&B step."""
+    if wb.run:
+        wb.run.log({path.stem: wb.Image(raster())}, commit=False)
 
 
 def _log_plots(plots):
@@ -110,7 +111,7 @@ def _log_plots(plots):
     """
     for name, params in plots.copy().items():  # shallow copy to prevent plots dict changing during iteration
         timestamp = params["timestamp"]
-        if _processed_plots.get(name) != timestamp:
+        if name.suffix != ".svg" and _processed_plots.get(name) != timestamp:
             wb.run.log({name.stem: wb.Image(str(name))}, commit=False)
             _processed_plots[name] = timestamp
 
@@ -191,6 +192,7 @@ callbacks = (
         "on_pretrain_routine_end": on_pretrain_routine_end,
         "on_train_epoch_end": on_train_epoch_end,
         "on_fit_epoch_end": on_fit_epoch_end,
+        "on_plot_figure": on_plot_figure,
         "on_train_end": on_train_end,
     }
     if wb

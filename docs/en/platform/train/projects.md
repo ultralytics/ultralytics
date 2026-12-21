@@ -64,7 +64,7 @@ The header displays:
 - **License selector** (click to change; copyleft licenses inherited from a clone are locked)
 - **Model count**, completed/training/failed counts, total size
 - **Clone count** and **last updated** timestamp
-- **Description** (click to edit)
+- **Description** (click to edit in [Markdown](../data/datasets.md#edit-dataset))
 
 Action buttons in the header:
 
@@ -205,7 +205,7 @@ Upload existing `.pt` model files:
 Update project name, description, or settings:
 
 1. Click the project name to edit it inline
-2. Click the description to edit it inline
+2. Click the description to edit it inline as Markdown
 3. Click the icon to customize it
 4. Click the license badge to change the license
 

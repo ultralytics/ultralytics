@@ -292,7 +292,7 @@ The code above displays ten images from the test set with their predicted boundi
 
 ### Step 7: Evaluate the Model
 
-We can produce visualizations of the model's [precision](https://www.ultralytics.com/glossary/precision) and recall for each class. These visualizations are saved in the training run directory (`{work_dir}/runs/detect/train/`). The precision score is displayed in `BoxP_curve.png`:
+We can produce visualizations of the model's [precision](https://www.ultralytics.com/glossary/precision) and recall for each class. These visualizations are saved in the training run directory (`{work_dir}/runs/detect/train/`). The precision score is displayed in `BoxP_curve.svg`:
 
 <p align="center">
   <img width="800" src="https://cdn.ul.run/i/fc3ef091a58db523dbbb7d7eb11f83fb.avif" alt="Model precision-confidence evaluation curve">
@@ -300,7 +300,7 @@ We can produce visualizations of the model's [precision](https://www.ultralytics
 
 The graph shows precision rising as the confidence threshold for predictions increases. However, the model precision has not yet leveled out at a certain confidence level after two [epochs](https://www.ultralytics.com/glossary/epoch).
 
-The [recall](https://www.ultralytics.com/glossary/recall) graph (`BoxR_curve.png`) displays an inverse trend:
+The [recall](https://www.ultralytics.com/glossary/recall) graph (`BoxR_curve.svg`) displays an inverse trend:
 
 <p align="center">
   <img width="800" src="https://cdn.ul.run/i/d7910d2e3174c447d49e9cff14de040a.avif" alt="Model recall-confidence evaluation curve">

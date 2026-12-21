@@ -139,7 +139,7 @@ YOLOv5 applies several training strategies to enhance the model's performance. T
 - **Multiscale Training**: The input images are randomly rescaled within a range of 0.5 to 1.5 times their original size during the training process.
 - **AutoAnchor**: This strategy optimizes the prior [anchor boxes](https://www.ultralytics.com/glossary/anchor-boxes) to match the statistical characteristics of the ground truth boxes in your custom data.
 - **Warmup and Cosine LR Scheduler**: A method to adjust the [learning rate](https://www.ultralytics.com/glossary/learning-rate) to enhance model performance.
-- **Exponential Moving Average (EMA)**: A strategy that uses the average of parameters over past steps to stabilize the training process and reduce generalization error.
+- **[Exponential Moving Average (EMA)](https://www.ultralytics.com/glossary/exponential-moving-average-ema)**: A strategy that uses the average of parameters over past steps to stabilize the training process and reduce generalization error.
 - **[Mixed Precision](https://www.ultralytics.com/glossary/mixed-precision) Training**: A method to perform operations in [half-precision](https://www.ultralytics.com/glossary/half-precision) format, reducing memory usage and enhancing computational speed.
 - **Hyperparameter Evolution**: A strategy to automatically tune hyperparameters to achieve optimal performance. See the [Hyperparameter Evolution](hyperparameter-evolution.md) tutorial.
 

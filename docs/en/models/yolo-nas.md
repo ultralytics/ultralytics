@@ -31,16 +31,16 @@ Ultralytics provides pretrained YOLO-NAS models in three sizes, each with a diff
 
     === "Detection (COCO)"
 
-        | Model            | mAP<sub>50-95</sub> | Latency (ms) |
-        | ---------------- | ------------------- | ------------ |
-        | YOLO-NAS S       | 47.5                | 3.21         |
-        | YOLO-NAS M       | 51.55               | 5.85         |
-        | YOLO-NAS L       | **52.22**           | 7.87         |
-        | YOLO-NAS S INT-8 | 47.03               | **2.36**     |
-        | YOLO-NAS M INT-8 | 51.0                | 3.78         |
-        | YOLO-NAS L INT-8 | 52.1                | 4.78         |
+        | Model            | Published mAP<sub>50-95</sub> | GPU latency (ms) |
+        | ---------------- | ----------------------------- | ---------------- |
+        | YOLO-NAS S       | 47.5                          | 0.725            |
+        | YOLO-NAS M       | 51.55                         | 1.065            |
+        | YOLO-NAS L       | **52.22**                     | 1.473            |
+        | YOLO-NAS S INT-8 | 47.03                         | 0.735            |
+        | YOLO-NAS M INT-8 | 51.0                          | 1.065            |
+        | YOLO-NAS L INT-8 | 52.1                          | 1.293            |
 
-Each model variant is designed to offer a balance between [Mean Average Precision](https://www.ultralytics.com/glossary/mean-average-precision-map) (mAP) and latency, helping you optimize your object detection tasks for both performance and speed.
+The accuracy column and the figure above show published results. We measured batch-one TensorRT 11.5 latency on an RTX PRO 6000 with LibreYOLO checkpoints at 640 px. FP16 is the default. We calibrated INT8 on 512 COCO val2017 images and did not revalidate accuracy for these engines.
 
 ## Usage Examples
 
@@ -157,15 +157,9 @@ results = model("path/to/bus.jpg")
 
 For more information, refer to the [Inference and Validation Examples](#inference-and-validation-examples).
 
-### What are the key features of YOLO-NAS and why should I consider using it?
+### How does YOLO-NAS handle quantization?
 
-YOLO-NAS introduces several key features that make it a strong choice for quantized object detection:
-
-- **Quantization-Friendly Basic Block:** Enhanced architecture that preserves accuracy after quantization.
-- **Advanced Training and Quantization:** Uses advanced training schemes and post-training quantization techniques.
-- **AutoNAC Optimization and Pre-training:** Uses AutoNAC optimization and is pretrained on datasets like COCO, Objects365, and Roboflow 100.
-
-These features contribute to its high accuracy, efficient performance, and suitability for deployment in production environments. Learn more in the [Key Features](#key-features) section.
+YOLO-NAS uses [quantization-friendly blocks](#key-features) and post-training quantization. Its pretraining data includes COCO, Objects365, and Roboflow 100. To measure how quantization affects your application, compare accuracy and latency on the same validation images and target device.
 
 ### Which tasks and modes are supported by YOLO-NAS models?
 

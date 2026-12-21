@@ -218,7 +218,7 @@ class Detect(nn.Module):
 
     def _get_decode_boxes(self, x: dict[str, torch.Tensor]) -> torch.Tensor:
         """Get decoded boxes based on anchors and strides."""
-        shape = x["feats"][0].shape  # BCHW
+        shape = x["feats"][0].shape[2 if self.export else 0 :]  # export keys by HW: a 1-image dry run serves any batch
         if self.dynamic or self.shape != shape:
             self.anchors, self.strides = (a.transpose(0, 1) for a in make_anchors(x["feats"], self.stride, 0.5))
             self.shape = shape
@@ -877,8 +877,6 @@ class Depth(nn.Module):
         depth = torch.exp(self.cal_a * out + self.cal_b)
         if self.export:  # same align_corners=True resize as the depth loss, calibration and validator
             depth = F.interpolate(depth, scale_factor=4.0, mode="bilinear", align_corners=True)
-            if self.format == "litert":  # no-op ReLU stops the Intel NPU compiler corrupting the final reshape
-                depth = depth.relu()
         return depth
 
 

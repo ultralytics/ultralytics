@@ -19,8 +19,7 @@ from ultralytics.engine.validator import BaseValidator
 from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, nms, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.metrics import ConfusionMatrix, DetMetrics, _box_intersection, _match_iou, box_iou
-from ultralytics.utils.plotting import plot_images
-from ultralytics.utils.torch_utils import torch_distributed_zero_first
+from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, torch_distributed_zero_first
 
 
 class DetectionValidator(BaseValidator):
@@ -110,7 +109,7 @@ class DetectionValidator(BaseValidator):
             (dict[str, Any]): Preprocessed batch.
         """
         batch = self.preprocess_targets(batch)
-        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+        batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 
@@ -336,8 +335,7 @@ class DetectionValidator(BaseValidator):
     def finalize_metrics(self) -> None:
         """Set final values for metrics speed and confusion matrix."""
         if self.args.plots:
-            for normalize in True, False:
-                self.confusion_matrix.plot(save_dir=self.save_dir, normalize=normalize, on_plot=self.on_plot)
+            self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
         self.metrics.speed = self.speed
         self.metrics.confusion_matrix = self.confusion_matrix
         self.metrics.save_dir = self.save_dir
@@ -488,13 +486,12 @@ class DetectionValidator(BaseValidator):
             batch (dict[str, Any]): Batch containing images and annotations.
             ni (int): Batch index.
         """
-        plot_images(
+        self._plot_images(
             labels=batch,
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_labels.jpg",
             names=self.names,
             class_colors=self.data.get("colors"),
-            on_plot=self.on_plot,
         )
 
     def plot_predictions(
@@ -516,14 +513,13 @@ class DetectionValidator(BaseValidator):
         max_det = max_det or self.args.max_det
         batched_preds = {k: torch.cat([x[k][:max_det] for x in preds], dim=0) for k in keys}
         batched_preds["bboxes"] = ops.xyxy2xywh(batched_preds["bboxes"])  # convert to xywh format
-        plot_images(
+        self._plot_images(
             images=batch["img"],
             labels=batched_preds,
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
             class_colors=self.data.get("colors"),
-            on_plot=self.on_plot,
         )  # pred
 
     def save_one_txt(self, predn: dict[str, torch.Tensor], save_conf: bool, shape: tuple[int, int], file: Path) -> None:

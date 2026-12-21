@@ -66,7 +66,6 @@ classifiers = [
 dependencies = [
     "numpy>=1.23.0; platform_system != 'Darwin'",
     "numpy>=1.23.0,!=2.0.*,!=2.1.*,!=2.2.*,!=2.3.0,!=2.3.1,!=2.3.2,!=2.3.3,!=2.3.4; platform_system == 'Darwin'",  # Accelerate matmul bug fixed in 2.3.5
-    "matplotlib>=3.3.0",
     "opencv-python>=4.7.0,!=4.13.0.90", # 4.13.0.90 FIPS selftest crash https://github.com/ultralytics/ultralytics/issues/23373
     "pillow>=7.1.2",
     "requests>=2.23.0",
@@ -74,9 +73,8 @@ dependencies = [
     "torch>=1.8.0,!=2.4.0; sys_platform == 'win32'", # Windows CPU errors w/ 2.4.0 https://github.com/ultralytics/ultralytics/issues/15049
     "torchvision>=0.9.0",
     "psutil>=5.8.0", # system utilization
-    "polars>=0.20.4", # pl.String and DataFrame.with_row_index
-    "nvidia-ml-py>=12.0.0", # NVIDIA GPU monitoring https://pypi.org/project/nvidia-ml-py
-    "ultralytics-thop>=2.2.4", # FLOPs computation https://github.com/ultralytics/thop
+    "nvidia-ml-py>=12.0.0; platform_system != 'Darwin'", # NVIDIA GPU monitoring
+    "ultralytics-thop>=2.2.6", # FLOPs computation https://github.com/ultralytics/thop
     "ultralytics-platform>=0.2.0; python_version >= '3.11'",
 ]
 
@@ -115,6 +113,12 @@ export-tensorflow = [
     "numpy<2.0.0; python_version < '3.13'", # TF 2.20 compatibility
     "tensorflow>=2.0.0,<=2.19.0; python_version < '3.13'", # TF bug https://github.com/ultralytics/ultralytics/issues/5161
     "tensorflow>2.19.0; python_version >= '3.13'",
+    "tf_keras<=2.19.0; python_version >= '3.10' and python_version < '3.13'", # onnx2tf and its dependencies need Python>=3.10
+    "tf_keras>2.19.0; python_version >= '3.13'",
+    "onnx2tf>=1.26.3,<1.29.0; python_version >= '3.10'", # pin to avoid h5py build issues on aarch64
+    "sng4onnx>=1.0.1; python_version >= '3.10'",
+    "onnx_graphsurgeon>=0.3.26; python_version >= '3.10'",
+    "ai-edge-litert>=1.2.0; python_version >= '3.10'",
     "ydf<0.13.0; platform_machine != 'aarch64' and python_version <= '3.12'", # ydf>=0.13 has protobuf gencode 6.x but tensorflow<=2.19 requires protobuf<6
     "googleapis-common-protos<1.74.0; python_version <= '3.12'", # >=1.74.0 uses protobuf gencode 7.34.1, incompatible with tensorflow<=2.19 (protobuf<6) and breaks ray[tune] import
     "tensorstore>=0.1.63; platform_machine == 'aarch64' and python_version >= '3.9'", # for TF Raspberry Pi exports
@@ -122,6 +126,7 @@ export-tensorflow = [
 ]
 export-coreai = [
     "coreai-torch>=0.4.3; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI export
+    "coreai-opt>=0.5.0; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI INT8 quantization
 ]
 export-coreml = [
     "numpy<=2.3.5; platform_system != 'Windows' and python_version <= '3.13'",  # pin until CoreML>9.0 fixes numpy>=2.4 int() cast crash
@@ -139,11 +144,8 @@ export-deepx = [
 export-xilinx = [  # AMD Xilinx Versal AI Edge Gen 2 export, AMD Quark quantizer
     "amd-quark>=0.13.0,<0.14.0; platform_system == 'Linux' and python_version >= '3.11' and python_version < '3.14'",
 ]
-export-litert = [  # LiteRT export, Linux x86 and macOS (litert-torch trace + ai-edge-litert/quantizer)
-    "litert-torch>=0.10.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
-    "ai-edge-litert>=2.3.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
-    "ai-edge-quantizer>=0.10.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
-    "typer<0.29.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.14'",  # typer>=0.29 needs pydantic, held at 2.11 by ai-edge-litert's xdsl==0.28.0 (typing-extensions<4.13): pydantic-core 2.33.2 has no Python 3.14 wheel
+export-litert = [  # LiteRT export, Linux x86 and macOS; litert-torch brings ai-edge-litert and litert-quantizer
+    "litert-torch>=0.11.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
 ]
 export = [
     "ultralytics[export-base]",

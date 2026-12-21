@@ -83,6 +83,16 @@ Install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-
     sudo dnf install -y nvidia-container-toolkit
     ```
 
+=== "SLES/openSUSE"
+
+    ```bash
+    sudo zypper addrepo https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo
+    ```
+
+    ```bash
+    sudo zypper --gpg-auto-import-keys install -y nvidia-container-toolkit
+    ```
+
 ### Verify CDI Devices with Docker
 
 Run `nvidia-ctk cdi list` to ensure the GPU CDI devices are available (the toolkit's `nvidia-cdi-refresh` service generates and maintains the spec automatically on toolkit >= 1.18):

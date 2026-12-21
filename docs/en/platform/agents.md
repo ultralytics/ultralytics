@@ -2,7 +2,7 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Agents - Visual Workflows
-description: Build visual computer vision workflows in Ultralytics Platform with YOLO, vision-language models, conditions, dataset collection, Slack alerts, and webhooks.
+description: Build Ultralytics Platform workflows with YOLO26. Filter images by annotation, route detections through True and False branches, and collect images for review.
 keywords: Ultralytics Platform, Agents, workflows, YOLO26, VLM, confidence filtering, datasets, Slack, webhook
 ---
 
@@ -10,32 +10,44 @@ keywords: Ultralytics Platform, Agents, workflows, YOLO26, VLM, confidence filte
 
 [Agents](https://platform.ultralytics.com/agents) connects images, models, conditions, and actions in a [visual workflow](https://www.ultralytics.com/blog/introducing-ultralytics-agents-build-visual-ai-workflows-faster). Use YOLO to decide which images need a closer look, ask a [vision-language model](https://www.ultralytics.com/glossary/vision-language-model-vlm) to explain them, or collect selected images in a dataset for review.
 
-Open **Agents** in the sidebar or go to [platform.ultralytics.com/agents](https://platform.ultralytics.com/agents). Agents appears in the sidebar for every signed-in user, in personal and team workspaces, with no Early access setting to enable.
-
-![Ultralytics Platform Agents canvas showing an image connected to YOLO, a condition, a vision-language model, and an output block](https://cdn.ul.run/i/eff8d5e1180dfc7acbd731e9b3f70f05.avif)<!-- screenshot -->
+Agents is available in personal and team workspaces.
 
 ## Run Your First Workflow
 
-1. Open **Agents**, click **Add block > Templates**, and choose **YOLO → VLM Monitor**.
-2. Select the **Input image** block and drop in an image containing a person, or choose an uploaded dataset and select one. Use an image of up to 4 megapixels for the shared trial.
-3. Keep the default [YOLO26 nano](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) model. The condition passes when YOLO detects at least one person.
-4. Select **Describe the scene**. Its default model, **Gemini 3.5 Flash-Lite**, reads the image and returns text, and a free-tier Gemini API key can run it. Choose another vision-language model if you prefer, and keep or edit the prompt. [Add the matching provider key](account/api-keys.md#provider-keys-for-agents-and-annotation) in **Settings > API Keys** if you have not already done so. In a team workspace, ask the workspace owner to add or replace the provider key.
-5. Keep **Shared trial · 60 seconds** selected for a small run, then click **Run**.
-6. Watch the blocks update and inspect the **Output**. If no person is detected, the condition finishes without running the description branch.
+1. Open **Agents** in the [Ultralytics Platform](https://platform.ultralytics.com/agents) sidebar. On your first visit, **Person detection** opens with a [COCO8](../datasets/detect/coco8.md) photo already selected. If you have a draft open, save it before choosing **⋯ > New workflow**.
+2. Keep **Shared trial · 60 seconds** selected and click **Run**. [YOLO26n](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n) runs on the sample without an upload or an external provider key.
+3. Select **Output** to compare the photo with the predictions. On the sample, look for a person and an umbrella. Expand **Raw output** to inspect the detection data.
+4. Select **Input image** to try your own photo or choose an image from a dataset. Run again. If YOLO finds no people, select **Detect people** to inspect the predictions. The **Person detected** Gate sends that image to **False**, which has no connected block in this template.
 
-You can run a draft before saving it. Use **Save workflow** to name and save a workflow for later, and save again after making changes. The **Python** button shows the generated workflow code.
+The same workflow can check a construction photo for people. Select the Gate to inspect or change the condition.
+
+![Ultralytics Platform Agents Person detection workflow with True and False Gate branches](https://cdn.ul.run/i/b5bbad1b567d3103d20f7ef1174d1522.avif)<!-- screenshot -->
+
+You can run a draft before saving it. Click **Save** to name the workflow, or choose **⋯ > Python** to view the generated code.
 
 ## Start with a Template
 
-| Template                         | Workflow                                                  | Useful for                                                      |
-| -------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------- |
-| **YOLO → VLM Monitor**           | Image → YOLO → condition → vision-language model → Output | Describing a scene only when a person is detected               |
-| **Collect Uncertain Detections** | Dataset → Deployment → confidence condition → Dataset     | Building a review set from images with uncertain detections     |
-| **Capture and Alert**            | Image → YOLO → condition → Dataset and Slack              | Saving an image and notifying a channel from the same condition |
+Click **Add block > Templates**, choose a workflow, then click **Load Template**. Save any edits you want to keep before replacing the canvas.
 
-Templates are editable starting points. Select the images, deployment, destination dataset, and integrations for your workspace before running them. These workflows run when you click **Run**; the Monitor template analyzes the selected input image.
+| Template                         | What it does                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------ |
+| **Person detection**             | Shows YOLO26n predictions when the image contains a person.                    |
+| **YOLO → VLM Monitor**           | Asks a vision-language model to describe the scene when YOLO detects a person. |
+| **Collect Uncertain Detections** | Sends images with detections in a confidence range to a review dataset.        |
+| **Find Missing Annotations**     | Checks unannotated training images for people and collects matches for review. |
+| **Capture and Alert**            | Saves a matching image to a dataset and sends a Slack message.                 |
 
-![Ultralytics Platform Agents template picker with YOLO to VLM Monitor, Collect Uncertain Detections, and Capture and Alert](https://cdn.ul.run/i/330f69df49ec82fdedf40520e6d591a3.avif)<!-- screenshot -->
+![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/6aed30a4bb3d1b9903aac5eb503a0db0.avif)<!-- screenshot -->
+
+For **YOLO → VLM Monitor**, open **Describe the scene** to change the model or prompt. The workspace owner must [add the provider key](account/api-keys.md#provider-keys-for-agents-and-annotation) for the selected model. The monitor analyzes the input each time you click **Run**.
+
+## Test Part of a Workflow
+
+Select a block and click **Run to here**, or right-click it and choose **Run to here**. Platform runs that block and its inputs, skipping other branches and later steps. For example, run to **Person detected** to check how many images match before configuring a destination dataset or Slack.
+
+!!! warning "Actions on the selected path still run"
+
+    **Run to here** can copy images, call a paid provider, or send messages if those blocks are on the selected path. To check a condition without triggering its actions, select the Gate itself.
 
 ## Choose Where to Run
 
@@ -53,25 +65,23 @@ Dedicated runs continue in checkpointed requests on the selected deployment. Clo
 
 A **Deployment** block selects the endpoint used for a prediction step. The execution selector chooses where the workflow itself runs. You can choose the same dedicated deployment for both.
 
-![Ultralytics Platform Agents execution selector showing a shared 60-second trial, existing dedicated deployments, and New deployment](https://cdn.ul.run/i/39c7339f3027a3b50f93b95ea60b2f36.avif)
-
 ## Configure Blocks
 
 | Block                                      | Purpose                                                                                                          |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | **Image**                                  | Upload an image or a video sampled into up to 10 frames by default, or select one image from an uploaded dataset |
-| **Dataset** without an incoming connection | Read images from a selected dataset and split, with a configurable input limit                                   |
+| **Dataset** without an incoming connection | Filter a split by annotation status or class before applying an image limit                                      |
 | **YOLO**                                   | Run an official model or a trained model from the workspace                                                      |
 | **Deployment**                             | Predict through an existing ready Platform deployment                                                            |
 | **LLM**                                    | Send the image and upstream context to the selected language or vision-language model                            |
 | **Gate**                                   | Control downstream execution with a condition or cadence                                                         |
-| **Dataset** with an incoming connection    | Add the incoming image to a destination dataset                                                                  |
+| **Dataset** with an incoming connection    | Copy images and optionally their existing annotations into another dataset                                       |
 | **Slack**                                  | Send a message to the workspace's connected Slack channel                                                        |
 | **Webhook**                                | `POST` a JSON body to an HTTPS endpoint                                                                          |
 | **Export**                                 | Export a model using Platform's existing export workflow                                                         |
 | **Output**                                 | Display the upstream result                                                                                      |
 
-Select a block to edit its settings. Connect an output to another block to pass its result downstream. One output can connect to multiple blocks: for example, connect one condition to both a destination dataset and Slack. Each branch uses the same evaluated condition.
+Select a block to edit its settings. A Gate routes each input through **True** when the condition matches and **False** otherwise. Click **+** beside an unconnected output to add a block. To send a Slack alert and collect the same image, drag a second connection from the same output to the other action. An unconnected output ends that path.
 
 ### Filter Detections with a Condition
 
@@ -83,17 +93,30 @@ Use the same **Gate** block for detection counts and [confidence](https://www.ul
 
 Confidence filters examine individual detections. An image with scores of `0.3` and `0.9` passes a `0.25–0.5` range because one detection matches. Images with no detections do not pass a confidence condition. Set the prediction model's confidence cutoff low enough to retain the detections you want to evaluate.
 
-A condition that does not match completes with no downstream output. Its connected actions do not run for that image.
-
-![Ultralytics Platform Agents condition settings selecting any class and an inclusive detection confidence range from 0.25 to 0.5](https://cdn.ul.run/i/820dc21a5445d5159e3f66ed05d061af.avif)
+To collect these matches for [human-in-the-loop review](https://www.ultralytics.com/glossary/human-in-the-loop-hitl), load **Collect Uncertain Detections**, choose a source split, select a ready deployment, and set a review dataset.
 
 ### Collect Images for Review
 
-Open **Collect Uncertain Detections**, choose a source dataset and split, select your prediction deployment, and configure the confidence range. Select an existing destination dataset in the final **Dataset** block. Create a dataset from the [Datasets page](data/datasets.md) first if needed.
+To find images that might need a person annotation, load **Find Missing Annotations**.
 
-The destination receives the original images, unlabeled, in its `train` split. Existing copies are skipped, and normal dataset storage quotas apply. Source labels and model predictions are not copied as annotations. Open the destination in the existing [annotation editor](data/annotation.md) to review and label the collected images.
+1. Select **Unannotated images**, choose a hosted dataset and split, and leave **Include images** set to **Unannotated**. The template checks up to 10 training images by default.
+2. Select **Person detected** and click **Run to here**. Check the **True** and **False** counts. Open **Detect people** to inspect the last prediction.
+3. Select **Review dataset** and choose a different dataset you can edit. [Create a dataset](data/datasets.md) first if needed. Leave **Copy** set to **Images only**.
+4. Click **Run**, then open the destination in the [annotation editor](data/annotation.md) to review and label the matches. YOLO predictions help select images but do not become annotations.
 
-Use hosted images that your workspace can access and a destination dataset you can edit. Connected cloud-storage and on-premise datasets cannot be used as collection destinations.
+![Ultralytics Platform Agents Dataset block filtering Construction PPE images by annotation](https://cdn.ul.run/i/ce27fbacb3c5450a3070db78b408611d.avif)<!-- screenshot -->
+
+**Include images** filters the source split before **Maximum images** applies. Set the limit to `0` to process all matches within the execution limits. Choose all images, annotated or unannotated images, or a specific class. Depth datasets use **Paired** and **Unpaired**. A class filter checks existing annotations, while a Gate checks model predictions.
+
+For example, to find missed detections, select validation images annotated as `person` and set a Gate for a person count of `0`. Connect **True** to a review dataset and choose **Selected class only** to keep the person annotations for comparison.
+
+| Copy                      | What the destination receives                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Images only** (default) | Unlabeled images in the `train` split.                                                               |
+| **All annotations**       | Images with their existing annotations and original split.                                           |
+| **Selected class only**   | Images with annotations for the class selected on the source Dataset block and their original split. |
+
+Collection requires hosted datasets. Local uploads and connected cloud or on-premise datasets are ineligible. To copy annotations, use compatible workspace datasets you can edit. Official examples support **Images only**. Existing images are skipped, and storage quotas apply.
 
 ### Send Conditional Slack Alerts
 
@@ -107,11 +130,11 @@ A **Webhook** block sends one `POST` per result with `Content-Type: application/
 
 ## Follow Progress and Stop a Run
 
-Active blocks show a green spinner. Completed blocks show a green check and green outline; failed blocks show a red outline. Counts show which inputs have reached each block, and downstream blocks remain unexecuted when a condition does not match.
+Follow the highlighted path and the item counts on each connection. A green check marks a completed block. Select a Gate to compare **True** and **False** counts, or open **Run history** to inspect an earlier run. **Partial run** identifies a run started with **Run to here**.
 
-Reloading the page restores the run's progress and selected execution deployment. Completed results remain visible for the matching workflow. Click **Stop** to cancel an active run; cancellation waits for the executing block to reach a cancellation point. Stopping or deleting its execution deployment also cancels the workflow.
+After a run, the time below each block includes all images it processed. **Slowest** marks the block with the most execution time. For YOLO and Deployment predictions, the inspector shows the last image, its inference time, and up to 30 predictions. Class counts include all detections. An **Output** connected directly or through a Gate shows the last prediction that reached it.
 
-![Ultralytics Platform Agents completed image to YOLO to Output workflow with green checks, processed image counts, and detection results](https://cdn.ul.run/i/8146d518bbcc1e9bee36204c7b00e259.avif)
+Reloading the page restores run progress and the selected execution deployment. Local uploads must be selected again for a new run. Click **Stop** to cancel an active run. Cancellation waits for the executing block to reach a cancellation point. Stopping or deleting its execution deployment also cancels the workflow.
 
 ## Manage Agents with the API
 
@@ -122,7 +145,7 @@ start from the canvas: open a saved agent at `https://platform.ultralytics.com/a
 ## Troubleshooting
 
 - **The run exceeds the shared trial limits:** select a dedicated deployment, including an eligible free deployment, or reduce the image resolution, input count, and model/provider calls.
-- **The deployment is preparing or stopped:** wait for it to become ready or start it from [Deployments](deploy/index.md).
+- **The execution deployment shows Preparing… or Unavailable:** **Run** stays disabled until the selected deployment is ready. A new deployment shows **Preparing…** until it is ready, so wait for it. A deployment that is stopped, failed, deleted, or renamed shows **Unavailable**: start a stopped one from [Deployments](deploy/index.md), or pick **Shared trial · 60 seconds** or another ready deployment in the execution selector next to **Run**.
 - **A provider key is missing:** [connect the selected provider](account/api-keys.md#provider-keys-for-agents-and-annotation) in **Settings > API Keys**. In a team workspace, ask the workspace owner to add or replace the key.
-- **No images reach the destination:** inspect the condition and prediction confidence cutoff. Empty detection results never satisfy a confidence range.
-- **Collected images have no labels:** collection adds original images for review. Use the existing annotation tools to label them.
+- **No images reach the destination:** check the source split and **Include images**, then compare the Gate counts with the branch connected to the destination.
+- **Collected images have no labels:** check **Copy** on the destination. **Images only** drops labels. To keep existing labels, choose **All annotations** or **Selected class only**.

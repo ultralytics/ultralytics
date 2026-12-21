@@ -199,15 +199,14 @@ class TaskAlignedAssigner(nn.Module):
             align_metric (torch.Tensor): Alignment metric with shape (bs, max_num_obj, h*w).
             overlaps (torch.Tensor): Overlaps between predicted vs ground truth boxes with shape (bs, max_num_obj, h*w).
         """
-        mask_in_gts = self.select_candidates_in_gts(anc_points, gt_bboxes, mask_gt)
+        mask_gt = mask_gt.bool()
+        mask_in_gts = self.select_candidates_in_gts(anc_points, gt_bboxes, mask_gt) & mask_gt
         # Get anchor_align metric, (b, max_num_obj, h*w)
-        align_metric, overlaps = self.get_box_metrics(
-            pd_scores, pd_bboxes, gt_labels, gt_bboxes, mask_in_gts * mask_gt, **extra
-        )
+        align_metric, overlaps = self.get_box_metrics(pd_scores, pd_bboxes, gt_labels, gt_bboxes, mask_in_gts, **extra)
         # Get topk_metric mask, (b, max_num_obj, h*w)
-        mask_topk = self.select_topk_candidates(align_metric, topk_mask=mask_gt.expand(-1, -1, self.topk).bool())
+        mask_topk = self.select_topk_candidates(align_metric, topk_mask=mask_gt.expand(-1, -1, self.topk))
         # Merge all mask to a final mask, (b, max_num_obj, h*w)
-        mask_pos = mask_topk.mul_(mask_in_gts).mul_(mask_gt.bool())
+        mask_pos = mask_topk.mul_(mask_in_gts)
 
         return mask_pos, align_metric, overlaps
 
@@ -281,9 +280,7 @@ class TaskAlignedAssigner(nn.Module):
         count_tensor = torch.zeros(metrics.shape, dtype=torch.int8, device=topk_idxs.device)
         count_tensor.scatter_add_(-1, topk_idxs, torch.ones_like(topk_idxs, dtype=torch.int8))
         # Filter invalid bboxes
-        count_tensor.masked_fill_(count_tensor > 1, 0)
-
-        return count_tensor
+        return count_tensor.eq_(1)
 
     def get_targets(self, gt_labels, gt_bboxes, target_gt_idx, fg_mask):
         """Compute target labels, target bounding boxes, and target scores for the positive anchor points.
@@ -313,15 +310,14 @@ class TaskAlignedAssigner(nn.Module):
         # Assigned target scores
         target_labels.clamp_(0)
 
-        # 10x faster than F.one_hot()
-        target_scores = torch.zeros(
-            (target_labels.shape[0], target_labels.shape[1], self.num_classes),
-            dtype=torch.int8,
-            device=target_labels.device,
-        )  # (b, h*w, 80)
-        target_scores.scatter_(2, target_labels.unsqueeze(-1), 1)
-
-        target_scores = target_scores * (fg_mask[:, :, None] > 0)
+        target_scores = target_labels.new_zeros((*target_labels.shape, self.num_classes), dtype=torch.int8)
+        index = target_labels.unsqueeze(-1)
+        if target_scores.is_cuda and torch.are_deterministic_algorithms_enabled():
+            # A tensor source triggers a costly deterministic sort on CUDA.
+            target_scores.scatter_(2, index, 1)
+            target_scores.masked_fill_((fg_mask <= 0).unsqueeze(-1), 0)
+        else:
+            target_scores.scatter_(2, index, (fg_mask > 0).to(torch.int8).unsqueeze(-1))
 
         return target_labels, target_bboxes, target_scores
 
@@ -343,12 +339,8 @@ class TaskAlignedAssigner(nn.Module):
             - Valid boxes with a side smaller than stride_val are enlarged to stride_val about their center.
         """
         gt_bboxes_xywh = xyxy2xywh(gt_bboxes)
-        wh_mask = gt_bboxes_xywh[..., 2:] < self.stride_val  # floor tiny sides so the pool grows monotonically
-        gt_bboxes_xywh[..., 2:] = torch.where(
-            (wh_mask * mask_gt).bool(),
-            torch.tensor(self.stride_val, dtype=gt_bboxes_xywh.dtype, device=gt_bboxes_xywh.device),
-            gt_bboxes_xywh[..., 2:],
-        )
+        wh = gt_bboxes_xywh[..., 2:]
+        wh.masked_fill_((wh < self.stride_val) & mask_gt.bool(), self.stride_val)
         gt_bboxes = xywh2xyxy(gt_bboxes_xywh)
 
         lt, rb = gt_bboxes.unsqueeze(2).chunk(2, 3)  # (b, n_boxes, 1, 2) left-top, right-bottom
@@ -372,25 +364,24 @@ class TaskAlignedAssigner(nn.Module):
             fg_mask (torch.Tensor): Foreground mask, shape (b, h*w).
             mask_pos (torch.Tensor): Updated positive mask, shape (b, n_max_boxes, h*w).
         """
-        # Convert (b, n_max_boxes, h*w) -> (b, h*w)
-        fg_mask = mask_pos.sum(-2)
-        # Anchors assigned to multiple gt_bboxes keep the highest overlap; a no-op when there are none, without a sync
-        mask_multi_gts = (fg_mask.unsqueeze(1) > 1).expand(-1, n_max_boxes, -1)  # (b, n_max_boxes, h*w)
-        max_overlaps_idx = overlaps.max(1).indices  # (b, h*w)
-        is_max_overlaps = torch.zeros(mask_pos.shape, dtype=mask_pos.dtype, device=mask_pos.device)
-        is_max_overlaps.scatter_(1, max_overlaps_idx.unsqueeze(1), 1)
-        mask_pos = torch.where(mask_multi_gts, is_max_overlaps, mask_pos)  # (b, n_max_boxes, h*w)
+        # Clear one positive per anchor. A remaining positive means a conflict, without summing an int64 mask.
+        # NPU aclnnMaxDim lacks INT8 through CANN 9.1.1.
+        dtype = torch.int64 if mask_pos.device.type == "npu" else mask_pos.dtype
+        mask = mask_pos.to(dtype, copy=True)
+        fg_mask, target_gt_idx = mask.max(1, keepdim=True)
+        mask.scatter_(1, target_gt_idx, 0)
+        multi = mask.amax(1, keepdim=True).bool()
+        target_gt_idx = torch.where(multi, overlaps.max(1, keepdim=True).indices, target_gt_idx)
+        # A scalar scatter avoids sorting all anchor indices in deterministic CUDA mode.
+        mask = mask.zero_().scatter_(1, target_gt_idx, 1).mul_(fg_mask).to(mask_pos.dtype)
 
         if self.topk2 != self.topk:
-            align_metric = align_metric * mask_pos  # update overlaps
-            # (b, n_max_boxes, topk2)
-            max_overlaps_idx = torch.topk(align_metric, self.topk2, dim=-1, largest=True).indices
-            topk_idx = torch.zeros(mask_pos.shape, dtype=mask_pos.dtype, device=mask_pos.device)  # update mask_pos
-            topk_idx.scatter_(-1, max_overlaps_idx, 1.0)
-            mask_pos *= topk_idx
-        # Column max gives fg flag + gt idx; NPU aclnnMaxDim lacks INT8 through CANN 9.1.1; cast 0/1 mask to int64
-        fg_mask, target_gt_idx = (mask_pos.to(torch.int64) if mask_pos.device.type == "npu" else mask_pos).max(-2)
-        return target_gt_idx, fg_mask, mask_pos
+            top = torch.topk(align_metric * mask, self.topk2, dim=-1).indices
+            mask *= torch.zeros_like(mask).scatter_(-1, top, 1)
+            # Filtering can drop the winner but cannot assign the anchor to another ground truth.
+            fg_mask = mask.gather(1, target_gt_idx).to(dtype)
+            target_gt_idx.masked_fill_(fg_mask == 0, 0)
+        return target_gt_idx.squeeze(1), fg_mask.squeeze(1), mask
 
 
 class PoseTaskAlignedAssigner(TaskAlignedAssigner):
@@ -487,8 +478,9 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 pm = (coef[s, :m] @ proto[o].flatten(2)) > 0
                 pm = crop_mask(pm.view(-1, mh, mw), boxes[s, :m].reshape(-1, 4)).view(pm.shape)
                 gm, pmt = gt_masks[o].flatten(2).to(dtype), pm.to(dtype).transpose(1, 2)
+                blk = mh * mw if proto.device.type in {"cpu", "mps"} and mh * mw <= 1 << 24 else 2048  # exact FP32 sums
                 with autocast(False):  # intersections over <=2048-pixel blocks are exact FP16 integers, unlike BF16
-                    inter = sum((gm[..., k : k + 2048] @ pmt[:, k : k + 2048]).float() for k in range(0, mh * mw, 2048))
+                    inter = sum((gm[..., k : k + blk] @ pmt[:, k : k + blk]).float() for k in range(0, mh * mw, blk))
                 union = gm.sum(-1, dtype=torch.float)[..., None] + pmt.sum(1, dtype=torch.float)[:, None] - inter
                 ious[s, :, :m] = inter / union.clamp(min=1)
                 i = s.stop
@@ -515,12 +507,8 @@ class RotatedTaskAlignedAssigner(TaskAlignedAssigner):
             (torch.Tensor): Boolean mask of positive anchors with shape (b, n_boxes, h*w).
         """
         gt_bboxes_clone = gt_bboxes.clone()
-        wh_mask = gt_bboxes_clone[..., 2:4] < self.stride_val
-        gt_bboxes_clone[..., 2:4] = torch.where(
-            (wh_mask * mask_gt).bool(),
-            torch.tensor(self.stride_val, dtype=gt_bboxes_clone.dtype, device=gt_bboxes_clone.device),
-            gt_bboxes_clone[..., 2:4],
-        )
+        wh = gt_bboxes_clone[..., 2:4]
+        wh.masked_fill_((wh < self.stride_val) & mask_gt.bool(), self.stride_val)
 
         # (b, n_boxes, 5) --> (b, n_boxes, 4, 2)
         corners = xywhr2xyxyxyxy(gt_bboxes_clone)
@@ -534,8 +522,9 @@ class RotatedTaskAlignedAssigner(TaskAlignedAssigner):
         apy = xy_centers[:, 1] - a[..., 1]
         norm_ab = (ab * ab).sum(dim=-1)
         norm_ad = (ad * ad).sum(dim=-1)
-        ap_dot_ab = apx * ab[..., 0] + apy * ab[..., 1]
-        ap_dot_ad = apx * ad[..., 0] + apy * ad[..., 1]
+        # Reuse the offsets on their last read. Keep separate products so rounding at box edges stays unchanged.
+        ap_dot_ab = (apx * ab[..., 0]).add_(apy * ab[..., 1])
+        ap_dot_ad = apx.mul_(ad[..., 0]).add_(apy.mul_(ad[..., 1]))
         return (ap_dot_ab >= 0) & (ap_dot_ab <= norm_ab) & (ap_dot_ad >= 0) & (ap_dot_ad <= norm_ad)  # is_in_box
 
 

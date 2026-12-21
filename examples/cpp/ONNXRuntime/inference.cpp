@@ -52,14 +52,22 @@ float HalfToFloat(uint16_t h) {
     return out;
 }
 
-// Return an output tensor as float, converting from float16 into `storage` if needed.
+// Return an output tensor as float, converting float16 or an integer class map into `storage` if needed.
 const float* OutputAsFloat(const Ort::Value& value, std::vector<float>& storage) {
     auto info = value.GetTensorTypeAndShapeInfo();
+    const size_t count = info.GetElementCount();
     if (info.GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-        const size_t count = info.GetElementCount();
         const uint16_t* half = value.GetTensorData<uint16_t>();
         storage.resize(count);
         for (size_t i = 0; i < count; ++i) storage[i] = HalfToFloat(half[i]);
+        return storage.data();
+    }
+    if (info.GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8) {
+        storage.assign(value.GetTensorData<uint8_t>(), value.GetTensorData<uint8_t>() + count);
+        return storage.data();
+    }
+    if (info.GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32) {
+        storage.assign(value.GetTensorData<int32_t>(), value.GetTensorData<int32_t>() + count);
         return storage.data();
     }
     return value.GetTensorData<float>();

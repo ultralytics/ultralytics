@@ -59,9 +59,9 @@ inline std::vector<float> ToBlob(const cv::Mat& rgb, int imgsz) {
 
 // ---- Task inference (for backends without a task metadata field) ------------
 
-// Infer the task from output shapes + class-label count. `num_labels` comes from
-// the model metadata (e.g. OpenVINO rt_info "labels").
-inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_labels) {
+// Infer the task from output shapes, class-label count and input size. `num_labels`
+// comes from the model metadata (e.g. OpenVINO rt_info "labels").
+inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_labels, int imgsz) {
     bool has_4d = false, has_non_4d = false;
     std::vector<int64_t> main;
     for (const auto& s : shapes) {
@@ -75,6 +75,7 @@ inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_l
     if (main.size() == 3) {
         const int dim1 = static_cast<int>(main[1]);
         const int dim2 = static_cast<int>(main[2]);
+        if (dim1 == imgsz && dim2 == imgsz) return Task::Semantic;  // [1, H, W] class map
         if (dim1 > dim2) {  // end2end [1, 1000, attrs]
             if (dim2 == 6) return Task::Detect;
             if (dim2 == 7) return Task::Obb;
@@ -357,22 +358,28 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
     return results;
 }
 
+// Semantic output is a [1, H, W] class map or [1, nc, H, W] logits.
 inline void PostprocessSemantic(const float* data, const std::vector<int64_t>& shape, float scale, int imgsz,
                                 const cv::Size& orig, cv::Mat& out) {
-    const int nc = static_cast<int>(shape[1]);
-    const int h = static_cast<int>(shape[2]);
-    const int w = static_cast<int>(shape[3]);
-    const long plane = static_cast<long>(h) * w;
-    cv::Mat class_map(h, w, CV_8U);
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            int best = 0;
-            float best_val = data[y * w + x];
-            for (int c = 1; c < nc; ++c) {
-                const float v = data[c * plane + y * w + x];
-                if (v > best_val) { best_val = v; best = c; }
+    const int h = static_cast<int>(shape[shape.size() - 2]);
+    const int w = static_cast<int>(shape.back());
+    cv::Mat class_map;
+    if (shape.size() == 3) {
+        cv::Mat(h, w, CV_32F, const_cast<float*>(data)).convertTo(class_map, CV_32S);
+    } else {
+        const int nc = static_cast<int>(shape[1]);
+        const long plane = static_cast<long>(h) * w;
+        class_map.create(h, w, CV_8U);
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                int best = 0;
+                float best_val = data[y * w + x];
+                for (int c = 1; c < nc; ++c) {
+                    const float v = data[c * plane + y * w + x];
+                    if (v > best_val) { best_val = v; best = c; }
+                }
+                class_map.at<uchar>(y, x) = static_cast<uchar>(best);
             }
-            class_map.at<uchar>(y, x) = static_cast<uchar>(best);
         }
     }
     const int new_w = static_cast<int>(std::round(orig.width * scale));

@@ -117,7 +117,7 @@ After splitting your data, you can perform data augmentation by applying transfo
 
 Libraries like [OpenCV](https://www.ultralytics.com/glossary/opencv), [Albumentations](../integrations/albumentations.md), and [TensorFlow](https://www.ultralytics.com/glossary/tensorflow) offer flexible augmentation functions that you can use. Additionally, some libraries, such as Ultralytics, have [built-in augmentation settings](../usage/cfg.md#augmentation-settings) directly within their model training function, simplifying the process.
 
-To understand your data better, you can use tools like [Matplotlib](https://matplotlib.org/) or [Seaborn](https://seaborn.pydata.org/) to visualize the images and analyze their distribution and characteristics. Visualizing your data helps identify patterns, anomalies, and the effectiveness of your augmentation techniques. The Ultralytics Platform [`Charts` tab](../platform/data/datasets.md#charts-tab) can surface many of these insights without any code by automatically generating split distribution, class counts, image-dimension histograms, and annotation-position heatmaps for every uploaded dataset.
+Visualizing your data helps identify patterns, anomalies, and the effectiveness of your augmentation techniques. The Ultralytics Platform [`Charts` tab](../platform/data/datasets.md#charts-tab) can surface many of these insights without any code by automatically generating split distribution, class counts, image-dimension histograms, and annotation-position heatmaps for every uploaded dataset.
 
 By properly [understanding, splitting, and augmenting your data](./preprocessing-annotated-data.md), you can develop a well-trained, validated, and tested model that performs well in real-world applications.
 
@@ -152,7 +152,7 @@ Model testing confirms your model performs well on completely unseen data, verif
 
 It's important to thoroughly test and debug any common issues that may arise. Test your model on a separate test dataset that was not used during training or validation. This dataset should represent real-world scenarios to ensure the model's performance is consistent and reliable.
 
-Also, address common problems such as overfitting, [underfitting](https://www.ultralytics.com/glossary/underfitting), and [data leakage](https://www.ultralytics.com/glossary/data-leakage). Use techniques like [cross-validation](https://www.ultralytics.com/glossary/cross-validation) to identify these issues. For comprehensive testing strategies, refer to our [model testing guide](./model-testing.md).
+Also, address common problems such as overfitting, [underfitting](https://www.ultralytics.com/glossary/underfitting), and [data leakage](https://www.ultralytics.com/glossary/data-leakage). Use [K-Fold cross-validation](./kfold-cross-validation.md) to check how well the model generalizes across different validation splits. For comprehensive testing strategies, refer to our [model testing guide](./model-testing.md).
 
 ## Step 7: Model Deployment
 

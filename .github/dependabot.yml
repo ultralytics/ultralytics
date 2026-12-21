@@ -10,6 +10,9 @@ updates:
     schedule:
       interval: monthly
       time: "04:00"
+    groups:
+      pip:
+        patterns: ["*"]
     open-pull-requests-limit: 10
     labels:
       - dependencies
@@ -18,12 +21,3 @@ updates:
         versions: [">=3"]
       - dependency-name: setuptools
         versions: [">=81"]
-
-  - package-ecosystem: github-actions
-    directory: "/.github/workflows"
-    schedule:
-      interval: weekly
-      time: "04:00"
-    open-pull-requests-limit: 5
-    labels:
-      - dependencies

@@ -1119,10 +1119,7 @@ class BaseTrainer:
         """Load optimizer, scaler, EMA, best_fitness, and early stopping state from checkpoint."""
         if ckpt.get("optimizer") is not None:
             for saved, group in zip(ckpt["optimizer"]["param_groups"], self.optimizer.param_groups):
-                # The runtime device, not the checkpoint, picks the kernel. SGD dispatches on foreach before fused, so
-                # both keys must come from the rebuilt optimizer or a stale foreach reroutes it away from the fused one.
-                saved["fused"] = group.get("fused")
-                saved["foreach"] = group.get("foreach")
+                saved["fused"] = group.get("fused")  # runtime device, not the checkpoint, picks the kernel
             self.optimizer.load_state_dict(ckpt["optimizer"])
         if ckpt.get("scaler"):
             self.scaler.load_state_dict(ckpt["scaler"])

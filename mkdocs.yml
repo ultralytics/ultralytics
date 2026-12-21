@@ -745,6 +745,7 @@ nav:
                   - predict: reference/models/yolo/obb/predict.md
                   - train: reference/models/yolo/obb/train.md
                   - val: reference/models/yolo/obb/val.md
+              - ocr: reference/models/yolo/ocr.md
               - pose:
                   - predict: reference/models/yolo/pose/predict.md
                   - train: reference/models/yolo/pose/train.md

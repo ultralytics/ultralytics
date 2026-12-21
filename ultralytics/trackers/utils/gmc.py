@@ -349,7 +349,7 @@ class GMC:
     def _apply_retained_sparseoptflow(self, raw_frame):
         """Estimate similarity motion while retaining reliable corners across frames."""
         height, width = raw_frame.shape[:2]
-        scale = min(1.0, 224 / width)
+        scale = min(1.0, 208 / width)
         size = (max(1, round(width * scale)), max(1, round(height * scale)))
         frame = cv2.resize(raw_frame, size)
         if frame.ndim == 3:
@@ -365,12 +365,12 @@ class GMC:
                 transform, inliers = cv2.estimateAffinePartial2D(
                     previous, points, method=cv2.RANSAC, ransacReprojThreshold=1.5, maxIters=100
                 )
-                if transform is not None and inliers.sum() >= max(5, 0.45 * len(previous)):
+                if transform is not None and inliers.sum() >= max(5, 0.2 * len(previous)):
                     warp[:] = transform
                     points = points[inliers.ravel().astype(bool)]
             self.prevKeyPoints = points
         if self.prevKeyPoints is None or len(self.prevKeyPoints) < 24 or self._flow_frames % 5 == 0:
-            self.prevKeyPoints = cv2.goodFeaturesToTrack(frame, 64, 0.015, 5)
+            self.prevKeyPoints = cv2.goodFeaturesToTrack(frame, 56, 0.015, 5)
         self.prevFrame = frame
         self._flow_frames += 1
         warp[:, 2] /= scale

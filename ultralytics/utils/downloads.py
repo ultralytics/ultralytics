@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib import parse
 from uuid import uuid4
 
-from ultralytics.utils import ASSETS_URL, LOGGER, REQUEST_HEADERS, TQDM, checks, clean_url, emojis, is_online, url2file
+from ultralytics.utils import ASSETS_URL, LOGGER, REQUEST_HEADERS, TQDM, clean_url, emojis, is_online, url2file
 
 # Define Ultralytics GitHub assets maintained at https://github.com/ultralytics/assets
 GITHUB_ASSETS_REPO = "ultralytics/assets"
@@ -327,8 +327,6 @@ def safe_download(
     if "://" not in url and Path(url).is_file():  # local file path ('://' check required in Windows Python<3.10)
         f = Path(url)
     else:
-        import requests  # scoped as slow import
-
         url = url.replace(" ", "%20")  # encode spaces for curl compatibility
 
         f = Path(dir or ".") / (file or url2file(url))  # URL converted to filename
@@ -365,6 +363,8 @@ def safe_download(
                             b"".join(re.findall(rb"(?im)^content-encoding:\s*(\S+)", final_headers)).decode().lower()
                         )
                     else:  # requests download; timeout bounds connect and per-chunk read gaps, not total transfer
+                        import requests
+
                         headers = {"Accept-Encoding": "identity", **REQUEST_HEADERS}
                         if resume:
                             headers["Range"] = f"bytes={resume}-"
@@ -564,7 +564,7 @@ def attempt_download_asset(
     Examples:
         >>> file_path = attempt_download_asset("yolo26n.pt", repo="ultralytics/assets")
     """
-    from ultralytics.utils import SETTINGS  # scoped for circular import
+    from ultralytics.utils import SETTINGS, checks
 
     # YOLOv3/5u updates
     file = Path(checks.check_yolov5u_filename(str(file).strip()))

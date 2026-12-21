@@ -50,7 +50,7 @@ Each of `train`, `val`, and `test` accepts a directory, an image file, a list of
         train: train.txt # a directory, an image, a list e.g. [images/a, images/b], or a *.txt file
         val: val.txt
         names:
-          0: plane
+            0: plane
         ```
 
     === "train.txt"

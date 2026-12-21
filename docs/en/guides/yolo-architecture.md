@@ -182,7 +182,7 @@ YOLOv8 and YOLO11 regress each of the 4 box coordinates as a **distribution** ov
 - **`end2end: True`** — `Detect` deep-copies its branches into a one-to-one head (`one2one_cv2`/`one2one_cv3`) that learns a single prediction per object. This YAML setting creates both training heads; runtime `nms=False` selects the one-to-one head and removes the [Non-Maximum Suppression](https://www.ultralytics.com/glossary/non-maximum-suppression-nms) (NMS) post-processing step. See the [End-to-End Detection guide](end2end-detection.md) for inference and export details.
 - **`reg_max: 1`** — with one bin, `self.dfl` becomes `nn.Identity()` and `no = nc + 4`; the head regresses coordinates directly and no DFL operation appears in the exported [ONNX](https://www.ultralytics.com/glossary/onnx-open-neural-network-exchange) graph.
 
-Across its five model sizes (n/s/m/l/x), Ultralytics YOLO26 reaches 40.1-56.9 [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) on COCO with NMS-free inference at 1.7-11.8 ms T4 [TensorRT](https://www.ultralytics.com/glossary/tensorrt) latency, as reported in the [YOLO26 paper](https://arxiv.org/abs/2606.03748).
+Across its five model sizes (n/s/m/l/x), YOLO26 reaches 40.1–56.9 [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) on COCO with the NMS-free head described in the [YOLO26 paper](https://arxiv.org/abs/2606.03748). At 640 px, [NMS-free inference](../models/yolo26.md) takes 0.511–1.937 ms per image on an RTX PRO 6000 with [TensorRT](https://www.ultralytics.com/glossary/tensorrt) 11.5 FP16 at batch 1.
 
 ## Version-by-Version Summary
 

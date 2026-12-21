@@ -62,7 +62,9 @@ Each cloud storage connection has an **AI features** switch, on by default. Whil
 
 ### Which integrations need a connection and which work from an upload?
 
-On Premise, Amazon S3, Google Cloud Storage, Azure Blob Storage, and Slack are live connections managed from **Settings > Integrations**. W&B and Roboflow imports use an API key and Label Studio and CVAT imports an access token, which is saved in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation) when the workspace owner connects with it. Labelbox and LabelMe need no connection at all: export from the tool and upload the file as a new dataset, as you can with an export from [self-hosted Label Studio](label-studio.md#import-from-self-hosted-label-studio) or [self-hosted CVAT](cvat.md#import-from-self-hosted-cvat).
+- **Live connections** for On Premise, Amazon S3, Google Cloud Storage, Azure Blob Storage, and Slack are managed in **Settings > Integrations**.
+- **Direct imports** from W&B and Roboflow use an API key. Hosted Label Studio and CVAT Online use an access token. See [how Platform saves import credentials](../account/api-keys.md#provider-keys-for-agents-and-annotation).
+- **File uploads** from Labelbox, LabelMe, [self-hosted Label Studio](label-studio.md#import-from-self-hosted-label-studio), and [self-hosted CVAT](cvat.md#import-from-self-hosted-cvat) need no connection.
 
 ### Do cloud storage datasets count against my Platform storage?
 

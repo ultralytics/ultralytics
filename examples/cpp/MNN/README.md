@@ -21,7 +21,7 @@ A C++ application that runs every [Ultralytics YOLO](https://docs.ultralytics.co
 
 ## 📦 Exporting a Model
 
-Export directly to MNN with the Ultralytics `export` mode. This is the **recommended** path: it keeps the model metadata in `bizCode`, so the task and class names are read automatically.
+Export directly to [MNN](https://docs.ultralytics.com/integrations/mnn#output-format) with the Ultralytics `export` mode. This is the **recommended** path: it keeps the model metadata in `bizCode`, so the task and class names are read automatically.
 
 ```bash
 yolo export model=yolo26n.pt imgsz=640 format=mnn # detect (also -seg / -sem / -cls / -pose / -obb)
@@ -36,6 +36,8 @@ If you still want to convert an existing ONNX model:
 yolo export model=yolo26n.pt format=onnx opset=12
 /path/to/MNN/build/MNNConvert -f ONNX --modelFile yolo26n.onnx --MNNModel yolo26n.mnn --bizCode biz
 ```
+
+[Watch the YOLO26 MNN export and inference comparison](https://www.youtube.com/watch?v=_fsABGtSbqo).
 
 ## 🛠️ Build
 
@@ -61,13 +63,16 @@ The shared helpers in [`../common`](../common) are header-only and added to the 
 
 ## 🚀 Usage
 
+Run from the build directory. Place the exported models there or set `--model` to the path of each export.
+
 ```bash
 # If MNN is built as a shared library, add it to the loader path:
 export LD_LIBRARY_PATH=/path/to/MNN/build:$LD_LIBRARY_PATH
 
+image=../../../../ultralytics/assets/bus.jpg
 # Defaults: --model yolo26n.mnn --source bus.jpg --conf 0.25 --iou 0.5 --out result.jpg
-./yolo_mnn --model yolo26n.mnn --source bus.jpg
-./yolo_mnn --model yolo26n-pose.mnn --source bus.jpg --out pose.jpg --show
+./yolo_mnn --model yolo26n.mnn --source "$image"
+./yolo_mnn --model yolo26n-pose.mnn --source "$image" --out pose.jpg --show
 ```
 
 | Argument    | Default       | Description                           |

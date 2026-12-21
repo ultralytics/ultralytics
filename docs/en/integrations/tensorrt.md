@@ -35,7 +35,7 @@ Install the Ultralytics package on a machine with an NVIDIA GPU and CUDA. On Lin
 pip install ultralytics
 ```
 
-For other installation methods, see the [installation guide](../quickstart.md). Then [export your model](https://academy.ultralytics.com/courses/yolo-in-production/optimize-with-tensorrt) and load the exported engine to run inference or validate its accuracy. Inference and validation require an NVIDIA GPU. Building a YOLO26n engine takes one to three minutes on an NVIDIA T4.
+For other installation methods, see the [installation guide](../quickstart.md). Then [export your model](https://academy.ultralytics.com/courses/yolo-in-production/optimize-with-tensorrt) and load the exported engine to run inference or validate its accuracy. Inference and validation require an NVIDIA GPU.
 
 !!! example "Export"
 
@@ -226,6 +226,7 @@ An engine exported without `dynamic=True` has a fixed input shape. Predict and v
 - **NMS-free head on old TensorRT**: TensorRT versions earlier than 8.5.0 cannot build the YOLO26 NMS-free head. The export logs a warning and writes raw predictions that need NMS. Upgrade TensorRT to 8.5.0 or newer to export with `nms=False`.
 - **INT8 on JetPack 6**: with TensorRT 10.3.0 on JetPack 6, an INT8 export with `nms=True` fails, and an INT8 export with `nms=False` falls back to raw predictions. See [the Jetson guide](../guides/nvidia-jetson.md#why-does-my-tensorrt-int8-export-disable-nms-free-inference-on-jetpack-6) for the fix.
 - **INT8 on TensorRT 10.16**: INT8 export with TensorRT 10.16.1 failed on NVIDIA RTX PRO 6000 Blackwell and RTX 6000D GPUs with `Could not find any implementation for node`. On the RTX PRO 6000 Blackwell, TensorRT 10.13, 10.14, 10.15, and 11.4 built the INT8 engine.
+- **Capped scores in older TensorRT 11 INT8 engines**: TensorRT 11 INT8 engines exported with the NMS-free head (`nms=False`) before Ultralytics 8.4.251 can cap their confidence scores. Re-export them with Ultralytics 8.4.251 or newer.
 - **DLA**: `device=dla:0` and `device=dla:1` work only on NVIDIA Jetson, and only with `quantize=16` or `quantize=8`. The export raises an error on TensorRT 11. Layers that DLA does not support run on the GPU.
 - **Dynamic shapes**: `dynamic=True` needs a maximum batch size, so also set `batch`, for example `batch=8`. Without it the export logs a warning and the maximum batch size is 1. The engine accepts batches from 1 to `batch` and image sizes from 32 pixels up to twice the export `imgsz`. For example, an engine exported with `imgsz=320 batch=4` runs at 640 pixels and rejects 704 pixels or a batch of 6 with `input size ... is outside the TensorRT optimization profile`. Combine `dynamic=True` with `quantize=8` only on TensorRT 11. On GPUs with compute capability 7.5 or lower, such as the T4, the minimum size of those dynamic INT8 engines is 64 pixels (128 for P6 models).
 - **Fixed input size**: an engine exported without `dynamic=True` always runs at its export `imgsz`. Passing another `imgsz` to predict or val has no effect, so re-export to change the input size.
@@ -236,7 +237,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Benchmarks
 
-The [YOLO26 model page](../models/yolo26.md) lists the TensorRT 10 speed of every model on an NVIDIA T4 GPU for all tasks except semantic segmentation.
+The [YOLO26 model page](../models/yolo26.md) reports TensorRT 11.5 FP16 latency on an NVIDIA RTX PRO 6000 for every task.
 
 ### FP32, FP16, and INT8 Compared
 
@@ -301,6 +302,15 @@ The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines
 For NVIDIA Jetson and DGX Spark, see the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) and the [DGX Spark guide](../guides/nvidia-dgx-spark.md).
 
 Measured with `ultralytics` 8.4.211, TensorRT 11.4.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing.
+
+### YOLO26s INT8 Accuracy on TensorRT 11.5
+
+Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **1.80 points**. Both engines used TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the one-to-one classification branch in floating point; the TensorRT 11.4 INT8 results in the benchmark tables above were measured with `ultralytics` 8.4.211, before the change.
+
+| One-to-one classification layers kept in floating point | mAP50-95 | mAP50 |
+| ------------------------------------------------------- | -------- | ----- |
+| Output convolution only                                 | 44.33    | 59.60 |
+| Entire branch                                           | 46.13    | 62.51 |
 
 ## About TensorRT
 

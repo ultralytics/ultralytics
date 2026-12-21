@@ -32,7 +32,7 @@ Each of `train`, `val`, and `test` accepts a directory, an image file, a list of
         train: train.txt # a directory, an image, a list e.g. [images/a, images/b], or a *.txt file
         val: val.txt
         names:
-          0: person
+            0: person
         ```
 
     === "train.txt"
@@ -147,8 +147,8 @@ An NDJSON dataset file contains:
             "split": "train",
             "annotations": {
                 "segments": [
-                    [0, 0.681, 0.485, 0.670, 0.487, 0.676, 0.487, 0.688, 0.515],
-                    [1, 0.422, 0.315, 0.438, 0.330, 0.445, 0.328, 0.450, 0.320]
+                    [0, 0.681, 0.485, 0.67, 0.487, 0.676, 0.487, 0.688, 0.515],
+                    [1, 0.422, 0.315, 0.438, 0.33, 0.445, 0.328, 0.45, 0.32]
                 ]
             }
         }
@@ -191,7 +191,7 @@ An NDJSON dataset file contains:
             "split": "train",
             "annotations": {
                 "obb": [
-                    [0, 0.480, 0.352, 0.568, 0.356, 0.572, 0.400, 0.484, 0.396],
+                    [0, 0.48, 0.352, 0.568, 0.356, 0.572, 0.4, 0.484, 0.396],
                     [1, 0.711, 0.274, 0.759, 0.278, 0.755, 0.322, 0.707, 0.318]
                 ]
             }

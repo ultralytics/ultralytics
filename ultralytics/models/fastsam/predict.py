@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from multiprocessing.pool import ThreadPool
 
+import cv2
 import numpy as np
 import torch
 from PIL import Image
@@ -79,7 +80,7 @@ class FastSAMPredictor(SegmentationPredictor):
 
             # bboxes prompt
             idx = torch.zeros(len(result), dtype=torch.bool, device=self.device)
-            if bboxes is not None:
+            if bboxes is not None and len(bboxes):
                 boxes = torch.as_tensor(bboxes, dtype=torch.int32, device=self.device).clone()
                 boxes = boxes[None] if boxes.ndim == 1 else boxes
                 boxes = clip_boxes(boxes, result.orig_shape)
@@ -89,7 +90,7 @@ class FastSAMPredictor(SegmentationPredictor):
 
                 union = bbox_areas[:, None] + full_mask_areas - mask_areas
                 idx[torch.argmax(mask_areas / union, dim=1)[mask_areas.any(dim=1)]] = True
-            if points is not None:
+            if points is not None and len(points):
                 coords = torch.as_tensor(points, dtype=torch.int64, device=self.device).clone()
                 coords = coords[None] if coords.ndim == 1 else coords
                 coords = clip_coords(coords, tuple(x - 1 for x in result.orig_shape))
@@ -120,8 +121,7 @@ class FastSAMPredictor(SegmentationPredictor):
                     part, m = window(c, x1, y1, x2, y2).cpu().numpy(), np.zeros((*crop.shape[:2], 1), crop.dtype)
                     oy, ox = max(c[0][1] - y1, 0), max(c[0][0] - x1, 0)  # where the mask's box starts in the crop
                     m[oy : oy + part.shape[0], ox : ox + part.shape[1], 0] = part
-                    crop = crop * m
-                    crop_ims.append(Image.fromarray(crop[:, :, ::-1]))
+                    crop_ims.append(Image.fromarray(cv2.copyTo(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB), m)))
                 if crop_ims:  # the area filter can leave no masks to score
                     similarity = self._clip_inference(crop_ims, texts)  # (M, N)
                     idx[torch.tensor(keep, device=self.device)[similarity.argmax(-1)]] = True  # best mask per text

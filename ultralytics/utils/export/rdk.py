@@ -33,7 +33,7 @@ def onnx2rdk(
     """
     import onnx
 
-    from ultralytics.utils.export.onnx import head_outputs
+    from ultralytics.utils.export.onnx import head_outputs, save_head_tail
 
     onnx_file = Path(onnx_file)
     output_dir = onnx_file.with_name(f"{onnx_file.stem}_rdk_model")
@@ -85,11 +85,7 @@ def onnx2rdk(
         )
         output_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy(f"{scratch}/{onnx_file.stem}.bin", output_dir)
-        tail = output_dir / "tail.onnx"
-        if outputs:
-            onnx.utils.extract_model(f"{scratch}/model.onnx", str(tail), outputs, [x.name for x in graph.output])
-        else:
-            tail.unlink(missing_ok=True)
+        save_head_tail(f"{scratch}/model.onnx", output_dir, outputs, graph)
     if metadata is not None:
         YAML.save(output_dir / "metadata.yaml", metadata)
 

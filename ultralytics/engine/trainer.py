@@ -1119,7 +1119,10 @@ class BaseTrainer:
         """Load optimizer, scaler, EMA, best_fitness, and early stopping state from checkpoint."""
         if ckpt.get("optimizer") is not None:
             for saved, group in zip(ckpt["optimizer"]["param_groups"], self.optimizer.param_groups):
-                saved["fused"] = group.get("fused")  # runtime device, not the checkpoint, picks the kernel
+                # The runtime device, not the checkpoint, picks the kernel. SGD dispatches on foreach before fused, so
+                # both keys must come from the rebuilt optimizer or a stale foreach reroutes it away from the fused one.
+                saved["fused"] = group.get("fused")
+                saved["foreach"] = group.get("foreach")
             self.optimizer.load_state_dict(ckpt["optimizer"])
         if ckpt.get("scaler"):
             self.scaler.load_state_dict(ckpt["scaler"])
@@ -1281,10 +1284,14 @@ class BaseTrainer:
                     (p1 if id(v) in boosted or "proto.semseg" in k or "SemanticSegment" in k else p2).append(v)
                 g_.extend([{"params": p1, **x, "lr": lr * 3}, {"params": p2, **x}])
             g = g_
-        # fused=True must go to the constructor: that is where Adam registers _step_supports_amp_scaling, which lets
-        # GradScaler pass found_inf to the kernel instead of reading it back on the host. torch<2.5 fused kernels reject
-        # grads whose strides differ from the param on size-1 dims, e.g. channels_last (C, 1, k, k) conv weights
-        fused = {"fused": True} if name in {"Adam", "AdamW"} and TORCH_2_5 and next(model.parameters()).is_cuda else {}
+        # fused=True must go to the constructor: that is where Adam and SGD register _step_supports_amp_scaling, which
+        # lets GradScaler pass found_inf to the kernel instead of reading it back on the host. torch<2.5 fused kernels
+        # reject grads whose strides differ from the param on size-1 dims, e.g. channels_last (C, 1, k, k) conv weights
+        fused = (
+            {"fused": True}
+            if name in {"Adam", "AdamW", "SGD"} and TORCH_2_5 and next(model.parameters()).is_cuda
+            else {}
+        )
         optimizer = (partial(MuSGD, muon=muon, sgd=sgd) if use_muon else getattr(optim, name))(params=g, **fused)
 
         LOGGER.info(

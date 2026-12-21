@@ -326,18 +326,18 @@ In a team workspace, grouping by API key shows which automation sent requests; g
 The `Referrals` tab holds your personal referral link under the heading **Give $10, get $10**. Click **Copy link** and
 share it anywhere — the code is applied automatically at signup.
 
-![Ultralytics Platform Settings Referrals Tab](https://cdn.ul.run/i/de42d722e31147b67f9f48004059b535.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Referrals Tab](https://cdn.ul.run/i/84cbc3b69c3dc394d17a47b0ee6bae4d.avif)<!-- screenshot -->
 
-- A friend who signs up with your link gets $10 in credits on top of the usual [signup credit](billing.md#free-plan)
-- You get $10 once they top up $10 in credits on their personal account; Pro subscriptions and team payments do not
-  count
+- A friend who signs up with your link gets $10 in bonus credits, on top of the usual
+  [signup credit](billing.md#free-plan), once their paid top-ups on their personal account reach $20
+- You get $10 at the same time; Pro subscriptions and team payments do not count toward the $20
 - Rewards land in your Platform balance as [Promo Bonus](billing.md#transaction-types) transactions
-- Each link covers up to 100 friends ($1,000 in rewards); the tab counts signups, qualified referrals, earned credit,
-  and signups used
+- Each link covers up to 10 friends ($100 in rewards); the tab counts signups, qualified referrals, earned credit, and
+  signups used
 
 Referral rewards apply to new users only, one code per person. You cannot refer yourself or accounts you control, and
 the rewards are Platform credits with no cash value that cannot be transferred. A refund that drops a friend's paid
-top-ups below $10 reverses your reward, and that friend cannot earn another one.
+top-ups below $20 reverses both rewards, and that friend cannot earn another one.
 
 ## Teams Tab
 

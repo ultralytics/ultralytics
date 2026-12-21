@@ -145,7 +145,7 @@ To make the process of data labeling smoother and more effective, consider imple
 
 - **Clear Annotation Guidelines**: Provide detailed instructions with examples to ensure all annotators interpret tasks consistently. For instance, when labeling birds, specify whether to include the entire bird or just specific parts.
 - **Regular Quality Checks**: Set benchmarks and use specific metrics to review work, maintaining high standards through continuous feedback.
-- **Use Pre-annotation Tools**: Many modern annotation platforms offer AI-assisted pre-annotation features that can significantly speed up the process by automatically generating initial annotations that humans can then refine.
+- **Use Pre-annotation Tools**: Many modern annotation platforms offer AI-assisted pre-annotation features that can significantly speed up the process by automatically generating initial annotations that humans can then refine, a [human-in-the-loop (HITL)](https://www.ultralytics.com/glossary/human-in-the-loop-hitl) workflow that keeps the final labels a human decision.
 - **Implement [Active Learning](https://www.ultralytics.com/glossary/active-learning)**: This approach prioritizes labeling the most informative samples first, which can reduce the total number of annotations needed while maintaining model performance.
 - **Batch Processing**: Group similar images together for annotation to maintain consistency and improve efficiency.
 

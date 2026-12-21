@@ -18,18 +18,20 @@ from .base import BaseBackend
 class OpenVINOBackend(BaseBackend):
     """Intel OpenVINO inference backend for Intel hardware acceleration.
 
-    Loads and runs inference with Intel OpenVINO IR models (*_openvino_model/ directories). Supports automatic device
-    selection and Intel-specific device targeting.
+    Loads OpenVINO IR directories, XML files, or ONNX models. Supports automatic device selection and Intel-specific
+    device targeting.
     """
 
     def load_model(self, weight: str | Path) -> None:
-        """Load an Intel OpenVINO IR model from a .xml/.bin file pair or model directory.
+        """Load an OpenVINO IR or ONNX model.
 
         Args:
-            weight (str | Path): Path to the .xml file or directory containing OpenVINO model files.
+            weight (str | Path): Path to an .onnx file, .xml file, or OpenVINO model directory.
         """
         LOGGER.info(f"Loading {weight} for OpenVINO inference...")
-        check_requirements("openvino>=2024.0.0")
+        w = Path(weight)
+        # Older ONNX frontends reject PP-OCRv6's dynamic Reshape.
+        check_requirements("openvino>=2025.4.0" if w.suffix == ".onnx" else "openvino>=2024.0.0")
         import openvino as ov
 
         core = ov.Core()
@@ -48,12 +50,11 @@ class OpenVINOBackend(BaseBackend):
             LOGGER.warning(f"OpenVINO device '{device_name}' not available. Using '{fallback_device}' instead.")
             device_name = fallback_device
 
-        w = Path(weight)
         if not w.is_file():
             w = next(w.glob("*.xml"))
 
-        ov_model = core.read_model(model=str(w), weights=w.with_suffix(".bin"))
-
+        read_model = partial(core.read_model, str(w))  # OpenVINO finds the matching .bin for XML models
+        ov_model = read_model()
         self.apply_metadata(self.read_metadata(w))
 
         # OpenVINO CPU plugin crashes running INT8 models with dynamic shapes on Intel AMX CPUs (Sapphire Rapids and
@@ -61,7 +62,7 @@ class OpenVINOBackend(BaseBackend):
         # reshaping and recompiling per input shape in forward() instead
         cpuinfo = Path("/proc/cpuinfo")
         self.read_model = (
-            partial(core.read_model, model=str(w), weights=w.with_suffix(".bin"))
+            read_model
             if device_name in {"CPU", "AUTO"}
             and ov_model.input().get_partial_shape().is_dynamic
             and any(op.get_type_name() == "FakeQuantize" for op in ov_model.get_ops())
@@ -76,8 +77,10 @@ class OpenVINOBackend(BaseBackend):
         # Force sync inference because AsyncInferQueue can hang indefinitely on Intel and AMD CPUs, see
         # https://github.com/ultralytics/ultralytics/issues/25923.
         config = {"PERFORMANCE_HINT": "LATENCY"}
-        # ARM CPUs default to FP16, which collapses embedded NMS class-offset boxes into duplicates
-        if ARM64 and device_name == "CPU" and self.metadata.get("args", {}).get("nms"):
+        # ARM CPUs and Intel GPUs default to FP16, which collapses embedded NMS class-offset boxes into duplicates
+        if self.metadata.get("args", {}).get("nms") and (
+            (ARM64 and device_name == "CPU") or device_name.startswith(("GPU", "AUTO"))
+        ):
             config["EXECUTION_MODE_HINT"] = ov.properties.hint.ExecutionMode.ACCURACY
             config["INFERENCE_PRECISION_HINT"] = ov.Type.f32
         if device_name.startswith("NPU"):  # NPU is wrong at batch>1, so compile batch 1 and AutoBackend splits batches
@@ -109,11 +112,12 @@ class OpenVINOBackend(BaseBackend):
         self.prefetch = device_name == "CPU"
         self.ov = ov
 
-    def forward(self, im: torch.Tensor) -> list[np.ndarray]:
+    def forward(self, im: torch.Tensor, *, share_outputs: bool = False) -> list[np.ndarray]:
         """Run Intel OpenVINO inference.
 
         Args:
-            im (torch.Tensor): Input image tensor in BCHW format, normalized to [0, 1].
+            im (torch.Tensor): Model input tensor in BCHW format.
+            share_outputs (bool): Return views valid only until the next inference on this model.
 
         Returns:
             (list[np.ndarray]): Model predictions as a list of numpy arrays, one per output layer.
@@ -126,4 +130,4 @@ class OpenVINOBackend(BaseBackend):
             ov_model.reshape(list(im.shape))
             self.ov_compiled_model = self.compile_model(ov_model)
 
-        return list(self.ov_compiled_model(im).values())
+        return list(self.ov_compiled_model(im, share_outputs=share_outputs).values())

@@ -210,13 +210,16 @@ class Darken(A.ImageOnlyTransform):
     """Scale pixel values by a fixed factor."""
 
     def __init__(self, factor=0.7, p=0.5):
+        """Store the scale factor and the probability of applying the transform."""
         super().__init__(p=p)
         self.factor = factor
 
     def apply(self, img, **params):
+        """Return the image scaled by the factor."""
         return (img * self.factor).astype(img.dtype)
 
     def get_transform_init_args_names(self):
+        """Name the arguments that A.to_dict() saves."""
         return ("factor",)
 ```
 

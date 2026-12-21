@@ -12,17 +12,6 @@ keywords: Ultralytics, utilities, data processing, auto annotation, YOLO, datase
 
 The `ultralytics` package provides many utilities for data preparation, box handling, plotting, and profiling. This guide highlights some of the most useful ones and serves as a practical reference for programming with Ultralytics tools.
 
-<p align="center">
-  <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/1bPY2LRG590"
-    title="YouTube video player" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <br>
-  <strong>Watch:</strong> Ultralytics Utilities | Auto Annotation, Explorer API and Dataset Conversion
-</p>
-
 ## Data
 
 ### Auto Labeling / Annotations

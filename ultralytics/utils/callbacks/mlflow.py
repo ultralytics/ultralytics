@@ -118,7 +118,7 @@ def on_train_end(trainer, status="FINISHED"):
         try:
             mlflow.log_artifact(str(trainer.best.parent))  # log save_dir/weights directory with best.pt and last.pt
             for f in trainer.save_dir.glob("*"):  # log all other files in save_dir
-                if f.suffix in {".png", ".jpg", ".csv", ".pt", ".yaml"}:
+                if f.suffix in {".svg", ".png", ".jpg", ".csv", ".pt", ".yaml"}:
                     mlflow.log_artifact(str(f))
             LOGGER.info(
                 f"{PREFIX}results logged to {mlflow.get_tracking_uri()}\n{PREFIX}disable with 'yolo settings mlflow=False'"

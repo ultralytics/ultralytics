@@ -435,8 +435,13 @@ class DetectionValidator(BaseValidator):
         """
         if batch["cls"].shape[0] == 0 or preds["cls"].shape[0] == 0:
             return {"tp": np.zeros((preds["cls"].shape[0], self.niou), dtype=bool)}
-        iou = box_iou(batch["bboxes"], preds["bboxes"])
-        return {"tp": self.match_predictions(preds["cls"], batch["cls"], iou).cpu().numpy()}
+        # Match on the host for rotated and sparse boxes: a per-image chain of small elementwise GPU kernels plus a
+        # sync costs more than moving one image's boxes, which the CPU can score between inference bursts. Denser
+        # images pair up faster on the GPU, and rotated boxes score on the CPU either way.
+        gt_boxes, pred_boxes, gt_cls, pred_cls = batch["bboxes"], preds["bboxes"], batch["cls"], preds["cls"]
+        if gt_boxes.shape[-1] == 5 or gt_boxes.shape[0] * pred_boxes.shape[0] <= 10_000:
+            gt_boxes, pred_boxes, gt_cls, pred_cls = (t.cpu() for t in (gt_boxes, pred_boxes, gt_cls, pred_cls))
+        return {"tp": self.match_predictions(pred_cls, gt_cls, box_iou(gt_boxes, pred_boxes)).numpy()}
 
     def build_dataset(self, img_path: str, mode: str = "val", batch: int | None = None) -> torch.utils.data.Dataset:
         """Build YOLO Dataset.

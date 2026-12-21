@@ -512,12 +512,16 @@ class ConfusionMatrix(DataExportMixin):
                 self._append_matches("FN", batch, i)
             return
 
-        gt_classes = gt_cls.int().tolist()
-        detection_classes = detections["cls"].int().tolist()
+        # Match on the host for rotated and sparse boxes, as in DetectionValidator._process_batch: one image's
+        # boxes cost less to move than a chain of small GPU kernels plus a sync, while denser images pair up
+        # faster on the GPU.
+        gt_classes = gt_cls.cpu().int().tolist()
+        detection_classes = detections["cls"].cpu().int().tolist()
         bboxes = detections["bboxes"]
-        iou = box_iou(gt_bboxes, bboxes)
-
-        iou = iou.cpu().numpy()
+        if gt_bboxes.shape[-1] == 5 or gt_bboxes.shape[0] * bboxes.shape[0] <= 10_000:
+            iou = box_iou(gt_bboxes.cpu(), bboxes.cpu()).numpy()
+        else:
+            iou = box_iou(gt_bboxes, bboxes).cpu().numpy()
         gt_match = np.full(len(gt_classes), -1)
         candidates = np.flatnonzero((iou > iou_thres).any(0))
         for det_idx in candidates[np.argsort(-detections["conf"].cpu().numpy()[candidates], kind="stable")]:

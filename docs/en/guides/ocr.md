@@ -14,7 +14,7 @@ YOLO26-OCR model** loaded directly through `YOLO("yolo26m-ocr.pt")`. One backbon
 
 ## Run Scene and Document OCR with YOLO26
 
-[Install](../quickstart.md) `ultralytics>=8.4.252` to run these examples.
+[Install](../quickstart.md) `ultralytics>=8.4.253` to run these examples.
 YOLO26-OCR supports Python 3.8+ on CPU and GPU. The first run downloads `yolo26m-ocr.pt` (82 MB). Reuse one `YOLO`
 instance across files to load the model once.
 

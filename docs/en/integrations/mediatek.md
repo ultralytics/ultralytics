@@ -63,7 +63,7 @@ dependencies:
     flutter:
         sdk: flutter
     material_ui: ^1.11.1
-    ultralytics_yolo: ^0.9.3
+    ultralytics_yolo: ^0.9.4
 
 flutter:
     assets:
@@ -85,7 +85,7 @@ void main() => runApp(
     );
 ```
 
-Set Android's minimum SDK to 24, add camera permission, and add `com.google.ai.edge.litert:litert-npu-runtime-mediatek:2.5.0` with `useLegacyPackaging = true` in `android/app/build.gradle` to enable the MediaTek NPU (already included by default in the plugin's example app; see the [`useGpu` guide](https://github.com/ultralytics/yolo-flutter-app/blob/main/doc/use_gpu_feature.md#android)). On Android 12+, the plugin tries the NPU first and falls back to GPU or CPU if a model cannot run fully on the NPU.
+Set Android's minimum SDK to 24, add camera permission, and add the MediaTek LiteRT NPU runtime as described in [Android NPU Setup](litert.md#android-npu-setup).
 
 ## Measured Performance
 
@@ -105,7 +105,7 @@ Use `model.export(format="litert", quantize=8, imgsz=640)` or `yolo export model
 
 ### Can I run YOLO on the MediaTek NPU with the released Flutter plugin?
 
-Yes. Starting with `ultralytics_yolo` `0.9.3`, add `com.google.ai.edge.litert:litert-npu-runtime-mediatek:2.5.0` and `useLegacyPackaging = true` to your Android app (included by default in the example app) and use static INT8 (`quantize=8`) `.tflite` exports to accelerate all seven YOLO26 tasks on the MediaTek NPU.
+Yes. Export static INT8 (`quantize=8`) with Ultralytics 8.4.251 or newer and add the MediaTek runtime as described in [Android NPU Setup](litert.md#android-npu-setup); `ultralytics_yolo` `0.9.3` and newer then run all seven YOLO26 tasks on the MediaTek NPU.
 
 ### Do the Dimensity benchmarks apply to MediaTek Genio boards?
 

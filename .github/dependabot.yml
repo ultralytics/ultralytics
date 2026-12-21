@@ -2,6 +2,8 @@
 
 # Dependabot for package version updates
 # https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
+# GitHub Actions updates are managed org-wide by https://github.com/ultralytics/actions/tree/main/dependabot
+# Do not add a `github-actions` entry here.
 
 version: 2
 updates:

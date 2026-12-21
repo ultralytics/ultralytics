@@ -545,7 +545,7 @@ class Model(torch.nn.Module):
         )
 
         custom = {
-            "conf": 0.18 if self.task == "ocr" else 0.25,
+            "conf": None,
             "batch": 1,
             "save": is_cli,
             "mode": "predict",

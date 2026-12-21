@@ -160,11 +160,11 @@ Export once to OpenVINO for CPU or TensorRT for NVIDIA GPUs and load the presave
 | Goal                        | Load with `YOLO(...)`                | Trade-off                                                                                  |
 | --------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
 | Balanced accuracy & speed   | `YOLO("yolo26m-ocr.pt")`             | Single 82 MB 9-script checkpoint, FP16 on CUDA, HW BF16 on modern CPUs.                    |
-| Peak accuracy               | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across all 8 suites and multilingual forms (258 MB).                      |
+| Peak accuracy               | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across scene text, receipts, and multilingual forms (258 MB).             |
 | Smallest download / fastest | `YOLO("yolo26n-ocr.pt")`             | Compact 9.4 MB nano checkpoint ideal for CI and edge devices.                              |
 | Fast CPU inference          | `YOLO("yolo26m-ocr_openvino_model")` | Presaved OpenVINO IR exported via `model.export(format="openvino")` (~4.3x faster on CPU). |
 | Peak NVIDIA GPU throughput  | `YOLO("yolo26m-ocr.engine")`         | Presaved FP16 TensorRT engine exported via `model.export(format="engine")`.                |
-| Lower latency on small text | `model("page.jpg", imgsz=1600)`      | Faster throughput on clean high-DPI scans; pass `imgsz=2048` for very dense pages.         |
+| Lower latency on clean scans | `model("page.jpg", imgsz=1600)`      | Faster throughput on clean high-DPI scans; pass `imgsz=2048` for very dense pages.         |
 
 YOLO26-OCR checkpoints come in five sizes (`yolo26n-ocr.pt`, `yolo26s-ocr.pt`, `yolo26m-ocr.pt`, `yolo26l-ocr.pt`, and
 `yolo26x-ocr.pt`), all sharing the same unified 9-script vocabulary and crop-free architecture.

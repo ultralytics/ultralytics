@@ -132,6 +132,7 @@ class BasePredictor:
         txt_path (Path): Path to save text results.
         _lock (threading.Lock): Lock for thread-safe inference.
         scale_fill (bool): Whether pre_transform stretches images to imgsz instead of letterboxing them.
+        default_conf (float): Confidence threshold used when the `conf` argument is unset.
         default_iou (float): NMS IoU threshold used when the `iou` argument is unset.
 
     Methods:
@@ -150,6 +151,7 @@ class BasePredictor:
     """
 
     scale_fill = False
+    default_conf = 0.25
     default_iou = PREDICT_IOU
     default_max_det = PREDICT_MAX_DET
 
@@ -170,7 +172,7 @@ class BasePredictor:
         self.args.mode = "track" if self.args.mode == "track" else "predict"  # keep track mode so tracker callbacks run
         self.save_dir = get_save_dir(self.args)
         if self.args.conf is None:
-            self.args.conf = 0.25  # default conf=0.25
+            self.args.conf = self.default_conf
         if self.args.iou is None:
             self.args.iou = self.default_iou
         self.done_warmup = False
@@ -415,6 +417,8 @@ class BasePredictor:
                 self.args = cfg
             if self.args.verbose:
                 LOGGER.info("")
+            if self.args.conf is None:
+                self.args.conf = self.default_conf
             if self.args.iou is None:  # Model.predict resets a reused predictor's args to the defaults
                 self.args.iou = self.default_iou
             if self.model is None:

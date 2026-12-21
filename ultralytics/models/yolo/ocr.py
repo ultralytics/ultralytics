@@ -13,6 +13,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -612,6 +613,7 @@ class OCRPredictor(OBBPredictor):
     """Predictor for unified crop-free YOLO26-OCR models returning `Results` with `obb` and `texts`."""
 
     _LTR_RUN = re.compile(r"[0-9\u0660-\u0669\u06F0-\u06F9A-Za-z.,:/+%-]+")
+    default_conf = 0.18
     default_iou = 0.45
     default_max_det = 2048
 
@@ -675,7 +677,11 @@ class OCRPredictor(OBBPredictor):
                     segs.append([i])
                 else:
                     segs[-1].append(i)
-            out.extend([s[::-1] for s in segs[::-1]] if rtl is not None and any(rtl[i] for i in indices) else segs)
+            out.extend(
+                [s[::-1] if any(rtl[i] for i in s) else s for s in segs[::-1]]
+                if rtl is not None and any(rtl[i] for i in indices)
+                else segs
+            )
         return out
 
     @torch.no_grad()
@@ -795,10 +801,15 @@ class OCRPredictor(OBBPredictor):
         if len(items) > 1:
             x0, y0 = polys_k[:, :, 0].min(1), polys_k[:, :, 1].min(1)
             x1, y1 = polys_k[:, :, 0].max(1), polys_k[:, :, 1].max(1)
-            areas = np.maximum((x1 - x0) * (y1 - y0), 1.0)
+            areas = np.maximum(
+                np.linalg.norm(polys_k[:, 1] - polys_k[:, 0], axis=1)
+                * np.linalg.norm(polys_k[:, 2] - polys_k[:, 1], axis=1),
+                1.0,
+            )
             texts_n = [unicodedata.normalize("NFKC", it["text"]).strip().casefold() for it in items]
             cleans = [re.sub(r"\W+", "", t) for t in texts_n]
-            keep, order = np.ones(len(items), dtype=bool), np.argsort(-areas)
+            keep = np.ones(len(items), dtype=bool)
+            order = np.lexsort(([-it["confidence"] for it in items], -areas))
             for pos, i in enumerate(order):
                 if not keep[i]:
                     continue
@@ -809,10 +820,12 @@ class OCRPredictor(OBBPredictor):
                 inter = np.maximum(0.0, np.minimum(x1[i], x1[rem]) - np.maximum(x0[i], x0[rem])) * np.maximum(
                     0.0, np.minimum(y1[i], y1[rem]) - np.maximum(y0[i], y0[rem])
                 )
-                iomin = inter / areas[rem]
                 ti, ci = texts_n[i], cleans[i]
-                for j, ov in zip(rem[iomin >= 0.65], iomin[iomin >= 0.65]):
-                    if ov >= 0.88 or (texts_n[j] and texts_n[j] in ti) or (cleans[j] and cleans[j] in ci):
+                for j in rem[inter >= 0.65 * areas[rem]]:
+                    ov = cv2.intersectConvexConvex(polys_k[i], polys_k[j])[0] / areas[j]
+                    if ov >= 0.88 or (
+                        ov >= 0.65 and ((texts_n[j] and texts_n[j] in ti) or (cleans[j] and cleans[j] in ci))
+                    ):
                         keep[j] = False
             items, polys_k = [it for it, k in zip(items, keep) if k], polys_k[keep]
         return self._order_texts(items, polys_k, angle)

@@ -28,16 +28,13 @@ The [C++ examples](./cpp) support detection, instance segmentation, classificati
 
 ### Python
 
-To read text in a photo, try [Ultralytics YOLO-OCR](https://docs.ultralytics.com/guides/ocr) with Python 3.11 or later and `pip install -U ultralytics`. [Try the demo](https://www.ultralytics.com/use-cases/document-processing#inference) or run this example on your own image.
+To read text in a photo, [try the YOLO-OCR demo](https://www.ultralytics.com/use-cases/document-processing#inference) or install [Ultralytics YOLO-OCR](https://docs.ultralytics.com/guides/ocr) with `pip install -U ultralytics` and run this example on your own image.
 
 ```python
-import cv2
-
 from ultralytics import solutions
 
-ocr = solutions.OCR()
-result = ocr(cv2.imread("photo.jpg"))
-for word in result.texts:
+ocr = solutions.OCR(show_boxes=False)
+for word in ocr("photo.jpg").texts:
     print(word["line"], word["text"], word["confidence"])
 ```
 

@@ -36,6 +36,7 @@ from ultralytics.utils import (
     LINUX,
     LOGGER,
     MACOS,
+    MACOS_VERSION,
     ONLINE,
     PLATFORM_URL,
     PYTHON_VERSION,
@@ -622,7 +623,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
         satisfied = False
 
         for candidate in candidates:
-            r_stripped = candidate.rpartition("/")[-1].replace(".git", "")  # replace git+https://org/repo.git -> 'repo'
+            r_stripped = candidate.partition(" @ ")[0].rpartition("/")[-1].replace(".git", "")  # PEP 508 or git URL
             match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?([<>!=~]+.*)?", r_stripped)
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
@@ -716,6 +717,19 @@ def check_executorch_requirements():
     # have a device", so cap it where pip can no longer pair the two itself
     executorch = "executorch" if check_version(TORCH_VERSION, "2.13.0") else "executorch<1.5"
     check_requirements(executorch, cmds=f"torch=={TORCH_VERSION.split('+')[0]}")
+
+
+def check_coreai_requirements():
+    """Check and install Core AI requirements, and select the Core AI framework of macOS 27+ for `coreai.runtime`.
+
+    `coreai-core` 1.0.0 looks up its own distribution under the wrong name, treats PyPI installs as development builds,
+    and loads the runtime it bundles instead, which fails on FP16 YOLO26 assets other than classification on macOS 27.3
+    with `Unresolved symbol: MPSGraph` (apple/coreai-torch#172, #173). The variable is read when `coreai.runtime` is
+    first imported.
+    """
+    check_requirements("coreai-torch>=0.4.3")
+    if MACOS and int(MACOS_VERSION.split(".")[0]) >= 27 and "USE_LOCAL_COREAI" not in os.environ:
+        os.environ.setdefault("USE_OS_COREAI", "1")
 
 
 def check_tensorrt(min_version: str = "7.0.0"):

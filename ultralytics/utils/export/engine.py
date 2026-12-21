@@ -219,6 +219,8 @@ def modelopt_quantize_onnx(
             nodes_to_exclude=[head_output_pattern(graph).pattern, r".*/one2one_cv3\."]
             + [rf"/model\.{i}/" for i in sorted(transformer)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
+            # ModelOpt leaves TopK/Flatten in ORT's QDQ registry; INT8 Q/DQ on them caps end-to-end output scores
+            op_types_to_exclude=["TopK", "Flatten"],
             output_path=out_file,
             high_precision_dtype="fp32" if nms else "fp16",  # its FP16 step cannot exclude NMS_SCOPE nodes
             **kwargs,

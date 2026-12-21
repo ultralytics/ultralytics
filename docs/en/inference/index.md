@@ -57,7 +57,7 @@ Install [Rust](https://rust-lang.org/) 1.92 or newer to build from source. The [
     ```toml
     # Or add it manually to Cargo.toml
     [dependencies]
-    ultralytics-inference = "0.0.70"
+    ultralytics-inference = "0.0.71"
     ```
 
 ## CLI quickstart
@@ -395,15 +395,15 @@ Semantic segmentation (`-sem`), depth estimation (`-depth`), the `-text` scene t
 
 The `--source` argument (and the `Source` type in the library) accepts many input kinds, auto-detected from the string:
 
-| Source    | Example                         | Notes                         |
-| --------- | ------------------------------- | ----------------------------- |
-| Image     | `image.jpg`                     | Single file.                  |
-| Directory | `images/`                       | All images in the folder.     |
-| Glob      | `images/*.jpg`                  | Shell-style pattern.          |
-| Video     | `video.mp4`                     | Requires the `video` feature. |
-| Webcam    | `0`                             | Requires the `video` feature. |
-| Stream    | `rtsp://...`                    | Requires the `video` feature. |
-| URL       | `https://example.com/image.jpg` | Remote image download.        |
+| Source    | Example                         | Notes                                                                           |
+| --------- | ------------------------------- | ------------------------------------------------------------------------------- |
+| Image     | `image.jpg`                     | Single file.                                                                    |
+| Directory | `images/`                       | All images in the folder.                                                       |
+| Glob      | `images/*.jpg`                  | Shell-style pattern.                                                            |
+| Video     | `video.mp4`                     | Requires the `video` feature.                                                   |
+| Webcam    | `0`                             | Requires the `video` feature.                                                   |
+| Stream    | `rtsp://...`                    | RTSP(S), RTMP(S), UDP, RTP, or HTTP video stream. Requires the `video` feature. |
+| URL       | `https://example.com/image.jpg` | Remote image download.                                                          |
 
 ## Tiled inference
 
@@ -462,6 +462,8 @@ for text in ocr.read(&image, &result)? {
 With the `track` feature, the `track` command follows objects across the frames of a video or stream like the Python [track mode](../modes/track.md). It takes every `predict` flag plus `--tracker`, a tracker name (`ultralytics-tracker`, `botsort`, `bytetrack`, `ocsort`, `deepocsort`, `fasttrack`, or `tracktrack`, with or without `.yaml`) or a YAML configuration for one of those trackers. Like the Python package's [`yolo track` command](../modes/track.md#quick-start), the Rust CLI defaults to `ultralytics-tracker.yaml` from 0.0.69 (`tracktrack.yaml` before) and to `--conf 0.1`, and saves to `runs/<task>/track`. Detect, segment, pose, and OBB models can be tracked.
 
 [Ultralytics Tracker](../modes/track.md#ultralytics-tracker) ([paper](https://arxiv.org/abs/2612.14102)) matches objects by motion, and also by appearance (with `with_reid`, on by default) when the model was exported with [`embed=1`](../modes/export.md#feature-map-outputs) by `ultralytics>=8.4.234`: it then reads the detector's finest feature map, with no separate ReID model, on ONNX and OpenVINO IR models outside tiled inference. Track age (`max_age`) is in seconds: the CLI reads the video's frame rate, `YOLOModel::track` assumes 30 FPS, and a `Tracker` you create takes the rate through `Tracker::set_fps`. For the other trackers that match by appearance, `with_reid: True` downloads `yolo26n-reid.onnx` for `model: auto`. `gmc_method` supports `sparseOptFlow` and `none`.
+
+Since 0.0.71, Ultralytics Tracker can give a strong detection an ID on its first frame while weaker ones need repeated evidence, and on video `--conf` decides which boxes can start or show a track while weaker boxes on detection models still inform the tracker. On detection models that run NMS outside the graph, it can also give a recently seen track back the box that NMS removed, except in tiled inference. Release tests report the same track IDs and boxes as Python [track mode](../modes/track.md) on every frame of the tested YOLO26 exports, and the [Ultralytics Tracker benchmarks](https://www.ultralytics.com/tracker#benchmarks) show its accuracy.
 
 ```bash
 cargo install ultralytics-inference --features track,video
@@ -570,7 +572,7 @@ cargo install ultralytics-inference --features cuda,tensorrt
 
 ```toml
 [dependencies]
-ultralytics-inference = { version = "0.0.70", features = ["video"] }
+ultralytics-inference = { version = "0.0.71", features = ["video"] }
 ```
 
 ## Output and saving
@@ -625,7 +627,7 @@ Use [tiled inference](#tiled-inference): `--tile 640` splits the image into over
 
 ### Is video supported?
 
-Yes, with the `video` feature enabled and FFmpeg 6 to 9 installed on the system. This covers video files, webcams, and RTSP/RTMP/HTTP streams.
+Yes, with the `video` feature enabled and FFmpeg 6 to 9 installed on the system. This covers video files, webcams, and RTSP, RTSPS, RTMP, RTMPS, UDP, RTP, and HTTP streams.
 
 ### What do the `annotate` and `visualize` features do?
 

@@ -770,6 +770,33 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         on_plot(fname)
 
 
+def _obb_crops(
+    im: np.ndarray,
+    boxes: np.ndarray,
+    direction: np.ndarray | None = None,
+    widest: int = 0,
+    size: tuple[int, int] | None = None,
+) -> list[np.ndarray] | tuple[list[int], list[np.ndarray]]:
+    """Warp oriented boxes upright. For OCR direction trials, return source indices and just the widest crops."""
+    p = np.asarray(boxes, dtype=np.float32).reshape(-1, 4, 2)
+    x = p[:, :, 0] if direction is None else p @ direction
+    start = (np.roll(x, 1, axis=1) - x).argmax(1)  # left end of the edge spanning furthest right
+    p = p[np.arange(len(p))[:, None], (start[:, None] + np.arange(2, 6)) % 4]
+    sizes = np.maximum(1, np.rint(np.linalg.norm(p[:, :1] - p[:, [3, 1]], axis=2)).astype(int))
+    if widest:
+        indices = sizes[:, 0].argsort(kind="stable")[-widest:].tolist()
+        p, sizes = p[indices], sizes[indices]
+    if size:  # Warp small words directly to recognition height without a second interpolation.
+        short = sizes.min(1)
+        small = short < size[1]
+        sizes[small] = np.minimum(size[0], np.rint(sizes[small] * size[1] / short[small, None]))
+    crops = []
+    for corners, (w, h) in zip(p, sizes):
+        matrix = cv2.getAffineTransform(corners[:3], np.float32([[w, h], [w, 0], [0, 0]]))
+        crops.append(cv2.warpAffine(im, matrix, (w, h)).reshape(h, w, -1))
+    return (indices, crops) if widest else crops
+
+
 def save_one_box(
     xyxy,
     im,
@@ -810,13 +837,10 @@ def save_one_box(
     """
     xyxy = torch.as_tensor(xyxy, dtype=torch.float32)  # float so integer boxes keep fractional centers and gain/pad
     if xyxy.shape[-2:] == (4, 2):  # OBB corners: warp the box upright at its size, then crop the whole warp below
-        p = xyxy.reshape(4, 2).cpu().numpy()
-        p = np.roll(p, 2 - int((np.roll(p[:, 0], 1) - p[:, 0]).argmax()), 0)  # top edge spanning furthest right
-        w, h = (max(round(float(np.linalg.norm(p[0] - p[i]))), 1) for i in (3, 1))
-        M = cv2.getAffineTransform(p[:3], np.float32([[w, h], [w, 0], [0, 0]]))
-        im, xyxy = cv2.warpAffine(im, M, (w, h)).reshape(h, w, -1), torch.tensor([0.0, 0.0, w, h])
+        im = _obb_crops(im, xyxy.reshape(4, 2).cpu().numpy())[0]
         if gain == 1 and pad == 0 and not square and not save:  # the crop is the whole warp: skip the box math
             return im if BGR or im.shape[2] == 1 else im[..., ::-1]
+        xyxy = torch.tensor([0.0, 0.0, im.shape[1], im.shape[0]])
     b = ops.xyxy2xywh(xyxy.view(-1, 4))  # boxes
     if square:
         b[:, 2:] = b[:, 2:].max(1)[0].unsqueeze(1)  # attempt rectangle to square

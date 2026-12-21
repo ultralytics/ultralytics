@@ -3,7 +3,7 @@
 YOLO model metadata and README benchmark plot.
 
 Latency in ms/image uses batch 1, ONNX Runtime 1.32 FP32 on eight EPYC 9655 cores (cpu) and TensorRT 11.5 FP16
-on RTX PRO 6000 (rtx6000). External NMS is excluded. YOLO26 uses its default head and YOLOv10 is NMS-free.
+on RTX PRO 6000 (rtx6000). External NMS is excluded. YOLO26 uses its default head. YOLO27 and YOLOv10 are NMS-free.
 FLOPs values mirror each model's own docs page, which is their source of truth.
 
 From the repository root, run `python -m docs.model_data` to write model_data.json
@@ -11,6 +11,20 @@ or `python -m docs.model_data --plot` to write performance-comparison.png.
 """
 
 data = {
+    "YOLO27": {
+        "author": "Ultralytics",
+        "org": "Ultralytics",
+        "date": None,
+        "arxiv": None,
+        "github": "https://github.com/ultralytics/ultralytics",
+        "docs": "https://docs.ultralytics.com/models/yolo27",
+        "performance": {
+            "n": {"size": 640, "map": 42.6, "cpu": 7.91, "rtx6000": 0.479, "params": 3.0, "flops": 7.2},
+            "s": {"size": 640, "map": 50.1, "cpu": 21.89, "rtx6000": 0.680, "params": 11.8, "flops": 28.2},
+            "m": {"size": 640, "map": 56.4, "cpu": 53.55, "rtx6000": 1.039, "params": 24.6, "flops": 64.6},
+            "l": {"size": 640, "map": 60.5, "cpu": 130.71, "rtx6000": 1.904, "params": 72.3, "flops": 166.7},
+        },
+    },
     "YOLO26": {
         "author": "Glenn Jocher and Jing Qiu",
         "org": "Ultralytics",

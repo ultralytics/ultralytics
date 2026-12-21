@@ -17,6 +17,7 @@ Usage - formats:
                      yolo26n.pb                 # TensorFlow GraphDef
                      yolo26n_edgetpu.tflite     # TensorFlow Edge TPU
                      yolo26n.tflite             # LiteRT
+                     yolo26n_nxp.tflite         # NXP
                      yolo26n_paddle_model       # PaddlePaddle
                      yolo26n.mnn                # MNN
                      yolo26n_ncnn_model         # NCNN
@@ -30,6 +31,7 @@ Usage - formats:
                      yolo26n_ascend_model       # Huawei Ascend
                      yolo26n_xilinx_model       # AMD Xilinx
                      yolo26n_stedgeai.onnx      # ST Edge AI
+                     yolo26n_axera_model        # AXERA
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ import numpy as np
 import torch
 import torch.distributed as dist
 
-from ultralytics.cfg import get_cfg, get_save_dir
+from ultralytics.cfg import DEFAULT_CFG_DICT, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.autobackend import AutoBackend
 from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, TQDM, callbacks, colorstr
@@ -51,6 +53,7 @@ from ultralytics.utils.checks import check_imgsz
 from ultralytics.utils.metrics import _match_iou
 from ultralytics.utils.ops import Profile, linear_sum_assignment
 from ultralytics.utils.torch_utils import (
+    BLOCKING_TRANSFER_DEVICES,
     attempt_compile,
     autocast,
     get_torch_device_backend,
@@ -124,7 +127,7 @@ class BaseValidator:
         """
         import torchvision  # noqa (import here so torchvision import time not recorded in postprocess time)
 
-        self.args = get_cfg(overrides=args)
+        self.args = get_cfg({**DEFAULT_CFG_DICT, "mode": "val"}, args)
         self.dataloader = dataloader
         self.stride = None
         self.data = None
@@ -453,7 +456,7 @@ class BaseValidator:
         """Move annotations to the model device, keeping full-resolution evaluation images on the host."""
         for key, value in batch.items():
             if key != "img" and isinstance(value, torch.Tensor):
-                batch[key] = value.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+                batch[key] = value.to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         return batch
 
     def postprocess(self, preds):

@@ -39,7 +39,7 @@ git clone https://github.com/apple/ml-hypersim && cd ml-hypersim
 python code/python/tools/dataset_download_images.py --downloads_dir ./downloads --decompress_dir ./scenes
 ```
 
-RGB frames are the `frame.*.tonemap.jpg` previews and depth lives in `frame.*.depth_meters.hdf5`. The stored values are **ray distances to the camera center, not planar depth** — convert before saving, and map the NaN pixels (windows, sky) to 0 (invalid). Use the official `metadata_images_split_scene_v1.csv` scene split for train/val assignment. Reference conversion to the Ultralytics depth dataset format:
+RGB frames are the `frame.*.tonemap.jpg` previews and depth lives in `frame.*.depth_meters.hdf5`. The stored values are **ray distances to the camera center, not planar depth** — convert before saving, and map the NaN pixels (windows, sky) to 0 (invalid). The published split uses all 74,619 public images and holds out the 42 whole scenes in `VAL_SCENES` below for val. It does not follow the official `metadata_images_split_scene_v1.csv` split. Reference conversion to the Ultralytics depth dataset format:
 
 ```python
 import shutil
@@ -54,12 +54,19 @@ W, H, FOCAL = 1024, 768, 886.81  # Hypersim camera intrinsics
 x, y = np.meshgrid(np.linspace(-W / 2, W / 2, W), np.linspace(-H / 2, H / 2, H))
 ray2plane = (FOCAL / np.sqrt(x**2 + y**2 + FOCAL**2)).astype(np.float32)  # distance → planar depth
 
+VAL_SCENES = (  # scenes held out for validation
+    "ai_001_003 ai_001_008 ai_002_005 ai_007_001 ai_007_005 ai_008_008 ai_010_005 ai_011_006 ai_013_009 "
+    "ai_017_004 ai_017_006 ai_017_010 ai_018_006 ai_019_001 ai_019_003 ai_019_007 ai_022_010 ai_024_008 "
+    "ai_024_014 ai_026_006 ai_026_014 ai_027_007 ai_027_008 ai_028_003 ai_031_004 ai_032_002 ai_033_009 "
+    "ai_034_002 ai_034_003 ai_036_003 ai_036_006 ai_036_007 ai_038_004 ai_043_006 ai_044_007 ai_044_009 "
+    "ai_052_008 ai_053_002 ai_053_005 ai_053_009 ai_053_016 ai_053_017"
+)
 src, dst = Path("scenes"), Path("datasets/depth-hypersim")
-out = "train"  # assign per scene from metadata_images_split_scene_v1.csv
-(dst / f"images/{out}").mkdir(parents=True, exist_ok=True)
-(dst / f"depth/{out}").mkdir(parents=True, exist_ok=True)
 for h5 in sorted(src.rglob("*.depth_meters.hdf5")):
     scene, cam, frame = h5.parts[-4], h5.parent.name.split("_geometry")[0], h5.name.split(".")[1]
+    out = "val" if scene in VAL_SCENES else "train"
+    (dst / f"images/{out}").mkdir(parents=True, exist_ok=True)
+    (dst / f"depth/{out}").mkdir(parents=True, exist_ok=True)
     rgb = h5.parents[1] / f"{cam}_final_preview" / f"frame.{frame}.tonemap.jpg"
     dist = np.asarray(h5py.File(h5)["dataset"], np.float32)
     depth = np.nan_to_num(dist * ray2plane, nan=0.0)  # NaN (sky, glass) → 0 = invalid

@@ -27,6 +27,7 @@ from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.patches import PIL_FALLBACK_SUFFIXES, imread
 
 YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "youtu.be"}
+IMREAD_FLAGS = {1: cv2.IMREAD_GRAYSCALE, 3: cv2.IMREAD_COLOR}
 
 
 @dataclass
@@ -433,7 +434,7 @@ class LoadImagesAndVideos:
         self.mode = "video" if ni == 0 else "image"  # default to video if no images
         self.vid_stride = vid_stride  # video frame-rate stride
         self.bs = batch
-        self.cv2_flag = {1: cv2.IMREAD_GRAYSCALE, 3: cv2.IMREAD_COLOR}.get(channels, cv2.IMREAD_UNCHANGED)
+        self.cv2_flag = IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED)
         if videos and not images:  # mixed sources open the first video after the images
             self._new_video(videos[0])
         else:
@@ -581,15 +582,15 @@ class LoadPilAndNumpy:
         self.count = 0
 
     @staticmethod
-    def _single_check(im: Image.Image | np.ndarray | Path, channels: int = 3) -> np.ndarray:
+    def _single_check(im: Image.Image | np.ndarray | str | Path, channels: int = 3) -> np.ndarray:
         """Validate an image and normalize its channel count.
 
         Notes:
             - PIL inputs are converted to NumPy and returned in OpenCV-compatible BGR order for color images.
             - NumPy color inputs are assumed to use OpenCV-compatible BGR order.
         """
-        if isinstance(im, Path):  # a multispectral TIFF path retained by autocast_list
-            if (bands := imread(im, cv2.IMREAD_UNCHANGED)) is None:
+        if isinstance(im, (str, Path)):
+            if (bands := imread(im, IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED))) is None:
                 raise FileNotFoundError(f"Image Not Found {im}")
             return bands
         if not isinstance(im, (Image.Image, np.ndarray)):
@@ -599,7 +600,9 @@ class LoadPilAndNumpy:
             im = ImageOps.exif_transpose(im) if im.getexif().get(274, 1) in range(2, 9) else im  # skip the upright copy
             if im.mode.startswith("I;16"):  # convert() clips 16-bit values at 255, scale them like cv2 does
                 im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))
-            flag = "L" if channels == 1 else "RGBA" if channels == 4 and im.mode == "RGBA" else "RGB"
+            flag = "L" if channels == 1 or im.mode in {"1", "L", "I", "F"} else "RGB"
+            if channels in {2, 4} and (im.mode in {"LA", "RGBA"} or "transparency" in im.info):
+                flag = "LA" if channels == 2 and im.mode == "LA" else "RGBA"
             im = np.asarray(im if im.mode == flag else im.convert(flag))  # convert() copies even when mode matches
         elif im.dtype == np.uint16:  # e.g. cv2.IMREAD_UNCHANGED frames, scaled to 8 bits like imread and PIL I;16
             im = (im >> 8).astype(np.uint8)
@@ -611,13 +614,9 @@ class LoadPilAndNumpy:
         # ahead of the cvtColor calls, which assert on an empty input instead of raising this message.
         if im.ndim != 3 or not all(im.shape):
             raise ValueError(f"Expected a single (H, W, C) image, but got array of shape {im.shape}")
-        if pil:
-            return (
-                im
-                if channels == 1
-                else cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if im.shape[2] == 4 else cv2.COLOR_RGB2BGR)
-            )
         c = im.shape[2]
+        if pil and c >= 3:
+            im = cv2.cvtColor(im, cv2.COLOR_RGBA2BGRA if c == 4 else cv2.COLOR_RGB2BGR)
         if c == channels:
             return im
         if c == 2:  # gray + alpha
@@ -627,8 +626,10 @@ class LoadPilAndNumpy:
             if u8 and channels == 3:
                 return cv2.cvtColor(im[..., 0], cv2.COLOR_GRAY2BGR)
             return np.repeat(im, channels, axis=2)
-        if channels == 1:
-            return cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)[..., None]
+        if channels in {1, 2}:
+            gray = cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)
+            # OpenCV expands gray-alpha PNGs to BGRA. With no alpha, repeat gray as for a one-band input.
+            return gray[..., None] if channels == 1 else np.dstack((gray, im[..., 3] if c == 4 else gray))
         return cv2.cvtColor(im, cv2.COLOR_BGRA2BGR) if u8 and c == 4 else np.ascontiguousarray(im[..., :3])
 
     def __len__(self) -> int:

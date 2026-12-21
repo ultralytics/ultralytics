@@ -193,7 +193,6 @@ cv2.setNumThreads(0)  # prevent OpenCV from multithreading (incompatible with Py
 os.environ["NUMEXPR_MAX_THREADS"] = str(NUM_THREADS)  # NumExpr max threads
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"  # suppress verbose TF compiler warnings in Colab
 os.environ["TORCH_CPP_LOG_LEVEL"] = "ERROR"  # suppress "NNPACK.cpp could not initialize NNPACK" warnings
-os.environ["KINETO_LOG_LEVEL"] = "5"  # suppress verbose PyTorch profiler output when computing FLOPs
 
 # Centralized warning suppression
 warnings.filterwarnings("ignore", message="torch.distributed.reduce_op is deprecated")  # PyTorch deprecation
@@ -260,7 +259,7 @@ class Polars(list):
         from io import StringIO
 
         output = StringIO()
-        writer = csv.DictWriter(output, fieldnames=self.columns)
+        writer = csv.DictWriter(output, fieldnames=self.columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(self)
         return output.getvalue()
@@ -961,7 +960,7 @@ DEFAULT_CFG_DICT = YAML.load(DEFAULT_CFG_PATH)
 DEFAULT_CFG_KEYS = DEFAULT_CFG_DICT.keys()
 DEFAULT_CFG = IterableSimpleNamespace(**DEFAULT_CFG_DICT)
 PREDICT_IOU = 0.5  # NMS IoU when `iou` is unset in predict/export: highest COCO F1 at the predict conf
-PREDICT_MAX_DET = 1000  # detections per image when `max_det` is unset in predict/export; train/val use 300
+PREDICT_MAX_DET = 1000  # export default and prediction default for checkpoints without a higher limit
 
 
 def read_device_model() -> str:

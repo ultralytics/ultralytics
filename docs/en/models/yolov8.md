@@ -59,7 +59,7 @@ This table summarizes the YOLOv8 model variants, the task each one performs, and
 
 Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv8"]'></canvas>
+<benchmark-chart models="YOLOv8"></benchmark-chart>
 
 !!! tip "Performance"
 

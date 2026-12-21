@@ -9,7 +9,7 @@ Instructions for `docs/`. Follow the root `AGENTS.md` for repository-wide rules,
 - `docs/en/reference/` is generated from Python docstrings — API prose belongs in the docstring, not in the reference page. `reference/index.md` is the one hand-written page there.
 - Comparison pages are imported from the `ultralytics/docs` GitHub repository during the full build.
 - Citation blocks use an explicitly titled `!!! quote "Citation"` admonition containing an `=== "BibTeX"` tab and a `bibtex` code fence, indented four spaces per level. Use this format across datasets, models, and guides; keep the admonition title and icon visible. Blocks that only acknowledge sources use the title "Acknowledgments".
-- `<canvas id="modelComparisonChart">` and `<platform-annotation-models></platform-annotation-models>` are components the production publisher renders (the benchmark chart, and Platform's paid annotation models from its model registry); keep them even though they render empty locally and on GitHub.
+- `<benchmark-chart models="YOLO27,YOLO26"></benchmark-chart>` and `<platform-annotation-models></platform-annotation-models>` are components the production publisher renders (the benchmark chart, and Platform's paid annotation models from its model registry); keep them even though they render empty locally and on GitHub.
 
 ## Commands
 

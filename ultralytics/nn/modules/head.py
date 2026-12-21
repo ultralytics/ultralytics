@@ -877,8 +877,6 @@ class Depth(nn.Module):
         depth = torch.exp(self.cal_a * out + self.cal_b)
         if self.export:  # same align_corners=True resize as the depth loss, calibration and validator
             depth = F.interpolate(depth, scale_factor=4.0, mode="bilinear", align_corners=True)
-            if self.format == "litert":  # no-op ReLU stops the Intel NPU compiler corrupting the final reshape
-                depth = depth.relu()
         return depth
 
 

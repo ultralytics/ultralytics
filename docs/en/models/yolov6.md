@@ -23,7 +23,7 @@ keywords: Meituan YOLOv6, object detection, real-time applications, BiC module, 
 
 ## Performance Metrics
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv6-3.0"]'></canvas>
+<benchmark-chart models="YOLOv6-3.0"></benchmark-chart>
 
 YOLOv6 3.0 models have the following COCO val2017 accuracy and batch-one TensorRT 11.5 FP16 latency on an NVIDIA RTX PRO 6000 at 640 px.
 

@@ -1368,9 +1368,15 @@ class ClassificationDataset:
             im = self._source_image[1]
         elif self.cache_disk:
             fn = Path(f).with_suffix(".npy")  # BaseDataset.npy_files naming, never rename existing caches
-            if not fn.exists() or fn.stat().st_mtime < Path(f).stat().st_mtime:
-                _replace_image(fn, lambda tmp: np.save(tmp, self.imread(f), allow_pickle=False))
-            im = np.load(fn)
+            im = None
+            if fn.exists() and fn.stat().st_mtime >= Path(f).stat().st_mtime:
+                try:
+                    im = np.load(fn)
+                except (EOFError, OSError, ValueError) as e:
+                    LOGGER.warning(f"{self.prefix}Rebuilding unreadable image cache {fn}: {e}")
+            if im is None:
+                im = self.imread(f)
+                _replace_image(fn, lambda tmp: np.save(tmp, im, allow_pickle=False))
         else:
             im = self.imread(f)
         if self.tile:

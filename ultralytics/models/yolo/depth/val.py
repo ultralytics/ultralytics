@@ -12,7 +12,6 @@ import torch.distributed as dist
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import LOGGER, RANK
 from ultralytics.utils.metrics import DepthMetrics
-from ultralytics.utils.plotting import plot_images
 from ultralytics.utils.torch_utils import interpolate_bilinear
 
 
@@ -125,11 +124,10 @@ class DepthValidator(DetectionValidator):
         Depth has no boxes/classes, so the detection-style plotter is replaced with a depth heatmap overlay
         through the shared ``plot_images`` path, matching the semantic-segmentation visualization style.
         """
-        plot_images(
+        self._plot_images(
             labels={"depth": preds},
             images=batch["img"],
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
-            on_plot=self.on_plot,
         )

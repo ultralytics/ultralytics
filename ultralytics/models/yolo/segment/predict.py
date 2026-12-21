@@ -114,7 +114,9 @@ class SegmentationPredictor(DetectionPredictor):
             rois, masks, keep = ops.process_mask_local(proto, pred[:, 6:], pred[:, :4] if native else boxes, shape)
             masks = rois, masks, shape
         result = Results(orig_img, path=img_path, names=self.model.names, boxes=pred[:, :6], masks=masks)
-        feats = getattr(self, "_feats", None)
-        if (feats is None or isinstance(feats, torch.Tensor)) and not keep.all():  # anchor descriptors need all rows
-            result = result[keep]  # only keep predictions with masks
+        if not keep.all():
+            result = result[keep]
+            feats = getattr(self, "_feats", None)
+            if feats is not None and not isinstance(feats, torch.Tensor):
+                result._mask_keep = keep  # Anchor descriptors were sampled before mask filtering.
         return result

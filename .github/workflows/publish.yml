@@ -41,12 +41,12 @@ jobs:
           from actions.utils import check_pypi_version
           local_version, online_version, publish = check_pypi_version()
           publish = publish or os.environ.get("PYPI_DISPATCH") == "true"  # manual recovery re-run
-          os.system(f'echo "increment={publish}" >> $GITHUB_OUTPUT')
-          os.system(f'echo "current_tag=v{local_version}" >> $GITHUB_OUTPUT')
-          if online_version != local_version:  # empty on recovery re-runs so summarize falls back to the true previous tag
-              os.system(f'echo "previous_tag=v{online_version}" >> $GITHUB_OUTPUT')
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"increment={publish}\ncurrent_tag=v{local_version}\n")
+              if online_version and online_version != local_version:  # empty on recovery re-runs to fall back cleanly
+                  f.write(f"previous_tag=v{online_version}\n")
           if publish:
-              print('Ready to publish new version to PyPI ✅.')
+              print("Ready to publish new version to PyPI ✅.")
       - name: Tag and Release
         if: steps.check_pypi.outputs.increment == 'True'
         env:
@@ -164,13 +164,14 @@ jobs:
           path: ${{ env.VIRTUAL_ENV }}
         env:
           SYFT_SOURCE_NAME: ${{ github.repository }} # name the SBOM after the repo, not the venv path
-      - run: gh release upload ${{ needs.check.outputs.current_tag }} sbom.spdx.json --clobber
+      - run: gh release upload "$TAG" sbom.spdx.json --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.check.outputs.current_tag }}
 
   notify:
     needs: [check, publish, sbom]
-    if: needs.check.outputs.increment == 'True' && github.event_name == 'push' && github.run_attempt == '1'
+    if: always() && needs.check.outputs.increment == 'True' && github.run_attempt == '1'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -186,9 +187,18 @@ jobs:
           TITLE=$(printf '%s' "$TITLE" | sed -E "s@#([0-9]+)@<https://github.com/$GH_REPO/pull/\1|#\1>@g")
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
       - name: Notify Success
+        if: needs.publish.result == 'success' && needs.sbom.result == 'success' && github.event_name == 'push'
         uses: slackapi/slack-github-action@v4.1.0
         with:
           webhook-type: incoming-webhook
           webhook: ${{ secrets.SLACK_WEBHOOK_URL_YOLO }}
           payload: |
             text: "<!subteam^S082BPCRAJ3> *${{ github.workflow }}* ✅ `${{ github.repository }}` ${{ steps.release.outputs.title || needs.check.outputs.current_tag }}  <https://github.com/${{ github.repository }}/releases/tag/${{ needs.check.outputs.current_tag }}|*Release*>  ·  <https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}|*Run*>"
+      - name: Notify Failure
+        if: needs.publish.result != 'success' || needs.sbom.result != 'success'
+        uses: slackapi/slack-github-action@v4.1.0
+        with:
+          webhook-type: incoming-webhook
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL_YOLO }}
+          payload: |
+            text: "<!subteam^S082BPCRAJ3> *${{ github.workflow }}* ❌ `${{ github.repository }}` ${{ needs.check.outputs.current_tag }}  <https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}|*Run*>"

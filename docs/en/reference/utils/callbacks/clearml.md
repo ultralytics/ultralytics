@@ -16,10 +16,6 @@ keywords: Ultralytics, YOLO, ClearML, integration, callbacks, pretraining, train
 
 <br><br><hr><br>
 
-## ::: ultralytics.utils.callbacks.clearml._log_plot
-
-<br><br><hr><br>
-
 ## ::: ultralytics.utils.callbacks.clearml.on_pretrain_routine_start
 
 <br><br><hr><br>
@@ -33,6 +29,10 @@ keywords: Ultralytics, YOLO, ClearML, integration, callbacks, pretraining, train
 <br><br><hr><br>
 
 ## ::: ultralytics.utils.callbacks.clearml.on_val_end
+
+<br><br><hr><br>
+
+## ::: ultralytics.utils.callbacks.clearml.on_plot_figure
 
 <br><br><hr><br>
 

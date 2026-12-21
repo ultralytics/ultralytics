@@ -30,7 +30,9 @@ yolo export model=yolo26n.pt imgsz=640 format=onnx     # or ONNX, read directly 
 
 [YOLOv8](https://docs.ultralytics.com/models/yolov8) and [YOLO11](https://docs.ultralytics.com/models/yolo11) grid models work too — the output layout is detected automatically.
 
-See the [Export documentation](https://docs.ultralytics.com/modes/export). The OpenVINO export produces a `*_openvino_model/` directory containing the `.xml`, `.bin`, and metadata.
+The [OpenVINO export](https://docs.ultralytics.com/integrations/openvino#output-format) writes `yolo26n.xml`, `yolo26n.bin`, and `metadata.yaml` to `yolo26n_openvino_model/`. Keep the XML and BIN files together and pass the XML path to `--model`. [Watch the export tutorial](https://www.youtube.com/watch?v=rMllxg8ZLs8).
+
+<img width="100%" src="https://cdn.ul.run/i/c3120a6b5d08e902d20cc1447249c1ac.avif" alt="OpenVINO Intel AI inference toolkit">
 
 ## 🛠️ Build
 
@@ -45,11 +47,14 @@ OpenVINO is found via `find_package(OpenVINO)` and the shared helpers in [`../co
 
 ## 🚀 Usage
 
+Run from the build directory. Place the exported models there or set `--model` to the path of each export.
+
 ```bash
+image=../../../../ultralytics/assets/bus.jpg
 # Defaults: --model yolo26n.onnx --source bus.jpg --conf 0.25 --iou 0.5 --device AUTO --out result.jpg
-./yolo_openvino --model yolo26n_openvino_model/yolo26n.xml --source bus.jpg
-./yolo_openvino --model yolo26n-seg.onnx --source bus.jpg --out seg.jpg
-./yolo_openvino --model yolo26n-pose_openvino_model/yolo26n-pose.xml --source bus.jpg --show
+./yolo_openvino --model yolo26n_openvino_model/yolo26n.xml --source "$image"
+./yolo_openvino --model yolo26n-seg.onnx --source "$image" --out seg.jpg
+./yolo_openvino --model yolo26n-pose_openvino_model/yolo26n-pose.xml --source "$image" --show
 ```
 
 | Argument   | Default        | Description                                    |

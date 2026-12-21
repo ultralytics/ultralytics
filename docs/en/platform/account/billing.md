@@ -20,7 +20,7 @@ usage, and manage your subscription from `Settings > Billing`.
 
 Choose the plan that fits your needs. Compare plans in `Settings > Plans` or on the [Ultralytics pricing page](https://www.ultralytics.com/pricing):
 
-![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/35c3ef00fbda8e1c50216c655530a649.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Plans Tab Free Pro Enterprise Comparison](https://cdn.ul.run/i/48f9dedf6de52877d8fda310a310781d.avif)<!-- screenshot -->
 
 {% include "macros/platform-plan-comparison.md" %}
 
@@ -34,8 +34,9 @@ Get started at no cost:
 - 3 concurrent cloud training jobs
 - 3 cloud deployments
 - 100 GB storage · 10 GB dataset upload limit
-- Model export to all 24 formats
+- Model export to all 26 formats
 - Manual, SAM 3.1, and YOLO Smart annotation
+- [Ultralytics VLM](../data/annotation.md#ultralytics-vlm1) auto-annotation, free for a limited time
 - 24 cloud GPU types including 5090, H100 & H200
 - Community support
 

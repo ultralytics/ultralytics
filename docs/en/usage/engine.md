@@ -21,7 +21,7 @@ Both the Ultralytics YOLO [command-line](cli.md) and [Python](python.md) interfa
 
 !!! tip
 
-    For practical examples of common trainer customizations — custom metrics, class-weighted loss, model saving, backbone freezing, and per-layer learning rates — see the [Customizing Trainer](../guides/custom-trainer.md) guide.
+    For practical examples of common trainer customizations — custom metrics, class weights, model saving, backbone unfreezing, per-layer learning rates, SyncBatchNorm, and gradient clipping — see the [Customizing Trainer](../guides/custom-trainer.md) guide.
 
 ## BaseTrainer
 
@@ -100,28 +100,7 @@ Customize other components like `Validators` and `Predictors` similarly. For mor
 
 ## Using YOLO with Custom Trainers
 
-The `YOLO` model class provides a high-level wrapper for Trainer classes. You can leverage this architecture for greater flexibility in your machine learning workflows:
-
-```python
-from ultralytics import YOLO
-from ultralytics.models.yolo.detect import DetectionTrainer
-
-
-# Create a custom trainer
-class MyCustomTrainer(DetectionTrainer):
-    def get_model(self, cfg=None, weights=None, verbose=True):
-        """Custom code implementation."""
-        return super().get_model(cfg, weights, verbose)  # Assign the result to `model` to customize it before returning
-
-
-# Initialize YOLO model
-model = YOLO("yolo26n.pt")
-
-# Train with custom trainer
-results = model.train(trainer=MyCustomTrainer, data="coco8.yaml", epochs=3)
-```
-
-This approach allows you to maintain the simplicity of the YOLO interface while customizing the underlying training process to suit your specific requirements.
+Pass a trainer class to `model.train(trainer=...)` to keep the `YOLO` interface while customizing training, as shown in [How Custom Trainers Work](../guides/custom-trainer.md#how-custom-trainers-work).
 
 ## FAQ
 

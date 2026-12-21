@@ -16,6 +16,10 @@ keywords: Ultralytics, RKNN, model export, ONNX to RKNN, Rockchip, NPU, RK3588, 
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.export.rknn.check_rknn_requirements
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.export.rknn.onnx2rknn
 
 <br><br>

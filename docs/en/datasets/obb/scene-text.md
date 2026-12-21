@@ -55,7 +55,7 @@ datasets/
 
 Each label row contains class `0` followed by normalized polygon coordinates. Images are hard-linked when the filesystem supports it and copied otherwise.
 
-Explore [Scene Text on Ultralytics Platform](https://platform.ultralytics.com/ultralytics-yolo/datasets/scene-text-obb) to browse the images with oriented-box overlays and view class distributions and annotation heatmaps in the **Charts** tab.
+Explore [Scene Text on Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/scene-text-obb) to browse the images with oriented-box overlays and view class distributions and annotation heatmaps in the **Charts** tab.
 
 ## Dataset YAML
 
@@ -94,7 +94,7 @@ Train a YOLO26 OBB model at 640-pixel image size with the following commands. Ex
 
 ## Applications
 
-Use this dataset to train word-level text detectors for document processing, receipt understanding, sign translation, industrial inspection, and OCR pipelines. Detection is only one stage of OCR: pair the detector with a text recognizer when transcription is required, for example with the [Scene Text OCR solution](../../guides/ocr.md) and PaddleOCR.
+Use this dataset to train word-level text detectors for document processing, receipt understanding, sign translation, industrial inspection, and OCR pipelines. To read the words inside the boxes, load your trained detector into [Ultralytics YOLO-OCR](../../guides/ocr.md#read-text-inside-your-own-detections) with `solutions.OCR(model="best.pt", imgsz=640)`. PP-OCRv6 transcribes each word.
 
 ## Licensing
 

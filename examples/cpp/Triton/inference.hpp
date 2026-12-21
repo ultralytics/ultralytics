@@ -53,7 +53,7 @@ class Predictor {
     std::string input_name_;
     bool input_fp16_ = true;                  // model input datatype (FP16 vs FP32)
     std::vector<std::string> output_names_;   // server output tensor names
-    std::vector<bool> output_fp16_;           // datatype per output (parallel to output_names_)
+    std::vector<std::string> output_types_;   // datatype per output (parallel to output_names_)
 };
 
 }  // namespace yolo

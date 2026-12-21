@@ -622,8 +622,8 @@ class BasePredictor:
             frame = int(match[1]) if match else None  # None if frame undetermined
 
         key = p if self.dataset.mode == "video" else i  # a video keeps one base across its frames, a stream per slot
-        # Reopening a finished video at the same output path would truncate it when a source list repeats a file.
-        if self.dataset.mode == "image" or key not in self._sources or (self.args.save and key == p and frame == 1):
+        # A repeated video file starts at frame 1 and needs its own output base so it does not overwrite an earlier pass
+        if self.dataset.mode == "image" or key not in self._sources or (key == p and frame == 1):
             base, k = p.stem, 1
             # same-stem sources (bus.jpg + bus.png, a/clip.mp4 + b/clip.mp4) get -2, -3..., as does a video whose
             # <base>_<frame> labels would overwrite an earlier image's (clip_1.jpg + clip.mp4; images load first)
@@ -675,29 +675,26 @@ class BasePredictor:
 
         # Save videos and streams
         if self.dataset.mode in {"stream", "video"}:
-            fps = self.dataset.fps[i] if self.source_type.stream else self.dataset.fps
-            fps = fps / self.args.vid_stride if fps > 0 else 1  # preserve positive rates, including below 1 FPS
             if self.args.save_frames:  # independent of save, which controls the video file
                 frames_path = self.save_dir / f"{save_path.stem}_frames"  # save frames to a separate directory
                 frames_path.mkdir(parents=True, exist_ok=True)
                 cv2.imwrite(str(frames_path / f"{save_path.stem}_{frame}.jpg"), im)
-            if not self.args.save:
-                return
-            if self._writing:
-                self._writing.result()  # finish the previous frame before releasing or reusing its writer
-            if save_path not in self.vid_writer:  # new video
-                if self.dataset.mode == "video" and self.vid_writer:  # files are sequential, streams are concurrent
-                    self.vid_writer.popitem()[1].release()
-                suffix, fourcc = (".mp4", "avc1") if MACOS else (".avi", "WMV2") if WINDOWS else (".avi", "MJPG")
-                self.vid_writer[save_path] = cv2.VideoWriter(
-                    filename=str(Path(save_path).with_suffix(suffix)),
-                    fourcc=cv2.VideoWriter_fourcc(*fourcc),
-                    fps=fps,  # float keeps fractional rates, e.g. 29.97 or 30 / vid_stride
-                    frameSize=(im.shape[1], im.shape[0]),  # (width, height)
-                )
-
-            write = self.vid_writer[save_path].write  # copy for the thread (callbacks draw); no future when inline
-            self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im) and None
+            if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
+                if self._writing:
+                    self._writing.result()  # finish the previous frame before releasing or reusing its writer
+                if save_path not in self.vid_writer:  # new video
+                    while self.dataset.mode == "video" and self.vid_writer:  # sequential files, concurrent streams
+                        self.vid_writer.popitem()[1].release()
+                    fps = self.dataset.fps[i] if self.source_type.stream else self.dataset.fps
+                    suffix, fourcc = (".mp4", "avc1") if MACOS else (".avi", "WMV2") if WINDOWS else (".avi", "MJPG")
+                    self.vid_writer[save_path] = cv2.VideoWriter(
+                        filename=str(Path(save_path).with_suffix(suffix)),
+                        fourcc=cv2.VideoWriter_fourcc(*fourcc),
+                        fps=fps / self.args.vid_stride if fps > 0 else 1,  # preserve positive rates, including <1 FPS
+                        frameSize=(im.shape[1], im.shape[0]),  # (width, height)
+                    )
+                write = self.vid_writer[save_path].write  # copy for the thread (callbacks draw); no future when inline
+                self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im) and None
 
         # Save images
         else:

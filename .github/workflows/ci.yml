@@ -93,11 +93,9 @@ jobs:
           timeout_minutes: 20
           run: |
             # Pin PNNX until 20260704 NCNN inference segfault is fixed: https://github.com/pnnx/pnnx/issues/293
-            uv pip install -e ".[export,export-executorch]" \
+            uv pip install -e ".[export,export-executorch,export-coreai]" \
               ncnn pnnx==20260526 "coverage[toml]" \
               --torch-backend cpu
-            # Core AI benchmark rows: export on macOS and x86_64 Linux, inference on macOS (a no-op on Linux arm64)
-            uv pip install -e ".[export-coreai]" --torch-backend cpu
       - name: Check environment
         run: |
           yolo checks

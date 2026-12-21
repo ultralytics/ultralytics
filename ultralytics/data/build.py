@@ -30,6 +30,7 @@ from ultralytics.data.dataset import (
 )
 from ultralytics.data.loaders import (
     LOADERS,
+    YOUTUBE_HOSTS,
     LoadImagesAndVideos,
     LoadPilAndNumpy,
     LoadScreenshots,
@@ -431,11 +432,13 @@ def build_dataloader(
 
 def check_source(
     source: str | int | Path | list | tuple | np.ndarray | Image.Image | torch.Tensor,
+    channels: int = 3,
 ) -> tuple[Any, bool, bool, bool, bool, bool]:
     """Check the type of input source and return corresponding flag values.
 
     Args:
         source (str | int | Path | list | tuple | np.ndarray | PIL.Image | torch.Tensor): The input source to check.
+        channels (int): Number of input channels expected by the model.
 
     Returns:
         source (str | int | Path | list | tuple | np.ndarray | PIL.Image | torch.Tensor): The processed source.
@@ -462,13 +465,15 @@ def check_source(
         is_stream = source_lower.startswith(
             ("rtsp://", "rtsps://", "rtmp://", "rtmps://", "tcp://", "udp://", "rtp://")
         )  # streams even with a video suffix
-        is_url = source_lower.startswith(("https://", "http://"))
-        is_file = is_url and urlsplit(source_lower).path.rpartition(".")[-1] in (IMG_FORMATS | VID_FORMATS)
-        webcam = source.isnumeric() or source_lower.endswith(".streams") or is_stream or (is_url and not is_file)
+        url = urlsplit(source_lower) if source_lower.startswith(("https://", "http://")) else None
+        is_file = url is not None and url.path.rpartition(".")[-1] in (IMG_FORMATS | VID_FORMATS)
+        webcam = (
+            source.isnumeric() or source_lower.endswith(".streams") or is_stream or (url is not None and not is_file)
+        )
         screenshot = source_lower == "screen" or (source_lower.startswith("screen ") and not Path(source).exists())
         if is_file:
             source = check_file(source)  # download
-        elif is_url:  # a URL without a media suffix is one image if it returns an image/* response
+        elif url and url.hostname not in YOUTUBE_HOSTS:  # check extensionless image URLs
             import requests  # scoped as slow import
 
             with contextlib.suppress(requests.RequestException), requests.get(
@@ -480,7 +485,7 @@ def check_source(
     elif isinstance(source, LOADERS):
         in_memory = True
     elif isinstance(source, (list, tuple)):
-        source = autocast_list(source)  # convert all list elements to PIL or np arrays
+        source = autocast_list(source, channels=channels)
         from_img = True
     elif isinstance(source, (Image.Image, np.ndarray)):
         from_img = True
@@ -519,7 +524,7 @@ def load_inference_source(
         Load a video stream source
         >>> dataset = load_inference_source("rtsp://example.com/stream", vid_stride=2)
     """
-    source, stream, screenshot, from_img, in_memory, tensor = check_source(source)
+    source, stream, screenshot, from_img, in_memory, tensor = check_source(source, channels=channels)
     source_type = source.source_type if in_memory else SourceTypes(stream, screenshot, from_img, tensor)
 
     # DataLoader

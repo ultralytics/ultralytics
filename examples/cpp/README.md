@@ -21,7 +21,7 @@ Every backend supports [detect](https://docs.ultralytics.com/tasks/detect), [seg
 
 ## ✅ How to Test
 
-All examples follow the same flow: **export a model → build the C++ project → run the executable**. Install the [Ultralytics package](https://docs.ultralytics.com/quickstart) first (`pip install ultralytics`) so the `yolo export` command is available, then pick an example below.
+Install the [Ultralytics package](https://docs.ultralytics.com/quickstart) and the dependencies listed in your chosen example. Start each block from the repository root. The commands use the bundled [bus image](../../ultralytics/assets/bus.jpg).
 
 The **ONNXRuntime**, **LibTorch**, and **MNN** examples read the task and class names from the model metadata. **OpenVINO** reads class names from the IR and infers the task from the output shapes, and **OpenCV-DNN** and **Triton** infer the task from the output shapes with COCO class names (pass `--task pose` or `--task obb` for grid pose/OBB models). Every example takes the model and image as `--model` / `--source` arguments.
 
@@ -31,33 +31,34 @@ The **ONNXRuntime**, **LibTorch**, and **MNN** examples read the task and class 
 ### OpenCV-DNN
 
 ```bash
-# 1. Export a grid yolo26n.onnx (the default nms=None export, see OpenCV-DNN/README.md).
+# 1. Export a grid model for OpenCV DNN
+yolo export model=yolo26n.pt format=onnx opset=12
 
 # 2. Build
 cd examples/cpp/OpenCV-DNN && mkdir build && cd build && cmake .. && make
 
 # 3. Run (use --task for grid pose/obb; class names fall back to COCO)
-./yolo_opencv_dnn --model yolo26n.onnx --source bus.jpg
+./yolo_opencv_dnn --model ../../../../yolo26n.onnx --source ../../../../ultralytics/assets/bus.jpg
 ```
 
 ### ONNXRuntime
 
 ```bash
-# 1. Export any model and task: the task and class names are read from the metadata
-yolo export model=yolo26n.pt format=onnx opset=12 # or -seg / -sem / -cls / -pose / -obb
+# 1. Export a supported model: the task and class names are read from the metadata
+yolo export model=yolo26n.pt format=onnx # or -seg / -sem / -cls / -pose / -obb
 
 # 2. Build (point ONNXRUNTIME_ROOT at your ONNX Runtime install; -DUSE_CUDA=OFF for CPU)
 cd examples/cpp/ONNXRuntime && mkdir build && cd build
 cmake .. -DONNXRUNTIME_ROOT=/path/to/onnxruntime -DUSE_CUDA=OFF && make
 
 # 3. Run: task auto-detected, result written to the --out path
-LD_LIBRARY_PATH=/path/to/onnxruntime/lib ./yolo_onnxruntime --model yolo26n.onnx --source bus.jpg
+LD_LIBRARY_PATH=/path/to/onnxruntime/lib ./yolo_onnxruntime --model ../../../../yolo26n.onnx --source ../../../../ultralytics/assets/bus.jpg
 ```
 
 ### LibTorch
 
 ```bash
-# 1. Export a TorchScript model (any task)
+# 1. Export a TorchScript model
 yolo export model=yolo26n.pt imgsz=640 format=torchscript
 
 # 2. Build (add CMAKE_PREFIX_PATH if LibTorch/OpenCV are not auto-detected)
@@ -65,13 +66,13 @@ cd examples/cpp/LibTorch && mkdir build && cd build
 cmake .. -DCMAKE_PREFIX_PATH="/path/to/libtorch;/path/to/opencv" && make
 
 # 3. Run: task auto-detected from the model metadata
-LD_LIBRARY_PATH=/path/to/libtorch/lib ./yolo_libtorch --model yolo26n.torchscript --source bus.jpg
+LD_LIBRARY_PATH=/path/to/libtorch/lib ./yolo_libtorch --model ../../../../yolo26n.torchscript --source ../../../../ultralytics/assets/bus.jpg
 ```
 
 ### MNN
 
 ```bash
-# 1. Export an MNN model (any task). Prefer format=mnn over MNNConvert so metadata is kept.
+# 1. Export an MNN model. Prefer format=mnn over MNNConvert so metadata is kept.
 yolo export model=yolo26n.pt imgsz=640 format=mnn
 
 # 2. Build MNN from source, then the example pointing at the MNN headers and library
@@ -80,26 +81,26 @@ cd examples/cpp/MNN && mkdir build && cd build
 cmake .. -DMNN_INCLUDE_DIR=/path/to/MNN/include -DMNN_LIB_DIR=/path/to/MNN/build && make
 
 # 3. Run: task auto-detected from the bizCode metadata
-LD_LIBRARY_PATH=/path/to/MNN/build ./yolo_mnn --model yolo26n.mnn --source bus.jpg
+LD_LIBRARY_PATH=/path/to/MNN/build ./yolo_mnn --model ../../../../yolo26n.mnn --source ../../../../ultralytics/assets/bus.jpg
 ```
 
 ### OpenVINO
 
 ```bash
-# 1. Export an OpenVINO IR (or ONNX) model, any task
+# 1. Export an OpenVINO IR (or ONNX) model
 yolo export model=yolo26n.pt imgsz=640 format=openvino
 
 # 2. Build
 cd examples/cpp/OpenVINO && mkdir build && cd build && cmake .. && make
 
 # 3. Run: class names from the IR, task auto-detected from the output shapes
-./yolo_openvino --model yolo26n_openvino_model/yolo26n.xml --source bus.jpg
+./yolo_openvino --model ../../../../yolo26n_openvino_model/yolo26n.xml --source ../../../../ultralytics/assets/bus.jpg
 ```
 
 ### Triton
 
 ```bash
-# 1. Deploy any YOLO model on an NVIDIA Triton Inference Server (e.g. model name "yolo26n")
+# 1. Deploy a supported YOLO model on an NVIDIA Triton Inference Server (e.g. model name "yolo26n")
 
 # 2. Build the client (point TRITON_CLIENT_DIR at the Triton client libraries)
 cd examples/cpp/Triton && mkdir build && cd build
@@ -107,8 +108,8 @@ cmake .. -DTRITON_CLIENT_DIR=/path/to/tritonclient && make
 
 # 3. Run the client - task auto-detected from the model outputs (default URL localhost:8001).
 #    Grid pose/obb exports (YOLOv8/11, or a default YOLO26 export) need --task.
-./yolo_triton --model yolo26n --source bus.jpg
-./yolo_triton --model yolo26n-pose --source bus.jpg --task pose
+./yolo_triton --model yolo26n --source ../../../../ultralytics/assets/bus.jpg
+./yolo_triton --model yolo26n-pose --source ../../../../ultralytics/assets/bus.jpg --task pose
 ```
 
 See each example's own `README.md` for full dependency lists, platform notes, and configuration options.

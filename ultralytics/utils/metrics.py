@@ -12,9 +12,9 @@ import cv2
 import numpy as np
 import torch
 
-from ultralytics.utils import LOGGER, DataExportMixin, SimpleClass, TryExcept, plt_settings
+from ultralytics.utils import LOGGER, DataExportMixin, SimpleClass, TryExcept
 from ultralytics.utils.ops import xywhr2xyxyxyxy
-from ultralytics.utils.plotting import _save_plot, colors
+from ultralytics.utils.plots import Plots
 from ultralytics.utils.torch_utils import autocast
 
 OKS_SIGMA = (
@@ -489,7 +489,7 @@ class ConfusionMatrix(DataExportMixin):
                 mAP50. This is a matching threshold, not the NMS `iou` argument.
 
         Notes:
-            Matching is greedy and one-to-one: each detection claims its best unclaimed ground truth above
+            Matching is greedy and one-to-one: each detection claims its best unclaimed ground truth at or above
             `iou_thres` in descending confidence order, the same policy the detection validator applies, but
             class-agnostic so cross-class confusions are still counted.
         """
@@ -519,10 +519,10 @@ class ConfusionMatrix(DataExportMixin):
 
         iou = iou.cpu().numpy()
         gt_match = np.full(len(gt_classes), -1)
-        candidates = np.flatnonzero((iou > iou_thres).any(0))
+        candidates = np.flatnonzero((iou > 0 if iou_thres <= 0 else iou >= iou_thres).any(0))
         for det_idx in candidates[np.argsort(-detections["conf"].cpu().numpy()[candidates], kind="stable")]:
             gt_idx = iou[:, det_idx].argmax()
-            if iou[gt_idx, det_idx] > iou_thres:
+            if (overlap := iou[gt_idx, det_idx]) > 0 and overlap >= iou_thres:  # zero marks claimed targets
                 gt_match[gt_idx] = det_idx
                 iou[gt_idx] = 0
         matched_det = set(gt_match[gt_match >= 0].tolist())
@@ -600,7 +600,6 @@ class ConfusionMatrix(DataExportMixin):
         )
 
     @TryExcept(msg="ConfusionMatrix plot failure")
-    @plt_settings()
     def plot(self, normalize: bool | tuple[bool, ...] = True, save_dir: str | Path = "", on_plot=None):
         """Save confusion matrix SVGs. Above 30 classes, omit classes with neither predictions nor labels.
 
@@ -611,73 +610,74 @@ class ConfusionMatrix(DataExportMixin):
             save_dir (str | Path, optional): Directory where the plot will be saved.
             on_plot (callable, optional): An optional callback to pass plots path and data when they are rendered.
         """
-        import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-
         # Select the same classes on both axes before sampling large matrices. Keep the background and empty plots.
         totals = self.matrix.sum(0)
         idx = np.arange(self.nc)
         if self.nc > 30 and (len(self.matrix) > self.nc or totals.any()):
             idx = np.flatnonzero((self.matrix.any(1) | (totals > 0))[: self.nc])
-        if len(idx) >= 100:
-            idx = idx[:: max(2, len(idx) // 60)]
+        active = len(idx)
+        if active >= 100:
+            idx = idx[np.linspace(0, active - 1, 64, dtype=int)]
         names = list(self.names.values())
-        names = [names[i] for i in idx]
+        names = [Plots.shorten(names[i]) for i in idx]
+        shown = len(names)
         if len(self.matrix) > self.nc:
             idx = np.append(idx, self.nc)
             names.append("background")
         matrix = self.matrix[np.ix_(idx, idx)]
         nc = len(matrix)
-        fig, ax = plt.subplots(figsize=(12, 9))
-        im = ax.imshow(matrix, cmap="Blues", vmin=0.0, interpolation="none")
-        cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.05)
-        fontsize = max(6, 12 - 0.1 * nc)
-        ax.set_xlabel("True", fontsize=fontsize, labelpad=10)
-        ax.set_ylabel("Predicted", fontsize=fontsize, labelpad=10)
-        ax.xaxis.set_label_position("bottom")
-        ticks = np.arange(nc)
-        ax.set_xticks(ticks)
-        ax.set_yticks(ticks)
-        ax.tick_params(axis="x", bottom=True, top=False, labelbottom=True, labeltop=False)
-        ax.tick_params(axis="y", left=True, right=False, labelleft=True, labelright=False)
-        if nc:
-            tick_fontsize = max(6, 15 - 0.1 * nc)
-            ax.set_xticklabels(names, fontsize=tick_fontsize, rotation=90, ha="center")
-            ax.set_yticklabels(names, fontsize=tick_fontsize)
-        for axis in (ax, cbar.ax):
-            for spine in axis.spines.values():
-                spine.set_visible(False)
-        fig.subplots_adjust(left=0, right=0.84, top=0.94, bottom=max(0.1, 0.25 - 0.001 * nc))
-
+        cell = max(17, math.ceil(620 / max(nc, 1)))
+        side = nc * cell
+        margin = max((sum(10 if c.isascii() else 16 for c in name) for name in names), default=0)
+        left = 60 + margin
+        top = 128
+        size = left + side + top
         counts = self.matrix.tolist() if on_plot else None
         for norm in normalize if isinstance(normalize, tuple) else (normalize,):
-            array = matrix / (totals[idx] + 1e-9 if norm else 1)  # full column totals
-            array[array < 0.005] = np.nan  # don't annotate cells that would appear as 0.00
-            vmax = np.nanmax(array, initial=0.0)
-            im.set_data(array)
-            im.set_norm(plt.Normalize(0, vmax))
-            if nc < 30:
-                for text in list(ax.texts):  # remove the preceding plot's annotations
-                    text.remove()
-                color_threshold = 0.45 * (1 if norm else vmax)
-                for i, j in zip(*np.where(~np.isnan(array))):
-                    val = array[i, j]
-                    ax.text(
-                        j,
-                        i,
-                        f"{val:.2f}" if norm else f"{int(val)}",
-                        ha="center",
-                        va="center",
-                        fontsize=10,
-                        color="white" if val > color_threshold else "black",
+            array = matrix / (totals[idx] + 1e-9 if norm else 1)
+            vmax = 1 if norm else array.max(initial=0.0) or 1
+            plot_fname = Path(save_dir) / ("confusion_matrix_normalized.svg" if norm else "confusion_matrix.svg")
+
+            def draw(chart, array=array, vmax=vmax, norm=norm):
+                title = "Normalized confusion matrix" if norm else "Confusion matrix"
+                subtitle = (
+                    f"{shown} of {active:,} active classes"
+                    if shown < active
+                    else f"{shown} class{'es' if shown != 1 else ''}"
+                )
+                chart.panel(title, subtitle + ("   ·   By true class" if norm else "   ·   Counts"))
+                chart.text(left + side / 2, chart.height - 24, "True", 16)
+                chart.text(25, top + side / 2, "Predicted", 16, angle=90)
+                for i, name in enumerate(names):
+                    pos = (i + 0.5) * cell
+                    chart.text(left - 12, top + pos, name, min(16, cell - 3), "end")
+                    chart.text(
+                        left + pos, top + 13 + side, name, min(16, cell - 3), "end", angle=90 if cell < 26 else 45
                     )
-            title = "Confusion Matrix" + " Normalized" * norm
-            ax.set_title(title, fontsize=fontsize, pad=20)
-            plot_fname = Path(save_dir) / f"{title.lower().replace(' ', '_')}.svg"
-            with TryExcept(msg=f"Failed to save {plot_fname}"):  # one failed output must not skip the other
-                _save_plot(fig, plot_fname, on_plot, close=False)
+                for i, j in zip(*np.where(array >= 0.005)):
+                    v = array[i, j]
+                    x, y = left + j * cell, top + i * cell
+                    chart.rect(x, y, cell - 1, cell - 1, Plots.tint(Plots.palette[0], v / vmax), min(6, cell // 10))
+                    if nc < 30:
+                        label = f"{v:.0%}" if norm else str(int(v))
+                        chart.text(
+                            x + cell / 2,
+                            y + cell / 2,
+                            label,
+                            min(20, cell // 3, max(6, int(1.5 * cell / len(label)))),
+                            color="white" if v > 0.74 * vmax else Plots.ink,
+                        )
+                x = left + side + 26
+                for i in range(100):
+                    chart.rect(x, top + i * side / 100, 15, side / 100 + 0.2, Plots.tint(Plots.palette[0], 1 - i / 100))
+                for i in range(5):
+                    v = vmax * i / 4
+                    chart.text(x + 24, top + side * (1 - i / 4), f"{v:.0%}" if norm else f"{v:.4g}", 13, "start")
+
+            with TryExcept(msg=f"Failed to save {plot_fname}"):
+                Plots.save(plot_fname, size, size, draw, on_plot)
                 if on_plot:
                     on_plot(plot_fname, {"type": "confusion_matrix", "matrix": counts})
-        plt.close(fig)
 
     def print(self):
         """Print the confusion matrix to the console."""
@@ -737,7 +737,6 @@ def smooth(y: np.ndarray, f: float = 0.05) -> np.ndarray:
     return np.convolve(yp, np.ones(nf) / nf, mode="valid")  # y-smoothed
 
 
-@plt_settings()
 def plot_pr_curve(
     px: np.ndarray,
     py: np.ndarray,
@@ -756,33 +755,9 @@ def plot_pr_curve(
         names (dict[int, str], optional): Dictionary mapping class indices to class names.
         on_plot (callable, optional): Function to call after plot is saved.
     """
-    import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
-
-    names = names if names is not None else {}
-    fig, ax = plt.subplots(1, 1, figsize=(9, 6), dpi=250)
-    py = np.stack(py, axis=1)
-
-    if 0 < len(names) < 21:  # display per-class legend if < 21 classes
-        for i, y in enumerate(py.T):
-            ax.plot(px, y, linewidth=1, label=f"{names[i]} {ap[i, 0]:.3f}")  # plot(recall, precision)
-    else:
-        ax.plot(px, py, linewidth=1, color="gray")  # plot(recall, precision)
-
-    ax.plot(px, py.mean(1), linewidth=3, color="blue", label=f"all classes {ap[:, 0].mean():.3f} mAP50")
-    ax.set_xlabel("Recall")
-    ax.set_ylabel("Precision")
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.legend(bbox_to_anchor=(1.04, 1), loc="upper left")
-    ax.set_title("Precision-Recall Curve")
-    _save_plot(fig, save_dir, on_plot)
-    if on_plot:
-        # Pass PR curve data for interactive plotting (class names stored at model level)
-        # Transpose py to match other curves: y[class][point] format
-        on_plot(save_dir, {"type": "pr_curve", "x": px.tolist(), "y": py.T.tolist(), "ap": ap.tolist()})
+    _plot_curve(px, py, names, "Recall", "Precision", save_dir, on_plot, ap)
 
 
-@plt_settings()
 def plot_mc_curve(
     px: np.ndarray,
     py: np.ndarray,
@@ -803,29 +778,43 @@ def plot_mc_curve(
         ylabel (str, optional): Y-axis label.
         on_plot (callable, optional): Function to call after plot is saved.
     """
-    import matplotlib.pyplot as plt  # scope for faster 'import ultralytics'
+    _plot_curve(px, py, names, xlabel, ylabel, save_dir, on_plot)
 
-    names = names if names is not None else {}
-    fig, ax = plt.subplots(1, 1, figsize=(9, 6), dpi=250)
 
-    if 0 < len(names) < 21:  # display per-class legend if < 21 classes
-        for i, y in enumerate(py):
-            ax.plot(px, y, linewidth=1, label=f"{names[i]}")  # plot(confidence, metric)
+def _plot_curve(x, ys, names, xlabel, ylabel, file, on_plot, ap=None):
+    """Plot individual validation curves beneath the highlighted aggregate."""
+    ys = np.asarray(ys)
+    mean = ys.mean(0)
+    if ap is not None:
+        title, kind = "Precision–recall curve", "pr_curve"
+        label = f"{ap[:, 0].mean():.1%} mAP50"
     else:
-        ax.plot(px, py.T, linewidth=1, color="gray")  # plot(confidence, metric)
+        mean = smooth(mean, 0.1)
+        title, kind = f"{ylabel} vs. {xlabel.lower()}", f"{ylabel.lower()}_curve"
+        label = f"{mean.max():.1%} at {x[mean.argmax()]:.3f}"
+    entries = []
+    if len(ys) <= len(Plots.palette):
+        for i in range(len(ys)):
+            name = names[i] if names and len(names) == len(ys) else str(i)
+            entries.append((f"{name} {ap[i, 0]:.3f}" if ap is not None else name, Plots.palette[i]))
+    summary = f"{label}   ·   {len(ys):,} class{'es' if len(ys) != 1 else ''}"
 
-    y = smooth(py.mean(0), 0.1)
-    ax.plot(px, y, linewidth=3, color="blue", label=f"all classes {y.max():.2f} at {px[y.argmax()]:.3f}")
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel(ylabel)
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.legend(bbox_to_anchor=(1.04, 1), loc="upper left")
-    ax.set_title(f"{ylabel}-Confidence Curve")
-    _save_plot(fig, save_dir, on_plot)
+    def draw(chart):
+        chart.panel(title, summary)
+        project = chart.axes((163, 126, 660, 660), (0, 1), (0, 1), 5)
+        chart.text(493, 843, xlabel, 19)
+        chart.text(99, 456, ylabel, 19, angle=90)
+        for y, (_, color) in zip(ys, entries):
+            chart.line(project(x, y), Plots.tint(color, 0.65), 2)
+        chart.line(project(x, mean), Plots.models[0], 5)
+        chart.legend([("Average", Plots.models[0]), *entries], 892)
+
+    Plots.save(file, 956, 956, draw, on_plot)
     if on_plot:
-        # Pass metric-confidence curve data for interactive plotting (class names stored at model level)
-        on_plot(save_dir, {"type": f"{ylabel.lower()}_curve", "x": px.tolist(), "y": py.tolist()})
+        data = {"type": kind, "x": x.tolist(), "y": ys.tolist()}
+        if ap is not None:
+            data["ap"] = ap.tolist()
+        on_plot(file, data)
 
 
 _AP_X = np.linspace(0, 1, 101)  # COCO recall thresholds
@@ -1633,41 +1622,13 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
         self._pixel_accuracy = float((intersection.sum() / (self.matrix.sum() + 1e-10)).item())
 
         if plot:
-            self._plot_iou_bars(save_dir, on_plot)
+            names = list(self.names.values())
+            Plots.bars(self._per_class_iou, names, "IoU per class", Path(save_dir) / "iou_bar_chart.svg", on_plot)
 
     def clear_stats(self):
         """Clear accumulated statistics."""
         self.matrix = None
         self.nt_per_image.fill(0)
-
-    @plt_settings()
-    def _plot_iou_bars(self, save_dir, on_plot):
-        """Plot per-class IoU bar chart.
-
-        Args:
-            save_dir (Path | str): Directory to save the plot.
-            on_plot (callable, optional): Function to call after plot is saved.
-        """
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(1, 1, figsize=(10, 6), dpi=250)
-        names = list(self.names.values()) if self.names else [str(i) for i in range(self.nc)]
-        x = np.arange(self.nc)
-        bars = ax.bar(x, self._per_class_iou, color=[[c / 255.0 for c in colors(i, False)] for i in range(self.nc)])
-        ax.set_xlabel("Class")
-        ax.set_ylabel("IoU")
-        ax.set_title("Per-Class IoU")
-        ax.set_ylim(0, 1)
-        if 0 < len(names) < 30:
-            ax.set_xticks(x)
-            ax.set_xticklabels(names, rotation=90, fontsize=10)
-        for bar in bars:
-            height = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width() / 2.0, height, f"{height:.3f}", ha="center", va="bottom", fontsize=8)
-        fname = Path(save_dir) / "iou_bar_chart.svg"
-        _save_plot(fig, fname, on_plot)
-        if on_plot:
-            on_plot(fname)
 
     @property
     def miou(self):

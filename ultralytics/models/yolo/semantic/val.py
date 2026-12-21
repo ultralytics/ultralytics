@@ -16,7 +16,6 @@ from ultralytics.data.dataset import SemanticDataset
 from ultralytics.models.yolo.detect import DetectionValidator
 from ultralytics.utils import LOGGER, RANK, ops
 from ultralytics.utils.metrics import ConfusionMatrix, SemanticMetrics
-from ultralytics.utils.plotting import plot_images
 from ultralytics.utils.torch_utils import interpolate_bilinear
 
 
@@ -188,12 +187,11 @@ class SemanticSegmentationValidator(DetectionValidator):
 
     def plot_predictions(self, batch, preds, ni):
         """Plot predicted semantic masks on input images."""
-        plot_images(
+        self._plot_images(
             images=batch["img"],
             labels={"semantic_mask": preds},
             paths=batch["im_file"],
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",
             names=self.names,
             class_colors=self.data.get("colors"),
-            on_plot=self.on_plot,
         )

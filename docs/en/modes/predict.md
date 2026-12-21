@@ -904,8 +904,8 @@ The `plot()` method supports various arguments to customize the output:
         train: images/train
         val: images/val
         names:
-          0: helmet
-          1: no-helmet
+            0: helmet
+            1: no-helmet
         colors: ["#00c853", "#ff1744"] # helmet green, no-helmet red
         ```
 

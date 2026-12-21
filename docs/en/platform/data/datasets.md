@@ -197,7 +197,7 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     train: images/train
     val: images/val
     nc: 1
-    names: {0: depth}
+    names: { 0: depth }
     depth_scale: 1000 # PNG value 1000 = 1 meter
     ```
 
@@ -221,8 +221,8 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     train: images/train
     val: images/val
     masks_dir: masks # optional when the folder is named masks/
-    names: {0: road, 1: car}
-    label_mapping: {7: 0, 26: 1} # optional: source pixel IDs to class IDs
+    names: { 0: road, 1: car }
+    label_mapping: { 7: 0, 26: 1 } # optional: source pixel IDs to class IDs
     ```
 
     Masks pair with images by relative path and stem and must match the image size. Pixel values not listed in
@@ -347,7 +347,7 @@ Open the [Clustering](#clustering) panel from the gallery toolbar to explore you
 | **Compact** | Smaller thumbnails for quick scanning                                             |
 | **Table**   | List with thumbnail, filename, dimensions, size, split, classes, and label counts |
 
-![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/410a6c54fe1ad2161edce7061dabbc02.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Gallery Grid View With Annotations](https://cdn.ul.run/i/a212f8f75fd943ab9cbfccfdfee0b33d.avif)<!-- screenshot -->
 
 ### Sorting and Filtering
 
@@ -1019,7 +1019,7 @@ Visibility is set when creating a dataset in the `New Dataset` dialog using a to
 Dataset metadata is edited inline directly on the dataset page — no dialog needed:
 
 - **Name**: Click the dataset name to edit it. Changes auto-save on blur or `Enter`. Names are limited to 100 characters.
-- **Description**: Click the description (or "Add a description..." placeholder) to edit. Changes auto-save. Descriptions are limited to 1,000 characters.
+- **Description**: Click the description (or "Add a description..." placeholder) to edit it in Markdown, which supports links and lists. It saves when you click outside or press `Ctrl+Enter` (`Cmd+Enter` on Mac), `Escape` cancels, and the saved description shows rendered. Descriptions are limited to 1,000 characters, and a long one shows its first four lines until you hover over or focus it. On touch screens, it shows in full.
 - **Task type**: Click the task badge to select a different task type.
 - **License**: Click the license selector to change the dataset license.
 - **Icon**: Click the dataset icon to upload your own image, promote one of the dataset's own images to the icon, or pick a letter and color.

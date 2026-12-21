@@ -25,7 +25,7 @@ You can download the required version of LibTorch from the official [PyTorch](ht
 
 ## 📦 Exporting a Model
 
-Export any model and task to TorchScript with the Ultralytics `export` mode:
+Ultralytics retains [TorchScript export](https://docs.ultralytics.com/integrations/torchscript#run-with-libtorch) for existing C++ deployments. PyTorch has deprecated TorchScript. For new mobile and edge projects, see [ExecuTorch](https://docs.ultralytics.com/integrations/executorch).
 
 ```bash
 yolo export model=yolo26n.pt imgsz=640 format=torchscript # detect (also -seg / -sem / -cls / -pose / -obb)
@@ -33,7 +33,7 @@ yolo export model=yolo26n.pt imgsz=640 format=torchscript # detect (also -seg / 
 
 [YOLOv8](https://docs.ultralytics.com/models/yolov8) and [YOLO11](https://docs.ultralytics.com/models/yolo11) grid models work too — the output layout is detected automatically.
 
-See the [Export documentation](https://docs.ultralytics.com/modes/export) for more options.
+![TorchScript model serialization and deployment workflow overview](https://cdn.ul.run/i/ad24d0edc6ca8ab83e4e358f91fe1f02.avif)
 
 ## 🛠️ Build
 
@@ -50,14 +50,17 @@ The shared helpers in [`../common`](../common) are header-only and added to the 
 
 ## 🚀 Usage
 
+Run from the build directory. Place the exported models there or set `--model` to the path of each export.
+
 ```bash
 # If LibTorch is not installed system-wide, add its libraries to the loader path:
 export LD_LIBRARY_PATH=/path/to/libtorch/lib:$LD_LIBRARY_PATH
 
+image=../../../../ultralytics/assets/bus.jpg
 # Defaults: --model yolo26n.torchscript --source bus.jpg --conf 0.25 --iou 0.5 --out result.jpg
-./yolo_libtorch --model yolo26n.torchscript --source bus.jpg
-./yolo_libtorch --model yolo26n-seg.torchscript --source bus.jpg --out seg.jpg
-./yolo_libtorch --model yolo26n-pose.torchscript --source bus.jpg --show
+./yolo_libtorch --model yolo26n.torchscript --source "$image"
+./yolo_libtorch --model yolo26n-seg.torchscript --source "$image" --out seg.jpg
+./yolo_libtorch --model yolo26n-pose.torchscript --source "$image" --show
 ```
 
 | Argument   | Default               | Description                                             |

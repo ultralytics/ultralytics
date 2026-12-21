@@ -1737,10 +1737,7 @@ class OBB(BaseTensor):
             - The returned format is compatible with standard object detection metrics and visualization tools.
             - The property uses caching to improve performance for repeated access.
         """
-        x = self.xyxyxyxy[..., 0]
-        y = self.xyxyxyxy[..., 1]
-        return (
-            torch.stack([x.amin(1), y.amin(1), x.amax(1), y.amax(1)], -1)
-            if isinstance(x, torch.Tensor)
-            else np.stack([x.min(1), y.min(1), x.max(1), y.max(1)], -1)
-        )
+        c = self.xyxyxyxy
+        if isinstance(c, torch.Tensor):
+            return torch.cat((c.amin(1), c.amax(1)), -1) if len(c) else c.new_zeros(0, 4)  # PyTorch<1.9 safe
+        return np.concatenate((c.min(1), c.max(1)), -1)

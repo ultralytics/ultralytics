@@ -8,7 +8,6 @@ import socket
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from math import isfinite
 from pathlib import Path, PureWindowsPath
 from time import time
 
@@ -20,6 +19,7 @@ from ultralytics.utils import (
     PYTHON_VERSION,
     SETTINGS,
     TESTS_RUNNING,
+    _sanitize_json_value,
     colorstr,
 )
 
@@ -73,17 +73,6 @@ def _validation_payload(image_metrics, sample_limit=5_000, extremes_limit=100):
         "rows": rows(sample),
         "extremes": {"worst": rows(ranked[:extremes_limit]), "best": rows(reversed(ranked[-extremes_limit:]))},
     }
-
-
-def _sanitize_json_value(value):
-    """Make payloads JSON-encodable: non-finite floats become None and other non-JSON values become strings."""
-    if isinstance(value, dict):
-        return {k: _sanitize_json_value(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_sanitize_json_value(v) for v in value]
-    if isinstance(value, float):
-        return value if isfinite(value) else None  # avoid "Out of range float values are not JSON compliant" warnings
-    return value if value is None or isinstance(value, (bool, int, str)) else str(value)  # e.g. np.int64, Path
 
 
 def _send(event, data, project, name, model_id=None, retry=2, timeout=30):

@@ -87,9 +87,9 @@ The model weights and the example image download automatically, and the annotate
 
     Describe the objects you want to detect in plain language.
 
-- [Scene text recognition](guides/ocr.md)
+- [Ultralytics YOLO-OCR](guides/ocr.md)
 
-    Locate text in images and read it with OCR.
+    Read signs and scanned documents with YOLO26-Text and PP-OCRv6.
 
 - [Monocular depth estimation](tasks/depth.md)
 
@@ -147,4 +147,4 @@ For detection, [label your images](datasets/detect/index.md), split them into tr
 
 ### How can Ultralytics YOLO be used for real-time object tracking?
 
-Run `yolo track model=yolo26n.pt source=0 show=True` for a webcam, or replace `0` with a video path. [Track mode](modes/track.md) assigns IDs across frames. For independent detections on each frame, use [Predict](modes/predict.md).
+Run `yolo track model=yolo26n.pt source=0 show=True` for a webcam, or replace `0` with a video path. [Track mode](modes/track.md) uses [Ultralytics Tracker](https://arxiv.org/abs/2612.14102) by default to assign IDs across frames. For independent detections on each frame, use [Predict](modes/predict.md).

@@ -10,7 +10,7 @@ keywords: YOLO26, Core ML, CoreML, Core ML export, mlpackage, ML Program, Apple 
 
 !!! note "Apple's new Core AI format"
 
-    Apple has introduced the new [Core AI framework and `.aimodel` format](coreai.md) for the iOS 27 and macOS 27 generation, and Ultralytics exports it with `format="coreai"`. Core ML remains the default format of the Ultralytics iOS and Flutter SDKs, which load Core AI as an opt-in on iOS 27 devices, and the format for earlier Apple operating systems.
+    Apple has introduced the new [Core AI framework and `.aimodel` format](coreai.md) for the iOS 27 and macOS 27 generation, and Ultralytics exports it with `format="coreai"`. On an Apple M5 Pro, Core AI INT8 models ran 1.5x to 1.6x faster than Core ML INT8 models at about the same size, and on an iPhone 17 Pro they were faster end to end for all seven tasks, see [Core ML and Core AI](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai). Ultralytics will deprecate Core ML export in a future release, and Core ML exports log a warning that points to Core AI. Core ML remains the default format of the Ultralytics iOS and Flutter SDKs, which load Core AI as an opt-in on iOS 27 devices, and the format for earlier Apple operating systems.
 
 ## At a Glance
 
@@ -262,13 +262,14 @@ The SDK runs Core ML models through Vision's `VNCoreMLRequest`, which scales eac
 
 ## Limitations and Troubleshooting
 
+- **Deprecation warning**: every Core ML export logs `CoreML: Core AI (format='coreai') is Apple's newer framework for iOS 27 and macOS 27, with faster INT8 models; Ultralytics will deprecate CoreML export in a future release. See https://docs.ultralytics.com/integrations/coreai` and still writes the model. Apps that must run on earlier Apple operating systems can keep using Core ML; to choose between the two formats, see [Core AI or Core ML](coreai.md#core-ai-or-core-ml).
 - **First export after a plain install**: when the first export has to replace `numpy` (versions above 2.3.5 [break the conversion](https://github.com/apple/coremltools/issues/2633)), Ultralytics logs `Restart runtime or rerun command for updates to take effect` and that export fails with `TypeError: only 0-dimensional arrays can be converted to Python scalars`. Run the export again in a new process, which means a kernel restart in a notebook, or install `"ultralytics[export-coreml]"` before the first export as in the [Quickstart](#quickstart).
 - **Export host**: the export runs on macOS and on x86-64 Linux. It is not supported on Windows or on ARM64 Linux, such as a Raspberry Pi: `coremltools` 9.0 publishes prebuilt packages for macOS and x86-64 Linux only.
 - **Python version**: `coremltools` 9.0 has prebuilt packages for Python 3.13 and older. On Python 3.14, `pip install "ultralytics[export-coreml]"` installs none of the Core ML packages, so the export builds `coremltools` from source. The first export then fails as after a plain install, and the next one with `RuntimeError: BlobWriter not loaded`. Create the environment with Python 3.13 or older.
 - **Inference needs macOS**: on Linux, predicting or validating with `YOLO("yolo26n.mlpackage")` fails with `Model prediction is only supported on macOS version 10.13 or later.` Validate the PyTorch checkpoint there, or copy the package to a Mac.
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false`, the export fails with `No module named 'coremltools'` in an environment without the package.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='coreml' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export the checkpoint you started the fine-tuning from with `quantize=8` instead, or export the fine-tuned checkpoint to [ONNX](onnx.md) or [TensorRT](tensorrt.md).
-- **`quantize="w8a32"`**: fails with `quantize='w8a32' is not supported; format='coreml' supports quantize=16 (FP16), 8 (INT8), 'w8a16' (INT8 weights + INT16 activations), 32 or None (FP32).` For Core ML, `'w8a16'` is the same export as `8`, with FP16 computation.
+- **`quantize="w8a32"`**: fails with `quantize='w8a32' is not supported; format='coreml' supports quantize=16 (FP16), 8 (INT8), 'w8a16' (INT8 weights + 16-bit activations), 32 or None (FP32).` For Core ML, `'w8a16'` is the same export as `8`, with FP16 computation.
 - **Embedded NMS on other tasks**: `nms=True` works for detect, segment, and pose models. For OBB and classification models the export logs `CoreML 'nms=True' is only supported for detect, segment and pose models. Forcing 'nms=None'.`, for semantic segmentation and depth estimation models `'nms=True' is not valid for semantic models. Forcing 'nms=None'.` (or `depth models`), and for RT-DETR models `'nms=True' is not available for end2end models or non-YOLO heads. Forcing 'nms=None'.` All of them write the output of a default export.
 - **Embedded NMS precision**: an `nms=True` export without `quantize` is FP16. `quantize=32` gives an FP32 pipeline for a detection model, and for segmentation and pose models the export logs `CoreML 'nms=True' requires FP16 for segment models. Forcing 'quantize=16'.` (or `pose models`)
 - **Embedded NMS and validation**: an `nms=True` export removes boxes below its `conf` before `val` sees them, so it scores lower than the same model with external NMS: on COCO val2017, an FP16 YOLO26n export with `nms=True` reached 33.8 mAP<sup>val</sup> 50-95 with the default `conf=0.25` and 39.9 when exported with `conf=0.001`, still 1.0 below the 40.9 of a default FP16 export. Export with `conf=0.001` to validate such a model, and choose the deployment threshold separately.
@@ -285,7 +286,7 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Measured Performance
 
-The tables below were measured on an iPhone 17 Pro and on an Apple M4 Mac. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints for every task.
+The tables below were measured on an iPhone 17 Pro and on Macs with an Apple M4 or M5 Pro. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints for every task.
 
 ### iPhone 17 Pro
 
@@ -383,6 +384,10 @@ The latency of YOLO26n with each Core ML compute unit, measured with `coremltool
 - **INT8** made the package 3.7 to 4.0 times smaller than FP32.
 
 Measured with `ultralytics` 8.4.215, `coremltools` 9.0, and PyTorch 2.15.0 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing. A second run of the three YOLO26n Core ML cases differed by up to 2.3 ms, 21.0 against 18.8 ms for FP32.
+
+### Apple M5 Pro and iPhone 17 Pro: Core ML and Core AI
+
+{% include "macros/coreml-coreai-benchmarks.md" %}
 
 ## About Core ML
 

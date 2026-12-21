@@ -2,7 +2,7 @@
 
 <img alt="Python" src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="OpenCV" src="https://img.shields.io/badge/OpenCV-5C3EE8.svg?logo=opencv&logoColor=white">
 
-A real-time [object detection](https://docs.ultralytics.com/tasks/detect) and [tracking](https://docs.ultralytics.com/modes/track) UI built with [Ultralytics YOLO26](https://github.com/ultralytics/ultralytics) and [OpenCV](https://opencv.org/), designed for interactive demos and seamless integration of tracking overlays. Whether you're just getting started with object tracking or looking to enhance it with additional features, this project provides a solid foundation.
+Click a detected object in the OpenCV window to follow its track ID across frames. This example uses [YOLO26](https://docs.ultralytics.com/models/yolo26) and ByteTrack with [`persist=True`](https://docs.ultralytics.com/modes/track#persisting-tracks-loop) to retain tracks between webcam frames. [Watch the interactive tracking tutorial](https://www.youtube.com/watch?v=hPXsZ_fVz6M).
 
 https://github.com/user-attachments/assets/723e919e-555b-4cca-8e60-18e711d4f3b2
 
@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/723e919e-555b-4cca-8e60-18e711d4f3b2
 - Scope lines and bold [bounding boxes](https://docs.ultralytics.com/usage/simple-utilities#bounding-boxes) for active tracking
 - Dashed boxes for passive (non-tracked) objects
 - [Live terminal output](https://docs.ultralytics.com/guides/view-results-in-terminal): label, object ID, and center coordinates
-- Adjustable object tracking algorithms ([ByteTrack](https://docs.ultralytics.com/reference/trackers/byte_tracker), [BoT-SORT](https://docs.ultralytics.com/reference/trackers/bot_sort), [OC-SORT](https://docs.ultralytics.com/reference/trackers/oc_sort), [Deep OC-SORT](https://docs.ultralytics.com/reference/trackers/deep_oc_sort), [FastTracker](https://docs.ultralytics.com/reference/trackers/fast_tracker), [TrackTrack](https://docs.ultralytics.com/reference/trackers/track_tracker))
+- Switch between [supported trackers](https://docs.ultralytics.com/modes/track#supported-trackers) with one YAML setting.
 - Supports:
   - [PyTorch](https://pytorch.org/) `.pt` models (for GPU devices like [NVIDIA Jetson](https://docs.ultralytics.com/guides/nvidia-jetson) or [CUDA](https://developer.nvidia.com/cuda)-enabled desktops)
   - [NCNN](https://docs.ultralytics.com/integrations/ncnn) `.param + .bin` models (for CPU-only devices like [Raspberry Pi](https://www.raspberrypi.org/) or ARM boards)
@@ -81,7 +81,7 @@ conf = 0.3  # Minimum confidence threshold for object detection
 iou = 0.3  # IoU threshold for Non-Maximum Suppression (NMS)
 max_det = 20  # Maximum number of objects to detect per frame
 
-tracker = "bytetrack.yaml"  # Tracker config: 'bytetrack.yaml', 'botsort.yaml', 'ocsort.yaml', 'deepocsort.yaml', 'fasttrack.yaml', 'tracktrack.yaml'
+tracker = "bytetrack.yaml"  # Use "ultralytics-tracker.yaml" for Ultralytics Tracker
 track_args = {
     "persist": True,  # Keep track history across frames
     "verbose": False,  # Suppress detailed tracker debug output
@@ -95,7 +95,7 @@ window_name = "Ultralytics YOLO Interactive Tracking"  # Name for the OpenCV dis
 - **`model_file`**: Ensure this points to the correct model file or directory based on `enable_gpu`.
 - **`conf`**: Adjust the [confidence](https://www.ultralytics.com/glossary/confidence) threshold. Lower values detect more objects but may increase false positives.
 - **`iou`**: Set the [Intersection over Union (IoU)](https://www.ultralytics.com/glossary/intersection-over-union-iou) threshold for [Non-Maximum Suppression (NMS)](https://www.ultralytics.com/glossary/non-maximum-suppression-nms). Higher values allow more overlapping boxes.
-- **`tracker`**: Choose between available tracker configuration files ([ByteTrack](https://docs.ultralytics.com/reference/trackers/byte_tracker), [BoT-SORT](https://docs.ultralytics.com/reference/trackers/bot_sort), [OC-SORT](https://docs.ultralytics.com/reference/trackers/oc_sort), [Deep OC-SORT](https://docs.ultralytics.com/reference/trackers/deep_oc_sort), [FastTracker](https://docs.ultralytics.com/reference/trackers/fast_tracker), [TrackTrack](https://docs.ultralytics.com/reference/trackers/track_tracker)).
+- **`tracker`**: The interactive demo selects ByteTrack. Use a [tracker YAML](https://docs.ultralytics.com/modes/track#switching-trackers) to change how detections are matched across frames.
 
 ### Step 3: Run the Object Tracking
 

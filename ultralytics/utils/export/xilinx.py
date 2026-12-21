@@ -65,16 +65,22 @@ def onnx2xilinx(
     path = os.environ.get("PATH", "")
     os.environ["PATH"] = os.pathsep.join(filter(None, (sysconfig.get_path("scripts"), path)))
     try:
-        from quark.onnx import ModelQuantizer
-        from quark.onnx.quantization.config import Config, get_default_config
+        from quark.onnx import VINT8_QCONFIG, CLEConfig, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
 
-        config = get_default_config("VINT8")  # includes the Int32Bias, DedicatedQDQPair and QuantizeAllOpTypes options
-        config.enable_npu_cnn = True
-        config.print_summary = False  # otherwise Quark writes quantized_info.csv to the working directory
-        config.nodes_to_exclude = exclude
-        ModelQuantizer(Config(global_quant_config=config)).quantize_model(
-            str(onnx_file), str(f), onnx_calibration_reader(dataset, transform_fn)
+        ranges = output_dir / "tensors_range.json"
+        config = QConfig(
+            global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),  # VINT8 power-of-two INT8
+            exclude=exclude,
+            algo_config=[CLEConfig()],  # cross-layer equalization, which the legacy Config API ran by default
+            extra_options={
+                **VINT8_QCONFIG.extra_options["extra_options"],  # the VINT8 preset's graph and QDQ options
+                "EnableNPUCnn": True,
+                "PrintSummary": False,  # otherwise Quark writes quantized_info.csv to the working directory
+                "SaveAndRestore": str(ranges),  # an explicit ranges file avoids a deprecation warning
+            },
         )
+        ModelQuantizer(config).quantize_model(str(onnx_file), str(f), onnx_calibration_reader(dataset, transform_fn))
+        ranges.unlink()
     finally:
         os.environ["PATH"] = path
         onnx_file.unlink()

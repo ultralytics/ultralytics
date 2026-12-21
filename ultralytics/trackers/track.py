@@ -6,7 +6,7 @@ from functools import partial
 
 import torch
 
-from ultralytics.cfg import TASKS
+from ultralytics.cfg import TASKS, TRACK_TASKS
 from ultralytics.engine.results import Boxes
 from ultralytics.utils import MACOS_VERSION, YAML, IterableSimpleNamespace
 from ultralytics.utils.checks import check_version, check_yaml
@@ -53,9 +53,8 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     predictor._prepared_tracker_motion = None
     if predictor.args.mode != "track":
         return
-    trackable = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, in canonical order
-    if (task := predictor.args.task) in TASKS and task not in trackable:  # unknown third-party tasks are left alone
-        raise ValueError(f"❌ Task '{task}' doesn't support 'mode=track', valid tasks are {', '.join(trackable)}")
+    if (task := predictor.args.task) in TASKS and task not in TRACK_TASKS:  # unknown third-party tasks are left alone
+        raise ValueError(f"❌ Task '{task}' doesn't support 'mode=track', valid tasks are {', '.join(TRACK_TASKS)}")
 
     needed = predictor.dataset.bs if predictor.dataset.mode == "stream" else 1  # non-stream reuses one tracker
     if persist and len(getattr(predictor, "trackers", ())) >= needed:
@@ -176,8 +175,15 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             predictor.vid_path[i if is_stream else 0] = vid_path
 
         src = result.obb if is_obb else result.boxes
-        feats = getattr(result, "feats", None)
         is_ultralytics = isinstance(tracker, UltralyticsTracker)
+        if is_ultralytics and not persist and predictor.dataset.mode == "image":
+            # Independent images have no track history. Keep every requested detection, including weaker ones.
+            keep = src.conf > predictor.args.conf
+            if predictor.args.classes is not None:
+                keep &= (src.cls[:, None] == src.cls.new_tensor(predictor.args.classes)).any(1)
+            predictor.results[i] = result[keep]
+            continue
+        feats = getattr(result, "feats", None)
         ultralytics_boxes = is_ultralytics and not is_obb
         if (
             ultralytics_boxes
@@ -200,6 +206,9 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         if is_ultralytics:
             kwargs["dt"] = _frame_dt(predictor.dataset, i)
             kwargs["classes"] = predictor.args.classes
+            kwargs["conf_thresh"] = predictor.args.conf
+            if (raw := vars(result).pop("_candidates", None)) is not None:
+                kwargs["candidates"] = (*raw, predictor.args.iou, predictor.args.max_det)
             if prepared_camera is not None and prepared_camera[0] is result.orig_img:
                 kwargs["camera_warp"] = prepared_camera[1]
                 if kwargs["dt"] == prepared_camera[3]:
@@ -208,14 +217,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         if "camera_warp" in kwargs:
             tracker.camera = prepared_camera[2]
         if len(tracks) == 0:
-            if is_ultralytics:
-                # Preserve detections when independent images cannot accumulate confirmation history.
-                still = not persist and predictor.dataset.mode == "image"
-                keep = src.conf > predictor.args.conf
-                if predictor.args.classes is not None:
-                    keep &= (src.cls[:, None] == src.cls.new_tensor(predictor.args.classes)).any(1)
-                predictor.results[i] = result[keep] if still else result[:0]
-            elif any(not t.is_activated for t in tracker.tracked_stracks):
+            if is_ultralytics or any(not t.is_activated for t in tracker.tracked_stracks):
                 predictor.results[i] = result[:0]
             continue
         if ultralytics_boxes and all(key == "boxes" or getattr(result, key) is None for key in result._keys):

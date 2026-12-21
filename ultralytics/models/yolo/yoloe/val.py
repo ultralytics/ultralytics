@@ -64,17 +64,7 @@ class YOLOEDetectValidator(DetectionValidator):
         assert not model.model[-1].is_fused, "Visual prompts need an unfused YOLOE model."
         names = [name.split("/", 1)[0] for name in list(dataloader.dataset.data["names"].values())]
         visual_pe = torch.zeros(len(names), model.model[-1].embed, device=self.device)
-        cls_visual_num = torch.zeros(len(names))
-
         desc = "Get visual prompt embeddings from samples"
-
-        # Count samples per class
-        for batch in dataloader:
-            cls = batch["cls"].squeeze(-1).to(torch.int).unique()
-            count = torch.bincount(cls, minlength=len(names))
-            cls_visual_num += count
-
-        cls_visual_num = cls_visual_num.to(self.device)
 
         # Extract visual prompt embeddings
         pbar = TQDM(dataloader, total=len(dataloader), desc=desc)
@@ -84,16 +74,10 @@ class YOLOEDetectValidator(DetectionValidator):
 
             batch_idx = batch["batch_idx"]
             for i in range(preds.shape[0]):
-                cls = batch["cls"][batch_idx == i].squeeze(-1).to(torch.int).unique(sorted=True)
-                pad_cls = torch.ones(preds.shape[1], device=self.device) * -1
-                pad_cls[: cls.shape[0]] = cls
-                for c in cls:
-                    visual_pe[c] += preds[i][pad_cls == c].sum(0) / cls_visual_num[c]
+                cls = batch["cls"][batch_idx == i].squeeze(-1).long().unique(sorted=True)
+                visual_pe[cls] += preds[i, : cls.shape[0]]  # one embedding per unique class, in sorted order
 
-        # Normalize embeddings for classes with samples, set others to zero
-        visual_pe[cls_visual_num != 0] = F.normalize(visual_pe[cls_visual_num != 0], dim=-1, p=2)
-        visual_pe[cls_visual_num == 0] = 0
-        return visual_pe.unsqueeze(0)
+        return F.normalize(visual_pe, dim=-1, p=2).unsqueeze(0)  # classes without samples stay zero
 
     def get_vpe_dataloader(self, data: dict[str, Any]) -> torch.utils.data.DataLoader:
         """Create a dataloader of visual prompt samples from a reference dataset.

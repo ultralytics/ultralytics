@@ -185,7 +185,7 @@ There are over 100 keyword arguments for all the various Ultralytics [tasks](../
 
 !!! example
 
-    To insert the [predict](../modes/predict.md) method, including all [inference arguments](../modes/predict.md#inference-arguments), use `ultra.kwargs-predict`, which will insert the following code (including comments).
+    To insert the [predict](../modes/predict.md) method, including all [inference arguments](../modes/predict.md#inference-arguments), use `ultra.kwargs-predict`, which inserts the following code with comments. Set `src` to an image or video path first, for example `src = ASSETS / "bus.jpg"` with the imports above.
 
     ```python
     model.predict(
@@ -207,7 +207,7 @@ There are over 100 keyword arguments for all the various Ultralytics [tasks](../
         save_txt=False,  # (bool) save results as .txt file
         save_conf=False,  # (bool) save results with confidence scores
         save_crop=False,  # (bool) save cropped images with results
-        stream=False,  # (bool) for processing long videos or numerous images with reduced memory usage by returning a generator
+        stream=False,  # (bool) set True to yield one result at a time for long videos or large image sets
         verbose=True,  # (bool) enable/disable verbose inference logging in the terminal
     )
     ```

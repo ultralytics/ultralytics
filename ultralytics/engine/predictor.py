@@ -622,7 +622,8 @@ class BasePredictor:
             frame = int(match[1]) if match else None  # None if frame undetermined
 
         key = p if self.dataset.mode == "video" else i  # a video keeps one base across its frames, a stream per slot
-        if self.dataset.mode == "image" or key not in self._sources:
+        # Reopening a finished video at the same output path would truncate it when a source list repeats a file.
+        if self.dataset.mode == "image" or key not in self._sources or (self.args.save and key == p and frame == 1):
             base, k = p.stem, 1
             # same-stem sources (bus.jpg + bus.png, a/clip.mp4 + b/clip.mp4) get -2, -3..., as does a video whose
             # <base>_<frame> labels would overwrite an earlier image's (clip_1.jpg + clip.mp4; images load first)
@@ -680,7 +681,13 @@ class BasePredictor:
                 frames_path = self.save_dir / f"{save_path.stem}_frames"  # save frames to a separate directory
                 frames_path.mkdir(parents=True, exist_ok=True)
                 cv2.imwrite(str(frames_path / f"{save_path.stem}_{frame}.jpg"), im)
-            if self.args.save and save_path not in self.vid_writer:  # new video
+            if not self.args.save:
+                return
+            if self._writing:
+                self._writing.result()  # finish the previous frame before releasing or reusing its writer
+            if save_path not in self.vid_writer:  # new video
+                if self.dataset.mode == "video" and self.vid_writer:  # files are sequential, streams are concurrent
+                    self.vid_writer.popitem()[1].release()
                 suffix, fourcc = (".mp4", "avc1") if MACOS else (".avi", "WMV2") if WINDOWS else (".avi", "MJPG")
                 self.vid_writer[save_path] = cv2.VideoWriter(
                     filename=str(Path(save_path).with_suffix(suffix)),
@@ -689,11 +696,8 @@ class BasePredictor:
                     frameSize=(im.shape[1], im.shape[0]),  # (width, height)
                 )
 
-            if self.args.save:  # save video, encoding on a thread (OpenCV releases the GIL) during the next frame
-                if self._writing:
-                    self._writing.result()  # one frame in flight bounds memory and surfaces a failed write
-                write = self.vid_writer[save_path].write  # copy for the thread (callbacks draw); no future when inline
-                self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im) and None
+            write = self.vid_writer[save_path].write  # copy for the thread (callbacks draw); no future when inline
+            self._writing = self._writer.submit(write, im.copy()) if self._writer else write(im) and None
 
         # Save images
         else:

@@ -116,8 +116,8 @@ def onnx2tf(onnx_file: str | Path):
         onnx_file (str | Path): ONNX file path.
 
     Returns:
-        (tf.types.experimental.ConcreteFunction): Function mapping the model inputs to the list of model outputs,
-            with 4D inputs and outputs in NHWC layout.
+        (tf.types.experimental.ConcreteFunction): Function mapping the model inputs to the list of model outputs, with
+            4D inputs and outputs in NHWC layout.
     """
     import functools
     import math

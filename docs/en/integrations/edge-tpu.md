@@ -11,14 +11,14 @@ The [Coral Edge TPU](https://coral.ai/docs/edgetpu/faq/) is a small accelerator 
 
 ## At a Glance
 
-| Property          | Details                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format` argument | `edgetpu`                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Output            | `yolo26n_full_integer_quant_edgetpu.tflite`, one file with the [metadata](#output-format) inside, in a `yolo26n_saved_model/` directory with the intermediate TensorFlow files                                                                                                                                                                                                                                                                      |
-| Runs on           | Coral Edge TPU devices, such as the USB Accelerator on a Raspberry Pi or a Linux computer. Operations that the compiler does not map to the Edge TPU run on the CPU of the host: at the default `imgsz=640`, 524 of the 657 operations of YOLO26n, and at 512 pixels 6 of 658, see [Image Size](#image-size). YOLO26m and YOLO26x do not compile at the default 640 pixels, see [Limitations and Troubleshooting](#limitations-and-troubleshooting) |
-| Runtime           | The Edge TPU runtime `libedgetpu` with TensorFlow Lite, in Python the `tflite-runtime` or `tensorflow` package                                                                                                                                                                                                                                                                                                                                      |
-| Precision         | INT8 only, calibrated on images from `data`. YOLO26n is 4.1 MB                                                                                                                                                                                                                                                                                                                                                                                      |
-| Export host       | Linux x86-64 with Python 3.10 to 3.13. Not ARM64 Linux, macOS, or Windows. The export needs no GPU and no Coral device                                                                                                                                                                                                                                                                                                                              |
+| Property          | Details                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format` argument | `edgetpu`                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Output            | `yolo26n_full_integer_quant_edgetpu.tflite`, one file with the [metadata](#output-format) inside, in a `yolo26n_saved_model/` directory with the intermediate TensorFlow files                                                                                                                                                                                                                                                                                             |
+| Runs on           | Coral Edge TPU devices, such as the USB Accelerator on a Raspberry Pi or a Linux computer. Operations that the compiler does not map to the Edge TPU run on the CPU of the host: at the default `imgsz=640`, 264 of the 397 operations of YOLO26n, and at 512 pixels 6 of 398, see [Image Size](#image-size). The exports of YOLO26m and YOLO26x at the default 640 pixels took 14 and 24 minutes, see [Limitations and Troubleshooting](#limitations-and-troubleshooting) |
+| Runtime           | The Edge TPU runtime `libedgetpu` with TensorFlow Lite, in Python the `tflite-runtime` or `tensorflow` package                                                                                                                                                                                                                                                                                                                                                             |
+| Precision         | INT8 only, calibrated on images from `data`. YOLO26n is 3.1 MB                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Export host       | Linux x86-64 with Python 3.8 to 3.14. Not ARM64 Linux, macOS, or Windows. The export needs no GPU and no Coral device                                                                                                                                                                                                                                                                                                                                                      |
 
 !!! tip "Export in the cloud"
 
@@ -33,7 +33,7 @@ python3 -m venv edgetpu-env && source edgetpu-env/bin/activate
 pip install ultralytics
 ```
 
-The first Ultralytics Edge TPU export installs TensorFlow, [`onnx2tf`](https://github.com/PINTO0309/onnx2tf), and the ONNX packages that the conversion uses, 38 packages in the Python 3.12 environment used for this page. It also downloads the Edge TPU compiler 16.0, an 11.7 MB archive from the Ultralytics assets, into the `edgetpu-compiler` folder of the Ultralytics settings directory, by default `~/.config/Ultralytics` on Linux. On Python 3.10 to 3.12, the export installs TensorFlow 2.19.0, which requires NumPy below 2.2.0 and replaced NumPy with 2.1.3. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
+The first Ultralytics Edge TPU export installs TensorFlow, ONNX, ONNX Runtime, and `onnxslim` with their dependencies, 33 packages in the Python 3.12 environment used for this page. It also downloads the Edge TPU compiler 16.0, an 11.7 MB archive from the Ultralytics assets, into the `edgetpu-compiler` folder of the Ultralytics settings directory, by default `~/.config/Ultralytics` on Linux. On Python 3.10 to 3.12, the export installs TensorFlow 2.19.0, which requires NumPy below 2.2.0 and replaced NumPy with 2.1.3. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
 
 To install all of this before the first Ultralytics export, for example in a container image that runs with `YOLO_AUTOINSTALL=false` and exports on the CPU, run these commands. They install the TensorFlow export extra, which holds the packages that the export checks for, and unpack the compiler where the export looks for it:
 
@@ -45,14 +45,14 @@ curl -sSL https://github.com/ultralytics/assets/releases/download/v0.0.0/edgetpu
 
 With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13. If you set `YOLO_CONFIG_DIR` or `XDG_CONFIG_HOME`, unpack the compiler into the `Ultralytics/edgetpu-compiler` folder under that directory. If the home directory is not writable, Ultralytics falls back to a folder in `/tmp` and logs its path; set `YOLO_CONFIG_DIR` to a writable directory instead and unpack the compiler there. The export has these version requirements:
 
-| Requirement       | Version                                                                                                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python            | 3.10 to 3.13, see [Limitations and Troubleshooting](#limitations-and-troubleshooting)                                                                                              |
-| `tensorflow`      | 2.0.0 to 2.19.0 on Python 3.12 and older, newer than 2.19.0 on Python 3.13 and newer, the ranges the export installs. Exports for this page used 2.19.0, and 2.21.0 on Python 3.13 |
-| `onnx2tf`         | 1.26.3 or newer and below 1.29.0. All exports for this page used 1.28.8                                                                                                            |
-| `protobuf`        | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.21.0 and newer                                                           |
-| Edge TPU compiler | Downloaded by the first export unless an `edgetpu_compiler` is on the `PATH`. All exports for this page used 16.0.384591198, the version in the download                           |
-| Operating system  | Linux x86-64, the platform of the Edge TPU compiler. Exports for this page ran on Ubuntu 24.04                                                                                     |
+| Requirement       | Version                                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python            | 3.8 to 3.14. The first export completed on each of these versions                                                                                                                                                 |
+| `tensorflow`      | 2.0.0 to 2.19.0 on Python 3.12 and older, newer than 2.19.0 on Python 3.13 and newer, the ranges the export installs. Exports for this page used 2.19.0, 2.13.1 on Python 3.8, and 2.22.0 on Python 3.13 and 3.14 |
+| `onnx`            | 1.13.0 or newer and below 2.0.0, with `onnxslim` 0.1.82 or newer and `onnxruntime`. Exports for this page used `onnx` 1.22.0, `onnxslim` 0.1.101, and ONNX Runtime 1.32.0                                         |
+| `protobuf`        | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.22.0                                                                                                    |
+| Edge TPU compiler | Downloaded by the first export unless an `edgetpu_compiler` is on the `PATH`. All exports for this page used 16.0.384591198, the version in the download                                                          |
+| Operating system  | Linux x86-64, the platform of the Edge TPU compiler. Exports for this page ran on Ubuntu 24.04                                                                                                                    |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export an Ultralytics YOLO26 model:
 
@@ -77,7 +77,7 @@ For other installation methods, see the [installation guide](../quickstart.md). 
         yolo export model=yolo26n.pt format=edgetpu # creates 'yolo26n_saved_model/yolo26n_full_integer_quant_edgetpu.tflite'
         ```
 
-On a shared AMD EPYC 9655 server, without a GPU, the default export of YOLO26n took 43 to 152 s with the packages installed, and 64 to 158 s for the first export in a new environment, which also installs them. The server ran other jobs, with a load average of 1 to 85. Most of the time is the TensorFlow conversion; the compiler itself took less than a second at 640 pixels.
+On a shared AMD EPYC 9655 server, without a GPU, the default export of YOLO26n took 8 to 16 s with the packages installed, and 28 to 33 s for the first export in a new environment, which also downloads and installs them. The server ran other jobs, with a load average of 53 to 90. Most of the time is the TensorFlow conversion and quantization; the compiler itself took about a second at 640 pixels.
 
 Copy the `.tflite` file to the device with the Coral Edge TPU. [Predict](../modes/predict.md) and [Validate](../modes/val.md) with the Ultralytics package run only there, with the [Edge TPU runtime](#runtime-installation). They were not run on a Coral device for this page:
 
@@ -129,17 +129,17 @@ Edge TPU export compiles six of the seven Ultralytics tasks with YOLO26: [detect
 
 | Task                             | Default `imgsz` | Compiles | Operations on the Edge TPU                                                    |
 | -------------------------------- | --------------- | -------- | ----------------------------------------------------------------------------- |
-| [Detect](../tasks/detect.md)     | `640`           | ✅       | 133 of 657                                                                    |
-| [Segment](../tasks/segment.md)   | `640`           | ✅       | 133 of 711                                                                    |
-| [Semantic](../tasks/semantic.md) | `1024`          | ✅       | 133 of 364                                                                    |
+| [Detect](../tasks/detect.md)     | `640`           | ✅       | 133 of 397                                                                    |
+| [Segment](../tasks/segment.md)   | `640`           | ✅       | 133 of 453                                                                    |
+| [Semantic](../tasks/semantic.md) | `1024`          | ✅       | 133 of 234                                                                    |
 | [Depth](../tasks/depth.md)       | `768`           | ❌       | The compiler stops with `Didn't find op for builtin opcode 'EXP' version '2'` |
-| [Classify](../tasks/classify.md) | `224`           | ✅       | 121 of 286                                                                    |
-| [Pose](../tasks/pose.md)         | `640`           | ✅       | 133 of 691                                                                    |
-| [OBB](../tasks/obb.md)           | `1024`          | ✅       | 133 of 695                                                                    |
+| [Classify](../tasks/classify.md) | `224`           | ✅       | 121 of 156                                                                    |
+| [Pose](../tasks/pose.md)         | `640`           | ✅       | 133 of 431                                                                    |
+| [OBB](../tasks/obb.md)           | `1024`          | ✅       | 133 of 435                                                                    |
 
-On the 500 COCO images of the [benchmarks](#benchmarks), the INT8 YOLO26n-seg model that the compiler takes as input reached 36.1 box and 32.1 mask mAP50-95, against 42.0 and 34.9 for the PyTorch model; the INT8 detection model lost 4.0. On 1,000 ImageNet validation images, the last one of each class, the INT8 YOLO26n-cls model reached 70.6% top-1 and 89.8% top-5 accuracy, against 71.7% and 90.5% for the PyTorch model.
+On the 500 COCO images of the [benchmarks](#benchmarks), the INT8 YOLO26n-seg model that the compiler takes as input reached 36.1 box and 32.5 mask mAP50-95, against 42.0 and 35.3 for the PyTorch model; the INT8 detection model lost 4.0. On 1,000 ImageNet validation images, the last one of each class, the INT8 YOLO26n-cls model reached 70.8% top-1 and 89.9% top-5 accuracy, against 71.7% and 90.5% for the PyTorch model.
 
-[YOLO11](../models/yolo11.md) detection and segmentation, [YOLOv10](../models/yolov10.md), and [YOLOv8](../models/yolov8.md) detection models compiled too, with 134 of 478, 134 of 518, 116 of 450, and 230 of 257 operations on the Edge TPU at 640 pixels for the nano models. [RT-DETR](../models/rtdetr.md) crashed during the conversion, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
+[YOLO11](../models/yolo11.md) detection and segmentation, [YOLOv10](../models/yolov10.md), and [YOLOv8](../models/yolov8.md) detection models compiled too, with 134 of 349, 134 of 391, 116 of 320, and 230 of 258 operations on the Edge TPU at 640 pixels for the nano models. The export of [RT-DETR](../models/rtdetr.md) failed during the INT8 conversion, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 
 ## Export Arguments
 
@@ -151,9 +151,9 @@ On the 500 COCO images of the [benchmarks](#benchmarks), the INT8 YOLO26n-seg mo
 | `data`     | `str`                     | `None`      | [Dataset](../datasets/index.md) YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. If omitted, Ultralytics uses the small default dataset of the task, such as `coco8.yaml` for detection. See [Calibration](#calibration).                                                                                                                                                                                                                                              |
 | `fraction` | `float`, `int`, or `list` | `1.0`       | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                                                                                                             |
 | `split`    | `str`                     | `'val'`     | Dataset split whose images calibrate the model.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `opset`    | `int`                     | `None`      | ONNX opset of the intermediate ONNX model that `onnx2tf` converts to TensorFlow. If not set, the export uses opset 18 (lower with PyTorch older than 2.4), capped at the newest opset that the installed `onnx` supports.                                                                                                                                                                                                                                                                                                            |
+| `opset`    | `int`                     | `None`      | ONNX opset of the intermediate ONNX model that the export converts to TensorFlow. If not set, the export uses opset 18 (lower with PyTorch older than 2.4), capped at the newest opset that the installed `onnx` supports. YOLO26n exported with every opset from 11 to 22.                                                                                                                                                                                                                                                          |
 | `nms`      | `bool`, optional          | `None`      | Not available for Edge TPU: `True` and `False` both write the raw output, which needs NMS, see [Output Format](#output-format).                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `device`   | `str`                     | `None`      | Device that runs the PyTorch model while the export traces it, `cpu` by default. `device=0` keeps the GPUs visible to the TensorFlow conversion, asks for `onnxruntime-gpu` unless another ONNX Runtime build is installed, and can fail on a Blackwell GPU, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). The Edge TPU compiler runs on the CPU.                                                                                                                                                         |
+| `device`   | `str`                     | `None`      | Device that runs the PyTorch model while the export traces it, `cpu` by default. `device=0` keeps the GPUs visible to the TensorFlow conversion and asks for `onnxruntime-gpu` unless another ONNX Runtime build is installed. The Edge TPU compiler runs on the CPU.                                                                                                                                                                                                                                                                |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
 
@@ -164,7 +164,7 @@ The Edge TPU runs only models whose tensors are 8-bit integers, so the export al
 | `quantize`      | Result                                                                                         |
 | --------------- | ---------------------------------------------------------------------------------------------- |
 | unset           | INT8.                                                                                          |
-| `8` or `'int8'` | INT8, the same model. YOLO26n is 4.1 MB                                                        |
+| `8` or `'int8'` | INT8, the same model. YOLO26n is 3.1 MB                                                        |
 | `16`            | Fails with `quantize=16 (FP16) is not supported; format='edgetpu' supports quantize=8 (INT8).` |
 | `32`            | Fails with `quantize=32 (FP32) is not supported; format='edgetpu' supports quantize=8 (INT8).` |
 | `'w8a16'`       | Fails with `quantize='w8a16' is not supported; format='edgetpu' supports quantize=8 (INT8).`   |
@@ -172,7 +172,7 @@ The Edge TPU runs only models whose tensors are 8-bit integers, so the export al
 
 ### Calibration
 
-The export quantizes the model with full-integer post-training quantization: `onnx2tf` runs the model on calibration images to measure the range of every activation. Ultralytics passes it the `val` split of `data`, or the split you set with `split`. Without `data`, the export uses the small default dataset of the task and logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` For detection that dataset has 4 validation images, and the export also logs `>300 images recommended for INT8 calibration, found 4 images.` Pass `data` with images that look like your deployment data, as in this Ultralytics export:
+The export quantizes the model with full-integer post-training quantization: the TensorFlow Lite converter runs the model on calibration images to measure the range of every activation. Ultralytics passes it the `val` split of `data`, or the split you set with `split`, scaled to 0-1. Without `data`, the export uses the small default dataset of the task and logs `INT8 export requires a missing 'data' arg for calibration. Using default 'data=coco8.yaml'.` For detection that dataset has 4 validation images, and the export also logs `>300 images recommended for INT8 calibration, found 4 images.` Pass `data` with images that look like your deployment data, as in this Ultralytics export:
 
 !!! example
 
@@ -196,7 +196,7 @@ The export quantizes the model with full-integer post-training quantization: `on
 
 - **Number of images**: the Ultralytics export uses every image of the split: 128 with `coco128.yaml`, 64 with `fraction=0.5`, and 10 with `fraction=10`, and it warns below 300 images.
 - **More images did not help YOLO26n**: in one export for each set, the INT8 model was not more accurate with 128 or 500 images than with the 4 default images, see [Benchmarks](#benchmarks). Validate the exported model on your own data, see [Test on the Export Host](#test-on-the-export-host).
-- **Time**: the calibration images go through the TensorFlow conversion. In one session on the shared server, the export of YOLO26n took 45 s with the 4 default images, 410 s with `coco128.yaml`, and 769 s with 500 images.
+- **Time**: the TensorFlow Lite converter runs every calibration image through the model. In one session on the shared server, the export of YOLO26n took 8 s with the 4 default images, 72 s with `coco128.yaml`, and 243 s with 500 images.
 
 ### Image Size
 
@@ -204,29 +204,30 @@ The Edge TPU compiler maps the operations of the model to the Edge TPU from the 
 
 | `imgsz`      | Compiles | Operations on the Edge TPU | On-chip memory (MiB) | Off-chip memory (MiB) |
 | ------------ | -------- | -------------------------- | -------------------- | --------------------- |
-| `256`        | ❌       | —                          | —                    | —                     |
-| `320`        | ✅       | 652 of 658                 | 3.27                 | 0.05                  |
-| `384`        | ✅       | 652 of 658                 | 3.21                 | 0.07                  |
-| `416`        | ❌       | —                          | —                    | —                     |
-| `448`        | ✅       | 652 of 658                 | 3.54                 | 0.09                  |
-| `480`        | ❌       | —                          | —                    | —                     |
-| `512`        | ✅       | 652 of 658                 | 3.20                 | 0.11                  |
-| `544`        | ✅       | 133 of 658                 | 1.27                 | 0.00                  |
-| `576`        | ✅       | 133 of 658                 | 1.27                 | 0.00                  |
-| `608`        | ✅       | 133 of 657                 | 1.27                 | 0.00                  |
-| `640`        | ✅       | 133 of 657                 | 1.27                 | 0.00                  |
-| `1280`       | ❌       | —                          | —                    | —                     |
-| `(480, 640)` | ❌       | —                          | —                    | —                     |
+| `256`        | ✅       | 44 of 397                  | 0.11                 | 0.00                  |
+| `320`        | ✅       | 392 of 398                 | 3.09                 | 0.04                  |
+| `384`        | ✅       | 392 of 398                 | 3.03                 | 0.05                  |
+| `416`        | ✅       | 44 of 398                  | 0.11                 | 0.00                  |
+| `448`        | ✅       | 392 of 398                 | 3.37                 | 0.07                  |
+| `480`        | ✅       | 44 of 398                  | 0.11                 | 0.00                  |
+| `512`        | ✅       | 392 of 398                 | 3.03                 | 0.09                  |
+| `544`        | ✅       | 133 of 398                 | 1.27                 | 0.00                  |
+| `576`        | ✅       | 133 of 398                 | 1.27                 | 0.00                  |
+| `608`        | ✅       | 133 of 397                 | 1.27                 | 0.00                  |
+| `640`        | ✅       | 133 of 397                 | 1.27                 | 0.00                  |
+| `1280`       | ✅       | 31 of 398                  | 0.07                 | 0.00                  |
+| `(480, 640)` | ✅       | 44 of 398                  | 0.11                 | 0.00                  |
 
-- **320, 384, 448, and 512 pixels**: 652 of 658 operations map to the Edge TPU, including the attention operations (`BATCH_MATMUL`, `SOFTMAX`). The CPU runs the last 6, which reshape and concatenate the class scores and apply the sigmoid to them.
-- **544 to 640 pixels, including the default**: the compiler stops at a `TRANSPOSE` operation of the stride-32 feature map, of shape `(1, 256, 20, 20)` at 640 pixels, and logs `Operation is otherwise supported, but not mapped due to some unspecified limitation`. The CPU runs that operation and everything after it, including the attention, so 133 operations run on the Edge TPU: 133 of 657 at 640 pixels.
-- **256, 416, 480, and 1280 pixels, and `(480, 640)`**: the export fails at the compiler, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
-- **Other YOLO26n tasks at 512 pixels**: segmentation mapped 700 of 710, semantic segmentation with the Cityscapes checkpoint 363 of 364, and pose estimation 679 of 692 operations to the Edge TPU; the OBB export failed at the compiler.
-- **Larger YOLO26 models**: YOLO26s, YOLO26m, and YOLO26l mapped all but 6 operations to the Edge TPU at 320 and 384 pixels (907 of 913, 942 of 948, and 1390 of 1396 at 320 pixels), and stopped early again at 448 pixels. YOLO26x mapped 263 of 1780 operations at 320 pixels and 263 of 1779 at 384, and its export at 448 pixels failed with `Compilation failed: Internal error.` At 512 pixels, YOLO26s mapped 133 of 913 and YOLO26m 167 of 948 operations to the Edge TPU, the export of YOLO26l failed with `Compilation failed due to large activation tensors in model.`, and that of YOLO26x with `Compilation timeout. This is usually caused by large activations.`, which the compiler logs when one attempt takes longer than the 180 s that Ultralytics allows. At the default 640 pixels, YOLO26s mapped 133 of 913 and YOLO26l 263 of 1395 operations, and the exports of YOLO26m and YOLO26x failed with `Compilation failed due to large activation tensors in model.`, see [Benchmarks](#benchmarks).
-- **Accuracy**: on the 500 COCO images of the [benchmarks](#benchmarks), YOLO26n reached 39.1 mAP50-95 in PyTorch and 35.6 as the INT8 model at 512 pixels, against 42.1 and 38.1 at 640 pixels. Validate the size you choose on your data, see [Test on the Export Host](#test-on-the-export-host).
-- **Other models**: [YOLO11n](../models/yolo11.md) mapped 455 of 478 operations at 320, 384, and 512 pixels and 44 at 480 pixels; [YOLOv8n](../models/yolov8.md) mapped all but 23 at 320, 384, and 512 pixels.
+- **320, 384, 448, and 512 pixels**: 392 of 398 operations map to the Edge TPU, including the attention operations (`BATCH_MATMUL`, `SOFTMAX`). The CPU runs 6 operations at the end of the model, which transpose, reshape, and concatenate the class scores, apply the sigmoid to them, requantize them, and concatenate the output.
+- **544 to 640 pixels, including the default**: the compiler stops at a `TRANSPOSE` operation of the stride-32 feature map, of shape `(1, 256, 20, 20)` at 640 pixels, and logs `Operation is otherwise supported, but not mapped due to some unspecified limitation`. The CPU runs that operation and everything after it, including the attention, so 133 operations run on the Edge TPU: 133 of 397 at 640 pixels.
+- **256, 416, and 480 pixels, and `(480, 640)`**: the compiler does not compile the whole model, and its search, which Ultralytics runs with a step of 20 operations, compiles a shorter segment at the 12th attempt: 44 operations run on the Edge TPU and the CPU runs the rest.
+- **1280 pixels**: the compiler logs `Compilation failed due to large activation tensors in model.` for the 18 longer segments that its search tries first, then compiles a segment with 31 operations on the Edge TPU; the export took 250 s.
+- **Other YOLO26n tasks at 512 pixels**: segmentation mapped 442 of 452, semantic segmentation with the Cityscapes checkpoint 233 of 234, pose estimation 419 of 432, and OBB 159 of 436 operations to the Edge TPU.
+- **Larger YOLO26 models**: YOLO26s and YOLO26l mapped all but 6 operations to the Edge TPU at 320 and 384 pixels (391 of 397 and 616 of 622 at 320 pixels); YOLO26m mapped 426 of 432 at 320 pixels and 393 of 432 at 384 pixels. All three stopped early at 448 pixels, with 133 of 398, 167 of 431, and 263 of 622 operations on the Edge TPU. YOLO26x mapped 263 of 622 operations at 320 pixels, 263 of 621 at 384, and 126 of 621 at 448, where the compiler logged `Compilation failed: Internal error.` for 12 of the 13 longer segments that its search tried first. At 512 pixels, YOLO26s mapped 133 of 397 and YOLO26m 167 of 432 operations to the Edge TPU, and YOLO26l 74 of 622, after the compiler logged `Compilation failed due to large activation tensors in model.` for the 25 longer segments that its search tried first. At the default 640 pixels, YOLO26s mapped 133 of 397, YOLO26m 48 of 431, YOLO26l 263 of 621, and YOLO26x 126 of 621 operations. The compiler logged `Compilation failed due to large activation tensors in model.` for the 18 longer segments of YOLO26m and the 13 of YOLO26x that its search tried first, so those exports took 14 and 24 minutes, see [Benchmarks](#benchmarks).
+- **Accuracy**: on the 500 COCO images of the [benchmarks](#benchmarks), YOLO26n reached 39.1 mAP50-95 in PyTorch and 35.7 as the INT8 model at 512 pixels, against 42.1 and 38.1 at 640 pixels. Validate the size you choose on your data, see [Test on the Export Host](#test-on-the-export-host).
+- **Other models**: [YOLO11n](../models/yolo11.md) mapped 325 of 349 operations at 320, 384, and 512 pixels and 44 at 480 pixels; [YOLOv8n](../models/yolov8.md) mapped all but 24 at 320, 384, and 512 pixels.
 
-To export an Ultralytics YOLO26n model at a size where all but its last 6 operations run on the Edge TPU, pass `imgsz`:
+To export an Ultralytics YOLO26n model at a size where all but 6 of its operations run on the Edge TPU, pass `imgsz`:
 
 !!! example
 
@@ -237,29 +238,28 @@ To export an Ultralytics YOLO26n model at a size where all but its last 6 operat
 
         model = YOLO("yolo26n.pt")
 
-        # Export at 512 pixels, where 652 of the 658 operations of YOLO26n map to the Edge TPU
+        # Export at 512 pixels, where 392 of the 398 operations of YOLO26n map to the Edge TPU
         model.export(format="edgetpu", imgsz=512)  # creates 'yolo26n_saved_model/yolo26n_full_integer_quant_edgetpu.tflite'
         ```
 
     === "CLI"
 
         ```bash
-        # Export at 512 pixels, where 652 of the 658 operations of YOLO26n map to the Edge TPU
+        # Export at 512 pixels, where 392 of the 398 operations of YOLO26n map to the Edge TPU
         yolo export model=yolo26n.pt format=edgetpu imgsz=512 # creates 'yolo26n_saved_model/yolo26n_full_integer_quant_edgetpu.tflite'
         ```
 
 ## Output Format
 
-The export writes a `yolo26n_saved_model/` directory of 40.3 MB for YOLO26n, next to the `.pt` file. Only the `_edgetpu.tflite` file is needed on the device. Sizes on this page are in MB (10^6 bytes); the export log prints MiB, so it reports 3.9 MB for the 4.1 MB Edge TPU file:
+The export writes a `yolo26n_saved_model/` directory of 15.9 MB for YOLO26n, next to the `.pt` file. Only the `_edgetpu.tflite` file is needed on the device. Sizes on this page are in MB (10^6 bytes); the export log prints MiB, so it reports 2.9 MB for the 3.1 MB Edge TPU file:
 
-| File                                                                                                      | Size (MB)   | Contents                                                                                                                                              |
-| --------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yolo26n_full_integer_quant_edgetpu.tflite`                                                               | 4.1         | The compiled model that the Edge TPU runtime and `YOLO()` load                                                                                        |
-| `yolo26n_full_integer_quant_edgetpu.log`                                                                  | 0.0         | The operation log of the compiler: each operation type, how many, and whether it maps to the Edge TPU                                                 |
-| `yolo26n_full_integer_quant.tflite`                                                                       | 3.9         | The full-integer INT8 model that the compiler takes as input; it runs on the CPU with LiteRT, see [Test on the Export Host](#test-on-the-export-host) |
-| `yolo26n_integer_quant.tflite`, `yolo26n_int8.tflite`, `yolo26n_float32.tflite`, `yolo26n_float16.tflite` | 2.9 to 10.0 | Other TFLite files that `onnx2tf` writes on the way. The Edge TPU does not use them                                                                   |
-| `saved_model.pb`, `variables/`, `assets/`, `fingerprint.pb`                                               | 10.4        | The TensorFlow SavedModel of the conversion                                                                                                           |
-| `metadata.yaml`                                                                                           | 0.0         | Class names, task, image size, batch size, stride, and export arguments                                                                               |
+| File                                                        | Size (MB) | Contents                                                                                                                                              |
+| ----------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yolo26n_full_integer_quant_edgetpu.tflite`                 | 3.1       | The compiled model that the Edge TPU runtime and `YOLO()` load                                                                                        |
+| `yolo26n_full_integer_quant_edgetpu.log`                    | 0.0       | The operation log of the compiler: each operation type, how many, and whether it maps to the Edge TPU                                                 |
+| `yolo26n_full_integer_quant.tflite`                         | 2.8       | The full-integer INT8 model that the compiler takes as input; it runs on the CPU with LiteRT, see [Test on the Export Host](#test-on-the-export-host) |
+| `saved_model.pb`, `variables/`, `assets/`, `fingerprint.pb` | 10.0      | The TensorFlow SavedModel of the conversion                                                                                                           |
+| `metadata.yaml`                                             | 0.0       | Class names, task, image size, batch size, stride, and export arguments                                                                               |
 
 The model takes one input with shape `(1, height, width, 3)`: one RGB image, channels last (NHWC), as `int8`. The quantization parameters of the input are a scale of 1/255 and a zero point of -128, so the `int8` value is the pixel value from 0 to 255 minus 128. This differs from the [ONNX export](onnx.md#output-format), which takes channels-first `float32` images scaled to 0-1. The batch size is always 1. The outputs are `int8` too. The shapes below are for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation, and are the same with `nms=None`, `nms=False`, and `nms=True`:
 
@@ -294,7 +294,7 @@ On the device, `YOLO("yolo26n_saved_model/yolo26n_full_integer_quant_edgetpu.tfl
 
 ### Test on the Export Host
 
-The `yolo26n_full_integer_quant.tflite` file next to the Edge TPU file is the INT8 model that the compiler took as input. `YOLO()` loads it as a [LiteRT](litert.md) model and runs it on the CPU with the `ai-edge-litert` package, which has packages for Linux on x86-64 and ARM64, macOS on Apple silicon, and Windows, so you can check the accuracy of the quantized Ultralytics YOLO26 model on the export host before you copy the Edge TPU file to the device:
+The `yolo26n_full_integer_quant.tflite` file next to the Edge TPU file is the INT8 model that the compiler took as input. `YOLO()` loads it as a [LiteRT](litert.md) model and runs it on the CPU with the `ai-edge-litert` package, which has packages for Linux on x86-64 and ARM64, macOS on Apple silicon, and Windows. The export does not install it: the first load installs `ai-edge-litert`, version 2.5.0 with two dependencies in the Python 3.12 environment used for this page, logs `Restart runtime or rerun command for updates to take effect`, and continues in the same run. This way you can check the accuracy of the quantized Ultralytics YOLO26 model on the export host before you copy the Edge TPU file to the device:
 
 ```python
 from ultralytics import YOLO
@@ -306,7 +306,7 @@ model = YOLO("yolo26n_saved_model/yolo26n_full_integer_quant.tflite")
 metrics = model.val(data="coco8.yaml")
 ```
 
-For YOLO26n, this gave 0.653 mAP50-95 on COCO8, and the model found the bus and the 4 persons in `bus.jpg`, see [Benchmarks](#benchmarks) for the accuracy on COCO. This checks the quantization, not the Edge TPU.
+For YOLO26n, this gave 0.636 mAP50-95 on COCO8, and the model found the bus and the 4 persons in `bus.jpg`, see [Benchmarks](#benchmarks) for the accuracy on COCO. This checks the quantization, not the Edge TPU.
 
 ### Runtime Installation
 
@@ -325,18 +325,16 @@ For the interpreter, `tflite-runtime` 2.14.0, its last release, has packages for
 ## Limitations and Troubleshooting
 
 - **Export host**: on macOS the export stops with `Edge TPU export only supported on non-aarch64 Linux. See https://coral.ai/docs/edgetpu/compiler` before it installs anything. The same check stops it on Windows and on ARM64 Linux, such as a Raspberry Pi, where it was not run for this page. Export on an x86-64 Linux computer or with [Ultralytics Platform](../platform/train/models.md#export-model).
-- **Python 3.9 and 3.14**: on Python 3.9 the export stops with `Python>=3.10 is required`, because `onnx2tf` requires Python 3.10 or newer. On Python 3.14, the first export installed the pre-release TensorFlow 2.22.0rc1, for which pip found no matching `tf_keras` (`ResolutionImpossible`), and failed with `No module named 'tf_keras'`. Use Python 3.10 to 3.13.
-- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['tensorflow>=2.0.0,<=2.19.0', 'onnx2tf>=1.26.3,<1.29.0', ...] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` (on Python 3.12) and fails with `No module named 'onnx'`. With the packages installed but no compiler, it fails with `Edge TPU compiler not found and YOLO_AUTOINSTALL=False. Install it from https://coral.ai/docs/edgetpu/compiler/`. The Coral page installs the compiler from an apt repository that no longer serves it; use the commands in [Quickstart](#quickstart) instead.
-- **Depth estimation**: the INT8 model of a depth model contains an `EXP` operator of version 2 that the compiler cannot read, and the export fails with `Didn't find op for builtin opcode 'EXP' version '2'`.
-- **Image sizes that do not compile**: the export of YOLO26n detection failed at the compiler at `imgsz` 256, 416, 480, 1280, and `(480, 640)`: the compiler logged `Compilation failed!` for each shorter segment that its search tried, and the export ended with `returned non-zero exit status 1.` At 1280 pixels the compiler also logged `Compilation failed due to large activation tensors in model.` Running the compiler by hand with its default search step did not help at 256, 416, and 480 pixels. See [Image Size](#image-size) for the sizes that compile.
-- **YOLO26m and YOLO26x at the default image size**: their export at 640 pixels failed at the compiler, see [Image Size](#image-size) for the sizes that compile. The failed export leaves the `_full_integer_quant.tflite` file, which you can validate on the CPU, see [Test on the Export Host](#test-on-the-export-host).
+- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['tensorflow>=2.0.0,<=2.19.0', 'onnx>=1.13.0,<2.0.0', 'onnxslim>=0.1.82', 'onnxruntime'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` (on Python 3.12) and fails with `No module named 'onnx'`. With the packages installed but no compiler, it fails with `Edge TPU compiler not found and YOLO_AUTOINSTALL=False. Install it from https://coral.ai/docs/edgetpu/compiler/`. The Coral page installs the compiler from an apt repository that no longer serves it; use the commands in [Quickstart](#quickstart) instead.
+- **Depth estimation**: the INT8 model of a depth model contains an `EXP` operator of version 2 that the compiler cannot read, and the export fails with `Didn't find op for builtin opcode 'EXP' version '2'`. The failed export leaves the `_full_integer_quant.tflite` file, which runs on the CPU, see [Test on the Export Host](#test-on-the-export-host).
+- **Large image sizes**: at `imgsz=1280`, the compiler logged `Compilation failed due to large activation tensors in model.` for the first 18 segments that its search tried for YOLO26n detection, from the whole model of 398 operations down to 58, and compiled the next one with 31 operations on the Edge TPU, so the CPU runs most of the model. See [Image Size](#image-size) for the sizes that keep the model on the Edge TPU.
+- **YOLO26m and YOLO26x at the default image size**: their exports at 640 pixels took 14 and 24 minutes on the shared server. The compiler logged `Compilation failed due to large activation tensors in model.` for the first 18 and 13 segments that its search tried, and compiled the next one with 48 of 431 and 126 of 621 operations on the Edge TPU. See [Image Size](#image-size) for the sizes that keep more of the model on the Edge TPU.
 - **`batch`, `dynamic`, and `simplify`**: `batch` other than 1, `dynamic=True`, and `simplify=False` fail with `argument 'batch' is not supported for format='edgetpu'` and the same message for the other two; the defaults pass. The model has a batch size of 1 and a fixed input size; export again to change the image size.
 - **Embedded NMS and the NMS-free head**: `nms=True` logs `format=edgetpu does not support embedded NMS; using nms=None.` For YOLO26, `nms=False` logs `This export format does not support end2end models, disabling the end2end branch.`; for a model without an NMS-free head, such as YOLO11, it logs `This model has no one-to-one head; using one-to-many outputs.` Both write the raw output, which needs NMS, see [Output Format](#output-format).
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='edgetpu' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends. Export a non-QAT checkpoint to this format instead.` Export the checkpoint you started the fine-tuning from instead.
-- **Output directory and leftover files**: every export of one checkpoint deletes and rewrites `yolo26n_saved_model/`, whatever its `imgsz` or `data`, so rename the directory before you export a second variant and keep the `_edgetpu.tflite` ending. During the conversion the export writes an intermediate `yolo26n.onnx` next to the `.pt` file and deletes it afterwards, so it also deletes an [ONNX export](onnx.md) of the same checkpoint in that directory: keep your ONNX export in another directory or export it again. The export also downloads `calibration_image_sample_data_20x128x128x3_float32.npy` (3.9 MB) into the working directory; the Edge TPU file does not need it.
+- **Output directory and leftover files**: every export of one checkpoint deletes and rewrites `yolo26n_saved_model/`, whatever its `imgsz` or `data`, so rename the directory before you export a second variant and keep the `_edgetpu.tflite` ending. During the conversion the export writes an intermediate `yolo26n.onnx` next to the `.pt` file and deletes it afterwards, so it also deletes an [ONNX export](onnx.md) of the same checkpoint in that directory: keep your ONNX export in another directory or export it again.
 - **Missing `libedgetpu`**: when `libedgetpu` is missing, `AttributeError: 'Delegate' object has no attribute '_library'` follows the `OSError` of the prediction.
-- **GPU on the export host: `CUDA_ERROR_INVALID_HANDLE`**: with an NVIDIA RTX PRO 6000 Blackwell GPU visible to the process and TensorFlow 2.19.0 from PyPI able to load its CUDA 12 libraries, the export with `device=0` failed during the TensorFlow conversion with `CUDA_ERROR_INVALID_HANDLE`. Where TensorFlow cannot load them, as with only the CUDA 13 libraries of PyTorch 2.15.0, it logs `Skipping registering GPU devices...` and the export with `device=0` completes on the CPU. Without `device` and with `device="cpu"`, the export completed with the GPU visible, although TensorFlow still logged that it created a GPU device during the TFLite conversion. The test of the INT8 model in [Test on the Export Host](#test-on-the-export-host) also ran with the GPU visible. Export without `device=0`.
-- **RT-DETR**: the export of `rtdetr-l.pt` ended the Python process with a segmentation fault during the INT8 conversion, after the message `error: scale out of expressed type range [1.401298e-45, 3.402823e+38]`.
+- **RT-DETR**: the export of `rtdetr-l.pt` failed during the INT8 conversion with `Could not translate MLIR to FlatBuffer` and the errors `'tf.Erf' op is neither a custom op nor a flex op` and `'tf.TruncateDiv' op is neither a custom op nor a flex op`.
 - **YOLO-NAS models**: the Ultralytics code rejects them with the assertion `Edge TPU export is not supported for YOLO-NAS models.`; this was not run for this page.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
@@ -347,15 +345,15 @@ No Coral device was available for this page, so the speed of the models on the E
 
 === "Accuracy"
 
-    mAP<sup>val</sup> 50-95 on 500 images of COCO val2017, higher is better. The INT8 columns are the `_full_integer_quant.tflite` file, calibrated on the images named in the header and run on the CPU; for YOLO26m and YOLO26x, whose compilation fails, it is the file that the failed export leaves.
+    mAP<sup>val</sup> 50-95 on 500 images of COCO val2017, higher is better. The INT8 columns are the `_full_integer_quant.tflite` file, calibrated on the images named in the header and run on the CPU.
 
     | Model   | PyTorch | ONNX FP32 | INT8, default calibration (4 images) | INT8, `coco128.yaml` (128 images) | INT8, 500 COCO images |
     | ------- | ------- | --------- | ------------------------------------ | --------------------------------- | --------------------- |
-    | YOLO26n | 42.1    | 42.1      | 38.1                                 | 37.3                              | 37.1                  |
-    | YOLO26s | 49.5    | 49.5      | 43.4                                 | 42.8                              | 42.9                  |
-    | YOLO26m | 53.6    | 53.6      | 47.1                                 | 46.7                              | 46.3                  |
-    | YOLO26l | 55.5    | 55.5      | 48.4                                 | 47.3                              | 47.2                  |
-    | YOLO26x | 55.7    | 55.7      | 49.2                                 | 47.8                              | 47.8                  |
+    | YOLO26n | 42.1    | 42.1      | 38.1                                 | 37.6                              | 37.8                  |
+    | YOLO26s | 49.5    | 49.5      | 43.4                                 | 43.0                              | 42.7                  |
+    | YOLO26m | 53.6    | 53.6      | 47.1                                 | 46.7                              | 46.1                  |
+    | YOLO26l | 55.5    | 55.5      | 49.0                                 | 47.6                              | 46.7                  |
+    | YOLO26x | 55.7    | 55.7      | 49.2                                 | 47.7                              | 47.6                  |
 
 === "Size"
 
@@ -363,27 +361,27 @@ No Coral device was available for this page, so the speed of the models on the E
 
     | Model   | PyTorch | ONNX FP32 | INT8 `.tflite` | Edge TPU `.tflite` |
     | ------- | ------- | --------- | -------------- | ------------------ |
-    | YOLO26n | 5.5     | 9.9       | **3.9**        | 4.1                |
-    | YOLO26s | 20.4    | 38.3      | **14.1**       | 16.3               |
-    | YOLO26m | 44.3    | 82.0      | **25.3**       | —                  |
-    | YOLO26l | 53.2    | 99.6      | **32.0**       | 42.8               |
-    | YOLO26x | 118.7   | 223.3     | **70.7**       | —                  |
+    | YOLO26n | 5.5     | 9.9       | **2.8**        | 3.1                |
+    | YOLO26s | 20.4    | 38.3      | **10.1**       | 12.3               |
+    | YOLO26m | 44.3    | 82.0      | **21.2**       | 27.0               |
+    | YOLO26l | 53.2    | 99.6      | **25.9**       | 36.8               |
+    | YOLO26x | 118.7   | 223.3     | **57.2**       | 69.9               |
 
 === "Edge TPU Compiler"
 
     What the compiler reported for the exports with the default calibration at `imgsz=640`. On-chip memory holds model parameters on the Edge TPU; the compiler streams the rest from the host.
 
-    | Model   | Operations on the Edge TPU                                            | On-chip memory (MiB) | Off-chip memory (MiB) |
-    | ------- | --------------------------------------------------------------------- | -------------------- | --------------------- |
-    | YOLO26n | 133 of 657                                                            | 1.27                 | 0.00                  |
-    | YOLO26s | 133 of 913                                                            | 4.72                 | 0.00                  |
-    | YOLO26m | Fails: `Compilation failed due to large activation tensors in model.` | —                    | —                     |
-    | YOLO26l | 263 of 1395                                                           | 6.84                 | 4.52                  |
-    | YOLO26x | Fails: `Compilation failed due to large activation tensors in model.` | —                    | —                     |
+    | Model   | Operations on the Edge TPU | On-chip memory (MiB) | Off-chip memory (MiB) |
+    | ------- | -------------------------- | -------------------- | --------------------- |
+    | YOLO26n | 133 of 397                 | 1.27                 | 0.00                  |
+    | YOLO26s | 133 of 397                 | 4.72                 | 0.00                  |
+    | YOLO26m | 48 of 431                  | 0.86                 | 0.00                  |
+    | YOLO26l | 263 of 621                 | 6.84                 | 4.52                  |
+    | YOLO26x | 126 of 621                 | 3.63                 | 0.00                  |
 
-With the default calibration, the INT8 model was 4.0 to 7.1 mAP below PyTorch. The FP32 `.tflite` file of the same conversion matched the ONNX accuracy for each model in the table, so the difference comes from the quantization.
+With the default calibration, the INT8 model was 4.0 to 6.5 mAP below PyTorch. The FP32 [TensorFlow SavedModel](tf-savedmodel.md) that `format="saved_model"` exports through the same conversion matched the ONNX accuracy for each model in the table, so the difference comes from the quantization.
 
-Measured with `ultralytics` 8.4.220, TensorFlow 2.19.0, `onnx2tf` 1.28.8, the Edge TPU compiler 16.0.384591198, `ai-edge-litert` 2.4.0, PyTorch 2.15.0, and ONNX Runtime 1.32.0 at `batch=1`. PyTorch ran with `rect=False`, at the same 640x640 input as the exported models. Accuracy is on the last 500 images of COCO val2017 in sorted order, so it differs from the values for the full validation set on the [YOLO26 model page](../models/yolo26.md). The 500 calibration images are the first 500 images of COCO train2017 in sorted order.
+Measured with `ultralytics` 8.4.251, TensorFlow 2.19.0, ONNX 1.22.0, the Edge TPU compiler 16.0.384591198, `ai-edge-litert` 2.5.0, PyTorch 2.16.0, and ONNX Runtime 1.32.0 at `batch=1`. PyTorch ran with `rect=False`, at the same 640x640 input as the exported models. Accuracy is on the last 500 images of COCO val2017 in sorted order, so it differs from the values for the full validation set on the [YOLO26 model page](../models/yolo26.md). The 500 calibration images are the first 500 images of COCO train2017 in sorted order.
 
 ## About Coral Edge TPU
 
@@ -397,7 +395,7 @@ The [Edge TPU](https://coral.ai/docs/edgetpu/faq/) is an ASIC designed by Google
 
 ### Does the whole Ultralytics YOLO26 model run on the Coral Edge TPU?
 
-No: when Ultralytics exports YOLO26n at the default 640 pixels, the Edge TPU compiler maps 133 of its 657 operations to the Edge TPU, and the CPU of the device runs the rest, from the attention operations at the stride-32 feature map on. Exported at 320, 384, 448, or 512 pixels, 652 of 658 operations of YOLO26n map to the Edge TPU, and the CPU runs only the last 6. YOLO26s, YOLO26m, and YOLO26l keep all but 6 operations on the Edge TPU, of the sizes tested, only at 320 or 384 pixels, and YOLO26x kept 263 of its 1780 operations there even at 320 pixels, see [Image Size](#image-size). When part of the model runs on the CPU, the compiler output in the export log shows the split in the `Number of operations that will run on Edge TPU` line.
+No: when Ultralytics exports YOLO26n at the default 640 pixels, the Edge TPU compiler maps 133 of its 397 operations to the Edge TPU, and the CPU of the device runs the rest, from the attention operations at the stride-32 feature map on. Exported at 320, 384, 448, or 512 pixels, 392 of 398 operations of YOLO26n map to the Edge TPU, and the CPU runs only 6 at the end of the model. YOLO26s and YOLO26l keep all but 6 operations on the Edge TPU, of the sizes tested, only at 320 or 384 pixels, YOLO26m only at 320 pixels, and YOLO26x kept 263 of its 622 operations there even at 320 pixels, see [Image Size](#image-size). When part of the model runs on the CPU, the compiler output in the export log shows the split in the `Number of operations that will run on Edge TPU` line.
 
 ### Can I test an Ultralytics Edge TPU model without a Coral device?
 
@@ -405,7 +403,7 @@ Yes, the INT8 model before compilation: Ultralytics leaves `yolo26n_full_integer
 
 ### How many calibration images does an Ultralytics Edge TPU export need?
 
-An Ultralytics Edge TPU export runs with one or more calibration images and warns below 300. For YOLO26n, more images did not raise the accuracy, in one export for each set: 38.1 mAP50-95 with the 4 default images and 37.1 with 500 COCO images, see [Benchmarks](#benchmarks). Calibrate on images from your deployment data, and compare the exported model on your validation set before you deploy it, see [Test on the Export Host](#test-on-the-export-host).
+An Ultralytics Edge TPU export runs with one or more calibration images and warns below 300. For YOLO26n, more images did not raise the accuracy, in one export for each set: 38.1 mAP50-95 with the 4 default images and 37.8 with 500 COCO images, see [Benchmarks](#benchmarks). Calibrate on images from your deployment data, and compare the exported model on your validation set before you deploy it, see [Test on the Export Host](#test-on-the-export-host).
 
 ### Can I export an Ultralytics Edge TPU model on a Raspberry Pi or a Mac?
 

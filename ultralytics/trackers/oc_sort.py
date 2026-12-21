@@ -277,25 +277,6 @@ class OCSORT(BYTETracker):
         u_detection = [u_detection[u_d1[j]] for j in u_d2]
         return u_track, u_detection
 
-    def _second_association(
-        self,
-        strack_pool: list[OCSortTrack],
-        u_track: list[int],
-        detections_second: list[OCSortTrack],
-        activated: list[OCSortTrack],
-        refind: list[OCSortTrack],
-        lost: list[OCSortTrack],
-    ) -> None:
-        """Run ByteTrack-style second pass only when ``use_byte`` is enabled."""
-        if not self.use_byte:
-            for i in u_track:
-                track = strack_pool[i]
-                if track.state == TrackState.Tracked:
-                    track.mark_lost()
-                    lost.append(track)
-            return
-        super()._second_association(strack_pool, u_track, detections_second, activated, refind, lost)
-
     def _velocity_direction_cost(self, tracks: list[OCSortTrack], detections: list[OCSortTrack]) -> np.ndarray:
         """Compute OCM velocity direction consistency cost matrix (vectorized).
 

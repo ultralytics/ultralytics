@@ -159,19 +159,19 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 | `True` or a value not in that list   | Fails with `'quantize=True' is invalid. Valid 'quantize' values are 8, 16, 32, 'int8', 'fp16', 'fp32', 'w8a8', 'w16a16', 'w32a32', 'w8a16', or 'w8a32'.`                                   |
 
 - **FP16**: the export converts the model and the example input to FP16 before `torch.export`, so the asset takes a `float16` input and returns `float16` outputs, except the detections of an `nms=False` export, which stay `float32`. `YOLO()` reads the input type from the asset and converts the image to it.
-- **INT8**: both INT8 options quantize with Apple's [Core AI Optimization](https://apple.github.io/coreai-optimization/) package, `coreai-opt`: per-channel symmetric INT8 weights, and for `quantize=8` also INT8 activations, whose ranges come from running the [calibration](https://www.ultralytics.com/glossary/model-quantization) images through the FP32 model. The rest of the graph is FP16. The ops of the head itself, which decode the boxes and concatenate them with the class scores, stay FP16: one INT8 scale over coordinates up to the image size and scores from 0 to 1 would round every score to 0. The convolutions of the head are INT8. Use about 300 or more calibration images, for example with `data=coco.yaml fraction=0.1`; the export warns below that. Palettization and pruning, which `coreai-opt` also offers, are not used by this export.
+- **INT8**: both INT8 options quantize with Apple's [Core AI Optimization](https://apple.github.io/coreai-optimization/) package, `coreai-opt`: per-channel symmetric INT8 weights, and for `quantize=8` also asymmetric INT8 activations, whose ranges are moving averages over 64 [calibration](https://www.ultralytics.com/glossary/model-quantization) batches run through the FP32 model, repeating the images of a smaller dataset. The rest of the graph is FP16. The ops of the head itself, which decode the boxes and concatenate them with the class scores, stay FP16: one INT8 scale over coordinates up to the image size and scores from 0 to 1 would round every score to 0. The convolutions of the head are INT8. A few images that resemble yours are enough: YOLO26n-pose reached the same mAP<sup>val</sup> 50-95 from the 4 validation images of `coco8-pose.yaml` as from 128 COCO images, and a larger dataset only adds the time to scan it. Palettization and pruning, which `coreai-opt` also offers, are not used by this export.
 
 The sizes of the `.aimodel` asset for the official YOLO26n checkpoints at their default export size, in MB (10^6 bytes). The export log prints the size in MiB, as `(9.4 MB)` and `(4.8 MB)` for the detection model:
 
-| Task     | Model              | FP32 (MB) | FP16 (MB) |
-| -------- | ------------------ | --------- | --------- |
-| Detect   | `yolo26n.pt`       | 9.9       | 5.0       |
-| Segment  | `yolo26n-seg.pt`   | 11.1      | 5.6       |
-| Semantic | `yolo26n-sem.pt`   | 6.3       | 3.2       |
-| Depth    | `yolo26n-depth.pt` | 20.8      | 10.4      |
-| Classify | `yolo26n-cls.pt`   | 11.3      | 5.7       |
-| Pose     | `yolo26n-pose.pt`  | 11.9      | 6.0       |
-| OBB      | `yolo26n-obb.pt`   | 10.2      | 5.2       |
+| Task     | Model              | FP32 (MB) | FP16 (MB) | INT8 (MB) |
+| -------- | ------------------ | --------- | --------- | --------- |
+| Detect   | `yolo26n.pt`       | 9.9       | 5.0       | 2.9       |
+| Segment  | `yolo26n-seg.pt`   | 11.1      | 5.6       | 3.3       |
+| Semantic | `yolo26n-sem.pt`   | 6.3       | 3.2       | 1.8       |
+| Depth    | `yolo26n-depth.pt` | 20.8      | 10.4      | 6.2       |
+| Classify | `yolo26n-cls.pt`   | 11.3      | 5.7       | 4.6       |
+| Pose     | `yolo26n-pose.pt`  | 11.9      | 6.0       | 3.4       |
+| OBB      | `yolo26n-obb.pt`   | 10.2      | 5.2       | 2.9       |
 
 ## Output Format
 
@@ -290,11 +290,11 @@ let outputs = try await function.run(inputs: ["images": imageTensor])
 The [Ultralytics iOS SDK](https://github.com/ultralytics/yolo-ios-app) (8.9.15 and later) and the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) (0.6.15 and later) load `.aimodel` assets as an opt-in on iOS 27 devices; [Core ML](coreml.md#ultralytics-ios-sdk-and-flutter-plugin) remains their default. Unlike the Core ML and Vision workflow, the Core AI path in the SDK does its own letterbox preprocessing and `NDArray` construction, reads the same Ultralytics metadata from the asset's `metadata.json`, and reuses the Core ML output decoders. It loads when an app passes an `.aimodel` path or an `.aimodel.zip` URL, and it is not available in the iOS Simulator. The SDK documentation gives the export for its assets:
 
 ```bash
-# FP16 with the raw head (nms=None), as the SDK assets
-yolo export model=yolo26n.pt format=coreai quantize=16 imgsz=640
+# INT8 with the raw head (nms=None), as the SDK assets
+yolo export model=yolo26n.pt format=coreai quantize=8 data=coco128.yaml imgsz=640
 ```
 
-Through the iOS SDK 8.9.25 on an iPhone 17 Pro with iOS 27.3, Core AI YOLO26n models were faster end to end than the INT8 Core ML assets of the SDK for all seven tasks, in FP16, W8A16, and INT8, see [Apple M5 Pro and iPhone 17 Pro](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai) and the SDK's [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md). The SDK and the Flutter plugin keep Core ML as their default, because Core AI needs iOS 27. In the Flutter plugin, this faster Core AI decoding for segmentation, semantic segmentation, pose, and OBB models is guaranteed from [0.8.3](https://github.com/ultralytics/yolo-flutter-app/releases/tag/v0.8.3), which requires iOS SDK 8.9.25 or later through Swift Package Manager, the plugin's only iOS build system from 0.9.0.
+Through the iOS SDK 8.9.26 on an iPhone 17 Pro with iOS 27.3, the INT8 Core AI YOLO26n models were faster end to end than the INT8 Core ML assets of the SDK for all seven tasks, and INT8 YOLO26s to x detection 1.3x to 1.5x faster, see [Apple M5 Pro and iPhone 17 Pro](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai) and the SDK's [on-device comparison](https://github.com/ultralytics/yolo-ios-app/blob/main/docs/performance.md). The SDK and the Flutter plugin keep Core ML as their default, because Core AI needs iOS 27. In the Flutter plugin, this faster Core AI decoding for segmentation, semantic segmentation, pose, and OBB models is guaranteed from [0.8.3](https://github.com/ultralytics/yolo-flutter-app/releases/tag/v0.8.3), which requires iOS SDK 8.9.25 or later through Swift Package Manager, the plugin's only iOS build system from 0.9.0.
 
 ### Core AI or Core ML
 
@@ -331,7 +331,7 @@ Use Core ML when an application needs earlier Apple operating systems, the defau
 - **Python version**: `coreai-torch` needs Python 3.11 or newer. On Python 3.10, the first export tries to install it and fails with `No matching distribution found for coreai-torch>=0.4.3` and then `No module named 'coreai_torch'`. On Python 3.15, `pip install "ultralytics[export-coreai]"` installs no Core AI package, because the extra covers Python 3.11 to 3.14; the first export installs it with pip, or install it yourself with `pip install coreai-torch`.
 - **PyTorch version**: with PyTorch older than 2.8 the export fails with `Core AI export requires torch>=2.8.0 but torch==2.7.1+cpu is installed`. With PyTorch newer than 2.13, `coreai-torch` 0.4.4 warns `coreai-torch has only been validated with torch<=2.13.0; found torch 2.15.0. Some functionality may not work as expected.` The FP32 and FP16 comparisons used PyTorch 2.15.0 and 2.8.0, with 2.13.0 in one comparison and 2.16.0 on the M5 Pro.
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false`, an environment without `coreai-torch` logs `Ultralytics requirement ['coreai-torch>=0.4.3'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and the export fails with `No module named 'coreai_torch'`. Install `"ultralytics[export-coreai]"` first, as in the [Quickstart](#quickstart).
-- **INT8 calibration**: `quantize=8` without `data` calibrates on the default dataset of the task, `coco8.yaml` for detection, and warns `>300 images recommended for INT8 calibration`. Pass a dataset that resembles your images. `coreai-opt` 0.5.0 warns `coreai-opt has not been tested with torch 2.16.0` on PyTorch newer than 2.14. The INT8 exports on this page used PyTorch 2.16.0.
+- **INT8 calibration**: `quantize=8` without `data` calibrates on the default dataset of the task, `coco8.yaml` for detection, and reads 64 batches from it, see [Precision](#precision). Pass a dataset that resembles your images. `coreai-opt` 0.5.0 warns `coreai-opt has not been tested with torch 2.16.0` on PyTorch newer than 2.14. The INT8 exports on this page used PyTorch 2.16.0.
 - **Fixed input size and batch**: the asset has no dynamic shapes. `dynamic=True` fails with `argument 'dynamic' is not supported for format='coreai'`, and an `imgsz` passed to `predict` or `val` is ignored. Export at the size you will run.
 - **Embedded NMS**: `nms=True` logs `format=coreai does not support embedded NMS; using nms=None.` and writes the raw output, so NMS stays on the host. Core ML can embed NMS for detection, segmentation, and pose models.
 - **NMS-free head on the Neural Engine**: with `nms=False`, the selection of the end-to-end head costs a fixed time at the Apple Neural Engine boundary on an iPhone 17 Pro ([apple/coreai-torch#66](https://github.com/apple/coreai-torch/issues/66)), and on that phone with iOS 27.0 an FP16 YOLO26n pose model with `nms=False` returned no detections with the default specialization ([apple/coreai-torch#115](https://github.com/apple/coreai-torch/issues/115)). Both issues are open; the raw head (`nms=None`) avoids them, see [Choosing the Head](#choosing-the-head).
@@ -385,7 +385,7 @@ split beneath it.
 
 {% include "macros/coreml-coreai-benchmarks.md" %}
 
-On `bus.jpg` (`boats.jpg` for OBB), the INT8 and W8A16 YOLO26n models matched the FP16 detection and segmentation results. Semantic classes agreed on 98.7% (INT8) and 99.4% (W8A16) of pixels, depth correlations were 0.998 and 1.000, and the top-1 class and pose detections matched. OBB returned 170 and 167 detections against 168. These are `YOLO()` predictions on the M5 Pro; the iOS SDK returns at most 30 results per image by default.
+On `bus.jpg` (`boats.jpg` for OBB), the INT8 and W8A16 YOLO26n models matched the FP16 detection and segmentation results. Semantic classes agreed on 99.1% (INT8) and 99.4% (W8A16) of pixels, depth correlations were 0.998 and 1.000, and the top-1 class and pose detections matched. INT8 depth peaks lower, at 17.1 m against 19.4 m in FP16. OBB returned 165 and 168 detections against 168. These are `YOLO()` predictions on the M5 Pro; the iOS SDK returns at most 30 results per image by default.
 
 ### Accuracy
 
@@ -402,17 +402,28 @@ YOLO26n detection on the last 500 images of COCO val2017 in sorted order, valida
 
 Measured with `ultralytics` 8.4.218, `coreai-torch` 0.4.4, `coreai-core` 1.0.0, and PyTorch 2.15.0 on Python 3.14.
 
+INT8 (`quantize=8`) against FP16 for the YOLO26n models with the raw head on the full validation sets, COCO val2017 and NYU Depth V2 for depth, through `YOLO()` on an Apple M5 Pro with macOS 27.3:
+
+| Model         | Metric                         | Core AI FP16 | Core AI INT8 |
+| ------------- | ------------------------------ | ------------ | ------------ |
+| YOLO26n       | mAP<sup>val</sup> 50-95        | 40.9         | 40.4         |
+| YOLO26n-seg   | mAP<sup>val</sup> 50-95 (mask) | 34.4         | 34.0         |
+| YOLO26n-pose  | mAP<sup>val</sup> 50-95 (pose) | 56.8         | 56.1         |
+| YOLO26n-depth | δ1                             | 0.800        | 0.795        |
+
+- **INT8** costs YOLO26n 0.4 to 0.7 mAP<sup>val</sup> 50-95 against FP16, and 0.005 δ1 for depth. For YOLO26s to x detection, see the [500-image comparison](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai).
+
 ### Size
 
-The size of the `.aimodel` asset of each YOLO26 detection model at 640 pixels, in MB (10^6 bytes), exported on Linux:
+The size of the `.aimodel` asset of each YOLO26 detection model at 640 pixels, in MB (10^6 bytes), exported on Linux in FP32 and FP16 and on macOS in INT8 (`quantize=8`):
 
-| Model   | FP32 (MB) | FP16 (MB) |
-| ------- | --------- | --------- |
-| YOLO26n | 9.9       | 5.0       |
-| YOLO26s | 38.2      | 19.2      |
-| YOLO26m | 81.9      | 41.0      |
-| YOLO26l | 99.5      | 49.9      |
-| YOLO26x | 223.2     | 111.7     |
+| Model   | FP32 (MB) | FP16 (MB) | INT8 (MB) |
+| ------- | --------- | --------- | --------- |
+| YOLO26n | 9.9       | 5.0       | 2.9       |
+| YOLO26s | 38.2      | 19.2      | 10.0      |
+| YOLO26m | 81.9      | 41.0      | 21.0      |
+| YOLO26l | 99.5      | 49.9      | 25.6      |
+| YOLO26x | 223.2     | 111.7     | 56.6      |
 
 ## About Core AI
 
@@ -430,7 +441,7 @@ You can export without one: Ultralytics exports Core AI models on x86-64 Linux, 
 
 ### Should I export Ultralytics YOLO26 to Core AI in FP16, INT8, or FP32?
 
-Export FP16 (`quantize=16`) for the accuracy of the PyTorch model: it halves the asset, 5.0 MB against 9.9 MB for YOLO26n, and it is the precision of the Ultralytics iOS SDK assets. On the last 500 images of COCO val2017, FP16 YOLO26n reached 42.0 mAP<sup>val</sup> 50-95 against 42.0 in FP32 through `YOLO()` on a Mac. Export INT8 (`quantize=8` with calibration `data`) for speed: on an Apple M5 Pro with the Neural Engine preferred it halved the latency of YOLO26m, l, and x for 1.0 to 1.4 mAP<sup>val</sup> 50-95. `quantize='w8a16'` halves the asset again for 0.1 to 0.4 mAP. See [Measured Performance](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai).
+Export FP16 (`quantize=16`) for the accuracy of the PyTorch model: it halves the asset, 5.0 MB against 9.9 MB for YOLO26n. On the last 500 images of COCO val2017, FP16 YOLO26n reached 42.0 mAP<sup>val</sup> 50-95 against 42.0 in FP32 through `YOLO()` on a Mac. Export INT8 (`quantize=8` with calibration `data`) for speed: it is the precision of the Ultralytics iOS SDK assets, and on an Apple M5 Pro with the Neural Engine preferred it cut the latency of YOLO26m, l, and x by 43% to 47% for 0.2 to 0.8 mAP<sup>val</sup> 50-95. `quantize='w8a16'` halves the asset again for 0.1 to 0.4 mAP. See [Measured Performance](#apple-m5-pro-and-iphone-17-pro-core-ml-and-core-ai).
 
 ### Which Core AI runtime does `YOLO()` use on my Mac?
 

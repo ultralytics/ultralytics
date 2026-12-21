@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from itertools import cycle, islice
+from itertools import islice
 from pathlib import Path
 
 import torch
@@ -99,8 +99,9 @@ def torch2coreai(
         if quantize == 8:
             with torch.no_grad(), quantizer.calibration_mode():
                 # The ranges are moving averages that start at the first batch: a few updates leave them too narrow
-                # (4 images cost YOLO26n-pose 5 mAP), and past 64 a larger dataset only adds export time
-                for batch in islice(cycle(calibration_dataset), 64):
+                # (4 images cost YOLO26n-pose 5 mAP), and past 64 a larger dataset only adds export time. A smaller
+                # dataset is read again from the start
+                for batch in islice((b for _ in range(64) for b in calibration_dataset), 64):
                     prepared(batch["img"].to(im.dtype) / 255)
         model = quantizer.finalize()
     if quantize in {16, 8, "w8a16"}:

@@ -4,6 +4,8 @@
 
 A single C++ application that runs **every [Ultralytics YOLO](https://docs.ultralytics.com) model generation** with [ONNX Runtime](https://onnxruntime.ai/) and [OpenCV](https://opencv.org/). Point it at any exported `.onnx` model — the program reads the task, class names, and input size from the model metadata and picks the right post-processing automatically.
 
+<img width="100%" src="https://cdn.ul.run/i/f669dc67507d4abd9928fcda9dee73b1.avif" alt="ONNX Runtime cross-platform inference acceleration">
+
 ## ✨ Features
 
 - **Tasks:** [detect](https://docs.ultralytics.com/tasks/detect), [segment](https://docs.ultralytics.com/tasks/segment), Ultralytics YOLO26 [semantic segmentation](https://docs.ultralytics.com/tasks/semantic), [classify](https://docs.ultralytics.com/tasks/classify), [pose](https://docs.ultralytics.com/tasks/pose), and [OBB](https://docs.ultralytics.com/tasks/obb) (not [depth](https://docs.ultralytics.com/tasks/depth)).
@@ -24,20 +26,20 @@ A single C++ application that runs **every [Ultralytics YOLO](https://docs.ultra
 
 ## 📦 Exporting a Model
 
-Export any model and task to ONNX with the Ultralytics `export` mode. `opset=12` is recommended for broad compatibility.
+Export a supported model to [ONNX](https://docs.ultralytics.com/integrations/onnx). Leave `opset` unset unless your runtime requires a specific version.
 
 ```bash
-yolo export model=yolo26n.pt format=onnx opset=12      # detect   (add nms=False for NMS-free output)
-yolo export model=yolo26n-seg.pt format=onnx opset=12  # segment
-yolo export model=yolo26n-pose.pt format=onnx opset=12 # pose
-yolo export model=yolo26n-obb.pt format=onnx opset=12  # obb
-yolo export model=yolo26n-cls.pt format=onnx opset=12  # classify
-yolo export model=yolo26n-sem.pt format=onnx opset=12  # semantic
+yolo export model=yolo26n.pt format=onnx      # detect   (add nms=False for NMS-free output)
+yolo export model=yolo26n-seg.pt format=onnx  # segment
+yolo export model=yolo26n-sem.pt format=onnx  # semantic
+yolo export model=yolo26n-cls.pt format=onnx  # classify
+yolo export model=yolo26n-pose.pt format=onnx # pose
+yolo export model=yolo26n-obb.pt format=onnx  # obb
 ```
 
 [YOLOv8](https://docs.ultralytics.com/models/yolov8) and [YOLO11](https://docs.ultralytics.com/models/yolo11) grid models work too — the output layout is detected automatically.
 
-See the [Export documentation](https://docs.ultralytics.com/modes/export) for more options.
+See the [ONNX export arguments](https://docs.ultralytics.com/integrations/onnx#export-arguments) for dynamic input sizes and precision options.
 
 [YOLOE](https://docs.ultralytics.com/models/yoloe) models must have their vocabulary baked in with `set_classes()` before export — see [YOLOE Export Usage](https://docs.ultralytics.com/models/yoloe#export-usage).
 
@@ -73,15 +75,18 @@ The shared helpers in [`../common`](../common) are header-only and added to the 
 
 ## 🚀 Usage
 
+Run from the build directory. Place the exported models there or set `--model` to the path of each export.
+
 ```bash
 # If the ONNX Runtime libraries are not installed system-wide, add them to the loader path:
 export LD_LIBRARY_PATH=/path/to/onnxruntime/lib:$LD_LIBRARY_PATH
 
+image=../../../../ultralytics/assets/bus.jpg
 # Defaults: --model yolo26n.onnx --source bus.jpg --conf 0.25 --iou 0.5 --out result.jpg
-./yolo_onnxruntime --model yolo26n.onnx --source bus.jpg
-./yolo_onnxruntime --model yolo26n-seg.onnx --source bus.jpg --out seg.jpg
-./yolo_onnxruntime --model yolo26n-pose.onnx --source bus.jpg --show
-./yolo_onnxruntime --model yolo26n-sem.onnx --source street.jpg
+./yolo_onnxruntime --model yolo26n.onnx --source "$image"
+./yolo_onnxruntime --model yolo26n-seg.onnx --source "$image" --out seg.jpg
+./yolo_onnxruntime --model yolo26n-pose.onnx --source "$image" --show
+./yolo_onnxruntime --model yolo26n-sem.onnx --source "$image"
 ```
 
 | Argument   | Default        | Description                                                                                                           |

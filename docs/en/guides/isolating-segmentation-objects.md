@@ -26,7 +26,7 @@ Pulling individual objects out of an image unlocks a range of downstream workflo
 
 - **Background removal** for product shots, catalogs, or creative editing.
 - **Per-object crops** to build classification datasets from your detections.
-- **Focused processing** so later steps such as OCR, color analysis, or measurement see only the object, not the surrounding scene.
+- **Focused processing** lets you pass a cropped label to [Ultralytics YOLO-OCR](ocr.md) for transcription or measure the color and dimensions of the isolated object.
 - **Transparent PNG export** to composite objects onto new backgrounds.
 
 The recipe works with any Ultralytics YOLO segmentation model and follows four stages: [run inference](#run-segmentation-inference) → [extract each contour](#extract-object-contours) → [isolate the object](#isolate-the-object) → [save the result](#save-the-result-optional).

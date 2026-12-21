@@ -26,7 +26,12 @@ Predictor::Predictor(const Config& config) : config_(config) {
         const ov::Shape s = output.get_shape();
         output_shapes.emplace_back(s.begin(), s.end());
     }
-    task_ = InferTask(output_shapes, static_cast<int>(names_.size()));
+    task_ = InferTask(output_shapes, static_cast<int>(names_.size()), imgsz_);
+
+    // Return every output as f32, including the uint8 semantic class map.
+    ov::preprocess::PrePostProcessor ppp(model);
+    for (size_t i = 0; i < model->outputs().size(); ++i) ppp.output(i).tensor().set_element_type(ov::element::f32);
+    model = ppp.build();
 
     compiled_model_ = core_.compile_model(model, config_.device);
     request_ = compiled_model_.create_infer_request();

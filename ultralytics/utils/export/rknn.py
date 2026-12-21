@@ -5,13 +5,36 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from ultralytics.utils import IS_COLAB, LOGGER, YAML
+from ultralytics.utils import IS_JUPYTER, LOGGER, YAML
 
 
 def _check_rknn_return(ret, name: str):
     """Raise a RuntimeError if an RKNN API call failed."""
     if ret not in {0, None}:
         raise RuntimeError(f"RKNN {name} failed with return code {ret}.")
+
+
+def check_rknn_requirements():
+    """Install the RKNN Toolkit requirements, before an ONNX export imports onnx and protobuf."""
+    from ultralytics.utils.checks import check_requirements
+
+    # setuptools<82 retains pkg_resources, which rknn-toolkit2 depends on and setuptools 82 removed
+    # <2.5: 2.5.0 fails YOLO11 and YOLO26 builds https://github.com/airockchip/rknn-toolkit2/issues/581
+    # --no-deps: rknn-toolkit2 requires torch<=2.4.0 and opencv-python, which would replace the installed torch and cv2
+    check_requirements("rknn-toolkit2>=2.3.2,<2.5", cmds="--no-deps")
+    # numpy>=2.4 and protobuf>=7 fail rknn-toolkit2 builds; onnx and onnxruntime come from the preceding ONNX export
+    check_requirements(
+        [
+            "setuptools<82",
+            "numpy<2.4",
+            "protobuf<7",
+            "psutil>=5.9.0",
+            "scipy>=1.9.3",
+            "tqdm>=4.64.1",
+            "ruamel.yaml>=0.17.21",
+            "fast-histogram>=0.11",
+        ]
+    )
 
 
 def onnx2rknn(
@@ -64,28 +87,10 @@ def onnx2rknn(
         if not dataset.is_file():
             raise ValueError(f"Generated RKNN INT8 calibration image-list file not found: {dataset}")
 
-    from ultralytics.utils.checks import check_requirements
-
     LOGGER.info(f"\n{prefix} starting export with rknn-toolkit2...")
-    # setuptools<82 retains pkg_resources, which rknn-toolkit2 depends on and setuptools 82 removed
-    # <2.5: 2.5.0 fails YOLO11 and YOLO26 builds https://github.com/airockchip/rknn-toolkit2/issues/581
-    # --no-deps: rknn-toolkit2 requires torch<=2.4.0 and opencv-python, which would replace the installed torch and cv2
-    check_requirements("rknn-toolkit2>=2.3.2,<2.5", cmds="--no-deps")
-    # numpy>=2.4 and protobuf>=7 fail rknn-toolkit2 builds; onnx and onnxruntime come from the preceding ONNX export
-    check_requirements(
-        [
-            "setuptools<82",
-            "numpy<2.4",
-            "protobuf<7",
-            "psutil>=5.9.0",
-            "scipy>=1.9.3",
-            "tqdm>=4.64.1",
-            "ruamel.yaml>=0.17.21",
-            "fast-histogram>=0.11",
-        ]
-    )
+    check_rknn_requirements()
 
-    if IS_COLAB:
+    if IS_JUPYTER:
         # Prevent 'exit' from closing the notebook https://github.com/airockchip/rknn-toolkit2/issues/259
         import builtins
 
@@ -102,7 +107,7 @@ def onnx2rknn(
         if head:
             import onnx
 
-            from ultralytics.utils.export.onnx import head_outputs
+            from ultralytics.utils.export.onnx import head_outputs, save_head_tail
 
             graph = onnx.load(onnx_file).graph
             outputs = head_outputs(graph, head)
@@ -117,7 +122,7 @@ def onnx2rknn(
     output_dir.mkdir(parents=True)
     _check_rknn_return(rknn.export_rknn(str(output_dir / f"{Path(onnx_file).stem}-{name}.rknn")), "export_rknn")
     if outputs:
-        onnx.utils.extract_model(onnx_file, str(output_dir / "tail.onnx"), outputs, [x.name for x in graph.output])
+        save_head_tail(onnx_file, output_dir, outputs, graph)
     if metadata:
         YAML.save(output_dir / "metadata.yaml", metadata)
     return str(output_dir)

@@ -17,6 +17,7 @@ Usage - formats:
                      yolo26n.pb                 # TensorFlow GraphDef
                      yolo26n_edgetpu.tflite     # TensorFlow Edge TPU
                      yolo26n.tflite             # LiteRT
+                     yolo26n_nxp.tflite         # NXP
                      yolo26n_paddle_model       # PaddlePaddle
                      yolo26n.mnn                # MNN
                      yolo26n_ncnn_model         # NCNN
@@ -30,6 +31,7 @@ Usage - formats:
                      yolo26n_ascend_model       # Huawei Ascend
                      yolo26n_xilinx_model       # AMD Xilinx
                      yolo26n_stedgeai.onnx      # ST Edge AI
+                     yolo26n_axera_model        # AXERA
                      yolo26n_ti_model           # TI Edge AI
 """
 
@@ -44,7 +46,7 @@ import numpy as np
 import torch
 import torch.distributed as dist
 
-from ultralytics.cfg import get_cfg, get_save_dir
+from ultralytics.cfg import DEFAULT_CFG_DICT, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.nn.autobackend import AutoBackend
 from ultralytics.utils import LOCAL_RANK, LOGGER, RANK, TQDM, callbacks, colorstr
@@ -52,6 +54,7 @@ from ultralytics.utils.checks import check_imgsz
 from ultralytics.utils.metrics import _match_iou
 from ultralytics.utils.ops import Profile, linear_sum_assignment
 from ultralytics.utils.torch_utils import (
+    BLOCKING_TRANSFER_DEVICES,
     attempt_compile,
     autocast,
     get_torch_device_backend,
@@ -125,7 +128,7 @@ class BaseValidator:
         """
         import torchvision  # noqa (import here so torchvision import time not recorded in postprocess time)
 
-        self.args = get_cfg(overrides=args)
+        self.args = get_cfg({**DEFAULT_CFG_DICT, "mode": "val"}, args)
         self.dataloader = dataloader
         self.stride = None
         self.data = None
@@ -150,6 +153,7 @@ class BaseValidator:
         self.args.imgsz = check_imgsz(self.args.imgsz, max_dim=1)
 
         self.plots = {}
+        self._plot_threads = []
         self.callbacks = _callbacks or callbacks.get_default_callbacks()
 
     @property
@@ -248,7 +252,7 @@ class BaseValidator:
             self.args.quantize = 16 if (self.device.type != "cpu" and trainer.amp) else None
             model = model.float()
             self.loss = {k: torch.zeros_like(v) for k, v in trainer.loss_items.items()}
-            self.args.plots &= trainer.stopper.possible_stop or (trainer.epoch == trainer.epochs - 1)
+            self.args.plots = False  # final_eval plots best.pt into the same files once training ends
             model.eval()
         else:
             if str(self.args.model).endswith(".yaml") and model is None:
@@ -353,6 +357,9 @@ class BaseValidator:
             self.speed = dict(zip(self.speed.keys(), (x.t / self.num_images * 1e3 for x in dt)))
             self.finalize_metrics()
             self.print_results()
+            for thread in self._plot_threads:  # finish asynchronous batch images before loggers consume them
+                thread.join()
+            self._plot_threads.clear()
             self.run_callbacks("on_val_end")
 
         if self.training:
@@ -450,7 +457,7 @@ class BaseValidator:
         """Move annotations to the model device, keeping full-resolution evaluation images on the host."""
         for key, value in batch.items():
             if key != "img" and isinstance(value, torch.Tensor):
-                batch[key] = value.to(self.device, non_blocking=self.device.type not in {"cpu", "mps"})
+                batch[key] = value.to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         return batch
 
     def postprocess(self, preds):
@@ -483,6 +490,12 @@ class BaseValidator:
     def metric_keys(self):
         """Return the metric keys used in YOLO training/validation."""
         return []
+
+    def _plot_images(self, **kwargs):
+        """Schedule a validation mosaic and retain its worker until the end of validation."""
+        from ultralytics.utils.plotting import plot_images
+
+        self._plot_threads.append(plot_images(on_plot=self.on_plot, **kwargs))
 
     def on_plot(self, name, data=None):
         """Register a plot by its unique path for visualization and logging."""

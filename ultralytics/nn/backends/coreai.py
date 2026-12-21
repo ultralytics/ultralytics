@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 
 from ultralytics.utils import LOGGER
-from ultralytics.utils.checks import check_requirements
+from ultralytics.utils.checks import check_coreai_requirements
 
 from .base import BaseBackend
 
@@ -27,7 +27,7 @@ class CoreAIBackend(BaseBackend):
             weight (str | Path): Path to the `.aimodel` asset directory.
         """
         LOGGER.info(f"Loading {weight} for Apple Core AI inference...")
-        check_requirements("coreai-torch>=0.4.3")
+        check_coreai_requirements()
         from coreai.runtime import AIModel
 
         w = Path(weight)

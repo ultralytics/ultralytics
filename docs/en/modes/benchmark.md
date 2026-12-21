@@ -13,7 +13,7 @@ Benchmark mode exports a model and evaluates each selected format. Use it to com
 
 ## Benchmark Visualization
 
-<canvas id="modelComparisonChart" width="1024" height="400"></canvas>
+<benchmark-chart></benchmark-chart>
 
 ## Set up a fair comparison
 
@@ -86,6 +86,8 @@ Arguments such as `model`, `data`, `imgsz`, `quantize`, `device`, `verbose`, and
 | `verbose`  | `False`       | If `True` or a float, benchmark failures (other than assertions) raise instead of logging an error; a float such as `0.25` also asserts every successful format's metric exceeds that floor.                                                                                                                                                                                                                                                                                                                            |
 | `eps`      | `0.001`       | Small epsilon (milliseconds) added to the per-image inference time before converting it to FPS, preventing division by zero. Rarely changed.                                                                                                                                                                                                                                                                                                                                                                            |
 | `format`   | `''`          | Benchmarks only the specified export format (e.g., `format=onnx`). Leave it blank to test every supported format automatically.                                                                                                                                                                                                                                                                                                                                                                                         |
+
+In Python, `benchmark()` returns an Ultralytics `Polars` table. Use `table[0]` for the first row or `table["FPS"]` for the FPS column. To use the third-party Polars API, install Polars and call `polars.DataFrame(table)`.
 
 !!! note "Standalone `benchmark()` function defaults"
 

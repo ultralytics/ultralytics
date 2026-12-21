@@ -1,18 +1,21 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+from functools import lru_cache
+
 import numpy as np
 
 from ultralytics.utils.metrics import batch_probiou, bbox_ioa
 
-try:
-    import lap  # for linear_assignment
 
-    assert lap.__version__  # verify package is not directory
-except (ImportError, AssertionError, AttributeError):
+@lru_cache(maxsize=1)
+def _get_lapjv():
+    """Load the LAP solver only when a tracker needs it."""
     from ultralytics.utils.checks import check_requirements
 
-    check_requirements("lap>=0.5.12")  # https://github.com/gatagat/lap
-    import lap
+    check_requirements("lap>=0.5.12")
+    from lap import lapjv
+
+    return lapjv
 
 
 def linear_assignment(cost_matrix: np.ndarray, thresh: float, use_lap: bool = True):
@@ -38,9 +41,7 @@ def linear_assignment(cost_matrix: np.ndarray, thresh: float, use_lap: bool = Tr
         return np.empty((0, 2), dtype=int), tuple(range(cost_matrix.shape[0])), tuple(range(cost_matrix.shape[1]))
 
     if use_lap:
-        # Use lap.lapjv
-        # https://github.com/gatagat/lap
-        x, y = lap.lapjv(cost_matrix, extend_cost=True, cost_limit=thresh, return_cost=False)
+        x, y = _get_lapjv()(cost_matrix, extend_cost=True, cost_limit=thresh, return_cost=False)
         matches = [[ix, mx] for ix, mx in enumerate(x) if mx >= 0]
         unmatched_a = np.where(x < 0)[0]
         unmatched_b = np.where(y < 0)[0]

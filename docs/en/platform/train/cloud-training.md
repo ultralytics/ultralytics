@@ -109,12 +109,12 @@ Training augmentation is on by default: every run applies the **Image Augmentati
     For small datasets (<1000 images), increase [data augmentation](https://www.ultralytics.com/glossary/data-augmentation) to reduce [overfitting](https://www.ultralytics.com/glossary/overfitting):
 
     ```yaml
-    mosaic: 1.0       # Keep mosaic on
-    mixup: 0.3        # Add mixup blending
-    copy_paste: 0.3   # Add copy-paste (segment, semantic, OBB)
-    fliplr: 0.5       # Horizontal flip
-    degrees: 10.0     # Slight rotation
-    scale: 0.9        # Aggressive scaling
+    mosaic: 1.0 # Keep mosaic on
+    mixup: 0.3 # Add mixup blending
+    copy_paste: 0.3 # Add copy-paste (segment, semantic, OBB)
+    fliplr: 0.5 # Horizontal flip
+    degrees: 10.0 # Slight rotation
+    scale: 0.9 # Aggressive scaling
     ```
 
 ### Save Dataset Version (Optional)

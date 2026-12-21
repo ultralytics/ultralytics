@@ -39,7 +39,7 @@ Look up a class or method in the [package source](https://github.com/ultralytics
 - [`nn`](nn/tasks.md): Neural network building blocks — backbones, necks, heads, layers, and the multi-backend `AutoBackend` runtime (PyTorch, ONNX, TensorRT, CoreML, OpenVINO, LiteRT, and more).
 - [`optim`](optim/muon.md): Custom optimizers, including the Muon optimizer used for advanced training experiments.
 - [`solutions`](solutions/solutions.md): Ready-made [Ultralytics Solutions](../solutions/index.md) — object counting, heatmaps, AI Gym, parking management, region counting, similarity search, and more.
-- [`trackers`](trackers/track.md): [Ultralytics Tracker](trackers/ultralytics_tracker.md), the default multi-object tracker, and the unified [tracking API](../modes/track.md) for all built-in trackers.
+- [`trackers`](trackers/track.md): [Ultralytics Tracker](trackers/ultralytics_tracker.md) ([paper](https://arxiv.org/abs/2612.14102)), the default multi-object tracker, and the unified [tracking API](../modes/track.md) for all built-in trackers.
 - [`utils`](utils/__init__.md): Cross-cutting utilities — logging, metrics, plotting, ops, downloads, checks, callbacks, and integrations with [Ultralytics Platform](utils/callbacks/platform.md), [Weights & Biases](utils/callbacks/wb.md), [MLflow](../integrations/mlflow.md), and other tools.
 
 ## How this reference is generated

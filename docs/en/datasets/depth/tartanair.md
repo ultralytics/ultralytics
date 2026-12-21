@@ -39,7 +39,7 @@ git clone https://github.com/castacks/tartanair_tools && cd tartanair_tools
 python download_training.py --output-dir ./data --rgb --depth --only-left --unzip
 ```
 
-Depth is already stored as float32 `.npy` in meters (`depth_left/*_left_depth.npy` next to `image_left/*_left.png`), so conversion is just re-arranging and invalidating the sky (rendered as extreme distances; the released mix clips at 80 m to match the [dataset YAML](#dataset-yaml)). TartanAir ships no official val split — hold out one or more environments. Reference conversion to the Ultralytics depth dataset format:
+Depth is already stored as float32 `.npy` in meters (`depth_left/*_left_depth.npy` next to `image_left/*_left.png`), so conversion is just re-arranging and invalidating the sky (rendered as extreme distances; the released mix clips at 80 m to match the [dataset YAML](#dataset-yaml)). TartanAir ships no official val split. The published split holds out the `endofworld` and `seasonsforest_winter` environments, both Easy and Hard with all trajectories, for val and keeps every 5th frame of each trajectory. Reference conversion to the Ultralytics depth dataset format:
 
 ```python
 import shutil
@@ -49,9 +49,11 @@ import numpy as np
 
 from ultralytics.data.utils import save_depth_png
 
-VAL_ENVS = {"neighborhood"}  # environments held out for validation
+VAL_ENVS = {"endofworld", "seasonsforest_winter"}  # environments held out for validation
 src, dst = Path("data"), Path("datasets/depth-tartanair")
 for depth_file in sorted(src.rglob("depth_left/*_left_depth.npy")):
+    if int(depth_file.name[:6]) % 5:
+        continue  # keep every 5th frame
     env, level, traj = depth_file.parts[-5:-2]  # e.g. neighborhood, Easy, P000
     out = "val" if env.lower() in VAL_ENVS else "train"
     (dst / f"images/{out}").mkdir(parents=True, exist_ok=True)
@@ -136,7 +138,7 @@ TartanAir is a large synthetic dataset rendered in the AirSim simulator, origina
 
 ### How do I obtain and convert TartanAir?
 
-TartanAir has no automatic download. Fetch the RGB and depth data with the [tartanair_tools](https://github.com/castacks/tartanair_tools) scripts, then convert the float32 `.npy` depth in meters to uint16 PNGs with `depth_scale: 256`, clipping sky pixels beyond 80 m to `0`. Hold out one or more environments for validation, as shown in [Obtain the Data](#obtain-the-data).
+TartanAir has no automatic download. Fetch the RGB and depth data with the [tartanair_tools](https://github.com/castacks/tartanair_tools) scripts, then convert the float32 `.npy` depth in meters to uint16 PNGs with `depth_scale: 256`, clipping sky pixels beyond 80 m to `0`. The published split holds out `endofworld` and `seasonsforest_winter` for validation and keeps every 5th frame, as shown in [Obtain the Data](#obtain-the-data).
 
 ### How do I train a YOLO26 depth model on TartanAir?
 

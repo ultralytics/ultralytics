@@ -156,7 +156,7 @@ After rebooting, run `source ~/yolo-venv/bin/activate` before using Ultralytics.
 
 !!! note
 
-    If the `python3-matplotlib` or `python3-scipy` APT packages are installed, the virtual environment inherits them. They are built against NumPy 1.x and fail to import once pip installs NumPy 2.x, so install pip copies inside the virtual environment with `pip install --ignore-installed matplotlib scipy`.
+    The virtual environment inherits APT packages such as `python3-scipy`. If a package built against NumPy 1.x fails to import after pip installs NumPy 2.x, install a compatible wheel inside the virtual environment. For SciPy, run `pip install --ignore-installed scipy`.
 
 #### Install PyTorch and Torchvision
 

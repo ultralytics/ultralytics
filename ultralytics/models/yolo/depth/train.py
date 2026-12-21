@@ -13,7 +13,7 @@ from ultralytics.models import yolo
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import DepthModel
 from ultralytics.utils import DEFAULT_CFG, LOGGER, RANK
-from ultralytics.utils.plotting import plt_settings
+from ultralytics.utils.plots import Plots
 
 
 class DepthTrainer(DetectionTrainer):
@@ -58,7 +58,6 @@ class DepthTrainer(DetectionTrainer):
             self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
         )
 
-    @plt_settings()
     def plot_training_labels(self) -> None:
         """Plot the training-set GT depth distribution to ``labels.jpg``.
 
@@ -68,7 +67,6 @@ class DepthTrainer(DetectionTrainer):
         which has no identity". Instead, sample GT depth maps from the training set and plot a
         histogram of valid (``> 0``) depth values, annotated with basic statistics.
         """
-        import matplotlib.pyplot as plt
         import numpy as np
 
         LOGGER.info(f"Plotting labels to {self.save_dir / 'labels.jpg'}...")
@@ -101,31 +99,25 @@ class DepthTrainer(DetectionTrainer):
         vmin, vmax = float(values.min()), float(np.percentile(values, 99.5))
         mean, median, std = float(values.mean()), float(np.median(values)), float(values.std())
 
-        _, ax = plt.subplots(1, 1, figsize=(8, 6), tight_layout=True)
-        ax.hist(values, bins=100, range=(vmin, max(vmax, vmin + 1e-6)), color="#3b7dd8")
-        ax.axvline(mean, color="#d8643b", linestyle="--", linewidth=1.5, label=f"mean {mean:.2f} m")
-        ax.axvline(median, color="#3bd86b", linestyle="--", linewidth=1.5, label=f"median {median:.2f} m")
-        ax.set_xlabel("Depth (m)")
-        ax.set_ylabel("Pixels")
-        ax.set_title("Training Labels Depth Distribution")
-        ax.legend(loc="upper right", frameon=False)
-        stats = f"images: {sample_size}\nmin: {vmin:.2f} m\nmax: {values.max():.2f} m\nstd: {std:.2f} m"
-        ax.text(
-            0.98,
-            0.7,
-            stats,
-            transform=ax.transAxes,
-            ha="right",
-            va="top",
-            fontsize=9,
-            bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.6, "edgecolor": "none"},
+        counts, edges = np.histogram(values, bins=np.linspace(vmin, max(vmax, vmin + 1e-6), 101))
+        chart = Plots(1200, 820)
+        chart.panel(
+            "Depth distribution",
+            f"{sample_size} images   ·   Min {vmin:.2f} m   ·   Max {values.max():.2f} m   ·   Std {std:.2f} m",
         )
-        for spine in ax.spines.values():
-            spine.set_visible(False)
-
+        project = chart.axes((104, 132, 1040, 538), (vmin, edges[-1]), (0, counts.max()))
+        bins = project(edges, np.append(counts, 0)).astype(int)
+        for (x, y), (right, _) in zip(bins, bins[1:]):
+            if y < 670:
+                chart.rect(x, y, right - x - 1, 670 - y, Plots.palette[0])  # Pillow includes the right edge
+        for value, color in ((mean, Plots.palette[2]), (median, Plots.palette[1])):
+            if value <= edges[-1]:
+                x = project([value], [0])[0, 0]
+                chart.line([(x, 132), (x, 670)], color, 3)
+        chart.text(620, 724, "Depth (m)", 17)
+        chart.legend([(f"Mean {mean:.2f} m", Plots.palette[2]), (f"Median {median:.2f} m", Plots.palette[1])], 764)
         fname = self.save_dir / "labels.jpg"
-        plt.savefig(fname, dpi=200)
-        plt.close()
+        chart.image.save(fname, quality=92)
         if self.on_plot:
             self.on_plot(fname)
 

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ast
+import gc
 import os
 import re
 import shutil
@@ -62,6 +63,7 @@ SOLUTION_MAP = {
 # Define valid tasks and modes, ordered as they appear across the docs and Ultralytics Platform
 MODES = ("train", "val", "predict", "export", "track", "benchmark")
 TASKS = ("detect", "segment", "semantic", "depth", "classify", "pose", "obb", "s3d")
+TRACK_TASKS = ("detect", "segment", "pose", "obb")  # tasks whose results carry boxes, so mode=track accepts them
 TASK2DATA = {
     "detect": "coco8.yaml",
     "segment": "coco8-seg.yaml",
@@ -228,7 +230,7 @@ CFG_FLOAT_KEYS = frozenset(
     }
 )
 CFG_FRACTION_KEYS = frozenset(
-    {  # fractional floats use [0.0, 1.0]; dataset fraction also accepts positive counts and split pairs
+    {  # fractional floats use [0.0, 1.0] (tile_overlap <1.0); dataset fraction also accepts counts and split pairs
         "dropout",
         "lr0",
         "lrf",
@@ -438,7 +440,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
         - None values are skipped for optional arguments, but raise TypeError for typed arguments whose default is not
           None (and for `amp`).
         - `quantize` aliases such as 'int8' or 'fp16' are canonicalized to their scheme (e.g. 8 or 16).
-        - Fraction keys use [0.0, 1.0]; dataset fraction also accepts counts and [train, val, test] lists.
+        - Fraction keys use [0.0, 1.0] and tile_overlap [0.0, 1.0); dataset fraction also accepts counts and
+          [train, val, test] lists.
     """
     typed_keys = CFG_FLOAT_KEYS | CFG_FRACTION_KEYS | CFG_INT_KEYS | CFG_BOOL_KEYS | CFG_STR_KEYS | {"scale", "compile"}
     for k, v in cfg.items():
@@ -499,8 +502,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                         raise ValueError(f"'{k}={v}' invalid. Use integer count >1 or ratio (0, 1] for fraction.")
                     if v == 1:
                         cfg[k] = 1.0
-                elif not (0.0 <= v <= 1.0):
-                    raise ValueError(f"'{k}={v}' is an invalid value. Valid '{k}' values are between 0.0 and 1.0.")
+                elif not (0.0 <= v <= 1.0) or (k == "tile_overlap" and v == 1):  # overlap 1.0 never advances a tile
+                    raise ValueError(f"'{k}={v}' is invalid. Valid values are 0.0 to {'<' * (k == 'tile_overlap')}1.0.")
             elif k in CFG_INT_KEYS:
                 if not isinstance(v, int):
                     if hard and not (isinstance(v, float) and v.is_integer()):  # integral floats, i.e. 'epochs=1e2'
@@ -935,7 +938,7 @@ def handle_yolo_solutions(args: list[str]) -> None:
             if solution_name == "speed" and "fps" not in overrides:
                 solution.fps = fps
             if solution_name == "analytics":  # output frames are the chart canvas, not the source video
-                w, h = solution.canvas.get_width_height()
+                w, h = solution.size
             save_dir = get_save_dir(SimpleNamespace(task="solutions", name="exp", exist_ok=False, project=None))
             save_dir.mkdir(parents=True, exist_ok=True)  # create the output directory i.e. runs/solutions/exp
             vw = cv2.VideoWriter(str(save_dir / f"{solution_name}.avi"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
@@ -1214,6 +1217,8 @@ def entrypoint(debug: str = "") -> None:
         LOGGER.warning(f"'format' argument is missing. Using default 'format={overrides['format']}'.")
 
     # Run command in python
+    if not debug:  # the console process ends with this command: keep its import-time objects out of every collection
+        gc.freeze()
     getattr(model, mode)(**overrides)  # default args from model
 
     # Show help

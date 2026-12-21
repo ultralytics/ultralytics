@@ -136,7 +136,7 @@ default_callbacks = {
     "on_train_epoch_end": [on_train_epoch_end],
     "on_fit_epoch_end": [on_fit_epoch_end],  # fit = train + val
     "on_model_save": [on_model_save],
-    "on_plot_figure": [],  # live Matplotlib figure and lazy raster preview for image loggers
+    "on_plot_figure": [],  # live chart and lazy raster preview for image loggers
     "on_train_end": [on_train_end],
     "on_params_update": [on_params_update],
     "teardown": [teardown],

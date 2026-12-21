@@ -54,7 +54,7 @@ YOLOv10 comes in various model scales to cater to different application needs:
 
 ## Performance
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["YOLOv10"]'></canvas>
+<benchmark-chart models="YOLOv10"></benchmark-chart>
 
 At release, YOLOv10 outperformed previous YOLO versions and other state-of-the-art models in accuracy and efficiency. For example, YOLOv10s is 1.8x faster than [RT-DETR-R18](../models/rtdetr.md) with similar AP on the COCO dataset, and YOLOv10b has 46% less latency and 25% fewer parameters than [YOLOv9-C](../models/yolov9.md) with the same performance.
 
@@ -62,16 +62,16 @@ At release, YOLOv10 outperformed previous YOLO versions and other state-of-the-a
 
     === "Detection (COCO)"
 
-        Latency measured with TensorRT FP16 on T4 GPU.
+        Batch 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing. YOLOv10 uses its NMS-free head (`nms=False`).
 
-        | Model         | Input Size | AP<sup>val</sup><sub>50-95</sub> | FLOPs (G) | Latency (ms) |
-        | ------------- | ---------- | -------------------------------- | --------- | ------------ |
-        | [YOLOv10n][1] | 640        | 38.5                             | **6.7**   | **1.84**     |
-        | [YOLOv10s][2] | 640        | 46.3                             | 21.6      | 2.49         |
-        | [YOLOv10m][3] | 640        | 51.1                             | 59.1      | 4.74         |
-        | [YOLOv10b][4] | 640        | 52.5                             | 92.0      | 5.74         |
-        | [YOLOv10l][5] | 640        | 53.2                             | 120.3     | 7.28         |
-        | [YOLOv10x][6] | 640        | **54.4**                         | 160.4     | 10.70        |
+        | Model         | Input Size | AP<sup>val</sup><sub>50-95</sub> | FLOPs (G) | CPU latency (ms) | GPU latency (ms) |
+        | ------------- | ---------- | -------------------------------- | --------- | ---------------: | ---------------: |
+        | [YOLOv10n][1] | 640        | 38.5                             | **6.7**   |             9.08 |            0.433 |
+        | [YOLOv10s][2] | 640        | 46.3                             | 21.6      |            17.32 |            0.575 |
+        | [YOLOv10m][3] | 640        | 51.1                             | 59.1      |            41.81 |            0.952 |
+        | [YOLOv10b][4] | 640        | 52.5                             | 92.0      |            64.40 |            1.089 |
+        | [YOLOv10l][5] | 640        | 53.2                             | 120.3     |            83.23 |            1.303 |
+        | [YOLOv10x][6] | 640        | **54.4**                         | 160.4     |           119.55 |            1.705 |
 
 ## Methodology
 
@@ -100,7 +100,7 @@ YOLOv10 was evaluated on standard benchmarks such as [COCO](../datasets/detect/c
 
 ![YOLOv10 comparison with SOTA object detectors](https://cdn.ul.run/i/bf98c493b4881b21073e757a1199c54f.avif)
 
-Compared to other state-of-the-art detectors:
+The YOLOv10 paper reports these relative speedups using its own timing protocol.
 
 - YOLOv10s / x are 1.8× / 1.3× faster than RT-DETR-R18 / R101 with similar accuracy
 - YOLOv10b has 25% fewer parameters and 46% lower latency than YOLOv9-C at same accuracy
@@ -110,35 +110,35 @@ Compared to other state-of-the-art detectors:
 
     === "Detection (COCO)"
 
-        Figures below are as reported in the YOLOv10 [paper](https://arxiv.org/pdf/2405.14458), measured under its own protocol, so they are not directly comparable with the values on Ultralytics model pages:
+        Accuracy and model complexity come from the [YOLOv10 paper](https://arxiv.org/pdf/2405.14458). Ultralytics measured latency at batch size 1 on 8 EPYC 9655 cores (ONNX Runtime 1.32 FP32) and RTX PRO 6000 (TensorRT 11.5 FP16), excluding preprocessing and external postprocessing.
 
-        | Model             | Params<br><sup>(M)</sup> | FLOPs<br><sup>(G)</sup> | mAP<sup>val</sup><sub>50-95</sub> | Latency<br><sup>(ms)</sup> | Latency-forward<br><sup>(ms)</sup> |
-        | ----------------- | ------------------------ | ----------------------- | --------------------------------- | -------------------------- | ---------------------------------- |
-        | YOLOv6-3.0-N      | 4.7                      | 11.4                    | 37.0                              | 2.69                       | **1.76**                           |
-        | Gold-YOLO-N       | 5.6                      | 12.1                    | **39.6**                          | 2.92                       | 1.82                               |
-        | YOLOv8n           | 3.2                      | 8.7                     | 37.3                              | 6.16                       | 1.77                               |
-        | **[YOLOv10n][1]** | **2.3**                  | **6.7**                 | 38.5                              | **1.84**                   | 1.79                               |
-        |                   |                          |                         |                                   |                            |                                    |
-        | YOLOv6-3.0-S      | 18.5                     | 45.3                    | 44.3                              | 3.42                       | 2.35                               |
-        | Gold-YOLO-S       | 21.5                     | 46.0                    | 45.4                              | 3.82                       | 2.73                               |
-        | YOLOv8s           | 11.2                     | 28.6                    | 44.9                              | 7.07                       | **2.33**                           |
-        | **[YOLOv10s][2]** | **7.2**                  | **21.6**                | **46.3**                          | **2.49**                   | 2.39                               |
-        |                   |                          |                         |                                   |                            |                                    |
-        | RT-DETR-R18       | 20.0                     | 60.0                    | 46.5                              | **4.58**                   | **4.49**                           |
-        | YOLOv6-3.0-M      | 34.9                     | 85.8                    | 49.1                              | 5.63                       | 4.56                               |
-        | Gold-YOLO-M       | 41.3                     | 87.5                    | 49.8                              | 6.38                       | 5.45                               |
-        | YOLOv8m           | 25.9                     | 78.9                    | 50.6                              | 9.50                       | 5.09                               |
-        | **[YOLOv10m][3]** | **15.4**                 | **59.1**                | **51.1**                          | 4.74                       | 4.63                               |
-        |                   |                          |                         |                                   |                            |                                    |
-        | YOLOv6-3.0-L      | 59.6                     | 150.7                   | 51.8                              | 9.02                       | 7.90                               |
-        | Gold-YOLO-L       | 75.1                     | 151.7                   | 51.8                              | 10.65                      | 9.78                               |
-        | YOLOv8l           | 43.7                     | 165.2                   | 52.9                              | 12.39                      | 8.06                               |
-        | RT-DETR-R50       | 42.0                     | 136.0                   | 53.1                              | 9.20                       | 9.07                               |
-        | **[YOLOv10l][5]** | **24.4**                 | **120.3**               | **53.2**                          | **7.28**                   | **7.21**                           |
-        |                   |                          |                         |                                   |                            |                                    |
-        | YOLOv8x           | 68.2                     | 257.8                   | 53.9                              | 16.86                      | 12.83                              |
-        | RT-DETR-R101      | 76.0                     | 259.0                   | 54.3                              | 13.71                      | 13.58                              |
-        | **[YOLOv10x][6]** | **29.5**                 | **160.4**               | **54.4**                          | **10.70**                  | **10.60**                          |
+        | Model             | Params<br><sup>(M)</sup> | FLOPs<br><sup>(G)</sup> | mAP<sup>val</sup><sub>50-95</sub> | CPU latency (ms) | GPU latency (ms) |
+        | ----------------- | ------------------------ | ----------------------- | --------------------------------- | ---------------: | ---------------: |
+        | YOLOv6-3.0-N      | 4.7                      | 11.4                    | 37.0                              |             6.94 |            0.285 |
+        | Gold-YOLO-N       | 5.6                      | 12.1                    | **39.6**                          |             8.04 |            0.377 |
+        | YOLOv8n           | 3.2                      | 8.7                     | 37.3                              |             9.54 |            0.328 |
+        | **[YOLOv10n][1]** | **2.3**                  | **6.7**                 | 38.5                              |             9.08 |            0.433 |
+        |                   |                          |                         |                                   |                  |                  |
+        | YOLOv6-3.0-S      | 18.5                     | 45.3                    | 44.3                              |            24.38 |            0.466 |
+        | Gold-YOLO-S       | 21.5                     | 46.0                    | 45.4                              |            26.66 |            0.607 |
+        | YOLOv8s           | 11.2                     | 28.6                    | 44.9                              |            20.86 |            0.492 |
+        | **[YOLOv10s][2]** | **7.2**                  | **21.6**                | **46.3**                          |            17.32 |            0.575 |
+        |                   |                          |                         |                                   |                  |                  |
+        | RT-DETR-R18       | 20.0                     | 60.0                    | 46.5                              |            45.50 |            0.829 |
+        | YOLOv6-3.0-M      | 34.9                     | 85.8                    | 49.1                              |            50.50 |            0.844 |
+        | Gold-YOLO-M       | 41.3                     | 87.5                    | 49.8                              |            54.61 |            0.974 |
+        | YOLOv8m           | 25.9                     | 78.9                    | 50.6                              |            52.42 |            0.836 |
+        | **[YOLOv10m][3]** | **15.4**                 | **59.1**                | **51.1**                          |            41.81 |            0.952 |
+        |                   |                          |                         |                                   |                  |                  |
+        | YOLOv6-3.0-L      | 59.6                     | 150.7                   | 51.8                              |            88.72 |            1.565 |
+        | Gold-YOLO-L       | 75.1                     | 151.7                   | 51.8                              |            94.64 |            1.757 |
+        | YOLOv8l           | 43.7                     | 165.2                   | 52.9                              |           101.19 |            1.295 |
+        | RT-DETR-R50       | 42.0                     | 136.0                   | 53.1                              |            97.04 |            1.476 |
+        | **[YOLOv10l][5]** | **24.4**                 | **120.3**               | **53.2**                          |            83.23 |            1.303 |
+        |                   |                          |                         |                                   |                  |                  |
+        | YOLOv8x           | 68.2                     | 257.8                   | 53.9                              |           164.01 |            1.744 |
+        | RT-DETR-R101      | 76.0                     | 259.0                   | 54.3                              |           163.30 |            2.097 |
+        | **[YOLOv10x][6]** | **29.5**                 | **160.4**               | **54.4**                          |           119.55 |            1.705 |
 
         [1]: https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov10n.pt
         [2]: https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov10s.pt

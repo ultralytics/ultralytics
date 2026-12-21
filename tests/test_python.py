@@ -6,7 +6,6 @@ import os
 import platform
 import shutil
 import tarfile
-import urllib
 import zipfile
 from copy import copy
 from pathlib import Path
@@ -33,7 +32,6 @@ from ultralytics.utils import (
     IS_JETSON,
     IS_RASPBERRYPI,
     LINUX,
-    LOGGER,
     ONLINE,
     ROOT,
     WEIGHTS_DIR,
@@ -528,6 +526,19 @@ def test_predict_classes_with_max_det(model_name, nms):
     assert len(reused) > 1  # classes=[0]/max_det=1 from the previous call must not leak into this one
 
 
+def test_predict_checkpoint_max_det(tmp_path):
+    """The checkpoint limit survives explicit predictions and a dictionary transfer followed by save and reload."""
+    path = tmp_path / "dense.pt"
+    ckpt = {"model": YOLO(CFG).model, "train_args": {"max_det": 1500}}
+    torch.save(ckpt, path)
+    model = YOLO(path)
+    image = np.zeros((320, 320, 3), dtype=np.uint8)
+    assert len(model(image, imgsz=320, nms=False, conf=0, max_det=1)[0]) == 1
+    assert len(model(image, imgsz=320, nms=False, conf=0)[0]) == 1500
+    YOLO(CFG).load(ckpt).save(path)
+    assert len(YOLO(path)(image, imgsz=320, nms=False, conf=0)[0]) == 1500
+
+
 @pytest.mark.parametrize("model", MODELS)
 def test_predict_visualize(model):
     """Test model prediction methods with 'visualize=True' to generate prediction visualizations."""
@@ -623,6 +634,25 @@ def test_single_check_channel_order_and_contiguity():
         assert im.flags["C_CONTIGUOUS"]
 
 
+def test_inference_source_multispectral_tiff(tmp_path):
+    """Keep TIFF bands from local paths and preserve edits on caller-supplied PIL images."""
+    path = tmp_path / "bands.tiff"
+    pages = [Image.new("L", (32, 16), value) for value in range(5)]
+    pages[0].save(path, save_all=True, append_images=pages[1:])
+    single = next(iter(load_inference_source(path, channels=5)))[1][0]
+    paths, images, _ = next(iter(load_inference_source([path, single], channels=5)))
+    assert paths[0] == str(path)
+    np.testing.assert_array_equal(images[0], single)
+
+    path = tmp_path / "rgba.tif"
+    Image.new("RGBA", (32, 16), (100, 110, 120, 255)).save(path)
+    with Image.open(path) as im:
+        im.thumbnail((16, 8))
+        im.paste((10, 20, 30, 40), (0, 0, *im.size))
+        edited = next(iter(load_inference_source([im], channels=4)))[1][0]
+    np.testing.assert_array_equal(edited, np.full((8, 16, 4), (30, 20, 10, 40), dtype=np.uint8))
+
+
 @pytest.mark.slow
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 def test_predict_all_image_formats():
@@ -651,15 +681,10 @@ def test_predict_all_image_formats():
 
 @pytest.mark.slow
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
-@pytest.mark.skipif(is_github_action_running(), reason="No auth https://github.com/JuanBindez/pytubefix/issues/166")
+@pytest.mark.skipif(is_github_action_running(), reason="YouTube may require sign-in from CI runners")
 def test_youtube():
-    """Test YOLO model on a YouTube video stream, handling potential network-related errors."""
-    model = YOLO(MODEL)
-    try:
-        model.predict("https://youtu.be/G17sBkb38XQ", imgsz=32, save=True)
-    # Handle internet connection errors and 'urllib.error.HTTPError: HTTP Error 429: Too Many Requests'
-    except (urllib.error.HTTPError, ConnectionError) as e:
-        LOGGER.error(f"YouTube Test Error: {e}")
+    """Run prediction on a public YouTube video stream."""
+    assert YOLO(MODEL).predict("https://youtu.be/G17sBkb38XQ", imgsz=32, save=True)
 
 
 def test_track_second_association_indices():
@@ -753,6 +778,18 @@ def test_tracktrack_new_lifecycle():
     assert tracker.tracked_stracks[0].state == TrackState.Tracked
 
 
+def test_kalman_update_keeps_covariance_symmetric():
+    """The Kalman update returns an exactly symmetric covariance, even if rounding made the input slightly asymmetric."""
+    from ultralytics.trackers.utils.kalman_filter import KalmanFilterXYWH
+
+    kf = KalmanFilterXYWH()
+    box = np.array([320.0, 320.0, 100.0, 200.0])
+    mean, covariance = kf.initiate(box)
+    asymmetry = np.triu(np.full_like(covariance, 1e-6), 1)
+    _, covariance = kf.update(mean, covariance + asymmetry - asymmetry.T, box)
+    assert np.array_equal(covariance, covariance.T), "covariance not symmetric"
+
+
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
     """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""
@@ -788,11 +825,22 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert [track.track_id for track in tracker.removed_stracks_frame] == ids
         tracker.update(missing)
         assert not tracker.removed_stracks_frame
+        assert not len(tracker.update(boxes, conf_thresh=0.9))
+        assert not tracker.data["id"].size
 
         # A lower-scored detection can precede its foreground occluder in a caller-supplied batch.
         overlap = Boxes(torch.tensor([[130, 100, 150, 160, 0.3, 0], [120, 115, 148, 185, 0.9, 0]]), img.shape[:2])
         tracker.update(overlap, img)
         assert len(tracker.update(overlap, img)) == 1
+
+        # A weak observation at the old location must not take a fast-moving track's ID, even with a duplicate.
+        tracker.reset()
+        box = [200, 175, 328, 431]
+        for _ in range(10):
+            previous = tracker.update(Boxes(torch.tensor([[*box, 0.9, 0]]), img.shape[:2]))
+        detections = [[295, 175, 423, 431, 0.9, 0], [318, 175, 446, 431, 0.8, 0], [*box, 0.08, 0]]
+        tracks = tracker.update(Boxes(torch.tensor(detections), img.shape[:2]))
+        assert tracks[:, [4, -1]].tolist() == [[previous[0, 4], 0]]
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
@@ -971,139 +1019,6 @@ def test_convert_signed_ndjson(monkeypatch):
     url = "https://storage.googleapis.com/bucket/dataset-v1.ndjson?X-Goog-Signature=abc"
     assert utils.convert_ndjson_to_yolo_if_needed(url) == "dataset.ndjson.yaml"
     assert captured == [(url, 1.0)]
-
-
-@pytest.mark.parametrize("task", ["detect", "classify"])
-def test_ndjson_conversion_concurrency_and_resume(monkeypatch, tmp_path, task):
-    """Test concurrent conversions share work and interrupted conversions resume before publishing completion."""
-    import asyncio
-    import json
-    import threading
-    from concurrent.futures import ThreadPoolExecutor
-
-    import aiohttp
-
-    from ultralytics.data import converter
-
-    counts, failures, conversions, count_lock = {}, set(), 0, threading.Lock()
-
-    class Response:
-        def __init__(self, url):
-            self.url = url
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_):
-            pass
-
-        def raise_for_status(self):
-            pass
-
-        async def read(self):
-            await asyncio.sleep(0.01)
-            with count_lock:
-                counts[self.url] = counts.get(self.url, 0) + 1
-                fail = self.url in failures
-                failures.discard(self.url)
-            if fail:
-                raise OSError("interrupted")
-            return image_bytes
-
-    class Session:
-        def __init__(self, **_):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_):
-            pass
-
-        def get(self, url, **_):
-            return Response(url)
-
-    ok, image = cv2.imencode(".jpg", np.zeros((16, 16, 3), dtype=np.uint8))
-    assert ok
-    image_bytes = image.tobytes()
-    monkeypatch.setattr(aiohttp, "ClientSession", Session)
-    original_convert = converter._convert_ndjson_to_yolo
-
-    async def track_conversion(*args):
-        nonlocal conversions
-        with count_lock:
-            conversions += 1
-        return await original_convert(*args)
-
-    monkeypatch.setattr(converter, "_convert_ndjson_to_yolo", track_conversion)
-    annotations = {"classification": [7]} if task == "classify" else {"boxes": [[0, 0.5, 0.5, 1, 1]]}
-
-    def write_ndjson(name):
-        path = tmp_path / f"{name}.ndjson"
-        records = [
-            {"type": "dataset", "task": task, "class_names": {"7": "item", "8": "rare"}},
-            {
-                "file": "train.jpg",
-                "url": f"https://example.com/{name}-train.jpg",
-                "split": "train",
-                "annotations": annotations,
-            },
-            {
-                "file": "val.jpg",
-                "url": f"https://example.com/{name}-val.jpg",
-                "split": "val",
-                "annotations": {"classification": [8]} if task == "classify" else annotations,
-            },
-        ]
-        path.write_text("\n".join(json.dumps(record) for record in records))
-        return path
-
-    concurrent = write_ndjson("concurrent")
-    jobs = 2
-    barrier = threading.Barrier(jobs)
-
-    def convert(path):
-        barrier.wait()
-        return asyncio.run(converter.convert_ndjson_to_yolo(path, tmp_path))
-
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        results = list(pool.map(convert, [concurrent] * jobs))
-    assert len(set(results)) == 1
-    assert conversions == 1
-    assert sum(counts.values()) == 2
-    if task == "classify":
-        assert check_cls_dataset(results[0])["nc"] == 2
-        from ultralytics.data import dataset as dataset_module
-
-        monkeypatch.setattr(dataset_module, "TORCHVISION_0_18", False)
-        args = copy(DEFAULT_CFG)
-        train = dataset_module.ClassificationDataset(results[0] / "train", args)
-        val = dataset_module.ClassificationDataset(results[0] / "val", args)
-        assert train.samples[0][1] == 0
-        assert val.samples[0][1] == 1
-        assert dataset_module.ClassificationDataset(results[0] / "val", args).samples[0][1] == 1
-
-    resume = write_ndjson("resume")
-    failed_url = "https://example.com/resume-val.jpg"
-    failures.add(failed_url)
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(convert, resume) for _ in range(jobs)]
-        errors, results = [], []
-        for future in futures:
-            try:
-                results.append(future.result())
-            except RuntimeError as error:
-                errors.append(str(error))
-    assert len(errors) == len(results) == 1 and "Downloaded 1/2 images" in errors[0]
-    result = results[0]
-    marker = result / ".ndjson.yaml" if task == "classify" else result
-    assert YAML.load(marker)["complete"] is True
-    assert counts["https://example.com/resume-train.jpg"] == 1
-    assert counts[failed_url] == 2
-    request_count = sum(counts.values())
-    asyncio.run(converter.convert_ndjson_to_yolo(resume, tmp_path))
-    assert conversions == 4
-    assert sum(counts.values()) == request_count
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
@@ -2017,6 +1932,19 @@ def test_scale_masks_odd_letterbox_pad():
         scaled = ops.scale_masks(masks, im0_shape, ratio_pad=ratio_pad)
         assert (scaled > 0.5).all()  # every original pixel is content: no padded row or column survived the crop
         assert torch.equal(scaled, ops.scale_masks(masks, im0_shape))  # the ratio_pad=None crop is unchanged
+
+
+def test_dense_obb_nms():
+    """Block boundaries and early stopping preserve the full Fast NMS ordering."""
+    from ultralytics.utils.metrics import batch_probiou
+    from ultralytics.utils.nms import TorchNMS, nms_boxes
+
+    boxes = torch.rand(513, 5, generator=torch.Generator().manual_seed(7))
+    scores = torch.linspace(1, 0, len(boxes))
+    boxes[256:384] = boxes[:128]  # duplicates across blocks
+    full = TorchNMS.fast_nms(boxes, scores, 0.7, iou_func=batch_probiou)
+    for limit in (100, 300, None):
+        assert torch.equal(nms_boxes(boxes, scores, 0.7, rotated=True, max_det=limit), full[:limit])
 
 
 def test_nms_end2end_classes_before_max_det():

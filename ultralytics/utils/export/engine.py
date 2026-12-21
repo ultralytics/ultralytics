@@ -214,9 +214,13 @@ def modelopt_quantize_onnx(
             # The head's output layers, the bare convolutions outside its `Conv` blocks, and DFL's fixed conv cost most
             # of the INT8 accuracy for a small share of the runtime, so they stay in float as in QAT. Linears export as
             # `Gemm` and stay INT8: keeping `Classify.linear` in float measured no accuracy gain
-            nodes_to_exclude=[head_output_pattern(graph).pattern]
+            # End-to-end heads also keep their whole one-to-one class branch in float: in INT8 it lets duplicate boxes
+            # through, which no NMS removes (YOLO26s nms=False on TensorRT 11.5: 47.7 FP16 -> 39.8 mAP, 46.5 with it)
+            nodes_to_exclude=[head_output_pattern(graph).pattern, r".*/one2one_cv3\."]
             + [rf"/model\.{i}/" for i in sorted(transformer)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
+            # ModelOpt leaves TopK/Flatten in ORT's QDQ registry; INT8 Q/DQ on them caps end-to-end output scores
+            op_types_to_exclude=["TopK", "Flatten"],
             output_path=out_file,
             high_precision_dtype="fp32" if nms else "fp16",  # its FP16 step cannot exclude NMS_SCOPE nodes
             **kwargs,

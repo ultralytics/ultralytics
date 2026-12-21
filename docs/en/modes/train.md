@@ -200,7 +200,9 @@ A detection run writes:
 | `val_batch*_labels.jpg`, `val_batch*_pred.jpg` | Labels and predictions on validation images                                                                       |
 | `confusion_matrix*.svg`, `*_curve.svg`         | Confusion matrices and precision, recall, F1 and precision-recall curves from the final validation with `best.pt` |
 
-Open the SVG charts in a browser to zoom in. Older releases use the same filenames with a `.png` extension. Comet and MLflow log the SVG files directly. ClearML uses the Matplotlib figure. DVCLive and Weights & Biases share an in-memory image on demand, so they add no PNG files to the run folder.
+Open the SVG charts in a browser to zoom in. Older releases use the same filenames with a `.png` extension. Comet and MLflow log the SVG files directly. ClearML, DVCLive, and Weights & Biases share an in-memory image on demand, so they add no PNG files to the run folder.
+
+For Arabic vowel marks and mixed Arabic and English labels in raster images, use Pillow with Raqm. On Debian or Ubuntu, install `libfribidi0`, restart Python, and check that `python -c "from PIL import features; print(features.check('raqm'))"` prints `True`.
 
 Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.svg`, semantic segmentation writes `iou_bar_chart.svg`, and classification writes no `labels.jpg` or curves. `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
 
@@ -240,6 +242,8 @@ In YOLO26, **MuSGD** is a [hybrid optimizer](https://www.ultralytics.com/blog/ho
 Linear weights (2D) and convolutional filters (4D, reshaped to 2D) receive both updates. Other parameters, including biases and batch normalization weights, use SGD.
 
 [`BaseTrainer.build_optimizer`](../reference/engine/trainer.md#ultralytics.engine.trainer.BaseTrainer.build_optimizer) with `optimizer=auto` selects MuSGD above 10,000 estimated iterations and AdamW otherwise. To use MuSGD on a short run, set `optimizer=MuSGD`.
+
+Since Ultralytics 8.4.251, MuSGD replays its orthogonalized update as a CUDA graph when it trains on a CUDA GPU with PyTorch 2.14 or newer. On an NVIDIA RTX PRO 6000 Blackwell with PyTorch 2.16 and CUDA 13.2, this cut the median warm optimizer step from 7.15 ms to 2.12 ms, at the cost of about 12 ms of setup on the first step and 50 MiB more reserved CUDA memory. Only the optimizer step gets faster, not the forward and backward passes.
 
 {% include "macros/train-args.md" %}
 

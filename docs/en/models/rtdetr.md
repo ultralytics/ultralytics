@@ -36,12 +36,12 @@ Real-Time Detection Transformer (RT-DETR), developed by Baidu, is an end-to-end 
 
 The Ultralytics Python API provides pretrained PaddlePaddle RT-DETR models with different scales:
 
-- RT-DETR-L: 53.0% AP on [COCO](../datasets/detect/coco.md) val2017, 114 FPS on T4 GPU
-- RT-DETR-X: 54.8% AP on COCO val2017, 74 FPS on T4 GPU
+- RT-DETR-L: 53.0% AP on [COCO](../datasets/detect/coco.md) val2017, 1.297 ms per image on RTX PRO 6000 (TensorRT 11.5 FP16, batch 1)
+- RT-DETR-X: 54.8% AP on COCO val2017, 2.022 ms per image with the same setup
 
 Baidu released RTDETRv2 in July 2024, which further improves on the original architecture.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["RTDETRv2"]'></canvas>
+<benchmark-chart models="RTDETRv2"></benchmark-chart>
 
 ## Usage Examples
 
@@ -85,8 +85,8 @@ The examples below show simple RT-DETR [training](../modes/train.md) and [infere
 
     RT-DETR pretrained weights support two inference-time settings to reduce latency without retraining:
 
-    - **`eval_idx`**: Stop decoding early. For the default 6-layer decoder, use a zero-based index (`0`–`5`). `eval_idx=5` uses all layers; `eval_idx=3` uses 4 layers. On a T4 GPU with TensorRT v10.11, RT-DETR-L improves from 8.0 ms / 52.7 mAP to 7.4 ms / 52.5 mAP with 4 layers.
-    - **`num_queries`**: Reduce object queries (default: 300). Lowering to 100 can reach 7.4 ms / 51.7 mAP on COCO in the same setup. On datasets with fewer objects per image the mAP drop is typically smaller, but keep the value above the maximum expected objects per image.
+    - **`eval_idx`**: Stop decoding early. For the default 6-layer decoder, use a zero-based index (`0`–`5`). `eval_idx=5` uses all layers; `eval_idx=3` uses 4 layers. On RTX PRO 6000 with TensorRT 11.5 FP16, reducing RT-DETR-L from six layers to four reduces latency from 1.297 to 1.171 ms per image. The original COCO evaluation reported 52.7 and 52.5 mAP, respectively.
+    - **`num_queries`**: Reduce object queries (default: 300). With 100 queries, latency is 1.236 ms per image. The original COCO evaluation reported 51.7 mAP. On datasets with fewer objects per image the mAP drop is typically smaller, but keep the value above the maximum expected objects per image.
 
     Both settings can lower mAP — validate the trade-off on your dataset before deployment.
 

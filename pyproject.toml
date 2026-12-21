@@ -66,7 +66,6 @@ classifiers = [
 dependencies = [
     "numpy>=1.23.0; platform_system != 'Darwin'",
     "numpy>=1.23.0,!=2.0.*,!=2.1.*,!=2.2.*,!=2.3.0,!=2.3.1,!=2.3.2,!=2.3.3,!=2.3.4; platform_system == 'Darwin'",  # Accelerate matmul bug fixed in 2.3.5
-    "matplotlib>=3.3.0",
     "opencv-python>=4.7.0,!=4.13.0.90", # 4.13.0.90 FIPS selftest crash https://github.com/ultralytics/ultralytics/issues/23373
     "pillow>=7.1.2",
     "requests>=2.23.0",
@@ -75,7 +74,7 @@ dependencies = [
     "torchvision>=0.9.0",
     "psutil>=5.8.0", # system utilization
     "nvidia-ml-py>=12.0.0; platform_system != 'Darwin'", # NVIDIA GPU monitoring
-    "ultralytics-thop>=2.2.4", # FLOPs computation https://github.com/ultralytics/thop
+    "ultralytics-thop>=2.2.6", # FLOPs computation https://github.com/ultralytics/thop
     "ultralytics-platform>=0.2.0; python_version >= '3.11'",
 ]
 
@@ -126,6 +125,7 @@ export-tensorflow = [
 ]
 export-coreai = [
     "coreai-torch>=0.4.3; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI export
+    "coreai-opt>=0.5.0; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI INT8 quantization
 ]
 export-coreml = [
     "numpy<=2.3.5; platform_system != 'Windows' and python_version <= '3.13'",  # pin until CoreML>9.0 fixes numpy>=2.4 int() cast crash

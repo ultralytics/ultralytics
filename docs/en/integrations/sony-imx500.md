@@ -35,7 +35,7 @@ pip install ultralytics
 
 The export also needs Java 17 or newer on the `PATH` for the IMX500 converter. Check with `java --version`. Install it with `sudo apt install openjdk-21-jre` on Ubuntu and Debian 13 or newer, or `openjdk-17-jre` on Debian 12 and Raspberry Pi OS Bookworm; without Java, the export tries this command itself, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). Without `sudo`, unpack a JDK archive, such as [Eclipse Temurin](https://adoptium.net/temurin/releases/), into your home directory and add its `bin` directory to the `PATH`, as was done for this page.
 
-The first Ultralytics IMX export installs Sony's Model Compression Toolkit (`model-compression-toolkit`), the IMX500 converter (`imx500-converter[pt]`), and their dependencies, and replaces `matplotlib` with 3.9.4 and `networkx` with 3.0, the versions that these packages require. It logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run. A second export in the same environment installed nothing.
+The first Ultralytics IMX export installs Sony's Model Compression Toolkit (`model-compression-toolkit`), the IMX500 converter (`imx500-converter[pt]`), and their dependencies, including `networkx` 3.0. It logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run. A second export in the same environment installed nothing.
 
 To install all of this before the first Ultralytics export, for example in a container image that runs with `YOLO_AUTOINSTALL=false`, run:
 

@@ -34,7 +34,7 @@ The following metrics are important for YOLO26 and broadly applicable across dif
 
 - **Precision and Recall:** [Precision](https://www.ultralytics.com/glossary/precision) quantifies the proportion of true positives among all positive predictions, assessing the model's capability to avoid false positives. [Recall](https://www.ultralytics.com/glossary/recall) calculates the proportion of true positives among all actual positives, measuring the model's ability to detect all instances of a class.
 
-- **F1 Score:** The [F1 Score](https://www.ultralytics.com/glossary/f1-score) is the harmonic mean of precision and recall, providing a balanced assessment of a model's performance while considering both false positives and false negatives.
+- **F1 Score:** The [F1 Score](https://www.ultralytics.com/glossary/f1-score) is the harmonic mean of precision and recall, providing a balanced assessment of a model's performance while considering both false positives and [false negatives](https://www.ultralytics.com/glossary/false-negative).
 
 ## How to Calculate Metrics for YOLO26 Model
 
@@ -89,7 +89,9 @@ With `plots=True`, `model.val()` saves the following detection charts as SVGs. O
 - **[Confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) (`confusion_matrix.svg`)** shows correct predictions on the diagonal and class mix-ups off it. The `background` column counts unmatched detections and the `background` row counts missed objects. Object detection has no true negatives. The counts reflect postprocessed detections above the validation `conf`, subject to `max_det` (default 300).
 - **Normalized confusion matrix (`confusion_matrix_normalized.svg`)** divides each cell by its true class's full column total.
 
-Both matrices show every class for models with up to 30 classes. Above 30, the plot omits a class only when its row and column are both empty. Detection keeps the background. If 100 or more classes remain, the plot samples the axes for readability. Use `results.confusion_matrix.to_df()` for the full table.
+The four curves show individual series for up to 20 classes. The thick blue line averages all evaluated classes.
+
+Both matrices show every class for models with up to 30 classes. Above 30, the plot omits a class only when its row and column are both empty. Detection keeps the background. If 100 or more classes remain, the plot shows 64 evenly spaced classes on both axes. Use `results.confusion_matrix.to_df()` for the full table.
 
 - **Validation Batch Labels (`val_batchX_labels.jpg`)**: These images depict the ground truth labels for distinct batches from the validation dataset. They provide a clear picture of what the objects are and their respective locations as per the dataset.
 
@@ -99,7 +101,7 @@ For the [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [p
 
 ##### Save PR and F1 Curve Data to CSV
 
-To draw the curves yourself, read the arrays behind the plots from the object `model.val()` returns; they are filled even with `plots=False`. `metrics.box.curves_results` holds four `[x, y, x_label, y_label]` entries in the order of the PR, F1, precision and recall plots. `x` has 1,000 points from 0 to 1 (recall for the PR curve, confidence for the others), and `y` has one row per class with labels in the validation set, in the order of `metrics.box.ap_class_index`. All four curves are computed at an IoU of 0.50 (an OKS of 0.50 for pose keypoints).
+To redraw a curve with [Ultralytics Plots](../reference/utils/plots.md), read the arrays returned by `model.val()`. They are available even with `plots=False`. `metrics.box.curves_results` holds four `[x, y, x_label, y_label]` entries in the order of the PR, F1, precision and recall plots. `x` has 1,000 points from 0 to 1 (recall for the PR curve, confidence for the others), and `y` has one row per class with labels in the validation set, in the order of `metrics.box.ap_class_index`. All four curves are computed at an IoU of 0.50 (an OKS of 0.50 for pose keypoints).
 
 !!! example "Save curves to CSV and replot the F1 curve"
 
@@ -108,9 +110,8 @@ To draw the curves yourself, read the arrays behind the plots from the object `m
         ```python
         import csv
 
-        import matplotlib.pyplot as plt
-
         from ultralytics import YOLO
+        from ultralytics.utils.plots import Plots
 
         model = YOLO("yolo26n.pt")
         metrics = model.val(data="coco8.yaml")
@@ -125,10 +126,11 @@ To draw the curves yourself, read the arrays behind the plots from the object `m
 
         # Replot the F1-confidence curve averaged over classes
         x, f1, x_label, y_label = metrics.box.curves_results[1]
-        plt.plot(x, f1.mean(0))
-        plt.xlabel(x_label)
-        plt.ylabel(y_label)
-        plt.savefig("my_F1_curve.png")
+        chart = Plots(900, 600)
+        chart.panel(f"{y_label} vs {x_label}", "Class average")
+        project = chart.axes((80, 130, 780, 400), (0, 1), (0, 1))
+        chart.line(project(x, f1.mean(0)), chart.palette[0], 3)
+        chart.image.save("my_F1_curve.png")
         ```
 
 `BoxF1_curve.svg` smooths its class-averaged line, so this unsmoothed mean is more jagged and can peak higher. Segmentation results hold the same arrays for masks in `metrics.seg.curves_results`, and pose results hold them for keypoints in `metrics.pose.curves_results`, each with its own `ap_class_index`. `metrics.curves` names every entry of `metrics.curves_results`, such as `F1-Confidence(B)` and `F1-Confidence(M)`.

@@ -28,6 +28,7 @@ from ultralytics.utils import (
     callbacks,
     checks,
 )
+from ultralytics.utils.downloads import GITHUB_ASSETS_NAMES
 from ultralytics.utils.torch_utils import unwrap_model
 
 # Predictor arguments applied at model or tracker setup, so changing one rebuilds the predictor and its trackers
@@ -556,7 +557,7 @@ class Model(torch.nn.Module):
             or any(getattr(current.args, k) != args[k] for k in PREDICTOR_SETUP_KEYS if k in args)
         ):
             current = (predictor or self._smart_load("predictor"))(overrides=args, _callbacks=self.callbacks)
-            current.setup_model(model=self.model, verbose=is_cli)
+            current.setup_model(model=self.model, verbose=is_cli and current.args.verbose)
             self.predictor, cfg = current, current.args
         else:  # the predictor applies cfg under its lock, so concurrent calls never run with each other's args
             base_args = {
@@ -1176,13 +1177,11 @@ class Model(torch.nn.Module):
         data = self.overrides.get("data")
         if checks.check_data_portable(data):
             return data
-        if not isinstance(data, (str, Path)):  # absent, or a YOLOE multi-source training dict
-            data = None
         default = TASK2DATA.get(self.task)
         LOGGER.warning(
             f"Checkpoint dataset '{data}' was not found. Using default 'data={default}'. Pass data=... to validate on "
             f"the original dataset."
-            if data
+            if isinstance(data, (str, Path)) and data and Path(self.overrides["model"]).name not in GITHUB_ASSETS_NAMES
             else f"'data' argument is missing. Using default 'data={default}'."
         )
         return default

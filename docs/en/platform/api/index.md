@@ -132,7 +132,7 @@ Authorization: Bearer YOUR_API_KEY
 
     ```javascript
     const response = await fetch("https://api.ultralytics.com/v1/account/summary", {
-      headers: { Authorization: "Bearer YOUR_API_KEY" },
+        headers: { Authorization: "Bearer YOUR_API_KEY" },
     });
     const account = await response.json();
     ```
@@ -1225,7 +1225,8 @@ starts a run.
 `GET` on the same path (`client.datasets.batch(owner, dataset)`) returns the in-flight run and its progress, or the last
 finished run until it is dismissed, whose `results` include `partialImages` when a generative model's run kept only the
 complete boxes of truncated output; `DELETE` (`client.datasets.delete_batch(owner, dataset)`) cancels an in-flight run or
-settles billing and dismisses the finished summary.
+settles billing and dismisses the finished summary. It returns `action` (`cancelled`, `dismissed`, or `none` when
+there was nothing to cancel or dismiss) and `jobId` (null without a run).
 
 The same endpoint [blurs faces](../data/datasets.md#blur-faces) with `"operation": "blur"`, `confidence` (default
 `0.25`), and `boxScale` (`0.5`–`1.5`, default `1`); `imageId` limits the run to one image. It creates no version and
@@ -1264,7 +1265,8 @@ Filename or content conflicts return `409` until you choose a basket-wide `confl
 DELETE /v1/images/bulk
 ```
 
-**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`)
+**Python SDK:** `client.images.delete_bulk(image_ids=...)` (`where=...` needs `ultralytics-platform>=0.2.5`; `sample=...`
+needs `ultralytics-platform>=0.2.10`)
 
 ```json
 {
@@ -1275,7 +1277,12 @@ DELETE /v1/images/bulk
 Deletes up to 1,000 images from a single dataset and returns `deletedCount` and `deletedImageIds`. To delete by
 filter instead, send the same [`where` selection](#copy-or-move-images) as Copy or Move Images and continue with
 `nextCursor`. Each call commits on its own, so retrying a filtered delete after a timeout can delete the next matching
-batch.
+batch. Without `sample`, a filtered delete takes matches in ascending ID order, never at random.
+
+To delete a random subset in one call, send `where` without `limit` or `cursor` plus `sample`: `size` is the number of
+images to delete (up to 5,000) and `total` is the matching count from [List Dataset Images](#list-dataset-images) with
+the same filters and `hasError=false`. Platform deletes exactly `size` images in the same stable shuffle as
+`sort=random`; if the matching count has changed, it returns `409` and deletes nothing.
 
 ### Get Signed Image URLs
 
@@ -1508,7 +1515,8 @@ Accepted fields include `name`, `description`, `color`, `metadata`, `status`, `l
 `trainResults`, `epochs`, `bestEpoch`, `bestFitness`, `version`, `trainingError`, and `starred`. Send `starred` alone to star or unstar for yourself: with any other field the update returns `400`. Passing `projectId` on its
 own moves the model into another project of the same owner; the response returns the model's `slug` in the destination,
 `renamed: true` when that slug was already taken there, and `409` while the model is still training. A `name` change
-that changes the slug returns `409` while training is starting.
+that changes the slug returns `409` while training is starting, and a `status` change returns `409` while a cloud
+training job is starting or active.
 
 ```json
 {
@@ -1676,7 +1684,7 @@ Runs one of Platform's [class-prompted annotation models](../data/annotation.md#
 an image you send, with no project or deployment of your own, and finds the classes you name. An API key is
 required, and each successful image is billed to the workspace's credit balance, except with `vlm-2b` and `vlm-4b`,
 which are free for a limited time and need no credits. Provider models such as `gemma`, `gpt-6.2-sol` and
-`gemini-4-argon` also require a provider key in the workspace's
+`gemini-helium` also require a provider key in the workspace's
 [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation).
 For `gemma`, save a **Google Gemini** API key. The Platform processing fee applies even when [Google's free tier](https://aistudio.google.com/docs/pricing#gemma-4) covers the tokens.
 
@@ -1807,12 +1815,12 @@ POST /v1/training/start
 
 **Python SDK:** `client.training.start(model_id=..., train_args=...)`
 
-| Field                   | Type    | Required | Description                                                                                                                                                                |
-| ----------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `modelId`               | string  | Yes      | ID of the model to train                                                                                                                                                   |
-| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required. `data` is a `ul://username/datasets/slug` dataset URI or a built-in dataset YAML such as `coco8.yaml` |
-| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                                                                                                                                     |
-| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)                                                                                                          |
+| Field                   | Type    | Required | Description                                                                                                                                                                                              |
+| ----------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelId`               | string  | Yes      | ID of the model to train                                                                                                                                                                                 |
+| `trainArgs`             | object  | Yes      | YOLO training arguments; `model`, `data`, and `epochs` are required. `data` is a `ul://username/datasets/slug` dataset URI or a built-in dataset YAML such as `coco8.yaml`. An unknown key returns `400` |
+| `gpuType`               | string  | No       | Cloud GPU to use (default: `rtx-4090`)                                                                                                                                                                   |
+| `captureDatasetVersion` | boolean | No       | Save an immutable dataset version for this run (default: `false`)                                                                                                                                        |
 
 === "cURL"
 
@@ -1941,11 +1949,11 @@ POST /v1/models/{owner}/{project}/{model}/exports
 
 **Python SDK:** `client.exports.create(owner, project, model, format=...)`
 
-| Field     | Type   | Required    | Description                                                                                                                                                                                      |
-| --------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `format`  | string | Yes         | Target export format (see table below)                                                                                                                                                           |
-| `gpuType` | string | Conditional | Required when `format` is `engine`; use a supported [GPU or Jetson target](../train/models.md#nvidia-jetson-tensorrt-targets)                                                                    |
-| `args`    | object | No          | Export options: `imgsz`, `quantize`, `dynamic`, `simplify`, `opset`, `conf`, `iou`, `batch`, `workspace`, `nms`, `optimize`, and `name` (device target for RKNN, QNN, Hailo, Ascend, and Xilinx) |
+| Field     | Type   | Required    | Description                                                                                                                                                                                             |
+| --------- | ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`  | string | Yes         | Target export format (see table below)                                                                                                                                                                  |
+| `gpuType` | string | Conditional | Required when `format` is `engine`; use a supported [GPU or Jetson target](../train/models.md#nvidia-jetson-tensorrt-targets)                                                                           |
+| `args`    | object | No          | Export options: `imgsz`, `quantize`, `dynamic`, `simplify`, `opset`, `conf`, `iou`, `batch`, `workspace`, `nms`, `optimize`, and `name` (device target for RKNN, QNN, Hailo, Ascend, Xilinx, and AXERA) |
 
 === "cURL"
 

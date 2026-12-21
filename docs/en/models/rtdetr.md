@@ -36,12 +36,12 @@ Real-Time Detection Transformer (RT-DETR), developed by Baidu, is an end-to-end 
 
 The Ultralytics Python API provides pretrained PaddlePaddle RT-DETR models with different scales:
 
-- RT-DETR-L: 53.0% AP on [COCO](../datasets/detect/coco.md) val2017, 114 FPS on T4 GPU
-- RT-DETR-X: 54.8% AP on COCO val2017, 74 FPS on T4 GPU
+- RT-DETR-L: 53.0% AP on [COCO](../datasets/detect/coco.md) val2017, 1.297 ms per image on RTX PRO 6000 (TensorRT 11.5 FP16, batch 1)
+- RT-DETR-X: 54.8% AP on COCO val2017, 2.022 ms per image with the same setup
 
 Baidu released RTDETRv2 in July 2024, which further improves on the original architecture.
 
-<canvas id="modelComparisonChart" width="1024" height="400" active-models='["RTDETRv2"]'></canvas>
+<benchmark-chart models="RTDETRv2"></benchmark-chart>
 
 ## Usage Examples
 
@@ -85,8 +85,8 @@ The examples below show simple RT-DETR [training](../modes/train.md) and [infere
 
     RT-DETR pretrained weights support two inference-time settings to reduce latency without retraining:
 
-    - **`eval_idx`**: Stop decoding early. For the default 6-layer decoder, use a zero-based index (`0`–`5`). `eval_idx=5` uses all layers; `eval_idx=3` uses 4 layers. On a T4 GPU with TensorRT v10.11, RT-DETR-L improves from 8.0 ms / 52.7 mAP to 7.4 ms / 52.5 mAP with 4 layers.
-    - **`num_queries`**: Reduce object queries (default: 300). Lowering to 100 can reach 7.4 ms / 51.7 mAP on COCO in the same setup. On datasets with fewer objects per image the mAP drop is typically smaller, but keep the value above the maximum expected objects per image.
+    - **`eval_idx`**: Stop decoding early. For the default 6-layer decoder, use a zero-based index (`0`–`5`). `eval_idx=5` uses all layers; `eval_idx=3` uses 4 layers. On RTX PRO 6000 with TensorRT 11.5 FP16, reducing RT-DETR-L from six layers to four reduces latency from 1.297 to 1.171 ms per image. The original COCO evaluation reported 52.7 and 52.5 mAP, respectively.
+    - **`num_queries`**: Reduce object queries (default: 300). With 100 queries, latency is 1.236 ms per image. The original COCO evaluation reported 51.7 mAP. On datasets with fewer objects per image the mAP drop is typically smaller, but keep the value above the maximum expected objects per image.
 
     Both settings can lower mAP — validate the trade-off on your dataset before deployment.
 
@@ -119,9 +119,7 @@ This table presents the model types, the specific pretrained weights, the tasks 
 
     [`rtdetr-resnet50.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/rt-detr/rtdetr-resnet50.yaml) and [`rtdetr-resnet101.yaml`](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/rt-detr/rtdetr-resnet101.yaml) are shipped as YAML architectures only. Ultralytics releases pretrained weights only for `rtdetr-l` and `rtdetr-x`. Instantiate the ResNet variants from YAML (for example, `RTDETR("rtdetr-resnet50.yaml")`) and train or fine-tune them as needed.
 
-## Ideal Use Cases
-
-RT-DETR is particularly well-suited for applications requiring both high accuracy and real-time performance:
+## Use Cases
 
 - **Autonomous Driving**: For reliable environmental perception in [self-driving systems](https://www.ultralytics.com/solutions/computer-vision-in-automotive) where both speed and accuracy are critical.
 - **Advanced Robotics**: Enabling [robots](https://www.ultralytics.com/blog/from-algorithms-to-automation-ais-role-in-robotics) to perform complex tasks requiring accurate object recognition and interaction in dynamic environments.
@@ -207,9 +205,9 @@ Use the Ultralytics Python API to load the pretrained PaddlePaddle RT-DETR model
         yolo predict model=rtdetr-l.pt source=path/to/bus.jpg
         ```
 
-### Why should I choose Baidu's RT-DETR over other real-time object detectors?
+### How does RT-DETR select object queries?
 
-Baidu's RT-DETR combines an efficient hybrid encoder with IoU-aware query selection, which reduces computational cost while maintaining high accuracy. Its ability to adjust inference speed by using different decoder layers without retraining adds flexibility, which is useful for real-time applications on accelerated backends such as CUDA with TensorRT. The transformer architecture also captures more global context than traditional CNN-based detectors.
+RT-DETR uses an efficient hybrid encoder to combine features at different scales. Its IoU-aware query selection gives the decoder initial candidates based on both classification confidence and localization quality.
 
 ### How does RT-DETR support adaptable inference speed for different real-time applications?
 

@@ -64,16 +64,16 @@ The YOLOv5 architecture typically consists of a [backbone](https://www.ultralyti
 # Example YOLOv5 v6.0 backbone structure
 backbone:
     # [from, number, module, args]
-    - [-1, 1, Conv, [64, 6, 2, 2]]  # Layer 0: Initial convolution (P1/2 stride)
+    - [-1, 1, Conv, [64, 6, 2, 2]] # Layer 0: Initial convolution (P1/2 stride)
     - [-1, 1, Conv, [128, 3, 2]] # Layer 1: Downsampling convolution (P2/4 stride)
-    - [-1, 3, C3, [128]]          # Layer 2: C3 module
+    - [-1, 3, C3, [128]] # Layer 2: C3 module
     - [-1, 1, Conv, [256, 3, 2]] # Layer 3: Downsampling convolution (P3/8 stride)
-    - [-1, 6, C3, [256]]          # Layer 4: C3 module
+    - [-1, 6, C3, [256]] # Layer 4: C3 module
     - [-1, 1, Conv, [512, 3, 2]] # Layer 5: Downsampling convolution (P4/16 stride)
-    - [-1, 9, C3, [512]]          # Layer 6: C3 module
-    - [-1, 1, Conv, [1024, 3, 2]]# Layer 7: Downsampling convolution (P5/32 stride)
-    - [-1, 3, C3, [1024]]         # Layer 8: C3 module
-    - [-1, 1, SPPF, [1024, 5]]    # Layer 9: Spatial Pyramid Pooling Fast
+    - [-1, 9, C3, [512]] # Layer 6: C3 module
+    - [-1, 1, Conv, [1024, 3, 2]] # Layer 7: Downsampling convolution (P5/32 stride)
+    - [-1, 3, C3, [1024]] # Layer 8: C3 module
+    - [-1, 1, SPPF, [1024, 5]] # Layer 9: Spatial Pyramid Pooling Fast
 
 # Example YOLOv5 v6.0 head structure
 head:

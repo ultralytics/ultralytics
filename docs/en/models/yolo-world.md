@@ -410,14 +410,9 @@ results = model.predict("path/to/image.jpg")
 results[0].show()
 ```
 
-### Why should I choose YOLO-World over traditional Open-Vocabulary detection models?
+### How does YOLO-World detect custom classes without retraining?
 
-YOLO-World provides several advantages over traditional Open-Vocabulary detection models:
-
-- **Real-Time Performance:** It uses fast CNNs for quick, efficient detection.
-- **Efficiency and Low Resource Requirement:** YOLO-World maintains high performance while significantly reducing computational and resource demands.
-- **Customizable Prompts:** The model supports dynamic prompt setting, allowing users to specify custom detection classes without retraining.
-- **Benchmark Excellence:** It outperforms other open-vocabulary detectors like MDETR and GLIP in both speed and efficiency on standard benchmarks.
+Set the class names with `model.set_classes()` before inference. YOLO-World uses the text prompts to identify objects matching those classes. For a new project that also needs visual prompts, see [Ultralytics YOLOE](yoloe.md).
 
 ### How do I train a YOLO-World model on my dataset?
 

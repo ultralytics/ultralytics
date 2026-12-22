@@ -236,6 +236,8 @@ model—no per-language model switching required:
 
 ### Model Family & Competitor Comparison (Sealed-Blind XFUND v1.0)
 
+[![Scatter chart of word F1 against GPU time per page for 15 OCR models, with the five YOLO26-OCR sizes at the top left as the fastest and most accurate](https://cdn.ul.run/i/f1f3b078477e5ecd7c6173b7aea26473.avif)](https://cdn.ul.run/i/f1f3b078477e5ecd7c6173b7aea26473.avif)
+
 All five compound-scaled `YOLO26-OCR` checkpoints share the same unified 21,513-token 9-script vocabulary and are
 evaluated at their default `imgsz=1920` on **NVIDIA RTX PRO 6000 Blackwell** (TensorRT FP16) and **AMD EPYC 9655**
 (OpenVINO FP16 IR / HW BF16, 4 pinned threads) against official native `PaddleOCR 3.8.0` (`PP-OCRv4`, `PP-OCRv5`,

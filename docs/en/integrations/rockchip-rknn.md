@@ -173,15 +173,15 @@ The four INT8-only chips are calibrated on the default `coco8.yaml` in this tabl
 - **Depth models**: depth INT8 exports calibrate on the images of a depth dataset that have paired depth maps. Choose calibration images that span the near and far depth range of the deployment scene. With the default `depth8.yaml`, which has 4 validation images, a YOLO26n-depth INT8 model in the rknn-toolkit2 simulator returned depths up to 3.9 for a street image on which the FP16 model returned up to 13.9.
 - **Accuracy**: the table below compares the PyTorch model with an INT8 export for `rk3588` that uses the default calibration dataset of its task. It was measured in the rknn-toolkit2 simulator, not on Rockchip hardware, so validate an INT8 model on your device and your own data before you deploy it.
 
-| Model              | Validation images                 | Metric         | PyTorch | INT8  |
-| ------------------ | --------------------------------- | -------------- | ------- | ----- |
-| `yolo26n.pt`       | COCO val2017, 5,000               | mAP50-95       | 0.403   | 0.389 |
-| `yolo26n-seg.pt`   | COCO val2017, 1,000               | mask mAP50-95  | 0.349   | 0.339 |
-| `yolo26n-pose.pt`  | COCO-Pose val2017, 1,667          | pose mAP50-95  | 0.556   | 0.532 |
-| `yolo26n-obb.pt`   | DOTAv1 val, 458 unsplit images    | mAP50-95       | 0.342   | 0.332 |
-| `yolo26n-cls.pt`   | ImageNet val, 5,000               | top-1 accuracy | 0.722   | 0.705 |
-| `yolo26n-sem.pt`   | Cityscapes val, 500               | mIoU           | 0.713   | 0.713 |
-| `yolo26n-depth.pt` | NYU Depth V2 val, 654             | delta1         | 0.800   | 0.744 |
+| Model              | Validation images              | Metric         | PyTorch | INT8  |
+| ------------------ | ------------------------------ | -------------- | ------- | ----- |
+| `yolo26n.pt`       | COCO val2017, 5,000            | mAP50-95       | 0.403   | 0.389 |
+| `yolo26n-seg.pt`   | COCO val2017, 1,000            | mask mAP50-95  | 0.349   | 0.339 |
+| `yolo26n-pose.pt`  | COCO-Pose val2017, 1,667       | pose mAP50-95  | 0.556   | 0.532 |
+| `yolo26n-obb.pt`   | DOTAv1 val, 458 unsplit images | mAP50-95       | 0.342   | 0.332 |
+| `yolo26n-cls.pt`   | ImageNet val, 5,000            | top-1 accuracy | 0.722   | 0.705 |
+| `yolo26n-sem.pt`   | Cityscapes val, 500            | mIoU           | 0.713   | 0.713 |
+| `yolo26n-depth.pt` | NYU Depth V2 val, 654          | delta1         | 0.800   | 0.744 |
 
 With 128 training images from NYU Depth V2 as calibration data instead of the 4 images of the default `depth8.yaml`, the INT8 depth model reaches a delta1 of 0.797 to 0.800.
 

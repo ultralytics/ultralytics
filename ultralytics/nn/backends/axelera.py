@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import numpy as np
@@ -39,52 +38,9 @@ class AxeleraBackend(BaseBackend):
         if found is None:
             raise FileNotFoundError(f"No .axm file found in: {w}")
 
-        metadata = self.read_metadata(found)
-        args = metadata.get("args") or {}
-        if isinstance(args, str):
-            args = ast.literal_eval(args)
-        self.check_device(w, str(args.get("name") or "metis").lower())
         self.model = op.load(str(found)).optimized()
 
-        self.apply_metadata(metadata)
-
-    @staticmethod
-    def check_device(weight: Path, target: str) -> None:
-        """Raise unless every Axelera device of this machine is of the chip the model was compiled for.
-
-        A model compiled for one chip fails on the other with a runtime error that does not name the chip: a Europa
-        model runs out of L2 memory when it loads on Metis, and a Metis model loads on Europa and then fails its first
-        image with EXECUTION_ERROR. The mismatch is reported here instead, with the export that fixes it. The runtime
-        spreads a model over the cores of every device, so a machine with both chips is refused too. A machine whose
-        devices cannot be listed, or a chip name this version does not know, is left to the runtime to report.
-
-        Args:
-            weight (Path): Path to the Axelera model directory, for the message.
-            target (str): Chip the model was compiled for, `metis` or `europa`; exports without one are Metis.
-        """
-        from axelera.runtime import objects
-
-        from ultralytics.utils.export.axelera import AXELERA_TARGETS
-
-        if target not in AXELERA_TARGETS:
-            return
-        try:
-            with objects.Context() as ctx:
-                chips = {d.hw_generation.name for d in ctx.list_devices(load_firmware=False)} - {"unknown"}
-        except Exception:
-            return
-        if len(chips) > 1:
-            raise RuntimeError(
-                f"{weight} was compiled for Axelera {target.capitalize()}, but this machine has both Metis and Europa "
-                f"devices, and the Axelera runtime runs a model on the cores of every device. Run it on a machine "
-                f"with {target.capitalize()} devices only."
-            )
-        if chips and target not in chips:
-            chip = next(iter(chips))
-            raise RuntimeError(
-                f"{weight} was compiled for Axelera {target.capitalize()}, but this machine has "
-                f"{chip.capitalize()} devices only. Export it again with format='axelera' and name='{chip}'."
-            )
+        self.apply_metadata(self.read_metadata(found))
 
     def forward(self, im: torch.Tensor) -> np.ndarray | list[np.ndarray]:
         """Run inference on the Axelera hardware accelerator.

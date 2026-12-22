@@ -147,7 +147,7 @@ from ultralytics.utils.checks import (
     is_intel,
     rocm_is_available,
 )
-from ultralytics.utils.export.axelera import AXELERA_SDK
+from ultralytics.utils.export.axelera import AXELERA_SDK, AXELERA_TARGETS
 from ultralytics.utils.files import file_size
 from ultralytics.utils.metrics import batch_probiou
 from ultralytics.utils.nms import TorchNMS
@@ -787,14 +787,6 @@ class Exporter:
             self.args.name = self.args.name or "AX650"
             if self.args.quantize == 16 and self.args.name == "AX650":
                 raise ValueError("AX650 supports INT8 only. Use quantize=8 or name='AX8860' for BF16.")
-        if fmt == "axelera":
-            from ultralytics.utils.export.axelera import AXELERA_TARGETS
-
-            self.args.name = str(self.args.name or "metis").lower()
-            if self.args.name not in AXELERA_TARGETS:
-                raise ValueError(
-                    f"Invalid Axelera device '{self.args.name}'. Valid names are {tuple(AXELERA_TARGETS)}."
-                )
         if fmt == "hailo":
             assert LINUX and not ARM64, "Hailo export is only supported on Linux x86_64."
             blocks = {str(x[2]) for x in model.yaml.get("backbone", []) + model.yaml.get("head", [])}
@@ -816,10 +808,6 @@ class Exporter:
                 )
             if model.task in {"semantic", "depth"} and not family.startswith("yolo26"):
                 raise ValueError(f"Hailo export supports {model.task} models only for YOLO26.")
-            self.args.name = str(self.args.name or "hailo8l").lower()
-            hailo_archs = ("hailo8", "hailo8l", "hailo10h", "hailo15h", "hailo15l")
-            if self.args.name not in hailo_archs:
-                raise ValueError(f"Invalid Hailo architecture '{self.args.name}'. Valid names are {hailo_archs}.")
         if fmt == "imx":
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
@@ -916,11 +904,15 @@ class Exporter:
             )
             if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
                 raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
-        if fmt == "xilinx":
-            self.args.name = str(self.args.name or XILINX_TARGETS[0]).lower()
-            assert self.args.name in XILINX_TARGETS, (
-                f"Invalid AMD Xilinx device '{self.args.name}'. Valid devices are {XILINX_TARGETS}."
-            )
+        targets = {  # the first is the default
+            "axelera": tuple(AXELERA_TARGETS),
+            "hailo": ("hailo8l", "hailo8", "hailo10h", "hailo15h", "hailo15l"),
+            "xilinx": XILINX_TARGETS,
+        }.get(fmt)
+        if targets:
+            self.args.name = str(self.args.name or targets[0]).lower()
+            if self.args.name not in targets:
+                raise ValueError(f"Invalid name='{self.args.name}' for format='{fmt}'. Valid names are {targets}.")
         if self.args.nms and model.task in {"semantic", "depth"}:
             LOGGER.warning(f"'nms=True' is not valid for {model.task} models. Forcing 'nms=None'.")
             self.args.nms = None
@@ -1691,7 +1683,7 @@ class Exporter:
             model_name=self.file.stem,
             metadata=self.metadata,
             prefix=prefix,
-            target=self.args.name,
+            name=self.args.name,
         )
 
     @try_export

@@ -31,8 +31,8 @@ Metis and Europa use the same `export`, `predict`, and `val` commands and the sa
 
 | Device | Export with                                    | Status in Voyager SDK 1.10 | Board firmware                               |
 | ------ | ---------------------------------------------- | -------------------------- | -------------------------------------------- |
-| Metis  | `format="axelera"`, the same as `name="metis"` | Supported                  | No update required                           |
-| Europa | `format="axelera", name="europa"`              | Pre-production use only    | [Update to 1.10.0-rc5](#driver-installation) |
+| Metis (4 AI cores) | `format="axelera"`, the same as `name="metis"` | Supported                  | No update required                           |
+| Europa (8 AI cores) | `format="axelera", name="europa"`              | Pre-production use only    | [Update to 1.10.0-rc5](#driver-installation) |
 
 A model runs only on the chip it was compiled for, which `metadata.yaml` records as `args.name`. Exports without `args.name`, from earlier Ultralytics versions, are Metis models. The Axelera runtime runs a model on the cores of every Axelera device of the machine, so use a machine with devices of one chip.
 
@@ -242,7 +242,7 @@ The 1000 rows are the default `max_det` of the export. On the device the Axelera
 
 ## Deploy
 
-On the machine with the Axelera device, install the [kernel driver](#driver-installation), install the package with `pip install ultralytics`, and copy the `yolo26n_axelera_model/` directory to it. `YOLO("yolo26n_axelera_model")` then runs the `.axm` file through the `axelera.runtime` module of the `axelera-rt` package. The points below follow from the Ultralytics code and from the runs for this page:
+On the machine with the Axelera device, install the [kernel driver](#driver-installation), install the package with `pip install ultralytics`, and copy the `yolo26n_axelera_model/` directory to it. On Europa, also install `axelera-rt` as below and [update the board firmware](#driver-installation) before the first prediction. `YOLO("yolo26n_axelera_model")` then runs the `.axm` file through the `axelera.runtime` module of the `axelera-rt` package. The points below follow from the Ultralytics code and from the runs for this page:
 
 - **Runtime installation**: the first `predict` or `val` installs `axelera-rt==1.10.0` from the package index of Axelera, which can take several minutes. On the computer used for this page that install also replaced `opencv-python` 5.1.0.95 with 4.14.0.94, `pillow` 13.0.0 with 12.3.0, and `psutil` 7.2.2 with 6.1.1. To install it beforehand, run `pip install axelera-rt==1.10.0 --extra-index-url https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple`.
 - **Fixed input shape**: the model always runs at its export `imgsz`, which Ultralytics reads from `metadata.yaml`.
@@ -349,9 +349,9 @@ yolo predict model=yolo26n_axelera_model source=path/to/images batch=32
 | 1.10.0      | 1       | 46 img/s  | 116 img/s | 113 img/s  |
 | 1.10.0      | 2       | 46 img/s  | 115 img/s | 121 img/s  |
 
-On a Europa PCIe card, Ultralytics reported 13.0 ms per image from preprocessing to postprocessing at `batch=1` and 5.5 ms at `batch=8` for the same model and images, median of three runs.
-
 A batch is what raises throughput, about 2.5 times from `batch=1` to `batch=8`. Use a large batch for offline throughput and `batch=1` when per-image latency matters. A second device adds little to `predict`: at `batch=32` Ultralytics reports 4.5 to 5.6 ms of host-side preprocessing per image, about twice its 2.5 to 2.8 ms of inference.
+
+On a Europa PCIe card, Ultralytics reported 13.0 ms per image from preprocessing to postprocessing at `batch=1` and 5.5 ms at `batch=8` for the same model and images, median of three runs.
 
 ### Beyond `predict`
 

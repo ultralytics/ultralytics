@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import ctypes
 import glob
 import math
 import os
@@ -405,21 +404,26 @@ class LoadImagesAndVideos:
                 rows = rows[1:] if rows[:1] == [["source"]] else rows  # optional header row
                 path = [p for row in rows for p in row]
             path = [p.strip() for p in path if p.strip()]
-        files = []
+        files, skip_pdf = [], set()
         for p in path if isinstance(path, (list, tuple)) else [path]:
             a = str(Path(p).absolute())  # do not use .resolve() https://github.com/ultralytics/ultralytics/issues/2912
             if parent and not (glob.glob(a, recursive=True) if "*" in a else os.path.exists(a)):
                 a = str((parent / p).absolute())  # resolve unmatched manifest entries relative to the manifest
             if "*" in a:
-                files.extend(sorted(glob.glob(a, recursive=True)))  # glob
+                found = sorted(glob.glob(a, recursive=True))  # glob
+                files.extend(found)
+                if not a.lower().endswith(".pdf"):
+                    skip_pdf.update(found)
             elif os.path.isdir(a):
-                files.extend(sorted(glob.glob(os.path.join(glob.escape(a), "*.*"))))  # dir
+                found = sorted(glob.glob(os.path.join(glob.escape(a), "*.*")))  # dir
+                files.extend(found)
+                skip_pdf.update(found)
             elif os.path.isfile(a):
                 files.append(a)  # files (absolute or relative to CWD)
             else:
                 raise FileNotFoundError(f"{p} does not exist")
 
-        # Define files as images, videos, or PDF documents
+        # Define files as images, videos, or explicitly specified PDF documents
         images, videos, pdfs = [], [], []
         for f in files:
             suffix = f.rpartition(".")[-1].lower()  # Get file extension without the dot and lowercase
@@ -427,7 +431,7 @@ class LoadImagesAndVideos:
                 images.append(f)
             elif suffix in VID_FORMATS:
                 videos.append(f)
-            elif suffix in PDF_FORMATS:
+            elif suffix in PDF_FORMATS and f not in skip_pdf:
                 pdfs.append(f)
         ni, nv, npdf = len(images), len(videos), len(pdfs)
 
@@ -442,34 +446,33 @@ class LoadImagesAndVideos:
         self.cv2_flag = IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED)
         self.pdf = None
         self.pdf_page = self.pdf_pages = 0
-        self.pdf_dpi = 150
-        self.pdf_text = False
-        self.pdf_meta: dict[str, tuple] = {}
+        self.pdf_hook = None
         if videos and not images:  # mixed sources open the first video after the images
             self._new_video(videos[0])
         else:
             self.cap = None
         if self.nf == 0:
-            raise FileNotFoundError(f"No images, videos, or PDFs found in {source_path}. {FORMATS_HELP_MSG}")
+            raise FileNotFoundError(
+                f"No images, videos, or PDFs found in {source_path}. {FORMATS_HELP_MSG}\ndocuments: {PDF_FORMATS}"
+            )
+
+    def _close_pdf(self):
+        """Release any open PDF document handle and reset page state."""
+        if self.pdf is not None:
+            self.pdf.close()
+            self.pdf = None
+        self.pdf_page = self.pdf_pages = 0
 
     def close(self):
         """Release any open video capture or PDF document handle."""
         if self.cap:
             self.cap.release()
-        if self.pdf is not None:
-            self.pdf.close()
-            self.pdf = None
-        self.pdf_page = self.pdf_pages = 0
-        self.pdf_meta.clear()
+        self._close_pdf()
 
     def __iter__(self):
         """Iterate through image/video files, yielding source paths, images, and metadata."""
         self.count = 0
-        if self.pdf is not None:
-            self.pdf.close()
-            self.pdf = None
-        self.pdf_page = self.pdf_pages = 0
-        self.pdf_meta.clear()
+        self._close_pdf()
         return self
 
     def __next__(self) -> tuple[list[str], list[np.ndarray], list[str]]:
@@ -511,13 +514,12 @@ class LoadImagesAndVideos:
                 if self.pdf is None:
                     self._new_pdf(path)
                 if self.pdf_page < self.pdf_pages:
-                    scale = self.pdf_dpi / 72
                     with closing(self.pdf[self.pdf_page]) as page:
-                        with closing(page.render(scale=scale)) as bitmap:
+                        with closing(page.render(scale=150 / 72)) as bitmap:
                             im0 = bitmap.to_numpy().copy()  # BGR uint8; copy detaches from PDFium bitmap buffer
                         page_path = f"{Path(path).with_suffix('')}_page{self.pdf_page + 1}.jpg"
-                        if self.pdf_text:
-                            self.pdf_meta[page_path] = self._extract_pdf_page(page, im0.shape[1], im0.shape[0])
+                        if self.pdf_hook is not None:
+                            self.pdf_hook(page_path, page, im0.shape[1], im0.shape[0])
                     if self.cv2_flag == cv2.IMREAD_GRAYSCALE:
                         im0 = cv2.cvtColor(im0, cv2.COLOR_BGR2GRAY)[..., None]
                     self.pdf_page += 1
@@ -525,8 +527,7 @@ class LoadImagesAndVideos:
                     imgs.append(im0)
                     info.append(f"pdf {self.count + 1}/{self.nf} (page {self.pdf_page}/{self.pdf_pages}) {path}: ")
                 else:
-                    self.pdf.close()
-                    self.pdf = None
+                    self._close_pdf()
                     self.count += 1
                     if imgs:
                         break
@@ -574,89 +575,12 @@ class LoadImagesAndVideos:
 
     def _new_pdf(self, path: str):
         """Open a PDF document lazily with pypdfium2 for page-by-page streaming rasterization."""
-        check_requirements("pypdfium2")
+        check_requirements("pypdfium2>=4.30.0")
         import pypdfium2 as pdfium
 
         self.pdf = pdfium.PdfDocument(path)
         self.pdf_page = 0
         self.pdf_pages = len(self.pdf)
-
-    @staticmethod
-    def _extract_pdf_page(page, width: int, height: int) -> tuple[list[tuple[str, list[list[float]]]], list[tuple]]:
-        """Extract embedded digital text words and raster image boxes in rendered pixel coordinates."""
-        import pypdfium2.raw as pdfium_c
-
-        def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
-            x1, y1, x2, y2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
-            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, ctypes.byref(x1), ctypes.byref(y1))
-            pdfium_c.FPDF_PageToDevice(
-                page.raw, 0, 0, width, height, 0, right, bottom, ctypes.byref(x2), ctypes.byref(y2)
-            )
-            return (
-                float(max(0, min(x1.value, x2.value))),
-                float(max(0, min(y1.value, y2.value))),
-                float(min(width, max(x1.value, x2.value))),
-                float(min(height, max(y1.value, y2.value))),
-            )
-
-        words: list[tuple[str, list[list[float]]]] = []
-        with closing(page.get_textpage()) as tp:
-            n = tp.count_chars()
-            if n > 0:
-                cur_chars: list[str] = []
-                cur_box: list[float] | None = None
-                prev_box: tuple[float, float, float, float] | None = None
-
-                def flush():
-                    nonlocal cur_box, prev_box
-                    if cur_chars and cur_box is not None:
-                        x1, y1, x2, y2 = cur_box
-                        if x2 > x1 and y2 > y1:
-                            words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]))
-                    cur_chars.clear()
-                    cur_box = prev_box = None
-
-                for idx in range(n):
-                    code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
-                    if not code or 0xD800 <= code <= 0xDFFF or code == 2:
-                        flush()
-                        continue
-                    ch = chr(code)
-                    if ch.isspace():
-                        flush()
-                        continue
-                    x1, y1, x2, y2 = to_px(*tp.get_charbox(idx))
-                    if x2 <= x1 and y2 <= y1:
-                        continue
-                    if prev_box is not None:
-                        px1, py1, px2, py2 = prev_box
-                        ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
-                        if max(0.0, y1 - py2, py1 - y2) > 0.35 * ch_s or max(0.0, x1 - px2, px1 - x2) > 0.6 * ch_s:
-                            flush()
-                    cur_chars.append(ch)
-                    prev_box = (x1, y1, x2, y2)
-                    cur_box = (
-                        [x1, y1, x2, y2]
-                        if cur_box is None
-                        else [min(cur_box[0], x1), min(cur_box[1], y1), max(cur_box[2], x2), max(cur_box[3], y2)]
-                    )
-                flush()
-
-        img_boxes, top_form = [], None
-        for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
-            if obj.level == 0:
-                top_form = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM else None
-                target = obj if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE else None
-            elif obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE and top_form is not None:
-                target, top_form = top_form, None
-            else:
-                continue
-            if target is not None:
-                bounds = (target.get_bounds if hasattr(target, "get_bounds") else target.get_pos)()
-                x1, y1, x2, y2 = to_px(*bounds)
-                if x2 - x1 >= 20 and y2 - y1 >= 20:
-                    img_boxes.append((x1, y1, x2, y2))
-        return words, img_boxes
 
     def __len__(self) -> int:
         """Return the number of batches in the dataset."""

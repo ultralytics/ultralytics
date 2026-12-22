@@ -442,8 +442,17 @@ class Results(SimpleClass, DataExportMixin):
             ...     result_cpu = result.cpu()
         """
         r = self.new()
-        if fn != "__getitem__" and self.texts is not None:
-            r.texts = self.texts
+        if self.texts is not None:
+            if fn == "__getitem__" and self.obb is not None:
+                idx = args[0].cpu().numpy() if isinstance(args[0], torch.Tensor) else args[0]
+                remap = {int(old): new for new, old in enumerate(np.atleast_1d(np.arange(len(self.obb))[idx]))}
+                r.texts = [
+                    {**t, "detection_index": remap[t["detection_index"]]}
+                    for t in self.texts
+                    if t["detection_index"] in remap
+                ]
+            elif fn != "__getitem__":
+                r.texts = self.texts
         for k in self._keys:
             v = getattr(self, k)
             if v is None:

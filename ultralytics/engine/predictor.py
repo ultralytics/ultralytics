@@ -461,8 +461,10 @@ class BasePredictor:
             ):
                 batches = _prefetch((batch, copy(dataset)) for batch in dataset)
             try:
-                if self.args.tile and (self.source_type.tensor or self.args.embed or self.args.visualize):
-                    raise ValueError("tile requires image/video sources without embed or visualize.")
+                if self.args.tile and (
+                    self.source_type.tensor or self.args.embed or self.args.visualize or self.args.task == "ocr"
+                ):
+                    raise ValueError("tile requires image/video sources without embed, visualize, or task='ocr'.")
                 self.run_callbacks("on_predict_start")
                 tile_results, tile_windows = [], []
                 for batch, snapshot, tile_context in self._batches(batches):

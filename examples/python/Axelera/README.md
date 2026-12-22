@@ -2,7 +2,7 @@
 
 <img alt="Python" src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Axelera" src="https://img.shields.io/badge/Axelera-Voyager%20SDK-0A2540.svg">
 
-Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. For a Europa device, export with `name=europa`, see [Europa](https://docs.ultralytics.com/integrations/axelera#europa). [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.14 and works without Metis hardware.
+Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. For a Europa device, export with `name=europa`, see [Choose Your Chip](https://docs.ultralytics.com/integrations/axelera#choose-your-chip). [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.14 and works without Metis hardware.
 
 ![Axelera AI edge deployment ecosystem for YOLO](https://github.com/user-attachments/assets/c97a0297-390d-47df-bb13-ff1aa499f34a)
 

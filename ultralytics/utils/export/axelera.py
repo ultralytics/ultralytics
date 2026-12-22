@@ -78,7 +78,7 @@ def torch2axelera(
             from axelera.compiler import CompilerConfig
             from axelera.compiler.config.model_specific import extract_ultralytics_metadata
 
-            LOGGER.info(f"\n{prefix} starting export with Axelera compiler...")
+            LOGGER.info(f"\n{prefix} starting export with Axelera compiler for {name}...")
 
             # Resolve to an absolute path so the relative compile dir below can never alias it.
             output_dir = Path(output_dir).resolve()

@@ -1,14 +1,12 @@
 ---
 comments: true
-description: Export Ultralytics YOLO models to Axelera AI Metis hardware with format=axelera. Covers the Voyager SDK compiler, INT8 calibration, output files, driver and runtime setup, and Metis FPS benchmarks.
-keywords: Axelera AI, Metis AIPU, Voyager SDK, Edge AI, YOLOv8, YOLO11, YOLO26, Model Export, Computer Vision, PCIe, M.2, Object Detection, quantization, axelera export, axm, INT8 calibration, axelera-devkit, axelera-rt
+description: Export Ultralytics YOLO models to Axelera AI Metis and Europa hardware with format=axelera. Covers the Voyager SDK compiler, INT8 calibration, output files, driver and runtime setup, and Metis FPS benchmarks.
+keywords: Axelera AI, Metis AIPU, Europa AIPU, Voyager SDK, Edge AI, YOLOv8, YOLO11, YOLO26, Model Export, Computer Vision, PCIe, M.2, Object Detection, quantization, axelera export, axm, INT8 calibration, axelera-devkit, axelera-rt
 ---
 
 # Axelera AI Export and Deployment
 
-[Axelera AI](https://axelera.ai/) Metis® AIPUs run models compiled into the `.axm` format by the compiler of the Voyager SDK. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="axelera"` creates a `yolo26n_axelera_model/` directory that holds an INT8 `.axm` file. The export runs on a Linux computer and needs no Axelera device; prediction and validation run on Axelera hardware.
-
-The export compiles for Metis by default. To run on the Europa AIPU, which Voyager SDK 1.10 supports for pre-production use, export with `name="europa"`, see [Europa](#europa). A model runs only on the chip it was compiled for.
+[Axelera AI](https://axelera.ai/) Metis® and Europa AIPUs run models compiled into the `.axm` format by the compiler of the Voyager SDK. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="axelera"` creates a `yolo26n_axelera_model/` directory that holds an INT8 `.axm` file. The export runs on a Linux computer and needs no Axelera device; prediction and validation run on Axelera hardware.
 
 Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860 NPUs Ultralytics exports to with `format="axera"`.
 
@@ -18,7 +16,7 @@ Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format` argument | `axelera`                                                                                                                                                                    |
 | Output            | `yolo26n_axelera_model/`, a directory with `yolo26n.axm`, `compiler_config_final.toml`, and [`metadata.yaml`](#output-format)                                                |
-| Runs on           | Axelera Metis AIPUs: Metis PCIe and M.2 cards and the systems built on them, see [Metis Hardware](#metis-hardware). Europa AIPUs with `name="europa"`, see [Europa](#europa) |
+| Runs on | Axelera [Metis](#metis-hardware) AIPUs by default, or Europa AIPUs with `name="europa"`, see [Choose Your Chip](#choose-your-chip) |
 | Runtime           | Voyager SDK 1.10.0 on the device: the `axelera-rt` Python package and the [`axelera-driver-dkms`](#driver-installation) kernel driver 1.8.0 or newer                         |
 | Precision         | INT8 only, calibrated on images from `data`. YOLO26n is 20.5 MB                                                                                                              |
 | Export host       | Linux x86-64 with Python 3.10 to 3.14 and PyTorch 2.8 to 2.15. Not macOS or Windows. The export needs no GPU and no Axelera device                                           |
@@ -26,6 +24,17 @@ Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860
 !!! tip "Export in the cloud"
 
     [Ultralytics Platform](../platform/train/models.md#export-model) can export a trained model to Axelera, so you do not need a local export environment.
+
+## Choose Your Chip
+
+Metis and Europa use the same `export`, `predict`, and `val` commands and the same output directory. The only option that differs is `name`:
+
+| Device | Export with | Status in Voyager SDK 1.10 | Board firmware |
+| --- | --- | --- | --- |
+| Metis | `format="axelera"`, the same as `name="metis"` | Supported | No update required |
+| Europa | `format="axelera", name="europa"` | Pre-production use only | [Update to 1.10.0-rc5](#driver-installation) |
+
+A model runs only on the chip it was compiled for, which `metadata.yaml` records as `args.name`. Exports without `args.name`, from earlier Ultralytics versions, are Metis models. The Axelera runtime runs a model on the cores of every Axelera device of the machine, so use a machine with devices of one chip.
 
 ## Quickstart
 
@@ -67,19 +76,19 @@ For other installation methods, see the [installation guide](../quickstart.md). 
         model = YOLO("yolo26n.pt")
 
         # Export the model to Axelera format with INT8 quantization
-        model.export(format="axelera")  # creates 'yolo26n_axelera_model/'
+        model.export(format="axelera")  # creates 'yolo26n_axelera_model/', add name="europa" for Europa
         ```
 
     === "CLI"
 
         ```bash
         # Export a YOLO26n PyTorch model to Axelera format with INT8 quantization
-        yolo export model=yolo26n.pt format=axelera # creates 'yolo26n_axelera_model/'
+        yolo export model=yolo26n.pt format=axelera # creates 'yolo26n_axelera_model/', add name=europa for Europa
         ```
 
 Without `data`, the export calibrates on the default dataset of the task, `coco128.yaml` for detection, which it downloads on first use, see [Calibration](#calibration). On a shared Intel Xeon Gold 6548Y+ server with the compiler installed, a YOLO26n export took 195 to 238 s from start to finish, and a YOLO26x export took 1232 s while other exports ran on the same server.
 
-Copy the `yolo26n_axelera_model/` directory to the machine with the Metis device. Predict and Validate run only there, with the [driver and runtime](#deploy) installed:
+Copy the `yolo26n_axelera_model/` directory to the machine with the Axelera device. Predict and Validate run only there, with the [driver and runtime](#deploy) installed:
 
 !!! example "Predict"
 
@@ -88,7 +97,7 @@ Copy the `yolo26n_axelera_model/` directory to the machine with the Metis device
         ```python
         from ultralytics import YOLO
 
-        # Load the exported Axelera model on the machine with the Metis device
+        # Load the exported Axelera model on the machine with the Axelera device
         model = YOLO("yolo26n_axelera_model")
 
         # Run inference
@@ -98,7 +107,7 @@ Copy the `yolo26n_axelera_model/` directory to the machine with the Metis device
     === "CLI"
 
         ```bash
-        # Run inference with the exported Axelera model on the machine with the Metis device
+        # Run inference with the exported Axelera model on the machine with the Axelera device
         yolo predict model=yolo26n_axelera_model source='https://ultralytics.com/images/bus.jpg'
         ```
 
@@ -109,7 +118,7 @@ Copy the `yolo26n_axelera_model/` directory to the machine with the Metis device
         ```python
         from ultralytics import YOLO
 
-        # Load the exported Axelera model on the machine with the Metis device
+        # Load the exported Axelera model on the machine with the Axelera device
         model = YOLO("yolo26n_axelera_model")
 
         # Validate accuracy on the COCO8 dataset
@@ -119,48 +128,15 @@ Copy the `yolo26n_axelera_model/` directory to the machine with the Metis device
     === "CLI"
 
         ```bash
-        # Validate the exported Axelera model on the machine with the Metis device
+        # Validate the exported Axelera model on the machine with the Axelera device
         yolo val model=yolo26n_axelera_model data=coco8.yaml
         ```
 
 ## Supported Tasks
 
-Axelera export supports all seven Ultralytics tasks: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). Semantic segmentation and depth estimation are available only with [YOLO26](../models/yolo26.md), the only family that ships those heads. The YOLO26n checkpoint of every task, and the [YOLO11n](../models/yolo11.md) and [YOLOv8n](../models/yolov8.md) detection models, were exported and validated on a Metis device with SDK 1.10.0. Open-vocabulary models, [YOLOE](../models/yoloe.md) and [YOLO-World](../models/yolo-world.md), do not export to Axelera.
+Axelera export supports all seven Ultralytics tasks: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). Semantic segmentation and depth estimation are available only with [YOLO26](../models/yolo26.md), the only family that ships those heads. The YOLO26n checkpoint of every task, and the [YOLO11n](../models/yolo11.md) and [YOLOv8n](../models/yolov8.md) detection models, were exported and validated on a Metis device with SDK 1.10.0. The YOLO26n model of each task was also exported with `name="europa"` and validated on a Europa PCIe card with card firmware 1.10.0-rc5 and driver 1.8.14, where it gave the same metric as on a Metis PCIe card on the same images. Open-vocabulary models, [YOLOE](../models/yoloe.md) and [YOLO-World](../models/yolo-world.md), do not export to Axelera.
 
 YOLO26 detection, instance segmentation, pose and OBB models export their [NMS-free](../guides/end2end-detection.md) one-to-one head by default, and the Axelera runtime decodes it on the host. Every value of `nms` exports this head, see [Output Format](#output-format).
-
-## Europa
-
-Europa is the Axelera AIPU with eight AI cores, against four on Metis. Voyager SDK 1.10 supports it for pre-production use. To run a model on a Europa device, export it with `name="europa"`:
-
-!!! example "Export for Europa"
-
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-        model.export(format="axelera", name="europa")  # creates 'yolo26n_axelera_model/'
-
-        # On the machine with the Europa device
-        results = YOLO("yolo26n_axelera_model").predict("https://ultralytics.com/images/bus.jpg")
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo export model=yolo26n.pt format=axelera name=europa # creates 'yolo26n_axelera_model/'
-
-        # On the machine with the Europa device
-        yolo predict model=yolo26n_axelera_model source=https://ultralytics.com/images/bus.jpg
-        ```
-
-The export runs on the same Linux computer as a Metis export and needs no Europa device. On the device, `predict` and `val` work as on Metis, with the same [driver](#driver-installation) and `axelera-rt==1.10.0`, after the [firmware update](#driver-installation) that SDK 1.10 requires on Europa.
-
-A model runs only on the chip it was compiled for, which `metadata.yaml` records as `args.name`. A Metis model on a Europa device loads and then fails on the first image with `EXECUTION_ERROR`, and a Europa model on a Metis device fails to load with `L2 arena: out of memory for permanent allocation`. Export the model again with the `name` of the device. Exports without `args.name`, from earlier Ultralytics versions, are Metis models. The Axelera runtime runs a model on the cores of every Axelera device of the machine, so use a machine with devices of one chip.
-
-The YOLO26n model of each of the seven tasks was exported with `name="europa"`, then validated on a Europa PCIe card with card firmware 1.10.0-rc5 and driver 1.8.14. On the same validation images, each model gave the same metric on Europa as its Metis export on a Metis PCIe card. With YOLO26n at `imgsz=640` over the 128 COCO128 images in a directory, Ultralytics reported 13.0 ms per image from preprocessing to postprocessing at `batch=1`, and 5.5 ms at `batch=8`, median of three runs.
 
 ## Export Arguments
 
@@ -168,7 +144,7 @@ The YOLO26n model of each of the seven tasks was exported with `name="europa"`, 
 | ---------- | ------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format`   | `str`                     | `'axelera'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                                                                                                                                                                                             |
 | `imgsz`    | `int` or `tuple`          | `640`       | Image size of the model input, fixed in the `.axm` file: an integer for square images or a tuple `(height, width)`, each at least `64`. When not passed, the export uses the size the checkpoint was trained at. The official YOLO26 checkpoints use `640` for detect, segment, and pose models and for semantic models pretrained on ADE20K, `1024` for OBB models and for semantic models pretrained on Cityscapes, `768` for depth, and `224` for classify. |
-| `name`     | `str`                     | `'metis'`   | Chip to compile for: `'metis'` or `'europa'`. A model runs only on the chip it was compiled for, see [Europa](#europa).                                                                                                                                                                                                                                                                                                                                        |
+| `name`     | `str`                     | `'metis'`   | Chip to compile for: `'metis'` or `'europa'`. A model runs only on the chip it was compiled for, see [Choose Your Chip](#choose-your-chip).                                                                                                                                                                                                                                                                                                                                        |
 | `quantize` | `int` or `str`            | `None`      | Precision. Unset and `8` build INT8, the only precision; any other value, such as `16`, `32`, or `'w8a16'`, raises an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags.                                                                                                                                                                                                                                                         |
 | `data`     | `str`                     | `None`      | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. If omitted, Ultralytics uses the calibration dataset of the task, such as `coco128.yaml` for detection. See [Calibration](#calibration).                                                                                                                                                                                                |
 | `fraction` | `float`, `int`, or `list` | `1.0`       | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                                       |
@@ -266,7 +242,7 @@ The 1000 rows are the default `max_det` of the export. On the device the Axelera
 
 ## Deploy
 
-On the machine with the Metis or Europa device, install the [kernel driver](#driver-installation), install the package with `pip install ultralytics`, and copy the `yolo26n_axelera_model/` directory to it. `YOLO("yolo26n_axelera_model")` then runs the `.axm` file through the `axelera.runtime` module of the `axelera-rt` package. The points below follow from the Ultralytics code and from the runs for this page:
+On the machine with the Axelera device, install the [kernel driver](#driver-installation), install the package with `pip install ultralytics`, and copy the `yolo26n_axelera_model/` directory to it. `YOLO("yolo26n_axelera_model")` then runs the `.axm` file through the `axelera.runtime` module of the `axelera-rt` package. The points below follow from the Ultralytics code and from the runs for this page:
 
 - **Runtime installation**: the first `predict` or `val` installs `axelera-rt==1.10.0` from the package index of Axelera, which can take several minutes. On the computer used for this page that install also replaced `opencv-python` 5.1.0.95 with 4.14.0.94, `pillow` 13.0.0 with 12.3.0, and `psutil` 7.2.2 with 6.1.1. To install it beforehand, run `pip install axelera-rt==1.10.0 --extra-index-url https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple`.
 - **Fixed input shape**: the model always runs at its export `imgsz`, which Ultralytics reads from `metadata.yaml`.
@@ -356,7 +332,7 @@ axdevice
 
 For detailed diagnostics, see the [AxDevice documentation](https://docs.axelera.ai/sdk/reference/tools/axdevice/).
 
-On a computer without a Metis device, `axdevice` reports `ERROR: AXR_ERROR_CONNECTION_ERROR: No target device found in lspci output`.
+On a computer without an Axelera device, `axdevice` reports `ERROR: AXR_ERROR_CONNECTION_ERROR: No target device found in lspci output`.
 
 ### Maximum Performance
 
@@ -372,6 +348,8 @@ yolo predict model=yolo26n_axelera_model source=path/to/images batch=32
 | :---------- | :------ | :-------- | :-------- | :--------- |
 | 1.10.0      | 1       | 46 img/s  | 116 img/s | 113 img/s  |
 | 1.10.0      | 2       | 46 img/s  | 115 img/s | 121 img/s  |
+
+On a Europa PCIe card, Ultralytics reported 13.0 ms per image from preprocessing to postprocessing at `batch=1` and 5.5 ms at `batch=8` for the same model and images, median of three runs.
 
 A batch is what raises throughput, about 2.5 times from `batch=1` to `batch=8`. Use a large batch for offline throughput and `batch=1` when per-image latency matters. A second device adds little to `predict`: at `batch=32` Ultralytics reports 4.5 to 5.6 ms of host-side preprocessing per image, about twice its 2.5 to 2.8 ms of inference.
 
@@ -415,8 +393,8 @@ Those paths skip the PyTorch pre- and post-processing that `predict` runs on the
 - **Small calibration sets**: the default datasets of the semantic segmentation, depth, and pose tasks hold 4 images, so their exports log the calibration warning. See [Calibration](#calibration).
 - **Output directory**: every export of one checkpoint writes the same `yolo26n_axelera_model/` directory, whatever its `imgsz`, `data`, `nms`, or `name`, and replaces it. Rename the directory before you export a second variant, and keep `_axelera_model` in its name: a copy named `yolo26n_metis` failed with `is not a supported model format`.
 - **Missing model file**: a directory without an `.axm` file fails with `No .axm file found in: empty_axelera_model`.
-- **Inference without a Metis device**: on the x86-64 export host, the first `predict` with the exported model failed with `Axelera inference requires axelera-rt==1.10.0.` when `axelera-rt` was missing and automatic installation was off, and with `this host has no dmabuf heap; pass input_dmabuf=False, output_dmabuf=False to AxRuntimeModel if you want host-allocated buffers` once it was installed. Validate the PyTorch checkpoint on the export host instead; this does not check the INT8 computation of the `.axm` file.
-- **Model on the wrong chip**: a model compiled for Metis does not run on Europa, and the reverse. The runtime reports `EXECUTION_ERROR` on the first image or `L2 arena: out of memory for permanent allocation` at load. Export the model again with the `name` of the device, see [Europa](#europa).
+- **Inference without an Axelera device**: on the x86-64 export host, the first `predict` with the exported model failed with `Axelera inference requires axelera-rt==1.10.0.` when `axelera-rt` was missing and automatic installation was off, and with `this host has no dmabuf heap; pass input_dmabuf=False, output_dmabuf=False to AxRuntimeModel if you want host-allocated buffers` once it was installed. Validate the PyTorch checkpoint on the export host instead; this does not check the INT8 computation of the `.axm` file.
+- **Model on the wrong chip**: a Metis model on a Europa device loads and then fails on the first image with `EXECUTION_ERROR`, and a Europa model on a Metis device fails to load with `L2 arena: out of memory for permanent allocation`. Export the model again with the `name` of the device, see [Choose Your Chip](#choose-your-chip).
 - **Detections per image**: the Axelera runtime decodes the NMS-free head of YOLO26 models itself and returns at most 300 detections per image, whatever `max_det` is set to. SDK 1.9.0 has the same limit. Scenes with more objects, such as dense aerial images, lose the detections past 300.
 - **M.2 power limitations**: large or extra-large models may encounter runtime errors on M.2 accelerators due to power supply constraints.
 
@@ -452,7 +430,7 @@ Exported with `ultralytics` 8.4.216 and `axelera-devkit` 1.10.0 on an x86-64 Lin
 
 ![Axelera AI edge deployment ecosystem for YOLO](https://github.com/user-attachments/assets/c97a0297-390d-47df-bb13-ff1aa499f34a)
 
-[Axelera AI](https://axelera.ai/) is an [Ultralytics partner](https://www.ultralytics.com/partners/axelera) that builds the Metis AIPU, an accelerator for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) inference on [Edge AI](https://www.ultralytics.com/glossary/edge-ai) devices, with up to 856 TOPS on a four-AIPU card. Its Voyager SDK includes the compiler, which quantizes and compiles models into `.axm` files on a PC, and the runtime, which runs them on the AIPU.
+[Axelera AI](https://axelera.ai/) is an [Ultralytics partner](https://www.ultralytics.com/partners/axelera) that builds the Metis and Europa AIPUs, accelerators for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) inference on [Edge AI](https://www.ultralytics.com/glossary/edge-ai) devices, with up to 856 TOPS on a four-AIPU Metis card. Its Voyager SDK includes the compiler, which quantizes and compiles models into `.axm` files on a PC, and the runtime, which runs them on the AIPU.
 
 ### Metis Hardware
 
@@ -475,13 +453,13 @@ For turnkey solutions, Axelera partners with manufacturers to provide systems pr
 
 ## FAQ
 
-### Do I need a Metis device to export a model?
+### Do I need an Axelera device to export a model?
 
 No. The Voyager SDK compiler runs on a Linux computer, and every export on this page ran on a server without Axelera hardware and with no GPU visible to the export. You need the device, with the `axelera-driver-dkms` driver and `axelera-rt`, only to run or validate the `.axm` file.
 
 ### Can I test an Axelera model on my PC before I copy it to the device?
 
-Not with Ultralytics: without a Metis device, `predict` and `val` fail, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). On the export host you can validate the PyTorch checkpoint, and `axmodeltool` from `axelera-rt` prints the input and output tensors of the `.axm` file. This does not replace a validation on the device, because INT8 quantization changes the outputs.
+Not with Ultralytics: without an Axelera device, `predict` and `val` fail, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). On the export host you can validate the PyTorch checkpoint, and `axmodeltool` from `axelera-rt` prints the input and output tensors of the `.axm` file. This does not replace a validation on the device, because INT8 quantization changes the outputs.
 
 ### How many calibration images should I use?
 

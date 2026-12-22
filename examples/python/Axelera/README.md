@@ -212,13 +212,14 @@ available when you need to tune decoding. `yolo11-seg.py` uses this for capture.
 ### Rendering (`display.App`)
 
 `display.App(renderer=...)` runs the built-in renderer as a context manager:
-`"auto"` opens an OpenCV window when a display is available (and falls back to console
-output otherwise), `"none"` disables rendering for headless runs. Create a window with
-`create_window(title, size)` and push frames with `vis(image, result)` — typed
-`Results` objects render themselves via their `.draw()` method, so masks, boxes, poses,
-and tracks are drawn with no manual OpenCV code:
+`"auto"` opens a window when a display is available, with Vulkan if it can and OpenCV
+if not (and falls back to console output otherwise), `"none"` disables rendering for
+headless runs. Create a window with `create_window(title, size)` and push frames with
+`vis(image, result)` — typed `Results` objects render themselves via their `.draw()`
+method, so masks, boxes, poses, and tracks are drawn with no manual OpenCV code:
 
 ```python
+import cv2  # before axelera.runtime, whose bundled libxcb crashes the OpenCV window of SDK 1.10.0
 from axelera.runtime import cv, display
 
 with display.App(renderer="auto") as app:
@@ -230,9 +231,9 @@ with display.App(renderer="auto") as app:
             vis(image, segments)  # SegmentedObject.draw() paints masks + boxes
 ```
 
-Pass `expose_surface=True` to `create_window()` to enable `vis.save_output_video(path,
-fps)` for recording (OpenCV renderer only). `yolo11-seg.py` uses this for display and
-`--output`.
+Only the OpenCV renderer can save video. To record, use `display.App(renderer="opencv")`,
+pass `expose_surface=True` to `create_window()`, and call `vis.save_output_video(path,
+fps)`. `yolo11-seg.py` does this for `--output`.
 
 ### Multi-Object Tracking
 

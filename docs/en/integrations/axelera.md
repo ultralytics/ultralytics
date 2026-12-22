@@ -332,7 +332,7 @@ The kernel driver `axelera-driver-dkms` is installed with `apt`, separately from
 
     On Europa, SDK 1.10 requires firmware 1.10.0-rc5. On Metis, it needs no firmware update. It recommends flashed firmware 1.10.0 and supports 1.4.0 to 1.9.0, and it recommends board controller firmware 7.5 and supports 7.0, see the [compatibility matrix](https://github.com/axelera-ai-hub/voyager-sdk/blob/release/v1.10/RELEASE_COMPATIBILITY_MATRIX.md). `axdevice` shows the flashed firmware as `flver=` and the board controller firmware as `bcver=`. The SDK 1.10.0 runtime ran on Metis boards with firmware 1.9.0 and driver 1.8.3 for this page.
 
-    To update both, run `axdevice --flash-update`, which is installed with `axelera-rt`. It updates the firmware and then the board controller in one pass, with no power cycle. Do not interrupt it: the board controller stage has no failsafe. See the [firmware update guide](https://docs.axelera.ai/sdk/user-guides/firmware-update).
+    To update both, run `axdevice --flash-update`, which is installed with `axelera-rt`. It updates the firmware and then the board controller in one pass, with no power cycle. Do not interrupt it: the board controller stage has no failsafe. See the [firmware update guide](https://docs.axelera.ai/sdk/user-guides/firmware-update). If you have an early-access Europa 232p board, recognizable by its AUX power connector, follow the [special update procedure](https://github.com/axelera-ai-hub/voyager-sdk/blob/release/v1.10/RELEASE_COMPATIBILITY_MATRIX.md#special-firmware-update-procedure-for-europa-eap-early-access-program-boards) instead.
 
 !!! note "Models exported with SDK 1.8 or 1.9 keep working"
 

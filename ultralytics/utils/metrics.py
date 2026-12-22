@@ -1785,8 +1785,14 @@ class DepthMetrics(SimpleClass, DataExportMixin):
             if self.align == "median":
                 finite = torch.isfinite(pv)
                 if finite.any():
-                    scale = torch.median(gv[finite]) / torch.median(pv[finite].clamp_min(self.min_depth))
-                    pv = pv * scale
+                    gt_valid = gv[finite]
+                    pred_valid = pv[finite].clamp_min(self.min_depth)
+                    gt_median, pred_median = gt_valid.median(), pred_valid.median()
+                    if gt_valid.numel() % 2 == 0:
+                        # PyTorch selects the lower middle value; the median of the negatives gives the upper one.
+                        gt_median = gt_median * 0.5 - (-gt_valid).median() * 0.5
+                        pred_median = pred_median * 0.5 - (-pred_valid).median() * 0.5
+                    pv = pv * (gt_median / pred_median)
             pv = torch.nan_to_num(pv, nan=self.max_depth, posinf=self.max_depth, neginf=self.min_depth).clamp(
                 self.min_depth, self.max_depth
             )

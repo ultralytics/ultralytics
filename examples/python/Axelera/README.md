@@ -1,8 +1,8 @@
 # Ultralytics YOLO on Axelera Voyager SDK
 
-<img alt="Python" src="https://img.shields.io/badge/Python-3.10--3.13-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Axelera" src="https://img.shields.io/badge/Axelera-Voyager%20SDK-0A2540.svg">
+<img alt="Python" src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Axelera" src="https://img.shields.io/badge/Axelera-Voyager%20SDK-0A2540.svg">
 
-Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. For a Europa device, export with `name=europa`, see [Europa](https://docs.ultralytics.com/integrations/axelera#europa). [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.13 and works without Metis hardware.
+Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. For a Europa device, export with `name=europa`, see [Europa](https://docs.ultralytics.com/integrations/axelera#europa). [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.14 and works without Metis hardware.
 
 ![Axelera AI edge deployment ecosystem for YOLO](https://github.com/user-attachments/assets/c97a0297-390d-47df-bb13-ff1aa499f34a)
 
@@ -148,9 +148,6 @@ python yolo11-seg.py --model yolo11n-seg.axm --source video.mp4 --no-display    
 > - The saved video is written at the display window's canvas size (`800x500`),
 >   not the source's native resolution. Change the `create_window(...)` size in
 >   the script to write at a different resolution.
-> - With SDK 1.10.0, `--output` in `yolo11-seg.py` does not save a video: the
->   display backend either refuses the window or stops responding when it opens.
->   `yolo26-pose-tracker.py` writes its video with OpenCV and is not affected.
 
 ### Arguments
 

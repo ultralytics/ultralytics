@@ -254,7 +254,7 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
 
     Label files in Pascal VOC XML format are detected but their annotations are **not** imported — the images upload without them, and five or more images kept in a folder such as `images/` or `JPEGImages/` also pick up a class named after that folder. Platform warns you before the upload starts ("Pascal VOC labels detected"). Convert VOC XML to YOLO or COCO first; see [format conversion tools](../../datasets/detect/index.md#port-or-convert-label-formats).
 
-If labels reference class IDs but no class names are supplied, Platform remaps the IDs to a dense 0-indexed sequence and names each class after its source ID (`class0`, `class3`, …), which you can rename later in the [Classes tab](#classes-tab).
+If labels reference class IDs but no class names are supplied, Platform remaps the IDs to a dense 0-indexed sequence and names each class after its source ID (`class0`, `class3`, …), which you can rename later in the [Classes tab](#classes-tab). When you add such files to a dataset that already has classes, each ID keeps its position in the class list, and IDs past the end get new classes named `classN`.
 
 For task-specific format details, see [supported tasks](index.md#supported-tasks) and the [Datasets Overview](../../datasets/index.md).
 
@@ -725,15 +725,13 @@ Depth exports declare `"task": "depth"` and `"depth_scale": 1000` in the dataset
 `depth.url` for its paired plain uint16 PNG. Ultralytics downloads image and depth URLs concurrently and writes a
 training YAML with the same scale, so the NDJSON file can be passed directly to `model.train(data=...)`.
 
-The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, convert the file locally:
+The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, download the dataset with the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) and the `ultralytics` package:
 
-```python
-import asyncio
-
-from ultralytics.data.converter import convert_ndjson_to_yolo
-
-yaml_path = asyncio.run(convert_ndjson_to_yolo("my-dataset.ndjson", output_path="datasets"))
+```bash
+ul cloud download data=ul://username/datasets/my-dataset save_dir=datasets
 ```
+
+It prints the dataset path to train with. If the download stops, run it again to continue where it left off. For an NDJSON file you already have, import `convert_ndjson_to_yolo` from `ultralytics.data.converter` and run `asyncio.run(convert_ndjson_to_yolo("my-dataset.ndjson", output_path="datasets"))`.
 
 !!! note "Signed URLs"
 
@@ -1120,7 +1118,7 @@ Yes. Copy or cut images in one dataset and paste them into another dataset you c
 
 ### Can I download my dataset in YOLO format?
 
-Platform exports datasets as NDJSON, not as YOLO folders. [Export Dataset](#export-dataset) shows how to download the images and build the YOLO folders from that file, with or without training. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
+Platform exports datasets as NDJSON, not as YOLO folders. `ul cloud download data=ul://username/datasets/my-dataset` downloads the images and builds the YOLO folders in one step. See [Export Dataset](#export-dataset) for other ways. [On Premise](../integrations/on-premise.md) datasets cannot be exported. To download only some of the images, such as one split or one class, see [Download Filtered Images](#download-filtered-images).
 
 ### How does Platform split my images into train, val and test?
 

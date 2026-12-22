@@ -4,7 +4,7 @@
 | `source`     | `string` | —             | —               | Send an image URL or a base64 image instead of `file`. Base64 can be plain text or a `data:` URL and counts toward the request size limit. |
 | `conf`       | `float`  | `0.25`        | 0.01–1          | Discard detections below this confidence score.                                                                                            |
 | `iou`        | `float`  | `0.5`         | 0–0.95          | IoU threshold for non-maximum suppression. Lower values suppress more overlapping boxes.                                                   |
-| `imgsz`      | `int`    | Training size | 32–1280         | Inference size in pixels. Defaults to `640` if the training size is unavailable.                                                           |
+| `imgsz`      | `int`    | Training size | 32–1280         | Inference size in pixels. Defaults to `640` if the training size is unavailable. OCR models accept up to `1920`.                           |
 | `normalize`  | `bool`   | `false`       | —               | Return box coordinates relative to image width and height, from `0` to `1`.                                                                |
 | `decimals`   | `int`    | `5`           | 0–10            | Number of decimal places for coordinates.                                                                                                  |
 | `vid_stride` | `int`    | `1`           | ≥1              | Process every Nth video frame. Use `2` to skip alternate frames. Ignored for images.                                                       |

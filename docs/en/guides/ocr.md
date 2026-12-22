@@ -275,9 +275,9 @@ plotting):
 
 ## Migrate from solutions.OCR
 
-Ultralytics 8.4.253 replaced `solutions.OCR` with YOLO26-OCR models that load in `YOLO`. Older Python code now raises
-`AttributeError`, and `yolo solutions ocr` warns that `ocr` is not a valid solution and runs
-[object counting](object-counting.md) instead.
+Ultralytics 8.4.253 replaced `solutions.OCR` with YOLO26-OCR models that load in `YOLO`. `solutions.OCR` now raises
+`AttributeError`, importing `OCR` or `ultralytics.solutions.ocr` fails, and `yolo solutions ocr` warns that `ocr` is not
+a valid solution and runs [object counting](object-counting.md) instead.
 
 |        | 8.4.252 and earlier                    | 8.4.253 and later                                   |
 | ------ | -------------------------------------- | --------------------------------------------------- |

@@ -19,9 +19,9 @@ from ultralytics.utils.checks import check_requirements
 
 AXELERA_SDK = "1.10.0"
 
-# Compiler hardware generation of each chip, and the share of its L2 memory owned by the one AI core a model runs on
-# (Metis has 4 cores, Europa 8). A Europa model built with Metis's share compiles, then fails to load.
-AXELERA_TARGETS = {"metis": ("omega", 0.25), "europa": ("europa", 0.125)}
+# Compiler settings per chip: a model runs on one AI core and gets that core's share of L2 memory (Metis has 4 cores,
+# Europa 8). A Europa model built with Metis's share compiles, then fails to load. Metis is generation "omega".
+AXELERA_TARGETS = {"metis": {"resources_used": 0.25}, "europa": {"generation": "europa", "resources_used": 0.125}}
 
 # Axelera exports mutate process-global state (the PROTOCOL_BUFFERS and PATH env vars below, plus any working-directory
 # files the compiler emits), so a module-level lock serializes concurrent in-process exports. Cross-process
@@ -86,12 +86,10 @@ def torch2axelera(
                 shutil.rmtree(output_dir)
 
             axelera_model_metadata = extract_ultralytics_metadata(model)
-            generation, l2_share = AXELERA_TARGETS[name]
             config = CompilerConfig(
                 model_metadata=axelera_model_metadata,
                 model_name=model_name,
-                generation=generation,
-                resources_used=l2_share,
+                **AXELERA_TARGETS[name],
                 aipu_cores_used=1,
                 multicore_mode="batch",
                 output_axm_format=True,
@@ -118,13 +116,6 @@ def torch2axelera(
                         if artifact_path.exists():
                             artifact_path.replace(output_dir / artifact_path.name)
                             break
-
-                # Remove intermediate compiler artifacts, keeping only the compiled model and config.
-                keep_suffixes = {".axm"}
-                keep_names = {"compiler_config_final.toml", "metadata.yaml"}
-                for f in output_dir.iterdir():
-                    if f.is_file() and f.suffix not in keep_suffixes and f.name not in keep_names:
-                        f.unlink()
 
                 if metadata is not None:
                     YAML.save(output_dir / "metadata.yaml", metadata)

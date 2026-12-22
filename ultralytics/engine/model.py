@@ -789,7 +789,7 @@ class Model(torch.nn.Module):
         """
         self._check_is_pytorch_model()
         if self.task == "ocr":
-            return str(self.model.export(**kwargs))
+            return str(self.model.export(**_handle_deprecation(kwargs)))
         from .exporter import Exporter, export_formats
 
         custom = {

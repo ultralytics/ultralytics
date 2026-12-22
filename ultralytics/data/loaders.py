@@ -575,7 +575,7 @@ class LoadImagesAndVideos:
 
     def _new_pdf(self, path: str):
         """Open a PDF document lazily with pypdfium2 for page-by-page streaming rasterization."""
-        check_requirements("pypdfium2>=4.30.0")
+        check_requirements("pypdfium2>=5.0.0")
         import pypdfium2 as pdfium
 
         self.pdf = pdfium.PdfDocument(path)

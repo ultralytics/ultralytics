@@ -134,6 +134,7 @@ class BasePredictor:
         scale_fill (bool): Whether pre_transform stretches images to imgsz instead of letterboxing them.
         default_conf (float): Confidence threshold used when the `conf` argument is unset.
         default_iou (float): NMS IoU threshold used when the `iou` argument is unset.
+        default_max_det (int): Maximum detections per image used when the `max_det` argument is unset.
 
     Methods:
         preprocess: Prepare input image before inference.

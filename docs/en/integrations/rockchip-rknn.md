@@ -168,7 +168,7 @@ The four INT8-only chips are calibrated on the default `coco8.yaml` in this tabl
 
 - **FP16**: the default for the seven chips that support it. It needs no calibration data.
 - **INT8**: `quantize=8` runs calibration images through the model and stores weights and activations as 8-bit integers. The export calibrates on the `val` split of `data`, or on the split you set with `split`, and warns below 300 images. Use `fraction` to limit the number of images.
-- **Mixed precision**: on the seven chips that support FP16, an INT8 export lets RKNN Toolkit keep layers in FP16 when quantization changes their output too much (`auto_hybrid`, at the toolkit's default threshold). YOLO26n keeps no layer in FP16 and YOLO26m keeps about a third of them, for a file of 26.3 MB against 44.5 MB in FP16. Larger depth models depend on this step: calibrated on indoor and street images, YOLO26m-depth in INT8 differs from the ONNX model by 2% to 3% with it and by 42% to 82% without it. The four INT8-only chips skip this step.
+- **Mixed precision**: on the seven chips that support FP16, an INT8 export lets RKNN Toolkit keep layers in FP16 when quantization changes their output too much (`auto_hybrid`, at the toolkit's default threshold). YOLO26n keeps no layer in FP16 and YOLO26m keeps about a third of them, for a file of 26.3 MB against 44.5 MB in FP16. Larger depth models depend on this step: calibrated on indoor and street images, YOLO26m-depth in INT8 differs from the ONNX model by 2% to 3% with it and by 42% to 82% without it. YOLO26l-depth and YOLO26x-depth still differ by 7% to 17% with it, so export those two in FP16. The four INT8-only chips skip this step.
 - **Detection head**: for detect, segment, pose, and OBB models, the INT8 `.rknn` file ends at the output convolutions of the head. The operations that decode those outputs into boxes are saved as [`tail.onnx`](#output-format) and run on the CPU of the device in floating point, because per-tensor INT8 cannot hold the pixel-range values of the box decoding.
 - **Depth models**: depth INT8 exports calibrate on the images of a depth dataset that have paired depth maps. Choose calibration images that span the near and far depth range of the deployment scene. With the default `depth8.yaml`, which has 4 validation images, a YOLO26n-depth INT8 model in the rknn-toolkit2 simulator returned depths up to 3.9 for a street image on which the FP16 model returned up to 13.9.
 - **Accuracy**: the table below compares the PyTorch model with an INT8 export for `rk3588` that uses the default calibration dataset of its task. It was measured in the rknn-toolkit2 simulator, not on Rockchip hardware, so validate an INT8 model on your device and your own data before you deploy it.
@@ -180,7 +180,7 @@ The four INT8-only chips are calibrated on the default `coco8.yaml` in this tabl
 | `yolo26n-pose.pt`  | COCO-Pose val2017, 1,667       | pose mAP50-95  | 0.556   | 0.532 |
 | `yolo26n-obb.pt`   | DOTAv1 val, 458 unsplit images | mAP50-95       | 0.342   | 0.332 |
 | `yolo26n-cls.pt`   | ImageNet val, 5,000            | top-1 accuracy | 0.722   | 0.705 |
-| `yolo26n-sem.pt`   | Cityscapes val, 500            | mIoU           | 0.713   | 0.713 |
+| `yolo26n-sem.pt`   | Cityscapes val, 500            | mIoU           | 0.713   | 0.712 |
 | `yolo26n-depth.pt` | NYU Depth V2 val, 654          | delta1         | 0.800   | 0.744 |
 
 With 128 training images from NYU Depth V2 as calibration data instead of the 4 images of the default `depth8.yaml`, the INT8 depth model reaches a delta1 of 0.797 to 0.800.
@@ -348,7 +348,7 @@ Use the name of the processor on the board, not the name of the board: `rk3588` 
 
 ### Should I export an RKNN model in FP16 or INT8?
 
-Start with FP16, the default. It needs no calibration data and returns its raw predictions without a second model on the CPU. Choose INT8 (`quantize=8`) when you need a smaller and faster model or when the chip is INT8-only: YOLO26n for the RK3588 is 4.2 MB in INT8 against 7.4 MB in FP16, and in the [benchmarks](#benchmarks), which were measured with an earlier export, INT8 ran YOLO26n at 41.2 ms per image against 58.5 ms in FP16. INT8 needs representative [calibration data](#quantization), and for detect, segment, pose, and OBB models it runs the box decoding on the CPU with `tail.onnx`. Measure latency and accuracy on your device before you choose.
+Start with FP16, the default. It needs no calibration data and returns its raw predictions without a second model on the CPU. Choose INT8 (`quantize=8`) when you need a smaller and faster model or when the chip is INT8-only: YOLO26n for the RK3588 is 4.2 MB in INT8 against 7.4 MB in FP16, and in the [benchmarks](#benchmarks), whose inference times were measured with an earlier export, INT8 ran YOLO26n at 41.2 ms per image against 58.5 ms in FP16. INT8 needs representative [calibration data](#quantization), and for detect, segment, pose, and OBB models it runs the box decoding on the CPU with `tail.onnx`. Measure latency and accuracy on your device before you choose.
 
 ### Can I test an RKNN model on my PC before I copy it to the device?
 

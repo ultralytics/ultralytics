@@ -75,12 +75,13 @@ The predict panel shows up to four example images from your model's linked datas
 For OBB models, aerial images of boats and an airport are shown instead. OCR models show an invoice, a parcel, a toll
 plaza, and a menu.
 
-On a model page, the first example runs automatically when the panel comes into view. On a deployment page, nothing runs
-until you choose an input.
+On a model page, the first example runs automatically when the panel comes into view. On a deployment page, no
+example runs automatically. If the deployment has a [background camera](#background-camera), the tab opens on its live
+stream for the workspace owner.
 
 !!! tip "Preloaded Images"
 
-    Example images are preloaded when the page loads, so clicking an example triggers near-instant inference with no download wait.
+    Example images are preloaded when you point to them, so clicking an example usually starts inference with no download wait.
 
 ### Webcam
 
@@ -108,7 +109,7 @@ The results panel shows:
 | ------------------- | -------------------------------------------------------------------------------- |
 | **Results summary** | Per-detection list, or the top 5 classes for classification and semantic models  |
 | **Speed stats**     | Preprocess, inference, postprocess, and network (ms)                             |
-| **Versions**        | Ultralytics and PyTorch versions, plus depth range or mask size where applicable |
+| **Versions**        | Ultralytics and PyTorch versions, plus the depth range for depth models          |
 
 Switch between three views at the top right of the panel:
 
@@ -122,8 +123,8 @@ intact, and **Clear image**. Clicking the image also enlarges it.
 
 Hover a detection's row to highlight its box, or hover a box on the image to highlight its row and scroll it into view
 in the list. With more than 10 results, the image shows boxes without labels so labels don't cover the objects; the
-list names each result, and the enlarged image keeps the labels. Long lists, such as a crowded retail shelf, scroll
-inside the panel.
+list names each result. The enlarged image also opens without labels; turn them on in its visibility menu. Long lists,
+such as a crowded retail shelf, scroll inside the panel.
 
 A model's Predict tab returns up to 1,000 results per image. RT-DETR models return at most 300, the number of queries in
 their decoder.
@@ -244,9 +245,9 @@ requests to the endpoint URL with its bound API key. A camera `source` without t
 
 The **Code** view in the model `Predict` tab contains example Python, JavaScript, and cURL requests, pre-filled with
 the confidence, IoU, and image size currently set on the sliders. The URL and key are placeholders until you deploy the
-model — a **Deploy** button next to the code tabs jumps to the model's `Deploy` tab. After deployment, the **Code**
-view in the deployment page's `Predict` tab fills in that endpoint's URL and, for workspace owners, its bound API
-key, ready to copy and run.
+model. If you can edit the model, a **Deploy** button next to the code tabs jumps to its `Deploy` tab. After
+deployment, the **Code** view in the deployment page's `Predict` tab fills in that endpoint's URL and, for workspace
+owners, its bound API key, ready to copy and run.
 
 ### Authentication
 

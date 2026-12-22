@@ -37,7 +37,7 @@ Open the relevant dataset or project and ask:
 
 ## Connect an Assistant with MCP
 
-To use the prompts above in Claude, ChatGPT, or another MCP client, [connect the Ultralytics MCP server](../mcp.md#connect). Sign in with Ultralytics and grant **View** to compare runs. Starting cloud training also requires **Train and deploy**.
+To use the prompts above in Claude, ChatGPT, or another MCP client, [connect the Ultralytics MCP server](../mcp.md#connect). Sign in with Ultralytics Platform and grant **View** to compare runs. Starting cloud training also requires **Train and deploy**.
 
 ## Use Your Own Coding Agent
 

@@ -16,7 +16,7 @@ RKNN is the model format of the [NPUs](https://www.ultralytics.com/glossary/neur
 | Output            | `yolo26n_rknn_model/`, a directory with `yolo26n-rk3588.rknn` and `metadata.yaml`; INT8 exports of detect, segment, pose, and OBB models add [`tail.onnx`](#output-format) |
 | Runs on           | The NPU of one Rockchip chip per export: RK3588, RK3576, RK3566, RK3568, RK3562, RK2118, RV1126B, RV1103, RV1106, RV1103B, or RV1106B, see [Target Chips](#target-chips)   |
 | Runtime           | RKNN Toolkit Lite2 (the `rknn-toolkit-lite2` Python package) on the Rockchip device                                                                                        |
-| Precision         | FP16 (default) and INT8; INT8 only on RV1103, RV1106, RV1103B, and RV1106B. There is no FP32 export. YOLO26n for the RK3588 is 7.4 MB in FP16 and 4.3 MB in INT8           |
+| Precision         | FP16 (default) and INT8; INT8 only on RV1103, RV1106, RV1103B, and RV1106B. There is no FP32 export. YOLO26n for the RK3588 is 7.4 MB in FP16 and 4.2 MB in INT8           |
 | Export host       | Linux x86-64 with Python 3.12 or older. Export on a PC and copy the exported directory to the Rockchip device                                                              |
 
 !!! tip "Export in the cloud"
@@ -28,7 +28,7 @@ RKNN is the model format of the [NPUs](https://www.ultralytics.com/glossary/neur
 Install the Ultralytics package in a separate virtual environment on an x86-64 Linux machine, together with the `protobuf` and `numpy` versions that the RKNN toolkit needs:
 
 ```bash
-pip install ultralytics "protobuf<7" "numpy<2.4"
+pip install ultralytics "protobuf<7" "numpy<2.2"
 ```
 
 The first export installs `onnx`, `onnxslim`, `onnxruntime`, and [`rknn-toolkit2`](https://github.com/airockchip/rknn-toolkit2) with its dependencies if they are missing. With a plain `pip install ultralytics`, the first export also replaces `numpy`, `protobuf`, and `setuptools` when their versions are outside the ranges below, so use a separate environment. It installs `protobuf` before the ONNX export loads it, but `numpy` is already loaded, so when it has to replace `numpy`, that export [fails](#limitations-and-troubleshooting), and the next one in a new process passes. The export has these version requirements:
@@ -38,7 +38,7 @@ The first export installs `onnx`, `onnxslim`, `onnxruntime`, and [`rknn-toolkit2
 | Python          | 3.12 or older, the newest version that `rknn-toolkit2` 2.3.2 has builds for          |
 | `rknn-toolkit2` | 2.3.2, the only release on PyPI in the required range (2.3.2 or newer and below 2.5) |
 | `onnx`          | 1.16.1 or newer and below 1.19.0                                                     |
-| `numpy`         | below 2.4                                                                            |
+| `numpy`         | 1.24 or newer and below 2.2                                                          |
 | `protobuf`      | below 7                                                                              |
 | `setuptools`    | below 82                                                                             |
 
@@ -164,14 +164,26 @@ The four INT8-only chips are calibrated on the default `coco8.yaml` in this tabl
 | `quantize`    | Precision | Calibration data | Files for YOLO26n and `rk3588`        | Size              |
 | ------------- | --------- | ---------------- | ------------------------------------- | ----------------- |
 | unset or `16` | FP16      | No               | `yolo26n-rk3588.rknn`                 | 7.4 MB            |
-| `8`           | INT8      | Yes              | `yolo26n-rk3588.rknn` and `tail.onnx` | 4.3 MB and 0.2 MB |
+| `8`           | INT8      | Yes              | `yolo26n-rk3588.rknn` and `tail.onnx` | 4.2 MB and 0.2 MB |
 
 - **FP16**: the default for the seven chips that support it. It needs no calibration data.
 - **INT8**: `quantize=8` runs calibration images through the model and stores weights and activations as 8-bit integers. The export calibrates on the `val` split of `data`, or on the split you set with `split`, and warns below 300 images. Use `fraction` to limit the number of images.
-- **Mixed precision**: on the seven chips that support FP16, an INT8 export lets RKNN Toolkit keep layers in FP16 when quantization changes their output too much (`auto_hybrid`). The four INT8-only chips skip this step.
+- **Mixed precision**: on the seven chips that support FP16, an INT8 export lets RKNN Toolkit keep layers in FP16 when quantization changes their output too much (`auto_hybrid`, at the toolkit's default threshold). YOLO26n keeps no layer in FP16 and YOLO26m keeps about a third of them, for a file of 26.3 MB against 44.5 MB in FP16. Larger depth models depend on this step: calibrated on indoor and street images, YOLO26m-depth in INT8 differs from the ONNX model by 2% to 3% with it and by 42% to 82% without it. The four INT8-only chips skip this step.
 - **Detection head**: for detect, segment, pose, and OBB models, the INT8 `.rknn` file ends at the output convolutions of the head. The operations that decode those outputs into boxes are saved as [`tail.onnx`](#output-format) and run on the CPU of the device in floating point, because per-tensor INT8 cannot hold the pixel-range values of the box decoding.
 - **Depth models**: depth INT8 exports calibrate on the images of a depth dataset that have paired depth maps. Choose calibration images that span the near and far depth range of the deployment scene. With the default `depth8.yaml`, which has 4 validation images, a YOLO26n-depth INT8 model in the rknn-toolkit2 simulator returned depths up to 3.9 for a street image on which the FP16 model returned up to 13.9.
-- **On-device status**: INT8 exports of every task were run in the rknn-toolkit2 simulator and compared with the ONNX model on a single image. Their accuracy has not been measured on a dataset or on Rockchip hardware, so validate an INT8 model on your device and your own data before you deploy it.
+- **Accuracy**: the table below compares the PyTorch model with an INT8 export for `rk3588` that uses the default calibration dataset of its task. It was measured in the rknn-toolkit2 simulator, not on Rockchip hardware, so validate an INT8 model on your device and your own data before you deploy it.
+
+| Model              | Validation images                 | Metric         | PyTorch | INT8  |
+| ------------------ | --------------------------------- | -------------- | ------- | ----- |
+| `yolo26n.pt`       | COCO val2017, 5,000               | mAP50-95       | 0.403   | 0.389 |
+| `yolo26n-seg.pt`   | COCO val2017, 1,000               | mask mAP50-95  | 0.349   | 0.339 |
+| `yolo26n-pose.pt`  | COCO-Pose val2017, 1,667          | pose mAP50-95  | 0.556   | 0.532 |
+| `yolo26n-obb.pt`   | DOTAv1 val, 458 unsplit images    | mAP50-95       | 0.342   | 0.332 |
+| `yolo26n-cls.pt`   | ImageNet val, 5,000               | top-1 accuracy | 0.722   | 0.705 |
+| `yolo26n-sem.pt`   | Cityscapes val, 500               | mIoU           | 0.713   | 0.713 |
+| `yolo26n-depth.pt` | NYU Depth V2 val, 654             | delta1         | 0.800   | 0.744 |
+
+With 128 training images from NYU Depth V2 as calibration data instead of the 4 images of the default `depth8.yaml`, the INT8 depth model reaches a delta1 of 0.797 to 0.800.
 
 !!! example
 
@@ -272,7 +284,7 @@ An earlier version of this workflow was tested on a [Radxa Rock 5B](https://radx
 
 - **Export host**: export on an x86-64 Linux machine. On macOS the export cannot install `rknn-toolkit2` and fails with `No module named 'rknn'`; the package has no macOS or Windows builds. Export on ARM64 Linux, including Rockchip boards, is untested and not supported: Ultralytics tests the RKNN export only on x86-64 Linux.
 - **Python version**: `rknn-toolkit2` 2.3.2 has builds for Python 3.12 and older. On a newer Python, create the environment with Python 3.12.
-- **First export in a new environment**: in an environment with `numpy` 2.4 or newer, the first export replaces `numpy` while the old version is loaded and fails with `TypeError: only 0-dimensional arrays can be converted to Python scalars`. Run the export again in a new process, which means a kernel restart in a notebook, or install `"protobuf<7" "numpy<2.4"` before the first export as in the [Quickstart](#quickstart).
+- **First export in a new environment**: in an environment with `numpy` 2.2 or newer, the first export replaces `numpy` while the old version is loaded and fails with an error that names `numpy`, for example `AttributeError: module 'numpy' has no attribute '_no_nep50_warning'`. Run the export again in a new process, which means a kernel restart in a notebook, or install `"protobuf<7" "numpy<2.2"` before the first export as in the [Quickstart](#quickstart).
 - **RKNN models do not run on a PC**: predicting or validating with `YOLO("yolo26n_rknn_model")` fails with `RKNN inference is only supported on Rockchip devices.` on a PC, and on a board whose `/proc/device-tree/compatible` string does not end with one of the [supported chip names](#target-chips). Print it with `cat /proc/device-tree/compatible`.
 - **FP32**: `quantize=32` fails with `quantize=32 (FP32) is not supported; format='rknn' supports quantize=16 (FP16), 8 (INT8).`
 - **INT8-only chips**: for `rv1103`, `rv1106`, `rv1103b`, and `rv1106b`, an export without `quantize` logs `Rockchip target 'rv1106' requires INT8 quantization, enabling it.` and builds an INT8 model, and `quantize=16` fails with `Rockchip target 'rv1106' only supports INT8, but got quantize=16.`
@@ -295,30 +307,30 @@ For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md)
 
 ## Benchmarks
 
-YOLO26 benchmarks below were run by the Ultralytics team on Radxa Rock 5B based on Rockchip RK3588 with `rknn` model format measuring speed and accuracy.
+The YOLO26 benchmarks below are for the Rockchip RK3588. Inference time was measured on a Radxa Rock 5B, and size and accuracy come from current exports in the rknn-toolkit2 simulator.
 
 !!! tip "Performance"
 
     | Model   | Format | Precision | Status | Size (MB) | mAP<sub>50-95</sub>(B) | Inference time (ms/im) |
     | ------- | ------ | --------- | ------ | --------- | ---------------------- | ---------------------- |
-    | YOLO26n | `rknn` | FP16      | ✅     | 7.2       | 0.477                  | 58.5                   |
-    | YOLO26n | `rknn` | INT8      | ✅     | 4.1       | 0.463                  | 41.2                   |
-    | YOLO26s | `rknn` | FP16      | ✅     | 21.0      | 0.569                  | 93.8                   |
-    | YOLO26s | `rknn` | INT8      | ✅     | 12.0      | 0.554                  | 61.9                   |
-    | YOLO26m | `rknn` | FP16      | ✅     | 43.0      | 0.608                  | 226.3                  |
-    | YOLO26m | `rknn` | INT8      | ✅     | 22.0      | 0.603                  | 122.0                  |
-    | YOLO26l | `rknn` | FP16      | ✅     | 53.0      | 0.628                  | 264.7                  |
-    | YOLO26l | `rknn` | INT8      | ✅     | 28.0      | 0.617                  | 145.3                  |
-    | YOLO26x | `rknn` | FP16      | ✅     | 113.0     | 0.664                  | 655.4                  |
-    | YOLO26x | `rknn` | INT8      | ✅     | 58.0      | 0.649                  | 287.4                  |
+    | YOLO26n | `rknn` | FP16      | ✅     | 7.4       | 0.480                  | 58.5                   |
+    | YOLO26n | `rknn` | INT8      | ✅     | 4.2       | 0.470                  | 41.2                   |
+    | YOLO26s | `rknn` | FP16      | ✅     | 21.9      | 0.571                  | 93.8                   |
+    | YOLO26s | `rknn` | INT8      | ✅     | 13.2      | 0.559                  | 61.9                   |
+    | YOLO26m | `rknn` | FP16      | ✅     | 44.5      | 0.622                  | 226.3                  |
+    | YOLO26m | `rknn` | INT8      | ✅     | 26.3      | 0.607                  | 122.0                  |
+    | YOLO26l | `rknn` | FP16      | ✅     | 54.6      | 0.631                  | 264.7                  |
+    | YOLO26l | `rknn` | INT8      | ✅     | 35.5      | 0.614                  | 145.3                  |
+    | YOLO26x | `rknn` | FP16      | ✅     | 117.6     | 0.666                  | 655.4                  |
+    | YOLO26x | `rknn` | INT8      | ✅     | 71.1      | 0.658                  | 287.4                  |
 
-    Benchmarked with `ultralytics 8.4.60`
+    Size and accuracy with `ultralytics 8.4.254`, inference time with `ultralytics 8.4.60`
 
     !!! note
 
-        Validation for the above benchmarks was done using the [COCO128](https://platform.ultralytics.com/ultralytics/datasets/coco128) dataset. Inference time does not include pre/post-processing. The INT8 rows will be refreshed once the current INT8 export path (host-side decode and `auto_hybrid`) is validated on Rockchip hardware.
+        Validation for the above benchmarks was done using the [COCO128](https://platform.ultralytics.com/ultralytics/datasets/coco128) dataset. Inference time does not include pre/post-processing. The INT8 inference times are for earlier exports that ran the box decoding on the NPU and kept no layer in FP16, so expect different times from a current export.
 
-The sizes in the table were recorded with that earlier version; the sizes elsewhere on this page are the `.rknn` file of a current export in MB (10^6 bytes). The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints on the full COCO validation set.
+All sizes on this page are the `.rknn` file in MB (10^6 bytes). The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints on the full COCO validation set.
 
 ## About RKNN
 
@@ -336,7 +348,7 @@ Use the name of the processor on the board, not the name of the board: `rk3588` 
 
 ### Should I export an RKNN model in FP16 or INT8?
 
-Start with FP16, the default. It needs no calibration data and returns its raw predictions without a second model on the CPU. Choose INT8 (`quantize=8`) when you need a smaller and faster model or when the chip is INT8-only: YOLO26n for the RK3588 is 4.3 MB in INT8 against 7.4 MB in FP16, and in the [benchmarks](#benchmarks), which were measured with an earlier export, INT8 ran YOLO26n at 41.2 ms per image against 58.5 ms in FP16. INT8 needs representative [calibration data](#quantization), and for detect, segment, pose, and OBB models it runs the box decoding on the CPU with `tail.onnx`. Measure latency and accuracy on your device before you choose.
+Start with FP16, the default. It needs no calibration data and returns its raw predictions without a second model on the CPU. Choose INT8 (`quantize=8`) when you need a smaller and faster model or when the chip is INT8-only: YOLO26n for the RK3588 is 4.2 MB in INT8 against 7.4 MB in FP16, and in the [benchmarks](#benchmarks), which were measured with an earlier export, INT8 ran YOLO26n at 41.2 ms per image against 58.5 ms in FP16. INT8 needs representative [calibration data](#quantization), and for detect, segment, pose, and OBB models it runs the box decoding on the CPU with `tail.onnx`. Measure latency and accuracy on your device before you choose.
 
 ### Can I test an RKNN model on my PC before I copy it to the device?
 

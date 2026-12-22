@@ -105,11 +105,11 @@ The panel also shows preprocess, inference, postprocess, and network timing.
 
 The results panel shows:
 
-| Field               | Description                                                                      |
-| ------------------- | -------------------------------------------------------------------------------- |
-| **Results summary** | Per-detection list, or the top 5 classes for classification and semantic models  |
-| **Speed stats**     | Preprocess, inference, postprocess, and network (ms)                             |
-| **Versions**        | Ultralytics and PyTorch versions, plus the depth range for depth models          |
+| Field               | Description                                                                     |
+| ------------------- | ------------------------------------------------------------------------------- |
+| **Results summary** | Per-detection list, or the top 5 classes for classification and semantic models |
+| **Speed stats**     | Preprocess, inference, postprocess, and network (ms)                            |
+| **Versions**        | Ultralytics and PyTorch versions, plus the depth range for depth models         |
 
 Switch between three views at the top right of the panel:
 

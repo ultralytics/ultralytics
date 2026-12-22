@@ -69,14 +69,14 @@ To test images without writing code, open the [Predict tab in Ultralytics Platfo
 
 ## Inference Sources
 
-The table marks continuous or multi-image sources with ✅. Use `stream=True` to iterate over them without retaining every result.
+The table marks sources that load step by step with ✅. Use `stream=True` to iterate over them without retaining every result.
 
 | Source                                                | Example                                    | Type            | Notes                                                                                          |
 | ----------------------------------------------------- | ------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
 | image                                                 | `'image.jpg'`                              | `str` or `Path` | Single image file.                                                                             |
 | URL                                                   | `'https://ultralytics.com/images/bus.jpg'` | `str`           | URL to an image, PDF, or video file.                                                           |
 | screenshot ✅                                         | `'screen'`                                 | `str`           | Capture the screen continuously until stopped.                                                 |
-| PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels. Open raw bytes this way: `Image.open(io.BytesIO(data))`.         |
+| PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels. Open raw image bytes with `Image.open(io.BytesIO(data))`.        |
 | [OpenCV](https://www.ultralytics.com/glossary/opencv) | `cv2.imread('image.jpg')`                  | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
 | NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
 | torch                                                 | `torch.zeros(16,3,320,640)`                | `torch.Tensor`  | BCHW format with RGB channels `float32 (0.0-1.0)`.                                             |

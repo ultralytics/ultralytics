@@ -31,7 +31,7 @@ instance across files to load the model once.
         # Pass an image or a PDF; you get one result per image or page
         results = model("page.jpg")
 
-        # Words are in reading order; confidence runs from 0 to 1
+        # Words are in reading order; confidence runs from 0.6 to 1 (lower reads are dropped)
         for word in results[0].texts:
             print(word["line"], word["text"], word["confidence"])
 
@@ -40,9 +40,9 @@ instance across files to load the model once.
         ```
 
         Pass an image, PDF, or video by path or URL, a folder of images, a pattern such as `"scans/*.pdf"`, a list of
-        images, a PIL image, a NumPy array (BGR), a tensor, or a CSV file of paths. For several PDFs use a pattern: a
-        folder skips them and a list cannot hold them. Open raw bytes with PIL first. See
-        [every input source](../modes/predict.md#inference-sources).
+        images, a PIL image, a NumPy array (BGR), a tensor, or a CSV file of paths. For several PDFs use a pattern that
+        ends in `.pdf`: a folder skips them and a list cannot hold them. Open raw image bytes with PIL first, and save
+        PDF bytes to a `.pdf` file. See [every input source](../modes/predict.md#inference-sources).
 
     === "CPU (Presaved OpenVINO)"
 
@@ -220,9 +220,9 @@ OpenVINO and TensorRT.
 Check `len(result.obb)` after reading a page. It includes detections with empty reads.
 
 - **At the limit**, increase `max_det`, for example `model(image, max_det=4096)` (default is `2048`).
-- **Below the limit**, small print can disappear when the page is downscaled. PDF pages are rendered at 150 dpi, so
-  render the page yourself at 300 dpi, for example
-  `image = pypdfium2.PdfDocument("document.pdf")[0].render(scale=300 / 72).to_pil()`, and pass
+- **Below the limit**, small print can disappear when a large page is downscaled, or when a scanned PDF is rendered at
+  the default 150 dpi. Render a PDF page at 300 dpi with
+  `image = pypdfium2.PdfDocument("document.pdf")[0].render(scale=300 / 72).to_pil()` after `import pypdfium2`, and pass
   `model(image, imgsz=2048, max_det=4096)` (presaved TensorRT engines support up to `2048x2048`).
 
 ## How Unified Crop-Free YOLO26-OCR Works

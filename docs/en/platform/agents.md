@@ -37,7 +37,7 @@ Click **Add block > Templates**, choose a workflow, then click **Load Template**
 | **Find Missing Annotations**     | Checks unannotated training images for people and collects matches for review. |
 | **Capture and Alert**            | Saves a matching image to a dataset and sends a Slack message.                 |
 
-![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/6aed30a4bb3d1b9903aac5eb503a0db0.avif)<!-- screenshot -->
+![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/a167b2942a01f3c19a81ecdd57a6ed1e.avif)<!-- screenshot -->
 
 For **YOLO → LLM Monitor**, open **Describe the scene** to change the model or prompt. The workspace owner must [add the provider key](account/api-keys.md#provider-keys-for-agents-and-annotation) for the selected model. The monitor analyzes the input each time you click **Run**.
 

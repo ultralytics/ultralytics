@@ -38,12 +38,19 @@ def slugify(text):
 def _compact_plot(plot, n=101):
     """Reduce plot data to what Platform renders so the completion payload stays bounded for any class count.
 
-    Platform draws the first 100 confusion matrix classes and per-class curves up to 20 classes, else only the mean.
+    Platform draws the 100 confusion matrix classes with the most errors, and per-class curves up to 20 classes, else
+    only the mean.
     """
     import numpy as np
 
-    if "matrix" in plot:  # Platform draws the first 100 classes, normalized by column totals over all rows
-        return {**plot, "matrix": (m := np.array(plot["matrix"])[:, :100])[:100].tolist(), "totals": m.sum(0).tolist()}
+    if "matrix" in plot:  # normalized by column totals over all rows
+        m = np.array(plot["matrix"])
+        totals = m.sum(0)
+        if len(m) > 100:  # the last row and 99 classes with the most errors
+            errors = (totals + m.sum(1) - 2 * m.diagonal())[:-1]
+            idx = np.append(np.sort(np.argsort(-errors, kind="stable")[:99]), len(m) - 1)
+            m, totals, plot = m[np.ix_(idx, idx)], totals[idx], {**plot, "classes": idx.tolist()}
+        return {**plot, "matrix": m.tolist(), "totals": totals.tolist()}
 
     x, y = np.array(plot["x"]), np.array(plot["y"])
     if len(y) > 20:  # mean curve and AP only, so rows no longer map to classes

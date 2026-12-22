@@ -32,10 +32,6 @@ keywords: Ultralytics, ultralytics.models.yolo.ocr, API reference, YOLO, Python
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.yolo.ocr._TRTRunner
-
-<br><br><hr><br>
-
 ## ::: ultralytics.models.yolo.ocr.OCRModel
 
 <br><br><hr><br>
@@ -45,6 +41,10 @@ keywords: Ultralytics, ultralytics.models.yolo.ocr, API reference, YOLO, Python
 <br><br><hr><br>
 
 ## ::: ultralytics.models.yolo.ocr.OCRPredictor
+
+<br><br><hr><br>
+
+## ::: ultralytics.models.yolo.ocr._is_rtl
 
 <br><br><hr><br>
 

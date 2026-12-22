@@ -498,6 +498,8 @@ class OCRPredictor(BasePredictor):
             )
 
         words: list[tuple[str, list[list[float]]]] = []
+        rot_rad = math.radians(page.get_rotation())
+        sin_a = cos_a = 0.0
         with closing(page.get_textpage()) as tp:
             cur_chars: list[str] = []
             cur_box: list[float] | None = None
@@ -520,10 +522,15 @@ class OCRPredictor(BasePredictor):
                 x1, y1, x2, y2 = to_px(*tp.get_charbox(idx))
                 if x2 <= x1 and y2 <= y1:
                     continue
+                ang = rot_rad + pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
+                sin_a += math.sin(ang)
+                cos_a += math.cos(ang)
                 if prev_box is not None:
                     px1, py1, px2, py2 = prev_box
                     ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
-                    if max(0.0, y1 - py2, py1 - y2) > 0.35 * ch_s or max(0.0, x1 - px2, px1 - x2) > 0.6 * ch_s:
+                    vert = abs(math.sin(ang)) > abs(math.cos(ang))
+                    dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
+                    if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
                         flush()
                 cur_chars.append(chr(code))
                 prev_box = (x1, y1, x2, y2)
@@ -534,6 +541,7 @@ class OCRPredictor(BasePredictor):
                 )
             flush()
 
+        pdf_angle = math.atan2(sin_a, cos_a) if (sin_a or cos_a) else 0.0
         img_boxes, top_form = [], None
         for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
             if obj.level == 0:
@@ -547,7 +555,7 @@ class OCRPredictor(BasePredictor):
                 x1, y1, x2, y2 = to_px(*target.get_bounds())
                 if x2 - x1 >= 20 and y2 - y1 >= 20:
                     img_boxes.append((x1, y1, x2, y2))
-        self._pdf_meta[page_path] = (words, img_boxes)
+        self._pdf_meta[page_path] = (words, img_boxes, pdf_angle)
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
         """Skip neural inference for pure digital PDF pages that have embedded text and no raster images."""
@@ -772,7 +780,7 @@ class OCRPredictor(BasePredictor):
 
         results = []
         for i, (pred, orig_img, img_path, pdf_info) in enumerate(zip(dets, orig_imgs, self.batch[0], pdf_batch)):
-            pdf_words, img_boxes = pdf_info if pdf_info is not None else ([], [])
+            pdf_words, img_boxes, pdf_angle = pdf_info if pdf_info is not None else ([], [], 0.0)
             rboxes = torch.cat([pred[:, :4], pred[:, -1:]], dim=-1)
             if len(pred) and p0 is not None and not (pdf_words and not img_boxes):
                 boxes_lb = ops.xyxyxyxy2xywhr(ops.xywhr2xyxyxyxy(rboxes.cpu().numpy()))
@@ -807,7 +815,7 @@ class OCRPredictor(BasePredictor):
                     for j, (txt, poly) in enumerate(pdf_words)
                 ] + [{**w, "detection_index": len(pdf_words) + j} for j, w in enumerate(kept)]
                 polys = np.array([m["polygon"] for m in merged], dtype=np.float32)
-                texts = self._order_texts(merged, polys)
+                texts = self._order_texts(merged, polys, pdf_angle)
                 xywhr = torch.as_tensor(ops.xyxyxyxy2xywhr(polys), device=self.device, dtype=torch.float32)
                 dconfs = torch.tensor(
                     [[m["detection_confidence"], 0.0] for m in merged], device=self.device, dtype=torch.float32

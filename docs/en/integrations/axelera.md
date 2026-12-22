@@ -29,9 +29,9 @@ Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860
 
 Metis and Europa use the same `export`, `predict`, and `val` commands and the same output directory. The only option that differs is `name`:
 
-| Device | Export with                                    | Status in Voyager SDK 1.10 | Board firmware                               |
-| ------ | ---------------------------------------------- | -------------------------- | -------------------------------------------- |
-| Metis (4 AI cores) | `format="axelera"`, the same as `name="metis"` | Supported                  | No update required                           |
+| Device              | Export with                                    | Status in Voyager SDK 1.10 | Board firmware                               |
+| ------------------- | ---------------------------------------------- | -------------------------- | -------------------------------------------- |
+| Metis (4 AI cores)  | `format="axelera"`, the same as `name="metis"` | Supported                  | No update required                           |
 | Europa (8 AI cores) | `format="axelera", name="europa"`              | Pre-production use only    | [Update to 1.10.0-rc5](#driver-installation) |
 
 A model runs only on the chip it was compiled for, which `metadata.yaml` records as `args.name`. Exports without `args.name`, from earlier Ultralytics versions, are Metis models. The Axelera runtime runs a model on the cores of every Axelera device of the machine, so use a machine with devices of one chip.

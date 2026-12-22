@@ -38,7 +38,8 @@ instance across files to load the model once.
     === "CPU (Presaved OpenVINO)"
 
         Export once to save a portable OpenVINO checkpoint (`det.xml`, `head.xml`, `metadata.yaml`), then load the
-        presaved directory directly in `YOLO` for ~4.3x faster CPU inference:
+        presaved directory directly in `YOLO` for ~4.3x faster CPU inference (one page at default threads, see
+        [Runtime Speedups](#runtime-speedups-yolo26m-ocrpt)):
 
         ```python
         from ultralytics import YOLO
@@ -100,11 +101,13 @@ instance across files to load the model once.
             print(page, " ".join(word["text"] for word in result.texts))
         ```
 
-        PDF streaming works with every YOLO task (`detect`, `segment`, `obb`, `ocr`, etc.).
+        PDF streaming works with every YOLO task (`detect`, `segment`, `obb`, `ocr`, etc.). See
+        [PDF sources and limits](../modes/predict.md#documents).
 
 ## OCR Results
 
-`result.texts` contains one record per nonempty read in original image coordinates, even on rotated pages. `result.obb`
+`result.texts` contains one record per read, of one or more words, in original image coordinates, even on rotated pages.
+Reads with a recognition confidence below 0.6 are dropped. `result.obb`
 holds the corresponding oriented bounding boxes, and `result.to_json()` / `result.to_csv()` / `result.to_df()` export
 the recognized words directly.
 
@@ -129,6 +132,22 @@ lines = [" ".join(text["text"] for text in group) for _, group in groupby(words,
 print("\n".join(lines))
 with open("words.json", "w", encoding="utf-8") as f:
     json.dump(words, f, ensure_ascii=False)
+```
+
+### Read Text Inside Your Own Detections
+
+To read only a label, a license plate, or a screen, find it with your own detector and pass each crop to the OCR model:
+
+```python
+from ultralytics import YOLO
+
+detector = YOLO("path/to/best.pt")  # your trained detection model
+ocr = YOLO("yolo26m-ocr.pt")
+
+result = detector("image.jpg")[0]
+for x1, y1, x2, y2 in result.boxes.xyxy.int().tolist():
+    crop = result.orig_img[y1:y2, x1:x2]
+    print([text["text"] for text in ocr(crop)[0].texts])
 ```
 
 ### Try the Demo
@@ -157,17 +176,26 @@ Select the parcel to read its shipping label. The demo shows mean detection conf
 Start with `YOLO("yolo26m-ocr.pt")`. The default `imgsz=1920` retains small print without upscaling smaller images.
 Export once to OpenVINO for CPU or TensorRT for NVIDIA GPUs and load the presaved checkpoint directly in production.
 
-| Goal                         | Load with `YOLO(...)`                | Trade-off                                                                                  |
-| ---------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
-| Balanced accuracy & speed    | `YOLO("yolo26m-ocr.pt")`             | Single 82 MB 9-script checkpoint, FP16 on CUDA, HW BF16 on modern CPUs.                    |
-| Peak accuracy                | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across scene text, receipts, and multilingual forms (258 MB).             |
-| Smallest download / fastest  | `YOLO("yolo26n-ocr.pt")`             | Compact 9.4 MB nano checkpoint ideal for CI and edge devices.                              |
-| Fast CPU inference           | `YOLO("yolo26m-ocr_openvino_model")` | Presaved OpenVINO IR exported via `model.export(format="openvino")` (~4.3x faster on CPU). |
-| Peak NVIDIA GPU throughput   | `YOLO("yolo26m-ocr.engine")`         | Presaved FP16 TensorRT engine exported via `model.export(format="engine")`.                |
-| Lower latency on clean scans | `model("page.jpg", imgsz=1600)`      | Faster throughput on clean high-DPI scans; pass `imgsz=2048` for very dense pages.         |
+| Goal                         | Load with `YOLO(...)`                | Trade-off                                                                                                                  |
+| ---------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Balanced accuracy & speed    | `YOLO("yolo26m-ocr.pt")`             | Single 82 MB 9-script checkpoint, FP16 on CUDA, HW BF16 on modern CPUs.                                                    |
+| Peak accuracy                | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across scene text, receipts, and multilingual forms (258 MB).                                             |
+| Smallest download / fastest  | `YOLO("yolo26n-ocr.pt")`             | Compact 9.4 MB nano checkpoint ideal for CI and edge devices.                                                              |
+| Fast CPU inference           | `YOLO("yolo26m-ocr_openvino_model")` | Presaved OpenVINO IR exported via `model.export(format="openvino")` (~4.3x faster on CPU for one page at default threads). |
+| Peak NVIDIA GPU throughput   | `YOLO("yolo26m-ocr.engine")`         | Presaved FP16 TensorRT engine exported via `model.export(format="engine")`.                                                |
+| Lower latency on clean scans | `model("page.jpg", imgsz=1600)`      | Faster throughput on clean high-DPI scans; pass `imgsz=2048` for very dense pages.                                         |
 
 YOLO26-OCR checkpoints come in five sizes (`yolo26n-ocr.pt`, `yolo26s-ocr.pt`, `yolo26m-ocr.pt`, `yolo26l-ocr.pt`, and
 `yolo26x-ocr.pt`), all sharing the same unified 9-script vocabulary and crop-free architecture.
+
+### Prediction Defaults and Limits
+
+YOLO26-OCR models use their own prediction defaults, which differ from the general
+[inference arguments](../modes/predict.md#inference-arguments): `conf=0.18`, `iou=0.45`, `max_det=2048`, and
+`imgsz=1920`.
+
+They support prediction and export only. Training and validation are not available, and the only export formats are
+OpenVINO and TensorRT.
 
 ### Why are words missing on dense pages?
 
@@ -244,6 +272,22 @@ plotting):
 | **TensorRT (presaved `.engine`)** | **`yolo26m-ocr.engine`**         | **NVIDIA RTX PRO 6000 Blackwell** | **XFUND-350 dense forms**        |          **40.5** | **1.65x faster** on GPU via `model.export(format="engine")`.   |
 | PyTorch (HW BF16)                 | `yolo26m-ocr.pt`                 | CPU (AMD EPYC 9655)               | Single page, default threads     |           3,139.5 | Pure PyTorch, zero extra runtime packages.                     |
 | **OpenVINO (FP16 IR / HW BF16)**  | **`yolo26m-ocr_openvino_model`** | **CPU (AMD EPYC 9655)**           | **Single page, default threads** |         **731.1** | **4.29x faster** on CPU via `model.export(format="openvino")`. |
+
+## Migrate from solutions.OCR
+
+Ultralytics 8.4.253 replaced `solutions.OCR` with YOLO26-OCR models that load in `YOLO`. Older Python code now raises
+`AttributeError`, and `yolo solutions ocr` warns that `ocr` is not a valid solution and runs
+[object counting](object-counting.md) instead.
+
+|        | 8.4.252 and earlier                    | 8.4.253 and later                                   |
+| ------ | -------------------------------------- | --------------------------------------------------- |
+| Python | `solutions.OCR()("page.jpg").texts`    | `YOLO("yolo26m-ocr.pt")("page.jpg")[0].texts`       |
+| CLI    | `yolo solutions ocr source="page.jpg"` | `yolo predict model=yolo26m-ocr.pt source=page.jpg` |
+
+The `recognizer` argument has no equivalent, because one model now detects and reads. For faster inference, export to
+[OpenVINO or TensorRT](#how-do-i-export-presaved-openvino-or-tensorrt-checkpoints) instead. To keep the old pipeline,
+pin `ultralytics==8.4.252`. If you passed your own detector as `model`, see
+[Read Text Inside Your Own Detections](#read-text-inside-your-own-detections).
 
 ## Dependencies and Licenses
 

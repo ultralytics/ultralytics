@@ -86,7 +86,7 @@ Select a block to edit its settings. A Gate routes each input through **True** w
 
 ### Find Objects by Name
 
-Use the **VLM** block to detect objects that no YOLO model in your workspace is trained on. Choose [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) 2B or 4B and enter the **Classes to find**, separated by commas, such as `forklift, safety vest`. The block returns labeled boxes that you can view in an **Output** or count in a **Gate**.
+Use the **VLM** block to detect objects that no YOLO model in your workspace is trained on. Choose [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) 2B or 4B and enter the **Classes to find**, separated by commas, such as `forklift, safety vest`. The block returns labeled boxes that you can view in an **Output** or count in a **Gate**. A block takes 1 to 200 class names of up to 100 characters each.
 
 VLM detections have no confidence scores, so a Gate that reads a VLM block measures the detection count.
 
@@ -153,6 +153,7 @@ start from the canvas: open a saved agent at `https://platform.ultralytics.com/a
 
 - **The run exceeds the shared trial limits:** select a dedicated deployment, including an eligible free deployment, or reduce the image resolution, input count, and model/provider calls.
 - **The execution deployment shows Preparing… or Unavailable:** **Run** stays disabled until the selected deployment is ready. A new deployment shows **Preparing…** until it is ready, so wait for it. A deployment that is stopped, failed, deleted, or renamed shows **Unavailable**: start a stopped one from [Deployments](deploy/index.md), or pick **Shared trial · 60 seconds** or another ready deployment in the execution selector next to **Run**.
+- **The run fails with "This deployment is too old for VLM blocks":** the deployment selected next to **Run** predates the VLM block. Select a newer deployment there or [create one](deploy/endpoints.md#create-endpoint).
 - **A provider key is missing:** [connect the selected provider](account/api-keys.md#provider-keys-for-agents-and-annotation) in **Settings > API Keys**. In a team workspace, ask the workspace owner to add or replace the key.
 - **No images reach the destination:** check the source split and **Include images**, then compare the Gate counts with the branch connected to the destination.
 - **Collected images have no labels:** check **Copy** on the destination. **Images only** drops labels. To keep existing labels, choose **All annotations** or **Selected class only**.

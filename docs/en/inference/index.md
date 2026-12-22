@@ -455,7 +455,7 @@ for text in ocr.read(&image, &result)? {
 }
 ```
 
-`predict --ocr` draws each text like the Python solution, and `--line-width`, `--show-labels`, and `--show-conf` apply to it too.
+`predict --ocr` draws each text on the annotated image, and `--line-width`, `--show-labels`, and `--show-conf` apply to it too.
 
 ## Object tracking
 

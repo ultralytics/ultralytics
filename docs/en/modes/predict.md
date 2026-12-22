@@ -65,7 +65,7 @@ For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo11-
 
 To test images without writing code, open the [Predict tab in Ultralytics Platform](../platform/deploy/inference.md). Adjust the confidence threshold and compare the boxes with the per-class scores.
 
-[![Ultralytics Platform showing construction equipment detections, per-class confidence and inference time](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform showing construction PPE detections, per-class confidence and inference time](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)](https://platform.ultralytics.com)
 
 ## Inference Sources
 
@@ -81,6 +81,7 @@ The table marks continuous or multi-image sources with ✅. Use `stream=True` to
 | NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
 | torch                                                 | `torch.zeros(16,3,320,640)`                | `torch.Tensor`  | BCHW format with RGB channels `float32 (0.0-1.0)`.                                             |
 | CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV file containing paths to images, videos, or directories.                                   |
+| PDF ✅                                                | `'document.pdf'`                           | `str` or `Path` | [PDF file](#documents) from Ultralytics 8.4.253, one result per page.                          |
 | video ✅                                              | `'video.mp4'`                              | `str` or `Path` | Video file in formats like MP4, AVI, etc.                                                      |
 | directory ✅                                          | `'path/'`                                  | `str` or `Path` | Path to a directory containing images or videos.                                               |
 | glob ✅                                               | `'path/*.jpg'`                             | `str`           | Glob pattern to match multiple files. Use the `*` character as a wildcard.                     |
@@ -486,6 +487,16 @@ The below table contains valid Ultralytics video formats.
 | `.wmv`         | `yolo predict source=video.wmv`  | [Windows Media Video](https://en.wikipedia.org/wiki/Windows_Media_Video)         |
 | `.webm`        | `yolo predict source=video.webm` | [WebM Project](https://en.wikipedia.org/wiki/WebM)                               |
 
+### Documents
+
+From Ultralytics 8.4.253, every YOLO task accepts a `.pdf` path or URL, for example
+`yolo predict source=document.pdf`. Each page is rendered at 150 dpi and returns one `Results` object, so use
+`stream=True` for long files. The first PDF installs `pypdfium2`.
+
+Pass a PDF by its path, its URL, or a glob such as `'path/*.pdf'`. A directory source skips the PDFs in it, and a
+directory with only PDFs raises `FileNotFoundError`. PDF paths in a Python list are not supported. To extract the text of
+each page, use [YOLO26-OCR](../guides/ocr.md).
+
 ## Working with Results
 
 All Ultralytics `predict()` calls will return a list of `Results` objects:
@@ -521,6 +532,7 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 | `probs`         | `Probs, optional`        | Whole-image [classification](../tasks/classify.md) probabilities.                        |
 | `keypoints`     | `Keypoints, optional`    | Landmarks for each object from [pose estimation](../tasks/pose.md).                      |
 | `obb`           | `OBB, optional`          | [Oriented bounding boxes](../tasks/obb.md), class IDs, and confidence scores.            |
+| `texts`         | `list[dict], optional`   | Text read by [YOLO26-OCR](../guides/ocr.md#ocr-results) models, in reading order.        |
 | `speed`         | `dict`                   | A dictionary of preprocess, inference, and postprocess speeds in milliseconds per image. |
 | `names`         | `dict`                   | A dictionary mapping class indices to class names.                                       |
 | `path`          | `str`                    | The path to the image file.                                                              |

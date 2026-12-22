@@ -2,7 +2,7 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Connect AI Assistants to Ultralytics with MCP
-description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
+description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, or any MCP app to your Ultralytics Platform account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
 keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, OAuth, projects, models, datasets, training, deployment
 ---
 
@@ -10,12 +10,12 @@ keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Co
 
 The Ultralytics Model Context Protocol (MCP) server connects an AI assistant such as Claude, ChatGPT, or Cursor to your Ultralytics Platform account. With your permission, the assistant can inspect projects, models, and datasets, import and label data, train, export, and deploy models.
 
-| Setting        | Value                                  |
-| -------------- | -------------------------------------- |
-| Server URL     | `https://platform.ultralytics.com/mcp` |
-| Transport      | Streamable HTTP                        |
-| Authentication | OAuth with your Ultralytics account    |
-| Access         | The permissions you allow at sign-in   |
+| Setting        | Value                                        |
+| -------------- | -------------------------------------------- |
+| Server URL     | `https://platform.ultralytics.com/mcp`       |
+| Transport      | Streamable HTTP                              |
+| Authentication | OAuth with your Ultralytics Platform account |
+| Access         | The permissions you allow at sign-in         |
 
 You sign in with your existing Ultralytics Platform account: there is no API key to create or paste.
 
@@ -166,4 +166,4 @@ Tool results go to the app you connected, which handles them under its own terms
 | The app cannot connect                               | Check the URL is exactly `https://platform.ultralytics.com/mcp` and that the app supports remote MCP servers with OAuth. In Claude, keep **Claude's OAuth client (CIMD)** |
 | The assistant explains YOLO but has no account tools | Check that you connected **Ultralytics**. **Ultralytics YOLO** provides [skills](../integrations/agent-skills.md#skills-and-the-mcp-server) for guidance.                 |
 | I can view a run but cannot start training           | Check [permissions](#permissions) for **Train and deploy** and your [team role](account/teams.md#roles-and-permissions).                                                  |
-| A private project or dataset is missing              | Ask "Which Ultralytics account am I connected as?" and check that account belongs to the workspace that owns it                                                           |
+| A private project or dataset is missing              | Ask "Which Ultralytics Platform account am I connected as?" and check that account belongs to the workspace that owns it                                                  |

@@ -314,26 +314,23 @@ class DetectionValidator(BaseValidator):
                     "conf": predn["conf"].cpu().numpy(),
                     "pred_cls": predn["cls"].cpu().numpy(),
                 }
+            im_name = self._driveless(pbatch["im_file"]).relative_to(self.label_root)  # split-relative image path
             self.metrics.update_stats(
                 {
                     **stat,
                     "target_img": np.unique(stat["target_cls"]),
-                    "im_name": self._driveless(pbatch["im_file"]).relative_to(self.label_root).as_posix(),
+                    "im_name": im_name.as_posix(),
                 }
             )
             if self.args.plots:
                 self.confusion_matrix.process_batch(predn, pbatch, conf=self.args.conf)
                 if self.args.visualize:
                     self.confusion_matrix.plot_matches(
-                        batch["img"][si],
-                        self._driveless(pbatch["im_file"]).relative_to(self.label_root),
-                        self.save_dir,
-                        self.args.show_labels,
-                        self.args.show_conf,
+                        batch["img"][si], im_name, self.save_dir, self.args.show_labels, self.args.show_conf
                     )
 
             if self.args.save_txt and has_pred:  # flatten the split-relative path to avoid filename collisions
-                name = "_".join(self._driveless(pbatch["im_file"]).relative_to(self.label_root).with_suffix("").parts)
+                name = "_".join(im_name.with_suffix("").parts)
                 self.save_one_txt(
                     predn_scaled, self.args.save_conf, pbatch["ori_shape"], self.save_dir / "labels" / f"{name}.txt"
                 )

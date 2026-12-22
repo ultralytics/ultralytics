@@ -134,8 +134,8 @@ class GMC:
             >>> print(transformation_matrix.shape)
             (2, 3)
         """
-        height, width, c = raw_frame.shape
-        frame = cv2.cvtColor(raw_frame, cv2.COLOR_BGR2GRAY) if c == 3 else raw_frame
+        frame = self._to_gray(raw_frame)
+        height, width = frame.shape
         H = np.eye(2, 3, dtype=np.float32)
 
         # Downscale image for computational efficiency
@@ -177,8 +177,8 @@ class GMC:
             >>> print(transformation_matrix.shape)
             (2, 3)
         """
-        height, width, c = raw_frame.shape
-        frame = cv2.cvtColor(raw_frame, cv2.COLOR_BGR2GRAY) if c == 3 else raw_frame
+        frame = self._to_gray(raw_frame)
+        height, width = frame.shape
         H = np.eye(2, 3)
 
         # Downscale image for computational efficiency
@@ -298,8 +298,8 @@ class GMC:
             >>> print(transformation_matrix.shape)
             (2, 3)
         """
-        height, width, c = raw_frame.shape
-        frame = cv2.cvtColor(raw_frame, cv2.COLOR_BGR2GRAY) if c == 3 else raw_frame
+        frame = self._to_gray(raw_frame)
+        height, width = frame.shape
         H = np.eye(2, 3)
 
         # Downscale image for computational efficiency
@@ -351,9 +351,7 @@ class GMC:
         height, width = raw_frame.shape[:2]
         scale = min(1.0, 208 / width)
         size = (max(1, round(width * scale)), max(1, round(height * scale)))
-        frame = cv2.resize(raw_frame, size)
-        if frame.ndim == 3:
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        frame = self._to_gray(cv2.resize(raw_frame, size))
         warp = np.eye(2, 3, dtype=np.float32)
         if self.prevFrame is not None and frame.shape != self.prevFrame.shape:
             self.prevKeyPoints = None
@@ -375,6 +373,15 @@ class GMC:
         self._flow_frames += 1
         warp[:, 2] /= scale
         return warp
+
+    @staticmethod
+    def _to_gray(raw_frame: np.ndarray) -> np.ndarray:
+        """Convert a 2D grayscale, single/two-channel, BGR, BGRA, or multispectral frame to 2D grayscale."""
+        if raw_frame.ndim == 2:
+            return raw_frame
+        if raw_frame.shape[2] < 3:
+            return raw_frame[..., 0]
+        return cv2.cvtColor(raw_frame[..., :3], cv2.COLOR_BGR2GRAY)
 
     def reset_params(self) -> None:
         """Reset the internal parameters including previous frame, keypoints, and descriptors."""

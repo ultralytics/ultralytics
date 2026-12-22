@@ -323,6 +323,7 @@ Use Ultralytics VLM1 on any detect, segment, or OBB dataset with 1–200 classes
 1. **One image:** in the editor, switch to `Smart`, which opens with Ultralytics VLM1 2B, and click **Predict** or press `P`. For the highest accuracy, open the model picker and select **Ultralytics VLM1 4B** under **Ultralytics** (the first project). See [Class-Prompted Smart Annotation](#class-prompted-smart-annotation).
 2. **A whole dataset:** open [Batch Annotation](#batch-annotation), which opens with Ultralytics VLM1 2B by default, check the sample previews, and click **Start**.
 3. **Your own code:** send an image and class names to [`POST /v1/predict`](../api/index.md#run-an-annotation-model) with `model` set to `vlm-4b` or `vlm-2b`, and `task` set to `segment` or `obb` for polygons or rotated boxes. The IDs stay the same across VLM releases.
+4. **A workflow:** add a [**VLM** block](../agents.md#find-objects-by-name) in Agents to find objects by name, then count them in a Gate.
 
 !!! tip "Name classes the way you would describe them"
 

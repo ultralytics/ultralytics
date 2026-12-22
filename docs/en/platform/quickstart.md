@@ -306,7 +306,7 @@ After training completes, test your model directly in the browser:
 
 ![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
 
-Adjust inference parameters:
+Click the settings button at the top of the panel, which shows values such as `0.25 · 0.50 · 640`, to adjust inference parameters:
 
 | Parameter      | Default | Description                       |
 | -------------- | ------- | --------------------------------- |
@@ -314,7 +314,7 @@ Adjust inference parameters:
 | **IoU**        | 0.5     | Control overlap for NMS           |
 | **Image Size** | 640     | Resize input for inference        |
 
-Under **API Docs**, the `Predict` tab shows example code in Python, JavaScript, and cURL, pre-filled with the parameters you selected above. Deploy the model first, then replace the placeholder URL and key with the values from your endpoint:
+The **Code** view of the `Predict` tab shows example code in Python, JavaScript, and cURL, pre-filled with the parameters you selected above. Deploy the model first, then replace the placeholder URL and key with the values from your endpoint:
 
 === "Python"
 

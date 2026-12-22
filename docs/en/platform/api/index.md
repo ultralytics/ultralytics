@@ -1481,19 +1481,19 @@ POST /v1/models
 
 Creates an untrained model record you can attach weights to or train.
 
-| Field         | Type   | Required | Description                                                            |
-| ------------- | ------ | -------- | ---------------------------------------------------------------------- |
-| `project`     | string | Yes      | Destination project name                                               |
-| `owner`       | string | No       | Workspace handle; defaults to your personal workspace                  |
-| `model`       | string | No       | Model name used in Platform URLs; generated when omitted               |
-| `name`        | string | No       | Display name (only accepted alongside `model`)                         |
-| `description` | string | No       | Description (max 1000 chars)                                           |
-| `task`        | string | No       | `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, or `obb` |
-| `metadata`    | object | No       | Custom JSON metadata                                                   |
-| `trainArgs`   | object | No       | Training arguments to record                                           |
-| `metrics`     | object | No       | Metrics such as `mAP50`, `mAP50-95`, `precision`, `recall`             |
-| `epochs`      | number | No       | Epoch count for an already-trained model                               |
-| `version`     | string | No       | Version label (max 50 chars)                                           |
+| Field         | Type   | Required | Description                                                                   |
+| ------------- | ------ | -------- | ----------------------------------------------------------------------------- |
+| `project`     | string | Yes      | Destination project name                                                      |
+| `owner`       | string | No       | Workspace handle; defaults to your personal workspace                         |
+| `model`       | string | No       | Model name used in Platform URLs; generated when omitted                      |
+| `name`        | string | No       | Display name (only accepted alongside `model`)                                |
+| `description` | string | No       | Description (max 1000 chars)                                                  |
+| `task`        | string | No       | `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`, or `ocr` |
+| `metadata`    | object | No       | Custom JSON metadata                                                          |
+| `trainArgs`   | object | No       | Training arguments to record                                                  |
+| `metrics`     | object | No       | Metrics such as `mAP50`, `mAP50-95`, `precision`, `recall`                    |
+| `epochs`      | number | No       | Epoch count for an already-trained model                                      |
+| `version`     | string | No       | Version label (max 50 chars)                                                  |
 
 **Response (`201`):** `id`, `owner`, `project`, `model`, `name`, `region`. The response includes the model slug and display name selected after resolving naming conflicts.
 

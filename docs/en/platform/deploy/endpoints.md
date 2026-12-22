@@ -23,7 +23,7 @@ keywords: Ultralytics Platform, deployment, endpoints, YOLO, production, scaling
 4. Click **Deploy** in the region row you want to use
 5. In the dialog, review the CPU, memory, pricing, and deployment name, then click **Create Deployment**
 
-The suggested name combines the model name and region city (for example `yolo26n-iowa`) and can be edited before deployment. The model must have weights, or the tab shows an empty state instead of the region table.
+The suggested name combines the model name and region city (for example `yolo26n-iowa`) and can be edited before deployment. The model must have weights, or the tab shows an empty state instead of the region table. [OCR models](inference.md#ocr-models) have no `Deploy` tab.
 
 ### From the Deployments Tab
 
@@ -209,7 +209,7 @@ Each deployment has its own page at `/{username}/deploy/{deployment}`, which sho
 The `Overview` tab shows the location map, the **Endpoint** card with the copyable endpoint URL, an **API
 documentation** link, and a health check, and a **Deployment Information** card with pricing, region, CPU, and memory.
 The `Logs` tab shows recent log entries with severity filtering (All / Errors). The `Predict` tab provides an inline
-predict panel for testing directly on the deployment; its **Docs** result tab has ready-to-use code examples in Python,
+predict panel for testing directly on the deployment; its **Code** view has ready-to-use code examples in Python,
 JavaScript, and cURL filled in with the endpoint URL and, for workspace owners, the bound API key (see
 [Monitoring](monitoring.md#code-examples)). The **Information** dialog lists the deployment's properties and lets you
 edit custom metadata.

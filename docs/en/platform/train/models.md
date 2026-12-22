@@ -159,6 +159,7 @@ Run interactive inference directly in the browser:
 - Results display with bounding boxes, masks, semantic class maps, or keypoints
 - Auto-inference when an image is provided
 - Supports all task types ([detect](../../tasks/detect.md), [segment](../../tasks/segment.md), [semantic](../../tasks/semantic.md), [depth](../../tasks/depth.md), [classify](../../tasks/classify.md), [pose](../../tasks/pose.md), [OBB](../../tasks/obb.md))
+- [OCR models](../deploy/inference.md#ocr-models) list the text they read
 
 !!! tip "Quick Testing"
 
@@ -166,7 +167,7 @@ Run interactive inference directly in the browser:
 
 ### Export Tab
 
-Export your model to 26 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details.
+Export your model to 26 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details. OCR models export to OpenVINO and TensorRT only; the tab marks the other formats **Unsupported**.
 
 ### Deploy Tab
 
@@ -472,6 +473,8 @@ Ultralytics Platform supports the following YOLO architectures, each with an off
 - [**YOLOv5**](../../models/yolov5.md): n, s, m, l, x variants — [platform.ultralytics.com/ultralytics/yolov5](https://platform.ultralytics.com/ultralytics/yolov5)
 
 YOLO26 supports 7 task types: [detect](../../tasks/detect.md), [segment](../../tasks/segment.md), [semantic](../../tasks/semantic.md), [depth](../../tasks/depth.md), [classify](../../tasks/classify.md), [pose](../../tasks/pose.md), and [OBB](../../tasks/obb.md). YOLO11 and YOLOv8 support the same set except semantic segmentation and depth, while YOLOv5 supports detect only.
+
+The YOLO26 project also has [YOLO26-OCR](../../guides/ocr.md) models, which read text. See [OCR models in the Predict tab](../deploy/inference.md#ocr-models).
 
 ### Can I download my trained model?
 

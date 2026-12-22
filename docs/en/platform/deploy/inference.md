@@ -47,7 +47,8 @@ flowchart TD
 
 ### Upload Image
 
-Drag and drop or click to upload:
+Drag and drop or click to upload. When an image is already open, use **Drop or upload** next to the examples, or click
+**Clear image** to bring back the full drop zone:
 
 - **Supported formats**: JPEG, PNG, WebP, AVIF, HEIC, JP2, TIFF, BMP, and PDF (the first page is rendered as an image and predicted like one)
 - **Max size**: 10 MB
@@ -72,6 +73,9 @@ The predict panel shows up to four example images from your model's linked datas
 | `zidane.jpg` | Sports scene with people   |
 
 For OBB models, aerial images of boats and an airport are shown instead.
+
+On a model page, the first example runs automatically when the panel comes into view. On a deployment page, nothing runs
+until you choose an input.
 
 !!! tip "Preloaded Images"
 
@@ -104,22 +108,41 @@ The results panel shows:
 | **Results summary** | Per-detection list, or the top 5 classes for classification and semantic models  |
 | **Speed stats**     | Preprocess, inference, postprocess, and network (ms)                             |
 | **Versions**        | Ultralytics and PyTorch versions, plus depth range or mask size where applicable |
-| **JSON response**   | Raw API response in a code block, with base64 map data elided                    |
 
-Two controls sit over the preview once results are in: click the image to enlarge it with overlays intact, and use the
-download button to save an annotated JPEG of the current result.
+Switch between three views at the top right of the panel:
+
+- **Results**: the summary, timing, and versions above
+- **Response**: the raw JSON response, with base64 map data elided
+- **Code**: Python, JavaScript, and cURL [request examples](#dedicated-endpoint-api)
+
+Click the active view again, or **Hide panel**, to see the whole image. The icons beside the views are **Download
+annotated image**, which saves a JPEG of the current result, **Enlarge**, which opens the image with its overlays
+intact, and **Clear image**. Clicking the image also enlarges it.
 
 Hover a detection's row to highlight its box, or hover a box on the image to highlight its row and scroll it into view
 in the list. With more than 10 results, the image shows boxes without labels so labels don't cover the objects; the
-list names each result, and the enlarged image keeps the labels. On wide screens the results card can grow up to the
-height of the input card, so long lists, such as a crowded retail shelf, stay readable.
+list names each result, and the enlarged image keeps the labels. Long lists, such as a crowded retail shelf, scroll
+inside the panel.
 
 A model's Predict tab returns up to 1,000 results per image. RT-DETR models return at most 300, the number of queries in
 their decoder.
 
+### OCR Models
+
+[YOLO26-OCR](../../guides/ocr.md) models such as
+[yolo26l-ocr](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-ocr) read text instead of finding objects.
+Their `Predict` tab differs in three ways:
+
+- **Results** lists the recognized text lines with their confidence. In the **Response** view, `name` holds the text and
+  `box` its four corners.
+- **Image Size** starts at 1920, which is also its maximum.
+- There is no **Code** view, and the model page has no `Deploy` tab. To read text in your own application or keep
+  private documents on your machine, [run YOLO26-OCR locally](../../guides/ocr.md#run-scene-and-document-ocr-with-yolo26).
+
 ## Inference Parameters
 
-Adjust inference behavior with the three sliders below the image (depth models show only **Image Size**):
+Click the settings button at the top of the panel, which shows the current values such as `0.25 · 0.50 · 640`, to open
+three sliders (depth models show only **Image Size**):
 
 ![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/6a4b4510cbf7c842cba078f3d681ae42.avif)<!-- screenshot -->
 
@@ -128,6 +151,8 @@ Adjust inference behavior with the three sliders below the image (depth models s
 | **Confidence** | 0.01 – 1.0, steps of 0.01 | 0.25    | Minimum confidence threshold |
 | **IoU**        | 0.0 – 0.95, steps of 0.01 | 0.5     | NMS IoU threshold            |
 | **Image Size** | 32 – 1280, steps of 32    | 640     | Input resize dimension       |
+
+[OCR models](#ocr-models) have a higher **Image Size** default and limit.
 
 !!! note "Auto-Rerun"
 
@@ -216,10 +241,10 @@ requests to the endpoint URL with its bound API key. A camera `source` without t
 
 ## Dedicated Endpoint API
 
-The **API Docs** card in the model `Predict` tab contains example Python, JavaScript, and cURL requests, pre-filled with
+The **Code** view in the model `Predict` tab contains example Python, JavaScript, and cURL requests, pre-filled with
 the confidence, IoU, and image size currently set on the sliders. The URL and key are placeholders until you deploy the
-model — a **Deploy** button next to the code tabs jumps to the model's `Deploy` tab. After deployment, the **Docs**
-result tab in the deployment page's `Predict` tab fills in that endpoint's URL and, for workspace owners, its bound API
+model — a **Deploy** button next to the code tabs jumps to the model's `Deploy` tab. After deployment, the **Code**
+view in the deployment page's `Predict` tab fills in that endpoint's URL and, for workspace owners, its bound API
 key, ready to copy and run.
 
 ### Authentication

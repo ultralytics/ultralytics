@@ -56,7 +56,7 @@ To connect a provider while annotating, select its model in the picker. For exam
 You can also add a key in **Settings > API Keys**.
 
 1. Click **Add Key**.
-2. Select the provider matching your workflow's language or vision-language model, or the annotation or image generation model you want to run.
+2. Select the provider matching your workflow's language model, or the annotation or image generation model you want to run.
 3. Paste that provider's API key into **API Key**, then click **Save Key**. The dialog's **Get an API key** link opens the provider's key page.
 
 An Ultralytics key does not authenticate external model providers. The provider account associated with the saved key determines your quota and any token charges. Use the key row's edit control to replace a provider key.

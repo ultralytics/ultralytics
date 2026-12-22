@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, Agents, workflows, YOLO26, VLM, confidence filte
 
 # Agents
 
-[Agents](https://platform.ultralytics.com/agents) connects images, models, conditions, and actions in a [visual workflow](https://www.ultralytics.com/blog/introducing-ultralytics-agents-build-visual-ai-workflows-faster). Use YOLO to decide which images need a closer look, ask a [vision-language model](https://www.ultralytics.com/glossary/vision-language-model-vlm) to explain them, or collect selected images in a dataset for review.
+[Agents](https://platform.ultralytics.com/agents) connects images, models, conditions, and actions in a [visual workflow](https://www.ultralytics.com/blog/introducing-ultralytics-agents-build-visual-ai-workflows-faster). Use YOLO to decide which images need a closer look, ask a [language model](https://www.ultralytics.com/glossary/large-language-model-llm) to explain them, or collect selected images in a dataset for review.
 
 Agents is available in personal and team workspaces.
 

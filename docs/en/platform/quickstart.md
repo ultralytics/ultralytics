@@ -102,7 +102,7 @@ The sidebar provides access to all Platform sections:
 | **Top**     | Search      | Quick search across all your resources (Cmd+K)                                        |
 |             | Home        | Dashboard with quick actions and recent activity                                      |
 |             | Explore     | Discover public datasets, images, projects, and models                                |
-|             | Agents      | Build visual [Agents](agents.md) workflows with YOLO, conditions, and VLMs            |
+|             | Agents      | Build visual [Agents](agents.md) workflows with YOLO, language models, and conditions            |
 | **Content** | Annotate    | Your datasets, with a `+` shortcut to create one                                      |
 |             | Train       | Your projects containing trained models                                               |
 |             | Deployments | Your deployments, each opening its deployment page, with a `+` shortcut to create one |

@@ -92,7 +92,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [AMD Xilinx](xilinx.md): Export Ultralytics YOLO with `format="xilinx"` for AMD Versal AI Edge Series Gen 2 NPUs using AMD Quark INT8 quantization and Vitis AI compilation, with notes on Zynq, Kria and VEK280 targets.
 
-- [Axelera AI](axelera.md): Explore Metis accelerators and the Voyager SDK for running Ultralytics models with efficient edge inference.
+- [Axelera AI](axelera.md): Explore Metis and Europa accelerators and the Voyager SDK for running Ultralytics models with efficient edge inference.
 
 - [AXERA](axera.md): Compile Ultralytics YOLO models to the AXERA `.axmodel` format with the Pulsar2 compiler for INT8 inference on AXERA NPUs such as the AX650, or BF16 on the AX8860.
 

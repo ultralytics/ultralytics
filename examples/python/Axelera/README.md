@@ -1,8 +1,8 @@
 # Ultralytics YOLO on Axelera Voyager SDK
 
-<img alt="Python" src="https://img.shields.io/badge/Python-3.10--3.13-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Axelera" src="https://img.shields.io/badge/Axelera-Voyager%20SDK-0A2540.svg">
+<img alt="Python" src="https://img.shields.io/badge/Python-3.10--3.14-3776AB.svg?logo=python&logoColor=white"> <a href="https://docs.ultralytics.com" target="_blank"><img alt="Ultralytics Docs" src="https://img.shields.io/badge/Ultralytics-Docs-042AFF.svg?logo=ultralytics&logoColor=white"></a> <img alt="Axelera" src="https://img.shields.io/badge/Axelera-Voyager%20SDK-0A2540.svg">
 
-Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.13 and works without Metis hardware.
+Export a YOLO model on Linux x86-64, then run the compiled `.axm` file on an Axelera Metis device with the Voyager SDK. For a Europa device, export with `name=europa`, see [Choose Your Chip](https://docs.ultralytics.com/integrations/axelera#choose-your-chip). [Export](https://docs.ultralytics.com/integrations/axelera#quickstart) requires Python 3.10 to 3.14 and works without Metis hardware.
 
 ![Axelera AI edge deployment ecosystem for YOLO](https://github.com/user-attachments/assets/c97a0297-390d-47df-bb13-ff1aa499f34a)
 
@@ -69,18 +69,18 @@ Running `yolo predict` or `yolo val` with an Axelera model, as in the
 auto-installs `axelera-rt`. To install it manually:
 
 ```bash
-pip install axelera-rt==1.9.0 --no-cache-dir --extra-index-url https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple
+pip install axelera-rt==1.10.0 --no-cache-dir --extra-index-url https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple
 ```
 
 You will also need `opencv-python` and `numpy` (likely already present), and the
-Metis kernel driver `metis-dkms` 1.7.0 or newer on the device host (see
+kernel driver `axelera-driver-dkms` 1.8.0 or newer on the device host (see
 [Driver Installation](https://docs.ultralytics.com/integrations/axelera#driver-installation)).
 
 ### Compile
 
 Export and compile your trained model directly to Axelera format using the
-Ultralytics CLI. The export runs on Linux x86-64 with Python 3.10 to 3.13 and PyTorch
-2.8 to 2.14, installs the `axelera-devkit==1.9.0` compiler if it is missing, and builds an INT8 model
+Ultralytics CLI. The export runs on Linux x86-64 with Python 3.10 to 3.14 and PyTorch
+2.8 to 2.15, installs the `axelera-devkit==1.10.0` compiler if it is missing, and builds an INT8 model
 calibrated on the images in `data`:
 
 ```bash
@@ -105,9 +105,9 @@ The compiled models are saved to `yolo26n-pose_axelera_model/` and
 
 > [!IMPORTANT]
 > Re-export any `.axm` you compiled with Voyager SDK 1.7 or earlier. 1.8 raised the
-> compiled model format, and older files are rejected at load time with
-> `Unsupported model version: 4.0, expected at least 5.0`. A 1.8 `.axm` loads on 1.9
-> unchanged.
+> compiled model format, and 1.8 and 1.9 reject older files at load time with
+> `Unsupported model version: 4.0, expected at least 5.0`. 1.10 raises the format
+> again and converts a 1.8 or 1.9 `.axm` when it loads it.
 
 ### Run
 
@@ -212,13 +212,14 @@ available when you need to tune decoding. `yolo11-seg.py` uses this for capture.
 ### Rendering (`display.App`)
 
 `display.App(renderer=...)` runs the built-in renderer as a context manager:
-`"auto"` opens an OpenCV window when a display is available (and falls back to console
-output otherwise), `"none"` disables rendering for headless runs. Create a window with
-`create_window(title, size)` and push frames with `vis(image, result)` — typed
-`Results` objects render themselves via their `.draw()` method, so masks, boxes, poses,
-and tracks are drawn with no manual OpenCV code:
+`"auto"` opens a window when a display is available, with Vulkan if it can and OpenCV
+if not (and falls back to console output otherwise), `"none"` disables rendering for
+headless runs. Create a window with `create_window(title, size)` and push frames with
+`vis(image, result)` — typed `Results` objects render themselves via their `.draw()`
+method, so masks, boxes, poses, and tracks are drawn with no manual OpenCV code:
 
 ```python
+import cv2  # before axelera.runtime, whose bundled libxcb crashes the OpenCV window of SDK 1.10.0
 from axelera.runtime import cv, display
 
 with display.App(renderer="auto") as app:
@@ -230,9 +231,9 @@ with display.App(renderer="auto") as app:
             vis(image, segments)  # SegmentedObject.draw() paints masks + boxes
 ```
 
-Pass `expose_surface=True` to `create_window()` to enable `vis.save_output_video(path,
-fps)` for recording (OpenCV renderer only). `yolo11-seg.py` uses this for display and
-`--output`.
+Only the OpenCV renderer can save video. To record, use `display.App(renderer="opencv")`,
+pass `expose_surface=True` to `create_window()`, and call `vis.save_output_video(path,
+fps)`. `yolo11-seg.py` does this for `--output`.
 
 ### Multi-Object Tracking
 

@@ -179,15 +179,17 @@ The **Validation** subtab shows a detailed analysis when validation results are 
 
 ### Confusion Matrix
 
-The [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) compares predicted classes (rows) with true classes (columns). Hover over a cell to see its value. **Normalize** switches between raw counts and each cell's share of its true class.
+The [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) compares predicted classes (rows) with true classes (columns). Hover over a cell to see what it means, such as `horse mistaken for dog`, and its count. **Normalize** switches between raw counts and each cell's share of its true class.
 
-For models with more than 30 classes, the default view hides classes with no predictions and no labels. **Show all classes** toggles empty rows and columns together when there are any to hide. Platform displays up to the first 100 rows and columns. It draws the chart from validation counts, so the controls also work on older runs that saved local PNG charts.
+For models with more than 30 classes, the default view shows up to 30 classes with the most errors and leaves out classes with no predictions and no labels. **Show all classes** shows up to 100. When a model has more, these are the ones with the most errors, or the first 100 if it was trained with Ultralytics 8.4.209 to 8.4.253. Platform draws the chart from validation counts, so the controls also work on older runs that saved local PNG charts.
+
+Open **Fullscreen** to fit more class names and values. The **More options** menu shows the data as a table and downloads the chart as a PNG image, or its values as CSV or JSON.
 
 ![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)<!-- screenshot -->
 
 ### PR/F1 Curves
 
-When the training run provides them, the **Validation** view also displays performance curves at different confidence thresholds. Available validation plots depend on the artifacts produced by the run. Hover over a curve and open its **More options** menu to download it as a PNG image, or its values as CSV or JSON. The confusion matrix has no download menu.
+When the training run provides them, the **Validation** view also displays performance curves at different confidence thresholds. Available validation plots depend on the artifacts produced by the run. Hover over a curve and open its **More options** menu to download it as a PNG image, or its values as CSV or JSON.
 
 ![Ultralytics Platform Model Pr F1 Curves](https://cdn.ul.run/i/539dc0773fa062f9e3d8094e5c885e27.avif)<!-- screenshot -->
 
@@ -352,7 +354,7 @@ Some export formats have architecture or task restrictions:
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **IMX500**     | Available only for `YOLOv8n` and `YOLO11n` detect, segment, classify, and pose models; INT8 only                                                                                                          |
 | **D-Robotics** | INT8 `.bin` for the RDK X5 BPU, zipped with `metadata.yaml`, plus a [`tail.onnx` to run on the CPU](../../integrations/rdk.md#output-format) for detect, segment, pose, and OBB; no batch or embedded NMS |
-| **Axelera**    | INT8 only                                                                                                                                                                                                 |
+| **Axelera**    | INT8 only; select [Metis or Europa](../../integrations/axelera.md#choose-your-chip)                                                                                                                       |
 | **DEEPX**      | INT8 only; runs on [DX-RT 3.5.0 or newer](../../integrations/deepx.md#runtime-installation)                                                                                                               |
 | **Qualcomm**   | Fixed W8A16 quantization; select a [supported HTP target](../../integrations/qnn.md#supported-htp-targets). Dragonwing IQ-8275 is supported with `name=iq-8275`; IQ-615 is unsupported                    |
 | **Hailo**      | INT8 HEF output; select Hailo-8, Hailo-8L, Hailo-10H, Hailo-15H, or Hailo-15L. YOLOv8, YOLO11, and YOLO26 only; for YOLO26, detect, semantic, depth, and classify                                         |

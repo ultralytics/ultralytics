@@ -181,7 +181,7 @@ The **Validation** subtab shows a detailed analysis when validation results are 
 
 The [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) compares predicted classes (rows) with true classes (columns). Hover over a cell to see what it means, such as `horse mistaken for dog`, and its count. **Normalize** switches between raw counts and each cell's share of its true class.
 
-For models with more than 30 classes, the default view shows up to 30 classes with the most errors and leaves out classes with no predictions and no labels. **Show all classes** shows up to 100. When a model has more, these are the ones with the most errors, or the first 100 if it was trained with a version before Ultralytics 8.4.254. Platform draws the chart from validation counts, so the controls also work on older runs that saved local PNG charts.
+For models with more than 30 classes, the default view shows up to 30 classes with the most errors and leaves out classes with no predictions and no labels. **Show all classes** shows up to 100. When a model has more, these are the ones with the most errors, or the first 100 if it was trained with Ultralytics 8.4.209 to 8.4.253. Platform draws the chart from validation counts, so the controls also work on older runs that saved local PNG charts.
 
 Open **Fullscreen** to fit more class names and values. The **More options** menu shows the data as a table and downloads the chart as a PNG image, or its values as CSV or JSON.
 

@@ -725,13 +725,13 @@ Depth exports declare `"task": "depth"` and `"depth_scale": 1000` in the dataset
 `depth.url` for its paired plain uint16 PNG. Ultralytics downloads image and depth URLs concurrently and writes a
 training YAML with the same scale, so the NDJSON file can be passed directly to `model.train(data=...)`.
 
-The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, download the dataset with the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli):
+The NDJSON file links to the images rather than containing them. To get the images and YOLO-format labels on your computer, pass the file, or the dataset's [`ul://` URI](#dataset-uri), straight to `model.train(data=...)` and Ultralytics downloads the images and builds the YOLO folders for you. To get the folders without training, download the dataset with the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli) and the `ultralytics` package:
 
 ```bash
 ul cloud download data=ul://username/datasets/my-dataset save_dir=datasets
 ```
 
-It prints the dataset path to train with. If the download stops, run it again to continue where it left off. For an NDJSON file you already have, call `convert_ndjson_to_yolo` from `ultralytics.data.converter`.
+It prints the dataset path to train with. If the download stops, run it again to continue where it left off. For an NDJSON file you already have, import `convert_ndjson_to_yolo` from `ultralytics.data.converter` and run `asyncio.run(convert_ndjson_to_yolo("my-dataset.ndjson", output_path="datasets"))`.
 
 !!! note "Signed URLs"
 

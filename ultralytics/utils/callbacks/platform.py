@@ -47,8 +47,9 @@ def _compact_plot(plot, n=101):
         m = np.array(plot["matrix"])
         totals = m.sum(0)
         if len(m) > 100:  # the last row and 99 classes with the most errors
-            errors = (totals + m.sum(1) - 2 * m.diagonal())[:-1]
-            idx = np.append(np.sort(np.argsort(-errors, kind="stable")[:99]), len(m) - 1)
+            seen = (totals + m.sum(1))[:-1]
+            errors = seen - 2 * m.diagonal()[:-1]
+            idx = np.append(np.sort(np.lexsort((-seen, -errors))[:99]), len(m) - 1)  # ties keep the most frequent
             m, totals, plot = m[np.ix_(idx, idx)], totals[idx], {**plot, "classes": idx.tolist()}
         return {**plot, "matrix": m.tolist(), "totals": totals.tolist()}
 

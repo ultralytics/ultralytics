@@ -25,15 +25,24 @@ instance across files to load the model once.
         ```python
         from ultralytics import YOLO
 
+        # Load the model once and reuse it for every file
         model = YOLO("yolo26m-ocr.pt")
+
+        # Pass an image or a PDF; you get one result per image or page
         results = model("page.jpg")
+
+        # Words are in reading order; confidence runs from 0.6 to 1 (lower reads are dropped)
         for word in results[0].texts:
             print(word["line"], word["text"], word["confidence"])
 
-        results[0].save("ocr.jpg")  # draw recognized words and polygons
+        # Save a copy with the words and their polygons drawn on it
+        results[0].save("ocr.jpg")
         ```
 
-        Pass any local image, PDF document, directory, URL, PIL image, NumPy array, or video stream.
+        Pass an image, PDF, or video by path or URL, a folder of images, a pattern such as `"scans/*.pdf"`, a list of
+        images, a PIL image, a NumPy array (BGR), a tensor, or a CSV file of paths. For several PDFs use a pattern that
+        ends in `.pdf`: a folder skips them and a list cannot hold them. Open raw image bytes with PIL first, and save
+        PDF bytes to a `.pdf` file. See [every input source](../modes/predict.md#inference-sources).
 
     === "CPU (Presaved OpenVINO)"
 
@@ -75,7 +84,7 @@ instance across files to load the model once.
     === "CLI"
 
         ```bash
-        # Predict on an image, directory, or video
+        # Predict on an image, PDF, directory, or video
         yolo predict model=yolo26m-ocr.pt source="page.jpg"
 
         # Export presaved checkpoints
@@ -97,7 +106,10 @@ instance across files to load the model once.
         from ultralytics import YOLO
 
         model = YOLO("yolo26m-ocr.pt")
+
+        # stream=True returns one page at a time, so long files don't fill memory
         for page, result in enumerate(model("document.pdf", stream=True), 1):
+            # Join the words of the page in reading order
             print(page, " ".join(word["text"] for word in result.texts))
         ```
 
@@ -114,7 +126,7 @@ the recognized words directly.
 | Key                    | Type                | Description                                                      |
 | ---------------------- | ------------------- | ---------------------------------------------------------------- |
 | `text`                 | `str`               | Recognized text.                                                 |
-| `confidence`           | `float`             | Recognition confidence, kept separate from detection confidence. |
+| `confidence`           | `float`             | Recognition confidence; always `1.0` for a PDF's own text layer. |
 | `detection_confidence` | `float`             | YOLO detector confidence.                                        |
 | `detection_index`      | `int`               | Source detection index before reading-order sorting.             |
 | `line`                 | `int`               | Zero-based line number in reading order.                         |
@@ -126,10 +138,15 @@ To print lines and save high-confidence words as JSON, filter by recognition con
 import json
 from itertools import groupby
 
+# Keep the words read with a confidence of at least 80%
 result = model("page.jpg")[0]
 words = [text for text in result.texts if text["confidence"] >= 0.8]
+
+# Join the words that share a line number
 lines = [" ".join(text["text"] for text in group) for _, group in groupby(words, key=lambda text: text["line"])]
 print("\n".join(lines))
+
+# Save each kept word with its position
 with open("words.json", "w", encoding="utf-8") as f:
     json.dump(words, f, ensure_ascii=False)
 ```
@@ -144,6 +161,7 @@ from ultralytics import YOLO
 detector = YOLO("path/to/best.pt")  # your trained detection model
 ocr = YOLO("yolo26m-ocr.pt")
 
+# Find the objects, then cut out each box and read it
 result = detector("image.jpg")[0]
 for x1, y1, x2, y2 in result.boxes.xyxy.int().tolist():
     crop = result.orig_img[y1:y2, x1:x2]
@@ -202,7 +220,9 @@ OpenVINO and TensorRT.
 Check `len(result.obb)` after reading a page. It includes detections with empty reads.
 
 - **At the limit**, increase `max_det`, for example `model(image, max_det=4096)` (default is `2048`).
-- **Below the limit**, small print can disappear when the page is downscaled. Render PDFs at 300 dpi and pass
+- **Below the limit**, small print can disappear when a large page is downscaled, or when a scanned PDF is rendered at
+  the default 150 dpi. Render a PDF page at 300 dpi with
+  `image = pypdfium2.PdfDocument("document.pdf")[0].render(scale=300 / 72).to_pil()` after `import pypdfium2`, and pass
   `model(image, imgsz=2048, max_det=4096)` (presaved TensorRT engines support up to `2048x2048`).
 
 ## How Unified Crop-Free YOLO26-OCR Works

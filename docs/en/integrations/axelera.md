@@ -8,7 +8,7 @@ keywords: Axelera AI, Metis AIPU, Voyager SDK, Edge AI, YOLOv8, YOLO11, YOLO26, 
 
 [Axelera AI](https://axelera.ai/) Metis® AIPUs run models compiled into the `.axm` format by the compiler of the Voyager SDK. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="axelera"` creates a `yolo26n_axelera_model/` directory that holds an INT8 `.axm` file. The export runs on a Linux computer and needs no Axelera device; prediction and validation run on Axelera hardware.
 
-The export compiles for Metis by default. To run on the Europa AIPU, which Voyager SDK 1.10 supports for pre-production use, export with `name="europa"`, see [Europa](#europa). A model runs only on the chip it was compiled for.
+The export compiles for Metis by default. To run on the Europa AIPU, which Voyager SDK 1.10 supports for pre-production use, export with `name="europa"`, see [Europa](#europa).
 
 Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860 NPUs Ultralytics exports to with `format="axera"`.
 
@@ -125,7 +125,7 @@ Copy the `yolo26n_axelera_model/` directory to the machine with the Metis device
 
 ## Supported Tasks
 
-Axelera export supports all seven Ultralytics tasks: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). Semantic segmentation and depth estimation are available only with [YOLO26](../models/yolo26.md), the only family that ships those heads. The YOLO26n checkpoint of every task, and the [YOLO11n](../models/yolo11.md) and [YOLOv8n](../models/yolov8.md) detection models, were exported and validated on a Metis device with SDK 1.10.0. Open-vocabulary models, [YOLOE](../models/yoloe.md) and [YOLO-World](../models/yolo-world.md), do not export to Axelera with SDK 1.10.0.
+Axelera export supports all seven Ultralytics tasks: [detection](../tasks/detect.md), [segmentation](../tasks/segment.md), [semantic segmentation](../tasks/semantic.md), [depth estimation](../tasks/depth.md), [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [OBB](../tasks/obb.md). Semantic segmentation and depth estimation are available only with [YOLO26](../models/yolo26.md), the only family that ships those heads. The YOLO26n checkpoint of every task, and the [YOLO11n](../models/yolo11.md) and [YOLOv8n](../models/yolov8.md) detection models, were exported and validated on a Metis device with SDK 1.10.0. Open-vocabulary models, [YOLOE](../models/yoloe.md) and [YOLO-World](../models/yolo-world.md), do not export to Axelera.
 
 YOLO26 detection, instance segmentation, pose and OBB models export their [NMS-free](../guides/end2end-detection.md) one-to-one head by default, and the Axelera runtime decodes it on the host. Every value of `nms` exports this head, see [Output Format](#output-format).
 
@@ -156,15 +156,9 @@ Europa is the Axelera AIPU with eight AI cores, against four on Metis. Voyager S
         yolo predict model=yolo26n_axelera_model source=https://ultralytics.com/images/bus.jpg
         ```
 
-The export runs on the same Linux computer as a Metis export and needs no Europa device. On the device, `predict` and `val` work as on Metis, with the [driver](#driver-installation) and `axelera-rt==1.10.0`.
+The export runs on the same Linux computer as a Metis export and needs no Europa device. On the device, `predict` and `val` work as on Metis, with the same [driver](#driver-installation) and `axelera-rt==1.10.0`, after the [firmware update](#driver-installation) that SDK 1.10 requires on Europa.
 
-A model runs only on the chip it was compiled for. The export writes the chip to `metadata.yaml` as `args.name`, and before it loads the model Ultralytics checks it against the Axelera devices of the machine. A Metis model on a machine with only Europa devices stops with:
-
-```
-yolo26n_axelera_model was compiled for Axelera Metis, but this machine has Europa devices only. Export it again with format='axelera' and name='europa'.
-```
-
-Run outside Ultralytics, directly through the Axelera runtime, the same model loads and then fails on the first image with `EXECUTION_ERROR`. Exports without `args.name`, from earlier Ultralytics versions, count as Metis. The Axelera runtime runs a model on the cores of every Axelera device of the machine, so on a machine with both Metis and Europa devices Ultralytics refuses to load either model; run it on a machine with devices of one chip.
+A model runs only on the chip it was compiled for, which `metadata.yaml` records as `args.name`. A Metis model on a Europa device loads and then fails on the first image with `EXECUTION_ERROR`, and a Europa model on a Metis device fails to load with `L2 arena: out of memory for permanent allocation`. Export the model again with the `name` of the device.
 
 The YOLO26n model of each of the seven tasks was exported with `name="europa"`, then validated on a Europa PCIe card with card firmware 1.10.0-rc5 and driver 1.8.14. On the same validation images, each model gave the same metric on Europa as its Metis export on a Metis PCIe card. With YOLO26n at `imgsz=640` over the 128 COCO128 images in a directory, Ultralytics reported 13.0 ms per image from preprocessing to postprocessing at `batch=1`, and 5.5 ms at `batch=8`, median of three runs.
 
@@ -185,7 +179,7 @@ The YOLO26n model of each of the seven tasks was exported with `name="europa"`, 
 
 ### Precision
 
-The Voyager SDK compiler quantizes every model to INT8 for the Metis AIPU. There is no FP32 or FP16 export:
+The Voyager SDK compiler quantizes every model to INT8. There is no FP32 or FP16 export:
 
 | `quantize`   | Result                                                                                         |
 | ------------ | ---------------------------------------------------------------------------------------------- |
@@ -252,19 +246,19 @@ The compiler also leaves an empty `.pkl_memoize_py3` directory in the working di
 
 The export hands the same head to the compiler for every value of `nms`. The shapes below are the outputs of the PyTorch model that the export logs, for the official YOLO26n checkpoints at their default export size, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 
-| Task     | Default `imgsz` | Output                               |
-| -------- | --------------- | ------------------------------------ |
-| Detect   | `640`           | `(1, N, 6)`                          |
-| Segment  | `640`           | `(1, N, 38)` and `(1, 32, 160, 160)` |
-| Semantic | `1024`          | `(1, 19, 1024, 1024)`                |
-| Depth    | `768`           | `(1, 1, 768, 768)`                   |
-| Classify | `224`           | `(1, 1000)`                          |
-| Pose     | `640`           | `(1, N, 57)`                         |
-| OBB      | `1024`          | `(1, N, 7)`                          |
+| Task     | Default `imgsz` | Output                                  |
+| -------- | --------------- | --------------------------------------- |
+| Detect   | `640`           | `(1, 1000, 6)`                          |
+| Segment  | `640`           | `(1, 1000, 38)` and `(1, 32, 160, 160)` |
+| Semantic | `1024`          | `(1, 19, 1024, 1024)`                   |
+| Depth    | `768`           | `(1, 1, 768, 768)`                      |
+| Classify | `224`           | `(1, 1000)`                             |
+| Pose     | `640`           | `(1, 1000, 57)`                         |
+| OBB      | `1024`          | `(1, 1000, 7)`                          |
 
-The export logs N = `max_det` (1000 by default); with SDK 1.10.0 the model returns N = 300 rows.
+The 1000 rows are the default `max_det` of the export. On the device the Axelera runtime returns at most 300 of them, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).
 
-- **`nms`**: YOLO26 detection, instance segmentation, pose and OBB models keep their NMS-free head with every value of `nms`, with up to `max_det` rows per image (at most 300 with SDK 1.10.0, see [Limitations and Troubleshooting](#limitations-and-troubleshooting)), and `metadata.yaml` records `end2end: true`. `nms=True` also logs `format=axelera does not support embedded NMS; using nms=None.`
+- **`nms`**: YOLO26 detection, instance segmentation, pose and OBB models keep their NMS-free head with every value of `nms`, and `metadata.yaml` records `end2end: true`. `nms=True` also logs `format=axelera does not support embedded NMS; using nms=None.`
 - **Models without an NMS-free head**: YOLO11 and YOLOv8 models export the one-to-many head with every value of `nms`, `(1, 84, 8400)` for YOLO11n and YOLOv8n detection. With `nms=False` the export warns `This model has no one-to-one head; using one-to-many outputs.`
 - **Segmentation**: the second output holds the mask prototypes.
 
@@ -323,7 +317,7 @@ The kernel driver `axelera-driver-dkms` is installed with `apt`, separately from
     ERROR: AXR_ERROR_CONNECTION_ERROR: Failed to open device metis-0:4:0
     ```
 
-    See also [Step 3: Install the Metis kernel driver](https://docs.axelera.ai/sdk/user-guides/sdk-install#step-3-install-the-metis-kernel-driver). Driver 1.8.1 renamed the package from `metis-dkms` to `axelera-driver-dkms` and the kernel module from `metis` to `axelera_aipu`, and the new package replaces the old one. If you are already running SDK 1.9 or earlier on Ubuntu, install the new driver and switch the kernel module (no reboot required). `apt-get upgrade` holds this switch back, so use `apt install` as below:
+    See also [Step 3: Install the Metis kernel driver](https://docs.axelera.ai/sdk/user-guides/sdk-install#step-3-install-the-metis-kernel-driver). The driver for SDK 1.10 renames the package from `metis-dkms` to `axelera-driver-dkms` and the kernel module from `metis` to `axelera_aipu`, and the new package replaces the old one. If you are already running SDK 1.9 or earlier on Ubuntu, install the new driver and switch the kernel module (no reboot required). `apt-get upgrade` holds this switch back, so use `apt install` as below:
 
     ```bash
     sudo apt update
@@ -336,7 +330,7 @@ The kernel driver `axelera-driver-dkms` is installed with `apt`, separately from
 
 !!! note "Board firmware"
 
-    On Metis, SDK 1.10 needs no firmware update. It recommends flashed firmware 1.10.0 and supports 1.4.0 to 1.9.0, and it recommends board controller firmware 7.5 and supports 7.0, see the [compatibility matrix](https://github.com/axelera-ai-hub/voyager-sdk/blob/release/v1.10/RELEASE_COMPATIBILITY_MATRIX.md). `axdevice` shows the flashed firmware as `flver=` and the board controller firmware as `bcver=`. The SDK 1.10.0 runtime ran on Metis boards with firmware 1.9.0 and driver 1.8.3 for this page.
+    On Europa, SDK 1.10 requires firmware 1.10.0-rc5. On Metis, it needs no firmware update. It recommends flashed firmware 1.10.0 and supports 1.4.0 to 1.9.0, and it recommends board controller firmware 7.5 and supports 7.0, see the [compatibility matrix](https://github.com/axelera-ai-hub/voyager-sdk/blob/release/v1.10/RELEASE_COMPATIBILITY_MATRIX.md). `axdevice` shows the flashed firmware as `flver=` and the board controller firmware as `bcver=`. The SDK 1.10.0 runtime ran on Metis boards with firmware 1.9.0 and driver 1.8.3 for this page.
 
     To update both, run `axdevice --flash-update`, which is installed with `axelera-rt`. It updates the firmware and then the board controller in one pass, with no power cycle. Do not interrupt it: the board controller stage has no failsafe. See the [firmware update guide](https://docs.axelera.ai/sdk/user-guides/firmware-update).
 
@@ -406,7 +400,7 @@ Those paths skip the PyTorch pre- and post-processing that `predict` runs on the
 - **First export after a plain install**: with only `pip install ultralytics`, which installed PyTorch 2.16.0, the first export installs `axelera-devkit`, which replaces it with PyTorch 2.15.0, logs `Restart runtime or rerun command for updates to take effect`, and fails with `Could not find a qtoolsv2 C++ extension compatible with torch 2.16.0.` Run the export again, or install the compiler first as in the [Quickstart](#quickstart).
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and no compiler installed, the export logs `Ultralytics requirement ['axelera-devkit==1.10.0'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `Axelera export requires axelera-devkit==1.10.0.` After the install command of the [Quickstart](#quickstart), the export runs with `YOLO_AUTOINSTALL=false`.
 - **Image size below 64**: `imgsz=32` fails with `Axelera export requires imgsz>=64, but got imgsz=[32, 32].`
-- **Large models at their default image size**: some extra-large models do not compile at the default `imgsz` of their checkpoint. Such an export fails with, for example, `Axelera: export failure 663.1s: yolov8x-pose-p6 at imgsz=[1280, 1280] is not supported on Axelera Metis by Axelera SDK 1.10.0. Extra-large models may compile at a smaller imgsz`. Export them at a smaller size, for example `yolo export model=yolov8x-obb.pt format=axelera imgsz=768`. With SDK 1.10.0, these sizes compiled for Metis, and every larger size tried failed; Europa exports were not tried at these sizes:
+- **Large models at their default image size**: some extra-large models do not compile at the default `imgsz` of their checkpoint. Such an export runs for 10 minutes or more and then fails with `Axelera: export failure 663.1s: Lowering failed.` Export them at a smaller size, for example `yolo export model=yolov8x-obb.pt format=axelera imgsz=768`. With SDK 1.10.0, these sizes compiled for Metis, and every larger size tried failed; Europa exports were not tried at these sizes:
 
     | Checkpoint           | Default `imgsz` | `imgsz` that compiled | Larger `imgsz` that failed           |
     | -------------------- | --------------- | --------------------- | ------------------------------------ |
@@ -422,8 +416,7 @@ Those paths skip the PyTorch pre- and post-processing that `predict` runs on the
 - **Output directory**: every export of one checkpoint writes the same `yolo26n_axelera_model/` directory, whatever its `imgsz`, `data`, `nms`, or `name`, and replaces it. Rename the directory before you export a second variant, and keep `_axelera_model` in its name: a copy named `yolo26n_metis` failed with `is not a supported model format`.
 - **Missing model file**: a directory without an `.axm` file fails with `No .axm file found in: empty_axelera_model`.
 - **Inference without a Metis device**: on the x86-64 export host, the first `predict` with the exported model failed with `Axelera inference requires axelera-rt==1.10.0.` when `axelera-rt` was missing and automatic installation was off, and with `this host has no dmabuf heap; pass input_dmabuf=False, output_dmabuf=False to AxRuntimeModel if you want host-allocated buffers` once it was installed. Validate the PyTorch checkpoint on the export host instead; this does not check the INT8 computation of the `.axm` file.
-- **Model on the wrong chip**: a model compiled for Metis does not run on Europa, and the reverse. Ultralytics stops with `... was compiled for Axelera Metis, but this machine has Europa devices only. Export it again with format='axelera' and name='europa'.` Export the model again with the `name` of the device, see [Europa](#europa).
-- **Detections per image**: with SDK 1.10.0, an Axelera model returns at most 300 detections per image, whatever `max_det` is set to. Scenes with more objects, such as dense aerial images, lose the detections past 300.
+- **Detections per image**: the Axelera runtime decodes the NMS-free head of YOLO26 models itself and returns at most 300 detections per image, whatever `max_det` is set to. SDK 1.9.0 has the same limit. Scenes with more objects, such as dense aerial images, lose the detections past 300.
 - **M.2 power limitations**: large or extra-large models may encounter runtime errors on M.2 accelerators due to power supply constraints.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).
@@ -452,7 +445,7 @@ The table below lists the sizes of current exports of the YOLO26 detection model
 | YOLO26l | 53.2    | 58.8    |
 | YOLO26x | 118.7   | 81.3    |
 
-Exported with `ultralytics` 8.4.216 and `axelera-devkit` 1.10.0 on an x86-64 Linux server; YOLO26n exported with `ultralytics` 8.4.251 gives the same size. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints on the full COCO validation set.
+Exported with `ultralytics` 8.4.216 and `axelera-devkit` 1.10.0 on an x86-64 Linux server. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints on the full COCO validation set.
 
 ## About Axelera AI
 

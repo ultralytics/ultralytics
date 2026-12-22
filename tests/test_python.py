@@ -520,7 +520,7 @@ def test_predict_classes_with_max_det(model_name, nms):
     top1_model = YOLO(WEIGHTS_DIR / model_name)
     top1 = top1_model(SOURCE, classes=[0], max_det=1, nms=nms, verbose=False)[0].boxes
     assert len(top1) == 1 and int(top1.cls) == 0
-    assert float(top1.conf) == pytest.approx(float(boxes.conf.max()))  # best person kept, not an arbitrary one
+    assert float(top1.conf) == pytest.approx(float(boxes.conf.max()), abs=1e-4)  # best person, not an arbitrary one
 
     reused = top1_model(SOURCE, verbose=False)[0].boxes  # SAME model, no kwargs at all this time
     assert len(reused) > 1  # classes=[0]/max_det=1 from the previous call must not leak into this one

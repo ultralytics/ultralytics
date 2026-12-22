@@ -375,13 +375,11 @@ class GMC:
         return warp
 
     @staticmethod
-    def _to_gray(raw_frame: np.ndarray) -> np.ndarray:
-        """Convert a 2D grayscale, single/two-channel, BGR, BGRA, or multispectral frame to 2D grayscale."""
-        if raw_frame.ndim == 2:
-            return raw_frame
-        if raw_frame.shape[2] < 3:
-            return raw_frame[..., 0]
-        return cv2.cvtColor(raw_frame[..., :3], cv2.COLOR_BGR2GRAY)
+    def _to_gray(frame: np.ndarray) -> np.ndarray:
+        """Convert a frame with any number of channels to 2D grayscale, using the first three of a multispectral one."""
+        if frame.ndim == 3:  # cv2.resize drops the channel axis of a single-channel frame
+            frame = cv2.cvtColor(frame[..., :3], cv2.COLOR_BGR2GRAY) if frame.shape[2] > 2 else frame[..., 0]
+        return frame
 
     def reset_params(self) -> None:
         """Reset the internal parameters including previous frame, keypoints, and descriptors."""

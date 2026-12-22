@@ -266,6 +266,7 @@ def onnx2engine(
     metadata: dict | None = None,
     verbose: bool = False,
     prefix: str = "",
+    profiles: dict[str, tuple] | None = None,
 ) -> str:
     """Export a YOLO model to TensorRT engine format.
 
@@ -282,6 +283,8 @@ def onnx2engine(
         metadata (dict | None): Metadata to include in the engine file; its `stride` sizes the dynamic minimum shape.
         verbose (bool, optional): Enable verbose logging.
         prefix (str, optional): Prefix for log messages.
+        profiles (dict[str, tuple] | None): Optional per-input TensorRT optimization profiles mapping input name to
+            ``(min_shape, opt_shape, max_shape)``.
 
     Returns:
         (str): Path to the exported engine file.
@@ -340,7 +343,9 @@ def onnx2engine(
     # platform_has_fast_fp16/int8 were removed from the Builder in TensorRT 10; default to True when absent
     use_fp16 = getattr(builder, "platform_has_fast_fp16", True) and quantize == 16
     use_int8 = getattr(builder, "platform_has_fast_int8", True) and quantize == 8
-    qdq = any(n.op_type == "QuantizeLinear" for n in onnx.load(onnx_file, load_external_data=False).graph.node)
+    onnx_graph = onnx.load(onnx_file, load_external_data=False).graph
+    qdq = any(n.op_type == "QuantizeLinear" for n in onnx_graph.node)
+    fp16_onnx = any(i.type.tensor_type.elem_type == 10 for i in onnx_graph.input)  # TensorProto.FLOAT16
     calibrate = use_int8 and not qdq  # explicit quantization carries its ranges in the graph
     nms = (metadata or {}).get("args", {}).get("nms")  # NMSModel-wrapped export, the only owner of NMS_SCOPE
     if calibrate and dataset is None:
@@ -365,7 +370,7 @@ def onnx2engine(
 
     # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so reduced
     # precision must be baked into the ONNX graph with NVIDIA ModelOpt before parsing (FP16 AutoCast, INT8 Q/DQ)
-    if is_trt11 and (use_fp16 or use_int8):
+    if is_trt11 and (use_int8 or (use_fp16 and not fp16_onnx)):
         onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix, nms)
 
     # Read ONNX file
@@ -381,7 +386,12 @@ def onnx2engine(
     for out in outputs:
         LOGGER.info(f'{prefix} output "{out.name}" with shape{out.shape} {out.dtype}')
 
-    if dynamic:
+    if profiles:
+        profile = builder.create_optimization_profile()
+        for name, (mn, opt, mx) in profiles.items():
+            profile.set_shape(name, min=mn, opt=opt, max=mx)
+        config.add_optimization_profile(profile)
+    elif dynamic:
         profile = builder.create_optimization_profile()
         old_qdq_gpu = (qdq or (is_trt11 and use_int8)) and torch.cuda.get_device_capability() <= (7, 5)  # e.g. T4
         min_side = max(64, 2 * (metadata or {}).get("stride", 32)) if old_qdq_gpu else 32  # lacks 1x1 INT8 Q/DQ

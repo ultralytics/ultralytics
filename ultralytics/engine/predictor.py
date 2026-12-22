@@ -132,7 +132,9 @@ class BasePredictor:
         txt_path (Path): Path to save text results.
         _lock (threading.Lock): Lock for thread-safe inference.
         scale_fill (bool): Whether pre_transform stretches images to imgsz instead of letterboxing them.
+        default_conf (float): Confidence threshold used when the `conf` argument is unset.
         default_iou (float): NMS IoU threshold used when the `iou` argument is unset.
+        default_max_det (int): Maximum detections per image used when the `max_det` argument is unset.
 
     Methods:
         preprocess: Prepare input image before inference.
@@ -150,7 +152,9 @@ class BasePredictor:
     """
 
     scale_fill = False
+    default_conf = 0.25
     default_iou = PREDICT_IOU
+    default_max_det = PREDICT_MAX_DET
 
     def __init__(
         self,
@@ -169,7 +173,7 @@ class BasePredictor:
         self.args.mode = "track" if self.args.mode == "track" else "predict"  # keep track mode so tracker callbacks run
         self.save_dir = get_save_dir(self.args)
         if self.args.conf is None:
-            self.args.conf = 0.25  # default conf=0.25
+            self.args.conf = self.default_conf
         if self.args.iou is None:
             self.args.iou = self.default_iou
         self.done_warmup = False
@@ -414,13 +418,15 @@ class BasePredictor:
                 self.args = cfg
             if self.args.verbose:
                 LOGGER.info("")
+            if self.args.conf is None:
+                self.args.conf = self.default_conf
             if self.args.iou is None:  # Model.predict resets a reused predictor's args to the defaults
                 self.args.iou = self.default_iou
             if self.model is None:
                 self.setup_model(model)
             if self.args.max_det is None:
                 saved = getattr(self.model.model, "ckpt_max_det", None) if self.model.format == "pt" else None
-                self.args.max_det = max(PREDICT_MAX_DET, saved or 0)
+                self.args.max_det = max(self.default_max_det, saved or 0)
             if not getattr(self.model, "base_model", True) and (
                 unsupported := [k for k in ("augment", "embed", "visualize") if getattr(self.args, k)]
             ):
@@ -451,12 +457,15 @@ class BasePredictor:
             if (  # overlap loading with inference; each batch carries a snapshot of the loader's mode, frame and fps
                 (self.device.type == "cuda" or getattr(self.model, "prefetch", False))
                 and isinstance(dataset, LoadImagesAndVideos)
+                and not any(getattr(dataset, "pdf_flag", ()))  # PDFium requires serial calls on the calling thread
                 and (dataset.nf > dataset.ni or len(dataset) > 1)
             ):
                 batches = _prefetch((batch, copy(dataset)) for batch in dataset)
             try:
-                if self.args.tile and (self.source_type.tensor or self.args.embed or self.args.visualize):
-                    raise ValueError("tile requires image/video sources without embed or visualize.")
+                if self.args.tile and (
+                    self.source_type.tensor or self.args.embed or self.args.visualize or self.args.task == "ocr"
+                ):
+                    raise ValueError("tile requires image/video sources without embed, visualize, or task='ocr'.")
                 self.run_callbacks("on_predict_start")
                 tile_results, tile_windows = [], []
                 for batch, snapshot, tile_context in self._batches(batches):

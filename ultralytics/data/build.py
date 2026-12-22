@@ -39,7 +39,7 @@ from ultralytics.data.loaders import (
     SourceTypes,
     autocast_list,
 )
-from ultralytics.data.utils import IMG_FORMATS, VID_FORMATS, add_polygon_background, get_split_fraction
+from ultralytics.data.utils import IMG_FORMATS, PDF_FORMATS, VID_FORMATS, add_polygon_background, get_split_fraction
 from ultralytics.utils import LINUX, RANK, REQUEST_HEADERS, WORLD_SIZE, colorstr
 from ultralytics.utils.checks import check_file
 from ultralytics.utils.torch_utils import TORCH_1_13, TORCH_2_0, TORCH_2_7, get_torch_device_backend
@@ -466,7 +466,7 @@ def check_source(
             ("rtsp://", "rtsps://", "rtmp://", "rtmps://", "tcp://", "udp://", "rtp://")
         )  # streams even with a video suffix
         url = urlsplit(source_lower) if source_lower.startswith(("https://", "http://")) else None
-        is_file = url is not None and url.path.rpartition(".")[-1] in (IMG_FORMATS | VID_FORMATS)
+        is_file = url is not None and url.path.rpartition(".")[-1] in (IMG_FORMATS | VID_FORMATS | PDF_FORMATS)
         webcam = (
             source.isnumeric() or source_lower.endswith(".streams") or is_stream or (url is not None and not is_file)
         )

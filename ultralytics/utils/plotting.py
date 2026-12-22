@@ -770,31 +770,18 @@ def plot_labels(boxes, cls, names: dict[int, str] | None = None, save_dir=Path("
         on_plot(fname)
 
 
-def _obb_crops(
-    im: np.ndarray,
-    boxes: np.ndarray,
-    direction: np.ndarray | None = None,
-    widest: int = 0,
-    size: tuple[int, int] | None = None,
-) -> list[np.ndarray] | tuple[list[int], list[np.ndarray]]:
-    """Warp oriented boxes upright. For OCR direction trials, return source indices and just the widest crops."""
+def _obb_crops(im: np.ndarray, boxes: np.ndarray) -> list[np.ndarray]:
+    """Warp oriented boxes upright."""
     p = np.asarray(boxes, dtype=np.float32).reshape(-1, 4, 2)
-    x = p[:, :, 0] if direction is None else p @ direction
+    x = p[:, :, 0]
     start = (np.roll(x, 1, axis=1) - x).argmax(1)  # left end of the edge spanning furthest right
     p = p[np.arange(len(p))[:, None], (start[:, None] + np.arange(2, 6)) % 4]
     sizes = np.maximum(1, np.rint(np.linalg.norm(p[:, :1] - p[:, [3, 1]], axis=2)).astype(int))
-    if widest:
-        indices = sizes[:, 0].argsort(kind="stable")[-widest:].tolist()
-        p, sizes = p[indices], sizes[indices]
-    if size:  # Warp small words directly to recognition height without a second interpolation.
-        short = sizes.min(1)
-        small = short < size[1]
-        sizes[small] = np.minimum(size[0], np.rint(sizes[small] * size[1] / short[small, None]))
     crops = []
     for corners, (w, h) in zip(p, sizes):
         matrix = cv2.getAffineTransform(corners[:3], np.float32([[w, h], [w, 0], [0, 0]]))
         crops.append(cv2.warpAffine(im, matrix, (w, h)).reshape(h, w, -1))
-    return (indices, crops) if widest else crops
+    return crops
 
 
 def save_one_box(

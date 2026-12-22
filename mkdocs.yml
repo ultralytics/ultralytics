@@ -745,6 +745,7 @@ nav:
                   - predict: reference/models/yolo/obb/predict.md
                   - train: reference/models/yolo/obb/train.md
                   - val: reference/models/yolo/obb/val.md
+              - ocr: reference/models/yolo/ocr.md
               - pose:
                   - predict: reference/models/yolo/pose/predict.md
                   - train: reference/models/yolo/pose/train.md
@@ -812,7 +813,6 @@ nav:
           - object_blurrer: reference/solutions/object_blurrer.md
           - object_counter: reference/solutions/object_counter.md
           - object_cropper: reference/solutions/object_cropper.md
-          - ocr: reference/solutions/ocr.md
           - parking_management: reference/solutions/parking_management.md
           - queue_management: reference/solutions/queue_management.md
           - region_counter: reference/solutions/region_counter.md

@@ -274,7 +274,7 @@ def export_formats():
             "_axelera_model",
             False,
             False,
-            ["quantize", "fraction", "data"],
+            ["name", "quantize", "fraction", "data"],
             "isolated-axelera",
         ],
         [
@@ -436,8 +436,8 @@ EXPORT_ENVS = {
     "isolated-axelera": {
         "python": "3.13",
         "extras": ["export-base"],
-        # Axelera export requires 2.8.0 <= torch < 2.15.0.
-        "torch": ">=2.8,<2.15",
+        # Axelera export requires 2.8.0 <= torch < 2.16.0.
+        "torch": ">=2.8,<2.16",
         "requirements": [
             f"axelera-devkit=={AXELERA_SDK}",
             f"axelera-rt=={AXELERA_SDK}",
@@ -787,6 +787,14 @@ class Exporter:
             self.args.name = self.args.name or "AX650"
             if self.args.quantize == 16 and self.args.name == "AX650":
                 raise ValueError("AX650 supports INT8 only. Use quantize=8 or name='AX8860' for BF16.")
+        if fmt == "axelera":
+            from ultralytics.utils.export.axelera import AXELERA_TARGETS
+
+            self.args.name = str(self.args.name or "metis").lower()
+            if self.args.name not in AXELERA_TARGETS:
+                raise ValueError(
+                    f"Invalid Axelera device '{self.args.name}'. Valid names are {tuple(AXELERA_TARGETS)}."
+                )
         if fmt == "hailo":
             assert LINUX and not ARM64, "Hailo export is only supported on Linux x86_64."
             blocks = {str(x[2]) for x in model.yaml.get("backbone", []) + model.yaml.get("head", [])}
@@ -1683,6 +1691,7 @@ class Exporter:
             model_name=self.file.stem,
             metadata=self.metadata,
             prefix=prefix,
+            target=self.args.name,
         )
 
     @try_export

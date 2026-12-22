@@ -579,6 +579,7 @@ nav:
           - Seeed Studio reCamera: integrations/seeedstudio-recamera.md
           - Sony IMX500: integrations/sony-imx500.md
           - ST Edge AI: integrations/stedgeai.md
+          - TI Edge AI: integrations/ti-edge-ai.md
       - Serving & pipelines:
           - Intel DL Streamer: guides/dlstreamer-intel.md
           - NVIDIA DALI: guides/nvidia-dali.md
@@ -790,6 +791,7 @@ nav:
               - rknn: reference/nn/backends/rknn.md
               - tensorflow: reference/nn/backends/tensorflow.md
               - tensorrt: reference/nn/backends/tensorrt.md
+              - ti: reference/nn/backends/ti.md
               - triton: reference/nn/backends/triton.md
           - distill_model: reference/nn/distill_model.md
           - modules:
@@ -880,6 +882,7 @@ nav:
               - rknn: reference/utils/export/rknn.md
               - stedgeai: reference/utils/export/stedgeai.md
               - tensorflow: reference/utils/export/tensorflow.md
+              - ti: reference/utils/export/ti.md
               - torchscript: reference/utils/export/torchscript.md
               - xilinx: reference/utils/export/xilinx.md
           - files: reference/utils/files.md

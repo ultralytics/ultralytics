@@ -41,6 +41,7 @@ Usage - formats:
                          yolo26n_xilinx_model       # AMD Xilinx
                          yolo26n_stedgeai.onnx      # ST Edge AI
                          yolo26n_axera_model        # AXERA
+                         yolo26n_ti_model           # TI Edge AI
 """
 
 from __future__ import annotations

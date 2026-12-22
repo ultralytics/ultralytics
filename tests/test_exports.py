@@ -668,6 +668,10 @@ def test_export_stedgeai(isolated_model):
     YOLO(file)(SOURCE, imgsz=32)  # exported model inference
 
 
+# TODO: add test_export_ti once edgeai-tidl-runtime is published somewhere pip can install from (see the
+# 'isolated-ti' EXPORT_ENVS entry) and the TIDLExecutionProvider host-emulation compute-invoke issue is resolved.
+
+
 @pytest.mark.parametrize("env", [k for k, v in EXPORT_ENVS.items() if k != "base" or v["smoke"]])
 def test_export_env_has_smoke(env):
     """Ensure every non-base export environment declares a build-time smoke export."""

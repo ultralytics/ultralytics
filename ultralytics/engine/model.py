@@ -806,7 +806,7 @@ class Model(torch.nn.Module):
             formats = export_formats()
             export_format = args.get("format", DEFAULT_CFG_DICT["format"])
             fmt = str(export_format).lower()
-            if fmt != "rdk":
+            if fmt not in {"rdk", "ti"}:  # formats Ultralytics Platform does not export
                 format_name = dict(zip(formats["Argument"], formats["Format"])).get(fmt, export_format)
                 LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
             raise

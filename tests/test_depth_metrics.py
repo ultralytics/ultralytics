@@ -6,7 +6,9 @@ import torch
 from ultralytics.utils.metrics import DepthMetrics
 
 
-@pytest.mark.parametrize(("count", "align", "expected"), [(10, "median", 0.0), (11, "median", 6 / 11), (10, "none", 0.5)])
+@pytest.mark.parametrize(
+    ("count", "align", "expected"), [(10, "median", 0.0), (11, "median", 6 / 11), (10, "none", 0.5)]
+)
 def test_depth_median_alignment(count, align, expected):
     """Even-sample alignment averages the two central depths."""
     preds = torch.tensor([[1.0] * ((count + 1) // 2) + [4.0] * (count // 2)])

@@ -32,14 +32,14 @@ Click **Add block > Templates**, choose a workflow, then click **Load Template**
 | Template                         | What it does                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------ |
 | **Person detection**             | Shows YOLO26n predictions when the image contains a person.                    |
-| **YOLO → VLM Monitor**           | Asks a vision-language model to describe the scene when YOLO detects a person. |
+| **YOLO → LLM Monitor**           | Asks a language model to describe the scene when YOLO detects a person.        |
 | **Collect Uncertain Detections** | Sends images with detections in a confidence range to a review dataset.        |
 | **Find Missing Annotations**     | Checks unannotated training images for people and collects matches for review. |
 | **Capture and Alert**            | Saves a matching image to a dataset and sends a Slack message.                 |
 
 ![Ultralytics Platform Agents template picker with five workflows including Find Missing Annotations](https://cdn.ul.run/i/6aed30a4bb3d1b9903aac5eb503a0db0.avif)<!-- screenshot -->
 
-For **YOLO → VLM Monitor**, open **Describe the scene** to change the model or prompt. The workspace owner must [add the provider key](account/api-keys.md#provider-keys-for-agents-and-annotation) for the selected model. The monitor analyzes the input each time you click **Run**.
+For **YOLO → LLM Monitor**, open **Describe the scene** to change the model or prompt. The workspace owner must [add the provider key](account/api-keys.md#provider-keys-for-agents-and-annotation) for the selected model. The monitor analyzes the input each time you click **Run**.
 
 ## Test Part of a Workflow
 
@@ -59,7 +59,7 @@ The execution selector next to **Run** chooses the hardware for the workflow.
 | **Existing dedicated deployment** | Larger datasets, longer runs, or other local models | Uses that deployment's existing hardware and pricing, including an eligible free dedicated deployment; no overall workflow duration or image-count cap     |
 | **New deployment…**               | Creating dedicated hardware from the builder        | Opens the existing deployment creation and pricing dialog; choose resources and wait until the deployment is ready                                         |
 
-Shared trials allow three runs per minute; runs on a dedicated deployment have no rate limit. Platform runs support up to 20 blocks. Model/provider calls include YOLO, vision-language models, deployment predictions, and Slack and Webhook actions; branching can increase the number of calls per input image.
+Shared trials allow three runs per minute; runs on a dedicated deployment have no rate limit. Platform runs support up to 20 blocks. Model/provider calls include YOLO, VLM, and LLM blocks, deployment predictions, and Slack and Webhook actions; branching can increase the number of calls per input image.
 
 Dedicated runs continue in checkpointed requests on the selected deployment. Closing or reloading the browser does not stop a run. Existing deployment limits and provider limits still apply, and language-model usage is billed by the provider associated with your key. See [deployment pricing](deploy/endpoints.md) for hardware options.
 
@@ -73,7 +73,8 @@ A **Deployment** block selects the endpoint used for a prediction step. The exec
 | **Dataset** without an incoming connection | Filter a split by annotation status or class before applying an image limit                                      |
 | **YOLO**                                   | Run an official model or a trained model from the workspace                                                      |
 | **Deployment**                             | Predict through an existing ready Platform deployment                                                            |
-| **LLM**                                    | Send the image and upstream context to the selected language or vision-language model                            |
+| **LLM**                                    | Send the image and upstream context to the selected language model, using your provider key                      |
+| **VLM**                                    | Find the objects you name with Ultralytics VLM, without training a model or adding a provider key                |
 | **Gate**                                   | Control downstream execution with a condition or cadence                                                         |
 | **Dataset** with an incoming connection    | Copy images and optionally their existing annotations into another dataset                                       |
 | **Slack**                                  | Send a message to the workspace's connected Slack channel                                                        |
@@ -82,6 +83,12 @@ A **Deployment** block selects the endpoint used for a prediction step. The exec
 | **Output**                                 | Display the upstream result                                                                                      |
 
 Select a block to edit its settings. A Gate routes each input through **True** when the condition matches and **False** otherwise. Click **+** beside an unconnected output to add a block. To send a Slack alert and collect the same image, drag a second connection from the same output to the other action. An unconnected output ends that path.
+
+### Find Objects by Name
+
+Use the **VLM** block to detect objects that no YOLO model in your workspace is trained on. Choose [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) 2B or 4B and enter the **Classes to find**, separated by commas, such as `forklift, safety vest`. The block returns labeled boxes that you can view in an **Output** or count in a **Gate**.
+
+VLM detections have no confidence scores, so a Gate that reads a VLM block measures the detection count.
 
 ### Filter Detections with a Condition
 
@@ -132,7 +139,7 @@ A **Webhook** block sends one `POST` per result with `Content-Type: application/
 
 Follow the highlighted path and the item counts on each connection. A green check marks a completed block. Select a Gate to compare **True** and **False** counts, or open **Run history** to inspect an earlier run. **Partial run** identifies a run started with **Run to here**.
 
-After a run, the time below each block includes all images it processed. **Slowest** marks the block with the most execution time. For YOLO and Deployment predictions, the inspector shows the last image, its inference time, and up to 30 predictions. Class counts include all detections. An **Output** connected directly or through a Gate shows the last prediction that reached it.
+After a run, the time below each block includes all images it processed. **Slowest** marks the block with the most execution time. For YOLO, VLM, and Deployment predictions, the inspector shows the last image, its inference time, and up to 30 predictions. Class counts include all detections. An **Output** connected directly or through a Gate shows the last prediction that reached it.
 
 Reloading the page restores run progress and the selected execution deployment. Local uploads must be selected again for a new run. Click **Stop** to cancel an active run. Cancellation waits for the executing block to reach a cancellation point. Stopping or deleting its execution deployment also cancels the workflow.
 

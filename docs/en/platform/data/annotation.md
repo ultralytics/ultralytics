@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 title: YOLO Image Annotation Tool with AI Auto-Annotation
 comments: true
-description: Label images for YOLO in the Ultralytics Platform annotation tool by hand, or auto-annotate boxes, polygons, and rotated boxes with Ultralytics VLM1, SAM 3.1, YOLO, GPT-6.2 Sol, Gemini Helium, and Claude Opus 5.5.
-keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOLO annotation tool, auto-annotation, AI labeling, Ultralytics VLM1, Ultralytics VLM1 4B, Ultralytics VLM1 2B, Ultralytics VLM, SAM 3.1, YOLO, Gemini Helium, GPT-6.2 Sol, GPT-6.3 Astra, Claude Opus 5.5, Claude Fable 5.2, Claude Sonnet 5.5, Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.8 Flash, vision language models, Moondream, Gemma 4, Qwen, Nemotron, WeVisOne-VL, Xiaomi-Lens-0, Hy4, Muse Ember, YOLOE, visual prompts, Grounding DINO, bounding box, polygon, polygon auto-annotation, segmentation auto-annotation, OBB auto-annotation, keypoints, skeleton templates, pose estimation, keypoint visibility, add keypoints, segmentation, delete all annotations, re-annotate dataset
+description: Label images for YOLO in the Ultralytics Platform annotation tool by hand, or auto-annotate boxes, polygons, and rotated boxes with Ultralytics VLM1, SAM 3.1, YOLO, GPT-6.2 Sol, Gemini Helium, and Claude Opus 5.6.
+keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOLO annotation tool, auto-annotation, AI labeling, Ultralytics VLM1, Ultralytics VLM1 4B, Ultralytics VLM1 2B, Ultralytics VLM, SAM 3.1, YOLO, Gemini Helium, GPT-6.2 Sol, GPT-6.3 Astra, Claude Opus 5.6, Claude Fable 5.2, Claude Sonnet 5.6, Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.8 Flash, vision language models, Moondream, Gemma 4, Qwen, Nemotron, WeVisOne-VL, Xiaomi-Lens-0, Hy4, Muse Ember, YOLOE, visual prompts, Grounding DINO, bounding box, polygon, polygon auto-annotation, segmentation auto-annotation, OBB auto-annotation, keypoints, skeleton templates, pose estimation, keypoint visibility, add keypoints, segmentation, delete all annotations, re-annotate dataset
 ---
 
 # Image Annotation Editor
@@ -768,7 +768,7 @@ No. Platform doesn't train or fine-tune Ultralytics VLM1. To improve what it fin
 
 ### Can I auto-annotate images with GPT, Claude, or Gemini models?
 
-Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Annotation](#batch-annotation) can run vision models such as Gemini Helium, GPT-6.2 Sol, GPT-6.3 Astra, Claude Opus 5.5, and Claude Fable 5.2 with your own provider key from [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation). Select the model under its provider, connect a key if prompted, then click **Predict**. The [class-prompted models](#class-prompted-smart-annotation) section lists every model.
+Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Annotation](#batch-annotation) can run vision models such as Gemini Helium, GPT-6.2 Sol, GPT-6.3 Astra, Claude Opus 5.6, and Claude Fable 5.2 with your own provider key from [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation). Select the model under its provider, connect a key if prompted, then click **Predict**. The [class-prompted models](#class-prompted-smart-annotation) section lists every model.
 
 ### Which class-prompted model should I use?
 

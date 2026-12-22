@@ -9,6 +9,7 @@ import os
 import re
 import unicodedata
 import uuid
+from collections import Counter
 from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
@@ -499,7 +500,7 @@ class OCRPredictor(BasePredictor):
 
         words: list[tuple[str, list[list[float]]]] = []
         rot_rad = math.radians(page.get_rotation())
-        sin_a = cos_a = 0.0
+        angles: Counter[int] = Counter()
         with closing(page.get_textpage()) as tp:
             cur_chars: list[str] = []
             cur_box: list[float] | None = None
@@ -523,8 +524,7 @@ class OCRPredictor(BasePredictor):
                 if x2 <= x1 and y2 <= y1:
                     continue
                 ang = rot_rad + pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
-                sin_a += math.sin(ang)
-                cos_a += math.cos(ang)
+                angles[round(math.degrees(ang)) % 360] += 1
                 if prev_box is not None:
                     px1, py1, px2, py2 = prev_box
                     ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
@@ -541,7 +541,7 @@ class OCRPredictor(BasePredictor):
                 )
             flush()
 
-        pdf_angle = math.atan2(sin_a, cos_a) if (sin_a or cos_a) else 0.0
+        pdf_angle = math.radians(angles.most_common(1)[0][0]) if angles else 0.0
         img_boxes, top_form = [], None
         for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]):
             if obj.level == 0:

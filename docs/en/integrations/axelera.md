@@ -12,14 +12,14 @@ Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860
 
 ## At a Glance
 
-| Property          | Details                                                                                                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format` argument | `axelera`                                                                                                                                                                    |
-| Output            | `yolo26n_axelera_model/`, a directory with `yolo26n.axm`, `compiler_config_final.toml`, and [`metadata.yaml`](#output-format)                                                |
-| Runs on | Axelera [Metis](#metis-hardware) AIPUs by default, or Europa AIPUs with `name="europa"`, see [Choose Your Chip](#choose-your-chip) |
-| Runtime           | Voyager SDK 1.10.0 on the device: the `axelera-rt` Python package and the [`axelera-driver-dkms`](#driver-installation) kernel driver 1.8.0 or newer                         |
-| Precision         | INT8 only, calibrated on images from `data`. YOLO26n is 20.5 MB                                                                                                              |
-| Export host       | Linux x86-64 with Python 3.10 to 3.14 and PyTorch 2.8 to 2.15. Not macOS or Windows. The export needs no GPU and no Axelera device                                           |
+| Property          | Details                                                                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format` argument | `axelera`                                                                                                                                            |
+| Output            | `yolo26n_axelera_model/`, a directory with `yolo26n.axm`, `compiler_config_final.toml`, and [`metadata.yaml`](#output-format)                        |
+| Runs on           | Axelera [Metis](#metis-hardware) AIPUs by default, or Europa AIPUs with `name="europa"`, see [Choose Your Chip](#choose-your-chip)                   |
+| Runtime           | Voyager SDK 1.10.0 on the device: the `axelera-rt` Python package and the [`axelera-driver-dkms`](#driver-installation) kernel driver 1.8.0 or newer |
+| Precision         | INT8 only, calibrated on images from `data`. YOLO26n is 20.5 MB                                                                                      |
+| Export host       | Linux x86-64 with Python 3.10 to 3.14 and PyTorch 2.8 to 2.15. Not macOS or Windows. The export needs no GPU and no Axelera device                   |
 
 !!! tip "Export in the cloud"
 
@@ -29,10 +29,10 @@ Axelera AI is a different company from [AXERA](axera.md), whose AX650 and AX8860
 
 Metis and Europa use the same `export`, `predict`, and `val` commands and the same output directory. The only option that differs is `name`:
 
-| Device | Export with | Status in Voyager SDK 1.10 | Board firmware |
-| --- | --- | --- | --- |
-| Metis | `format="axelera"`, the same as `name="metis"` | Supported | No update required |
-| Europa | `format="axelera", name="europa"` | Pre-production use only | [Update to 1.10.0-rc5](#driver-installation) |
+| Device | Export with                                    | Status in Voyager SDK 1.10 | Board firmware                               |
+| ------ | ---------------------------------------------- | -------------------------- | -------------------------------------------- |
+| Metis  | `format="axelera"`, the same as `name="metis"` | Supported                  | No update required                           |
+| Europa | `format="axelera", name="europa"`              | Pre-production use only    | [Update to 1.10.0-rc5](#driver-installation) |
 
 A model runs only on the chip it was compiled for, which `metadata.yaml` records as `args.name`. Exports without `args.name`, from earlier Ultralytics versions, are Metis models. The Axelera runtime runs a model on the cores of every Axelera device of the machine, so use a machine with devices of one chip.
 
@@ -144,7 +144,7 @@ YOLO26 detection, instance segmentation, pose and OBB models export their [NMS-f
 | ---------- | ------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format`   | `str`                     | `'axelera'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                                                                                                                                                                                                                                                                                                             |
 | `imgsz`    | `int` or `tuple`          | `640`       | Image size of the model input, fixed in the `.axm` file: an integer for square images or a tuple `(height, width)`, each at least `64`. When not passed, the export uses the size the checkpoint was trained at. The official YOLO26 checkpoints use `640` for detect, segment, and pose models and for semantic models pretrained on ADE20K, `1024` for OBB models and for semantic models pretrained on Cityscapes, `768` for depth, and `224` for classify. |
-| `name`     | `str`                     | `'metis'`   | Chip to compile for: `'metis'` or `'europa'`. A model runs only on the chip it was compiled for, see [Choose Your Chip](#choose-your-chip).                                                                                                                                                                                                                                                                                                                                        |
+| `name`     | `str`                     | `'metis'`   | Chip to compile for: `'metis'` or `'europa'`. A model runs only on the chip it was compiled for, see [Choose Your Chip](#choose-your-chip).                                                                                                                                                                                                                                                                                                                    |
 | `quantize` | `int` or `str`            | `None`      | Precision. Unset and `8` build INT8, the only precision; any other value, such as `16`, `32`, or `'w8a16'`, raises an error, see [Precision](#precision). Replaces the deprecated `half`/`int8` flags.                                                                                                                                                                                                                                                         |
 | `data`     | `str`                     | `None`      | Dataset YAML with the calibration images; classification instead takes a dataset directory or a built-in dataset name. If omitted, Ultralytics uses the calibration dataset of the task, such as `coco128.yaml` for detection. See [Calibration](#calibration).                                                                                                                                                                                                |
 | `fraction` | `float`, `int`, or `list` | `1.0`       | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                                       |

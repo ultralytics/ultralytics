@@ -11,7 +11,7 @@ keywords: Ultralytics Platform, YOLO inference, inference API, predict, object d
 [Ultralytics Platform](https://platform.ultralytics.com) lets you test a trained YOLO model on your own images from its
 `Predict` tab, then call it over REST from shared or dedicated endpoints.
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
 
 ## Predict Tab
 
@@ -24,7 +24,7 @@ Every model with weights includes a `Predict` tab for browser-based inference:
 
 Models without weights show an empty state instead — train the model or upload weights first.
 
-![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/ff6d811a1adde786705a8398767eba98.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/0619a020ad7e3379006356ab57ce3cb0.avif)<!-- screenshot -->
 
 ### Input Methods
 
@@ -72,7 +72,8 @@ The predict panel shows up to four example images from your model's linked datas
 | `bus.jpg`    | Street scene with vehicles |
 | `zidane.jpg` | Sports scene with people   |
 
-For OBB models, aerial images of boats and an airport are shown instead.
+For OBB models, aerial images of boats and an airport are shown instead. OCR models show an invoice, a parcel, a toll
+plaza, and a menu.
 
 On a model page, the first example runs automatically when the panel comes into view. On a deployment page, nothing runs
 until you choose an input.
@@ -99,7 +100,7 @@ Inference results display the output appropriate to the model task: boxes, masks
 classification scores, semantic coverage, or a depth map. Object results use the dataset class colors when available.
 The panel also shows preprocess, inference, postprocess, and network timing.
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
 
 The results panel shows:
 
@@ -131,10 +132,10 @@ their decoder.
 
 [YOLO26-OCR](../../guides/ocr.md) models such as
 [yolo26l-ocr](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-ocr) read text instead of finding objects.
-Their `Predict` tab differs in three ways:
+Their `Predict` tab differs in a few ways:
 
-- **Results** lists the recognized text lines with their confidence. In the **Response** view, `name` holds the text and
-  `box` its four corners.
+- **Results** lists the recognized text lines with their mean detection confidence and one total OCR time.
+  In the **Response** view, `name` holds the text and `box` its four corners.
 - **Image Size** starts at 1920, which is also its maximum.
 - There is no **Code** view, and the model page has no `Deploy` tab. To read text in your own application or keep
   private documents on your machine, [run YOLO26-OCR locally](../../guides/ocr.md#run-scene-and-document-ocr-with-yolo26).
@@ -144,7 +145,7 @@ Their `Predict` tab differs in three ways:
 Click the settings button at the top of the panel, which shows the current values such as `0.25 · 0.50 · 640`, to open
 three sliders (depth models show only **Image Size**):
 
-![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/6a4b4510cbf7c842cba078f3d681ae42.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/e56f99949167d4cf194354bf7b56e1ca.avif)<!-- screenshot -->
 
 | Parameter      | Range                     | Default | Description                  |
 | -------------- | ------------------------- | ------- | ---------------------------- |
@@ -334,7 +335,7 @@ with open("image.jpg", "rb") as f:
     console.log(result);
     ```
 
-![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/101981e889eb4d40e0a44dbffcd0c84c.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/725731bf514ea01d02baca2a8e72a30f.avif)<!-- screenshot -->
 
 ### Request Parameters
 
@@ -383,7 +384,7 @@ with open("image.jpg", "rb") as f:
 }
 ```
 
-![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/013f559957a1368950011d05b32c6638.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/650dcf3b3faaff79399ef03655051ba3.avif)<!-- screenshot -->
 
 ### Response Fields
 

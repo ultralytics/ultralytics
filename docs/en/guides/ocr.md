@@ -286,7 +286,8 @@ Ultralytics 8.4.253 replaced `solutions.OCR` with YOLO26-OCR models that load in
 
 The `recognizer` argument has no equivalent, because one model now detects and reads. For faster inference, export to
 [OpenVINO or TensorRT](#how-do-i-export-presaved-openvino-or-tensorrt-checkpoints) instead. To keep the old pipeline,
-pin `ultralytics==8.4.252`.
+pin `ultralytics==8.4.252`. If you passed your own detector as `model`, see
+[Read Text Inside Your Own Detections](#read-text-inside-your-own-detections).
 
 ## Dependencies and Licenses
 

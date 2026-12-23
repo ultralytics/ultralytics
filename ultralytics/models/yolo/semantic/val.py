@@ -104,8 +104,9 @@ class SemanticSegmentationValidator(DetectionValidator):
             return preds.to(torch.int32)
         pred_hw = preds.shape[2:]
         if pred_hw[0] != self._semantic_target_shape[0] or pred_hw[1] != self._semantic_target_shape[1]:
-            # Contiguous: channels_last logits upsample and argmax about 3x slower on CUDA
-            preds = interpolate_bilinear(preds.contiguous(), self._semantic_target_shape)
+            # Contiguous: channels_last logits upsample and argmax about 3x slower on CUDA, while CPU keeps its layout
+            preds = preds if preds.device.type == "cpu" else preds.contiguous()
+            preds = interpolate_bilinear(preds, self._semantic_target_shape)
         if self.nc > 1:  # CPU argmax over a non-innermost dim runs as a per-output loop; max(dim) streams
             return (preds.max(dim=1).indices if preds.device.type == "cpu" else preds.argmax(dim=1)).to(torch.int32)
         return preds.gt(0).squeeze(1).to(torch.int32)

@@ -842,7 +842,7 @@ A live preview shows how many images will land in each split before you apply.
 
 !!! note "Class balance and duplicate images"
 
-    Redistribution shuffles all images together, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). An image that is in more than one split stays in each of them with its annotations, and only the other images move. The final counts can differ from the preview when those copies already fill more than a split's share.
+    Redistribution shuffles images without regard to class, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). An image that is in more than one split stays in each of them with its annotations, and only the other images move. The final counts can differ from the preview when those copies already fill more than a split's share.
 
 !!! tip "Quick 80/20 Split"
 

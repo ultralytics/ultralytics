@@ -47,7 +47,7 @@ instance across files to load the model once.
     === "CPU (Presaved OpenVINO)"
 
         Export once to save a portable OpenVINO checkpoint (`det.xml`, `head.xml`, `metadata.yaml`), then load the
-        presaved directory directly in `YOLO` for ~4.3x faster CPU inference (one page at default threads, see
+        presaved directory directly in `YOLO` for ~2.1x faster CPU inference (4 pinned threads on a dense form, see
         [Runtime Speedups](#runtime-speedups-yolo26m-ocrpt)):
 
         ```python
@@ -194,14 +194,14 @@ Select the parcel to read its shipping label. The demo shows mean detection conf
 Start with `YOLO("yolo26m-ocr.pt")`. The default `imgsz=1920` retains small print without upscaling smaller images.
 Export once to OpenVINO for CPU or TensorRT for NVIDIA GPUs and load the presaved checkpoint directly in production.
 
-| Goal                         | Load with `YOLO(...)`                | Trade-off                                                                                                                  |
-| ---------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Balanced accuracy & speed    | `YOLO("yolo26m-ocr.pt")`             | Single 82 MB 9-script checkpoint, FP16 on CUDA, HW BF16 on modern CPUs.                                                    |
-| Peak accuracy                | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across scene text, receipts, and multilingual forms (258 MB).                                             |
-| Smallest download / fastest  | `YOLO("yolo26n-ocr.pt")`             | Compact 9.4 MB nano checkpoint ideal for CI and edge devices.                                                              |
-| Fast CPU inference           | `YOLO("yolo26m-ocr_openvino_model")` | Presaved OpenVINO IR exported via `model.export(format="openvino")` (~4.3x faster on CPU for one page at default threads). |
-| Peak NVIDIA GPU throughput   | `YOLO("yolo26m-ocr.engine")`         | Presaved FP16 TensorRT engine exported via `model.export(format="engine")`.                                                |
-| Lower latency on clean scans | `model("page.jpg", imgsz=1600)`      | Faster throughput on clean high-DPI scans; pass `imgsz=2048` for very dense pages.                                         |
+| Goal                         | Load with `YOLO(...)`                | Trade-off                                                                                             |
+| ---------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Balanced accuracy & speed    | `YOLO("yolo26m-ocr.pt")`             | Single 82 MB 9-script checkpoint, FP16 on CUDA, HW BF16 on modern CPUs.                               |
+| Peak accuracy                | `YOLO("yolo26x-ocr.pt")`             | Highest accuracy across scene text, receipts, and multilingual forms (258 MB).                        |
+| Smallest download / fastest  | `YOLO("yolo26n-ocr.pt")`             | Compact 9.4 MB nano checkpoint ideal for CI and edge devices.                                         |
+| Fast CPU inference           | `YOLO("yolo26m-ocr_openvino_model")` | Presaved OpenVINO IR exported via `model.export(format="openvino")` (~2.1x faster on CPU, 4 threads). |
+| Peak NVIDIA GPU throughput   | `YOLO("yolo26m-ocr.engine")`         | Presaved FP16 TensorRT engine exported via `model.export(format="engine")`.                           |
+| Lower latency on clean scans | `model("page.jpg", imgsz=1600)`      | Faster throughput on clean high-DPI scans; pass `imgsz=2048` for very dense pages.                    |
 
 YOLO26-OCR checkpoints come in five sizes (`yolo26n-ocr.pt`, `yolo26s-ocr.pt`, `yolo26m-ocr.pt`, `yolo26l-ocr.pt`, and
 `yolo26x-ocr.pt`), all sharing the same unified 9-script vocabulary and crop-free architecture.
@@ -254,24 +254,25 @@ model—no per-language model switching required:
 
 ## Benchmarks
 
-### Model Family & Competitor Comparison (Sealed-Blind XFUND v1.0)
+### Model Family & Competitor Comparison (Held-Out XFUND v1.0)
 
-[![Scatter chart of word F1 against GPU time per page for 15 OCR models, with the five YOLO26-OCR sizes at the top left as the fastest and most accurate](https://cdn.ul.run/i/f1f3b078477e5ecd7c6173b7aea26473.avif)](https://cdn.ul.run/i/f1f3b078477e5ecd7c6173b7aea26473.avif)
+[![Scatter chart of word F1 against GPU time per page for 15 OCR models, with the five YOLO26-OCR sizes at the top left from 92.78% at 31.4 ms to 97.08% at 81.2 ms](https://cdn.ul.run/i/c96829b8c136862595821293881dbbf2.avif)](https://cdn.ul.run/i/c96829b8c136862595821293881dbbf2.avif)
 
 All five compound-scaled `YOLO26-OCR` checkpoints share the same unified 21,513-token 9-script vocabulary and are
 evaluated at their default `imgsz=1920` on **NVIDIA RTX PRO 6000 Blackwell** (TensorRT FP16) and **AMD EPYC 9655**
-(OpenVINO FP16 IR / HW BF16, 4 pinned threads) against official native `PaddleOCR 3.8.0` (`PP-OCRv4`, `PP-OCRv5`,
-`PP-OCRv6`), `RapidOCR`, `docTR`, and `EasyOCR`—each run in its **default single-model configuration without
-per-language switching**—on 350 sealed-blind XFUND v1.0 forms (7 languages) plus held-out Korean-200K (60 pages) and
-Arabic `arocrbench` (50 pages, character similarity `1 - NED`):
+(OpenVINO FP16 IR / HW BF16, 4 pinned threads per worker) against official native `PaddleOCR 3.8.0` (`PP-OCRv4`,
+`PP-OCRv5`, `PP-OCRv6`, document orientation and unwarping disabled), `RapidOCR`, `docTR`, and `EasyOCR`—each run in
+its **default single-checkpoint configuration without per-language switching**—on 350 held-out XFUND v1.0 forms (7
+languages) plus public Korean-200K (60 pages) and Arabic `arocrbench` (50 pages, character similarity `1 - NED`; `0.0`
+indicates that a baseline's default single checkpoint omits that script):
 
 | Model / System           | 9-Script | Size (MB) | XFUND Char / Word F1 (%) | GPU Blackwell (ms) | CPU EPYC 4t (ms) | Korean / Arabic Sim (%) |
 | ------------------------ | :------: | --------: | :----------------------: | -----------------: | ---------------: | :---------------------: |
-| `yolo26n-ocr.pt`         |    ✅    |      9.38 |      97.05 / 91.22       |           **30.8** |        **730.6** |       88.6 / 74.5       |
-| `yolo26s-ocr.pt`         |    ✅    |     31.91 |      97.87 / 94.20       |               32.8 |          1,189.2 |       89.0 / 90.7       |
-| **`yolo26m-ocr.pt`**     |    ✅    | **82.25** |    **98.59 / 96.42**     |           **40.5** |      **3,131.2** |     **88.0 / 95.4**     |
-| `yolo26l-ocr.pt`         |    ✅    |    117.67 |      98.53 / 96.43       |               55.9 |          4,554.7 |   **90.2** / **97.6**   |
-| **`yolo26x-ocr.pt`**     |    ✅    |    257.58 |  **98.64** / **96.75**   |               81.0 |          9,979.7 |       89.7 / 97.5       |
+| `yolo26n-ocr.pt`         |    ✅    |      9.40 |      97.46 / 92.78       |           **31.4** |        **705.4** |       88.6 / 92.4       |
+| `yolo26s-ocr.pt`         |    ✅    |     31.92 |      98.08 / 94.97       |               33.7 |          1,217.8 |       91.8 / 97.1       |
+| **`yolo26m-ocr.pt`**     |    ✅    | **82.27** |    **98.58 / 96.76**     |           **42.2** |      **2,915.4** |     **91.2 / 98.9**     |
+| `yolo26l-ocr.pt`         |    ✅    |    117.69 |      98.63 / 96.81       |               57.2 |          4,405.0 |     88.8 / **99.3**     |
+| **`yolo26x-ocr.pt`**     |    ✅    |    257.60 |  **98.65** / **97.08**   |               81.2 |         10,627.1 |     **92.1** / 99.1     |
 | PP-OCRv6 Tiny (native)   |    —     |       ~16 |      96.00 / 87.82       |              174.3 |          3,693.4 |       9.5 / 10.7        |
 | PP-OCRv6 Small (native)  |    —     |       ~30 |      98.40 / 96.05       |              478.1 |          6,076.7 |        3.8 / 0.0        |
 | PP-OCRv6 Medium (native) |    —     |       ~80 |      98.32 / 96.63       |              714.3 |         18,219.4 |        5.9 / 0.0        |
@@ -290,10 +291,10 @@ plotting):
 
 | Runtime                           | Model / Checkpoint               | Device                            | Workload                         | Mean Latency (ms) | Notes                                                          |
 | --------------------------------- | -------------------------------- | --------------------------------- | -------------------------------- | ----------------: | -------------------------------------------------------------- |
-| PyTorch (default, FP16)           | `yolo26m-ocr.pt`                 | NVIDIA RTX PRO 6000 Blackwell     | XFUND-350 dense forms            |              66.7 | Zero export step, auto-downloads 82 MB checkpoint.             |
-| **TensorRT (presaved `.engine`)** | **`yolo26m-ocr.engine`**         | **NVIDIA RTX PRO 6000 Blackwell** | **XFUND-350 dense forms**        |          **40.5** | **1.65x faster** on GPU via `model.export(format="engine")`.   |
-| PyTorch (HW BF16)                 | `yolo26m-ocr.pt`                 | CPU (AMD EPYC 9655)               | Single page, default threads     |           3,139.5 | Pure PyTorch, zero extra runtime packages.                     |
-| **OpenVINO (FP16 IR / HW BF16)**  | **`yolo26m-ocr_openvino_model`** | **CPU (AMD EPYC 9655)**           | **Single page, default threads** |         **731.1** | **4.29x faster** on CPU via `model.export(format="openvino")`. |
+| PyTorch (default, FP16)           | `yolo26m-ocr.pt`                 | NVIDIA RTX PRO 6000 Blackwell     | XFUND-350 dense forms            |              74.3 | Zero export step, auto-downloads 82 MB checkpoint.             |
+| **TensorRT (presaved `.engine`)** | **`yolo26m-ocr.engine`**         | **NVIDIA RTX PRO 6000 Blackwell** | **XFUND-350 dense forms**        |          **42.2** | **1.76x faster** on GPU via `model.export(format="engine")`.   |
+| PyTorch (HW BF16)                 | `yolo26m-ocr.pt`                 | CPU (AMD EPYC 9655)               | Dense XFUND form (4 threads)     |           4,654.5 | Pure PyTorch, zero extra runtime packages.                     |
+| **OpenVINO (FP16 IR / HW BF16)**  | **`yolo26m-ocr_openvino_model`** | **CPU (AMD EPYC 9655)**           | **Dense XFUND form (4 threads)** |       **2,204.9** | **2.11x faster** on CPU via `model.export(format="openvino")`. |
 
 ## Migrate from solutions.OCR
 

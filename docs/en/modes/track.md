@@ -400,7 +400,7 @@ Video and stream inputs use the reported frame rate and source frame spacing, in
 
 Set `new_track_thresh` to adjust the confidence needed to start a track and `max_age` to change how long to retain a lost ID in seconds. A box must score above `conf` and at least `track_low_thresh` to start a track or appear in the output. For detection models, lower-scoring boxes can still help estimate scene clutter and update existing tracks. Observations below `track_low_thresh` update motion only.
 
-A track continues only with detections of the same class, so an object whose detected class flickers, for example between car and truck, can get a new ID. The other six trackers do not compare classes. If your classes are easily confused, switch to one of them, for example with `tracker="bytetrack.yaml"` or `tracker="botsort.yaml"`.
+A track prefers detections of its own class but can continue with another class, so an object whose detected class flickers, for example between car and truck, keeps its ID. Each ID reports one class at a time: the class of its most confident detection so far, which can differ from the class detected in the current frame. With class-aware NMS, one object can keep a box and an ID for each class; set `agnostic_nms=True` to keep only the most confident box.
 
 When two objects overlap, non-maximum suppression (NMS) can remove one of their boxes. For axis-aligned detection with class-aware NMS, the tracker can recover a recently seen ID from a suppressed box that matches the predicted track better than its neighbor. This requires access to boxes before NMS and is disabled for tiled inference. Recovered boxes cannot start new tracks.
 

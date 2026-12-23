@@ -204,7 +204,7 @@ class UltralyticsTracker:
         )
 
     def _association_geometry(self, boxes, state, size, conf, label, extent, visibility, pred, age, missed):
-        """Return overlap, geometric scores and class-aware motion gates."""
+        """Return overlap, geometric scores that favor detections of the track's class, and motion gates."""
         d = self.data
         iou = bbox_ioa(pred, boxes, iou=True)
         dx = state[:, 0] - d["state"][:, 0, None]
@@ -233,7 +233,7 @@ class UltralyticsTracker:
             # Keep the original geometry as a separate observation hypothesis.
             iou[i, j] = np.maximum(iou[i, j], revised_iou)
             distance[i, j] = np.minimum(distance[i, j], revised_distance)
-        gate = ((distance < 25) | (iou > 0.1)) & same_label
+        gate = (distance < 25) | (iou > 0.1)
         overlap = np.maximum(0, np.minimum(pred[:, None, 3], boxes[:, 3]) - np.maximum(pred[:, None, 1], boxes[:, 1]))
         score = iou * (0.5 + 0.5 * overlap / np.maximum(extent[:, None, 1] + size[:, 1] - overlap, 1))
         # A nearby center can support a fast target even when its boxes barely overlap.
@@ -246,6 +246,7 @@ class UltralyticsTracker:
             )
             score[i, j] = np.maximum(score[i, j], quality)
         score *= np.exp(-0.4 * np.abs(conf[None] - d["confidence"][:, None]) / (1 + age[:, None]))
+        score[~same_label] *= 0.5  # The detected class can flicker, but the track's own class should win.
         return iou, score, gate
 
     def _associate(self, geometry, conf, label, features, full, extent, visibility, quadrants, pred):
@@ -673,6 +674,8 @@ class UltralyticsTracker:
             reliable = trusted[obs]
             gap = self.time - d["last"][k]
             d["evidence"][k] = np.exp(-gap / 0.5) * d["evidence"][k] + evidence[obs] * reliable
+            # Each identity takes the class of its most confident detection.
+            d["label"][k] = np.where(conf[obs] > d["peak"][k], label[obs], d["label"][k])
             self._update_matches(obs, k, reliable, geometry, conf, visibility, dt, pred, features, full, quadrants)
         reportable = trusted & (conf > conf_thresh)
         birth = np.flatnonzero((match == -1) & reportable & start)
@@ -742,7 +745,7 @@ class UltralyticsTracker:
             seen = seen[valid & ready & credible & (d["pending"][k] == 0)]
             k = match[seen]
             d["reported"][k] = self.time
-        scores, labels, indices = conf[seen], label[seen], idx[seen]
+        scores, indices = conf[seen], idx[seen]
         if rotated:
             output = source[indices]
         else:
@@ -764,7 +767,6 @@ class UltralyticsTracker:
                     k = np.concatenate((k, ids))
                     measured = np.concatenate((measured, coords))
                     scores = np.concatenate((scores, prob))
-                    labels = np.concatenate((labels, cls))
                     indices = np.concatenate((indices, np.full(len(ids), -1)))
             if len(k):
                 # Blend weaker boxes toward the posterior, limiting each edge correction to one observed span.
@@ -778,7 +780,7 @@ class UltralyticsTracker:
                 output = measured + weight * error
         if not len(k):
             return np.empty((0, source.shape[1] + 4), np.float32)
-        return np.column_stack((output, d["id"][k], scores, labels, indices)).astype(np.float32)
+        return np.column_stack((output, d["id"][k], scores, d["label"][k], indices)).astype(np.float32)
 
     def _remember(self, indices, dt):
         """Keep two observed endpoints in each identity's row and the most recent gap per surviving identity."""

@@ -431,7 +431,7 @@ These models run on Ultralytics Platform without a provider key.
 | -------------------------------------------------------------------------------- | ------------------ | ---------- |
 | [**Ultralytics VLM1 2B**](https://platform.ultralytics.com/models/vlm-2b)        | Ultralytics        | 2B         |
 | [**Ultralytics VLM1 4B**](https://platform.ultralytics.com/models/vlm-4b)        | Ultralytics        | 4B         |
-| [**Nemotron 3 Nano Omni**](https://platform.ultralytics.com/models/nemotron)     | Open-source models | 30B        |
+| [**Nemotron 3.5 Super VL**](https://platform.ultralytics.com/models/nemotron)    | Open-source models | 120B       |
 | [**Moondream 3.1**](https://platform.ultralytics.com/models/moondream)           | Open-source models | 9B         |
 | [**WeVisOne-VL 4B**](https://platform.ultralytics.com/models/wevisone)           | Open-source models | 4B         |
 | [**Xiaomi-Lens-0**](https://platform.ultralytics.com/models/lens)                | Open-source models | 4B         |
@@ -454,7 +454,7 @@ If prompted, the workspace owner can enter the key and click **Save Key** to con
 
 After a prediction, the notification shows the object count, elapsed time and output tokens when available. It shows **Free** for hosted models and Gemma, and the estimated cost or **Billed by** and the provider name for paid models.
 
-While a prediction runs, **Predict** turns into **Stop**. Click it or press `P` again to end the prediction. For models that stream boxes as they find them, such as Nemotron 3 Nano Omni and Gemma 4 26B, **Stop** keeps the objects already found. The notification shows how many were saved, for example **5 objects detected · Stopped early**. If your provider account cannot stream, Platform requests the full reply. For these replies and models that return every box at once, such as YOLO, Moondream 3.1 and SAM 3.1 Text, **Stop** cancels the request. Moving to another image while a prediction runs discards its boxes.
+While a prediction runs, **Predict** turns into **Stop**. Click it or press `P` again to end the prediction. For models that stream boxes as they find them, such as Nemotron 3.5 Super VL and Gemma 4 26B, **Stop** keeps the objects already found. The notification shows how many were saved, for example **5 objects detected · Stopped early**. If your provider account cannot stream, Platform requests the full reply. For these replies and models that return every box at once, such as YOLO, Moondream 3.1 and SAM 3.1 Text, **Stop** cancels the request. Moving to another image while a prediction runs discards its boxes.
 
 ### Annotate Similar Objects with Visual Prompts
 

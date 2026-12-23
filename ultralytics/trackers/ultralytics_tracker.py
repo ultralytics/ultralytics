@@ -233,20 +233,21 @@ class UltralyticsTracker:
             # Keep the original geometry as a separate observation hypothesis.
             iou[i, j] = np.maximum(iou[i, j], revised_iou)
             distance[i, j] = np.minimum(distance[i, j], revised_distance)
-        gate = (distance < 25) | (iou > 0.1)
-        overlap = np.maximum(0, np.minimum(pred[:, None, 3], boxes[:, 3]) - np.maximum(pred[:, None, 1], boxes[:, 1]))
-        score = iou * (0.5 + 0.5 * overlap / np.maximum(extent[:, None, 1] + size[:, 1] - overlap, 1))
+        # Another class must overlap: a flickering label stays on the same box.
+        gate = ((distance < 25) & same_label) | (iou > 0.1)
         # A nearby center can support a fast target even when its boxes barely overlap.
-        i, j = np.nonzero(gate & (score < 0.82))
-        if len(i):
-            delta = np.abs(state[j, 2:] - d["state"][i, 2:])
-            scale = delta[:, 0] + delta[:, 1]
-            quality = (0.82 - 0.17 * self.density) * np.exp(
-                -scale - missed[i] * age[i] - distance[i, j] / (20.0 - 6.0 * self.density)
-            )
-            score[i, j] = np.maximum(score[i, j], quality)
-        score *= np.exp(-0.4 * np.abs(conf[None] - d["confidence"][:, None]) / (1 + age[:, None]))
-        score[~same_label] *= 0.5  # The detected class can flicker, but the track's own class should win.
+        i, j = np.nonzero(gate)
+        overlap = np.maximum(0, np.minimum(pred[i, 3], boxes[j, 3]) - np.maximum(pred[i, 1], boxes[j, 1]))
+        aligned = iou[i, j] * (0.5 + 0.5 * overlap / np.maximum(extent[i, 1] + size[j, 1] - overlap, 1))
+        delta = np.abs(state[j, 2:] - d["state"][i, 2:])
+        scale = delta[:, 0] + delta[:, 1]
+        quality = (0.82 - 0.17 * self.density) * np.exp(
+            -scale - missed[i] * age[i] - distance[i, j] / (20.0 - 6.0 * self.density)
+        )
+        decay = np.exp(-0.4 * np.abs(conf[j] - d["confidence"][i]) / (1 + age[i]))
+        score = np.zeros_like(iou)
+        # Prefer the track's own class.
+        score[i, j] = np.maximum(aligned, quality).astype(iou.dtype) * decay * np.where(same_label[i, j], 1, 0.5)
         return iou, score, gate
 
     def _associate(self, geometry, conf, label, features, full, extent, visibility, quadrants, pred):

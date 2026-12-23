@@ -274,6 +274,7 @@ Complying means making the **complete corresponding source code** of your projec
     - Update your `README.md` to state that the project is licensed under AGPL-3.0.
     - Include clear instructions on how to set up, build, and run your project from the source code.
     - Attribute Ultralytics YOLO appropriately, linking back to the [original repository](https://github.com/ultralytics/ultralytics). Example:
+
         ```markdown
         This project utilizes code from [Ultralytics YOLO](https://github.com/ultralytics/ultralytics), licensed under AGPL-3.0.
         ```

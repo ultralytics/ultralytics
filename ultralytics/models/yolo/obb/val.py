@@ -94,7 +94,7 @@ class OBBValidator(DetectionValidator):
             (Iterator[dict[str, Any]]): Prepared annotations of each image in the batch.
         """
         h, w = batch["img"].shape[2:]
-        return super()._prepare_batch(batch, bboxes=batch["bboxes"] * torch.tensor((w, h, w, h, 1), device=self.device))
+        return super()._prepare_batch(batch, bboxes=batch["bboxes"] * batch["bboxes"].new_tensor((w, h, w, h, 1)))
 
     def plot_predictions(
         self, batch: dict[str, Any], preds: list[dict[str, torch.Tensor]], ni: int, max_det: int | None = None

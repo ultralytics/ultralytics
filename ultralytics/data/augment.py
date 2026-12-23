@@ -1028,8 +1028,7 @@ class CutMix(BaseMixTransform):
         x1, y1, x2, y2 = area.astype(np.int32)
         instances2.add_padding(-x1, -y1)
         instances2.clip(x2 - x1, y2 - y1, preserve_obb=self.preserve_obb)
-        if self.preserve_obb:
-            indexes2 = indexes2[instances2.remove_zero_area_boxes()]
+        indexes2 = indexes2[instances2.remove_zero_area_boxes()]
         instances2.add_padding(x1, y1)
 
         labels["cls"] = np.concatenate([labels["cls"], labels2["cls"][indexes2]], axis=0)

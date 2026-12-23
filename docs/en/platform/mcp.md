@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Connect AI Assistants to Ultralytics with MCP
-description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
-keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, OAuth, projects, models, datasets, training, deployment
+description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, Qwen Code, ZCode, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
+keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, Qwen Code, ZCode, OAuth, projects, models, datasets, training, deployment
 ---
 
 # MCP Server
@@ -108,6 +108,20 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
     1. Open **Plugins** and turn on **Connectors** (`@deepseek-ai/dsh-client-ui-connectors`) under **Experimental plugins**.
     2. In **Connectors**, click **+**, then **Add MCP server**. Name it `ultralytics`, enter `https://platform.ultralytics.com/mcp` as the URL, and choose **OAuth**.
     3. Save the server, then click **Connect** and sign in.
+
+=== "Qwen Code"
+
+    ```bash
+    qwen mcp add --transport http ultralytics https://platform.ultralytics.com/mcp
+    ```
+
+    Then run `/mcp` in a `qwen` session, select `ultralytics`, and choose **Authenticate** to sign in.
+
+=== "ZCode"
+
+    1. Open **Settings > MCP Servers** and click **New**.
+    2. Name it `ultralytics`, choose **HTTP** as the type, enter `https://platform.ultralytics.com/mcp` as the URL, and click **Save**. Leave **Headers** empty so ZCode signs in with OAuth.
+    3. Click **Open authorization** on the server's row and sign in.
 
 ## Verify the Connection
 

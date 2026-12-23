@@ -188,28 +188,28 @@ def segment2box(segment: np.ndarray, width: int = 640, height: int = 640) -> np.
         return np.array([xmin, ymin, xmax, ymax], dtype=segment.dtype)
     if xmax < 0 or ymax < 0 or xmin > width or ymin > height:  # fully outside image
         return np.zeros(4, dtype=segment.dtype)
-    axes = np.array((0, 0, 1, 1))
-    bounds = np.array((0, width, 0, height), dtype=segment.dtype)
-    lims = np.array((height, height, width, width), dtype=segment.dtype)  # (height, width)[axis] per boundary
-    start, delta = segment, np.roll(segment, -1, axis=0) - segment
-    with np.errstate(divide="ignore", invalid="ignore"):
-        t = (bounds - start[:, axes]) / delta[:, axes]
-        i, j = ((t >= 0) & (t <= 1)).nonzero()  # only edges i that reach boundary line j can intersect it
-        inter = start[i] + t[i, j, None] * delta[i]
-    other = inter[np.arange(len(j)), 1 - axes[j]]
-    corners = np.array(((0, 0), (width, 0), (0, height), (width, height)), dtype=segment.dtype)
-    contour = segment.astype(np.float32)
-    points = np.concatenate(
-        (
-            segment[(x >= 0) & (y >= 0) & (x <= width) & (y <= height)],
-            inter[(other >= 0) & (other <= lims[j])],
-            corners[[cv2.pointPolygonTest(contour, tuple(map(float, p)), False) >= 0 for p in corners]],
-        )
-    )
+    visible, points = np.ones(len(segment), bool), []
+    for axis, low, high, size, other_size in ((0, xmin, xmax, width, height), (1, ymin, ymax, height, width)):
+        for bound, crossed, beyond in ((0, low < 0, np.less), (size, high > size, np.greater)):
+            if crossed:  # intersect only the edges whose endpoints lie on different sides of this boundary line
+                outside = beyond(segment[:, axis], bound)
+                visible &= ~outside
+                i = np.flatnonzero(outside != np.concatenate((outside[1:], outside[:1])))
+                start = segment[i]
+                delta = segment[(i + 1) % len(segment)] - start
+                inter = start + ((segment.dtype.type(bound) - start[:, axis]) / delta[:, axis])[:, None] * delta
+                other = inter[:, 1 - axis]
+                points.append(inter[(other >= 0) & (other <= other_size)])
+    for px, py in ((0, 0), (width, 0), (0, height), (width, height)):
+        in_bounds = xmin <= px <= xmax and ymin <= py <= ymax  # only then can the corner be inside the segment
+        if in_bounds and cv2.pointPolygonTest(segment.astype(np.float32), (float(px), float(py)), False) >= 0:
+            points.append([(px, py)])
+    points = np.concatenate((segment.compress(visible, 0), *points))
     if not len(points):
         return np.zeros(4, dtype=segment.dtype)
     x, y = points[:, 0], points[:, 1]  # per-column reductions are much faster than points.min(0) on (N, 2)
-    return np.array([x.min(), y.min(), x.max(), y.max()], dtype=segment.dtype)
+    box = max(x.min(), 0), max(y.min(), 0), min(x.max(), width), min(y.max(), height)  # intersections can round outside
+    return np.array(box, dtype=segment.dtype)
 
 
 def scale_boxes(

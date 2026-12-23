@@ -437,8 +437,9 @@ class Instances:
                 x, y = self.segments[..., 0], self.segments[..., 1]
                 outside = (x.min(1) < 0) | (y.min(1) < 0) | (x.max(1) > w) | (y.max(1) > h)
                 for i in np.flatnonzero(outside):
-                    self.bboxes[i] = box = segment2box(self.segments[i], w, h).clip(0, (w, h, w, h))
-                    self.segments[i] = self.segments[i].clip(box[:2], box[2:])
+                    self.bboxes[i] = box = segment2box(self.segments[i], w, h)
+                    x[i].clip(box[0], box[2], out=x[i])
+                    y[i].clip(box[1], box[3], out=y[i])
             clip_boxes(self.bboxes, (h, w))
         if ori_format != "xyxy":
             self.convert_bbox(format=ori_format)

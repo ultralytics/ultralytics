@@ -1311,12 +1311,12 @@ class RandomPerspective(BaseTransform):
             return [], segments
 
         xy = np.ones((n * num, 3), dtype=segments.dtype)
-        segments = segments.reshape(-1, 2)
-        xy[:, :2] = segments
-        xy = xy @ M.T  # transform
-        segments = (xy[:, :2] / xy[:, 2:3]).reshape(n, -1, 2)
-        x, y = segments[..., 0], segments[..., 1]
-        return np.stack((x.min(1), y.min(1), x.max(1), y.max(1)), 1), segments
+        xy[:, 0], xy[:, 1] = segments.reshape(-1, 2).T  # per-column operations are much faster than on (N, 2)
+        xy = (xy @ M.T).reshape(n, num, 3)  # transform
+        x, y, w = xy.transpose(2, 0, 1)
+        x /= w
+        y /= w
+        return np.stack((x.min(1), y.min(1), x.max(1), y.max(1)), 1), xy[..., :2]
 
     def apply_keypoints(self, keypoints: np.ndarray, M: np.ndarray, size: tuple[int, int]) -> np.ndarray:
         """Apply affine transformation to keypoints.

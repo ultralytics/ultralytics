@@ -839,11 +839,11 @@ def test_track_reid_auto_user_detections(tracker_type):
         # A weak observation at the old location must not take a fast-moving track's ID, even with a duplicate.
         tracker.reset()
         box = [200, 175, 328, 431]
-        for _ in range(10):
-            previous = tracker.update(Boxes(torch.tensor([[*box, 0.9, 0]]), img.shape[:2]))
+        for i in range(10):  # the detected class flickers, and the wrong one comes first and last
+            previous = tracker.update(Boxes(torch.tensor([[*box, *((0.9, 0) if i % 3 else (0.8, 1))]]), img.shape[:2]))
         detections = [[295, 175, 423, 431, 0.9, 0], [318, 175, 446, 431, 0.8, 0], [*box, 0.08, 0]]
         tracks = tracker.update(Boxes(torch.tensor(detections), img.shape[:2]))
-        assert tracks[:, [4, -1]].tolist() == [[previous[0, 4], 0]]
+        assert previous[0, 6] == 0 and tracks[:, [4, 6, -1]].tolist() == [[previous[0, 4], 0, 0]]
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")

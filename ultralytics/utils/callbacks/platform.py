@@ -383,6 +383,8 @@ def on_pretrain_routine_start(trainer):
         ctx["console_logger"].start_capture()  # only now: the run is tracked and model_id is known
         # Note: trainer.stop is set in on_pretrain_routine_end (after _setup_train resets it)
         _handle_control_response(trainer, ctx, response)
+    elif response and response.get("cancelled"):
+        _handle_control_response(trainer, ctx, response)
     else:
         LOGGER.warning(f"{PREFIX}Training will not be tracked on Platform")
         trainer.platform = None  # Disable further callbacks

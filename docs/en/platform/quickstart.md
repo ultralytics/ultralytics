@@ -256,7 +256,7 @@ Read more about [projects](train/projects.md).
 
 Sign in and click `New Model` in a project you can edit to open the **Train New Model** dialog. If you start from a dataset you can edit, the dataset is locked in and you choose the destination project. For another workspace's public dataset, check the **Official** tab in your project's dataset picker. You can select listed datasets such as COCO8 directly. For other Platform-hosted public datasets, [clone the dataset](data/datasets.md#clone-dataset) into a workspace where you can train and open the copy.
 
-![Ultralytics Platform Quickstart Training Dialog Cloud Tab](https://cdn.ul.run/i/6ca4d4aa87bf818d83393422aa9f36dc.avif)<!-- screenshot -->
+![Ultralytics Platform Quickstart Training Dialog Cloud Tab](https://cdn.ul.run/i/94e56b3487cf09d38421a2c5bc31ef0c.avif)<!-- screenshot -->
 
 ### Training Configuration
 

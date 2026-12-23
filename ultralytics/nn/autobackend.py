@@ -15,7 +15,7 @@ from ultralytics.utils import LINUX, LOGGER, WINDOWS
 from ultralytics.utils.checks import check_suffix
 from ultralytics.utils.downloads import is_url
 from ultralytics.utils.plotting import Colors
-from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_11, TORCH_1_13, select_device, smart_inference_mode
+from ultralytics.utils.torch_utils import CUDA_NHWC, TORCH_1_10, TORCH_1_13, select_device, smart_inference_mode
 
 from .backends import (
     AscendBackend,
@@ -272,12 +272,8 @@ class AutoBackend(nn.Module):
                 and torch.backends.mkldnn.is_available()
                 and torch.backends.mkldnn.enabled
             )
-            if channels_last is None:
-                channels_last = (
-                    fp16 and TORCH_1_11 and not WINDOWS and not torch.version.hip  # FP32 gains nothing on CUDA
-                    if device_type == "cuda"
-                    else supported and (LINUX or WINDOWS)
-                )
+            if channels_last is None:  # FP32 gains nothing on CUDA
+                channels_last = fp16 and CUDA_NHWC if device_type == "cuda" else supported and (LINUX or WINDOWS)
             if channels_last and not supported:
                 LOGGER.warning(f"'channels_last=True' is not supported on '{device_type}', ignoring.")
             self.backend.model.to(

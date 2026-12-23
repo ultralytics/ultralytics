@@ -400,6 +400,8 @@ Video and stream inputs use the reported frame rate and source frame spacing, in
 
 Set `new_track_thresh` to adjust the confidence needed to start a track and `max_age` to change how long to retain a lost ID in seconds. A box must score above `conf` and at least `track_low_thresh` to start a track or appear in the output. For detection models, lower-scoring boxes can still help estimate scene clutter and update existing tracks. Observations below `track_low_thresh` update motion only.
 
+A track continues only with detections of the same class, so an object whose detected class flickers, for example between car and truck, can get a new ID. The other six trackers do not compare classes. If your classes are easily confused, switch to one of them, for example with `tracker="bytetrack.yaml"` or `tracker="botsort.yaml"`.
+
 When two objects overlap, non-maximum suppression (NMS) can remove one of their boxes. For axis-aligned detection with class-aware NMS, the tracker can recover a recently seen ID from a suppressed box that matches the predicted track better than its neighbor. This requires access to boxes before NMS and is disabled for tiled inference. Recovered boxes cannot start new tracks.
 
 For a model dedicated to a NumPy or PIL frame loop, set the rate of the frames you pass to `model.track()` with an [`on_predict_start` callback](../usage/callbacks.md). For example, if you pass every fifth frame from a 30 FPS camera, register `model.add_callback("on_predict_start", lambda p: setattr(p.dataset, "fps", 6))` once before the loop.

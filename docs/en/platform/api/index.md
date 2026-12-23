@@ -1767,8 +1767,9 @@ GET /v1/models/{owner}/{project}/{model}/training
 
 Returns `job`, containing status, epoch progress, timing, compute details, train args, epoch metrics, and safe error
 details, or `null` when the model has never been trained. Models in public projects are readable without
-authentication. For a failed run, the project owner and workspace members get the real error message and
-`job.console`, the run's last 50 console lines; anyone else gets the generic message `Training failed. Please try again.`
+authentication. The project owner and workspace members also get `job.console`, the run's last 50 console lines, in
+every state except `starting`, and the real error message of a failed run; anyone else gets the generic message
+`Training failed. Please try again.`
 
 ### Cancel Training
 
@@ -1893,10 +1894,10 @@ POST /v1/training/start/estimate
 
 **Python SDK:** `client.training.estimate(model_id=..., train_args=...)` (`ultralytics-platform>=0.1.138`)
 
-Takes the same body as [Start Training](#start-training) and runs the same checks, then returns what starting would
-cost without starting the run or spending credits. It returns `400`, `402`, `403`, `404`, `409`, or `429` where a start would, including `402` when the balance can't cover the
-estimate and `409` when the model is already training. GPU capacity is checked only when a run starts, so an estimate
-can succeed where the start returns `503`.
+Takes the same body as [Start Training](#start-training) and runs the same checks, then returns what starting would cost
+without starting the run or spending credits. It returns `400`, `402`, `403`, `404`, `409`, or `429` where a start
+would, including `402` when the balance can't cover the estimate and `409` when the model is already training. GPU
+capacity is checked only when a run starts, so an estimate can succeed where the start returns `503`.
 
 ```json
 {
@@ -1980,6 +1981,8 @@ identifies a YOLO model other than YOLOv8n or YOLO11n returns `400`.
 
 **Response (`201`):** `id`, `format`, `status` (`queued` or `running`), `region`, and `gpuType` for TensorRT exports.
 While an export of the same format is in flight for the model, a new request returns `409` whatever its `args`.
+An account can run two TensorRT exports on cloud GPUs at a time; another one returns `429` with `code` `EXPORT_LIMIT`, so
+retry when a running export finishes. Jetson targets don't count toward this limit.
 
 **Supported Formats:**
 
@@ -1997,7 +2000,9 @@ GET /v1/models/{owner}/{project}/{model}/exports/{exportId}
 **Python SDK:** `client.exports.retrieve(owner, project, model, export_id)`
 
 Returns the `export` object with `status`, `format`, `args`, `gpuType` (TensorRT only), timestamps, and — once complete —
-a `file` object containing `size`, `downloadUrl`, and `downloadFilename`.
+a `file` object containing `size`, `downloadUrl`, and `downloadFilename`. A failed export has an `error` object with
+`message` and `timestamp`. The project owner and workspace members get the real cause in `message`; anyone else who
+[lists the exports](#list-exports) of a public model gets `Export failed. Please try again.`
 
 ### Create Mobile Import Link
 
@@ -2954,31 +2959,34 @@ GET /v1/explore/search
 
 **Query Parameters:**
 
-| Parameter   | Type    | Description                                                                                                                                                                         |
-| ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `q`         | string  | Search term (max 200 chars); for datasets and models, text matches first, then datasets whose images match (or models trained on them)                                              |
-| `type`      | string  | `all` (default; projects and datasets), `projects`, `datasets`, `models`, or `images` (ignores `sort`)                                                                              |
-| `sort`      | string  | `relevance` (default), `newest`, `oldest`, `stars`, `name-asc`, `name-desc`, `count-desc`, `count-asc`; `relevance` ranks dataset and model matches for `q`, otherwise newest first |
-| `offset`    | int     | Results to skip (default: 0, max: 1,000); each list ends after its first 1,000 results                                                                                              |
-| `limit`     | int     | Maximum results per resource type (default: 20, max: 100)                                                                                                                           |
-| `task`      | string  | Comma-separated task filters: `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`                                                                                   |
-| `license`   | string  | Comma-separated license identifiers such as `CC-BY-4.0,MIT`; images match their dataset's license                                                                                   |
-| `author`    | string  | Owner username filter                                                                                                                                                               |
-| `starred`   | boolean | Return only content starred by the authenticated caller; requires an API key                                                                                                        |
-| `minImages` | int     | Return only datasets with at least this many images; with `type=images`, only images from such datasets                                                                             |
-| `maxImages` | int     | Return only datasets with at most this many images; with `type=images`, only images from such datasets                                                                              |
+| Parameter    | Type    | Description                                                                                                                                                                         |
+| ------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`          | string  | Search term (max 200 chars); for datasets and models, text matches first, then datasets whose images match (or models trained on them)                                              |
+| `type`       | string  | `all` (default; projects and datasets), `projects`, `datasets`, `models`, or `images` (ignores `sort`)                                                                              |
+| `sort`       | string  | `relevance` (default), `newest`, `oldest`, `stars`, `name-asc`, `name-desc`, `count-desc`, `count-asc`; `relevance` ranks dataset and model matches for `q`, otherwise newest first |
+| `offset`     | int     | Results to skip (default: 0, max: 1,000); each list ends after its first 1,000 results                                                                                              |
+| `limit`      | int     | Maximum results per resource type (default: 20, max: 100)                                                                                                                           |
+| `task`       | string  | Comma-separated task filters: `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`                                                                                   |
+| `license`    | string  | Comma-separated license identifiers such as `CC-BY-4.0,MIT`; images match their dataset's license                                                                                   |
+| `author`     | string  | Owner username filter; the owner and members of their workspace also get its private content                                                                                        |
+| `visibility` | string  | `public` or `private`; private content needs `author` and access to that account, otherwise nothing is returned                                                                     |
+| `starred`    | boolean | Return only content starred by the authenticated caller; requires an API key                                                                                                        |
+| `minImages`  | int     | Return only datasets with at least this many images; with `type=images`, only images from such datasets                                                                             |
+| `maxImages`  | int     | Return only datasets with at most this many images; with `type=images`, only images from such datasets                                                                              |
 
 **Response:** `projects`, `datasets`, and `hasMore`. A dataset found by what its images show, rather than by its text
 fields, has `matchedByImages: true`, and the matching images lead its `sampleImages`. `type=images` returns its matches
 in `images` instead, best match first, each with its source `dataset` and a 0–1 similarity `score`. With `q`, it
-searches public datasets only. Without `q`, it lists one image from each of the newest public datasets, unranked with
-`score` `1`, honoring the filters.
+searches public datasets, and the private ones that `author` gives you access to. Without `q`, it lists one image from
+each of the newest datasets in the same scope, unranked with `score` `1`, honoring the filters.
 
 `type=models` returns public models in `models`, one per training dataset (or per project without one) except official
 `@ultralytics` models, which each keep their own entry; clones and models that haven't finished training are left out.
 With `q`, matching official models come first, then models whose name or project matches, then models trained on the
 public datasets whose images best match. Without `q`, it lists models trained on public datasets, newest first. It
-honors `task` and `author`, and sorts by `relevance`, `newest`, or `oldest`; other sorts list the newest first.
+honors `task` and `author`, and sorts by `relevance`, `newest`, or `oldest`; other sorts list the newest first. With
+`author`, it lists each of that account's trained models instead of one per dataset, including models without a public
+training dataset. The owner and members of the workspace also get its private models.
 
 ```bash
 curl "https://api.ultralytics.com/v1/explore/search?type=datasets&task=detect&sort=stars&limit=20"
@@ -2993,15 +3001,15 @@ POST /v1/explore/search
 **Python SDK:** `client.explore.search_by_image()` (`ultralytics-platform>=0.1.107`)
 
 Send a photo as base64 `image` (at most 3 MiB, never stored) in a JSON body with `type` `images` (default), `datasets`,
-or `models` and any of `sort`, `offset`, `limit`, `task`, `license`, `author`, `starred`, `minImages`, and `maxImages`
-from [Search Public Content](#search-public-content). The response has the same shape, and a request that sends `image`
-also returns a `vector`: send it in place of `image` for more pages, other filters, or another `type`, so the photo is
-read only once. `type=images` returns scored images as a text search does; `type=datasets` returns public datasets with
-matching images, best matches first under the default `sort=relevance` (other sorts order them as usual), and those
-images lead each dataset's `sampleImages`; `type=models` returns public models trained on those datasets, best first.
-Each request that sends `image` also counts against a separate limit of 20 per minute per user (per IP address without
-an API key). `400` means invalid parameters or a photo that cannot be read, and `503` that search is busy, so retry
-shortly.
+or `models` and any of `sort`, `offset`, `limit`, `task`, `license`, `author`, `visibility`, `starred`, `minImages`, and
+`maxImages` from [Search Public Content](#search-public-content). The response has the same shape, and a request that
+sends `image` also returns a `vector`: send it in place of `image` for more pages, other filters, or another `type`, so
+the photo is read only once. `type=images` returns scored images as a text search does; `type=datasets` returns public
+datasets with matching images, best matches first under the default `sort=relevance` (other sorts order them as usual),
+and those images lead each dataset's `sampleImages`; `type=models` returns public models trained on those datasets, best
+first. With `author`, the owner and members of the workspace also get matches from its private content. Each request
+that sends `image` also counts against a separate limit of 20 per minute per user (per IP address without an API key).
+`400` means invalid parameters or a photo that cannot be read, and `503` that search is busy, so retry shortly.
 
 ---
 

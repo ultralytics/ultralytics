@@ -106,7 +106,7 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Luxonis OAK](luxonis.md): Convert Ultralytics YOLO models with Luxonis Hub or local Luxonis tooling and run them on-device on Luxonis OAK `RVC2` and `RVC4` cameras.
 
-- [MediaTek Dimensity](mediatek.md): Deploy Ultralytics YOLO on MediaTek Dimensity Android phones with the [LiteRT](litert.md) export and the official Flutter plugin, with measured CPU and NPU results for all seven YOLO26 tasks.
+- [MediaTek Dimensity](mediatek.md): Deploy Ultralytics YOLO on MediaTek Dimensity Android phones with the [LiteRT](litert.md) export and the official Flutter plugin, with measured CPU and Dimensity 9500 NPU results for all seven YOLO26 tasks.
 
 - [NVIDIA DGX Spark](../guides/nvidia-dgx-spark.md): Set up Ultralytics YOLO on NVIDIA DGX Spark with Docker or a native install, export TensorRT engines, and compare FP16 and INT8 results.
 

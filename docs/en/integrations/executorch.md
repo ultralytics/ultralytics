@@ -457,7 +457,7 @@ Measured with `ultralytics` 8.4.215, `executorch` 1.6.0, PyTorch 2.15.0, and ONN
 
 ### Does an ExecuTorch model from Ultralytics use the GPU or NPU of a phone?
 
-No. The export lowers the model to XNNPACK only, which runs on the CPU. ExecuTorch has other backends, such as Core ML, Vulkan, and Qualcomm AI Engine, but a model has to be lowered to them at export, and Ultralytics does not do that. To use the GPU or NPU with an Ultralytics export, see [Core ML](coreml.md) for Apple devices, [Qualcomm QNN](qnn.md) for Snapdragon NPUs, and [LiteRT](litert.md) for Android GPUs and Snapdragon and MediaTek NPUs.
+No. The export lowers the model to XNNPACK only, which runs on the CPU. ExecuTorch has other backends, such as Core ML, Vulkan, and Qualcomm AI Engine, but a model has to be lowered to them at export, and Ultralytics does not do that. To use the GPU or NPU with an Ultralytics export, see [Core ML](coreml.md) for Apple devices, [Qualcomm QNN](qnn.md) for Snapdragon NPUs, and [LiteRT](litert.md) for Android GPUs, Snapdragon NPUs, and the [MediaTek Dimensity 9500](mediatek.md) NPU.
 
 ### Should I use ExecuTorch or LiteRT for a mobile app?
 

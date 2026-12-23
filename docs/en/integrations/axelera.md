@@ -430,7 +430,7 @@ Exported with `ultralytics` 8.4.216 and `axelera-devkit` 1.10.0 on an x86-64 Lin
 
 ![Axelera AI edge deployment ecosystem for YOLO](https://github.com/user-attachments/assets/c97a0297-390d-47df-bb13-ff1aa499f34a)
 
-[Axelera AI](https://axelera.ai/) is an [Ultralytics partner](https://www.ultralytics.com/partners/axelera) that builds the Metis and Europa AIPUs, accelerators for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) inference on [Edge AI](https://www.ultralytics.com/glossary/edge-ai) devices, with up to 856 TOPS on a four-AIPU Metis card. Its Voyager SDK includes the compiler, which quantizes and compiles models into `.axm` files on a PC, and the runtime, which runs them on the AIPU.
+[Axelera AI](https://axelera.ai/) is an Ultralytics partner that builds the Metis and Europa AIPUs, accelerators for [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) inference on [Edge AI](https://www.ultralytics.com/glossary/edge-ai) devices, with up to 856 TOPS on a four-AIPU Metis card. Its Voyager SDK includes the compiler, which quantizes and compiles models into `.axm` files on a PC, and the runtime, which runs them on the AIPU.
 
 ### Metis Hardware
 

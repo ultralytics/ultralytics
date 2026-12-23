@@ -2535,6 +2535,7 @@ def test_ocr():
 
     model = YOLO(WEIGHTS_DIR / "yolo26n-ocr.pt")
     assert model.task == "ocr"
+    assert model.ckpt.get("format") == "yolo26-ocr-v1"
     result = model(SOURCE, imgsz=320, verbose=False)[0]
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape

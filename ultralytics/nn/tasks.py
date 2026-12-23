@@ -2034,7 +2034,7 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
     if isinstance(ckpt, dict) and ckpt.get("format") == "yolo26-ocr-v1":
         from ultralytics.models.yolo.ocr import OCRModel
 
-        return OCRModel(ckpt, str(weight), device=device), {}
+        return OCRModel(ckpt, str(weight), device=device), ckpt
     args = {**DEFAULT_CFG_DICT, **(ckpt.get("train_args", {}))}  # combine model and default args, preferring model args
     candidate = ckpt.get("ema") or ckpt.get("model")
     if not isinstance(candidate, torch.nn.Module):

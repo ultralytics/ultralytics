@@ -15,7 +15,7 @@ from ultralytics.utils import LINUX, LOGGER, WINDOWS
 from ultralytics.utils.checks import check_suffix
 from ultralytics.utils.downloads import is_url
 from ultralytics.utils.plotting import Colors
-from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_13, select_device, smart_inference_mode
+from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_11, TORCH_1_13, select_device, smart_inference_mode
 
 from .backends import (
     AscendBackend,
@@ -218,7 +218,8 @@ class AutoBackend(nn.Module):
             fp16 (bool): Enable half-precision inference. Supported only on specific backends.
             fuse (bool): Fuse Conv2D + BatchNorm layers for optimization.
             verbose (bool): Enable verbose logging.
-            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 CPUs.
+            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 CPUs and
+                for FP16 on NVIDIA CUDA outside Windows.
             end2end (bool, optional): Select the native detection head before fusion; None preserves its current mode.
         """
         super().__init__()
@@ -272,7 +273,11 @@ class AutoBackend(nn.Module):
                 and torch.backends.mkldnn.enabled
             )
             if channels_last is None:
-                channels_last = device_type == "cpu" and supported and (LINUX or WINDOWS)
+                channels_last = (
+                    fp16 and TORCH_1_11 and not WINDOWS and not torch.version.hip  # FP32 gains nothing on CUDA
+                    if device_type == "cuda"
+                    else supported and (LINUX or WINDOWS)
+                )
             if channels_last and not supported:
                 LOGGER.warning(f"'channels_last=True' is not supported on '{device_type}', ignoring.")
             self.backend.model.to(

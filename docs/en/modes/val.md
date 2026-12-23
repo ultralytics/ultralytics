@@ -23,7 +23,7 @@ With `plots=True`, validation saves charts as SVGs and batch images as JPEGs. Ab
 
 See [validation plots in Platform](../platform/train/models.md#validation-plots) for a normalized confusion matrix. In this example, the diagonal shows correct predictions. Off-diagonal cells show which classes the model confuses.
 
-[![Confusion matrix for a construction safety equipment detector in Ultralytics Platform](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)](https://platform.ultralytics.com)
+[![Confusion matrix for a construction safety equipment detector in Ultralytics Platform](https://cdn.ul.run/i/578132787afd9108482b18aed26cbbd2.avif)](https://platform.ultralytics.com)
 
 ## Usage Examples
 

@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOL
 
 [Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, keypoints, oriented boxes, and classifications. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): Ultralytics VLM1 on detect, segment, and OBB datasets, and other hosted models or provider models on detection datasets.
 
-![Ultralytics Platform Annotate Editor Toolbar With Canvas](https://cdn.ul.run/i/5ba36616a9363a036217c9b058daf35c.avif)<!-- screenshot -->
+![Ultralytics Platform Annotate Editor Toolbar With Canvas](https://cdn.ul.run/i/4723218e25791c7b4fe708c5a5a52760.avif)<!-- screenshot -->
 
 ```mermaid
 flowchart TD
@@ -102,7 +102,7 @@ To annotate images:
 
 1. Navigate to your dataset
 2. Click an image once to open the fullscreen annotation editor
-3. Use the default `Draw` mode, or switch to `Smart` where supported
+3. Choose `Draw` (press `V`) to label by hand or `Smart` (press `S`) for model-assisted labels; the editor opens in the [default mode](#annotation-modes) for your dataset
 4. Select a class and add or adjust annotations directly on the image
 5. Continue to another image or close the editor; changes save automatically after each edit
 
@@ -122,11 +122,11 @@ flowchart TD
 
 ## Annotation Modes
 
-`Draw` is the default mode for spatial annotation tasks. For detect, segment, semantic, pose, and OBB datasets, the toolbar also provides `Smart` mode when Smart annotation is available:
+Images in detect, segment, and OBB datasets with up to 200 classes open in `Smart` mode. Pose and semantic datasets, datasets with more than 200 classes, and datasets without Smart annotation open in `Draw`. For detect, segment, semantic, pose, and OBB datasets, the toolbar also provides `Smart` mode when Smart annotation is available:
 
 | Mode      | Description                                                                                                                                                                                                                                                   | Shortcut |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| **Draw**  | Default manual mode with task-specific drawing tools                                                                                                                                                                                                          | `V`      |
+| **Draw**  | Manual mode with task-specific drawing tools                                                                                                                                                                                                                  | `V`      |
 | **Smart** | Model-assisted annotation with SAM on detect, segment, semantic, and OBB datasets, with YOLO models on those and pose datasets, or with class-prompted models on datasets with 1–200 classes (Ultralytics VLM1 on detect, segment, and OBB; others on detect) | `S`      |
 
 On a detect, segment, or OBB dataset with up to 200 classes `Smart` opens with [Ultralytics VLM1 2B](#ultralytics-vlm1) selected: click **Predict** to label the image from its class names, or pick a SAM model in the picker for click-based annotation. On datasets of those tasks with more than 200 classes, and on semantic datasets, it opens with SAM 3.1. A model you pick on a dataset stays selected the next time you open it.
@@ -144,7 +144,7 @@ The editor remembers your mode, model, and auto-apply choice for each dataset in
 Draw rectangular boxes around objects:
 
 1. Select a class in the class sidebar
-2. In the default `Draw` mode, click and drag to draw a rectangle
+2. Press `V` for `Draw` mode, then click and drag to draw a rectangle
 3. Release to complete the box
 
 ![Ultralytics Platform Annotate Detect Bounding Box Drawing](https://cdn.ul.run/i/29e929eaa1d44285f9ff299f4cd245b4.avif)<!-- screenshot -->
@@ -160,7 +160,7 @@ Draw rectangular boxes around objects:
 Draw precise [polygon masks](https://www.ultralytics.com/blog/a-guide-to-polygon-annotation-with-ultralytics-platform):
 
 1. Select a class in the class sidebar
-2. In the default `Draw` mode, click to add vertices, or hold `Shift` and move the mouse to freehand-draw dense points
+2. Press `V` for `Draw` mode, then click to add vertices, or hold `Shift` and move the mouse to freehand-draw dense points
 3. Double-click, click the first vertex, or press `Enter` or `Escape` to close the polygon
 
 While drawing, press `Z` to remove the last vertex, or `Delete` to discard the polygon.
@@ -272,7 +272,7 @@ shutil.make_archive("my-dataset-padded", "zip", Path(yaml_path).parent)
 Draw rotated boxes for angled objects:
 
 1. Select a class in the class sidebar
-2. In the default `Draw` mode, click and drag to draw an initial box
+2. Press `V` for `Draw` mode, then click and drag to draw an initial box
 3. Use the rotation handle to adjust angle
 4. Drag corner handles to resize
 
@@ -320,7 +320,7 @@ On segment and OBB datasets, an object whose box holds no usable mask is skipped
 
 Use Ultralytics VLM1 on any detect, segment, or OBB dataset with 1–200 classes:
 
-1. **One image:** in the editor, switch to `Smart`, which opens with Ultralytics VLM1 2B, and click **Predict** or press `P`. For the highest accuracy, open the model picker and select **Ultralytics VLM1 4B** under **Ultralytics** (the first project). See [Class-Prompted Smart Annotation](#class-prompted-smart-annotation).
+1. **One image:** open it in the editor, which starts in `Smart` with Ultralytics VLM1 2B, and click **Predict** or press `P`. For the highest accuracy, open the model picker and select **Ultralytics VLM1 4B** under **Ultralytics** (the first project). See [Class-Prompted Smart Annotation](#class-prompted-smart-annotation).
 2. **A whole dataset:** open [Batch Annotation](#batch-annotation), which opens with Ultralytics VLM1 2B by default, check the sample previews, and click **Start**.
 3. **Your own code:** send an image and class names to [`POST /v1/predict`](../api/index.md#run-an-annotation-model) with `model` set to `vlm-4b` or `vlm-2b`, and `task` set to `segment` or `obb` for polygons or rotated boxes. The IDs stay the same across VLM releases.
 4. **A workflow:** add a [**VLM** block](../agents.md#find-objects-by-name) in Agents to find objects by name, then count them in a Gate.
@@ -623,7 +623,7 @@ Speed up annotation with keyboard shortcuts:
 
     | Shortcut | Action                                          |
     | -------- | ----------------------------------------------- |
-    | `V`      | Draw mode (manual, default)                     |
+    | `V`      | Draw mode (manual)                              |
     | `S`      | Smart mode (SAM, YOLO, or class-prompted model) |
 
 === "Drawing"

@@ -609,7 +609,7 @@ To manage costs:
 
 ### Can I use custom training arguments?
 
-Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands. The editor also passes other training arguments it doesn't list, such as `distill_model` for [knowledge distillation from a teacher model](../../guides/knowledge-distillation.md#distill-on-ultralytics-platform-cloud-training).
+Yes, expand the **Advanced Settings** section in the training dialog to access a YAML editor with 50+ configurable parameters. Non-default values are included in both cloud and local training commands. You can also add `classes`, or `distill_model` and `dis` for [knowledge distillation from a teacher model](../../guides/knowledge-distillation.md#distill-on-ultralytics-platform-cloud-training). The editor ignores any other argument it doesn't list, such as `tile`.
 
 The YAML editor also supports **importing configurations from previous training runs**:
 

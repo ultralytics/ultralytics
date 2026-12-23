@@ -525,7 +525,7 @@ The default view showing the image gallery with annotation overlays. Supports gr
 
 This tab appears when the dataset has images and its task has classes.
 
-Manage annotation classes for your dataset:
+Manage annotation classes for your dataset. Editing them needs a computer, because datasets are view-only on phones:
 
 - **Class histogram**: Bar chart showing annotation count per class, sorted by frequency, with a linear/log scale toggle
 - **Class table**: Sortable, searchable table with index, name, annotation count, and image count

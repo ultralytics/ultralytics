@@ -36,7 +36,7 @@ The Data section of Ultralytics Platform helps you:
 - **Analyze** your data with statistics, visualizations, and clustering based on image [embeddings](https://www.ultralytics.com/glossary/embeddings)
 - **Export** in [NDJSON format](../../datasets/detect/index.md#ultralytics-ndjson-format) for local training
 
-![Ultralytics Platform Data Overview Sidebar Datasets](https://cdn.ul.run/i/a5f5f21a6817b50fff38aa175df2ed92.avif)<!-- screenshot -->
+![Ultralytics Platform Data Overview Sidebar Datasets](https://cdn.ul.run/i/25915d5b35dd95d2b8f3c9188fd283c0.avif)<!-- screenshot -->
 
 ## Workflow
 

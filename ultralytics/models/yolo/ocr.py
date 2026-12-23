@@ -28,7 +28,7 @@ from ultralytics.engine.results import Results
 from ultralytics.nn.backends.base import BaseBackend
 from ultralytics.nn.tasks import OBBModel
 from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, WINDOWS, YAML, nms, ops
-from ultralytics.utils.checks import check_requirements, check_version
+from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.torch_utils import TORCH_2_0, select_device
 
 
@@ -520,7 +520,6 @@ class OCRPredictor(BasePredictor):
                 float(min(height, max(y1.value, y2.value))),
             )
 
-        loose = check_version("pypdfium2", "!=5.7.0")  # oversized boxes in 5.7.0 (pypdfium2-team/pypdfium2#421)
         words: list[tuple[str, list[list[float]]]] = []
         rot_rad = math.radians(page.get_rotation())
         angles: Counter[int] = Counter()
@@ -543,7 +542,7 @@ class OCRPredictor(BasePredictor):
                 if not code or 0xD800 <= code <= 0xDFFF or code == 2 or chr(code).isspace():
                     flush()
                     continue
-                x1, y1, x2, y2 = to_px(*tp.get_charbox(idx, loose=loose))  # font height, so a dash stays on its line
+                x1, y1, x2, y2 = to_px(*tp.get_charbox(idx, loose=True))  # font height, so a dash stays on its line
                 if x2 <= x1 and y2 <= y1:
                     continue
                 ang = rot_rad + pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)

@@ -359,8 +359,7 @@ and the official static INT8 `v0.7.0` assets. Native logs confirmed every CPU ro
 GPU row delegated the complete graph to LiteRT OpenCL (`LITERT_CL`). On Tensor G5's PowerVR GPU, 6-thread XNNPACK INT8
 is faster than OpenCL across all seven tasks, so `ultralytics_yolo` `0.9.8` and later run INT8 models on the CPU there
 by default (set `useGpu: false` in earlier versions).
-The Tensor NPU has no LiteRT row: Google's EdgeTPU service rejects apps that are not on its allowlist, and LiteRT
-then runs the model on the GPU.
+The Tensor NPU has no LiteRT row: Google's EdgeTPU service rejects apps that are not on its allowlist.
 
 ### Samsung Galaxy S26
 

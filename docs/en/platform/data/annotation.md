@@ -425,7 +425,7 @@ With a YOLO model selected, Smart annotation can add predictions from [pretraine
 
 On a dataset with 1–200 classes, select a class-prompted model and click **Predict** (or press `P`): it finds the dataset's classes across the whole image with model-specific thresholds and adds editable labels that you review and save like YOLO predictions. Every class-prompted model annotates detection datasets; on segment and OBB datasets, only [Ultralytics VLM1](#ultralytics-vlm1) can be picked. These models return no confidence scores, so the prediction settings (confidence and IoU) are hidden while one is selected.
 
-These models run on Ultralytics Platform without a provider key.
+These models need no provider key. Nemotron 3.5 Super VL runs through OpenRouter, which receives the image and prompt. The others run on Ultralytics Platform.
 
 | Model                                                                            | Picker project     | Parameters |
 | -------------------------------------------------------------------------------- | ------------------ | ---------- |

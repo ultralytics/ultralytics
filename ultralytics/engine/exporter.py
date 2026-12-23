@@ -1999,15 +1999,15 @@ class Exporter:
                 "model_optimization_flavor(optimization_level=2)",
                 f"post_quantization_optimization(finetune, policy=enabled, dataset_size={calibration_size})",
             ]
+            outputs = [layer.inputs[0].rsplit("/", 1)[-1] for layer in runner.get_hn_model().get_output_layers()]
             if raw_detect or task == "depth":
                 # a16 on the output(s): the DFL-free detect logits and the single dense depth logit both need the
                 # wider activation to keep their range (a8 collapses the depth map; validated on Hailo-8L).
-                outputs = ", ".join(f"output_layer{i + 1}" for i in range(len(end_nodes)))
-                model_script.append(f"quantization_param([{outputs}], precision_mode=a16_w16)")
+                output_layers = ", ".join(f"output_layer{i + 1}" for i in range(len(end_nodes)))
+                model_script.append(f"quantization_param([{output_layers}], precision_mode=a16_w16)")
             elif task in {"classify", "semantic"}:
                 pass  # softmax/class-map is already the graph output; no NMS or activation changes needed
             else:
-                outputs = [layer.inputs[0].rsplit("/", 1)[-1] for layer in runner.get_hn_model().get_output_layers()]
                 if task in {"segment", "pose", "obb"}:
                     # Bake sigmoid into the class convs only (position 1 of each per-scale reg/cls/extra triple).
                     # Mask coeffs, prototypes, keypoints and angles stay raw and are decoded on the host.
@@ -2045,6 +2045,12 @@ class Exporter:
                     )
                     model_script.append(f'nms_postprocess("{nms_config}", meta_arch=yolov8, engine=cpu)')
                     model_script.append("allocator_param(width_splitter_defuse=disabled)")
+            if task == "detect":
+                # Pin the class score range (logits, or sigmoid scores for the DFC's NMS). Taken from calibration images
+                # that lack the model's classes, it cuts off their scores or fails to quantize. The logit range is wide
+                # because background scores go far below zero, and clipping them would distort the fine-tuning.
+                cls, limits = (outputs[len(scales) :], [-256.0, 16.0]) if raw_detect else (outputs[1::2], [0.0, 1.0])
+                model_script.append(f"quantization_param([{', '.join(cls)}], force_range_out={limits})")
             runner.load_model_script("\n".join(model_script))
 
             runner.optimize(calibration_images)

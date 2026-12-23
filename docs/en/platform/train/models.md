@@ -122,7 +122,7 @@ Each group collapses, its menu hides or shows individual charts (and, for losses
 
 Above the charts, a **Visuals** group shows the run's first three training batches as images with their labels and [augmentations](../../guides/yolo-data-augmentation.md#preview-augmentations-on-your-own-images) applied, when the run uploaded them. They are AVIF copies of the `train_batch0.jpg` to `train_batch2.jpg` files a local run saves. Click one to open it full size and check that boxes line up with objects and that augmented images still look like your deployment scene.
 
-![Ultralytics Platform Model Train Metrics Subtab](https://cdn.ul.run/i/597a5e7c01ca5da7251610aeae8909c3.avif)<!-- screenshot -->
+![Ultralytics Platform Model Train Metrics Subtab](https://cdn.ul.run/i/eb0c46fab0c62361eb3c3e25eb5a2829.avif)<!-- screenshot -->
 
 #### Console Subtab
 

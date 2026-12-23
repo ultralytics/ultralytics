@@ -821,12 +821,12 @@ You can also drag and drop images onto the split filter tabs in grid view. If an
 
 ### Split Redistribution
 
-Redistribute all images across train, validation, and test splits using custom ratios:
+Redistribute images across train, validation, and test splits using custom ratios:
 
 1. In the **Images** tab, click the thin colored **split bar** directly below **All / Train / Val / Test** to open the **Redistribute Splits** dialog
 2. Adjust split percentages using any of the methods below
 3. Review the live image count preview to confirm the distribution
-4. Click **Apply** to randomly reassign all images according to your percentages
+4. Click **Apply** to randomly reassign images according to your percentages
 
 ![Ultralytics Platform Datasets Split Redistribution Dialog](https://cdn.ul.run/i/9886754189f74a7c98f27b0965a76fe0.avif)<!-- screenshot -->
 
@@ -842,7 +842,7 @@ A live preview shows how many images will land in each split before you apply.
 
 !!! note "Class balance and duplicate images"
 
-    Redistribution shuffles all images together, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). Redistribution also deletes all but one copy of an image that appears in more than one split, along with those copies' annotations, so the final counts can be lower than the preview.
+    Redistribution shuffles all images together, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). An image that is in more than one split stays in each of them with its annotations, and only the other images move. The final counts can differ from the preview when those copies already fill more than a split's share.
 
 !!! tip "Quick 80/20 Split"
 

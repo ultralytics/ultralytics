@@ -18,7 +18,7 @@ from ultralytics.utils import LOGGER, IterableSimpleNamespace, colorstr, depreca
 from ultralytics.utils.checks import check_version
 from ultralytics.utils.instance import Instances
 from ultralytics.utils.metrics import bbox_ioa
-from ultralytics.utils.ops import xywh2xyxy, xyxyxyxy2xywhr
+from ultralytics.utils.ops import segments2boxes, xywh2xyxy, xyxyxyxy2xywhr
 from ultralytics.utils.torch_utils import TORCHVISION_0_10, TORCHVISION_0_11, TORCHVISION_0_13
 
 DEFAULT_MEAN = (0.0, 0.0, 0.0)
@@ -2298,9 +2298,7 @@ class Albumentations(BaseTransform):
                         keypoints = np.ascontiguousarray(keypoints[:, self.flip_idx])
                 if n:
                     segments = moved[:n].reshape(segments.shape)[i]
-                    x, y = segments[..., 0], segments[..., 1]
-                    bboxes = np.stack((x.min(1), y.min(1), x.max(1), y.max(1)), 1)
-                    instances = Instances(bboxes, segments, keypoints, bbox_format="xyxy", normalized=False)
+                    instances = Instances(segments2boxes(segments), segments, keypoints, normalized=False)
                     instances.clip(w, h)
                     instances.normalize(w, h)
                 else:

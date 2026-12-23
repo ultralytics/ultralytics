@@ -227,11 +227,12 @@ To run the asset on a Mac without the Ultralytics package, load it with the `cor
 import asyncio
 
 import numpy as np
-from coreai.runtime import AIModel, NDArray
+from coreai.runtime import AIModel, NDArray, SpecializationOptions
 
 
 async def main():
-    model = await AIModel.load("yolo26n.aimodel")
+    options = SpecializationOptions.default() if SpecializationOptions.is_supported() else None
+    model = await AIModel.load("yolo26n.aimodel", options)
     function = model.load_function("main")
     image = np.zeros((1, 3, 640, 640), dtype=np.float32)  # your letterboxed image: RGB, 0-1, NCHW
     outputs = await function({"images": NDArray(image)})
@@ -338,6 +339,7 @@ Use Core ML when an application needs earlier Apple operating systems, the defau
 - **Semantic segmentation output**: the asset returns the score of every class for every pixel, and the argmax runs after inference. An argmax inside the Core AI graph returned wrong class maps with the default specialization on an iPhone 17 Pro, on iOS 27.0 and still on iOS 27.2.1 ([apple/coreai-torch#116](https://github.com/apple/coreai-torch/issues/116), open). On the Mac mini in [Measured Performance](#measured-performance), this postprocessing took 6.4 to 7.4 ms against 0.4 ms for the class map of the Core ML export.
 - **Neural Engine compile failures**: two Apple compiler bugs fail the Neural Engine compile of INT8 graphs, and Core AI then runs a slower fallback without an error. Weight-only INT8 `ConvTranspose2d` weights fail it ([apple/coreai-torch#170](https://github.com/apple/coreai-torch/issues/170)), and so does bilinear resizing with `align_corners=True` next to INT8 weights, which can also end the process on load ([apple/coreai-torch#171](https://github.com/apple/coreai-torch/issues/171)). Both still occur on an iPhone 17 Pro with iOS 27.3. The exporter avoids both: `quantize='w8a16'` keeps `ConvTranspose2d` weights FP16, and every Core AI export writes `align_corners=True` bilinear resizing as two matmuls, which give the same result to float rounding. YOLO26 segmentation and depth models use these layers. Every YOLO26n task compiles for the Neural Engine at every precision.
 - **FP16 assets can abort on load**: Some FP16 `.aimodel` assets fail to load their Apple Neural Engine program and MPSGraph raises a failed assertion, which ends the process rather than falling back ([apple/coreai-torch#67](https://github.com/apple/coreai-torch/issues/67), open). This happens inside Apple's runtime, before any Ultralytics code runs, and the same asset loads with a CPU-only specialization. Fall back to FP32 if an asset does this; the SDK's earlier FP16 assets, which INT8 assets replaced in iOS SDK 8.9.26, loaded without an abort on an iPhone 17 Pro (every nano model, detect at every size, and the largest model of each task).
+- **Loading without specialization options can fail**: on an Apple M5 Pro and an M5 Max with macOS 27.3, the FP16 and INT8 assets of YOLO26n and YOLO26s classification raised `RuntimeError: ... Program load failed` when the Core AI framework of macOS loaded them without specialization options. Pass `SpecializationOptions.default()` in your own code when `SpecializationOptions.is_supported()` is true, as `YOLO()` does.
 - **RT-DETR**: the export of `rtdetr-l.pt` fails with `ValueError: The exported program contains unsupported ATen ops: aten.grid_sampler_2d.default.` Export RT-DETR models to [Core ML](coreml.md) or [ONNX](onnx.md) instead.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='coreai' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends. Export a non-QAT checkpoint to this format instead.`
 - **Asset name**: every export of one checkpoint writes the same `yolo26n.aimodel`, whatever its `quantize`, `imgsz`, or `nms`, so the later export replaces the earlier one. Rename the directory to keep both, and keep the `.aimodel` ending, see [Deploy](#deploy).

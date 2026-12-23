@@ -261,7 +261,7 @@ Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVI
 
 ### Android NPU Setup
 
-The [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs a static INT8 (`quantize=8`) model exported with Ultralytics 8.4.251 or newer on the phone's NPU only when `useGpu` is `true` (the default), the app packages LiteRT's runtime for that NPU vendor, the phone runs Android 12 or later, a MediaTek phone has the Dimensity 9500, and the whole model compiles for the NPU. Otherwise, with `useGpu` true, the plugin runs the model on the GPU, or on the XNNPACK CPU backend when the GPU cannot compile it; with `useGpu: false` it runs on the CPU. The [MediaTek guide](mediatek.md) explains the Dimensity 9500 limit, in place since `ultralytics_yolo` `0.9.6`, and a compiler failure on Android 17. To choose a processor for each task, see [NPU vs GPU vs CPU on Android phones](https://www.ultralytics.com/blog/npu-vs-gpu-vs-cpu-android-yolo26). The plugin adds no NPU runtime itself, so add the runtime of each vendor you target to `android/app/build.gradle`, and set `useLegacyPackaging = true` so that Android extracts the native libraries LiteRT loads:
+The [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs a static INT8 (`quantize=8`) model exported with Ultralytics 8.4.251 or newer on the phone's NPU only when `useGpu` is `true` (the default), the app packages LiteRT's runtime for that NPU vendor, the phone runs Android 12 or later, a MediaTek phone has the Dimensity 9500, and the whole model compiles for the NPU. Otherwise, with `useGpu` true, the plugin runs the model on the GPU, or on the XNNPACK CPU backend when the GPU cannot compile it; with `useGpu: false` it runs on the CPU. Since `ultralytics_yolo` `0.9.8`, a Pixel 10 skips its GPU, which is slower than its CPU, for models with `int8` in the file name. The [MediaTek guide](mediatek.md) explains the Dimensity 9500 limit, in place since `ultralytics_yolo` `0.9.6`, and a compiler failure on Android 17. To choose a processor for each task, see [NPU vs GPU vs CPU on Android phones](https://www.ultralytics.com/blog/npu-vs-gpu-vs-cpu-android-yolo26). The plugin adds no NPU runtime itself, so add the runtime of each vendor you target to `android/app/build.gradle`, and set `useLegacyPackaging = true` so that Android extracts the native libraries LiteRT loads:
 
 ```groovy
 android {
@@ -279,7 +279,7 @@ dependencies {
 }
 ```
 
-The Qualcomm runtime adds about 72 MB compressed to the app, against about 0.6 MB for MediaTek. The plugin's example app (`ultralytics_yolo` `0.9.4`) keeps the MediaTek runtime in its base module and delivers the Qualcomm runtime in an install-time Play Feature Delivery module targeted to supported Snapdragon phones (Hexagon v68 to v81) on Android 12 or later. This cut the example app's Play Store download on non-Snapdragon phones from 111 MB to 33.7 MB, while supported Snapdragon phones download about 105 MB with the runtime. Your own app can use the same pattern, described with the size-trimming packaging options in the plugin's [`useGpu` guide](https://github.com/ultralytics/yolo-flutter-app/blob/main/doc/use_gpu_feature.md#android). Direct APK and `flutter run` builds of the example app include the Snapdragon runtime only when built with `ENABLE_QNN=1`.
+The Qualcomm runtime adds about 72 MB compressed to the app, against about 0.6 MB for MediaTek. The plugin's example app (`ultralytics_yolo` `0.9.8`) keeps the MediaTek runtime in its base module and delivers the Qualcomm runtime in install-time Play Feature Delivery modules, one shared and one per Hexagon version (v68 to v81), targeted to supported Snapdragon phones on Android 12 or later. This cut the example app's Play Store download on non-Snapdragon phones from 111 MB to 33.7 MB, while supported Snapdragon phones download about 80 MB with the runtime. Your own app can use the same pattern, described with the size-trimming packaging options in the plugin's [`useGpu` guide](https://github.com/ultralytics/yolo-flutter-app/blob/main/doc/use_gpu_feature.md#android). Direct APK and `flutter run` builds of the example app include the Snapdragon runtime only when built with `ENABLE_QNN=1`.
 
 ### Deployment Guides
 
@@ -357,9 +357,9 @@ device because Google does not publish them in the linked specifications.
 **Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using release (R8) `ultralytics_yolo` `0.9.3`
 and the official static INT8 `v0.7.0` assets. Native logs confirmed every CPU row used 6-thread LiteRT XNNPACK and every
 GPU row delegated the complete graph to LiteRT OpenCL (`LITERT_CL`). On Tensor G5's PowerVR GPU, 6-thread XNNPACK INT8
-is faster than OpenCL across all seven tasks (`useGpu: false` opts into CPU).
-The Tensor NPU has no LiteRT row: Google's EdgeTPU service rejects apps that are not on its allowlist, and LiteRT
-then runs the model on the GPU.
+is faster than OpenCL across all seven tasks, so `ultralytics_yolo` `0.9.8` and later run INT8 models on the CPU there
+by default (set `useGpu: false` in earlier versions).
+The Tensor NPU has no LiteRT row: Google's EdgeTPU service rejects apps that are not on its allowlist.
 
 ### Samsung Galaxy S26
 

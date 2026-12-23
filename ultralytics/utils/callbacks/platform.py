@@ -107,6 +107,8 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
             return response if isinstance(response, dict) else None
     except Exception as error:
         if isinstance(error, APIError) and error.status_code == 401:
+            if os.getenv("ALPHA_JOB_ID"):  # a cloud run without a valid key can only end
+                return {"cancelled": True}
             _api_key = None
         # Console errors must not generate another console event; clearing the key makes 401 safe to log.
         if event != "console_output" or not _api_key:
@@ -380,6 +382,8 @@ def on_pretrain_routine_start(trainer):
             LOGGER.info(f"{PREFIX}View model at {ctx['model_url']}")
         ctx["console_logger"].start_capture()  # only now: the run is tracked and model_id is known
         # Note: trainer.stop is set in on_pretrain_routine_end (after _setup_train resets it)
+        _handle_control_response(trainer, ctx, response)
+    elif response and response.get("cancelled") and os.getenv("ALPHA_JOB_ID"):  # a refused cloud run ends here
         _handle_control_response(trainer, ctx, response)
     else:
         LOGGER.warning(f"{PREFIX}Training will not be tracked on Platform")

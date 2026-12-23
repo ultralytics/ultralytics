@@ -22,6 +22,7 @@ from ultralytics import RTDETR, YOLO
 from ultralytics.cfg import get_cfg
 from ultralytics.data.build import build_dataloader, load_inference_source
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, get_split_fraction
+from ultralytics.nn.tasks import _SafeLoad
 from ultralytics.utils import (
     ARM64,
     ASSETS,
@@ -269,6 +270,7 @@ def test_autobackend_memory_format(tmp_path):
     assert all(x.is_contiguous() for x in YOLO(tmp_path / "model.pt").model.parameters())
 
 
+@pytest.mark.skipif(not _SafeLoad.SUPPORTED, reason="Restricted loading requires torch>=2.6")
 def test_restricted_load_threaded():
     """Concurrent restricted loads share one process-wide allow-list and must not strip each other's entries."""
     import pathlib
@@ -304,6 +306,7 @@ def test_temporary_modules_restores_preexisting_alias():
         sys.modules.pop(fresh_alias, None)
 
 
+@pytest.mark.skipif(not _SafeLoad.SUPPORTED, reason="Restricted loading requires torch>=2.6")
 @pytest.mark.parametrize("fused", [False, True])
 def test_restricted_load_criterion(tmp_path, fused):
     """Legacy criterion metadata and fused forward bindings survive restricted checkpoint round trips."""

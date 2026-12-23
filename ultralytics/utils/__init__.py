@@ -582,7 +582,7 @@ class YAML:
     _FLOW = re.compile(  # flow token: quoted scalar | indicator | comment | plain scalar
         rf"\s*(?:({_QUOTED.pattern})|([\[\]{{}},:])|(#.*)|([^\s,\[\]{{}}#](?:[^,\[\]{{}}:#]|:(?=[^\s,\[\]{{}}])|(?<=\S)#)*))"
     )
-    _FOLD = r"[ \t]*\n((?:[ \t]*\n)*)[ \t]*"  # quoted line break: one folds to a space, n + 1 to n newlines
+    _FOLD = r"(?:(?:(?<![ \t])|(?<=\\[ \t]))[ \t]+)?\n((?:[ \t]*\n)*)[ \t]*"  # quoted line break: one folds to a space, n + 1 to n newlines
     _DQ = re.compile(rf"\\(x[0-9A-Fa-f]{{2}}|u[0-9A-Fa-f]{{4}}|U[0-9A-Fa-f]{{8}}|\n[ \t]*|[\s\S])|{_FOLD}")
     _PLAIN = re.compile(r"(?:\.\.?/|[^\s\d+.\-?:,\[\]{}#&*!|>'\"%@`<=])(?:[^\n\r\t:#]|:(?! |$)|(?<! )#)*(?<! )")
 
@@ -905,7 +905,7 @@ class YAML:
     def _flow_tokens(cls, text):
         """Tokenize the leading flow collection, returning its end index or -1 if incomplete."""
         depth, toks = 0, []
-        for m in cls._FLOW.finditer(text):
+        for m in cls._FLOW.finditer(text.rstrip()):
             if m[3]:  # comment
                 continue
             toks.append((m[1], m[2], m[4]))

@@ -1233,10 +1233,20 @@ async def _convert_ndjson_to_yolo(
     async with AsyncExitStack() as stack:
         if not local_path:  # local manifests with a path copy all images from disk
             check_requirements("aiohttp")
-            import aiohttp
+            import ssl
 
-            timeout = aiohttp.ClientTimeout(sock_connect=30, sock_read=30)
-            session = await stack.enter_async_context(aiohttp.ClientSession(trust_env=True, timeout=timeout))
+            import aiohttp
+            import certifi
+
+            context = ssl.create_default_context()
+            context.load_verify_locations(certifi.where())  # python.org macOS builds ship without root certificates
+            session = await stack.enter_async_context(
+                aiohttp.ClientSession(
+                    trust_env=True,
+                    timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30),
+                    connector=aiohttp.TCPConnector(ssl=context),
+                )
+            )
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "

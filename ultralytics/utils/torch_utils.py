@@ -32,6 +32,7 @@ from ultralytics.utils import (
     MACOS,
     NUM_THREADS,
     PYTHON_VERSION,
+    SAFE_LOAD,
     TORCH_VERSION,
     TORCHVISION_VERSION,
     WINDOWS,
@@ -510,6 +511,8 @@ def strip_qat(model: nn.Module) -> None:
 
 def restore_qat(model: nn.Module, state: dict[str, Any]) -> None:
     """Re-apply the fake-quantization captured by `qat_state` to a model, in place."""
+    if SAFE_LOAD:  # quantization state is not part of the restricted checkpoint format
+        raise TypeError("Quantization-aware training state is outside the supported Ultralytics checkpoint format.")
     model = getattr(model, "student_model", model)  # distillation checkpoints quantize only the student
     check_requirements(MODELOPT_REQUIREMENTS)
     import modelopt.torch.opt as mto

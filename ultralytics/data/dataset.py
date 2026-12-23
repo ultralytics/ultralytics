@@ -638,7 +638,7 @@ class YOLOMultiModalDataset(YOLODataset):
         labels = super().update_labels_info(label)
         # NOTE: some categories are concatenated with its synonyms by `/`.
         # NOTE: and `RandomLoadText` would randomly select one of them if there are multiple words.
-        labels["texts"] = [v.split("/") for _, v in self.data["names"].items()]
+        labels["texts"] = [[t.strip() for t in v.split("/")] for v in self.data["names"].values()]
 
         return labels
 

@@ -240,9 +240,8 @@ class UltralyticsTracker:
         overlap = np.maximum(0, np.minimum(pred[i, 3], boxes[j, 3]) - np.maximum(pred[i, 1], boxes[j, 1]))
         aligned = iou[i, j] * (0.5 + 0.5 * overlap / np.maximum(extent[i, 1] + size[j, 1] - overlap, 1))
         delta = np.abs(state[j, 2:] - d["state"][i, 2:])
-        scale = delta[:, 0] + delta[:, 1]
         quality = (0.82 - 0.17 * self.density) * np.exp(
-            -scale - missed[i] * age[i] - distance[i, j] / (20.0 - 6.0 * self.density)
+            -delta[:, 0] - delta[:, 1] - missed[i] * age[i] - distance[i, j] / (20.0 - 6.0 * self.density)
         )
         decay = np.exp(-0.4 * np.abs(conf[j] - d["confidence"][i]) / (1 + age[i]))
         score = np.zeros_like(iou)
@@ -673,7 +672,9 @@ class UltralyticsTracker:
             reliable = trusted[obs]
             gap = self.time - d["last"][k]
             d["evidence"][k] = np.exp(-gap / 0.5) * d["evidence"][k] + evidence[obs] * reliable
-            # Take the class of the most confident detection, or the current one after 2 s without the track's own class.
+            # Take the class of the most confident detection, or the current one after 2 s detected as another class.
+            # Time without any detection does not count toward the 2 s.
+            d["trusted"][k] += (gap - dt) * (label[obs] != d["label"][k])
             stale = self.time - d["trusted"][k] > 2
             d["label"][k] = np.where(stale | (conf[obs] > d["peak"][k]), label[obs], d["label"][k])
             d["trusted"][k[reliable & (label[obs] == d["label"][k])]] = self.time

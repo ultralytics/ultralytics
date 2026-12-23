@@ -414,8 +414,6 @@ Cloud training is paid from your Platform credit balance.
 
 Before starting a cloud job, the training dialog shows your current credit balance and estimates the job duration and cost from the selected model, dataset, epochs, image size, and GPU. The estimate is informational; actual usage is charged for the GPU time consumed. Afterward, review the resulting credit transaction in **Settings > Billing**.
 
-![Ultralytics Platform Training Billing Details](https://cdn.ul.run/i/07fc29bc577897fc405d0dcd1974f9c8.avif)<!-- screenshot -->
-
 ## Training Tips
 
 ### Choose the Right Model Size

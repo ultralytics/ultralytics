@@ -9,7 +9,7 @@ keywords: Ultralytics Platform, trash, restore, soft delete, recover, deleted it
 
 [Ultralytics Platform](https://platform.ultralytics.com) implements a 30-day soft delete policy, allowing you to recover accidentally deleted projects, datasets, and models. Deleted items are moved to Trash where they can be restored before permanent deletion.
 
-![Ultralytics Platform Settings Trash Tab With Items And Storage Treemap](https://cdn.ul.run/i/2dd74fa1d628c9dc2c1bd7581f299976.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Trash Tab With Items And Storage Treemap](https://cdn.ul.run/i/4064971de37d562219756e7b1131945c.avif)<!-- screenshot -->
 
 ## Soft Delete Policy
 
@@ -90,8 +90,6 @@ Recover a deleted item (Editor role or higher in a team workspace):
 1. Navigate to **Settings > Trash**
 2. Find the item you want to restore
 3. Click the **Restore** button (undo icon)
-
-![Ultralytics Platform Settings Trash Tab Restore Button On Item](https://cdn.ul.run/i/2dd74fa1d628c9dc2c1bd7581f299976.avif)<!-- screenshot -->
 
 The item returns to its original location with all data intact.
 

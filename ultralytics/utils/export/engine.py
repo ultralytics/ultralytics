@@ -203,6 +203,9 @@ def modelopt_quantize_onnx(
         # On every GPU: RT-DETR's transformer, the AIFI encoder layer and the RTDETRDecoder, stays in float, attention
         # included: TensorRT 11.3 and 11.4 build it broken in INT8 (rtdetr-l 4.9-5.4 mAP), and it adds ~1-2 mAP on 11.2
         transformer = {m[1] for n in graph.node if (m := re.match(r"/model\.(\d+)/(ma|decoder)/", n.name))}
+        # YOLO12's area attention stays in float too: its Softmax feeds a MatMul directly, and ONNX Runtime then fixes that
+        # range at 0-1 instead of calibrating it, which costs YOLO12n and YOLO12s 0.2-0.3 mAP
+        area = {n.name.rpartition("/")[0] for n in graph.node if n.op_type == "MatMul" and "/Softmax_" in n.input[0]}
         modelopt_quantize(
             onnx_file,
             quantize_mode="int8",
@@ -218,6 +221,7 @@ def modelopt_quantize_onnx(
             # through, which no NMS removes (YOLO26s nms=False on TensorRT 11.5: 47.7 FP16 -> 39.8 mAP, 46.5 with it)
             nodes_to_exclude=[head_output_pattern(graph).pattern, r".*/one2one_cv3\."]
             + [rf"/model\.{i}/" for i in sorted(transformer)]
+            + [rf"{re.escape(i)}/MatMul" for i in sorted(area)]
             + ([r".*/sc/conv/Conv$"] if sm121 else []),
             # ModelOpt leaves TopK/Flatten in ORT's QDQ registry; INT8 Q/DQ on them caps end-to-end output scores
             op_types_to_exclude=["TopK", "Flatten"],

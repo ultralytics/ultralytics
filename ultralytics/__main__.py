@@ -3,8 +3,8 @@
 
 import sys
 
-from ultralytics.cfg import entrypoint
-
 if __name__ == "__main__":
-    sys.argv[0] = "yolo"  # predict saves its results only for this name
+    sys.argv[0] = "yolo"  # before the import, as crash reports and saved predictions both need this name
+    from ultralytics.cfg import entrypoint
+
     entrypoint()

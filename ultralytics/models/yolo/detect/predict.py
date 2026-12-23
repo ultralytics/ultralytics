@@ -106,17 +106,21 @@ class DetectionPredictor(BasePredictor):
             return_idxs=save_feats,
             candidates=candidates,
         )
+        if save_feats:
+            preds, idxs = preds
         if classes is not self.args.classes and max(map(len, preds)) > self.args.max_det:  # cap as filtered NMS does
             for i, p in enumerate(preds):
                 m = (p[:, 5:6] == p.new_tensor(self.args.classes)).any(1)
-                preds[i] = p[~m | (m.cumsum(0) <= self.args.max_det)]
+                keep = ~m | (m.cumsum(0) <= self.args.max_det)
+                preds[i] = p[keep]
+                if save_feats:
+                    idxs[i] = idxs[i][keep]
 
         if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
             orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
 
         if save_feats:
-            obj_feats = self.get_obj_feats(self._feats, preds[1])
-            preds = preds[0]
+            obj_feats = self.get_obj_feats(self._feats, idxs)
 
         results = self.construct_results(preds, img, orig_imgs, **kwargs)
 

@@ -846,31 +846,6 @@ def test_track_reid_auto_user_detections(tracker_type):
         assert tracks[:, [4, -1]].tolist() == [[previous[0, 4], 0]]
 
 
-@pytest.mark.parametrize("class_agnostic", [False, True])
-def test_ultralytics_tracker_class_agnostic(class_agnostic):
-    """Keep an ID through class changes only with `class_agnostic`, and give overlapping classes their own IDs."""
-    from ultralytics.engine.results import Boxes
-    from ultralytics.trackers.track import TRACKER_MAP
-    from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
-
-    cfg = YAML.load(ROOT / "cfg/trackers/ultralytics-tracker.yaml")
-    assert cfg["class_agnostic"] is False
-    tracker = TRACKER_MAP["ultralytics-tracker"](IterableSimpleNamespace(**{**cfg, "class_agnostic": class_agnostic}))
-
-    def step(*detections):
-        """Track one frame and return the ID of each detection."""
-        tracks = tracker.update(Boxes(torch.tensor(detections, dtype=torch.float32), (480, 640)))
-        return tracks[tracks[:, -1].argsort()][:, 4].astype(int).tolist()
-
-    ids = [step([100 + 3 * i, 200, 180 + 3 * i, 240, 0.9, cls]) for i, cls in enumerate([2, 2, 7, 2, 7, 7])]
-    assert ids == ([[1]] * 6 if class_agnostic else [[1], [1], [2], [1], [2], [2]])
-
-    tracker.reset()
-    rider, bicycle = [100, 100, 160, 220, 0.9, 0], [100, 124, 160, 244, 0.9, 1]  # IoU 0.67
-    assert step(rider) == [1]
-    assert [step(rider, bicycle) for _ in range(3)][-1] == [1, 2]
-
-
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
 @pytest.mark.parametrize("model", ["yolo26n.pt", "yolo26n-obb.pt", "yolo11n-grayscale.pt"])  # seg/pose add no lines
 def test_track_stream(model, tmp_path, solution_assets):

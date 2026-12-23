@@ -28,11 +28,13 @@ class CoreAIBackend(BaseBackend):
         """
         LOGGER.info(f"Loading {weight} for Apple Core AI inference...")
         check_coreai_requirements()
-        from coreai.runtime import AIModel
+        from coreai.runtime import AIModel, SpecializationOptions
 
         w = Path(weight)
         self._loop = asyncio.new_event_loop()
-        model = self._loop.run_until_complete(_await(AIModel.load(w)))
+        # Without options, some assets fail to load on the Neural Engine: https://github.com/apple/coreai-torch/issues/67
+        options = SpecializationOptions.default() if SpecializationOptions.is_supported() else None
+        model = self._loop.run_until_complete(_await(AIModel.load(w, options)))
         self._function = self._loop.run_until_complete(_await(model.load_function("main")))
         descriptor = self._function.desc
         self._input_name = descriptor.input_names[0]

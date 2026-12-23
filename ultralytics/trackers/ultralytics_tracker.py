@@ -215,7 +215,7 @@ class UltralyticsTracker:
         distance = dx**2 / var_x + dy**2 / var_y
         # Reconstruct only detector edges that could be hidden from view.
         low, high = boxes[:, :2], boxes[:, 2:]
-        same_label = label == d["label"][:, None]
+        same_label = (label == d["label"][:, None]) | getattr(self.args, "class_agnostic", False)
         i, j = ((iou > 0.05) & same_label & ((visibility[0] < 0.95) | (visibility[1] < 0.95)).any(1)).nonzero()
         if len(i):
             correction_low = np.minimum(0, pred[i, :2] - low[j]) * (1 - visibility[0][j])

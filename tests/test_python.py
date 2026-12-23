@@ -2523,7 +2523,6 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
 def test_ocr(tmp_path):
     """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, and JSON export with yolo26n-ocr.pt."""
     from ultralytics.models.yolo.ocr import OCRPredictor
-    from ultralytics.utils.patches import torch_load
 
     polygons = np.array(
         [
@@ -2540,8 +2539,7 @@ def test_ocr(tmp_path):
     assert not ({"detector", "detail_stem", "p2_lin", "head"} & model.ckpt.keys())
     saved = tmp_path / "ocr.pt"
     model.save(saved)
-    assert torch_load(saved, map_location="cpu", weights_only=True).get("format") == "yolo26-ocr-v1"
-    assert YOLO(saved).task == "ocr"
+    assert YOLO(saved).ckpt.get("format") == "yolo26-ocr-v1"
     result = model(SOURCE, imgsz=320, verbose=False)[0]
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape

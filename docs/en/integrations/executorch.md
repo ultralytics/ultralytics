@@ -21,7 +21,7 @@ keywords: YOLO26, ExecuTorch, ExecuTorch export, pte, XNNPACK, PyTorch, INT8 qua
 
 !!! tip "Export in the cloud"
 
-    [Ultralytics Platform](../platform/train/models.md#export-model) can export a trained model to ExecuTorch, so you do not need a local export environment.
+    [Ultralytics Platform](../platform/train/models.md#export-model) can export a trained model to ExecuTorch in FP32 or FP16, so you do not need a local export environment.
 
 ## Quickstart
 

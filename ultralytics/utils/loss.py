@@ -1221,8 +1221,8 @@ class DepthLoss26:
 
         valid = gt_depth > 0.001
         if valid.sum() < 10:
-            # Keep the result attached so BaseTrainer's unconditional backward() works.
-            return pred_depth.sum() * 0.0, dict(zip(self.loss_names, loss.detach()))
+            # Sum an empty slice to keep the gradient path without overflowing an FP16 reduction.
+            return pred_depth[..., :0].sum(), dict(zip(self.loss_names, loss.detach()))
 
         pred_valid = pred_depth[valid]
         gt_valid = gt_depth[valid]

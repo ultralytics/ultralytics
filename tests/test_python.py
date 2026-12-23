@@ -1840,6 +1840,19 @@ def _depth_loss_for_scaled_pred(lam, scale):
     return float(total.sum().detach())
 
 
+def test_depth_loss_empty_fp16_target():
+    """An empty depth target must give zero loss and gradients even when the FP16 prediction sum overflows."""
+    from ultralytics.nn.tasks import DepthModel
+
+    model = DepthModel("yolo26n-depth.yaml", verbose=False)
+    model.args = get_cfg()
+    pred = torch.ones(1, 1, 256, 256, dtype=torch.float16, requires_grad=True)
+    loss, _ = model.loss({"depth": torch.zeros(1, 256, 256)}, {"depth": pred})
+    assert loss.item() == 0
+    loss.backward()
+    assert pred.grad is not None and not pred.grad.any()
+
+
 def test_v26_depth_loss_lower_lambda_penalizes_scale_error_more():
     """A globally scale-shifted prediction is ~free under scale-invariant SILog (dlam=1) but must be heavily penalized
     as dlam drops (loss becomes scale-dependent).

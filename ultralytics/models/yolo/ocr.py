@@ -231,6 +231,28 @@ class OCRModel(nn.Module):
         """Run single-backbone detection and shared (P0, P2) feature extraction."""
         return self.det(x)
 
+    def state_dict_ckpt(self) -> dict[str, Any]:
+        """Return native `yolo26-ocr-v1` weight tensors in FP16 CPU format for `Model.save()`."""
+
+        def _half(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+            return {
+                k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous()
+                for k, v in sd.items()
+            }
+
+        return {
+            "task": "ocr",
+            "format": "yolo26-ocr-v1",
+            "imgsz": int(self.args.get("imgsz", 1920)),
+            "attn_heads": self.head.temporal[0].nh,
+            "yaml": self.yaml,
+            "vocab": list(self.vocab),
+            "detector": _half(self.det.det.state_dict()),
+            "detail_stem": _half(self.det.stem.state_dict()),
+            "p2_lin": self.det.p2_lin.weight.detach().cpu().half().contiguous(),
+            "head": _half(self.head.state_dict()),
+        }
+
     def export(
         self,
         format: str = "openvino",

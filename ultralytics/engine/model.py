@@ -383,6 +383,20 @@ class Model(torch.nn.Module):
         from ultralytics import __version__
         from ultralytics.utils.torch_utils import qat_state, strip_qat
 
+        if self.task == "ocr" and hasattr(self.model, "state_dict_ckpt"):
+            torch.save(
+                {
+                    **(self.ckpt or {}),
+                    **self.model.state_dict_ckpt(),
+                    "date": datetime.now().astimezone().isoformat(),
+                    "version": __version__,
+                    "license": "AGPL-3.0 License (https://ultralytics.com/license)",
+                    "docs": "https://docs.ultralytics.com/guides/ocr",
+                },
+                filename,
+            )
+            return
+
         state = qat_state(self.model) if isinstance(self.model, torch.nn.Module) else None
         model = (
             deepcopy(self.model).half().to(memory_format=torch.contiguous_format)

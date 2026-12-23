@@ -1711,7 +1711,7 @@ class _SafeLoad:
     """
 
     # Restricted loading needs torch 2.6+: the checkpoint global scan and `(obj, "module.Name")` allow-list aliases.
-    # On older torch restricted loading degrades to a standard load.
+    # On older torch a restricted load raises: it must never fall back to a standard load.
     SUPPORTED = hasattr(torch.serialization, "get_unsafe_globals_in_checkpoint")
     _registry = None  # {"module.Name": allow-list entry}, built once per process
     _lock = (
@@ -1892,7 +1892,7 @@ def torch_safe_load(weight, safe_only=None):
     if safe_only is None:
         safe_only = SAFE_LOAD
     if safe_only and not _SafeLoad.SUPPORTED:
-        safe_only = False
+        raise RuntimeError(f"Safe checkpoint loading requires torch>=2.6, but torch=={torch.__version__} is installed.")
     check_suffix(file=weight, suffix=".pt")
     file = attempt_download_asset(weight)  # search online if missing locally
 

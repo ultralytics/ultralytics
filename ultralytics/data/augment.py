@@ -18,7 +18,7 @@ from ultralytics.utils import LOGGER, IterableSimpleNamespace, colorstr, depreca
 from ultralytics.utils.checks import check_version
 from ultralytics.utils.instance import Instances
 from ultralytics.utils.metrics import bbox_ioa
-from ultralytics.utils.ops import segment2box, xywh2xyxy, xyxyxyxy2xywhr
+from ultralytics.utils.ops import xywh2xyxy, xyxyxyxy2xywhr
 from ultralytics.utils.torch_utils import TORCHVISION_0_10, TORCHVISION_0_11, TORCHVISION_0_13
 
 DEFAULT_MEAN = (0.0, 0.0, 0.0)
@@ -1243,7 +1243,7 @@ class RandomPerspective(BaseTransform):
         w = pts @ M[2, :2] + M[2, 2]  # projective divisor
         # Update bboxes if there are segments.
         if len(segments):
-            bboxes, segments = self.apply_segments(segments, M, params["size"])
+            bboxes, segments = self.apply_segments(segments, M)
 
         if keypoints is not None:
             keypoints = self.apply_keypoints(keypoints, M, params["size"])
@@ -1295,18 +1295,15 @@ class RandomPerspective(BaseTransform):
         y = xy[:, [1, 3, 5, 7]]
         return np.concatenate((x.min(1), y.min(1), x.max(1), y.max(1)), dtype=bboxes.dtype).reshape(4, n).T
 
-    def apply_segments(
-        self, segments: np.ndarray, M: np.ndarray, size: tuple[int, int]
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def apply_segments(self, segments: np.ndarray, M: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Transform segments and derive their bounding boxes.
 
         Args:
             segments (np.ndarray): Segments with shape (N, K, 2) in pixel coordinates.
             M (np.ndarray): Affine transformation matrix with shape (3, 3).
-            size (tuple[int, int]): Output image size (width, height) used to clip the derived boxes.
 
         Returns:
-            bboxes (np.ndarray): Bounding boxes in xyxy format with shape (N, 4).
+            bboxes (np.ndarray): Unclipped bounding boxes in xyxy format with shape (N, 4).
             segments (np.ndarray): Transformed segments with shape (N, K, 2).
         """
         n, num = segments.shape[:2]
@@ -1317,13 +1314,9 @@ class RandomPerspective(BaseTransform):
         segments = segments.reshape(-1, 2)
         xy[:, :2] = segments
         xy = xy @ M.T  # transform
-        xy = xy[:, :2] / xy[:, 2:3]
-        segments = xy.reshape(n, -1, 2)
-        bboxes = np.stack([segment2box(xy, size[0], size[1]) for xy in segments], 0)
-        if not self.preserve_obb:
-            segments[..., 0] = segments[..., 0].clip(bboxes[:, 0:1], bboxes[:, 2:3])
-            segments[..., 1] = segments[..., 1].clip(bboxes[:, 1:2], bboxes[:, 3:4])
-        return bboxes, segments
+        segments = (xy[:, :2] / xy[:, 2:3]).reshape(n, -1, 2)
+        x, y = segments[..., 0], segments[..., 1]
+        return np.stack((x.min(1), y.min(1), x.max(1), y.max(1)), 1), segments
 
     def apply_keypoints(self, keypoints: np.ndarray, M: np.ndarray, size: tuple[int, int]) -> np.ndarray:
         """Apply affine transformation to keypoints.
@@ -2305,10 +2298,10 @@ class Albumentations(BaseTransform):
                         keypoints = np.ascontiguousarray(keypoints[:, self.flip_idx])
                 if n:
                     segments = moved[:n].reshape(segments.shape)[i]
-                    bboxes = np.array([segment2box(s, w, h) for s in segments], np.float32).reshape(-1, 4)
-                    segments[..., 0] = segments[..., 0].clip(bboxes[:, 0:1], bboxes[:, 2:3])
-                    segments[..., 1] = segments[..., 1].clip(bboxes[:, 1:2], bboxes[:, 3:4])
+                    x, y = segments[..., 0], segments[..., 1]
+                    bboxes = np.stack((x.min(1), y.min(1), x.max(1), y.max(1)), 1)
                     instances = Instances(bboxes, segments, keypoints, bbox_format="xyxy", normalized=False)
+                    instances.clip(w, h)
                     instances.normalize(w, h)
                 else:
                     if keypoints is not None:

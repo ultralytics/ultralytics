@@ -291,7 +291,6 @@ class UltralyticsTracker:
                 score[i, j] += 0.55 * (cos - np.maximum(high[j], peak[i]))
         score *= np.exp(-age * (0.15 + 0.2 * self.density))[:, None]
         score -= (0.25 + 0.1 * self.density) * np.maximum(0, 0.6 - conf)
-        score[~gate] = 0
         # Prefer motion along the last observed heading, with less weight after a gap or at low speed.
         i, j = np.nonzero(ambiguous & (score > 0.14))
         if len(i):
@@ -439,7 +438,6 @@ class UltralyticsTracker:
         d["hits"][k] += reliable
         d["missed"][k] = 0
         d["last"][k] = self.time
-        d["trusted"][k[reliable]] = self.time
 
     def _birth_prior(self, scene, selection, shape, seed, dt, elapsed, slow, obs, k):
         """Estimate how much evidence a detection needs from its class, scale and motion relative to the scene."""
@@ -675,8 +673,10 @@ class UltralyticsTracker:
             reliable = trusted[obs]
             gap = self.time - d["last"][k]
             d["evidence"][k] = np.exp(-gap / 0.5) * d["evidence"][k] + evidence[obs] * reliable
-            # Each identity takes the class of its most confident detection.
-            d["label"][k] = np.where(conf[obs] > d["peak"][k], label[obs], d["label"][k])
+            # Take the class of the most confident detection, or the current one after 2 s without the track's own class.
+            stale = self.time - d["trusted"][k] > 2
+            d["label"][k] = np.where(stale | (conf[obs] > d["peak"][k]), label[obs], d["label"][k])
+            d["trusted"][k[reliable & (label[obs] == d["label"][k])]] = self.time
             self._update_matches(obs, k, reliable, geometry, conf, visibility, dt, pred, features, full, quadrants)
         reportable = trusted & (conf > conf_thresh)
         birth = np.flatnonzero((match == -1) & reportable & start)
@@ -764,7 +764,7 @@ class UltralyticsTracker:
                     obs = np.arange(len(ids))
                     self._update_matches(obs, ids, np.ones(len(ids), bool), (coords, state, size), prob, vis, dt, pred)
                     self._remember(ids, dt)
-                    d["reported"][ids] = self.time
+                    d["reported"][ids] = d["trusted"][ids] = self.time
                     k = np.concatenate((k, ids))
                     measured = np.concatenate((measured, coords))
                     scores = np.concatenate((scores, prob))

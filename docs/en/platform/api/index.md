@@ -1896,8 +1896,10 @@ POST /v1/training/start/estimate
 
 Takes the same body as [Start Training](#start-training) and runs the same checks, then returns what starting would cost
 without starting the run or spending credits. It returns `400`, `402`, `403`, `404`, `409`, or `429` where a start
-would, including `402` when the balance can't cover the estimate and `409` when the model is already training. GPU
-capacity is checked only when a run starts, so an estimate can succeed where the start returns `503`.
+would, including `402` when the balance can't cover the estimate and `409` when the model is already training. Some
+checks run only when a run starts, so an estimate can succeed where the start returns, for example, `503` because no GPU
+is free, or `429` with `code` `FREE_CREDIT_GPUS_IN_USE` because accounts that have never paid are using all the cloud
+GPUs they share. Neither charges you: try again in a few minutes, or for the `429` add credit to start now.
 
 ```json
 {
@@ -1982,7 +1984,8 @@ identifies a YOLO model other than YOLOv8n or YOLO11n returns `400`.
 **Response (`201`):** `id`, `format`, `status` (`queued` or `running`), `region`, and `gpuType` for TensorRT exports.
 While an export of the same format is in flight for the model, a new request returns `409` whatever its `args`.
 An account can run two TensorRT exports on cloud GPUs at a time; another one returns `429` with `code` `EXPORT_LIMIT`, so
-retry when a running export finishes. Jetson targets don't count toward this limit.
+retry when a running export finishes. Accounts that have never paid also share a limited pool of cloud GPUs and can get
+this `429` with fewer exports running. Jetson targets don't count toward these limits.
 
 **Supported Formats:**
 
@@ -2966,7 +2969,7 @@ GET /v1/explore/search
 | `sort`       | string  | `relevance` (default), `newest`, `oldest`, `stars`, `name-asc`, `name-desc`, `count-desc`, `count-asc`; `relevance` ranks dataset and model matches for `q`, otherwise newest first |
 | `offset`     | int     | Results to skip (default: 0, max: 1,000); each list ends after its first 1,000 results                                                                                              |
 | `limit`      | int     | Maximum results per resource type (default: 20, max: 100)                                                                                                                           |
-| `task`       | string  | Comma-separated task filters: `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`                                                                                   |
+| `task`       | string  | Comma-separated task filters: `detect`, `segment`, `semantic`, `depth`, `classify`, `pose`, `obb`, `ocr` (projects and models only)                                                 |
 | `license`    | string  | Comma-separated license identifiers such as `CC-BY-4.0,MIT`; images match their dataset's license                                                                                   |
 | `author`     | string  | Owner username filter; the owner and members of their workspace also get its private content                                                                                        |
 | `visibility` | string  | `public` or `private`; private content needs `author` and access to that account, otherwise nothing is returned                                                                     |

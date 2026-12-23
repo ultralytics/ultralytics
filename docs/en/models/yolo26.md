@@ -162,7 +162,7 @@ This unified framework covers real-time detection, instance segmentation, semant
 
 Latency is the average time per image. The ± value shows how much it varies between runs (one standard deviation, 1σ). We timed one image at a time after warmup, excluding preprocessing and external postprocessing such as NMS. CPU tests use ONNX Runtime 1.32 FP32 on eight AMD EPYC 9655 cores. GPU tests use TensorRT 11.5 FP16 on an NVIDIA RTX PRO 6000. Each static input shape uses 30 warmup runs followed by 100 CPU or 1,500 GPU runs. We discard outliers beyond two standard deviations over five CPU or three GPU passes. The software stack uses Ultralytics 8.4.244, Python 3.14.10, PyTorch 2.16, CUDA 13.5 and ONNX 1.21.
 
-The OBB scores use the 458 original DOTAv1 validation images at 1024 px with default NMS. These scores are not directly comparable to multiscale test results.
+The OBB scores are multiscale results on the DOTAv1 test set from the NMS-free head (`nms=False`), scored by the [DOTA evaluation server](https://captain-whu.github.io/DOTA/evaluation.html).
 
 _Params and FLOPs values are for the fused model after Conv/BatchNorm folding and removal of the unused detection branch. Latency uses the default head unless marked NMS-free (`nms=False`). Pretrained checkpoints retain the full training architecture and may show higher counts._
 

@@ -194,7 +194,7 @@ Hailo: collecting INT8 calibration images from 'data=coco128.yaml'
 WARNING ⚠️ Hailo: level-2 optimization will use 128 calibration images. Hailo recommends at least 1,024 representative images for best accuracy. Pass data="path/to/dataset.yaml". See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model
 ```
 
-DFC 3.34.0 then computed its activation statistics on 64 of those images (`Using dataset with 64 entries for calibration`) and fine-tuned on all of them (`Using dataset with 128 entries for finetune`). For detection, the export fixes the range of the class scores itself (`quantization_param(..., force_range_out=...)`), so images that do not show the classes of a custom model cannot cut off its scores. For an Ultralytics YOLO26 model you deploy, pass a dataset of images from the deployment scene:
+DFC 3.34.0 then computed its activation statistics on 64 of those images (`Using dataset with 64 entries for calibration`) and fine-tuned on all of them (`Using dataset with 128 entries for finetune`). For detection, the export sets the range of the class score layers itself (`quantization_param(..., force_range_out=...)`), so calibration images without a custom model's classes do not cap its scores. The other layers still take their ranges from these images, so for an Ultralytics YOLO26 model you deploy, pass a dataset of images from the deployment scene:
 
 !!! example
 

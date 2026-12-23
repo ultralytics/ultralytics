@@ -2048,10 +2048,9 @@ class Exporter:
             if task == "detect":
                 # Pin the class score range (logits, or sigmoid scores for the DFC's NMS). Taken from calibration images
                 # that lack the model's classes, it cuts off their scores or fails to quantize. The logit range is wide
-                # because clipped background scores would dominate the fine-tuning loss.
-                classes = outputs[len(scales) :] if raw_detect else outputs[1::2]
-                score_range = "[-64.0, 16.0]" if raw_detect else "[0.0, 1.0]"
-                model_script.append(f"quantization_param([{', '.join(classes)}], force_range_out={score_range})")
+                # because background scores go far below zero, and clipping them would distort the fine-tuning.
+                cls, limits = (outputs[len(scales) :], [-256.0, 16.0]) if raw_detect else (outputs[1::2], [0.0, 1.0])
+                model_script.append(f"quantization_param([{', '.join(cls)}], force_range_out={limits})")
             runner.load_model_script("\n".join(model_script))
 
             runner.optimize(calibration_images)

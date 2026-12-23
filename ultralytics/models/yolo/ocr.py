@@ -542,7 +542,7 @@ class OCRPredictor(BasePredictor):
                 if not code or 0xD800 <= code <= 0xDFFF or code == 2 or chr(code).isspace():
                     flush()
                     continue
-                x1, y1, x2, y2 = to_px(*tp.get_charbox(idx))
+                x1, y1, x2, y2 = to_px(*tp.get_charbox(idx, loose=True))  # font height, so a dash stays on its line
                 if x2 <= x1 and y2 <= y1:
                     continue
                 ang = rot_rad + pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)

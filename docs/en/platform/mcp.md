@@ -2,8 +2,8 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Connect AI Assistants to Ultralytics with MCP
-description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
-keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, OAuth, projects, models, datasets, training, deployment
+description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
+keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, OAuth, projects, models, datasets, training, deployment
 ---
 
 # MCP Server
@@ -90,6 +90,24 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
         }
     }
     ```
+
+=== "Kimi Code"
+
+    Add the server to `~/.kimi-code/mcp.json`, then run `/mcp-config login ultralytics` in a session to sign in:
+
+    ```json
+    {
+        "mcpServers": {
+            "ultralytics": { "url": "https://platform.ultralytics.com/mcp" }
+        }
+    }
+    ```
+
+=== "DeepSeek Harness"
+
+    1. Open **Plugins** and turn on **Connectors** (`@deepseek-ai/dsh-client-ui-connectors`) under **Experimental plugins**.
+    2. In **Connectors**, click **+**, then **Add MCP server**. Name it `ultralytics`, enter `https://platform.ultralytics.com/mcp` as the URL, and choose **OAuth**.
+    3. Save the server, then click **Connect** and sign in.
 
 ## Verify the Connection
 

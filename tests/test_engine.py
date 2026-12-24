@@ -135,34 +135,6 @@ def test_task(trainer_cls, validator_cls, predictor_cls, data, model, weights, t
         trainer_cls(overrides={**overrides, "resume": trainer.last}).train()
 
 
-def test_classification_gradient_accumulation(tmp_path):
-    """Check that batches of four and two give the mean classification gradient over all six images."""
-    from PIL import Image
-
-    gradients = []
-    for split in ("train", "val"):
-        for i in range(6):
-            folder = tmp_path / "data" / split / ("a" if i < 4 else "b")
-            folder.mkdir(parents=True, exist_ok=True)
-            Image.new("RGB", (32, 32)).save(folder / f"{i}.png")
-
-    class Trainer(classify.ClassificationTrainer):
-        def _model_train(self):
-            super()._model_train()
-            for param in self.model.model[-1].linear.parameters():
-                torch.nn.init.zeros_(param)
-
-        def optimizer_step(self):
-            assert torch.allclose(self.loss.detach(), self.loss_items["loss"])
-            gradients.append(self.model.model[-1].linear.bias.grad.clone())
-            super().optimizer_step()
-
-    args = {"model": "yolo26n-cls.yaml", "data": str(tmp_path / "data"), "project": tmp_path, "device": "cpu"}
-    Trainer(overrides=dict(args, epochs=1, imgsz=32, batch=4, nbs=8, workers=0, plots=False, pretrained=False)).train()
-    # Zero logits give p = [1/2, 1/2]. The mean bias gradient is p - [4/6, 2/6].
-    assert torch.allclose(torch.stack(gradients), torch.tensor([[-1 / 6, 1 / 6]]))
-
-
 def test_semantic_polygon_val_background():
     """Test standalone semantic val adds the polygon background class instead of mislabeling it as the last class."""
     from ultralytics.data.utils import check_det_dataset

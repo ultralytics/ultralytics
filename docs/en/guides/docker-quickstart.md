@@ -27,13 +27,13 @@ This guide shows how to set up a Docker environment for your Ultralytics project
 
 <p align="center">
   <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/IYWQZvtOy_Q"
+  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/91sqzDRJYzA"
     title="YouTube video player" frameborder="0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> How to Get started with Docker | Usage of Ultralytics Python Package inside Docker live demo 🎉
+  <strong>Watch:</strong> How to Run Ultralytics YOLO26 with Docker | Training, Inference & Visualization 🚀
 </p>
 
 ## Prerequisites

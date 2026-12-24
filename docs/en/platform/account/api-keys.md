@@ -225,9 +225,9 @@ Rotate keys periodically for security:
 
 1. Create a new key with the same name
 2. Update applications to use the new key, except where they call a deployment directly
-3. Verify applications work correctly
-4. Revoke the old key
-5. Recreate each deployment bound to the old key under a different name, [through the API with the new key](../deploy/endpoints.md#authentication) so that it binds that key. Switch the applications that call the old deployment to the new URL and key, then delete the old deployment, promptly if the key leaked: it accepts the old key until it is stopped or deleted. At your deployment limit, delete the old deployment first; its applications stop working until you switch them.
+3. Recreate each deployment bound to the old key under a different name, [through the API with the new key](../deploy/endpoints.md#authentication) so that it binds that key. Switch the applications that call the old deployment to the new URL and key, then delete the old deployment, which accepts the old key until it is stopped or deleted. At your deployment limit, delete the old deployment first; its applications stop working until you switch them.
+4. Verify applications work correctly
+5. Revoke the old key
 
 !!! tip "Rotation Schedule"
 

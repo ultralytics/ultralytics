@@ -828,7 +828,7 @@ Redistribute images across train, validation, and test splits using custom ratio
 3. Review the live image count preview to confirm the distribution
 4. Click **Apply** to randomly reassign images according to your percentages
 
-![Ultralytics Platform Datasets Split Redistribution Dialog](https://cdn.ul.run/i/9886754189f74a7c98f27b0965a76fe0.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Split Redistribution Dialog](https://cdn.ul.run/i/b2946e53712efd8c4a02e3967e76cb60.avif)<!-- screenshot -->
 
 The dialog provides three ways to set your target split ratios:
 

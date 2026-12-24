@@ -143,7 +143,7 @@ The server generates tools from the same OpenAPI document as the [API reference]
 | Deployments         | `deployments_create`, `deployments_update`, `deployments_delete` | Train and deploy                  |
 | Trash               | `lifecycle_restore`, `projects_delete`, `lifecycle_delete_trash` | Create and edit, Delete           |
 
-Example prompts:
+Example prompts (for a complete project, see [how to build an empty-shelf detector with your AI assistant](https://www.ultralytics.com/blog/build-vision-ai-poc-with-ai-assistant)):
 
 - "Which of my Ultralytics models has the highest mAP50-95?"
 - "Create a dataset from my connected Amazon S3 bucket, add the classes car and person, and auto-annotate the unlabeled images."
@@ -177,7 +177,7 @@ The app acts as your account with those permissions: it reaches your own workspa
 
 To change an app's permissions, disconnect it and connect again. [Settings > Integrations > AI assistants](https://platform.ultralytics.com/settings?tab=integrations&integration=ai-assistants) lists each connected app with the permissions it holds. Click **Disconnect** there and the app's next call is refused.
 
-![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/218353c88d395ce97f67b5382742abfd.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/bc81d6c6b6240f08b5d0cc871c0354b9.avif)<!-- screenshot -->
 
 ## Privacy
 

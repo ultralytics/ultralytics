@@ -161,7 +161,7 @@ Draw precise [polygon masks](https://www.ultralytics.com/blog/a-guide-to-polygon
 2. Press `V` for `Draw` mode, then click to add vertices, or hold `Shift` and move the mouse to freehand-draw dense points
 3. Double-click, click the first vertex, or press `Enter` or `Escape` to close the polygon
 
-While drawing, press `Z` to remove the last vertex, or `Delete` to discard the polygon.
+While drawing, press `Z` to remove the last vertex, or `Delete` to discard the polygon. Moving to another image or closing the editor also closes and saves a polygon with at least 3 vertices; one with fewer is discarded.
 
 ![Ultralytics Platform Annotate Segment Polygon Vertices](https://cdn.ul.run/i/577b3a9f21b8949343e7dfe8fe0ae5c4.avif)<!-- screenshot -->
 

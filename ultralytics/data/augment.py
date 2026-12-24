@@ -2108,6 +2108,7 @@ class Albumentations(BaseTransform):
         contains_spatial (bool): Indicates if the transforms include spatial operations.
         topology_transforms (list): Transforms that change image topology, such as RandomGridShuffle.
         flip_idx (list[int] | None): Keypoint index mapping for reflection transforms.
+        preserve_obb (bool): Whether to preserve oriented-box direction when segments cross image boundaries.
 
     Methods:
         __call__: Apply the Albumentations transformations to the input labels.
@@ -2122,7 +2123,13 @@ class Albumentations(BaseTransform):
         - Some transforms are applied with very low probability (0.01) by default.
     """
 
-    def __init__(self, p: float = 1.0, transforms: list | None = None, flip_idx: list[int] | None = None) -> None:
+    def __init__(
+        self,
+        p: float = 1.0,
+        transforms: list | None = None,
+        flip_idx: list[int] | None = None,
+        preserve_obb: bool = False,
+    ) -> None:
         """Initialize the Albumentations transform object for YOLO bbox formatted parameters.
 
         This class applies various image augmentations using the Albumentations library, including Blur, Median Blur,
@@ -2134,9 +2141,11 @@ class Albumentations(BaseTransform):
             transforms (list | None): Custom Albumentations transforms, either objects or `A.to_dict()` dicts as stored
                 in checkpoints. If None, uses default transforms.
             flip_idx (list[int] | None): Keypoint index mapping for reflection transforms.
+            preserve_obb (bool): Preserve oriented-box direction when transformed segments cross image boundaries.
         """
         self.p = p
         self.flip_idx = flip_idx
+        self.preserve_obb = preserve_obb
         self.transform = None
         prefix = colorstr("albumentations: ")
 
@@ -2299,7 +2308,7 @@ class Albumentations(BaseTransform):
                 if n:
                     segments = moved[:n].reshape(segments.shape)[i]
                     instances = Instances(segments2boxes(segments), segments, keypoints, normalized=False)
-                    instances.clip(w, h)
+                    instances.clip(w, h, preserve_obb=self.preserve_obb)
                     instances.normalize(w, h)
                 else:
                     if keypoints is not None:
@@ -2904,7 +2913,12 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
             pre_transform,
             MixUp(dataset, pre_transform=pre_transform, p=hyp.mixup),
             CutMix(dataset, pre_transform=pre_transform, p=hyp.cutmix),
-            Albumentations(p=1.0, transforms=getattr(hyp, "augmentations", None), flip_idx=flip_idx),
+            Albumentations(
+                p=1.0,
+                transforms=getattr(hyp, "augmentations", None),
+                flip_idx=flip_idx,
+                preserve_obb=affine.preserve_obb,
+            ),
             RandomHSV(hgain=hyp.hsv_h, sgain=hyp.hsv_s, vgain=hyp.hsv_v),
             RandomFlip(direction="vertical", p=hyp.flipud, flip_idx=flip_idx),
             RandomFlip(direction="horizontal", p=hyp.fliplr, flip_idx=flip_idx),

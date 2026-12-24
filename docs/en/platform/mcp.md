@@ -177,7 +177,7 @@ The app acts as your account with those permissions: it reaches your own workspa
 
 To change an app's permissions, disconnect it and connect again. [Settings > Integrations > AI assistants](https://platform.ultralytics.com/settings?tab=integrations&integration=ai-assistants) lists each connected app with the permissions it holds. Click **Disconnect** there and the app's next call is refused.
 
-![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/218353c88d395ce97f67b5382742abfd.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/bc81d6c6b6240f08b5d0cc871c0354b9.avif)<!-- screenshot -->
 
 ## Privacy
 

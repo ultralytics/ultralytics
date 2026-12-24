@@ -351,7 +351,7 @@ through the Platform predict proxy in the browser.
 
 !!! warning "Deleting the Bound Key Does Not Lock the Endpoint"
 
-    Deleting or deactivating the bound API key does **not** revoke direct access to the endpoint — anyone holding the key string can still call the endpoint URL. What does break is the Platform predict proxy, which checks the key live and reports it as no longer available. To fully revoke access, stop or delete the deployment; for a routine [key rotation](../account/api-keys.md#key-rotation), create the endpoint again through the API with the new key so it binds that key, before you revoke the old one. If the key is compromised, [revoke it first](../account/api-keys.md#regenerate-key).
+    Deleting or deactivating the bound API key does **not** revoke direct access to the endpoint — anyone holding the key string can still call the endpoint URL. What does break is the Platform predict proxy and the Monitoring tab, which check the key live and report it as unavailable. To fully revoke access, delete the deployment; a stopped one accepts the key again once restarted. For a routine [key rotation](../account/api-keys.md#key-rotation), create the endpoint again through the API with the new key so it binds that key, before you revoke the old one. If the key is compromised, [revoke it first](../account/api-keys.md#regenerate-key).
 
 ### Direct Endpoint Requests
 

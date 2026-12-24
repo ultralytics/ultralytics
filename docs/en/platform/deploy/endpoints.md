@@ -343,10 +343,10 @@ Authorization: Bearer YOUR_API_KEY
 ```
 
 The endpoint accepts only the key bound at creation, so **no other key opens it** — not even another active key in
-the same workspace. To control which key gets bound, deploy via the API authenticated with a workspace owner's key:
-that exact key is bound, and you already hold it. Deployments created any other way (the Platform UI, or an API call
-authenticated as a team member) bind one of the owning workspace's active keys automatically — ask a workspace owner
-for its value, since only owners can view key values (see [API Keys](../account/api-keys.md)). Team members without the bound key can still run inference
+the same workspace. To control which key gets bound, deploy via the API authenticated with a key created in that
+workspace: that exact key is bound, and you already hold it. Deployments created any other way (the Platform UI, or an
+API call authenticated with a team member's personal key) bind one of the owning workspace's active keys automatically —
+ask a workspace owner for its value, since only owners can view key values (see [API Keys](../account/api-keys.md)). Team members without the bound key can still run inference
 through the Platform predict proxy in the browser.
 
 !!! warning "Deleting the Bound Key Does Not Lock the Endpoint"

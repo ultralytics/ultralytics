@@ -223,7 +223,8 @@ Permanently delete your account:
     stored files are deleted.
 
 If you own any team workspaces, deletion is refused until you delete those teams or
-[transfer ownership](teams.md#roles-and-permissions) to someone else.
+[transfer ownership](teams.md#roles-and-permissions) to someone else. For a team where you are an owner but not the
+primary owner, ask another owner to change your role.
 
 ##### What's Deleted
 
@@ -235,15 +236,15 @@ If you own any team workspaces, deletion is refused until you delete those teams
 
 #### Team Deletion
 
-In a team workspace the same card reads **Delete Team** and is visible only to the team owner. Remove every non-owner
-member first — the confirmation refuses while other members hold seats — then type `DELETE` to confirm. Team resources
+In a team workspace the same card reads **Delete Team** and is visible only to owners, and only the primary owner
+can complete it. Remove every other member first — the confirmation refuses while other members hold seats — then type `DELETE` to confirm. Team resources
 are deleted automatically.
 
 ## API Keys Tab
 
 The `API Keys` tab lets you create and manage API keys for remote training and inference, and stores provider keys for
-Agents, class-prompted annotation, paid image generation, and Roboflow, Label Studio, CVAT, and W&B imports. Only the
-workspace owner can view Ultralytics API keys or add, replace, or revoke any key — a workspace key acts as the owner.
+Agents, class-prompted annotation, paid image generation, and Roboflow, Label Studio, CVAT, and W&B imports. Only
+workspace owners can view Ultralytics API keys or add, replace, or revoke any key — a workspace key acts as the owner.
 See [API Keys](api-keys.md) for full documentation.
 
 ## Plans Tab
@@ -291,8 +292,7 @@ From this tab you can:
     The estimate is a balance check, not a credit reservation; GPU usage is metered against your balance while the run
     is in progress and settled when it ends.
 
-In a team workspace, billing actions require the Admin role or higher. Other members can view the balance but see no
-top-up, card, or address controls.
+In a team workspace, plan changes require the Admin role or higher. Top-ups, payment methods, the billing address, and the transaction history require the Admin role or higher, or an [add-on](teams.md#roles-and-permissions) that grants them. Other members can view only the plan and balance.
 
 See [Billing](billing.md) for full documentation on credits, payment, and plan management.
 
@@ -319,7 +319,8 @@ Predict API spend appear up to ten minutes after they run. Model predictions you
 **Auto-Annotation** requests in your personal workspace's `Usage` tab, even on a team's dataset, and add no spend.
 
 In a team workspace, grouping by API key shows which automation sent requests; grouped by user, requests appear under
-**Not recorded**, and member rows show charges such as training.
+**Not recorded**, and member rows show charges such as training. Spend and usage require the Admin role or higher, or an
+[add-on](teams.md#roles-and-permissions) with access to invoices. Other members see only the storage card.
 
 ## Referrals Tab
 
@@ -342,33 +343,34 @@ top-ups below $20 reverses both rewards, and that friend cannot earn another one
 ## Teams Tab
 
 The `Teams` tab lets you manage workspace members, roles, and invitations. Member seats are available on
-[Pro and Enterprise plans](billing.md#plans) — on the Free plan the tab shows the roles reference and an
-**Upgrade to Pro** button instead of an invite control.
+[Pro and Enterprise plans](billing.md#plans) — on the Free plan, **Invite** opens the
+**Upgrade to Pro** dialog.
 
 ![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
 
-The member card header shows the workspace name, plan badge, your own role, and a seat summary such as
+The member card header shows the workspace name, plan badge, username, and a seat summary such as
 `3 of 5 seats used · 2 available (includes 1 pending invite)`.
 
 ### Roles and Permissions
 
 {% include "macros/platform-team-roles.md" %}
 
-The tab also renders a full permission matrix covering resource access, member management, billing, and ownership
-transfer. See [Teams](teams.md#roles-and-permissions) for the same matrix.
+The **Roles** tab lists the permissions of every role and add-on, and **Compare** shows them side by side. See
+[Teams](teams.md#roles-and-permissions) for a summary.
 
 ### Manage Members
 
 Owners and admins can manage the team from the actions menu on each row:
 
 - **Invite members** via email (invites expire after 14 days; pending invites reserve a seat)
-- **Change roles**: **Set as Admin**, **Set as Editor**, or **Set as Viewer** — only the owner can assign or remove the
-  Admin role, and no one can act on a member at or above their own role
+- **Edit access**: change a member's access level and add-ons — only owners can assign or remove the Admin and Owner
+  roles, and no one can change the primary owner
 - **Remove from team**: removes the member immediately
-- **Leave team**: any member can leave their own team, which returns them to their personal workspace
-- **Cancel invite** / **Resend invite**: cancel a pending invitation to free its seat, or rotate its token and restart
+- **Leave team**: any member except an owner can leave the team, which returns them to their personal workspace
+- **Cancel invitation** / **Resend invitation**: cancel a pending invitation to free its seat, or rotate its token and restart
   the 14-day window
-- **Transfer Ownership**: transfer a team workspace to another member (Owner only; you become an Admin)
+- **Transfer ownership**: make another member the primary owner of a team workspace (primary owner only; you become an
+  Admin)
 
 ### Shared Resources
 

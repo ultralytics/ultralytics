@@ -450,7 +450,7 @@ The following models use a provider key from the dataset's workspace.
 
 <platform-annotation-models></platform-annotation-models>
 
-If prompted, the workspace owner can enter the key and click **Save Key** to continue with the selected model. If the provider rejects the key, click **Check API key**. Team members can ask the owner to update the key in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation).
+If prompted, a workspace owner can enter the key and click **Save Key** to continue with the selected model. If the provider rejects the key, click **Check API key**. Other members can ask an owner to update the key in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation).
 
 After a prediction, the notification shows the object count, elapsed time and output tokens when available. It shows **Free** for hosted models and Gemma, and the estimated cost or **Billed by** and the provider name for paid models.
 

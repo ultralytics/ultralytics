@@ -60,7 +60,7 @@ Account management is organized into nine tabs within `Settings` (in order):
 | `Billing`      | Credit balance, top-ups, promo codes, payment methods, billing address, transactions              |
 | `Usage`        | Spend, requests, tokens, and errors by day, and storage for the active workspace                  |
 | `Referrals`    | Personal referral link and the $10 credit you and a referred friend each get once they top up $20 |
-| `Teams`        | Member list, roles, invites, seat allocation, and the permission matrix                           |
+| `Teams`        | Member list, roles, add-ons, invites, and seat allocation                                         |
 | `Integrations` | Manage storage, compute, Slack, imports, and [AI assistant access](../mcp.md#permissions)         |
 | `Trash`        | Soft-deleted projects, datasets, and models (30-day recovery)                                     |
 
@@ -83,9 +83,9 @@ Ultralytics Platform implements multiple [security measures](https://www.ultraly
 
 ### Access Control
 
-- **Owner-only API keys**: Only the workspace owner can create, view, or revoke a workspace's API keys, because a
+- **Owner-only API keys**: Only workspace owners can create, view, or revoke a workspace's API keys, because a
   workspace key acts as the owner
-- **Team roles**: Owner, Admin, Editor, and Viewer roles (Pro and Enterprise)
+- **Team roles**: Owner, Admin, Editor, and Viewer roles with optional add-ons (Pro and Enterprise)
 - **Audit logging**: Track all account activity in the Activity feed
 
 ## Quick Links
@@ -117,8 +117,8 @@ Account deletion is available in Settings:
 3. Click **Delete My Account**
 4. Type `DELETE` to confirm, then click **Delete My Account**
 
-In a team workspace the same card reads **Delete Team** and is visible only to the team owner. Remove every non-owner
-member first; the team's resources are deleted automatically.
+In a team workspace the same card reads **Delete Team** and is visible only to owners, and only the primary owner
+can complete it. Remove every other member first; the team's resources are deleted automatically.
 
 !!! warning "Permanent Action"
 

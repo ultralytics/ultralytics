@@ -186,7 +186,7 @@ Training jobs progress through the following statuses:
 | **Failed**    | Training failed (see console logs for details)                 |
 | **Cancelled** | Training was cancelled by the user                             |
 
-A fatal Python error in the console stream — a traceback, a CUDA out-of-memory error, or a failed CUDA initialization — ends the run immediately rather than waiting for a timeout, and the extracted message appears in an error banner on the model page with a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher). Runs that stop reporting activity for 4 hours are automatically marked failed, and their compute is released.
+A fatal Python error in the console stream — a traceback, a CUDA out-of-memory error, or a failed CUDA initialization — ends the run immediately rather than waiting for a timeout, and the extracted message appears in an error banner on the model page with a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher, or an add-on that allows training). Runs that stop reporting activity for 4 hours are automatically marked failed, and their compute is released.
 
 **Retry Training** appears only on failed runs. To run a cancelled training again, open **New Model**, choose the same base model and dataset, then [copy the cancelled model's Training Configuration](#can-i-use-custom-training-arguments) into the **Advanced Settings** editor.
 
@@ -630,7 +630,7 @@ arguments you submitted, so with `auto` it can still list your `lr0`.
 
 ### Can I retry a failed run?
 
-Yes. A failed model shows an error banner with a **Retry Training** action (Editor role or higher) that reopens the training dialog with the same base model, dataset, and parameters, so you can adjust one value and start again. **Diagnose with AI**, next to it, asks [Ask AI](autotrain.md) to find the error behind the failure and suggest the smallest fix before you retry. Retrying reuses the same model page: the previous run's charts, console output, system metrics, and error are cleared once the new job is created, and its weights are replaced when the new run produces a better checkpoint.
+Yes. A failed model shows an error banner with a **Retry Training** action (Editor role or higher, or an add-on that allows training) that reopens the training dialog with the same base model, dataset, and parameters, so you can adjust one value and start again. **Diagnose with AI**, next to it, asks [Ask AI](autotrain.md) to find the error behind the failure and suggest the smallest fix before you retry. Retrying reuses the same model page: the previous run's charts, console output, system metrics, and error are cleared once the new job is created, and its weights are replaced when the new run produces a better checkpoint.
 
 ### Can I train from a dataset page?
 

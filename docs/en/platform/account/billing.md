@@ -296,14 +296,14 @@ When your Pro subscription ends (cancelled or expired), your account reverts to 
 | **Purchased Credits**                                      | Preserved and usable                                                             |
 | **Unused Monthly Credits**                                 | Expired at the downgrade, recorded as a **Credits Expired** transaction          |
 | **Monthly Credits**                                        | $30/seat/month grants stop                                                       |
-| **Team Members**                                           | All non-owner members removed and notified by email; pending invites cancelled   |
+| **Team Members**                                           | All but the primary owner removed and notified by email; pending invites canceled |
 | **Cloud Storage Datasets**                                 | GCS, S3, and Azure Blob Storage datasets require Pro or Enterprise               |
 | **GPU Access**                                             | Standard GPUs remain available. Best GPUs (B200, B300) require Pro or Enterprise |
 | **Concurrent Trainings**                                   | Limit reduced from 10 to 3                                                       |
 
 !!! tip "No Data Loss"
 
-    Downgrading does not delete models, datasets, or deployments. The workspace owner retains access, while Free-plan
+    Downgrading does not delete models, datasets, or deployments. The primary owner retains access, while Free-plan
     creation limits apply and team members are removed from the workspace.
 
 ## Transaction History

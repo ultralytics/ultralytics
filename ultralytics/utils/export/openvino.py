@@ -61,7 +61,7 @@ def torch2openvino(
                 dims = {i: Dim.AUTO for i, v in enumerate(dynamic[j]) if v == -1}
             elif dynamic:
                 dims = {
-                    i: stride * Dim(f"d{j}_{i}", min=2)
+                    i: stride * Dim(f"d{j}_{i}", min=1)
                     if t.ndim == 4 and i >= 2 and stride > 1 and t.shape[i] % stride == 0
                     else Dim.AUTO
                     for i in ((0, 2, 3) if t.ndim == 4 else (0,))

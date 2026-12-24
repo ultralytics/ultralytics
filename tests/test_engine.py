@@ -153,14 +153,14 @@ def test_classification_gradient_accumulation(tmp_path):
                 torch.nn.init.zeros_(param)
 
         def optimizer_step(self):
-            torch.testing.assert_close(self.loss.detach(), self.loss_items["loss"])
+            assert torch.allclose(self.loss.detach(), self.loss_items["loss"])
             gradients.append(self.model.model[-1].linear.bias.grad.clone())
             super().optimizer_step()
 
     args = {"model": "yolo26n-cls.yaml", "data": str(tmp_path / "data"), "project": tmp_path, "device": "cpu"}
     Trainer(overrides=dict(args, epochs=1, imgsz=32, batch=4, nbs=8, workers=0, plots=False, pretrained=False)).train()
     # Zero logits give p = [1/2, 1/2]. The mean bias gradient is p - [4/6, 2/6].
-    torch.testing.assert_close(torch.stack(gradients), torch.tensor([[-1 / 6, 1 / 6]]))
+    assert torch.allclose(torch.stack(gradients), torch.tensor([[-1 / 6, 1 / 6]]))
 
 
 def test_semantic_polygon_val_background():

@@ -406,7 +406,7 @@ class BaseValidator:
             (torch.Tensor): Boolean correct tensor of shape (N, T) for T IoU thresholds (10 by default).
         """
         # LxD matrix where L - labels (rows), D - detections (columns)
-        iou = (iou * (true_classes[:, None] == pred_classes)).cpu().numpy()
+        iou = (iou.to(pred_classes.device) * (true_classes[:, None] == pred_classes)).cpu().numpy()
         thresholds = self.iouv.cpu().numpy()
         if not use_scipy:
             return torch.from_numpy(_match_iou(iou, thresholds))

@@ -573,7 +573,8 @@ class BaseTrainer:
                             )
 
                         # Backward
-                        self.scaler.scale(self.loss).backward()
+                        acc = self.accumulate if self.args.task == "classify" else 1
+                        self.scaler.scale(self.loss / acc if acc > 1 else self.loss).backward()
                 except RuntimeError as e:
                     is_oom = "out of memory" in str(e).lower()  # torch.cuda.OutOfMemoryError requires torch>=1.13
                     if not is_oom and not any(

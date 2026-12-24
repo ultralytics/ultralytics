@@ -528,20 +528,14 @@ class OCRPredictor(BasePredictor):
             cur_box: list[float] | None = None
             prev_box: tuple[float, float, float, float] | None = None
             run = -1  # PDFium text line, so columns stay apart; raster words count lines from 0
-            heights: Counter[tuple[bool, float, float]] = Counter()  # extents of the characters across the line
-            ox, oy = ctypes.c_double(), ctypes.c_double()
 
             def flush():
                 nonlocal cur_box, prev_box
                 if cur_chars and cur_box is not None:
                     x1, y1, x2, y2 = cur_box
-                    if heights:  # most characters set the height, so an index or a tall symbol doesn't move the word
-                        vert, low, high = heights.most_common(1)[0][0]
-                        x1, y1, x2, y2 = (low, y1, high, y2) if vert else (x1, low, x2, high)
                     if x2 > x1 and y2 > y1:
                         words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], run))
                 cur_chars.clear()
-                heights.clear()
                 cur_box = prev_box = None
 
             for idx in range(tp.count_chars()):
@@ -550,28 +544,19 @@ class OCRPredictor(BasePredictor):
                     flush()
                     run -= code in {10, 13}
                     continue
-                left, bottom, right, top = tp.get_charbox(idx, loose=True)  # font height, so a dash stays on its line
-                # Math fonts have this box far below the line, so put every center 0.3 heights above the baseline
-                ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
-                pdfium_c.FPDFText_GetCharOrigin(tp.raw, idx, ox, oy)
-                ux, uy = math.sin(ang), math.cos(ang)  # from the baseline up, as PDFium counts angles clockwise
-                up = 0.3 * (abs(ux) * (right - left) + abs(uy) * (top - bottom))
-                up += ux * (ox.value - (left + right) / 2) + uy * (oy.value - (bottom + top) / 2)
-                x1, y1, x2, y2 = to_px(left + up * ux, bottom + up * uy, right + up * ux, top + up * uy)
+                x1, y1, x2, y2 = to_px(*tp.get_charbox(idx, loose=True))  # font height, so a dash stays on its line
                 if x2 <= x1 and y2 <= y1:
                     continue
-                ang += rot_rad
+                ang = rot_rad + pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
                 angles[round(math.degrees(ang)) % 360] += 1
-                vert = abs(math.sin(ang)) > abs(math.cos(ang))
                 if prev_box is not None:
                     px1, py1, px2, py2 = prev_box
                     ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
+                    vert = abs(math.sin(ang)) > abs(math.cos(ang))
                     dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
                     if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
                         flush()
                 cur_chars.append(chr(code))
-                if min(abs(ux), abs(uy)) < 0.01:  # a slanted word needs the extents of all its characters
-                    heights[(vert, x1, x2) if vert else (vert, y1, y2)] += 1
                 prev_box = (x1, y1, x2, y2)
                 cur_box = (
                     [x1, y1, x2, y2]

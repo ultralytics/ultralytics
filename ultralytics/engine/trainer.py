@@ -575,12 +575,14 @@ class BaseTrainer:
 
                         # Backward
                         backward_loss = self.loss
-                        if self.args.task == "classify":
+                        accumulate_cls = self.args.task == "classify" and self.accumulate > 1
+                        if accumulate_cls:
                             # Cross-entropy returns a mean over images (or target weights with cls_pw).
                             weights = getattr(unwrap_model(self.model).criterion, "class_weights", None)
                             count = batch["img"].shape[0] if weights is None else weights[batch["cls"]].sum()
                             cls_weight_sum += count
-                            backward_loss = self.loss * (count / (self.batch_size * acc0))
+                            nominal = self.train_loader.batch_size * acc0  # per rank, preserving the DDP loss scale
+                            backward_loss = self.loss * (count / nominal)
                         self.scaler.scale(backward_loss).backward()
                 except RuntimeError as e:
                     is_oom = "out of memory" in str(e).lower()  # torch.cuda.OutOfMemoryError requires torch>=1.13
@@ -620,14 +622,11 @@ class BaseTrainer:
                     cls_weight_sum = 0
                     break  # restart epoch loop with reduced batch size
                 if do_step:
-                    if self.args.task == "classify":
+                    if accumulate_cls:
                         # Account for partial batches and warmup before AMP unscale and gradient clipping.
-                        if RANK != -1:
-                            if weights is None:  # distributed sampler gives each rank the same number of images
-                                cls_weight_sum *= self.world_size
-                            else:
-                                dist.all_reduce(cls_weight_sum)
-                        nominal = self.batch_size * acc0
+                        if weights is not None and self.world_size > 1:
+                            dist.all_reduce(cls_weight_sum)
+                            cls_weight_sum /= self.world_size  # mean target weight sum per rank
                         if weights is not None or cls_weight_sum != nominal:
                             factor = nominal / cls_weight_sum
                             torch._foreach_mul_([p.grad for p in self.model.parameters() if p.grad is not None], factor)

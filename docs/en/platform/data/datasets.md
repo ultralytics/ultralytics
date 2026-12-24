@@ -525,7 +525,7 @@ The default view showing the image gallery with annotation overlays. Supports gr
 
 This tab appears when the dataset has images and its task has classes.
 
-Manage annotation classes for your dataset. On phone-sized screens this tab is view-only, but you can ask [Ask AI](../train/autotrain.md) to add or rename a class:
+On phone-sized screens this tab is view-only, but [Ask AI](../train/autotrain.md) can add or rename a class for you. On larger screens, manage annotation classes for your dataset:
 
 - **Class histogram**: Bar chart showing annotation count per class, sorted by frequency, with a linear/log scale toggle
 - **Class table**: Sortable, searchable table with index, name, annotation count, and image count

@@ -175,7 +175,7 @@ Create and manage dedicated inference endpoints. See [Deployments](../deploy/ind
 
 ## Validation Plots
 
-The **Validation** subtab of the **Train** tab shows a detailed analysis when validation results are available. The results are for the dataset's validation split. To score a model on the test split, download its weights and run [`yolo val`](../../modes/val.md) with `split=test`.
+The **Validation** subtab of the **Train** tab shows a detailed analysis when validation results are available. The results are for the dataset's validation split. If it has none, training holds out about 10% of the training images instead, or uses the test split for classification. To score a model on the test split, download its weights and run [`yolo val`](../../modes/val.md) with `split=test` and the dataset's [`ul://` URI](../data/datasets.md#dataset-uri) as `data`.
 
 ### Confusion Matrix
 

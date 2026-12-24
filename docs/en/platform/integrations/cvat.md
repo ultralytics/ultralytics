@@ -13,7 +13,7 @@ The CVAT integration imports the projects and standalone tasks you select from [
 ## Import from CVAT
 
 1. Go to **Settings > [Integrations](index.md)** and select **CVAT** from the integration list.
-2. Paste a CVAT [personal access token](https://docs.cvat.ai/docs/api_sdk/access_tokens/) into **CVAT API Key** and click **Connect**. Only the workspace owner can enter a token. If the workspace has a [saved CVAT token](../account/api-keys.md#provider-keys-for-agents-and-annotation), the preview opens with it automatically.
+2. Paste a CVAT [personal access token](https://docs.cvat.ai/docs/api_sdk/access_tokens/) into **CVAT API Key** and click **Connect**. Only a workspace owner can enter a token. If the workspace has a [saved CVAT token](../account/api-keys.md#provider-keys-for-agents-and-annotation), the preview opens with it automatically.
 3. Review the **Import from CVAT** preview:
     - A table of the supported projects and standalone tasks (name, task, images), with nothing selected by default; select the new ones you want to import, or click a name to open it in CVAT
     - Already-imported projects and tasks shown as dimmed, unselectable rows with an **Already imported** tooltip

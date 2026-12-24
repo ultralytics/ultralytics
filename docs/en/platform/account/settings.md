@@ -292,7 +292,7 @@ From this tab you can:
     The estimate is a balance check, not a credit reservation; GPU usage is metered against your balance while the run
     is in progress and settled when it ends.
 
-In a team workspace, billing actions and the transaction history require the Admin role or higher, or an [add-on](teams.md#roles-and-permissions) that grants them. Other members can view the plan and balance but see no transactions, top-up, card, or address controls.
+In a team workspace, plan changes require the Admin role or higher. Top-ups, payment methods, the billing address, and the transaction history require the Admin role or higher, or an [add-on](teams.md#roles-and-permissions) that grants them. Other members can view only the plan and balance.
 
 See [Billing](billing.md) for full documentation on credits, payment, and plan management.
 

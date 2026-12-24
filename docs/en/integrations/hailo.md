@@ -321,7 +321,7 @@ python3 -m venv --system-site-packages hailo-env && source hailo-env/bin/activat
 pip install ultralytics
 ```
 
-With `--system-site-packages`, pip keeps every package that apt already installed in a version that Ultralytics accepts, such as NumPy or PyTorch. Copy the `yolo26n_hailo_model/` directory to the device. `YOLO("yolo26n_hailo_model")` then runs the HEF through HailoRT with the `hailo_platform` Python package. The points below follow from the Ultralytics code and were not run on a Hailo device for this page:
+With `--system-site-packages`, pip keeps every package that apt already installed in a version that Ultralytics accepts, such as NumPy or PyTorch. Copy the `yolo26n_hailo_model/` directory to the device. `YOLO("yolo26n_hailo_model")` then runs the HEF through HailoRT with the `hailo_platform` Python package. On the Hailo-10H this currently fails, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). The points below follow from the Ultralytics code and were not run on a Hailo device for this page:
 
 - **Input conversion**: Ultralytics converts each preprocessed image to the `uint8` channels-last array that the HEF takes, so `predict` and `val` need no extra arguments.
 - **Fixed input shape**: the model always runs at its export `imgsz`, which Ultralytics reads from `metadata.yaml`. An `imgsz` passed to `predict` or `val` is ignored; export again to change it.

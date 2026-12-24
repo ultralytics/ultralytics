@@ -43,7 +43,7 @@ Create a new team workspace:
 
 1. Click the workspace switcher in the sidebar
 2. Click **Create Team** to open the Teams tab in Settings
-3. Click **Invite** to open the **Upgrade to Pro** dialog
+3. On a Free personal workspace, click **Invite** to open the **Upgrade to Pro** dialog
 4. Select **Team**
 5. Enter the team name and unique team URL, choose monthly or yearly billing, and click
    **Create Team & Continue to Checkout**
@@ -207,7 +207,7 @@ details.
 
 ### What happens to my team if the plan downgrades to Free?
 
-All members except the primary owner are removed and notified by email, and pending invitations are cancelled. The primary owner keeps access
+All members except the primary owner are removed and notified by email, and pending invitations are canceled. The primary owner keeps access
 to the workspace and its resources, so re-upgrading and re-inviting restores the team. See
 [Downgrading to Free](billing.md#downgrading-to-free).
 

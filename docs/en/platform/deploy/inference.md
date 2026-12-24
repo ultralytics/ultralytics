@@ -191,7 +191,7 @@ On the `Predict` tab of a deployment you own, select **Webcam** or **IP camera**
 | **Webcam**    | The browser sends frames to the endpoint one at a time and draws each result over the live feed                                                    |
 | **IP camera** | Enter an `rtsp://` or `rtsps://` URL, including any credentials, and click **Connect**; the endpoint reads the camera and streams each result back |
 
-Live inference uses the endpoint's bound API key, which only the workspace owner can load; for other team members the
+Live inference uses the endpoint's bound API key, which only a workspace owner can load; for other team members the
 webcam captures single frames and **IP camera** is unavailable, as on a model's `Predict` tab. The IP camera must be
 reachable from the internet: the endpoint refuses local network addresses such as `192.168.x.x`. Each result is for the
 newest frame, so frames are skipped when inference falls behind. Slider changes apply to the next webcam frame and

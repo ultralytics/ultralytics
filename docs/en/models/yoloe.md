@@ -424,6 +424,16 @@ Prompt embeddings can be saved once and reused when producing static exports suc
         model.export(format="engine")
         ```
 
+The same prompt profile can also configure a detection-only model built from the matching YOLOE architecture. This removes the mask branch while retaining the prompted classes:
+
+```python
+from ultralytics import YOLOE
+
+model = YOLOE("yoloe-26n.yaml").load("yoloe-26n-seg.pt")
+model.load_prompt_embeddings("person-bus.npz")
+model.export(format="rknn", name="rk3588", quantize=16)
+```
+
 To detect objects whose examples are in different images, make one prompt per reference image, then join the embeddings and give each object its name:
 
 ```python
@@ -438,27 +448,16 @@ references = {
     "tie": ("https://ultralytics.com/images/zidane.jpg", [437, 437, 524, 717]),
 }
 
+model = YOLOE("yoloe-26n-seg.pt")
 embeddings = []
 for image, box in references.values():
-    model = YOLOE("yoloe-26n-seg.pt")
     model.predict(image, refer_image=image, visual_prompts={"bboxes": np.array([box]), "cls": np.array([0])})
     model.save_prompt_embeddings("reference.npz")  # holds only the latest predict() call's prompt
     embeddings.append(np.load("reference.npz")["embeddings"])
 
-model = YOLOE("yoloe-26n-seg.pt")
 model.set_classes(list(references), torch.from_numpy(np.concatenate(embeddings, axis=1)))
 model.save_prompt_embeddings("person-tie.npz")
 results = model.predict("https://ultralytics.com/images/zidane.jpg")  # classes are "person" and "tie"
-```
-
-The same prompt profile can also configure a detection-only model built from the matching YOLOE architecture. This removes the mask branch while retaining the prompted classes:
-
-```python
-from ultralytics import YOLOE
-
-model = YOLOE("yoloe-26n.yaml").load("yoloe-26n-seg.pt")
-model.load_prompt_embeddings("person-bus.npz")
-model.export(format="rknn", name="rk3588", quantize=16)
 ```
 
 ### Track Usage

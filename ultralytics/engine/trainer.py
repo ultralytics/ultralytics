@@ -481,6 +481,7 @@ class BaseTrainer:
         nb = len(self.train_loader)  # number of batches
         nw = self._get_warmup_iterations(nb)
         last_opt_step = -1
+        cls_weight_sum = 0
         acc0 = self.accumulate  # nominal (already capped) accumulate; warmup below ramps up to it, never past it
         self.epoch_time = None
         self.epoch_time_start = time.time()
@@ -573,7 +574,14 @@ class BaseTrainer:
                             )
 
                         # Backward
-                        self.scaler.scale(self.loss).backward()
+                        backward_loss = self.loss
+                        if self.args.task == "classify":
+                            # Cross-entropy returns a mean over images (or target weights with cls_pw).
+                            weights = getattr(unwrap_model(self.model).criterion, "class_weights", None)
+                            count = batch["img"].shape[0] if weights is None else weights[batch["cls"]].sum()
+                            cls_weight_sum += count
+                            backward_loss = self.loss * (count / (self.batch_size * acc0))
+                        self.scaler.scale(backward_loss).backward()
                 except RuntimeError as e:
                     is_oom = "out of memory" in str(e).lower()  # torch.cuda.OutOfMemoryError requires torch>=1.13
                     if not is_oom and not any(
@@ -609,8 +617,21 @@ class BaseTrainer:
                     last_opt_step = -1
                     acc0 = self.accumulate  # the rebuild recomputed the nominal for the reduced batch size
                     self.optimizer.zero_grad()
+                    cls_weight_sum = 0
                     break  # restart epoch loop with reduced batch size
                 if do_step:
+                    if self.args.task == "classify":
+                        # Account for partial batches and warmup before AMP unscale and gradient clipping.
+                        if RANK != -1:
+                            if weights is None:  # distributed sampler gives each rank the same number of images
+                                cls_weight_sum *= self.world_size
+                            else:
+                                dist.all_reduce(cls_weight_sum)
+                        nominal = self.batch_size * acc0
+                        if weights is not None or cls_weight_sum != nominal:
+                            factor = nominal / cls_weight_sum
+                            torch._foreach_mul_([p.grad for p in self.model.parameters() if p.grad is not None], factor)
+                        cls_weight_sum = 0
                     self.optimizer_step()
                     last_opt_step = ni
 
@@ -673,6 +694,7 @@ class BaseTrainer:
             if self._handle_nan_recovery(epoch):
                 last_opt_step = -1  # redo the epoch with normal step cadence, like the OOM restart
                 self.optimizer.zero_grad()  # drop the corrupted pass's gradients, including NaNs still in .grad
+                cls_weight_sum = 0
                 continue
 
             self.nan_recovery_attempts = 0

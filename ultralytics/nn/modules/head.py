@@ -1840,7 +1840,8 @@ class RTDETRDecoder(nn.Module):
         )
         topk_ind = Detect._grouped_topk(enc_outputs_scores.max(-1).values, k, groups)[1].view(-1)
         # (bs*num_queries,)
-        batch_ind = torch.arange(end=bs, dtype=topk_ind.dtype).unsqueeze(-1).repeat(1, k).view(-1)
+        device = None if torch.jit.is_tracing() else topk_ind.device  # avoid CPU to GPU copies outside of traces
+        batch_ind = torch.arange(end=bs, dtype=topk_ind.dtype, device=device).unsqueeze(-1).repeat(1, k).view(-1)
 
         # (bs, num_queries, 256)
         top_k_features = features[batch_ind, topk_ind].view(bs, k, -1)

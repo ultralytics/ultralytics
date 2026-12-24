@@ -507,17 +507,16 @@ class OCRPredictor(BasePredictor):
         """Extract word-level digital text and embedded raster image regions from an open PDFium page."""
         import pypdfium2.raw as pdfium_c
 
+        cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+
         def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
-            x1, y1, x2, y2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
-            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, ctypes.byref(x1), ctypes.byref(y1))
-            pdfium_c.FPDF_PageToDevice(
-                page.raw, 0, 0, width, height, 0, right, bottom, ctypes.byref(x2), ctypes.byref(y2)
-            )
+            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
+            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
             return (
-                float(max(0, min(x1.value, x2.value))),
-                float(max(0, min(y1.value, y2.value))),
-                float(min(width, max(x1.value, x2.value))),
-                float(min(height, max(y1.value, y2.value))),
+                float(max(0, min(cx1.value, cx2.value))),
+                float(max(0, min(cy1.value, cy2.value))),
+                float(min(width, max(cx1.value, cx2.value))),
+                float(min(height, max(cy1.value, cy2.value))),
             )
 
         words: list[tuple[str, list[list[float]], int]] = []
@@ -528,6 +527,7 @@ class OCRPredictor(BasePredictor):
             cur_box: list[float] | None = None
             prev_box: tuple[float, float, float, float] | None = None
             run = -1  # PDFium text line, so columns stay apart; raster words count lines from 0
+            box, ox, oy = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double()
 
             def flush():
                 nonlocal cur_box, prev_box
@@ -544,15 +544,29 @@ class OCRPredictor(BasePredictor):
                     flush()
                     run -= code in {10, 13}
                     continue
-                x1, y1, x2, y2 = to_px(*tp.get_charbox(idx, loose=True))  # font height, so a dash stays on its line
+                if not pdfium_c.FPDFText_GetLooseCharBox(tp.raw, idx, box):  # font height, so a dash stays on its line
+                    continue
+                left, bottom, right, top = box.left, box.bottom, box.right, box.top
+                c_ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
+                ux, uy = (0.0, 1.0) if not c_ang else (math.sin(c_ang), math.cos(c_ang))
+                if min(abs(ux), abs(uy)) < 0.01 and pdfium_c.FPDFText_GetCharOrigin(tp.raw, idx, ox, oy):
+                    horiz = abs(uy) >= abs(ux)
+                    lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
+                    if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
+                        tlo, thi = tp.get_charbox(idx)[horiz::2]
+                        if thi > tlo:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
+                            cut = (4 * o - (hi if pos else lo)) / 3
+                            a, b = (tlo, thi) if (tlo < cut if pos else thi > cut) else (cut, hi) if pos else (lo, cut)
+                            left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
+                x1, y1, x2, y2 = to_px(left, bottom, right, top)
                 if x2 <= x1 and y2 <= y1:
                     continue
-                ang = rot_rad + pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
+                ang = rot_rad + c_ang
                 angles[round(math.degrees(ang)) % 360] += 1
                 if prev_box is not None:
                     px1, py1, px2, py2 = prev_box
                     ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
-                    vert = abs(math.sin(ang)) > abs(math.cos(ang))
+                    vert = bool(ang) and abs(math.sin(ang)) > abs(math.cos(ang))
                     dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
                     if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
                         flush()

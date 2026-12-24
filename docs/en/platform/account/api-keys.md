@@ -174,16 +174,16 @@ Revoke a key that's compromised or no longer needed:
 
 !!! warning "Immediate Effect"
 
-    Revocation is immediate and permanent — the key record is deleted, not disabled. Any applications using the key
-    will stop working.
+    Revocation is immediate and permanent: the key record is deleted, not disabled. Applications using the key lose access to Ultralytics, except that a [deployment created with the key](../deploy/endpoints.md#authentication) still accepts it on direct requests while running. Its Monitoring tab and predictions through Platform stop working. To cut off access, stop or delete the deployment.
 
 ### Regenerate Key
 
 If a key is compromised:
 
 1. Create a new key with the same name
-2. Update your applications
+2. Update your applications, except where they call a deployment directly
 3. Revoke the old key
+4. Recreate each deployment bound to the old key under a different name, [through the API with the new key](../deploy/endpoints.md#authentication) so that it binds that key. Switch the applications that call the old deployment to the new URL and key, then delete the old deployment, promptly if the key leaked: it accepts the old key until it is stopped or deleted. At your deployment limit, delete the old deployment first; its applications stop working until you switch them.
 
 ## Workspace API Keys
 
@@ -224,9 +224,10 @@ disconnecting the host — which also cancels that host's queued and running job
 Rotate keys periodically for security:
 
 1. Create a new key with the same name
-2. Update applications to use the new key
+2. Update applications to use the new key, except where they call a deployment directly
 3. Verify applications work correctly
 4. Revoke the old key
+5. Recreate each deployment bound to the old key under a different name, [through the API with the new key](../deploy/endpoints.md#authentication) so that it binds that key. Switch the applications that call the old deployment to the new URL and key, then delete the old deployment, promptly if the key leaked: it accepts the old key until it is stopped or deleted. At your deployment limit, delete the old deployment first; its applications stop working until you switch them.
 
 !!! tip "Rotation Schedule"
 

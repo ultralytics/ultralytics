@@ -143,7 +143,7 @@ The server generates tools from the same OpenAPI document as the [API reference]
 | Deployments         | `deployments_create`, `deployments_update`, `deployments_delete` | Train and deploy                  |
 | Trash               | `lifecycle_restore`, `projects_delete`, `lifecycle_delete_trash` | Create and edit, Delete           |
 
-Example prompts:
+Example prompts (for a complete project, see [how to build an empty-shelf detector with your AI assistant](https://www.ultralytics.com/blog/build-vision-ai-poc-with-ai-assistant)):
 
 - "Which of my Ultralytics models has the highest mAP50-95?"
 - "Create a dataset from my connected Amazon S3 bucket, add the classes car and person, and auto-annotate the unlabeled images."

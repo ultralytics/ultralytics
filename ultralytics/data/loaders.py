@@ -681,7 +681,7 @@ class LoadPilAndNumpy:
                 return cv2.cvtColor(im[..., 0], cv2.COLOR_GRAY2BGR)
             return np.repeat(im, channels, axis=2)
         if channels in {1, 2}:
-            gray = cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)
+            gray = cv2.cvtColor(im if c <= 4 else im[..., :3], cv2.COLOR_BGR2GRAY)
             # OpenCV expands gray-alpha PNGs to BGRA. With no alpha, repeat gray as for a one-band input.
             return gray[..., None] if channels == 1 else np.dstack((gray, im[..., 3] if c == 4 else gray))
         return cv2.cvtColor(im, cv2.COLOR_BGRA2BGR) if u8 and c == 4 else np.ascontiguousarray(im[..., :3])

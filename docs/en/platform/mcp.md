@@ -2,32 +2,32 @@
 plans: [free, pro, enterprise]
 comments: true
 title: Connect AI Assistants to Ultralytics with MCP
-description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, or any MCP app to your Ultralytics Platform account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
-keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, OAuth, projects, models, datasets, training, deployment
+description: Connect Claude, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, Qwen Code, ZCode, or any MCP app to your Ultralytics account and let it manage datasets, train, export, and deploy models through the Ultralytics MCP server.
+keywords: Ultralytics, MCP, Model Context Protocol, connector, Claude, Claude Code, ChatGPT, Codex, Antigravity, Cursor, VS Code, Kimi Code, DeepSeek Harness, Qwen Code, ZCode, OAuth, projects, models, datasets, training, deployment
 ---
 
 # MCP Server
 
-The Ultralytics Model Context Protocol (MCP) server connects an AI assistant such as Claude, ChatGPT, or Cursor to your Ultralytics Platform account. With your permission, the assistant can inspect projects, models, and datasets, import and label data, train, export, and deploy models.
+The Ultralytics Model Context Protocol (MCP) server connects an AI assistant such as Claude, ChatGPT, or Cursor to your Ultralytics account. With your permission, the assistant can inspect projects, models, and datasets, import and label data, train, export, and deploy models.
 
-| Setting        | Value                                        |
-| -------------- | -------------------------------------------- |
-| Server URL     | `https://platform.ultralytics.com/mcp`       |
-| Transport      | Streamable HTTP                              |
-| Authentication | OAuth with your Ultralytics Platform account |
-| Access         | The permissions you allow at sign-in         |
+| Setting        | Value                                  |
+| -------------- | -------------------------------------- |
+| Server URL     | `https://platform.ultralytics.com/mcp` |
+| Transport      | Streamable HTTP                        |
+| Authentication | OAuth with your Ultralytics account    |
+| Access         | The permissions you allow at sign-in   |
 
-You sign in with your existing Ultralytics Platform account: there is no API key to create or paste.
+You sign in with your existing Ultralytics account: there is no API key to create or paste.
 
 ## Connect
 
-Ultralytics is listed in the Claude and ChatGPT directories, next to **Ultralytics YOLO**, which adds [Agent Skills](../integrations/agent-skills.md) that guide an assistant through YOLO code and workflows ([how the two differ](../integrations/agent-skills.md#skills-and-the-mcp-server)). In other apps you add Ultralytics by its URL. When you connect, the app opens Ultralytics Platform in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
+Ultralytics is listed in the Claude and ChatGPT directories, next to **Ultralytics YOLO**, which adds [Agent Skills](../integrations/agent-skills.md) that guide an assistant through YOLO code and workflows ([how the two differ](../integrations/agent-skills.md#skills-and-the-mcp-server)). In other apps you add Ultralytics by its URL. When you connect, the app opens Ultralytics in your browser. Sign in if asked, check the account named on the consent screen, uncheck any [permission](#permissions) you do not want the app to have, and click **Allow**.
 
 ### Claude
 
 1. Open [Ultralytics in Claude's connectors directory](https://claude.ai/directory/ultralytics), or select **Customize**, then **Connectors**, and search for **Ultralytics**.
 2. Click **Connect to Claude** or **Add**, whichever the page shows. On a Team or Enterprise plan, an Owner first adds it for the organization with **Connect for your team**, and each member then connects their own account.
-3. Sign in to Ultralytics Platform and click **Allow**.
+3. Sign in to Ultralytics and click **Allow**.
 4. In a conversation, turn Ultralytics on from the **+** button in the message box.
 
 The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps, and in Claude Code when you sign in there with the same Claude account.
@@ -43,7 +43,7 @@ Then run `/mcp` in a Claude Code session, select `ultralytics`, and sign in from
 ### ChatGPT
 
 1. Open [Ultralytics](https://chatgpt.com/plugins/plugin_asdk_app_6b161c4bb8888191b55172570e3b5203) in the ChatGPT plugin directory, or search for it under **Plugins**.
-2. Install the plugin and sign in to Ultralytics Platform.
+2. Install the plugin and sign in to Ultralytics.
 3. Start a new conversation, type `@`, and select Ultralytics.
 
 ### Codex
@@ -91,9 +91,41 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
     }
     ```
 
+=== "Kimi Code"
+
+    Add the server to `~/.kimi-code/mcp.json`, then run `/mcp-config login ultralytics` in a session to sign in:
+
+    ```json
+    {
+        "mcpServers": {
+            "ultralytics": { "url": "https://platform.ultralytics.com/mcp" }
+        }
+    }
+    ```
+
+=== "DeepSeek Harness"
+
+    1. Open **Plugins** and turn on **Connectors** (`@deepseek-ai/dsh-client-ui-connectors`) under **Experimental plugins**.
+    2. In **Connectors**, click **+**, then **Add MCP server**. Name it `ultralytics`, enter `https://platform.ultralytics.com/mcp` as the URL, and choose **OAuth**.
+    3. Save the server, then click **Connect** and sign in.
+
+=== "Qwen Code"
+
+    ```bash
+    qwen mcp add --transport http ultralytics https://platform.ultralytics.com/mcp
+    ```
+
+    Then run `/mcp` in a `qwen` session, select `ultralytics`, and choose **Authenticate** to sign in.
+
+=== "ZCode"
+
+    1. Open **Settings > MCP Servers** and click **New**.
+    2. Name it `ultralytics`, choose **HTTP** as the type, enter `https://platform.ultralytics.com/mcp` as the URL, and click **Save**. Leave **Headers** empty so ZCode signs in with OAuth.
+    3. Click **Open authorization** on the server's row and sign in.
+
 ## Verify the Connection
 
-Ask “Which Ultralytics Platform account am I connected to, and how many datasets do I have?” The assistant can answer with `account_summary` using only **View**. Check the username before asking it to make changes. For a team project, include the project URL.
+Ask “Which Ultralytics account am I connected to, and how many datasets do I have?” The assistant can answer with `account_summary` using only **View**. Check the username before asking it to make changes. For a team project, include the project URL.
 
 ## What the Assistant Can Do
 
@@ -111,7 +143,7 @@ The server generates tools from the same OpenAPI document as the [API reference]
 | Deployments         | `deployments_create`, `deployments_update`, `deployments_delete` | Train and deploy                  |
 | Trash               | `lifecycle_restore`, `projects_delete`, `lifecycle_delete_trash` | Create and edit, Delete           |
 
-Example prompts:
+Example prompts (for a complete project, see [how to build an empty-shelf detector with your AI assistant](https://www.ultralytics.com/blog/build-vision-ai-poc-with-ai-assistant)):
 
 - "Which of my Ultralytics models has the highest mAP50-95?"
 - "Create a dataset from my connected Amazon S3 bucket, add the classes car and person, and auto-annotate the unlabeled images."
@@ -141,20 +173,20 @@ The app acts as your account with those permissions: it reaches your own workspa
 
 !!! warning "Paid actions"
 
-    Cloud training, deployments, auto-annotation, and hosted inference are paid from the workspace's credits, and from its saved card if automatic top-up is on, as they are in Ultralytics Platform and through the API. Withhold both **Create and edit** and **Train and deploy** from an app that should not spend credits.
+    Cloud training, deployments, auto-annotation, and hosted inference are paid from the workspace's credits, and from its saved card if automatic top-up is on, as they are in Platform and through the API. Withhold both **Create and edit** and **Train and deploy** from an app that should not spend credits.
 
 To change an app's permissions, disconnect it and connect again. [Settings > Integrations > AI assistants](https://platform.ultralytics.com/settings?tab=integrations&integration=ai-assistants) lists each connected app with the permissions it holds. Click **Disconnect** there and the app's next call is refused.
 
-![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/218353c88d395ce97f67b5382742abfd.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Integrations AI Assistants Connected Apps](https://cdn.ul.run/i/bc81d6c6b6240f08b5d0cc871c0354b9.avif)<!-- screenshot -->
 
 ## Privacy
 
-Tool results go to the app you connected, which handles them under its own terms. Ultralytics handles your account data as described in its [Privacy Policy](https://www.ultralytics.com/legal/privacy). Deleting your Ultralytics Platform account also removes every app connection.
+Tool results go to the app you connected, which handles them under its own terms. Ultralytics handles your account data as described in its [Privacy Policy](https://www.ultralytics.com/legal/privacy). Deleting your Ultralytics account also removes every app connection.
 
 ## Limits
 
 - **Rate limits:** tool calls count against the same per-account [rate limits](api/index.md#rate-limits) as your API keys. When a limit is reached, the tool returns the API's error with the time to retry.
-- **File uploads:** a tool call cannot carry a file. `inference_predict`, `models_predict`, and `deployments_predict` take a public image URL or a base64-encoded image as `source`; to upload local files, use Ultralytics Platform or the [REST API](api/index.md).
+- **File uploads:** a tool call cannot carry a file. `inference_predict`, `models_predict`, and `deployments_predict` take a public image URL or a base64-encoded image as `source`; to upload local files, use Platform or the [REST API](api/index.md).
 - **Browser-only apps:** an app that calls the server from a web page, with no backend of its own, cannot connect.
 
 ## Troubleshooting
@@ -166,4 +198,4 @@ Tool results go to the app you connected, which handles them under its own terms
 | The app cannot connect                               | Check the URL is exactly `https://platform.ultralytics.com/mcp` and that the app supports remote MCP servers with OAuth. In Claude, keep **Claude's OAuth client (CIMD)** |
 | The assistant explains YOLO but has no account tools | Check that you connected **Ultralytics**. **Ultralytics YOLO** provides [skills](../integrations/agent-skills.md#skills-and-the-mcp-server) for guidance.                 |
 | I can view a run but cannot start training           | Check [permissions](#permissions) for **Train and deploy** and your [team role](account/teams.md#roles-and-permissions).                                                  |
-| A private project or dataset is missing              | Ask "Which Ultralytics Platform account am I connected as?" and check that account belongs to the workspace that owns it                                                  |
+| A private project or dataset is missing              | Ask "Which Ultralytics account am I connected as?" and check that account belongs to the workspace that owns it                                                           |

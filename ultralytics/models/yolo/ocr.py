@@ -231,6 +231,28 @@ class OCRModel(nn.Module):
         """Run single-backbone detection and shared (P0, P2) feature extraction."""
         return self.det(x)
 
+    def state_dict_ckpt(self) -> dict[str, Any]:
+        """Return native `yolo26-ocr-v1` weight tensors in FP16 CPU format for `Model.save()`."""
+
+        def _half(sd: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+            return {
+                k: (v.detach().cpu().half() if v.is_floating_point() else v.detach().cpu()).contiguous()
+                for k, v in sd.items()
+            }
+
+        return {
+            "task": "ocr",
+            "format": "yolo26-ocr-v1",
+            "imgsz": int(self.args.get("imgsz", 1920)),
+            "attn_heads": self.head.temporal[0].nh,
+            "yaml": self.yaml,
+            "vocab": list(self.vocab),
+            "detector": _half(self.det.det.state_dict()),
+            "detail_stem": _half(self.det.stem.state_dict()),
+            "p2_lin": self.det.p2_lin.weight.detach().cpu().half().contiguous(),
+            "head": _half(self.head.state_dict()),
+        }
+
     def export(
         self,
         format: str = "openvino",
@@ -485,33 +507,34 @@ class OCRPredictor(BasePredictor):
         """Extract word-level digital text and embedded raster image regions from an open PDFium page."""
         import pypdfium2.raw as pdfium_c
 
+        cx1, cy1, cx2, cy2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+
         def to_px(left: float, bottom: float, right: float, top: float) -> tuple[float, float, float, float]:
-            x1, y1, x2, y2 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
-            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, ctypes.byref(x1), ctypes.byref(y1))
-            pdfium_c.FPDF_PageToDevice(
-                page.raw, 0, 0, width, height, 0, right, bottom, ctypes.byref(x2), ctypes.byref(y2)
-            )
+            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, left, top, cx1, cy1)
+            pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, width, height, 0, right, bottom, cx2, cy2)
             return (
-                float(max(0, min(x1.value, x2.value))),
-                float(max(0, min(y1.value, y2.value))),
-                float(min(width, max(x1.value, x2.value))),
-                float(min(height, max(y1.value, y2.value))),
+                float(max(0, min(cx1.value, cx2.value))),
+                float(max(0, min(cy1.value, cy2.value))),
+                float(min(width, max(cx1.value, cx2.value))),
+                float(min(height, max(cy1.value, cy2.value))),
             )
 
-        words: list[tuple[str, list[list[float]]]] = []
+        words: list[tuple[str, list[list[float]], int]] = []
         rot_rad = math.radians(page.get_rotation())
         angles: Counter[int] = Counter()
         with closing(page.get_textpage()) as tp:
             cur_chars: list[str] = []
             cur_box: list[float] | None = None
             prev_box: tuple[float, float, float, float] | None = None
+            run = -1  # PDFium text line, so columns stay apart; raster words count lines from 0
+            box, ox, oy = pdfium_c.FS_RECTF(), ctypes.c_double(), ctypes.c_double()
 
             def flush():
                 nonlocal cur_box, prev_box
                 if cur_chars and cur_box is not None:
                     x1, y1, x2, y2 = cur_box
                     if x2 > x1 and y2 > y1:
-                        words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]))
+                        words.append(("".join(cur_chars), [[x1, y1], [x2, y1], [x2, y2], [x1, y2]], run))
                 cur_chars.clear()
                 cur_box = prev_box = None
 
@@ -519,16 +542,31 @@ class OCRPredictor(BasePredictor):
                 code = pdfium_c.FPDFText_GetUnicode(tp.raw, idx)
                 if not code or 0xD800 <= code <= 0xDFFF or code == 2 or chr(code).isspace():
                     flush()
+                    run -= code in {10, 13}
                     continue
-                x1, y1, x2, y2 = to_px(*tp.get_charbox(idx))
+                if not pdfium_c.FPDFText_GetLooseCharBox(tp.raw, idx, box):  # font height, so a dash stays on its line
+                    continue
+                left, bottom, right, top = box.left, box.bottom, box.right, box.top
+                c_ang = pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
+                ux, uy = (0.0, 1.0) if not c_ang else (math.sin(c_ang), math.cos(c_ang))
+                if min(abs(ux), abs(uy)) < 0.01 and pdfium_c.FPDFText_GetCharOrigin(tp.raw, idx, ox, oy):
+                    horiz = abs(uy) >= abs(ux)
+                    lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
+                    if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
+                        tlo, thi = tp.get_charbox(idx)[horiz::2]
+                        if thi > tlo:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
+                            cut = (4 * o - (hi if pos else lo)) / 3
+                            a, b = (tlo, thi) if (tlo < cut if pos else thi > cut) else (cut, hi) if pos else (lo, cut)
+                            left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
+                x1, y1, x2, y2 = to_px(left, bottom, right, top)
                 if x2 <= x1 and y2 <= y1:
                     continue
-                ang = rot_rad + pdfium_c.FPDFText_GetCharAngle(tp.raw, idx)
+                ang = rot_rad + c_ang
                 angles[round(math.degrees(ang)) % 360] += 1
                 if prev_box is not None:
                     px1, py1, px2, py2 = prev_box
                     ch_s = max(px2 - px1, py2 - py1, x2 - x1, y2 - y1, 1.0)
-                    vert = abs(math.sin(ang)) > abs(math.cos(ang))
+                    vert = bool(ang) and abs(math.sin(ang)) > abs(math.cos(ang))
                     dx, dy = max(0.0, x1 - px2, px1 - x2), max(0.0, y1 - py2, py1 - y2)
                     if (dx > 0.35 * ch_s or dy > 0.6 * ch_s) if vert else (dy > 0.35 * ch_s or dx > 0.6 * ch_s):
                         flush()
@@ -570,8 +608,8 @@ class OCRPredictor(BasePredictor):
         return [lb(image=x) for x in im]
 
     @staticmethod
-    def lines(polygons: np.ndarray, rtl: np.ndarray | None = None) -> list[list[int]]:
-        """Group words by approximate baseline, splitting lines at gaps wider than 1.25 text heights."""
+    def lines(polygons: np.ndarray, rtl: np.ndarray | None = None, runs: list | None = None) -> list[list[int]]:
+        """Group words by approximate baseline, splitting at gaps over 1.25 text heights, or 0.5 where `runs` differ."""
         if not len(polygons):
             return []
         xs, ys = np.asarray(polygons).transpose(2, 0, 1)
@@ -591,8 +629,8 @@ class OCRPredictor(BasePredictor):
         for _, h, indices in sorted(bands, key=lambda b: b[0]):
             indices.sort(key=left.__getitem__)
             segs = [indices[:1]]
-            for i in indices[1:]:
-                if left[i] - right[segs[-1][-1]] > 1.25 * h:
+            for p, i in zip(indices, indices[1:]):
+                if left[i] - right[p] > (1.25 if runs is None or runs[i] == runs[p] else 0.5) * h:
                     segs.append([i])
                 else:
                     segs[-1].append(i)
@@ -742,7 +780,7 @@ class OCRPredictor(BasePredictor):
 
     @classmethod
     def _order_texts(
-        cls, items: list[dict[str, Any]], polygons: np.ndarray, angle: float = 0.0
+        cls, items: list[dict[str, Any]], polygons: np.ndarray, angle: float = 0.0, runs: list | None = None
     ) -> list[dict[str, Any]]:
         """Order word records into reading-order lines, reversing RTL lines containing Arabic script."""
         if not items:
@@ -751,7 +789,7 @@ class OCRPredictor(BasePredictor):
         rtl = np.array([_is_rtl(it["text"]) for it in items], dtype=bool)
         return [
             {**items[i], "line": k}
-            for k, line in enumerate(cls.lines(polygons @ rot if angle else polygons, rtl=rtl))
+            for k, line in enumerate(cls.lines(polygons @ rot if angle else polygons, rtl, runs))
             for i in line
         ]
 
@@ -801,7 +839,7 @@ class OCRPredictor(BasePredictor):
                 obb, texts = torch.cat([rboxes, pred[:, 4:6]], dim=-1), []
 
             if pdf_words:  # pure digital PDF or hybrid PDF (digital text layer + neural OCR inside raster boxes)
-                pdf_rects = [(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p in pdf_words]
+                pdf_rects = [(p[0][0], p[0][1], p[2][0], p[2][1]) for _, p, _ in pdf_words]
                 kept = []
                 if img_boxes:
                     for w in texts:
@@ -812,10 +850,11 @@ class OCRPredictor(BasePredictor):
                             kept.append(w)
                 merged = [
                     {"text": txt, "confidence": 1.0, "detection_confidence": 1.0, "detection_index": j, "polygon": poly}
-                    for j, (txt, poly) in enumerate(pdf_words)
+                    for j, (txt, poly, _) in enumerate(pdf_words)
                 ] + [{**w, "detection_index": len(pdf_words) + j} for j, w in enumerate(kept)]
                 polys = np.array([m["polygon"] for m in merged], dtype=np.float32)
-                texts = self._order_texts(merged, polys, pdf_angle)
+                runs = [run for *_, run in pdf_words] + [w["line"] for w in kept]
+                texts = self._order_texts(merged, polys, pdf_angle, runs)
                 xywhr = torch.as_tensor(ops.xyxyxyxy2xywhr(polys), device=self.device, dtype=torch.float32)
                 dconfs = torch.tensor(
                     [[m["detection_confidence"], 0.0] for m in merged], device=self.device, dtype=torch.float32

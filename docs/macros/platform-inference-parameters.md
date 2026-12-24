@@ -7,5 +7,5 @@
 | `imgsz`      | `int`    | Training size | 32–1280         | Inference size in pixels. Defaults to `640` if the training size is unavailable. OCR models accept up to `1920`.                           |
 | `normalize`  | `bool`   | `false`       | —               | Return box coordinates relative to image width and height, from `0` to `1`.                                                                |
 | `decimals`   | `int`    | `5`           | 0–10            | Number of decimal places for coordinates.                                                                                                  |
-| `vid_stride` | `int`    | `1`           | ≥1              | Process every Nth video frame. Use `2` to skip alternate frames. Ignored for images.                                                       |
+| `vid_stride` | `int`    | `1`           | 1–3600          | Process every Nth video frame. Use `2` to skip alternate frames. Ignored for images.                                                       |
 | `bits`       | `int`    | `8`           | `8`, `12`, `16` | Depth models only. Choose `8` for an 8-bit PNG or `12` or `16` for a 16-bit PNG.                                                           |

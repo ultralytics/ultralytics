@@ -383,6 +383,24 @@ class Model(torch.nn.Module):
         from ultralytics import __version__
         from ultralytics.utils.torch_utils import qat_state, strip_qat
 
+        updates = {
+            "date": datetime.now().astimezone().isoformat(),
+            "version": __version__,
+            "license": "AGPL-3.0 License (https://ultralytics.com/license)",
+            "docs": "https://docs.ultralytics.com",
+        }
+        if self.task == "ocr" and hasattr(self.model, "state_dict_ckpt"):
+            torch.save(
+                {
+                    **(self.ckpt or {}),
+                    **self.model.state_dict_ckpt(),
+                    **updates,
+                    "docs": "https://docs.ultralytics.com/guides/ocr",
+                },
+                filename,
+            )
+            return
+
         state = qat_state(self.model) if isinstance(self.model, torch.nn.Module) else None
         model = (
             deepcopy(self.model).half().to(memory_format=torch.contiguous_format)
@@ -391,15 +409,7 @@ class Model(torch.nn.Module):
         )
         if isinstance(model, torch.nn.Module):
             strip_qat(model)
-        updates = {
-            "ema": None,
-            "model": model,
-            "modelopt": state,
-            "date": datetime.now().astimezone().isoformat(),
-            "version": __version__,
-            "license": "AGPL-3.0 License (https://ultralytics.com/license)",
-            "docs": "https://docs.ultralytics.com",
-        }
+        updates = {"ema": None, "model": model, "modelopt": state, **updates}
         torch.save({**self.ckpt, **updates}, filename)
 
     def info(self, detailed: bool = False, verbose: bool = True, imgsz: int | list[int] = 640):

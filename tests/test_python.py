@@ -22,6 +22,7 @@ from ultralytics import RTDETR, YOLO
 from ultralytics.cfg import get_cfg
 from ultralytics.data.build import build_dataloader, load_inference_source
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, get_split_fraction
+from ultralytics.nn.tasks import _SafeLoad
 from ultralytics.utils import (
     ARM64,
     ASSETS,
@@ -269,6 +270,7 @@ def test_autobackend_memory_format(tmp_path):
     assert all(x.is_contiguous() for x in YOLO(tmp_path / "model.pt").model.parameters())
 
 
+@pytest.mark.skipif(not _SafeLoad.SUPPORTED, reason="Restricted loading requires torch>=2.6")
 def test_restricted_load_threaded():
     """Concurrent restricted loads share one process-wide allow-list and must not strip each other's entries."""
     import pathlib
@@ -304,6 +306,7 @@ def test_temporary_modules_restores_preexisting_alias():
         sys.modules.pop(fresh_alias, None)
 
 
+@pytest.mark.skipif(not _SafeLoad.SUPPORTED, reason="Restricted loading requires torch>=2.6")
 @pytest.mark.parametrize("fused", [False, True])
 def test_restricted_load_criterion(tmp_path, fused):
     """Legacy criterion metadata and fused forward bindings survive restricted checkpoint round trips."""
@@ -836,11 +839,11 @@ def test_track_reid_auto_user_detections(tracker_type):
         # A weak observation at the old location must not take a fast-moving track's ID, even with a duplicate.
         tracker.reset()
         box = [200, 175, 328, 431]
-        for _ in range(10):
-            previous = tracker.update(Boxes(torch.tensor([[*box, 0.9, 0]]), img.shape[:2]))
+        for i in range(10):  # the detected class flickers, and the wrong one comes first and last
+            previous = tracker.update(Boxes(torch.tensor([[*box, *((0.9, 0) if i % 3 else (0.8, 1))]]), img.shape[:2]))
         detections = [[295, 175, 423, 431, 0.9, 0], [318, 175, 446, 431, 0.8, 0], [*box, 0.08, 0]]
         tracks = tracker.update(Boxes(torch.tensor(detections), img.shape[:2]))
-        assert tracks[:, [4, -1]].tolist() == [[previous[0, 4], 0]]
+        assert previous[0, 6] == 0 and tracks[:, [4, 6, -1]].tolist() == [[previous[0, 4], 0, 0]]
 
 
 @pytest.mark.skipif(not ONLINE, reason="environment is offline")
@@ -2517,8 +2520,8 @@ def test_load_yolo_dota_whitespace_lines(tmp_path):
     assert len(annos) == 1 and annos[0]["label"].shape == (2, 9)  # both rows parsed
 
 
-def test_ocr():
-    """Test native YOLO26-OCR inference, line grouping, and JSON export with yolo26n-ocr.pt."""
+def test_ocr(tmp_path):
+    """Test native YOLO26-OCR inference, line grouping, checkpoint metadata, and JSON export with yolo26n-ocr.pt."""
     from ultralytics.models.yolo.ocr import OCRPredictor
 
     polygons = np.array(
@@ -2532,6 +2535,11 @@ def test_ocr():
 
     model = YOLO(WEIGHTS_DIR / "yolo26n-ocr.pt")
     assert model.task == "ocr"
+    assert model.ckpt.get("format") == "yolo26-ocr-v1"
+    assert not ({"detector", "detail_stem", "p2_lin", "head"} & model.ckpt.keys())
+    saved = tmp_path / "ocr.pt"
+    model.save(saved)
+    assert YOLO(saved).ckpt.get("format") == "yolo26-ocr-v1"
     result = model(SOURCE, imgsz=320, verbose=False)[0]
     assert result.texts is not None and result.obb is not None
     assert result.plot().shape == result.orig_img.shape

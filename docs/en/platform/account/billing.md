@@ -14,7 +14,7 @@ Ultralytics Enterprise License for commercial use. Every plan uses credits for m
 [batch annotation](../data/annotation.md#batch-annotation), and custom-resource endpoint uptime. Add credits, track
 usage, and manage your subscription from `Settings > Billing`.
 
-![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/13a13fe33434819e8a484f49030883a7.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/b329827cf381e65fb5fbbc6bd9c3cd44.avif)<!-- screenshot -->
 
 ## Plans
 
@@ -89,8 +89,6 @@ Credits are the currency for Platform compute services.
 ### Credit Balance
 
 View your balance in `Settings > Billing`:
-
-![Ultralytics Platform Settings Billing Tab Credit Balance With Topup Button](https://cdn.ul.run/i/8974d3885fc14ad3f9cac4e95e816145.avif)<!-- screenshot -->
 
 | Balance Type  | Description                           |
 | ------------- | ------------------------------------- |
@@ -267,8 +265,9 @@ After upgrading:
 ### Renewals
 
 Ultralytics bills the Pro plan directly from your saved payment method. At the end of each billing period,
-your default payment method is charged for the seats currently in use. If the charge fails, you're emailed, and the
-platform retries on the following days — after three failed attempts the workspace is downgraded to Free.
+your default payment method is charged for the seats currently in use. If the charge fails, you're emailed, the
+**Billing** and **Teams** settings show a **Payment failed** banner, and the platform retries every third day. After three
+failed attempts, the workspace is downgraded to Free.
 
 ### Cancel Pro
 

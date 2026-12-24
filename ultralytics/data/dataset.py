@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections import defaultdict
+from functools import cached_property
 from itertools import repeat
 from multiprocessing.pool import ThreadPool
 from pathlib import Path
@@ -626,6 +627,11 @@ class YOLOMultiModalDataset(YOLODataset):
         >>> print(sample.keys())  # Should include 'texts'
     """
 
+    @cached_property
+    def _texts(self) -> list[list[str]]:
+        """Return class synonym lists split on `/` with surrounding whitespace stripped."""
+        return [[t.strip() for t in v.split("/")] for v in self.data["names"].values()]
+
     def update_labels_info(self, label: dict) -> dict:
         """Add text information for multi-modal model training.
 
@@ -638,7 +644,7 @@ class YOLOMultiModalDataset(YOLODataset):
         labels = super().update_labels_info(label)
         # NOTE: some categories are concatenated with its synonyms by `/`.
         # NOTE: and `RandomLoadText` would randomly select one of them if there are multiple words.
-        labels["texts"] = [v.split("/") for _, v in self.data["names"].items()]
+        labels["texts"] = list(self._texts)
 
         return labels
 
@@ -660,22 +666,18 @@ class YOLOMultiModalDataset(YOLODataset):
         Returns:
             (set[str]): Set of class names.
         """
-        names = self.data["names"].values()
-        return {n.strip() for name in names for n in name.split("/")}  # category names
+        return {t for text in self._texts for t in text}
 
     @property
     def category_freq(self):
         """Return frequency of each category in the dataset."""
-        texts = [v.split("/") for v in self.data["names"].values()]
         category_freq = defaultdict(int)
         for label in self.labels:
             for c in label["cls"].squeeze(-1):  # to check
-                text = texts[int(c)]
-                for t in text:
-                    t = t.strip()
+                for t in self._texts[int(c)]:
                     category_freq[t] += 1
         # a background-only dataset sees no class, leaving every class an equally valid negative
-        return category_freq or dict.fromkeys((t.strip() for text in texts for t in text), 0)
+        return category_freq or dict.fromkeys((t for text in self._texts for t in text), 0)
 
 
 class GroundingDataset(YOLODataset):

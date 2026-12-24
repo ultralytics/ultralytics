@@ -48,6 +48,7 @@ If you get errors importing YOLO26 or run into dependency conflicts, try these s
 - **Update Regularly**: Use the latest version of the library, since older releases might not be compatible with recent updates.
 - **Check Dependencies**: Verify that all required dependencies are correctly installed and are of compatible versions.
 - **Review Changes**: If you installed an older version, refer to the official documentation or changelog to understand any major structural changes.
+- **`yolo` Command Not Found**: If Ultralytics is installed but your terminal cannot find `yolo`, replace `yolo` with `python -m ultralytics`, such as `python -m ultralytics predict model=yolo26n.pt`. This requires `ultralytics>=8.4.255`.
 
 #### Running YOLO26 on GPU
 

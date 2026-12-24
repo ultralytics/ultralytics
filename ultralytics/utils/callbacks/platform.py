@@ -38,12 +38,20 @@ def slugify(text):
 def _compact_plot(plot, n=101):
     """Reduce plot data to what Platform renders so the completion payload stays bounded for any class count.
 
-    Platform draws the first 100 confusion matrix classes and per-class curves up to 20 classes, else only the mean.
+    Platform draws the 100 confusion matrix classes with the most errors, and per-class curves up to 20 classes, else
+    only the mean.
     """
     import numpy as np
 
-    if "matrix" in plot:  # Platform draws the first 100 classes, normalized by column totals over all rows
-        return {**plot, "matrix": (m := np.array(plot["matrix"])[:, :100])[:100].tolist(), "totals": m.sum(0).tolist()}
+    if "matrix" in plot:  # normalized by column totals over all rows
+        m = np.array(plot["matrix"])
+        totals = m.sum(0)
+        if len(m) > 100:  # the last row and 99 classes with the most errors
+            seen = (totals + m.sum(1))[:-1]
+            errors = seen - 2 * m.diagonal()[:-1]
+            idx = np.append(np.sort(np.lexsort((-seen, -errors))[:99]), len(m) - 1)  # ties keep the most frequent
+            m, totals, plot = m[np.ix_(idx, idx)], totals[idx], {**plot, "classes": idx.tolist()}
+        return {**plot, "matrix": m.tolist(), "totals": totals.tolist()}
 
     x, y = np.array(plot["x"]), np.array(plot["y"])
     if len(y) > 20:  # mean curve and AP only, so rows no longer map to classes
@@ -99,6 +107,8 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
             return response if isinstance(response, dict) else None
     except Exception as error:
         if isinstance(error, APIError) and error.status_code == 401:
+            if os.getenv("ALPHA_JOB_ID"):  # a cloud run without a valid key can only end
+                return {"cancelled": True}
             _api_key = None
         # Console errors must not generate another console event; clearing the key makes 401 safe to log.
         if event != "console_output" or not _api_key:
@@ -372,6 +382,8 @@ def on_pretrain_routine_start(trainer):
             LOGGER.info(f"{PREFIX}View model at {ctx['model_url']}")
         ctx["console_logger"].start_capture()  # only now: the run is tracked and model_id is known
         # Note: trainer.stop is set in on_pretrain_routine_end (after _setup_train resets it)
+        _handle_control_response(trainer, ctx, response)
+    elif response and response.get("cancelled") and os.getenv("ALPHA_JOB_ID"):  # a refused cloud run ends here
         _handle_control_response(trainer, ctx, response)
     else:
         LOGGER.warning(f"{PREFIX}Training will not be tracked on Platform")

@@ -174,16 +174,16 @@ Revoke a key that's compromised or no longer needed:
 
 !!! warning "Immediate Effect"
 
-    Revocation is immediate and permanent — the key record is deleted, not disabled. Any applications using the key
-    will stop working.
+    Revocation is immediate and permanent: the key record is deleted, not disabled. Applications using the key lose access to Ultralytics, except that a [deployment bound to the key](../deploy/endpoints.md#authentication), including one created in the app, still accepts it on direct requests whenever it is running, also after a stop and restart. Its Monitoring tab and predictions through Platform, including in Agents, stop working. The **Remove API Key** dialog lists these deployments. To cut off access for good, delete them.
 
 ### Regenerate Key
 
 If a key is compromised:
 
 1. Create a new key with the same name
-2. Update your applications
-3. Revoke the old key
+2. Update your applications, except where they call a deployment directly
+3. Revoke the old key. The **Remove API Key** dialog lists the deployments bound to it: note their names before you click **Remove Key**
+4. Replace each of those deployments without delay, as in step 3 of [Key Rotation](#key-rotation): it accepts the old key until it is stopped or deleted
 
 ## Workspace API Keys
 
@@ -224,9 +224,10 @@ disconnecting the host — which also cancels that host's queued and running job
 Rotate keys periodically for security:
 
 1. Create a new key with the same name
-2. Update applications to use the new key
-3. Verify applications work correctly
-4. Revoke the old key
+2. Update applications to use the new key, except where they call a deployment directly
+3. Replace each deployment bound to the old key. To find them, click the remove (trash) button on the old key, note the deployments the dialog lists, and click **Cancel**. [Create each one again through the API](../api/index.md#create-deployment) with the new key, under a different deployment name and with the same `region`, `cpu`, and `memoryGi` (the size defaults to 1 vCPU and 2 GiB), and add any [background camera](../deploy/inference.md#background-camera) again. When it is ready, move its callers: direct requests need the new URL and key, and requests through the Platform API and [Agents](../agents.md) need the new deployment name. Then delete the old deployment. At your deployment limit, delete the old deployment first; its callers fail until you move them.
+4. Verify applications work correctly
+5. Revoke the old key
 
 !!! tip "Rotation Schedule"
 

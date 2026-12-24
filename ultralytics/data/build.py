@@ -8,7 +8,7 @@ import os
 import random
 from collections.abc import Iterator
 from itertools import count
-from multiprocessing import get_start_method
+from multiprocessing import get_all_start_methods, get_start_method
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -419,8 +419,11 @@ def build_dataloader(
         num_workers=nw,
         sampler=sampler,
         prefetch_factor=(4 if shuffle else 2) if nw > 0 else None,  # validation holds fewer batches between passes
-        # Python 3.14 moved Linux to forkserver, which takes ~1 s to start and re-runs scripts that lack a main guard
-        multiprocessing_context="fork" if nw and LINUX and get_start_method(allow_none=True) is None else None,
+        # Python 3.14 moved Linux to forkserver, which takes ~1 s to start and re-runs scripts that lack a main guard.
+        # The default also counts as unset, because any earlier ThreadPool (e.g. label caching) already locks it in.
+        multiprocessing_context="fork"
+        if nw and LINUX and get_start_method(allow_none=True) in {None, get_all_start_methods()[0]}
+        else None,
         pin_memory=pin_memory,
         collate_fn=getattr(dataset, "collate_fn", None),
         worker_init_fn=seed_worker,

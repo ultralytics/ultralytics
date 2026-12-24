@@ -544,15 +544,15 @@ throttled, the API returns `429` with a `Retry-After` header. See the full
 
 Common error responses:
 
-| Code | Message             | Solution                                                                          |
-| ---- | ------------------- | --------------------------------------------------------------------------------- |
-| 400  | Invalid image       | Check file format, or that the model has trained weights                          |
-| 401  | Unauthorized        | Verify API key                                                                    |
-| 404  | Model not found     | Check the owner, project, and model names                                         |
-| 413  | Input too large     | Reduce the file size below the endpoint limit                                     |
-| 429  | Rate limited        | Wait and retry, or send requests directly to a [dedicated endpoint](endpoints.md) |
-| 500  | Server error        | Retry request                                                                     |
-| 503  | Service unavailable | Predict service starting up or unreachable; wait briefly and retry                |
+| Code | Message             | Solution                                                                                                                                                   |
+| ---- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | Invalid image       | Check file format, or that the model has trained weights                                                                                                   |
+| 401  | Unauthorized        | Verify API key                                                                                                                                             |
+| 404  | Model not found     | Check the owner, project, and model names                                                                                                                  |
+| 413  | Input too large     | Reduce the file size below the endpoint limit; for a [video](#can-i-run-inference-on-video) that takes too long, send a shorter clip or raise `vid_stride` |
+| 429  | Rate limited        | Wait and retry, or send requests directly to a [dedicated endpoint](endpoints.md)                                                                          |
+| 500  | Server error        | Retry request                                                                                                                                              |
+| 503  | Service unavailable | Predict service starting up or unreachable; wait briefly and retry                                                                                         |
 
 ## FAQ
 
@@ -562,8 +562,9 @@ Both inference methods accept video files:
 
 - **Dedicated endpoints** accept video files directly. Supported formats (up to 32 MB per request): ASF, AVI, GIF, M4V, MKV, MOV, MP4, MPEG, MPG, TS, WEBM, WMV. Results are returned per processed frame, and a request may run for up to 1 hour. See [dedicated endpoints](endpoints.md#request-parameters) for details.
 - **Shared inference** (`POST /v1/models/{owner}/{project}/{model}/predict`) uses the same predict service and accepts
-  the same video formats, but requests are limited to about 4.5 MB and time out after about 30 seconds, which suits
-  only short clips. The browser **Predict** tab uploads images only, so use a [dedicated endpoint](endpoints.md) for
+  the same video formats, but it suits only short clips: requests are limited to about 4.5 MB, and a video that takes
+  more than 25 seconds to process returns `413`. Send a shorter clip, or raise `vid_stride` (up to 3600) to process only
+  every Nth frame. The browser **Predict** tab uploads images only, so use a [dedicated endpoint](endpoints.md) for
   video files, or [Live Camera Inference](#live-camera-inference) for a webcam or IP camera.
 
 Depth models do not accept video files.

@@ -254,7 +254,7 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
 
     Label files in Pascal VOC XML format are detected but their annotations are **not** imported — the images upload without them, and five or more images kept in a folder such as `images/` or `JPEGImages/` also pick up a class named after that folder. Platform warns you before the upload starts ("Pascal VOC labels detected"). Convert VOC XML to YOLO or COCO first; see [format conversion tools](../../datasets/detect/index.md#port-or-convert-label-formats).
 
-If labels reference class IDs but no class names are supplied, Platform remaps the IDs to a dense 0-indexed sequence and names each class after its source ID (`class0`, `class3`, …), which you can rename later in the [Classes tab](#classes-tab). When you add such files to a dataset that already has classes, each ID keeps its position in the class list, and IDs past the end get new classes named `classN`.
+If labels reference class IDs but no class names are supplied, Platform remaps the IDs to a dense 0-indexed sequence and names each class after its source ID (`class0`, `class3`, …), which you can rename later in the [Classes tab](#classes-tab). When you add such files to a dataset that already has classes, each ID keeps its position in the class list, and IDs past the end get new classes named `classN`. If that would add more unused classes than there are images with IDs past the end, no classes are added. The Classes tab still lists the IDs in use as `classN`, and you can rename, merge, or delete them there.
 
 For task-specific format details, see [supported tasks](index.md#supported-tasks) and the [Datasets Overview](../../datasets/index.md).
 
@@ -525,7 +525,7 @@ The default view showing the image gallery with annotation overlays. Supports gr
 
 This tab appears when the dataset has images and its task has classes.
 
-Manage annotation classes for your dataset:
+Manage annotation classes for your dataset (view-only on phone-sized screens):
 
 - **Class histogram**: Bar chart showing annotation count per class, sorted by frequency, with a linear/log scale toggle
 - **Class table**: Sortable, searchable table with index, name, annotation count, and image count
@@ -821,14 +821,14 @@ You can also drag and drop images onto the split filter tabs in grid view. If an
 
 ### Split Redistribution
 
-Redistribute all images across train, validation, and test splits using custom ratios:
+Redistribute images across train, validation, and test splits using custom ratios:
 
 1. In the **Images** tab, click the thin colored **split bar** directly below **All / Train / Val / Test** to open the **Redistribute Splits** dialog
 2. Adjust split percentages using any of the methods below
 3. Review the live image count preview to confirm the distribution
-4. Click **Apply** to randomly reassign all images according to your percentages
+4. Click **Apply** to randomly reassign images according to your percentages
 
-![Ultralytics Platform Datasets Split Redistribution Dialog](https://cdn.ul.run/i/9886754189f74a7c98f27b0965a76fe0.avif)<!-- screenshot -->
+![Ultralytics Platform Datasets Split Redistribution Dialog](https://cdn.ul.run/i/b2946e53712efd8c4a02e3967e76cb60.avif)<!-- screenshot -->
 
 The dialog provides three ways to set your target split ratios:
 
@@ -842,7 +842,7 @@ A live preview shows how many images will land in each split before you apply.
 
 !!! note "Class balance and duplicate images"
 
-    Redistribution shuffles all images together, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). Redistribution also deletes all but one copy of an image that appears in more than one split, along with those copies' annotations, so the final counts can be lower than the preview.
+    Redistribution shuffles images without regard to class, so it does not keep each class's share the same across splits, and a rare class can end up with few or no validation images. For an imbalanced classification dataset, split each class locally with [`split_classify_dataset`](../../reference/data/split.md#ultralytics.data.split.split_classify_dataset), which splits every class folder at the same ratio, then upload the `train/` and `val/` folders in a [classification layout](#preparing-your-dataset). An image that is in more than one split stays in each of them with its annotations, and only the other images move. The final counts can differ from the preview when those copies already fill more than a split's share.
 
 !!! tip "Quick 80/20 Split"
 

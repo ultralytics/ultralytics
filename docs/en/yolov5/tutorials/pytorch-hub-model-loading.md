@@ -264,7 +264,7 @@ print(results.pandas().xyxy[0])
 
 ### Sorted Results
 
-To read a whole plate, pass a plate detector to [Ultralytics YOLO-OCR](../../guides/ocr.md#read-text-inside-your-own-detections). If your YOLOv5 model detects individual digits, sort the detections from left to right by column:
+To read text directly from an image or PDF, use [Ultralytics YOLO26-OCR](../../guides/ocr.md). If your YOLOv5 model detects individual digits, sort the detections from left to right by column:
 
 ```python
 results = model(im)  # inference

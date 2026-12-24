@@ -392,6 +392,8 @@ class Instances:
 
         Keypoints outside the image get zero visibility before being clipped.
 
+        Boxes of segments extending outside the image are recomputed from the visible part of the segment.
+
         Args:
             w (int): Image width.
             h (int): Image height.
@@ -431,9 +433,14 @@ class Instances:
                     segments[i] = resample_segments([corners @ basis.T], n=len(segment))[0]
                 self.update(bboxes, segments)
         else:
+            if len(self.segments):
+                x, y = self.segments[..., 0], self.segments[..., 1]
+                outside = (x.min(1) < 0) | (y.min(1) < 0) | (x.max(1) > w) | (y.max(1) > h)
+                for i in np.flatnonzero(outside):
+                    self.bboxes[i] = box = segment2box(self.segments[i], w, h)
+                    x[i].clip(box[0], box[2], out=x[i])
+                    y[i].clip(box[1], box[3], out=y[i])
             clip_boxes(self.bboxes, (h, w))
-            self.segments[..., 0] = self.segments[..., 0].clip(0, w)
-            self.segments[..., 1] = self.segments[..., 1].clip(0, h)
         if ori_format != "xyxy":
             self.convert_bbox(format=ori_format)
         if self.keypoints is not None:
@@ -454,11 +461,6 @@ class Instances:
         areas = self.bbox_areas.copy()
         self.convert_bbox("xyxy")
         self.add_padding(-x1, -y1)
-        if len(self.segments) and not preserve_obb:
-            outside = ((self.segments < 0) | (self.segments > (w, h))).any((1, 2))
-            for i in np.flatnonzero(outside):
-                self.bboxes[i] = box = segment2box(self.segments[i], w, h)
-                self.segments[i] = self.segments[i].clip(box[:2], box[2:])
         self.clip(w, h, preserve_obb=preserve_obb)
         return (self.bbox_areas > 0) & (self.bbox_areas >= areas * 0.1)
 

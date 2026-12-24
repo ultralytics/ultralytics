@@ -1730,8 +1730,8 @@ class AAttn(nn.Module):
         )
         attn = (q * (self.head_dim**-0.5)).transpose(-2, -1) @ k
         attn = attn.softmax(dim=-1)
-        x = v @ attn.transpose(-2, -1)
-        x = x.permute(0, 3, 1, 2)
+        # softmax(QK^T)V order, which TensorRT fuses into one attention kernel, unlike the transposed V(QK^T)^T
+        x = (attn @ v.transpose(-2, -1)).transpose(1, 2)
         v = v.permute(0, 3, 1, 2)
 
         if self.area > 1:

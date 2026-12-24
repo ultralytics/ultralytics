@@ -1711,7 +1711,7 @@ class _SafeLoad:
     """
 
     # Restricted loading needs torch 2.6+: the checkpoint global scan and `(obj, "module.Name")` allow-list aliases.
-    # On older torch restricted loading degrades to a standard load.
+    # On older torch a restricted load raises: it must never fall back to a standard load.
     SUPPORTED = hasattr(torch.serialization, "get_unsafe_globals_in_checkpoint")
     _registry = None  # {"module.Name": allow-list entry}, built once per process
     _lock = (
@@ -1892,7 +1892,7 @@ def torch_safe_load(weight, safe_only=None):
     if safe_only is None:
         safe_only = SAFE_LOAD
     if safe_only and not _SafeLoad.SUPPORTED:
-        safe_only = False
+        raise RuntimeError(f"Safe checkpoint loading requires torch>=2.6, but torch=={torch.__version__} is installed.")
     check_suffix(file=weight, suffix=".pt")
     file = attempt_download_asset(weight)  # search online if missing locally
 
@@ -2031,6 +2031,12 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
     if str(weight).lower().startswith(REMOTE_FILE_PREFIXES):
         weight = check_file(weight, download_dir=SETTINGS["weights_dir"])
     ckpt, weight = torch_safe_load(weight)  # load ckpt
+    if isinstance(ckpt, dict) and ckpt.get("format") == "yolo26-ocr-v1":
+        from ultralytics.models.yolo.ocr import OCRModel
+
+        return OCRModel(ckpt, str(weight), device=device), {
+            k: v for k, v in ckpt.items() if k not in {"detector", "detail_stem", "p2_lin", "head"}
+        }
     args = {**DEFAULT_CFG_DICT, **(ckpt.get("train_args", {}))}  # combine model and default args, preferring model args
     candidate = ckpt.get("ema") or ckpt.get("model")
     if not isinstance(candidate, torch.nn.Module):
@@ -2394,6 +2400,8 @@ def guess_model_task(model):
             return "obb"
         elif "-depth" in model.stem or "depth" in model.parts:
             return "depth"
+        elif "-ocr" in model.stem:
+            return "ocr"
         elif "detect" in model.parts:
             return "detect"
 

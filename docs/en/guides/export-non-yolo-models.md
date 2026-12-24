@@ -34,7 +34,7 @@ torch2onnx(model, torch.randn(1, 3, 224, 224), output_file="resnet18.onnx")
 
 ## Supported Export Formats
 
-The `torch2*` functions take a standard `torch.nn.Module` and an example input tensor. MNN, TF SavedModel, and TF Frozen Graph go through an intermediate ONNX or Keras artifact. No YOLO-specific attributes are required in either case.
+The `torch2*` functions take a standard `torch.nn.Module` and an example input tensor. MNN, TF SavedModel, and TF Frozen Graph go through an intermediate ONNX file or TensorFlow function. No YOLO-specific attributes are required in either case.
 
 | Format          | Function                                                          | Install                                                                                          | Output                         |
 | --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------ |
@@ -164,47 +164,38 @@ from ultralytics.utils.export.tensorflow import check_tf_requirements
 
 check_tf_requirements()  # before torch2onnx imports onnx, so protobuf is installed only once
 torch2onnx(model, im, output_file="resnet18.onnx")
-keras_model = onnx2saved_model("resnet18.onnx", output_dir="resnet18_saved_model")
+function = onnx2saved_model("resnet18.onnx", output_dir="resnet18_saved_model")
 ```
 
-The function returns a Keras model and also generates FP32 and FP16 [LiteRT](../integrations/litert.md) files (`.tflite`) inside the output directory:
+The function converts the ONNX graph with a converter built into Ultralytics, writes the SavedModel, and returns the converted TensorFlow function, which takes the image in channels-last (NHWC) layout:
 
 ```text
 resnet18_saved_model/
 ├── saved_model.pb
 ├── variables/
 ├── assets/
-├── fingerprint.pb
-├── resnet18_float32.tflite
-└── resnet18_float16.tflite
+└── fingerprint.pb
 ```
 
-Pass `quantize=8` to add an INT8 `.tflite` alongside them.
+Pass `quantize=8` with `images`, a `(N, H, W, 3)` array of calibration images with values from 0 to 255, to also write `resnet18_full_integer_quant.tflite`, a full-integer INT8 [LiteRT](../integrations/litert.md) model with `int8` input and output.
 
-TensorFlow export does not run on macOS with Python 3.13 or newer; use Python 3.12 or earlier on macOS, or Linux.
-
-Requirements on Python 3.10 to 3.12 (on Python 3.13 or newer the export requires `tensorflow>2.19.0` and `tf_keras>2.19.0` instead), all in the `export-base` and `export-tensorflow` extras:
+Requirements on Python 3.12 and older (on Python 3.13 or newer the export requires `tensorflow>2.19.0` instead), all in the `export-base` and `export-tensorflow` extras:
 
 - `tensorflow>=2.0.0,<=2.19.0`
-- `onnx2tf>=1.26.3,<1.29.0`
-- `tf_keras<=2.19.0`
-- `sng4onnx>=1.0.1`
-- `onnx_graphsurgeon>=0.3.26`
-- `ai-edge-litert>=1.2.0`
 - `onnxslim>=0.1.82`
-- `onnx>=1.12.0,<2.0.0`
+- `onnx>=1.13.0,<2.0.0`
 - `onnxruntime`, or another ONNX Runtime build; the extras leave it out on Linux ARM64 with Python 3.10, such as NVIDIA Jetson, where the build for the device is installed separately
 
 ### Export to TensorFlow Frozen Graph
 
-Continuing from the SavedModel export above, convert the returned `keras_model` to a frozen `.pb` graph:
+Continuing from the SavedModel export above, write the returned `function` as a frozen `.pb` graph:
 
 ```python
 from pathlib import Path
 
 from ultralytics.utils.export import keras2pb
 
-keras2pb(keras_model, output_file=Path("resnet18_saved_model/resnet18.pb"))
+keras2pb(function, output_file=Path("resnet18_saved_model/resnet18.pb"))
 ```
 
 ### Export to NCNN

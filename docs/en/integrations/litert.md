@@ -1,7 +1,7 @@
 ---
 comments: true
 title: Export Ultralytics YOLO26 to LiteRT (TFLite) for Android NPUs
-description: Export Ultralytics YOLO26 to Google LiteRT (TFLite) with format=litert. Static INT8 runs all seven tasks on Snapdragon and MediaTek phone NPUs; covers quantization, Android NPU setup, browsers, and Intel devices.
+description: Export Ultralytics YOLO26 to Google LiteRT (TFLite) with format=litert. Static INT8 runs all seven tasks on Snapdragon and MediaTek Dimensity 9500 NPUs; covers quantization, Android NPU setup, browsers, and Intel devices.
 keywords: YOLO26, LiteRT, LiteRT export, TFLite, TensorFlow Lite, LiteRT.js, INT8 quantization, w8a32, w8a16, Android, Android NPU, Snapdragon NPU, Qualcomm NPU, MediaTek NPU, on-device inference, edge deployment, WebGPU
 ---
 
@@ -149,7 +149,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 | `'w8a16'`     | INT8    | INT16       | Yes              | `yolo26n_w8a16.tflite` | 3.1 MB  |
 
 - **Inputs and outputs**: the input and the outputs stay `float32` in all four precisions, so inference code written for the FP32 model runs a quantized model exported with the same `nms` layout unchanged.
-- **`8` (static INT8, recommended for Android)**: quantizes both weights and activations to 8-bit integers (keeping head outputs float32 and the final classification linear weights FP16), keeping the compact ~3 MB nano download size while compiling cleanly on Snapdragon and MediaTek NPUs as well as LiteRT GPU and XNNPACK CPU backends. This is the precision of the official `ultralytics_yolo` `0.9.3+` Android mobile models in [Measured Performance](#measured-performance).
+- **`8` (static INT8, recommended for Android)**: quantizes both weights and activations to 8-bit integers (keeping head outputs float32 and the final classification linear weights FP16), keeping the compact ~3 MB nano download size while compiling cleanly on Snapdragon and MediaTek Dimensity 9500 NPUs as well as LiteRT GPU and XNNPACK CPU backends. This is the precision of the official `ultralytics_yolo` `0.9.3+` Android mobile models in [Measured Performance](#measured-performance).
 - **`'w8a32'`**: dynamic-range quantization. It needs no calibration data and supports the [NMS-free head](#output-format) with `nms=False`, running on CPU and GPU (it does not compile fully on Snapdragon or MediaTek NPUs).
 - **`8` and `'w8a16'` calibration**: the export calibrates on every full batch of the `val` split of `data`, or of the split you set with `split`, defaulting to the task calibration dataset (`coco128.yaml` for detection) when `data` is omitted, and warns below 300 images. Use `fraction` to limit the number of images.
 - **Head outputs with `quantize=8` and `'w8a16'`**: for detect, segment, depth, classify, pose, and OBB models the output layers of the head and the operations that decode them stay in floating point, because static quantization clips class scores and depth values at the calibrated range, and `quantize=8` coarsens box coordinates. Depth models also keep the upsampling and additions between the convolutions of the head in floating point.
@@ -261,7 +261,7 @@ Exported `.tflite` models run on Intel hardware through the [LiteRT Intel OpenVI
 
 ### Android NPU Setup
 
-The [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs a static INT8 (`quantize=8`) model exported with Ultralytics 8.4.251 or newer on the phone's NPU only when `useGpu` is `true` (the default), the app packages LiteRT's runtime for that NPU vendor, the phone runs Android 12 or later, and the whole model compiles for the NPU. Otherwise, with `useGpu` true, the plugin runs the model on the GPU, or on the XNNPACK CPU backend when the GPU cannot compile it; with `useGpu: false` it runs on the CPU. The plugin adds no NPU runtime itself, so add the runtime of each vendor you target to `android/app/build.gradle`, and set `useLegacyPackaging = true` so that Android extracts the native libraries LiteRT loads:
+The [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app) runs a static INT8 (`quantize=8`) model exported with Ultralytics 8.4.251 or newer on the phone's NPU only when `useGpu` is `true` (the default), the app packages LiteRT's runtime for that NPU vendor, the phone runs Android 12 or later, a MediaTek phone has the Dimensity 9500, and the whole model compiles for the NPU. Otherwise, with `useGpu` true, the plugin runs the model on the GPU, or on the XNNPACK CPU backend when the GPU cannot compile it; with `useGpu: false` it runs on the CPU. Since `ultralytics_yolo` `0.9.8`, a Pixel 10 skips its GPU, which is slower than its CPU, for models with `int8` in the file name. The [MediaTek guide](mediatek.md) explains the Dimensity 9500 limit, in place since `ultralytics_yolo` `0.9.6`, and a compiler failure on Android 17. To choose a processor for each task, see [NPU vs GPU vs CPU on Android phones](https://www.ultralytics.com/blog/npu-vs-gpu-vs-cpu-android-yolo26). The plugin adds no NPU runtime itself, so add the runtime of each vendor you target to `android/app/build.gradle`, and set `useLegacyPackaging = true` so that Android extracts the native libraries LiteRT loads:
 
 ```groovy
 android {
@@ -275,17 +275,17 @@ android {
 dependencies {
     implementation("com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.5.0") // Snapdragon Hexagon NPU
     implementation("com.qualcomm.qti:qnn-runtime:2.53.0") // Qualcomm libraries for the Snapdragon runtime
-    implementation("com.google.ai.edge.litert:litert-npu-runtime-mediatek:2.5.0") // MediaTek NPU
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-mediatek:2.5.0") // MediaTek Dimensity 9500 NPU
 }
 ```
 
-The Qualcomm runtime adds about 72 MB compressed to the app, against about 0.6 MB for MediaTek. The plugin's example app (`ultralytics_yolo` `0.9.4`) keeps the MediaTek runtime in its base module and delivers the Qualcomm runtime in an install-time Play Feature Delivery module targeted to supported Snapdragon phones (Hexagon v68 to v81) on Android 12 or later. This cut the example app's Play Store download on non-Snapdragon phones from 111 MB to 33.7 MB, while supported Snapdragon phones download about 105 MB with the runtime. Your own app can use the same pattern, described with the size-trimming packaging options in the plugin's [`useGpu` guide](https://github.com/ultralytics/yolo-flutter-app/blob/main/doc/use_gpu_feature.md#android). Direct APK and `flutter run` builds of the example app include the Snapdragon runtime only when built with `ENABLE_QNN=1`.
+The Qualcomm runtime adds about 72 MB compressed to the app, against about 0.6 MB for MediaTek. The plugin's example app (`ultralytics_yolo` `0.9.8`) keeps the MediaTek runtime in its base module and delivers the Qualcomm runtime in install-time Play Feature Delivery modules, one shared and one per Hexagon version (v68 to v81), targeted to supported Snapdragon phones on Android 12 or later. This cut the example app's Play Store download on non-Snapdragon phones from 111 MB to 33.7 MB, while supported Snapdragon phones download about 80 MB with the runtime. Your own app can use the same pattern, described with the size-trimming packaging options in the plugin's [`useGpu` guide](https://github.com/ultralytics/yolo-flutter-app/blob/main/doc/use_gpu_feature.md#android). Direct APK and `flutter run` builds of the example app include the Snapdragon runtime only when built with `ENABLE_QNN=1`.
 
 ### Deployment Guides
 
 - **[Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app)**: runs LiteRT `.tflite` exports on Android with real-time camera inference, single-image prediction, and NPU → GPU → CPU fallback; the NPU needs the [vendor runtime in the app](#android-npu-setup).
 - **[@ultralytics/yolo npm package](https://www.npmjs.com/package/@ultralytics/yolo)**: runs LiteRT `.tflite` exports in the browser through [LiteRT.js](https://developers.google.com/edge/litert/web) with WebGPU acceleration and a CPU (WASM) fallback. Install it with `npm i @ultralytics/yolo @litertjs/core`.
-- **[MediaTek Dimensity](mediatek.md)**: Android deployment on MediaTek phones, including the NPU.
+- **[MediaTek Dimensity](mediatek.md)**: Android deployment on MediaTek phones, including the NPU of the Dimensity 9500.
 - **[Qualcomm QNN](qnn.md)** and **[Core ML](coreml.md)**: Hexagon context binaries for Snapdragon NPUs, and the format for Apple devices.
 - **[NXP i.MX95](nxp.md)** and **[Coral Edge TPU](edge-tpu.md)**: formats for these accelerators.
 - **[Raspberry Pi](../guides/raspberry-pi.md)**: set up Ultralytics on Raspberry Pi boards.
@@ -357,9 +357,9 @@ device because Google does not publish them in the linked specifications.
 **Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using release (R8) `ultralytics_yolo` `0.9.3`
 and the official static INT8 `v0.7.0` assets. Native logs confirmed every CPU row used 6-thread LiteRT XNNPACK and every
 GPU row delegated the complete graph to LiteRT OpenCL (`LITERT_CL`). On Tensor G5's PowerVR GPU, 6-thread XNNPACK INT8
-is faster than OpenCL across all seven tasks (`useGpu: false` opts into CPU).
-The Tensor NPU has no LiteRT row: Google's EdgeTPU service rejects apps that are not on its allowlist, and LiteRT
-then runs the model on the GPU.
+is faster than OpenCL across all seven tasks, so `ultralytics_yolo` `0.9.8` and later run INT8 models on the CPU there
+by default (set `useGpu: false` in earlier versions).
+The Tensor NPU has no LiteRT row: Google's EdgeTPU service rejects apps that are not on its allowlist.
 
 ### Samsung Galaxy S26
 
@@ -405,7 +405,8 @@ LPDDR5X memory and Android 16 / API 36. Its 3 nm
 
 **Benchmark:** Mean of 15 `predict()` calls after 3 warmups on `bus.jpg`, using release (R8) `ultralytics_yolo` `0.9.3`
 and the official static INT8 `v0.7.0` assets with `litert-npu-runtime-mediatek:2.5.0`. Every NPU row passed
-`isNonCpuFullyAccelerated()` (7/7 full MediaTek NPU execution, including depth, classify, and OBB).
+`isNonCpuFullyAccelerated()` (7/7 full MediaTek NPU execution, including depth, classify, and OBB). After this phone's update to Android 17,
+LiteRT 2.5.0's MediaTek compiler rejects YOLO26n, so it runs on the GPU.
 
 For the Android deployment workflow, see the [MediaTek Dimensity guide](mediatek.md).
 
@@ -452,7 +453,7 @@ LiteRT is the new name of TensorFlow Lite, with the same `.tflite` model format.
 
 ### Which quantization should I use for a LiteRT model?
 
-For Android mobile deployment, start with `quantize=8` (static INT8). It keeps the file less than a third of the FP32 size (~3 MB for YOLO26n), is the precision of the official `ultralytics_yolo` `0.9.3+` Android assets, and compiles cleanly across Snapdragon and MediaTek NPUs as well as LiteRT GPU and XNNPACK CPU backends (also required by [NXP i.MX95](nxp.md)). Use `quantize="w8a32"` when you need no calibration data or want the NMS-free head of YOLO26 with `nms=False` on CPU/GPU. `'w8a16'` keeps more activation precision than `8` for specialized targets, though it does not compile on LiteRT GPU delegates. Pass representative [calibration data](#quantization) for `quantize=8` and `'w8a16'`, and measure latency and accuracy on your target device before shipping.
+For Android mobile deployment, start with `quantize=8` (static INT8). It keeps the file less than a third of the FP32 size (~3 MB for YOLO26n), is the precision of the official `ultralytics_yolo` `0.9.3+` Android assets, and compiles cleanly across Snapdragon and MediaTek Dimensity 9500 NPUs as well as LiteRT GPU and XNNPACK CPU backends (also required by [NXP i.MX95](nxp.md)). Use `quantize="w8a32"` when you need no calibration data or want the NMS-free head of YOLO26 with `nms=False` on CPU/GPU. `'w8a16'` keeps more activation precision than `8` for specialized targets, though it does not compile on LiteRT GPU delegates. Pass representative [calibration data](#quantization) for `quantize=8` and `'w8a16'`, and measure latency and accuracy on your target device before shipping.
 
 ### Can I export a LiteRT model on a Raspberry Pi or on Windows?
 
@@ -464,7 +465,7 @@ Yes. [LiteRT.js](https://developers.google.com/edge/litert/web) runs the exporte
 
 ### How do I run a YOLO26 LiteRT model in an Android app?
 
-Use the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app), which loads LiteRT `.tflite` exports on Android and covers all seven YOLO26 tasks. Export at `imgsz=640`, or `imgsz=224` for classification, to match the official models. To run the model on a Snapdragon or MediaTek NPU, export with `quantize=8` and add the vendor's LiteRT NPU runtime to the app, as described in [Android NPU Setup](#android-npu-setup). For a native app, follow the [LiteRT Android guide](https://developers.google.com/edge/litert/android) and feed the model as described in [Output Format](#output-format). On iPhone, [Core ML](coreml.md) is the native format.
+Use the [Ultralytics YOLO Flutter plugin](https://github.com/ultralytics/yolo-flutter-app), which loads LiteRT `.tflite` exports on Android and covers all seven YOLO26 tasks. Export at `imgsz=640`, or `imgsz=224` for classification, to match the official models. To run the model on a Snapdragon or MediaTek Dimensity 9500 NPU, export with `quantize=8` and add the vendor's LiteRT NPU runtime to the app, as described in [Android NPU Setup](#android-npu-setup). For a native app, follow the [LiteRT Android guide](https://developers.google.com/edge/litert/android) and feed the model as described in [Output Format](#output-format). On iPhone, [Core ML](coreml.md) is the native format.
 
 ### What license do I need to ship Ultralytics YOLO in an Android app?
 

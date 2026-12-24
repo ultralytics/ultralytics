@@ -11,7 +11,7 @@ keywords: Ultralytics Platform, YOLO inference, inference API, predict, object d
 [Ultralytics Platform](https://platform.ultralytics.com) lets you test a trained YOLO model on your own images from its
 `Predict` tab, then call it over REST from shared or dedicated endpoints.
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
 
 ## Predict Tab
 
@@ -24,7 +24,7 @@ Every model with weights includes a `Predict` tab for browser-based inference:
 
 Models without weights show an empty state instead — train the model or upload weights first.
 
-![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/ff6d811a1adde786705a8398767eba98.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Image Upload Dropzone](https://cdn.ul.run/i/0619a020ad7e3379006356ab57ce3cb0.avif)<!-- screenshot -->
 
 ### Input Methods
 
@@ -47,7 +47,8 @@ flowchart TD
 
 ### Upload Image
 
-Drag and drop or click to upload:
+Drag and drop or click to upload. When an image is already open, use **Drop or upload** next to the examples, or click
+**Clear image** to bring back the full drop zone:
 
 - **Supported formats**: JPEG, PNG, WebP, AVIF, HEIC, JP2, TIFF, BMP, and PDF (the first page is rendered as an image and predicted like one)
 - **Max size**: 10 MB
@@ -71,11 +72,16 @@ The predict panel shows up to four example images from your model's linked datas
 | `bus.jpg`    | Street scene with vehicles |
 | `zidane.jpg` | Sports scene with people   |
 
-For OBB models, aerial images of boats and an airport are shown instead.
+For OBB models, aerial images of boats and an airport are shown instead. OCR models show an invoice, a parcel, a toll
+plaza, and a menu.
+
+On a model page, the first example runs automatically when the panel comes into view. On a deployment page, no
+example runs automatically. If the deployment has a [background camera](#background-camera), the tab opens on its live
+stream for the workspace owner.
 
 !!! tip "Preloaded Images"
 
-    Example images are preloaded when the page loads, so clicking an example triggers near-instant inference with no download wait.
+    Example images are preloaded when you point to them, so clicking an example usually starts inference with no download wait.
 
 ### Webcam
 
@@ -95,39 +101,60 @@ Inference results display the output appropriate to the model task: boxes, masks
 classification scores, semantic coverage, or a depth map. Object results use the dataset class colors when available.
 The panel also shows preprocess, inference, postprocess, and network timing.
 
-![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)<!-- screenshot -->
+![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
 
 The results panel shows:
 
-| Field               | Description                                                                      |
-| ------------------- | -------------------------------------------------------------------------------- |
-| **Results summary** | Per-detection list, or the top 5 classes for classification and semantic models  |
-| **Speed stats**     | Preprocess, inference, postprocess, and network (ms)                             |
-| **Versions**        | Ultralytics and PyTorch versions, plus depth range or mask size where applicable |
-| **JSON response**   | Raw API response in a code block, with base64 map data elided                    |
+| Field               | Description                                                                     |
+| ------------------- | ------------------------------------------------------------------------------- |
+| **Results summary** | Per-detection list, or the top 5 classes for classification and semantic models |
+| **Speed stats**     | Preprocess, inference, postprocess, and network (ms)                            |
+| **Versions**        | Ultralytics and PyTorch versions, plus the depth range for depth models         |
 
-Two controls sit over the preview once results are in: click the image to enlarge it with overlays intact, and use the
-download button to save an annotated JPEG of the current result.
+Switch between three views at the top right of the panel:
+
+- **Results**: the summary, timing, and versions above
+- **Response**: the raw JSON response, with base64 map data elided
+- **Code**: Python, JavaScript, and cURL [request examples](#dedicated-endpoint-api)
+
+Click the active view again, or **Hide panel**, to see the whole image. The icons beside the views are **Download
+annotated image**, which saves a JPEG of the current result, **Enlarge**, which opens the image with its overlays
+intact, and **Clear image**. Clicking the image also enlarges it.
 
 Hover a detection's row to highlight its box, or hover a box on the image to highlight its row and scroll it into view
 in the list. With more than 10 results, the image shows boxes without labels so labels don't cover the objects; the
-list names each result, and the enlarged image keeps the labels. On wide screens the results card can grow up to the
-height of the input card, so long lists, such as a crowded retail shelf, stay readable.
+list names each result. The enlarged image also opens without labels; turn them on in its visibility menu. Long lists,
+such as a crowded retail shelf, scroll inside the panel.
 
 A model's Predict tab returns up to 1,000 results per image. RT-DETR models return at most 300, the number of queries in
 their decoder.
 
+### OCR Models
+
+[YOLO26-OCR](../../guides/ocr.md) models such as
+[yolo26l-ocr](https://platform.ultralytics.com/ultralytics/yolo26/yolo26l-ocr) read text instead of finding objects.
+Their `Predict` tab differs in a few ways:
+
+- **Results** lists the recognized text lines with their mean detection confidence and one total OCR time.
+  In the **Response** view, `name` holds the text and `box` its four corners.
+- **Image Size** starts at 1920, which is also its maximum.
+- There is no **Code** view, and the model page has no `Deploy` tab. To read text in your own application or keep
+  private documents on your machine, [run YOLO26-OCR locally](../../guides/ocr.md#run-scene-and-document-ocr-with-yolo26).
+
 ## Inference Parameters
 
-Adjust inference behavior with the three sliders below the image (depth models show only **Image Size**):
+Click the settings button at the top of the panel, which shows the current values such as `0.25 · 0.50 · 640`, to open
+three sliders (depth models show only **Image Size**):
 
-![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/6a4b4510cbf7c842cba078f3d681ae42.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Parameters Sliders](https://cdn.ul.run/i/e56f99949167d4cf194354bf7b56e1ca.avif)<!-- screenshot -->
 
 | Parameter      | Range                     | Default | Description                  |
 | -------------- | ------------------------- | ------- | ---------------------------- |
 | **Confidence** | 0.01 – 1.0, steps of 0.01 | 0.25    | Minimum confidence threshold |
 | **IoU**        | 0.0 – 0.95, steps of 0.01 | 0.5     | NMS IoU threshold            |
 | **Image Size** | 32 – 1280, steps of 32    | 640     | Input resize dimension       |
+
+[OCR models](#ocr-models) have a higher **Image Size** default and limit.
 
 !!! note "Auto-Rerun"
 
@@ -216,11 +243,11 @@ requests to the endpoint URL with its bound API key. A camera `source` without t
 
 ## Dedicated Endpoint API
 
-The **API Docs** card in the model `Predict` tab contains example Python, JavaScript, and cURL requests, pre-filled with
+The **Code** view in the model `Predict` tab contains example Python, JavaScript, and cURL requests, pre-filled with
 the confidence, IoU, and image size currently set on the sliders. The URL and key are placeholders until you deploy the
-model — a **Deploy** button next to the code tabs jumps to the model's `Deploy` tab. After deployment, the **Docs**
-result tab in the deployment page's `Predict` tab fills in that endpoint's URL and, for workspace owners, its bound API
-key, ready to copy and run.
+model. If you can edit the model, a **Deploy** button next to the code tabs jumps to its `Deploy` tab. After
+deployment, the **Code** view in the deployment page's `Predict` tab fills in that endpoint's URL and, for workspace
+owners, its bound API key, ready to copy and run.
 
 ### Authentication
 
@@ -309,7 +336,7 @@ with open("image.jpg", "rb") as f:
     console.log(result);
     ```
 
-![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/101981e889eb4d40e0a44dbffcd0c84c.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Code Examples Python Tab](https://cdn.ul.run/i/725731bf514ea01d02baca2a8e72a30f.avif)<!-- screenshot -->
 
 ### Request Parameters
 
@@ -358,7 +385,7 @@ with open("image.jpg", "rb") as f:
 }
 ```
 
-![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/013f559957a1368950011d05b32c6638.avif)<!-- screenshot -->
+![Ultralytics Platform Predict Tab Json Response View](https://cdn.ul.run/i/650dcf3b3faaff79399ef03655051ba3.avif)<!-- screenshot -->
 
 ### Response Fields
 
@@ -517,15 +544,15 @@ throttled, the API returns `429` with a `Retry-After` header. See the full
 
 Common error responses:
 
-| Code | Message             | Solution                                                                          |
-| ---- | ------------------- | --------------------------------------------------------------------------------- |
-| 400  | Invalid image       | Check file format, or that the model has trained weights                          |
-| 401  | Unauthorized        | Verify API key                                                                    |
-| 404  | Model not found     | Check the owner, project, and model names                                         |
-| 413  | Input too large     | Reduce the file size below the endpoint limit                                     |
-| 429  | Rate limited        | Wait and retry, or send requests directly to a [dedicated endpoint](endpoints.md) |
-| 500  | Server error        | Retry request                                                                     |
-| 503  | Service unavailable | Predict service starting up or unreachable; wait briefly and retry                |
+| Code | Message             | Solution                                                                                                                                                   |
+| ---- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | Invalid image       | Check file format, or that the model has trained weights                                                                                                   |
+| 401  | Unauthorized        | Verify API key                                                                                                                                             |
+| 404  | Model not found     | Check the owner, project, and model names                                                                                                                  |
+| 413  | Input too large     | Reduce the file size below the endpoint limit; for a [video](#can-i-run-inference-on-video) that takes too long, send a shorter clip or raise `vid_stride` |
+| 429  | Rate limited        | Wait and retry, or send requests directly to a [dedicated endpoint](endpoints.md)                                                                          |
+| 500  | Server error        | Retry request                                                                                                                                              |
+| 503  | Service unavailable | Predict service starting up or unreachable; wait briefly and retry                                                                                         |
 
 ## FAQ
 
@@ -535,8 +562,9 @@ Both inference methods accept video files:
 
 - **Dedicated endpoints** accept video files directly. Supported formats (up to 32 MB per request): ASF, AVI, GIF, M4V, MKV, MOV, MP4, MPEG, MPG, TS, WEBM, WMV. Results are returned per processed frame, and a request may run for up to 1 hour. See [dedicated endpoints](endpoints.md#request-parameters) for details.
 - **Shared inference** (`POST /v1/models/{owner}/{project}/{model}/predict`) uses the same predict service and accepts
-  the same video formats, but requests are limited to about 4.5 MB and time out after about 30 seconds, which suits
-  only short clips. The browser **Predict** tab uploads images only, so use a [dedicated endpoint](endpoints.md) for
+  the same video formats, but it suits only short clips: requests are limited to about 4.5 MB, and a video that takes
+  more than 25 seconds to process returns `413`. Send a shorter clip, or raise `vid_stride` (up to 3600) to process only
+  every Nth frame. The browser **Predict** tab uploads images only, so use a [dedicated endpoint](endpoints.md) for
   video files, or [Live Camera Inference](#live-camera-inference) for a webcam or IP camera.
 
 Depth models do not accept video files.

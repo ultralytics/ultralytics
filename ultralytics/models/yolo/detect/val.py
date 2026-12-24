@@ -113,6 +113,12 @@ class DetectionValidator(BaseValidator):
         batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 
+    @staticmethod
+    def _driveless(im_file: str) -> Path:
+        """Return the image path with any Windows drive as its top folder, so images on two drives share a root."""
+        drive, path = os.path.splitdrive(Path(im_file).absolute())  # C: or \\server\share, empty on Linux and macOS
+        return Path(drive.strip("\\:") + path)
+
     def init_metrics(self, model: torch.nn.Module) -> None:
         """Initialize evaluation metrics for YOLO detection validation.
 
@@ -124,7 +130,7 @@ class DetectionValidator(BaseValidator):
                 if LOCAL_RANK in {-1, 0}:
                     for f in (self.save_dir / "labels").glob("*.txt"):
                         f.unlink(missing_ok=True)
-        self.label_root = os.path.commonpath([Path(f).absolute().parent for f in self.dataloader.dataset.im_files])
+        self.label_root = os.path.commonpath([self._driveless(f).parent for f in self.dataloader.dataset.im_files])
         if not self.training:
             self._check_max_det(self.args, {self.args.split or "val": self.dataloader.dataset})
         val = self.data.get(self.args.split, "")  # validation path
@@ -233,7 +239,7 @@ class DetectionValidator(BaseValidator):
         """
         imgsz = batch["img"].shape[2:]
         if "bboxes" not in targets:
-            targets["bboxes"] = ops.xywh2xyxy(batch["bboxes"]) * torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]]
+            targets["bboxes"] = ops.xywh2xyxy(batch["bboxes"]) * batch["bboxes"].new_tensor(imgsz)[[1, 0, 1, 0]]
         counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()  # rows per image
         targets = {k: v.split(counts) for k, v in {"cls": batch["cls"].squeeze(-1), **targets}.items()}
         for si in range(len(counts)):
@@ -265,13 +271,20 @@ class DetectionValidator(BaseValidator):
             preds (list[dict[str, torch.Tensor]]): List of predictions from the model.
             batch (dict[str, Any]): Batch data containing ground truth.
         """
+        preds = [self._prepare_pred(pred) for pred in preds]
+        counts = [len(pred["cls"]) for pred in preds]
+        # Match on CPU after one copy per batch, except for dense images whose IoU is faster on GPU
+        device = "cpu" if len(batch["cls"]) * max(counts) < 5e4 * len(counts) else self.device
+        batch = {**batch, **{k: batch[k].to(device) for k in ("batch_idx", "bboxes", "cls")}}
+        fields = {k: torch.cat([p[k] for p in preds]).to(device).split(counts) for k in ("bboxes", "conf", "cls")}
         for si, (pred, pbatch) in enumerate(zip(preds, self._prepare_batch(batch))):
             self.seen += 1
             cls = pbatch["cls"].cpu().numpy()
             im_idx = self.eval_ids[self.seen - 1] if self.is_custom_json else None
             if self.build_gdict:
+                boxes = pbatch["bboxes"].to(self.device, copy=True)
                 boxes = ops.xyxy2ltwh(
-                    ops.scale_boxes(pbatch["imgsz"], pbatch["bboxes"].clone(), pbatch["ori_shape"], pbatch["ratio_pad"])
+                    ops.scale_boxes(pbatch["imgsz"], boxes, pbatch["ori_shape"], pbatch["ratio_pad"])
                 ).tolist()
                 self.gdict["images"].append({"id": im_idx})
                 self.gdict["annotations"].extend(
@@ -285,14 +298,14 @@ class DetectionValidator(BaseValidator):
                     }
                     for i, (b, c) in enumerate(zip(boxes, cls))
                 )
-            predn = self._prepare_pred(pred)
+            predn = {**pred, **{k: v[si] for k, v in fields.items()}}
             if self.is_custom_json:
                 self.pred_counts.append(len(predn["cls"]))
 
             has_pred = len(predn["cls"]) > 0
             predn_scaled, records = predn, []
             if has_pred and (self.args.save_json or self.args.save_txt or self.coco_labels is not None):
-                predn_scaled = self.scale_preds(predn, pbatch)
+                predn_scaled = self.scale_preds(pred, pbatch)
                 if self.args.save_json:
                     first = len(self.jdict)
                     self.pred_to_json(predn_scaled, pbatch)
@@ -308,26 +321,23 @@ class DetectionValidator(BaseValidator):
                     "conf": predn["conf"].cpu().numpy(),
                     "pred_cls": predn["cls"].cpu().numpy(),
                 }
+            im_name = self._driveless(pbatch["im_file"]).relative_to(self.label_root)  # split-relative image path
             self.metrics.update_stats(
                 {
                     **stat,
                     "target_img": np.unique(stat["target_cls"]),
-                    "im_name": Path(pbatch["im_file"]).absolute().relative_to(self.label_root).as_posix(),
+                    "im_name": im_name.as_posix(),
                 }
             )
             if self.args.plots:
                 self.confusion_matrix.process_batch(predn, pbatch, conf=self.args.conf)
                 if self.args.visualize:
                     self.confusion_matrix.plot_matches(
-                        batch["img"][si],
-                        Path(pbatch["im_file"]).absolute().relative_to(self.label_root),
-                        self.save_dir,
-                        self.args.show_labels,
-                        self.args.show_conf,
+                        batch["img"][si], im_name, self.save_dir, self.args.show_labels, self.args.show_conf
                     )
 
             if self.args.save_txt and has_pred:  # flatten the split-relative path to avoid filename collisions
-                name = "_".join(Path(pbatch["im_file"]).absolute().relative_to(self.label_root).with_suffix("").parts)
+                name = "_".join(im_name.with_suffix("").parts)
                 self.save_one_txt(
                     predn_scaled, self.args.save_conf, pbatch["ori_shape"], self.save_dir / "labels" / f"{name}.txt"
                 )

@@ -863,7 +863,7 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
     """
     file = normalize_platform_uri(file)  # accept Platform web URLs (rewritten to ul://)
     check_suffix(file, suffix)  # optional
-    file = str(file).strip()  # convert to string and strip spaces
+    file = os.path.expanduser(str(file).strip())  # convert to string, strip spaces and expand ~
     file = check_yolov5u_filename(file)  # yolov5n -> yolov5nu
     if (
         not file

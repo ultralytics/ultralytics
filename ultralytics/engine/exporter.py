@@ -147,7 +147,7 @@ from ultralytics.utils.checks import (
     is_intel,
     rocm_is_available,
 )
-from ultralytics.utils.export.axelera import AXELERA_SDK
+from ultralytics.utils.export.axelera import AXELERA_SDK, AXELERA_TARGETS
 from ultralytics.utils.files import file_size
 from ultralytics.utils.metrics import batch_probiou
 from ultralytics.utils.nms import TorchNMS
@@ -274,7 +274,7 @@ def export_formats():
             "_axelera_model",
             False,
             False,
-            ["quantize", "fraction", "data"],
+            ["name", "quantize", "fraction", "data"],
             "isolated-axelera",
         ],
         [
@@ -436,8 +436,8 @@ EXPORT_ENVS = {
     "isolated-axelera": {
         "python": "3.13",
         "extras": ["export-base"],
-        # Axelera export requires 2.8.0 <= torch < 2.15.0.
-        "torch": ">=2.8,<2.15",
+        # Axelera export requires 2.8.0 <= torch < 2.16.0.
+        "torch": ">=2.8,<2.16",
         "requirements": [
             f"axelera-devkit=={AXELERA_SDK}",
             f"axelera-rt=={AXELERA_SDK}",
@@ -808,10 +808,6 @@ class Exporter:
                 )
             if model.task in {"semantic", "depth"} and not family.startswith("yolo26"):
                 raise ValueError(f"Hailo export supports {model.task} models only for YOLO26.")
-            self.args.name = str(self.args.name or "hailo8l").lower()
-            hailo_archs = ("hailo8", "hailo8l", "hailo10h", "hailo15h", "hailo15l")
-            if self.args.name not in hailo_archs:
-                raise ValueError(f"Invalid Hailo architecture '{self.args.name}'. Valid names are {hailo_archs}.")
         if fmt == "imx":
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
@@ -908,11 +904,15 @@ class Exporter:
             )
             if self.args.quantize == 16 and QNN_HTP_TARGETS[self.args.name][1] is None:
                 raise ValueError(f"Qualcomm QNN target '{self.args.name}' supports only W8A16. Use quantize='w8a16'.")
-        if fmt == "xilinx":
-            self.args.name = str(self.args.name or XILINX_TARGETS[0]).lower()
-            assert self.args.name in XILINX_TARGETS, (
-                f"Invalid AMD Xilinx device '{self.args.name}'. Valid devices are {XILINX_TARGETS}."
-            )
+        targets = {  # the first is the default
+            "axelera": tuple(AXELERA_TARGETS),
+            "hailo": ("hailo8l", "hailo8", "hailo10h", "hailo15h", "hailo15l"),
+            "xilinx": XILINX_TARGETS,
+        }.get(fmt)
+        if targets:
+            self.args.name = str(self.args.name or targets[0]).lower()
+            if self.args.name not in targets:
+                raise ValueError(f"Invalid name='{self.args.name}' for format='{fmt}'. Valid names are {targets}.")
         if self.args.nms and model.task in {"semantic", "depth"}:
             LOGGER.warning(f"'nms=True' is not valid for {model.task} models. Forcing 'nms=None'.")
             self.args.nms = None
@@ -1153,9 +1153,9 @@ class Exporter:
 
         # Export
         if is_tf_format:
-            f, keras_model = self.export_saved_model()
+            f, function = self.export_saved_model()
             if fmt == "pb":
-                f = self.export_pb(keras_model=keras_model)
+                f = self.export_pb(function)
             if fmt == "edgetpu":
                 f = self.export_edgetpu(tflite_model=Path(f) / f"{self.file.stem}_full_integer_quant.tflite")
         else:
@@ -1222,7 +1222,8 @@ class Exporter:
             raise ValueError(f"The calibration dataset must have at least 1 image, but found {n} images.")
         if self.args.format == "axelera" and n < 100:
             LOGGER.warning(f"{prefix} >100 images required for Axelera calibration, found {n} images.")
-        elif self.args.format not in {"axelera", "hailo"} and n < 300:  # Hailo warns against its own 1,024 minimum
+        # Core AI reads 64 batches whatever the dataset size, and Hailo warns against its own 1,024 minimum
+        elif self.args.format not in {"axelera", "coreai", "hailo"} and n < 300:
             LOGGER.warning(f"{prefix} >300 images recommended for INT8 calibration, found {n} images.")
         # A seeded shuffle keeps INT8 exports reproducible. Full batches only, repeating images to fill one batch when
         # fewer than `batch`: static graphs and TensorRT calibrators need it
@@ -1627,15 +1628,8 @@ class Exporter:
     @try_export
     def export_saved_model(self, prefix=colorstr("TensorFlow SavedModel:")):  # noqa: B008
         """Export YOLO model to TensorFlow SavedModel format."""
-        assert not (MACOS and IS_PYTHON_MINIMUM_3_13), (
-            "TensorFlow exports not supported on macOS with Python>=3.13: the ai-edge-litert macOS wheel fails to load "
-            "(missing libpywrap_litert_common.dylib). TensorFlow export works on Linux Python 3.13."
-        )
         from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
-        if self.metadata["head"] == "RTDETRDecoder":
-            self.args.opset = self.args.opset or 19
-            assert self.args.opset <= 19, "RTDETR TensorFlow export requires opset<=19"
         cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
         check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
@@ -1646,13 +1640,11 @@ class Exporter:
         self.args.simplify = True
         f_onnx = self.export_onnx()  # ensure ONNX is available
         try:
-            keras_model = onnx2saved_model(
+            function = onnx2saved_model(
                 f_onnx,
                 f,
                 quantize=self.args.quantize,
-                # built inline as a temporary so onnx2saved_model's `del images` frees it before the conversion phase
                 images=self._int8_calibration_images(prefix) if self.args.quantize == 8 and self.args.data else None,
-                disable_group_convolution=self.args.format == "edgetpu",
                 cuda=cuda,
                 prefix=prefix,
             )
@@ -1660,18 +1652,17 @@ class Exporter:
             if self.args.format == "edgetpu":
                 Path(f_onnx).unlink()  # the tf_wrapper ONNX outputs normalized boxes, never leave it as <stem>.onnx
         YAML.save(f / "metadata.yaml", self.metadata)  # add metadata.yaml
-        # Add TFLite metadata
         for file in f.rglob("*.tflite"):
-            file.unlink() if "quant_with_int16_act.tflite" in str(file) else self._add_tflite_metadata(file)
+            self._add_tflite_metadata(file)
 
-        return str(f), keras_model  # or keras_model = tf.saved_model.load(f, tags=None, options=None)
+        return str(f), function
 
     @try_export
-    def export_pb(self, keras_model, prefix=colorstr("TensorFlow GraphDef:")):  # noqa: B008
+    def export_pb(self, function, prefix=colorstr("TensorFlow GraphDef:")):  # noqa: B008
         """Export YOLO model to TensorFlow GraphDef *.pb format https://github.com/leimao/Frozen-Graph-TensorFlow."""
         from ultralytics.utils.export.tensorflow import keras2pb
 
-        return keras2pb(keras_model, output_file=self.file.with_suffix(".pb"), prefix=prefix)
+        return keras2pb(function, output_file=self.file.with_suffix(".pb"), prefix=prefix)
 
     @try_export
     def export_axelera(self, prefix=colorstr("Axelera:")):  # noqa: B008
@@ -1692,6 +1683,7 @@ class Exporter:
             model_name=self.file.stem,
             metadata=self.metadata,
             prefix=prefix,
+            name=self.args.name,
         )
 
     @try_export
@@ -2007,15 +1999,15 @@ class Exporter:
                 "model_optimization_flavor(optimization_level=2)",
                 f"post_quantization_optimization(finetune, policy=enabled, dataset_size={calibration_size})",
             ]
+            outputs = [layer.inputs[0].rsplit("/", 1)[-1] for layer in runner.get_hn_model().get_output_layers()]
             if raw_detect or task == "depth":
                 # a16 on the output(s): the DFL-free detect logits and the single dense depth logit both need the
                 # wider activation to keep their range (a8 collapses the depth map; validated on Hailo-8L).
-                outputs = ", ".join(f"output_layer{i + 1}" for i in range(len(end_nodes)))
-                model_script.append(f"quantization_param([{outputs}], precision_mode=a16_w16)")
+                output_layers = ", ".join(f"output_layer{i + 1}" for i in range(len(end_nodes)))
+                model_script.append(f"quantization_param([{output_layers}], precision_mode=a16_w16)")
             elif task in {"classify", "semantic"}:
                 pass  # softmax/class-map is already the graph output; no NMS or activation changes needed
             else:
-                outputs = [layer.inputs[0].rsplit("/", 1)[-1] for layer in runner.get_hn_model().get_output_layers()]
                 if task in {"segment", "pose", "obb"}:
                     # Bake sigmoid into the class convs only (position 1 of each per-scale reg/cls/extra triple).
                     # Mask coeffs, prototypes, keypoints and angles stay raw and are decoded on the host.
@@ -2053,6 +2045,12 @@ class Exporter:
                     )
                     model_script.append(f'nms_postprocess("{nms_config}", meta_arch=yolov8, engine=cpu)')
                     model_script.append("allocator_param(width_splitter_defuse=disabled)")
+            if task == "detect":
+                # Pin the class score range (logits, or sigmoid scores for the DFC's NMS). Taken from calibration images
+                # that lack the model's classes, it cuts off their scores or fails to quantize. The logit range is wide
+                # because background scores go far below zero, and clipping them would distort the fine-tuning.
+                cls, limits = (outputs[len(scales) :], [-256.0, 16.0]) if raw_detect else (outputs[1::2], [0.0, 1.0])
+                model_script.append(f"quantization_param([{', '.join(cls)}], force_range_out={limits})")
             runner.load_model_script("\n".join(model_script))
 
             runner.optimize(calibration_images)
@@ -2180,7 +2178,6 @@ class NMSModel(torch.nn.Module):
         self.model = model
         self.args = args
         self.obb = model.task == "obb"
-        self.is_tf = self.args.format == "saved_model"
 
     def forward(self, x):
         """Perform inference with NMS post-processing. Supports Detect, Segment, OBB and Pose.
@@ -2230,10 +2227,7 @@ class NMSModel(torch.nn.Module):
             nms_fn = (
                 partial(
                     TorchNMS.fast_nms,
-                    use_triu=not (
-                        self.is_tf  # onnx2tf fails on Trilu
-                        or (self.args.opset or 14) < 14  # no Trilu before opset 14
-                    ),
+                    use_triu=(self.args.opset or 14) >= 14,  # no Trilu before opset 14
                     iou_func=batch_probiou,
                     exit_early=False,
                 )

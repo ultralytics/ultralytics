@@ -154,7 +154,14 @@ class Attention(nn.Module):
             cls_freqs_cis = torch.polar(torch.ones_like(t), t)[None, :]
             freqs_cis = torch.cat([cls_freqs_cis, freqs_cis], dim=0)
 
-        self.freqs_cis = freqs_cis
+        self.freqs_cis = freqs_cis.to(self.qkv.weight.device)
+
+    def _apply(self, fn, recurse=True):
+        """Keep complex RoPE frequencies on the module device without casting their dtype."""
+        super()._apply(fn, recurse)
+        if self.freqs_cis is not None:
+            self.freqs_cis = self.freqs_cis.to(self.qkv.weight.device)
+        return self
 
     def _apply_rope(self, q, k) -> tuple[Tensor, Tensor]:
         """Apply 2d-rope to q and k."""
@@ -162,7 +169,7 @@ class Attention(nn.Module):
             return q, k
 
         assert self.freqs_cis is not None
-        return apply_rotary_enc(q, k, freqs_cis=self.freqs_cis.to(q.device))
+        return apply_rotary_enc(q, k, freqs_cis=self.freqs_cis)
 
     def forward(self, x: Tensor) -> Tensor:
         """Forward pass of attention block."""

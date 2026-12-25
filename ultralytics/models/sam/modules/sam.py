@@ -557,7 +557,7 @@ class SAM2Model(torch.nn.Module):
         high_res_masks = mask_inputs_float * out_scale + out_bias
         low_res_masks = F.interpolate(
             high_res_masks,
-            size=(high_res_masks.size(-2) // 4, high_res_masks.size(-1) // 4),
+            size=self.sam_prompt_encoder.mask_input_size,
             align_corners=False,
             mode="bilinear",
             antialias=True,  # use antialias for downsampling
@@ -745,7 +745,7 @@ class SAM2Model(torch.nn.Module):
                     # a temporal positional embedding based on how far each object pointer is from
                     # the current frame (sine embedding normalized by the max pointer num).
                     if self.add_tpos_enc_to_obj_ptrs:
-                        t_diff_max = max_obj_ptrs_in_encoder - 1
+                        t_diff_max = max(max_obj_ptrs_in_encoder - 1, 1)
                         tpos_dim = C if self.proj_tpos_enc_in_obj_ptrs else self.mem_dim
                         obj_pos = torch.tensor(pos_list, device=device, dtype=current_vision_feats[-1].dtype)
                         obj_pos = get_1d_sine_pe(obj_pos / t_diff_max, dim=tpos_dim)

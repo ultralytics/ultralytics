@@ -96,14 +96,13 @@ class SegmentationHead(nn.Module):
     def _embed_pixels(self, backbone_feats: list[torch.Tensor], encoder_hidden_states) -> torch.Tensor:
         """Embed pixels using the pixel decoder."""
         if self.use_encoder_inputs:
-            backbone_visual_feats = [bb_feat.clone() for bb_feat in backbone_feats]
             # Extract visual embeddings
             encoder_hidden_states = encoder_hidden_states.permute(1, 2, 0)
             spatial_dim = math.prod(backbone_feats[-1].shape[-2:])
             encoder_visual_embed = encoder_hidden_states[..., :spatial_dim].reshape(-1, *backbone_feats[-1].shape[1:])
 
-            backbone_visual_feats[-1] = encoder_visual_embed
-            if self.act_ckpt:
+            backbone_visual_feats = [*backbone_feats[:-1], encoder_visual_embed]
+            if self.act_ckpt and self.training:
                 pixel_embed = checkpoint.checkpoint(self.pixel_decoder, backbone_visual_feats, use_reentrant=False)
             else:
                 pixel_embed = self.pixel_decoder(backbone_visual_feats)

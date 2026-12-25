@@ -50,5 +50,5 @@ class AxeraBackend(BaseBackend):
         Returns:
             (list): Model predictions as a list of output arrays.
         """
-        im = (im.cpu().numpy() * 255).astype("uint8")
+        im = im.mul(255).to(torch.uint8).contiguous().cpu().numpy()
         return self.run_tail(self.model.run(None, {self.model.get_inputs()[0].name: im}))

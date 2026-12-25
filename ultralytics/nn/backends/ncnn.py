@@ -36,7 +36,7 @@ class NCNNBackend(BaseBackend):
         # Setup Vulkan if available
         if isinstance(self.device, str) and self.device.startswith("vulkan"):
             self.net.opt.use_vulkan_compute = True
-            self.net.set_vulkan_device(int(self.device.split(":")[1]))
+            self.net.set_vulkan_device(int(self.device.partition(":")[2] or 0))
             self.device = torch.device("cpu")
         else:
             self.net.opt.use_vulkan_compute = False

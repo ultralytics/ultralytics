@@ -13,7 +13,7 @@ from .base import BaseBackend
 
 
 class AxeleraBackend(BaseBackend):
-    """Axelera AI inference backend for Axelera Metis AI accelerators.
+    """Axelera AI inference backend for Axelera Metis and Europa AI accelerators.
 
     Loads compiled Axelera models (.axm files) and runs inference using the Axelera AI runtime SDK.
     """

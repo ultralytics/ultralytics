@@ -21,7 +21,7 @@ keywords: YOLO26, ExecuTorch, ExecuTorch export, pte, XNNPACK, PyTorch, INT8 qua
 
 !!! tip "Export in the cloud"
 
-    [Ultralytics Platform](../platform/train/models.md#export-model) can export a trained model to ExecuTorch, so you do not need a local export environment.
+    [Ultralytics Platform](../platform/train/models.md#export-model) can export a trained model to ExecuTorch in FP32 or FP16, so you do not need a local export environment.
 
 ## Quickstart
 
@@ -126,6 +126,7 @@ ExecuTorch export supports all seven Ultralytics tasks: [detection](../tasks/det
 | `fraction` | `float`, `int`, or `list` | `1.0`          | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                                                                   |
 | `batch`    | `int`                     | `1`            | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                                                                                                                                                                                      |
 | `nms`      | `bool`, optional          | `None`         | Detection, segmentation, pose, and OBB models always export the raw output that needs NMS: `True` (embedded NMS) and `False` (the NMS-free head) are not available, see [Output Format](#output-format).                                                                                                                                                                                                                                   |
+| `embed`    | `int`                     | `None`         | Append the first `n` Detect [feature maps](../modes/export.md#feature-map-outputs) as the last `n` outputs (finest first).                                                                                                                                                                                                                                                                                                                 |
 | `device`   | `str`                     | `None`         | The export always runs on the CPU, whatever value is passed.                                                                                                                                                                                                                                                                                                                                                                               |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
@@ -457,7 +458,7 @@ Measured with `ultralytics` 8.4.215, `executorch` 1.6.0, PyTorch 2.15.0, and ONN
 
 ### Does an ExecuTorch model from Ultralytics use the GPU or NPU of a phone?
 
-No. The export lowers the model to XNNPACK only, which runs on the CPU. ExecuTorch has other backends, such as Core ML, Vulkan, and Qualcomm AI Engine, but a model has to be lowered to them at export, and Ultralytics does not do that. To use the GPU or NPU with an Ultralytics export, see [Core ML](coreml.md) for Apple devices, [Qualcomm QNN](qnn.md) for Snapdragon NPUs, and [LiteRT](litert.md) for Android GPUs and Snapdragon and MediaTek NPUs.
+No. The export lowers the model to XNNPACK only, which runs on the CPU. ExecuTorch has other backends, such as Core ML, Vulkan, and Qualcomm AI Engine, but a model has to be lowered to them at export, and Ultralytics does not do that. To use the GPU or NPU with an Ultralytics export, see [Core ML](coreml.md) for Apple devices, [Qualcomm QNN](qnn.md) for Snapdragon NPUs, and [LiteRT](litert.md) for Android GPUs, Snapdragon NPUs, and the [MediaTek Dimensity 9500](mediatek.md) NPU.
 
 ### Should I use ExecuTorch or LiteRT for a mobile app?
 

@@ -118,7 +118,7 @@ Instance segmentation with YOLO26 has numerous real-world applications across va
 
 ### Waste Management and Recycling
 
-YOLO26 can be used in [waste management facilities](https://www.ultralytics.com/blog/enhancing-waste-management-with-ultralytics-yolo11) to identify and sort different types of materials. The model can segment plastic waste, cardboard, metal, and other recyclables with high precision, enabling automated sorting systems to process waste more efficiently. This is particularly valuable considering that only about 10% of the 7 billion tonnes of plastic waste generated globally gets recycled.
+YOLO26 can be used in [waste management facilities](https://www.ultralytics.com/blog/enhancing-waste-management-with-ultralytics-yolo11) to identify and sort different types of materials. The model can segment plastic waste, cardboard, metal, and other recyclables with high precision, enabling automated sorting systems to process waste more efficiently. This is particularly valuable considering that only about 10% of the 7 billion tonnes of plastic waste generated globally gets recycled. See [where to place cameras in a material recovery facility](https://www.ultralytics.com/blog/material-recovery-facility-cameras).
 
 ### Autonomous Vehicles
 

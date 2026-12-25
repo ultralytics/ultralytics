@@ -15,7 +15,7 @@ from ultralytics.utils import LINUX, LOGGER, WINDOWS
 from ultralytics.utils.checks import check_suffix
 from ultralytics.utils.downloads import is_url
 from ultralytics.utils.plotting import Colors
-from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_13, select_device, smart_inference_mode
+from ultralytics.utils.torch_utils import CUDA_NHWC, TORCH_1_10, TORCH_1_13, select_device, smart_inference_mode
 
 from .backends import (
     AscendBackend,
@@ -172,7 +172,7 @@ class AutoBackend(nn.Module):
         "coreai": CoreAIBackend,
         "saved_model": TensorFlowBackend,
         "pb": TensorFlowBackend,
-        "edgetpu": TensorFlowBackend,
+        "edgetpu": LiteRTBackend,
         "litert": LiteRTBackend,
         "nxp": LiteRTBackend,
         "paddle": PaddleBackend,
@@ -218,7 +218,8 @@ class AutoBackend(nn.Module):
             fp16 (bool): Enable half-precision inference. Supported only on specific backends.
             fuse (bool): Fuse Conv2D + BatchNorm layers for optimization.
             verbose (bool): Enable verbose logging.
-            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 CPUs.
+            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 CPUs and
+                for FP16 on NVIDIA CUDA outside Windows.
             end2end (bool, optional): Select the native detection head before fusion; None preserves its current mode.
         """
         super().__init__()
@@ -234,7 +235,7 @@ class AutoBackend(nn.Module):
             model = deepcopy(model)  # retained backends require normal tensors for fusion and later mutation
 
         # Check if format supports FP16; PyTorch CPU FP16 is slow and breaks some models (e.g. RT-DETR returns no boxes)
-        fp16 &= format in {"onnx", "openvino", "engine"} or (format in {"pt", "torchscript"} and str(device) != "cpu")
+        fp16 &= format in {"pt", "torchscript"} and str(device) != "cpu"
 
         # Set device
         if (
@@ -271,8 +272,8 @@ class AutoBackend(nn.Module):
                 and torch.backends.mkldnn.is_available()
                 and torch.backends.mkldnn.enabled
             )
-            if channels_last is None:
-                channels_last = device_type == "cpu" and supported and (LINUX or WINDOWS)
+            if channels_last is None:  # FP32 gains nothing on CUDA
+                channels_last = fp16 and CUDA_NHWC if device_type == "cuda" else supported and (LINUX or WINDOWS)
             if channels_last and not supported:
                 LOGGER.warning(f"'channels_last=True' is not supported on '{device_type}', ignoring.")
             self.backend.model.to(
@@ -281,7 +282,7 @@ class AutoBackend(nn.Module):
         elif channels_last:
             LOGGER.warning(f"'channels_last=True' applies only to native PyTorch models, ignoring format='{format}'.")
 
-        self.nhwc = format in {"coreml", "saved_model", "pb", "edgetpu", "rknn", "axera"}
+        self.nhwc = format in {"coreml", "saved_model", "pb", "rknn", "axera"}
         self.format = format
 
         # Ensure backend has names (fallback to default if not set by metadata)
@@ -424,14 +425,14 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.engine.exporter import export_formats
 
-        sf = export_formats()["Suffix"]
+        sf = (*export_formats()["Suffix"], ".mlmodel")
         if not is_url(p) and not isinstance(p, str):
             check_suffix(p, sf)
         name = Path(p).name.lower()
         # The suffix ending last wins, then the longest, i.e. 'best.pt.onnx' -> onnx, 'best_qnn.onnx' -> qnn
         matches = [
             (name.rfind(s) + len(s), len(s), f)
-            for s, f in zip([*sf, ".mlmodel"], [*export_formats()["Argument"], "coreml"])
+            for s, f in zip(sf, [*export_formats()["Argument"], "coreml"])
             if s in name
         ]
         format = max(matches)[2] if matches else None

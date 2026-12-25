@@ -172,16 +172,6 @@ def uncrop_boxes_xyxy(boxes: torch.Tensor, crop_box: list[int]) -> torch.Tensor:
     return boxes + offset
 
 
-def uncrop_points(points: torch.Tensor, crop_box: list[int]) -> torch.Tensor:
-    """Uncrop points by adding the crop box offset to their coordinates."""
-    x0, y0, _, _ = crop_box
-    offset = torch.tensor([[x0, y0]], device=points.device)
-    # Check if points has a channel dimension
-    if len(points.shape) == 3:
-        offset = offset.unsqueeze(1)
-    return points + offset
-
-
 def uncrop_masks(masks: torch.Tensor, crop_box: list[int], orig_h: int, orig_w: int) -> torch.Tensor:
     """Uncrop masks by padding them to the original image size, handling coordinate transformations."""
     x0, y0, x1, y1 = crop_box
@@ -222,12 +212,13 @@ def remove_small_regions(mask: np.ndarray, area_thresh: float, mode: str) -> tup
     small_regions = [i + 1 for i, s in enumerate(sizes) if s < area_thresh]
     if not small_regions:
         return mask, False
-    fill_labels = [0, *small_regions]
+    keep = np.zeros(n_labels, dtype=bool)
+    keep[[0, *small_regions]] = True
     if not correct_holes:
-        # If every region is below threshold, keep largest
-        fill_labels = [i for i in range(n_labels) if i not in fill_labels] or [int(np.argmax(sizes)) + 1]
-    mask = np.isin(regions, fill_labels)
-    return mask, True
+        keep = ~keep
+        if not keep.any():  # If every region is below threshold, keep largest
+            keep[int(np.argmax(sizes)) + 1] = True
+    return keep[regions], True
 
 
 def batched_mask_to_box(masks: torch.Tensor) -> torch.Tensor:

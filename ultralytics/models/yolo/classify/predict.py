@@ -10,7 +10,7 @@ from PIL import Image
 from ultralytics.data.augment import classify_transforms
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
-from ultralytics.utils import DEFAULT_CFG, ops
+from ultralytics.utils import ops
 
 
 class ClassificationPredictor(BasePredictor):
@@ -38,19 +38,7 @@ class ClassificationPredictor(BasePredictor):
         - Torchvision classification models can also be passed to the 'model' argument, e.g. model='resnet18'.
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
-        """Initialize the ClassificationPredictor with the specified configuration and set task to 'classify'.
-
-        This constructor initializes a ClassificationPredictor instance, which extends BasePredictor for classification
-        tasks. It ensures the task is set to 'classify' regardless of input configuration.
-
-        Args:
-            cfg (dict): Default configuration dictionary containing prediction settings.
-            overrides (dict, optional): Configuration overrides that take precedence over cfg.
-            _callbacks (dict, optional): Dictionary of callback functions to be executed during prediction.
-        """
-        super().__init__(cfg, overrides, _callbacks)
-        self.args.task = "classify"
+    task = "classify"
 
     def setup_source(self, source):
         """Set up source and inference mode and classify transforms."""
@@ -72,7 +60,15 @@ class ClassificationPredictor(BasePredictor):
             and getattr(self.model, "channels", 3) == 3
         )
         self.host_transforms = T.Compose(tfl[:2]) if split else None
-        self.device_transform = tfl[-1] if split else None
+        self.device_transform = None
+        if split:
+            dtype = torch.half if self.model.fp16 else torch.float
+            mean = torch.as_tensor(tfl[-1].mean, dtype=dtype, device=self.model.device).view(-1, 1, 1)
+            std = torch.as_tensor(tfl[-1].std, dtype=dtype, device=self.model.device).view(-1, 1, 1)
+            if (std == 0).any():
+                raise ValueError(f"std evaluated to zero after conversion to {dtype}, leading to division by zero.")
+            if not ((mean == 0).all() and (std == 1).all()):
+                self.device_transform = (mean, std)
 
     def pre_transform(self, im: list[np.ndarray]) -> list[np.ndarray]:
         """Resize and crop images on the host, leaving uint8 BGR for the device-side conversion."""
@@ -80,13 +76,16 @@ class ClassificationPredictor(BasePredictor):
 
     def preprocess(self, img):
         """Convert input images to model-compatible tensor format with appropriate normalization."""
-        if self.device_transform is None and not isinstance(img, torch.Tensor):
+        if self.host_transforms is None and not isinstance(img, torch.Tensor):
             img = torch.stack([self.transforms(Image.fromarray(cv2.cvtColor(x, cv2.COLOR_BGR2RGB))) for x in img], 0)
             img = img.to(self.model.device)
             return img.half() if self.model.fp16 else img.float()
         is_tensor = isinstance(img, torch.Tensor)
         img = super().preprocess(img)
-        return img if is_tensor else self.device_transform(img)
+        if not is_tensor and self.device_transform is not None:
+            mean, std = self.device_transform
+            img.sub_(mean).div_(std)
+        return img
 
     def postprocess(self, preds, img, orig_imgs):
         """Process predictions to return Results objects with classification probabilities.

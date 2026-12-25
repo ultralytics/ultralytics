@@ -43,7 +43,6 @@ class RegionCounter(BaseSolution):
         self.region_template = {
             "name": "Default Region",
             "polygon": None,
-            "prepared_polygon": None,
             "counts": 0,
             "region_color": (255, 255, 255),
             "text_color": (0, 0, 0),
@@ -80,12 +79,14 @@ class RegionCounter(BaseSolution):
                 f"but got {len(polygon_points)} for '{name}'."
             )
         polygon = self.Polygon(polygon_points)
+        self._shapely.prepare(polygon)
+        cx, cy = int(polygon.centroid.x), int(polygon.centroid.y)
         region = self.region_template.copy()
         region.update(
             {
                 "name": name,
                 "polygon": polygon,
-                "prepared_polygon": self.prep(polygon),
+                "centroid": (cx, cy),
                 "region_color": region_color,
                 "text_color": text_color,
             }
@@ -122,20 +123,21 @@ class RegionCounter(BaseSolution):
 
         for box, cls, track_id, conf in zip(self.boxes, self.clss, self.track_ids, self.confs):
             annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
-            x0, y0, x1, y1 = self.get_enclosing_box(box)
-            center = self.Point(((x0 + x1) / 2, (y0 + y1) / 2))
+        if len(self.track_ids):
+            centers = self._box_centers()[: len(self.track_ids)]
+            xs, ys = centers[:, 0], centers[:, 1]
             for region in self.counting_regions:
-                if region["prepared_polygon"].contains(center):
-                    region["counts"] += 1
-                    self.region_counts[region["name"]] = region["counts"]
+                cnt = int(self._shapely.contains_xy(region["polygon"], xs, ys).sum())
+                region["counts"] = cnt
+                self.region_counts[region["name"]] = cnt
 
         # Display region counts
         for region in self.counting_regions:
             poly = region["polygon"]
-            (x1, y1), (x2, y2) = [(int(poly.centroid.x), int(poly.centroid.y))] * 2
+            x1, y1 = region["centroid"]
             annotator.draw_region(poly.exterior.coords, region["region_color"], self.line_width * 2)
             annotator.adaptive_label(
-                [x1, y1, x2, y2],
+                [x1, y1, x1, y1],
                 label=str(region["counts"]),
                 color=region["region_color"],
                 txt_color=region["text_color"],

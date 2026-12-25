@@ -100,16 +100,15 @@
     </style>
   </head>
   <script>
-    function filterResults(k) {
+    function filterResults(k, btn) {
       const cards = document.querySelectorAll(".grid .card");
       cards.forEach((card, idx) => {
         card.style.display = idx < k ? "block" : "none";
       });
-      const buttons = document.querySelectorAll(".topk-btn");
-      buttons.forEach((btn) => {
-        btn.classList.remove("active");
-      });
-      event.target.classList.add("active");
+      if (btn) {
+        document.querySelectorAll(".topk-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      }
     }
     document.addEventListener("DOMContentLoaded", () => {
       filterResults(10);
@@ -137,9 +136,9 @@
       <button type="submit">Search</button>
       {% if results %}
       <div class="top-k-buttons">
-        <button type="button" class="topk-btn" onclick="filterResults(5)">Top 5</button>
-        <button type="button" class="topk-btn active" onclick="filterResults(10)">Top 10</button>
-        <button type="button" class="topk-btn" onclick="filterResults(30)">Top 30</button>
+        <button type="button" class="topk-btn" onclick="filterResults(5, this)">Top 5</button>
+        <button type="button" class="topk-btn active" onclick="filterResults(10, this)">Top 10</button>
+        <button type="button" class="topk-btn" onclick="filterResults(30, this)">Top 30</button>
       </div>
       {% endif %}
     </form>

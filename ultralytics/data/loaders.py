@@ -7,6 +7,7 @@ import glob
 import math
 import os
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from io import BytesIO
@@ -21,7 +22,7 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 
-from ultralytics.data.utils import FORMATS_HELP_MSG, IMG_FORMATS, VID_FORMATS, tile_windows
+from ultralytics.data.utils import FORMATS_HELP_MSG, IMG_FORMATS, PDF_FORMATS, VID_FORMATS, tile_windows
 from ultralytics.utils import IS_JUPYTER, LOGGER, NUM_THREADS, REQUEST_HEADERS, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.patches import PIL_FALLBACK_SUFFIXES, imread
@@ -338,6 +339,10 @@ class LoadScreenshots:
         self.frame += 1
         return [str(self.screen)], [im0], [s]  # screen, img, string
 
+    def close(self) -> None:
+        """Release the underlying mss screen capture resources."""
+        self.sct.close()
+
 
 class LoadImagesAndVideos:
     """A class for loading and processing images and videos for YOLO object detection.
@@ -403,53 +408,75 @@ class LoadImagesAndVideos:
                 rows = rows[1:] if rows[:1] == [["source"]] else rows  # optional header row
                 path = [p for row in rows for p in row]
             path = [p.strip() for p in path if p.strip()]
-        files = []
+        files, skip_pdf = [], set()
         for p in path if isinstance(path, (list, tuple)) else [path]:
             a = str(Path(p).absolute())  # do not use .resolve() https://github.com/ultralytics/ultralytics/issues/2912
             if parent and not (glob.glob(a, recursive=True) if "*" in a else os.path.exists(a)):
                 a = str((parent / p).absolute())  # resolve unmatched manifest entries relative to the manifest
             if "*" in a:
-                files.extend(sorted(glob.glob(a, recursive=True)))  # glob
+                found = sorted(glob.glob(a, recursive=True))  # glob
+                files.extend(found)
+                if not a.lower().endswith(".pdf"):
+                    skip_pdf.update(found)
             elif os.path.isdir(a):
-                files.extend(sorted(glob.glob(os.path.join(glob.escape(a), "*.*"))))  # dir
+                found = sorted(glob.glob(os.path.join(glob.escape(a), "*.*")))  # dir
+                files.extend(found)
+                skip_pdf.update(found)
             elif os.path.isfile(a):
                 files.append(a)  # files (absolute or relative to CWD)
             else:
                 raise FileNotFoundError(f"{p} does not exist")
 
-        # Define files as images or videos
-        images, videos = [], []
+        # Define files as images, videos, or explicitly specified PDF documents
+        images, videos, pdfs = [], [], []
         for f in files:
             suffix = f.rpartition(".")[-1].lower()  # Get file extension without the dot and lowercase
             if suffix in IMG_FORMATS:
                 images.append(f)
             elif suffix in VID_FORMATS:
                 videos.append(f)
-        ni, nv = len(images), len(videos)
+            elif suffix in PDF_FORMATS and f not in skip_pdf:
+                pdfs.append(f)
+        ni, nv, npdf = len(images), len(videos), len(pdfs)
 
-        self.files = images + videos
-        self.nf = ni + nv  # number of files
+        self.files = images + videos + pdfs
+        self.nf = ni + nv + npdf  # number of files
         self.ni = ni  # number of images
-        self.video_flag = [False] * ni + [True] * nv
-        self.mode = "video" if ni == 0 else "image"  # default to video if no images
+        self.video_flag = [False] * ni + [True] * nv + [False] * npdf
+        self.pdf_flag = [False] * (ni + nv) + [True] * npdf
+        self.mode = "video" if ni == 0 and nv > 0 else "image"
         self.vid_stride = vid_stride  # video frame-rate stride
         self.bs = batch
         self.cv2_flag = IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED)
+        self.pdf = None
+        self.pdf_page = self.pdf_pages = 0
+        self.pdf_hook = None
         if videos and not images:  # mixed sources open the first video after the images
             self._new_video(videos[0])
         else:
             self.cap = None
         if self.nf == 0:
-            raise FileNotFoundError(f"No images or videos found in {source_path}. {FORMATS_HELP_MSG}")
+            raise FileNotFoundError(
+                f"No images, videos, or PDFs found in {source_path}. {FORMATS_HELP_MSG}\ndocuments: {PDF_FORMATS}"
+            )
+
+    def _close_pdf(self):
+        """Release any open PDF document handle and reset page state."""
+        if self.pdf is not None:
+            self.pdf.close()
+            self.pdf = None
+        self.pdf_page = self.pdf_pages = 0
 
     def close(self):
-        """Release the current video capture object, e.g. when inference stops before the video ends."""
+        """Release any open video capture or PDF document handle."""
         if self.cap:
             self.cap.release()
+        self._close_pdf()
 
     def __iter__(self):
         """Iterate through image/video files, yielding source paths, images, and metadata."""
         self.count = 0
+        self._close_pdf()
         return self
 
     def __next__(self) -> tuple[list[str], list[np.ndarray], list[str]]:
@@ -485,6 +512,28 @@ class LoadImagesAndVideos:
                     if self.cap:
                         self.cap.release()
                     if imgs:  # flush so a batch never spans two videos, the next video opens on the next call
+                        break
+            elif self.pdf_flag[self.count]:
+                self.mode = "image"
+                if self.pdf is None:
+                    self._new_pdf(path)
+                if self.pdf_page < self.pdf_pages:
+                    with closing(self.pdf[self.pdf_page]) as page:
+                        with closing(page.render(scale=150 / 72)) as bitmap:
+                            im0 = bitmap.to_numpy().copy()  # BGR uint8; copy detaches from PDFium bitmap buffer
+                        page_path = f"{Path(path).with_suffix('')}_page{self.pdf_page + 1}.jpg"
+                        if self.pdf_hook is not None:
+                            self.pdf_hook(page_path, page, im0.shape[1], im0.shape[0])
+                    if self.cv2_flag == cv2.IMREAD_GRAYSCALE:
+                        im0 = cv2.cvtColor(im0, cv2.COLOR_BGR2GRAY)[..., None]
+                    self.pdf_page += 1
+                    paths.append(page_path)
+                    imgs.append(im0)
+                    info.append(f"pdf {self.count + 1}/{self.nf} (page {self.pdf_page}/{self.pdf_pages}) {path}: ")
+                else:
+                    self._close_pdf()
+                    self.count += 1
+                    if imgs:
                         break
             else:
                 # Handle image files
@@ -528,6 +577,15 @@ class LoadImagesAndVideos:
             raise FileNotFoundError(f"Failed to open video {path}")
         self.frames = math.ceil(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.vid_stride)
 
+    def _new_pdf(self, path: str):
+        """Open a PDF document lazily with pypdfium2 for page-by-page streaming rasterization."""
+        check_requirements("pypdfium2>=5.0.0,!=5.7.0")  # 5.7.0 oversizes text boxes (pypdfium2-team/pypdfium2#421)
+        import pypdfium2 as pdfium
+
+        self.pdf = pdfium.PdfDocument(path)
+        self.pdf_page = 0
+        self.pdf_pages = len(self.pdf)
+
     def __len__(self) -> int:
         """Return the number of batches in the dataset."""
         return math.ceil(self.nf / self.bs)  # number of batches
@@ -565,7 +623,7 @@ class LoadPilAndNumpy:
         """Initialize a loader for PIL and Numpy images, converting inputs to a standardized format.
 
         Args:
-            im0 (PIL.Image.Image | np.ndarray | list): A PIL image, NumPy array, or list including local TIFF paths.
+            im0 (PIL.Image.Image | np.ndarray | list): A PIL image, NumPy array, or list including local image paths.
             channels (int): Number of image channels expected by the model.
         """
         if not isinstance(im0, list):
@@ -591,8 +649,11 @@ class LoadPilAndNumpy:
         """
         if isinstance(im, (str, Path)):
             if (bands := imread(im, IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED))) is None:
-                raise FileNotFoundError(f"Image Not Found {im}")
-            return bands
+                if not Path(im).is_file():
+                    raise FileNotFoundError(f"Image Not Found {im}")
+                with Image.open(im) as pil_im:
+                    return LoadPilAndNumpy._single_check(pil_im, channels)
+            im = bands
         if not isinstance(im, (Image.Image, np.ndarray)):
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)
@@ -627,7 +688,7 @@ class LoadPilAndNumpy:
                 return cv2.cvtColor(im[..., 0], cv2.COLOR_GRAY2BGR)
             return np.repeat(im, channels, axis=2)
         if channels in {1, 2}:
-            gray = cv2.cvtColor(im, cv2.COLOR_BGRA2GRAY if c == 4 else cv2.COLOR_BGR2GRAY)
+            gray = cv2.cvtColor(im if c <= 4 else im[..., :3], cv2.COLOR_BGR2GRAY)
             # OpenCV expands gray-alpha PNGs to BGRA. With no alpha, repeat gray as for a one-band input.
             return gray[..., None] if channels == 1 else np.dstack((gray, im[..., 3] if c == 4 else gray))
         return cv2.cvtColor(im, cv2.COLOR_BGRA2BGR) if u8 and c == 4 else np.ascontiguousarray(im[..., :3])
@@ -732,7 +793,7 @@ def autocast_list(source: list[Any], channels: int = 3) -> list[Image.Image | np
         channels (int): Number of image channels expected by the model.
 
     Returns:
-        (list[PIL.Image.Image | np.ndarray | Path]): PIL images, NumPy arrays, or local multispectral TIFF paths.
+        (list[PIL.Image.Image | np.ndarray | Path]): PIL images, NumPy arrays, or local image paths.
 
     Raises:
         TypeError: If an element is not a supported source type.
@@ -743,14 +804,9 @@ def autocast_list(source: list[Any], channels: int = 3) -> list[Image.Image | np
             if str(im).lower().startswith(("https://", "http://")):  # requests: urllib pre-3.11 lacks 308 redirects
                 import requests  # scoped as slow import
 
-                im = BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content)
-            elif channels > 3 and Path(im).suffix.lower() in {".tif", ".tiff"}:
-                files.append(Path(im))
-                continue
-            im = Image.open(im)
-            filename = im.filename
-            im = ImageOps.exif_transpose(im)
-            im.filename = filename
+                im = Image.open(BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content))
+            else:  # local paths decode faster via imread in LoadPilAndNumpy (falling back to PIL if needed)
+                im = Path(im)
             files.append(im)
         elif isinstance(im, (Image.Image, np.ndarray)):  # PIL or np Image
             files.append(im)

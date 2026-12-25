@@ -77,15 +77,6 @@ class ParkingPtsSelection:
         self.canvas = self.tk.Canvas(self.master, bg="white")  # Canvas widget for displaying images
         self.canvas.pack(side=self.tk.BOTTOM)
 
-        self.image = None  # Variable to store the loaded image
-        self.canvas_image = None  # Reference to the image displayed on the canvas
-        self.canvas_max_width = None  # Maximum allowed width for the canvas
-        self.canvas_max_height = None  # Maximum allowed height for the canvas
-        self.rg_data = None  # Data for region annotation management
-        self.current_box = None  # Stores the currently selected bounding box
-        self.imgh = None  # Height of the current image
-        self.imgw = None  # Width of the current image
-
         # Button frame with buttons
         button_frame = self.tk.Frame(self.master)
         button_frame.pack(side=self.tk.TOP)
@@ -214,6 +205,11 @@ class ParkingManagement(BaseSolution):
 
         with open(self.json_file, encoding="utf-8") as f:
             self.json = json.load(f)
+        self._slots = [
+            (p, *p[:, 0].min(0).tolist(), *p[:, 0].max(0).tolist())
+            for r in self.json
+            for p in (np.array(r["points"], dtype=np.int32).reshape((-1, 1, 2)),)
+        ]
 
         self.pr_info = {"Occupancy": 0, "Available": 0}  # Dictionary for parking information
 
@@ -244,16 +240,13 @@ class ParkingManagement(BaseSolution):
         available_slots, occupied_slots = len(self.json), 0
         annotator = SolutionAnnotator(im0, self.line_width)  # Initialize annotator
 
-        centers = [(int((b[0] + b[2]) / 2), int((b[1] + b[3]) / 2)) for b in map(self.get_enclosing_box, self.boxes)]
-        for region in self.json:
-            # Convert points to a NumPy array with the correct dtype and reshape properly
-            region_polygon = np.array(region["points"], dtype=np.int32).reshape((-1, 1, 2))
+        centers = self._box_centers().astype(int).tolist()
+        for region_polygon, x0, y0, x1, y1 in self._slots:
             region_occupied = False
             for (xc, yc), cls in zip(centers, self.clss):
-                inside_distance = cv2.pointPolygonTest(region_polygon, (xc, yc), False)
-                if inside_distance >= 0:
+                if x0 <= xc <= x1 and y0 <= yc <= y1 and cv2.pointPolygonTest(region_polygon, (xc, yc), False) >= 0:
                     annotator.display_objects_labels(
-                        im0, self.model.names[int(cls)], (104, 31, 17), (255, 255, 255), xc, yc, 10
+                        annotator.im, self.model.names[int(cls)], (104, 31, 17), (255, 255, 255), xc, yc, 10
                     )
                     region_occupied = True
                     break
@@ -262,12 +255,16 @@ class ParkingManagement(BaseSolution):
                 available_slots -= 1
             # Plot regions
             cv2.polylines(
-                im0, [region_polygon], isClosed=True, color=self.occ if region_occupied else self.arc, thickness=2
+                annotator.im,
+                [region_polygon],
+                isClosed=True,
+                color=self.occ if region_occupied else self.arc,
+                thickness=2,
             )
 
         self.pr_info["Occupancy"], self.pr_info["Available"] = occupied_slots, available_slots
 
-        annotator.display_analytics(im0, self.pr_info, (104, 31, 17), (255, 255, 255), 10)
+        annotator.display_analytics(annotator.im, self.pr_info, (104, 31, 17), (255, 255, 255), 10)
 
         plot_im = annotator.result()
         self.display_output(plot_im)  # Display output with base class function

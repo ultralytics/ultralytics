@@ -152,7 +152,7 @@ Benchmark the target device and confirm accelerator placement in its runtime log
 ## Next Steps
 
 - **[LiteRT](litert.md)**: the current export, with its [quantization schemes](litert.md#quantization), [output format](litert.md#output-format), [Android, iOS, and browser deployment guides](litert.md#deployment-guides), [Intel GPU and NPU inference](litert.md#intel-gpu-and-npu-inference), and [current measurements](litert.md#measured-performance).
-- **[TF SavedModel](tf-savedmodel.md)**: `format="saved_model"` still converts through `onnx2tf`. Load its `yolo26n_saved_model/` directory with `YOLO()`, not the channels-last `.tflite` files that the current `format="saved_model"` export writes inside it. Unlike the files of the 8.4.82 `format="tflite"` export above, their raw `(1, 84, 8400)` output has box coordinates in input pixels, and `YOLO()` placed every box in the bottom-right image corner when it loaded such a `yolo26n_float32.tflite`.
+- **[TF SavedModel](tf-savedmodel.md)**: `format="saved_model"` writes a `yolo26n_saved_model/` directory for TensorFlow and TensorFlow Serving. It holds no `.tflite` files; export [LiteRT](litert.md) for those.
 - **[Coral Edge TPU](edge-tpu.md)**: `format="edgetpu"` compiles a full-integer `.tflite` model for Coral accelerators.
 - **[MediaTek Dimensity](mediatek.md)**: Android deployment of LiteRT models on MediaTek phones.
 

@@ -7,14 +7,13 @@ from pathlib import Path
 from threading import Thread
 from urllib.request import Request, urlopen
 
-from ultralytics import SETTINGS, __version__
+from ultralytics import SETTINGS, __version__, utils
 from ultralytics.cfg import MODES, TASKS
 from ultralytics.utils import (
     ARGV,
     ENVIRONMENT,
     GIT,
     IS_PIP_PACKAGE,
-    ONLINE,
     PYTHON_VERSION,
     RANK,
     TESTS_RUNNING,
@@ -88,7 +87,6 @@ class Events:
             SETTINGS["sync"]
             and RANK in {-1, 0}
             and not TESTS_RUNNING
-            and ONLINE
             and (IS_PIP_PACKAGE or GIT.origin == "https://github.com/ultralytics/ultralytics.git")
         )
 
@@ -102,7 +100,7 @@ class Events:
         """
         # An event is named for its mode, so an arbitrary mode becomes an arbitrary event name, and GA4 drops every new
         # name once a property reaches 500 of them - eventually the real ones.
-        if not self.enabled or cfg.mode not in MODES or cfg.task not in TASKS:
+        if not self.enabled or cfg.mode not in MODES or cfg.task not in TASKS or not utils.ONLINE:
             return
 
         # Attempt to enqueue a new event

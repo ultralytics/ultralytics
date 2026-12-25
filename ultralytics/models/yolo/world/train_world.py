@@ -7,7 +7,7 @@ from pathlib import Path
 from ultralytics.data import YOLOConcatDataset, build_grounding, build_yolo_dataset
 from ultralytics.data.utils import check_det_dataset
 from ultralytics.models.yolo.world import WorldTrainer
-from ultralytics.utils import DEFAULT_CFG, LOGGER, SETTINGS
+from ultralytics.utils import LOGGER, SETTINGS
 from ultralytics.utils.checks import check_file
 from ultralytics.utils.torch_utils import unwrap_model
 
@@ -51,21 +51,6 @@ class WorldTrainerFromScratch(WorldTrainer):
         >>> model = YOLOWorld("yolov8s-worldv2.yaml")
         >>> model.train(data=data, trainer=WorldTrainerFromScratch)
     """
-
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
-        """Initialize a WorldTrainerFromScratch object.
-
-        This initializes a trainer for YOLO-World models from scratch, supporting mixed datasets including both object
-        detection and grounding datasets for vision-language capabilities.
-
-        Args:
-            cfg (dict): Configuration dictionary with default parameters for model training.
-            overrides (dict, optional): Dictionary of parameter overrides to customize the configuration.
-            _callbacks (dict, optional): Dictionary of callback functions to run during different stages of training.
-        """
-        if overrides is None:
-            overrides = {}
-        super().__init__(cfg, overrides, _callbacks)
 
     def build_dataset(self, img_path, mode="train", batch=None):
         """Build YOLO Dataset for training or validation.

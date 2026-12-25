@@ -92,7 +92,7 @@ class HailoBackend(BaseBackend):
             (np.ndarray | torch.Tensor | list[torch.Tensor]): Decoded detections, dense outputs (plus prototypes for
                 segmentation), class probabilities, semantic logits or class map, or a depth map, depending on task.
         """
-        im = np.ascontiguousarray(np.clip(im.permute(0, 2, 3, 1).cpu().numpy() * 255, 0, 255).astype(np.uint8))
+        im = im.mul(255).clamp_(0, 255).to(torch.uint8).permute(0, 2, 3, 1).contiguous().cpu().numpy()
         results = self.model.infer({self.input_info.name: im})
         outputs = [results[x.name] for x in self.output_infos]
         if self.task == "segment":
@@ -130,32 +130,34 @@ class HailoBackend(BaseBackend):
                     rows.append(np.concatenate((boxes, class_detections[:, 4:5], classes), axis=1))
             frame = np.concatenate(rows) if rows else np.empty((0, 6), dtype=np.float32)
             frames.append(frame[np.argsort(-frame[:, 4])[:300]])
-        count = max(map(len, frames), default=0)
-        predictions = np.zeros((len(frames), count, 6), dtype=np.float32)
+        predictions = np.zeros((len(frames), 300, 6), dtype=np.float32)
         for i, frame in enumerate(frames):
             predictions[i, : len(frame)] = frame
         return predictions
 
-    def _decode_boxes(self, reg_maps: list[torch.Tensor], angle: torch.Tensor | None = None) -> torch.Tensor:
-        """Run DFL and box decoding on cached anchors, returning (B, A, 4) xywh boxes (rotated if angle given)."""
+    def _decode_boxes(
+        self, reg_maps: list[torch.Tensor], angle: torch.Tensor | None = None, xywh: bool = True
+    ) -> torch.Tensor:
+        """Run optional DFL and box decoding on cached anchors, returning (B, A, 4) boxes (rotated if angle given)."""
         from ultralytics.utils.tal import dist2bbox, dist2rbox, make_anchors
 
         if self._anchors is None:
             strides = [self.input_info.shape[0] / m.shape[2] for m in reg_maps]
             self._anchors = make_anchors(reg_maps, strides)
         anchors, stride_tensor = self._anchors
-        dist = self._dfl(torch.cat([m.flatten(2) for m in reg_maps], 2)).transpose(1, 2)
+        dist = torch.cat([m.flatten(2) for m in reg_maps], 2)
+        if hasattr(self, "_dfl"):
+            dist = self._dfl(dist)
+        dist = dist.transpose(1, 2)
         if angle is not None:
             return dist2rbox(dist, angle, anchors) * stride_tensor
-        return dist2bbox(dist, anchors, xywh=True) * stride_tensor
+        return dist2bbox(dist, anchors, xywh=xywh) * stride_tensor
 
     def _decode_segment(self, outputs: list[np.ndarray]) -> list[torch.Tensor]:
         """Decode raw segmentation tensors (reg, cls, coeff per scale + prototypes) for the predictor's NMS."""
         proto = torch.from_numpy(outputs[-1]).permute(0, 3, 1, 2)
-        k = len(outputs) - 1
-        reg_maps = [torch.from_numpy(x).permute(0, 3, 1, 2) for x in outputs[0:k:3]]
-        cls_maps = [torch.from_numpy(x).permute(0, 3, 1, 2) for x in outputs[1:k:3]]
-        cof_maps = [torch.from_numpy(x).permute(0, 3, 1, 2) for x in outputs[2:k:3]]
+        maps = [torch.from_numpy(x).permute(0, 3, 1, 2) for x in outputs[:-1]]
+        reg_maps, cls_maps, cof_maps = maps[0::3], maps[1::3], maps[2::3]
         boxes = self._decode_boxes(reg_maps)
         cls = torch.cat([x.flatten(2) for x in cls_maps], 2).transpose(1, 2)  # sigmoid baked in at export
         cof = torch.cat([x.flatten(2) for x in cof_maps], 2).transpose(1, 2)
@@ -189,17 +191,10 @@ class HailoBackend(BaseBackend):
 
     def _decode_raw(self, outputs: list[np.ndarray]) -> np.ndarray:
         """Decode branch-first YOLO26 regression and class outputs."""
-        from ultralytics.utils.tal import dist2bbox, make_anchors
-
         split = len(outputs) // 2
         box_maps = [torch.from_numpy(x).permute(0, 3, 1, 2) for x in outputs[:split]]
         cls_maps = [torch.from_numpy(x).permute(0, 3, 1, 2) for x in outputs[split:]]
-        if self._anchors is None:
-            strides = [self.input_info.shape[0] / x.shape[2] for x in box_maps]
-            self._anchors = make_anchors(box_maps, strides)
-        anchors, stride_tensor = self._anchors
-        boxes = torch.cat([x.flatten(2) for x in box_maps], 2).transpose(1, 2)
-        boxes = dist2bbox(boxes, anchors, xywh=not self.end2end) * stride_tensor
+        boxes = self._decode_boxes(box_maps, xywh=not self.end2end)
         scores = torch.cat([x.flatten(2) for x in cls_maps], 2).transpose(1, 2).sigmoid()
         if not self.end2end:
             return torch.cat((boxes, scores), 2).transpose(1, 2).numpy()

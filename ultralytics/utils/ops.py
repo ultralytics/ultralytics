@@ -188,28 +188,28 @@ def segment2box(segment: np.ndarray, width: int = 640, height: int = 640) -> np.
         return np.array([xmin, ymin, xmax, ymax], dtype=segment.dtype)
     if xmax < 0 or ymax < 0 or xmin > width or ymin > height:  # fully outside image
         return np.zeros(4, dtype=segment.dtype)
-    axes = np.array((0, 0, 1, 1))
-    bounds = np.array((0, width, 0, height), dtype=segment.dtype)
-    lims = np.array((height, height, width, width), dtype=segment.dtype)  # (height, width)[axis] per boundary
-    start, delta = segment, np.roll(segment, -1, axis=0) - segment
-    with np.errstate(divide="ignore", invalid="ignore"):
-        t = (bounds - start[:, axes]) / delta[:, axes]
-        i, j = ((t >= 0) & (t <= 1)).nonzero()  # only edges i that reach boundary line j can intersect it
-        inter = start[i] + t[i, j, None] * delta[i]
-    other = inter[np.arange(len(j)), 1 - axes[j]]
-    corners = np.array(((0, 0), (width, 0), (0, height), (width, height)), dtype=segment.dtype)
-    contour = segment.astype(np.float32)
-    points = np.concatenate(
-        (
-            segment[(x >= 0) & (y >= 0) & (x <= width) & (y <= height)],
-            inter[(other >= 0) & (other <= lims[j])],
-            corners[[cv2.pointPolygonTest(contour, tuple(map(float, p)), False) >= 0 for p in corners]],
-        )
-    )
+    visible, points = np.ones(len(segment), bool), []
+    for axis, low, high, size, other_size in ((0, xmin, xmax, width, height), (1, ymin, ymax, height, width)):
+        for bound, crossed, beyond in ((0, low < 0, np.less), (size, high > size, np.greater)):
+            if crossed:  # intersect only the edges whose endpoints lie on different sides of this boundary line
+                outside = beyond(segment[:, axis], bound)
+                visible &= ~outside
+                i = np.flatnonzero(outside != np.concatenate((outside[1:], outside[:1])))
+                start = segment[i]
+                delta = segment[(i + 1) % len(segment)] - start
+                inter = start + ((segment.dtype.type(bound) - start[:, axis]) / delta[:, axis])[:, None] * delta
+                other = inter[:, 1 - axis]
+                points.append(inter[(other >= 0) & (other <= other_size)])
+    for px, py in ((0, 0), (width, 0), (0, height), (width, height)):
+        in_bounds = xmin <= px <= xmax and ymin <= py <= ymax  # only then can the corner be inside the segment
+        if in_bounds and cv2.pointPolygonTest(segment.astype(np.float32), (float(px), float(py)), False) >= 0:
+            points.append([(px, py)])
+    points = np.concatenate((segment.compress(visible, 0), *points))
     if not len(points):
         return np.zeros(4, dtype=segment.dtype)
     x, y = points[:, 0], points[:, 1]  # per-column reductions are much faster than points.min(0) on (N, 2)
-    return np.array([x.min(), y.min(), x.max(), y.max()], dtype=segment.dtype)
+    box = max(x.min(), 0), max(y.min(), 0), min(x.max(), width), min(y.max(), height)  # intersections can round outside
+    return np.array(box, dtype=segment.dtype)
 
 
 def scale_boxes(
@@ -938,34 +938,22 @@ def empty_like(x):
     return torch.empty_like(x, dtype=x.dtype) if isinstance(x, torch.Tensor) else np.empty_like(x, dtype=x.dtype)
 
 
-_assignment_solver = None  # resolved once on first call: SciPy's solver if installed, else the NumPy fallback
+_assignment_solver = None  # resolved once on first call: SciPy's C++ solver if already installed, else NumPy
 
 
-def linear_sum_assignment(cost_matrix, *, fallback=None):
+def linear_sum_assignment(cost_matrix):
     """Solve the rectangular linear sum assignment problem (minimum-cost one-to-one matching).
 
-    Uses `scipy.optimize.linear_sum_assignment` when SciPy is installed, otherwise uses the supplied fallback or an
-    equivalent pure-NumPy implementation of the modified Jonker-Volgenant shortest augmenting path algorithm (Crouse
-    2016). SciPy is imported lazily and is optional. For a rectangular matrix only min(rows, columns) entries are
-    matched.
+    Uses `scipy.optimize.linear_sum_assignment` when SciPy is already installed (SciPy is optional and never
+    auto-installed), otherwise falls back to `_linear_sum_assignment_numpy`, an equivalent pure-NumPy Jonker-Volgenant +
+    shortest augmenting paths solver. For a rectangular matrix only `min(N, M)` entries are matched.
 
-    The NumPy fallback supports `+inf` as a forbidden assignment and raises `ValueError("cost matrix is infeasible")`
-    when no assignment exists; callers must sanitize `NaN` and `-inf`. The two backends may return a different
-    equal-cost assignment under exact ties, but the total cost is identical.
-
-    The NumPy fallback is validated against SciPy with exact optimal-cost parity across ~6.9k randomized cases (every
-    shape including empty/tall/wide, ties, negatives, IoU- and RT-DETR-style matrices, `maximize` via negation,
-    torch-tensor input) plus ~2k independent brute-force global-optimum checks. SciPy's compiled inner loop is faster,
-    but with up to about 100 objects (the smaller dimension) the fallback runs in well under a millisecond:
-
-        cost matrix   NumPy   SciPy
-        300 x 20      0.02ms  0.01ms
-        300 x 80      0.11ms  0.06ms
-        300 x 300     6.2ms   1.6ms
+    Supports `+inf` as a forbidden assignment, raising `ValueError("cost matrix is infeasible")` when no finite
+    assignment exists and `ValueError("matrix contains invalid numeric entries")` for `NaN` or `-inf`. Under exact ties
+    the two backends may select different equal-cost assignments with identical total cost.
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
-        fallback (Callable | None): Solver to use when SciPy is unavailable. Defaults to the NumPy solver.
 
     Returns:
         row_ind (np.ndarray): Row indices of the optimal assignment, sorted ascending, with length min(N, M).
@@ -978,47 +966,130 @@ def linear_sum_assignment(cost_matrix, *, fallback=None):
         5.0
     """
     global _assignment_solver
-    if _assignment_solver is None:  # resolve the backend once, then reuse it on every later call
+    if _assignment_solver is None:  # resolve once on first call, never auto-installing SciPy
         try:
             from scipy.optimize import linear_sum_assignment as solver  # faster compiled C++ solver when installed
 
             _assignment_solver = solver
         except ImportError:
             _assignment_solver = _linear_sum_assignment_numpy
-    cost = np.asarray(cost_matrix, dtype=np.float64)
-    if _assignment_solver is _linear_sum_assignment_numpy and fallback is not None:
-        return fallback(cost)
-    return _assignment_solver(cost)
+    return _assignment_solver(cost_matrix)
 
 
-def _linear_sum_assignment_numpy(a):
-    """Solve the rectangular linear sum assignment problem with NumPy (Jonker-Volgenant SciPy-free fallback).
+def _linear_sum_assignment_numpy(cost_matrix):
+    """Solve the rectangular linear sum assignment problem in pure NumPy (Jonker-Volgenant SciPy-free solver).
 
     Args:
-        a (np.ndarray): Float64 cost matrix of shape (N, M); `+inf` forbids assignments.
+        cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
 
     Returns:
         row_ind (np.ndarray): Row indices of the optimal assignment, sorted ascending, with length min(N, M).
         col_ind (np.ndarray): Column indices matched to each row in row_ind.
     """
+    a = np.asarray(cost_matrix)
+    if a.ndim != 2:
+        raise ValueError(f"expected a 2D array, got {a.ndim}D")
     n, m = a.shape
     if n == 0 or m == 0:
         return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
     transposed = n > m
+    a = np.ascontiguousarray(a.T if transposed else a, dtype=np.float64)
     if transposed:
-        a, n, m = a.T, m, n  # ensure rows <= columns
-    v, p = np.zeros(m), np.zeros(m, np.intp)  # column dual potentials and column->row matches (0 is free)
-    for i in range(1, n + 1):
-        minv, cols = a[i - 1] - v, []  # path costs from the new row and columns visited by its path
-        for _ in range(i):  # grow a shortest augmenting path from row i
+        n, m = m, n  # ensure rows <= columns
+
+    # Phase 1: Greedy row match with zero-copy fast exit when every row claims a distinct column
+    best_j = a.argmin(axis=1)
+    ar = np.arange(1, n + 1, dtype=np.intp)
+    row_min = a[ar - 1, best_j]
+    if not np.isfinite(row_min).all():
+        raise ValueError(
+            "cost matrix is infeasible" if np.all(row_min > -np.inf) else "matrix contains invalid numeric entries"
+        )
+    p = np.zeros(m, dtype=np.intp)  # column -> matched row (1-indexed; 0 is free)
+    p[best_j] = ar
+    if np.count_nonzero(p) == n:
+        if transposed:
+            order = np.argsort(best_j, kind="stable")
+            return best_j[order], (ar - 1)[order]
+        return ar - 1, best_j
+
+    # Reduce square matrices (row + column mins) to tighten duals before augmenting
+    if n == m:
+        a = a - row_min[:, None]
+        col_min = a.min(axis=0)
+        if np.any(col_min == np.inf):
+            raise ValueError("cost matrix is infeasible")
+        if col_min.any():
+            a -= col_min
+            best_j = a.argmin(axis=1)
+            p.fill(0)
+            p[best_j] = ar
+
+    v = np.zeros(m, dtype=np.float64)  # column dual potentials
+    unmatched = np.flatnonzero(p[best_j] != ar)
+
+    # Vectorized reduction transfer: tighten duals on columns claimed by a single row
+    if unmatched.size:
+        ucols = np.flatnonzero(np.bincount(best_j, minlength=m) == 1)
+        if ucols.size:
+            urows = p[ucols] - 1
+            sub = a[urows]
+            ri = np.arange(len(urows))
+            diag = sub[ri, ucols]
+            sub[ri, ucols] = np.inf
+            mu = sub.min(axis=1) - diag
+            fin = np.isfinite(mu) & (mu > 0)
+            if fin.any():
+                v[ucols[fin]] -= mu[fin]
+
+    # Phase 2: 1-pass capped Jonker-Volgenant augmenting row reduction
+    rem = []
+    for i in unmatched:
+        r, steps = int(i), 0
+        while True:
+            rc = a[r] - v
+            j1 = int(rc.argmin())
+            u1 = rc[j1]
+            if u1 == np.inf:
+                raise ValueError("cost matrix is infeasible")
+            if not p[j1]:
+                p[j1] = r + 1
+                break
+            rc[j1] = np.inf
+            j2 = int(rc.argmin())
+            u2 = rc[j2]
+            if u1 < u2:
+                if steps >= 12 or not math.isfinite(nv := v[j1] - (u2 - u1)):
+                    rem.append(r)
+                    break
+                v[j1] = nv
+                p[j1], r, steps = r + 1, int(p[j1]) - 1, steps + 1
+            elif not p[j2]:
+                p[j2] = r + 1
+                break
+            elif (fh := ((p == 0) & (rc == u1)).nonzero()[0]).size:
+                p[int(fh[0])] = r + 1
+                break
+            else:
+                rem.append(r)
+                break
+
+    # Phase 3: Shortest augmenting paths (Dijkstra) for any remaining rows
+    for i in rem:
+        free = (p == 0).nonzero()[0]
+        minv, cols, dist = a[i] - v, [], []
+        for _ in range(n + 1):
             j0 = int(minv.argmin())
             delta = minv[j0]
-            if delta == np.inf:
+            if not math.isfinite(delta):
                 raise ValueError("cost matrix is infeasible")
             if not p[j0]:
                 break
+            if (not cols or delta == dist[-1]) and (fh := free[minv[free] == delta]).size:
+                j0 = int(fh[0])
+                break
             if not cols:
-                vm, dist, costs = v.copy(), [], [minv.copy()]  # vm: column potentials, -inf on visited columns
+                vm, costs = v.copy(), [minv.copy()]  # vm: column potentials, -inf on visited columns
             cols.append(j0)
             dist.append(delta)
             vm[j0], minv[j0] = -np.inf, np.inf
@@ -1031,9 +1102,12 @@ def _linear_sum_assignment_numpy(a):
             v[cols] += np.subtract(dist, delta)
             while k := next(k for k, c in enumerate(costs) if c[j0] == delta):  # augment along the path
                 p[j0], j0, delta = p[cols[k - 1]], cols[k - 1], dist[k - 1]
-        p[j0] = i
+        p[j0] = i + 1
+
     cols = np.nonzero(p)[0]
     rows = p[cols] - 1
-    row_ind, col_ind = (cols, rows) if transposed else (rows, cols)
-    order = np.argsort(row_ind, kind="stable")  # match scipy's row-sorted output
-    return row_ind[order].astype(np.intp), col_ind[order].astype(np.intp)
+    if transposed:
+        return cols, rows
+    col_ind = np.empty(n, dtype=np.intp)
+    col_ind[rows] = cols
+    return ar - 1, col_ind

@@ -127,8 +127,12 @@ def onnx2qnn(
 
             from ultralytics.utils.export.onnx import onnx_calibration_reader
 
-            dims = [d.dim_value for d in onnx.load(str(onnx_file)).graph.input[0].type.tensor_type.shape.dim]
-            if len(dims) == 4 and dims[3] in {1, 3} and dims[1] not in {1, 3}:  # channel-last graph (QNNModel)
+            channels = int((metadata or {}).get("channels", 3))
+            dims = [
+                d.dim_value
+                for d in onnx.load(str(onnx_file), load_external_data=False).graph.input[0].type.tensor_type.shape.dim
+            ]
+            if len(dims) == 4 and dims[3] == channels and dims[1] != channels:  # channel-last graph (QNNModel)
                 nchw_transform = transform_fn
 
                 def transform_fn(data_item):

@@ -6,7 +6,7 @@ import torch
 
 from ultralytics.engine.results import Results
 from ultralytics.models.yolo.detect.predict import DetectionPredictor
-from ultralytics.utils import DEFAULT_CFG, ops
+from ultralytics.utils import ops
 
 
 class SegmentationPredictor(DetectionPredictor):
@@ -33,19 +33,7 @@ class SegmentationPredictor(DetectionPredictor):
         >>> predictor.predict_cli()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
-        """Initialize the SegmentationPredictor with configuration, overrides, and callbacks.
-
-        This class specializes in processing segmentation model outputs, handling both bounding boxes and masks in the
-        prediction results.
-
-        Args:
-            cfg (dict): Configuration for the predictor.
-            overrides (dict, optional): Configuration overrides that take precedence over cfg.
-            _callbacks (dict, optional): Dictionary of callback functions to be invoked during prediction.
-        """
-        super().__init__(cfg, overrides, _callbacks)
-        self.args.task = "segment"
+    task = "segment"
 
     def postprocess(self, preds, img, orig_imgs):
         """Apply non-max suppression and process segmentation detections for each image in the input batch.

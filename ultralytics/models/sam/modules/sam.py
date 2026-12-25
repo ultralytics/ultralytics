@@ -362,6 +362,8 @@ class SAM2Model(torch.nn.Module):
             "See https://docs.ultralytics.com/models/sam-2/ for examples."
         )
 
+    _two_way_transformer = SAM2TwoWayTransformer
+
     def _build_sam_heads(self):
         """Build SAM-style prompt encoder and mask decoder for image segmentation tasks."""
         self.sam_prompt_embed_dim = self.hidden_dim
@@ -379,7 +381,7 @@ class SAM2Model(torch.nn.Module):
         )
         self.sam_mask_decoder = SAM2MaskDecoder(
             num_multimask_outputs=3,
-            transformer=SAM2TwoWayTransformer(
+            transformer=self._two_way_transformer(
                 depth=2,
                 embedding_dim=self.sam_prompt_embed_dim,
                 mlp_dim=2048,
@@ -557,7 +559,7 @@ class SAM2Model(torch.nn.Module):
         high_res_masks = mask_inputs_float * out_scale + out_bias
         low_res_masks = F.interpolate(
             high_res_masks,
-            size=(high_res_masks.size(-2) // 4, high_res_masks.size(-1) // 4),
+            size=self.sam_prompt_encoder.mask_input_size,
             align_corners=False,
             mode="bilinear",
             antialias=True,  # use antialias for downsampling
@@ -596,9 +598,13 @@ class SAM2Model(torch.nn.Module):
             object_score_logits,
         )
 
+    def _encode_image(self, img_batch: torch.Tensor):
+        """Run the image encoder backbone on an image batch."""
+        return self.image_encoder(img_batch)
+
     def forward_image(self, img_batch: torch.Tensor):
         """Process image batch through encoder to extract multi-level features for SAM model."""
-        backbone_out = self.image_encoder(img_batch)
+        backbone_out = self._encode_image(img_batch)
         if self.use_high_res_features_in_sam:
             # precompute projected level 0 and level 1 features in SAM decoder
             # to avoid running it again on every SAM click
@@ -745,7 +751,7 @@ class SAM2Model(torch.nn.Module):
                     # a temporal positional embedding based on how far each object pointer is from
                     # the current frame (sine embedding normalized by the max pointer num).
                     if self.add_tpos_enc_to_obj_ptrs:
-                        t_diff_max = max_obj_ptrs_in_encoder - 1
+                        t_diff_max = max(max_obj_ptrs_in_encoder - 1, 1)
                         tpos_dim = C if self.proj_tpos_enc_in_obj_ptrs else self.mem_dim
                         obj_pos = torch.tensor(pos_list, device=device, dtype=current_vision_feats[-1].dtype)
                         obj_pos = get_1d_sine_pe(obj_pos / t_diff_max, dim=tpos_dim)
@@ -1041,6 +1047,8 @@ class SAM2Model(torch.nn.Module):
 class SAM3Model(SAM2Model):
     """SAM3Model class for Segment Anything Model 3 with memory-based video object segmentation capabilities."""
 
+    _two_way_transformer = TwoWayTransformer
+
     def __init__(
         self,
         image_encoder,
@@ -1049,102 +1057,22 @@ class SAM3Model(SAM2Model):
         num_maskmem=7,
         image_size=1008,
         backbone_stride=14,
-        sigmoid_scale_for_mem_enc=1,
-        sigmoid_bias_for_mem_enc=0,
-        binarize_mask_from_pts_for_mem_enc=False,
-        use_mask_input_as_output_without_sam=False,
-        max_cond_frames_in_attn=-1,
-        directly_add_no_mem_embed=False,
-        use_high_res_features_in_sam=False,
-        multimask_output_in_sam=False,
-        multimask_min_pt_num=1,
-        multimask_max_pt_num=1,
-        multimask_output_for_tracking=False,
-        use_multimask_token_for_obj_ptr: bool = False,
-        iou_prediction_use_sigmoid=False,
-        memory_temporal_stride_for_eval=1,
-        non_overlap_masks_for_mem_enc=False,
-        use_obj_ptrs_in_encoder=False,
-        max_obj_ptrs_in_encoder=16,
-        add_tpos_enc_to_obj_ptrs=True,
-        proj_tpos_enc_in_obj_ptrs=False,
-        use_signed_tpos_enc_to_obj_ptrs=False,
-        only_obj_ptrs_in_the_past_for_eval=False,
-        pred_obj_scores: bool = False,
-        pred_obj_scores_mlp: bool = False,
-        fixed_no_obj_ptr: bool = False,
-        soft_no_obj_ptr: bool = False,
-        use_mlp_for_obj_ptr_proj: bool = False,
-        no_obj_embed_spatial: bool = False,
-        sam_mask_decoder_extra_args=None,
-        compile_image_encoder: bool = False,
+        **kwargs,
     ):
-        """Initialize SAM3Model with the same arguments as SAM2Model, replacing the mask decoder transformer."""
+        """Initialize SAM3Model with SAM3 default image size, backbone stride, and TwoWayTransformer decoder."""
         super().__init__(
             image_encoder,
             memory_attention,
             memory_encoder,
-            num_maskmem,
-            image_size,
-            backbone_stride,
-            sigmoid_scale_for_mem_enc,
-            sigmoid_bias_for_mem_enc,
-            binarize_mask_from_pts_for_mem_enc,
-            use_mask_input_as_output_without_sam,
-            max_cond_frames_in_attn,
-            directly_add_no_mem_embed,
-            use_high_res_features_in_sam,
-            multimask_output_in_sam,
-            multimask_min_pt_num,
-            multimask_max_pt_num,
-            multimask_output_for_tracking,
-            use_multimask_token_for_obj_ptr,
-            iou_prediction_use_sigmoid,
-            memory_temporal_stride_for_eval,
-            non_overlap_masks_for_mem_enc,
-            use_obj_ptrs_in_encoder,
-            max_obj_ptrs_in_encoder,
-            add_tpos_enc_to_obj_ptrs,
-            proj_tpos_enc_in_obj_ptrs,
-            use_signed_tpos_enc_to_obj_ptrs,
-            only_obj_ptrs_in_the_past_for_eval,
-            pred_obj_scores,
-            pred_obj_scores_mlp,
-            fixed_no_obj_ptr,
-            soft_no_obj_ptr,
-            use_mlp_for_obj_ptr_proj,
-            no_obj_embed_spatial,
-            sam_mask_decoder_extra_args,
-            compile_image_encoder,
-        )
-        self.sam_mask_decoder = SAM2MaskDecoder(
-            num_multimask_outputs=3,
-            transformer=TwoWayTransformer(
-                depth=2,
-                embedding_dim=self.sam_prompt_embed_dim,
-                mlp_dim=2048,
-                num_heads=8,
-            ),
-            transformer_dim=self.sam_prompt_embed_dim,
-            iou_head_depth=3,
-            iou_head_hidden_dim=256,
-            use_high_res_features=self.use_high_res_features_in_sam,
-            iou_prediction_use_sigmoid=self.iou_prediction_use_sigmoid,
-            pred_obj_scores=self.pred_obj_scores,
-            pred_obj_scores_mlp=self.pred_obj_scores_mlp,
-            use_multimask_token_for_obj_ptr=self.use_multimask_token_for_obj_ptr,
-            **(self.sam_mask_decoder_extra_args or {}),
+            num_maskmem=num_maskmem,
+            image_size=image_size,
+            backbone_stride=backbone_stride,
+            **kwargs,
         )
 
-    def forward_image(self, img_batch: torch.Tensor):
-        """Process image batch through encoder to extract multi-level features for SAM model."""
-        backbone_out = self.image_encoder.forward_image_sam2(img_batch)
-        if self.use_high_res_features_in_sam:
-            # precompute projected level 0 and level 1 features in SAM decoder
-            # to avoid running it again on every SAM click
-            backbone_out["backbone_fpn"][0] = self.sam_mask_decoder.conv_s0(backbone_out["backbone_fpn"][0])
-            backbone_out["backbone_fpn"][1] = self.sam_mask_decoder.conv_s1(backbone_out["backbone_fpn"][1])
-        return backbone_out
+    def _encode_image(self, img_batch: torch.Tensor):
+        """Run the SAM3 image encoder backbone in SAM2-compatible mode."""
+        return self.image_encoder.forward_image_sam2(img_batch)
 
     def set_imgsz(self, imgsz: tuple[int, int]):
         """Set the image size for the model and mask downsampler."""

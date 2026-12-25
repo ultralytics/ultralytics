@@ -79,26 +79,29 @@ class HungarianMatcher(nn.Module):
         the optimal bipartite assignment between predictions and ground truth.
 
         Args:
-            pred_bboxes (torch.Tensor): Predicted bounding boxes with shape (batch_size, num_queries, 4).
+            pred_bboxes (torch.Tensor): Predicted bounding boxes with shape (batch_size, num_queries, 4) or (num_layers,
+                batch_size, num_queries, 4).
             pred_scores (torch.Tensor): Predicted classification scores with shape (batch_size, num_queries,
-                num_classes).
+                num_classes) or (num_layers, batch_size, num_queries, num_classes).
             gt_bboxes (torch.Tensor): Ground truth bounding boxes with shape (num_gts, 4).
             gt_cls (torch.Tensor): Ground truth class labels with shape (num_gts,).
             gt_groups (list[int]): Number of ground truth boxes for each image in the batch.
 
         Returns:
-            (list[tuple[torch.Tensor, torch.Tensor]]): A list of size batch_size, each element is a tuple (index_i,
-                index_j), where index_i is the tensor of indices of the selected predictions (in order) and index_j is
-                the tensor of indices of the corresponding selected ground truth targets (in order), offset into the
-                concatenated `gt_bboxes`. For each batch element, len(index_i) = len(index_j) =
+            (list[tuple[torch.Tensor, torch.Tensor]]): A list of size batch_size (or num_layers * batch_size for 4D
+                inputs, ordered by layer then batch), where each element is a tuple (index_i, index_j) with `index_i`
+                the selected prediction indices and `index_j` the corresponding ground truth target indices offset into
+                the concatenated `gt_bboxes`. For each entry, len(index_i) = len(index_j) =
                 min(num_queries, num_target_boxes).
         """
-        bs, nq, _ = pred_scores.shape
+        if pred_scores.ndim == 3:
+            pred_bboxes, pred_scores = pred_bboxes[None], pred_scores[None]
+        nl, bs, nq, _ = pred_scores.shape
 
         if sum(gt_groups) == 0:
-            return [(torch.tensor([], dtype=torch.long), torch.tensor([], dtype=torch.long)) for _ in range(bs)]
+            return [(torch.tensor([], dtype=torch.long), torch.tensor([], dtype=torch.long)) for _ in range(nl * bs)]
 
-        # Pad targets to compute costs within each image.
+        # Pad targets to compute costs within each image across all decoder layers at once.
         gt_bboxes = torch.nn.utils.rnn.pad_sequence(gt_bboxes.split(gt_groups), batch_first=True)
         gt_cls = torch.nn.utils.rnn.pad_sequence(gt_cls.split(gt_groups), batch_first=True)
         pred_scores = pred_scores.detach().float()  # avoid saturated AMP probabilities and non-finite focal costs
@@ -106,7 +109,7 @@ class HungarianMatcher(nn.Module):
         pred_bboxes = pred_bboxes.detach().float()
 
         # Compute classification cost
-        pred_scores = pred_scores.gather(2, gt_cls[:, None].expand(-1, nq, -1))
+        pred_scores = pred_scores.gather(3, gt_cls[None, :, None].expand(nl, -1, nq, -1))
         if self.use_fl:
             neg_cost_class = (1 - self.alpha) * (pred_scores**self.gamma) * (-(1 - pred_scores + 1e-8).log())
             pos_cost_class = self.alpha * ((1 - pred_scores) ** self.gamma) * (-(pred_scores + 1e-8).log())
@@ -115,10 +118,10 @@ class HungarianMatcher(nn.Module):
             cost_class = -pred_scores
 
         # Compute L1 cost between boxes
-        cost_bbox = (pred_bboxes.unsqueeze(2) - gt_bboxes.unsqueeze(1)).abs().sum(-1)
+        cost_bbox = (pred_bboxes.unsqueeze(3) - gt_bboxes[None, :, None]).abs().sum(-1)
 
         # Compute GIoU cost between boxes within each image
-        cost_giou = 1.0 - bbox_iou(pred_bboxes.unsqueeze(2), gt_bboxes.unsqueeze(1), xywh=True, GIoU=True).squeeze(-1)
+        cost_giou = 1.0 - bbox_iou(pred_bboxes.unsqueeze(3), gt_bboxes[None, :, None], xywh=True, GIoU=True).squeeze(-1)
 
         # Combine costs into final cost matrix
         C = (
@@ -131,11 +134,12 @@ class HungarianMatcher(nn.Module):
         C[C.isnan() | C.isinf()] = 0.0
 
         C = C.cpu()
-        indices = [linear_sum_assignment(c[:, :n]) for c, n in zip(C, gt_groups)]
-        gt_groups = torch.as_tensor([0, *gt_groups[:-1]]).cumsum_(0)  # (idx for queries, idx for gt)
+        gt_offsets = torch.as_tensor([0, *gt_groups[:-1]]).cumsum_(0)  # (idx for queries, idx for gt)
         return [
-            (torch.tensor(i, dtype=torch.long), torch.tensor(j, dtype=torch.long) + gt_groups[k])
-            for k, (i, j) in enumerate(indices)
+            (torch.tensor(i, dtype=torch.long), torch.tensor(j, dtype=torch.long) + gt_offsets[k])
+            for c_layer in C
+            for k, (c, n) in enumerate(zip(c_layer, gt_groups))
+            for i, j in (linear_sum_assignment(c[:, :n]),)
         ]
 
 

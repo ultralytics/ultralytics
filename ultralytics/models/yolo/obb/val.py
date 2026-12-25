@@ -6,7 +6,6 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import torch
 
 from ultralytics.models.yolo.detect import DetectionValidator
@@ -43,21 +42,8 @@ class OBBValidator(DetectionValidator):
         >>> validator(model=args["model"])
     """
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None) -> None:
-        """Initialize OBBValidator and set task to 'obb', metrics to OBBMetrics.
-
-        This constructor initializes an OBBValidator instance for validating Oriented Bounding Box (OBB) models. It
-        extends the DetectionValidator class and configures it specifically for the OBB task.
-
-        Args:
-            dataloader (torch.utils.data.DataLoader, optional): DataLoader to be used for validation.
-            save_dir (str | Path, optional): Directory to save results.
-            args (dict, optional): Arguments containing validation parameters.
-            _callbacks (dict, optional): Dictionary of callback functions to be called during validation.
-        """
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.args.task = "obb"
-        self.metrics = OBBMetrics()
+    task = "obb"
+    metrics_cls = OBBMetrics
 
     def init_metrics(self, model: torch.nn.Module) -> None:
         """Initialize evaluation metrics for YOLO obb validation.
@@ -94,40 +80,7 @@ class OBBValidator(DetectionValidator):
             (Iterator[dict[str, Any]]): Prepared annotations of each image in the batch.
         """
         h, w = batch["img"].shape[2:]
-        return super()._prepare_batch(batch, bboxes=batch["bboxes"] * torch.tensor((w, h, w, h, 1), device=self.device))
-
-    def plot_predictions(
-        self, batch: dict[str, Any], preds: list[dict[str, torch.Tensor]], ni: int, max_det: int | None = None
-    ) -> None:
-        """Plot predicted bounding boxes on input images and save the result.
-
-        Args:
-            batch (dict[str, Any]): Batch data containing images, file paths, and other metadata.
-            preds (list[dict[str, torch.Tensor]]): List of prediction dictionaries for each image in the batch.
-            ni (int): Batch index used for naming the output file.
-            max_det (int | None): Maximum number of detections to plot per image, defaults to `args.max_det`.
-
-        Examples:
-            >>> validator = OBBValidator()
-            >>> batch = {"img": images, "im_file": paths}
-            >>> preds = [{"bboxes": torch.rand(10, 5), "cls": torch.zeros(10), "conf": torch.rand(10)}]
-            >>> validator.plot_predictions(batch, preds, 0)
-        """
-        if not preds:
-            return
-        for i, pred in enumerate(preds):
-            pred["batch_idx"] = torch.ones_like(pred["conf"]) * i
-        keys = preds[0].keys()
-        max_det = max_det or self.args.max_det
-        batched_preds = {k: torch.cat([x[k][:max_det] for x in preds], dim=0) for k in keys}
-        self._plot_images(
-            images=batch["img"],
-            labels=batched_preds,
-            paths=batch["im_file"],
-            fname=self.save_dir / f"val_batch{ni}_pred.jpg",
-            names=self.names,
-            class_colors=self.data.get("colors"),
-        )
+        return super()._prepare_batch(batch, bboxes=batch["bboxes"] * batch["bboxes"].new_tensor((w, h, w, h, 1)))
 
     def pred_to_json(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> None:
         """Convert YOLO predictions to COCO JSON format with rotated bounding box information.
@@ -158,43 +111,6 @@ class OBBValidator(DetectionValidator):
                     "poly": [round(x, 3) for x in b],
                 }
             )
-
-    def save_one_txt(self, predn: dict[str, torch.Tensor], save_conf: bool, shape: tuple[int, int], file: Path) -> None:
-        """Save YOLO OBB detections to a text file in normalized coordinates.
-
-        Args:
-            predn (dict[str, torch.Tensor]): Prediction dictionary containing 'bboxes', 'conf', and 'cls' keys with
-                bounding box coordinates (including angle), confidence scores, and class predictions.
-            save_conf (bool): Whether to save confidence scores in the text file.
-            shape (tuple[int, int]): Original image shape in format (height, width).
-            file (Path): Output file path to save detections.
-
-        Examples:
-            >>> validator = OBBValidator()
-            >>> predn = {
-            ...     "bboxes": torch.tensor([[100, 100, 50, 30, 45]]),
-            ...     "conf": torch.tensor([0.9]),
-            ...     "cls": torch.tensor([0]),
-            ... }
-            >>> validator.save_one_txt(predn, True, (640, 480), Path("detection.txt"))
-        """
-        from ultralytics.engine.results import Results
-
-        Results(
-            np.zeros((shape[0], shape[1]), dtype=np.uint8),
-            path=None,
-            names=self.names,
-            obb=torch.cat([predn["bboxes"], predn["conf"].unsqueeze(-1), predn["cls"].unsqueeze(-1)], dim=1),
-        ).save_txt(file, save_conf=save_conf)
-
-    def scale_preds(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> dict[str, torch.Tensor]:
-        """Scale predictions to the original image size."""
-        return {
-            **predn,
-            "bboxes": ops.scale_boxes(
-                pbatch["imgsz"], predn["bboxes"].clone(), pbatch["ori_shape"], ratio_pad=pbatch["ratio_pad"], xywh=True
-            ),
-        }
 
     def eval_json(self, stats: dict[str, Any]) -> dict[str, Any]:
         """Evaluate YOLO output in JSON format and save predictions in DOTA format.
@@ -236,7 +152,7 @@ class OBBValidator(DetectionValidator):
                 merged_results[image_id].append([r[0] + x, r[1] + y, *r[2:], d["score"], d["category_id"] - 1])
             for image_id, bbox in merged_results.items():
                 bbox = torch.tensor(bbox)
-                max_wh = torch.max(bbox[:, :2]).item() * 2
+                max_wh = (bbox[:, :2].clamp(min=0) + bbox[:, 2:4]).max().item() * 2
                 c = bbox[:, 6:7] * max_wh  # classes
                 scores = bbox[:, 5]  # scores
                 b = bbox[:, :5].clone()

@@ -14,6 +14,7 @@ from ultralytics.utils.metrics import bbox_ioa
 from ..utils import LOGGER
 from .basetrack import TrackState
 from .bot_sort import BOTrack
+from .utils import matching
 from .utils.gmc import GMC
 from .utils.kalman_filter import KalmanFilterXYWH
 from .utils.reid import smooth_feature
@@ -32,6 +33,9 @@ def _hmiou_distance(tracks_a: list[TTSTrack], tracks_b: list[TTSTrack]) -> tuple
     n, m = len(tracks_a), len(tracks_b)
     if n == 0 or m == 0:
         return np.zeros((n, m), dtype=np.float32), np.ones((n, m), dtype=np.float32)
+    if tracks_a[0].angle is not None:
+        iou_dist = matching.iou_distance(tracks_a, tracks_b)
+        return 1.0 - iou_dist, iou_dist
     boxes_a = np.ascontiguousarray([track.xyxy for track in tracks_a], dtype=np.float32)
     boxes_b = np.ascontiguousarray([track.xyxy for track in tracks_b], dtype=np.float32)
     iou_sim = bbox_ioa(boxes_a, boxes_b, iou=True)
@@ -115,8 +119,8 @@ def _track_aware_nms(
     n_tracks, n_dets = len(tracks), len(dets)
     if n_tracks + n_dets < 2:
         return allow.tolist()
-    boxes = np.ascontiguousarray([obj.xyxy for obj in tracks + dets], dtype=np.float32)
-    iou = bbox_ioa(boxes, boxes, iou=True)
+    objs = tracks + dets
+    iou = 1.0 - matching.iou_distance(objs, objs)
 
     if n_tracks:
         allow &= iou[n_tracks:, :n_tracks].max(axis=1) <= tai_thr
@@ -263,71 +267,53 @@ class TTSTrack(BOTrack):
         target = frame_id - dt
         for fid, box in self._history:
             if fid == target:
-                return box.copy()
+                return box
         if self._history:
-            return self._history[-1][1].copy()
+            return self._history[-1][1]
         return self.xyxy
 
     def activate(self, kalman_filter: KalmanFilterXYWH, frame_id: int) -> None:
         """Initialize Kalman state and set the track to New, or directly to Tracked when `min_track_len <= 1`."""
-        self.kalman_filter = kalman_filter
-        self.track_id = self.next_id()
-        self.mean, self.covariance = kalman_filter.initiate(self.convert_coords(self._tlwh))
+        super().activate(kalman_filter, frame_id)
         self._history.append((frame_id, self.xyxy))
-        self.tracklet_len = 0
-        self.state = TrackState.Tracked if self.min_track_len <= 1 else TrackState.New
+        if self.min_track_len > 1:
+            self.state = TrackState.New
         self.is_activated = frame_id == 1 or self.state == TrackState.Tracked
-        self.frame_id = self.start_frame = frame_id
 
     def re_activate(self, new_track, frame_id: int, new_id: bool = False) -> None:
         """Rebind a lost track to a fresh detection via NSA-Kalman."""
         self.prev_score = self.score
-        self.mean, self.covariance = self.kalman_filter.update(
-            self.mean, self.covariance, self.convert_coords(new_track.tlwh), confidence=new_track.score
-        )
+        self._update_from_detection(new_track, frame_id, confidence=new_track.score)
         self._history.append((frame_id, self.xyxy))
-        self.score = new_track.score  # set before update_features so the EMA weight uses the current confidence
         if new_track.curr_feat is not None:
             self.update_features(new_track.curr_feat)
         self.tracklet_len = 0
         self.state = TrackState.Tracked
         self.is_activated = True
-        self.frame_id = frame_id
         if new_id:
             self.track_id = self.next_id()
-        self.cls, self.idx = new_track.cls, new_track.idx
-        if self.angle is not None:  # keep the half-turn form (θ or θ ± π) nearest the track angle, so it never flips
-            self.angle = new_track.angle - np.pi * round((new_track.angle - self.angle) / np.pi)
 
     def update(self, new_track, frame_id: int) -> None:
         """Update a matched track with a new detection; promote to Tracked after min_track_len."""
-        self.frame_id = frame_id
         self.tracklet_len += 1
         self.prev_score = self.score
-        self.mean, self.covariance = self.kalman_filter.update(
-            self.mean, self.covariance, self.convert_coords(new_track.tlwh), confidence=new_track.score
-        )
-        self._history.append((frame_id, new_track.xyxy))
-
-        velocity = np.zeros((4, 2), dtype=np.float32)
+        self._update_from_detection(new_track, frame_id, confidence=new_track.score)
         curr_box = new_track.xyxy
+        velocity = np.zeros((4, 2), dtype=np.float32)
         for dt in range(1, self._delta_t + 1):
             delta = curr_box - self.get_history_box(frame_id, dt)
             dx, dy = delta[_CORNER_DX_IDX], delta[_CORNER_DY_IDX]
             norm = np.sqrt(dx * dx + dy * dy) + 1e-5
-            velocity += np.stack([dx / norm, dy / norm], axis=-1) / dt
-        self.velocity = velocity / self._delta_t
+            velocity[:, 0] += dx / (norm * dt)
+            velocity[:, 1] += dy / (norm * dt)
+        self.velocity = velocity / sum(1.0 / dt for dt in range(1, self._delta_t + 1))
+        self._history.append((frame_id, curr_box))
 
-        self.score = new_track.score  # set before update_features so the EMA weight uses the current confidence
         if new_track.curr_feat is not None:
             self.update_features(new_track.curr_feat)
-
         if self.state == TrackState.Tracked or self.tracklet_len + 1 >= self.min_track_len:
             self.state = TrackState.Tracked
             self.is_activated = True
-        self.cls, self.idx = new_track.cls, new_track.idx
-        if self.angle is not None:  # keep the half-turn form (θ or θ ± π) nearest the track angle, so it never flips
-            self.angle = new_track.angle - np.pi * round((new_track.angle - self.angle) / np.pi)
 
     def __repr__(self) -> str:
         """Short string representation of the track."""
@@ -416,7 +402,11 @@ class TRACKTRACK:
         """
         from ultralytics.models.yolo.detect import DetectionPredictor
 
-        if predictor.args.task in {"detect", "obb"} and isinstance(predictor, DetectionPredictor):
+        if (
+            predictor.args.task in {"detect", "obb"}
+            and isinstance(predictor, DetectionPredictor)
+            and not getattr(predictor.model, "end2end", False)
+        ):
             attach_raw_preds_hook(predictor)
 
     @classmethod
@@ -474,8 +464,9 @@ class TRACKTRACK:
 
         scores = np.asarray(results.conf)  # keep masks numpy; numpy coerces a 1-element torch bool mask via __index__
         boxes = parse_bboxes(results)
-        high_mask = scores >= self.args.track_high_thresh
-        low_mask = (scores > self.args.track_low_thresh) & (scores < self.args.track_high_thresh)
+        valid = (boxes[:, 2] > 0) & (boxes[:, 3] > 0)
+        high_mask = valid & (scores >= self.args.track_high_thresh)
+        low_mask = valid & (scores > self.args.track_low_thresh) & (scores < self.args.track_high_thresh)
 
         def _new_track(box, score, cls, feat=None):
             track = TTSTrack(box, score, cls, feat) if feat is not None else TTSTrack(box, score, cls)
@@ -503,7 +494,7 @@ class TRACKTRACK:
         dets_recovered: list[TTSTrack] = []
         if dets_del is not None:
             del_xywh, del_conf, del_cls = dets_del
-            mask = del_conf > self.args.track_high_thresh
+            mask = (del_conf > self.args.track_high_thresh) & (del_xywh[:, 2] > 0) & (del_xywh[:, 3] > 0)
             if mask.any():
                 del_boxes = np.concatenate([del_xywh[mask], -np.ones((mask.sum(), 1))], axis=-1)
                 dets_recovered = [_new_track(b, s, c) for b, s, c in zip(del_boxes, del_conf[mask], del_cls[mask])]
@@ -575,7 +566,7 @@ class TRACKTRACK:
                 leftover = [leftover[i] for i in lost_unmatched]
 
         # TAI: spawn new tracks from leftover detections that survive NMS against existing tracks.
-        active = [track for track in self.tracked_stracks if track.state == TrackState.Tracked] + activated
+        active = activated + refind
         for det, ok in zip(leftover, _track_aware_nms(active, leftover, self.tai_thr, self.new_track_thresh)):
             if ok:
                 det.activate(self.kalman_filter, self.frame_id)

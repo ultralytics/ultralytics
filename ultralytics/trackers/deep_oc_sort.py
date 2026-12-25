@@ -11,7 +11,6 @@ from .oc_sort import OCSORT, OCSortTrack
 from .utils import matching
 from .utils.gmc import GMC
 from .utils.reid import build_encoder, smooth_feature
-from .utils.stracks import parse_bboxes
 
 
 class DeepOCSortTrack(OCSortTrack):
@@ -106,10 +105,10 @@ class DeepOCSortTrack(OCSortTrack):
     def multi_gmc(stracks: list[DeepOCSortTrack], H: np.ndarray) -> None:
         """Apply global motion compensation correctly for the XYAH Kalman state.
 
-        The standard `multi_gmc` helper from `utils.stracks` would rotate `(a, h)` along with
-        `(x, y)`, which is wrong for an aspect-ratio dim. This variant only rotates the
-        position `(x, y)` and the velocity `(vx, vy)` blocks, leaves `(a, h)` and `(va, vh)`
-        untouched, and also rotates the stored `last_observation` so OCR/ORU stay consistent.
+        The standard `multi_gmc` helper from `utils.stracks` would rotate `(a, h)` along with `(x, y)`, which is wrong
+        for an aspect-ratio dim. This variant rotates `(x, y)` and `(vx, vy)`, scales `(h, vh)` by `s`, leaves `(a, va)`
+        untouched, and updates `_saved_mean`, `_saved_covariance`, `observations`, `last_observation`, `velocity`, and
+        OBB `angle` so OCR/ORU stay consistent.
 
         Args:
             stracks (list[DeepOCSortTrack]): Tracks to warp in place.
@@ -122,39 +121,43 @@ class DeepOCSortTrack(OCSortTrack):
 
         R = H[:2, :2]
         t = H[:2, 2]
+        s = float(np.linalg.norm(R[:, 0]))
+        dtheta = float(np.arctan2(R[1, 0], R[0, 0]))
 
-        # Build 8x8 transform: rotate (x,y) and (vx,vy), identity for (a,h) and (va,vh)
+        # Build 8x8 transform: rotate (x,y) and (vx,vy), scale (h,vh) by s, identity for aspect ratio (a,va)
         R8x8 = np.eye(8)  # float64 holds any homography exactly; a narrower one would round the float64 methods
         R8x8[:2, :2] = R  # rotate position (x, y)
         R8x8[4:6, 4:6] = R  # rotate velocity (vx, vy)
-        # indices 2,3 (a,h) and 6,7 (va,vh) remain identity
+        R8x8[3, 3] = R8x8[7, 7] = s
+        R8x8_T = np.ascontiguousarray(R8x8.T)
 
         multi_mean = np.matmul(R8x8, multi_mean[..., None])[..., 0]
         multi_mean[:, :2] += t
         # Keep the right operand C-contiguous, as the `utils.stracks` sibling does: an F-contiguous one sends matmul
         # into BLAS's transposed-gemm kernel, which on macOS Accelerate leaves FP-exception flags set even for finite
         # inputs, and numpy then reports spurious divide-by-zero RuntimeWarnings.
-        multi_covariance = np.matmul(np.matmul(R8x8, multi_covariance), np.ascontiguousarray(R8x8.T))
-        for i, (mean, cov) in enumerate(zip(multi_mean, multi_covariance)):
-            stracks[i].mean = mean
-            stracks[i].covariance = cov
-
-            # Also transform stored observations for OCR/ORU consistency
-            if stracks[i].last_observation[0] >= 0:
-                obs = stracks[i].last_observation
-                # Transform xyxy observation centers
-                cx, cy = DeepOCSortTrack._xyxy_center(obs)
-                w, h = obs[2] - obs[0], obs[3] - obs[1]
-                new_c = R @ np.array([cx, cy]) + t
-                stracks[i].last_observation = np.array(
-                    [
-                        new_c[0] - w / 2,
-                        new_c[1] - h / 2,
-                        new_c[0] + w / 2,
-                        new_c[1] + h / 2,
-                    ],
-                    dtype=np.float32,
-                )
+        multi_covariance = np.matmul(np.matmul(R8x8, multi_covariance), R8x8_T)
+        for st, mean, cov in zip(stracks, multi_mean, multi_covariance):
+            st.mean = mean
+            st.covariance = cov
+            if st._saved_mean is not None:
+                st._saved_mean = R8x8 @ st._saved_mean
+                st._saved_mean[:2] += t
+            if st._saved_covariance is not None:
+                st._saved_covariance = R8x8 @ st._saved_covariance @ R8x8_T
+            if st.observations:
+                for fid, obs in st.observations.items():
+                    cx, cy = (obs[0] + obs[2]) * 0.5, (obs[1] + obs[3]) * 0.5
+                    hw, hh = (obs[2] - obs[0]) * 0.5 * s, (obs[3] - obs[1]) * 0.5 * s
+                    nx, ny = R[0, 0] * cx + R[0, 1] * cy + t[0], R[1, 0] * cx + R[1, 1] * cy + t[1]
+                    st.observations[fid] = np.array([nx - hw, ny - hh, nx + hw, ny + hh], dtype=np.float32)
+                st.last_observation = st.observations[max(st.observations)]
+            if st.velocity is not None:
+                v = R @ st.velocity
+                if (nv := np.linalg.norm(v)) > 1e-6:
+                    st.velocity = v / nv
+            if st.angle is not None:
+                st.angle += dtheta
 
 
 class DeepOCSORT(OCSORT):
@@ -166,6 +169,8 @@ class DeepOCSORT(OCSORT):
     - OCR recovery pass also uses appearance features
     - ByteTrack-style low-confidence second pass disabled by default
     """
+
+    track_class = DeepOCSortTrack
 
     def __init__(self, args: Any):
         """Initialize Deep OC-SORT tracker.
@@ -188,62 +193,13 @@ class DeepOCSORT(OCSORT):
             getattr(args, "with_reid", False), getattr(args, "model", "auto"), getattr(args, "device", None)
         )
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[DeepOCSortTrack]:
-        """Build `DeepOCSortTrack` instances, attaching ReID features when enabled.
-
-        When `with_reid=True` and `model="auto"`, `img` should already be a list of native
-        backbone features (one per detection); for any other `model`, `img` is the source frame
-        and the configured external ReID encoder is invoked on detection crops.
-
-        Args:
-            results (Any): Object exposing `xywh` (or `xywhr`), `conf`, and `cls`.
-            img (np.ndarray | None): Either the BGR frame or pre-extracted feature tensors, depending on the ReID
-                configuration.
-
-        Returns:
-            (list[DeepOCSortTrack]): One track per detection, empty if no detections.
-        """
-        if len(results) == 0:
-            return []
-        bboxes = parse_bboxes(results)
-
-        if self.encoder is not None and img is not None:
-            features = self.encoder(img, bboxes)
-            return [
-                DeepOCSortTrack(
-                    xywh,
-                    s,
-                    c,
-                    self.delta_t,
-                    feat=f,
-                    alpha_fixed_emb=self.alpha_fixed_emb,
-                    det_thresh=self.args.track_high_thresh,
-                )
-                for (xywh, s, c, f) in zip(bboxes, results.conf, results.cls, features)
-            ]
-        return [
-            DeepOCSortTrack(
-                xywh, s, c, self.delta_t, alpha_fixed_emb=self.alpha_fixed_emb, det_thresh=self.args.track_high_thresh
-            )
-            for (xywh, s, c) in zip(bboxes, results.conf, results.cls)
-        ]
-
-    def _pre_first_associate(
-        self,
-        strack_pool: list[DeepOCSortTrack],
-        unconfirmed: list[DeepOCSortTrack],
-        img: np.ndarray | None,
-        results_high: Any,
-    ) -> None:
-        """Apply GMC warp to Kalman state before first-stage association."""
-        if img is None or self.gmc.method is None:
-            return
-        try:
-            warp = self.gmc.apply(img, results_high.xyxy if len(results_high) else np.empty((0, 4)))
-        except Exception:
-            warp = np.eye(2, 3)
-        DeepOCSortTrack.multi_gmc(strack_pool, warp)
-        DeepOCSortTrack.multi_gmc(unconfirmed, warp)
+    def _track_kwargs(self) -> dict[str, Any]:
+        """Return extra keyword arguments forwarded to `DeepOCSortTrack` in `init_track`."""
+        return {
+            "delta_t": self.delta_t,
+            "alpha_fixed_emb": self.alpha_fixed_emb,
+            "det_thresh": self.args.track_high_thresh,
+        }
 
     def _fuse_appearance(
         self,
@@ -260,8 +216,3 @@ class DeepOCSORT(OCSORT):
         if iou_dists is not None:
             emb_dists[iou_dists > (1 - self.proximity_thresh)] = 1.0
         return np.minimum(dists, emb_dists)
-
-    def reset(self) -> None:
-        """Reset the Deep OC-SORT tracker, also clearing the GMC warp state."""
-        super().reset()
-        self.gmc.reset_params()

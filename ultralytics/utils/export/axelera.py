@@ -17,7 +17,11 @@ import torch
 from ultralytics.utils import LOGGER, YAML
 from ultralytics.utils.checks import check_requirements
 
-AXELERA_SDK = "1.9.0"
+AXELERA_SDK = "1.10.0"
+
+# Compiler settings per chip: a model runs on one AI core and gets that core's share of L2 memory (Metis has 4 cores,
+# Europa 8). A Europa model built with Metis's share compiles, then fails to load. Metis is generation "omega".
+AXELERA_TARGETS = {"metis": {"resources_used": 0.25}, "europa": {"generation": "europa", "resources_used": 0.125}}
 
 # Axelera exports mutate process-global state (the PROTOCOL_BUFFERS and PATH env vars below, plus any working-directory
 # files the compiler emits), so a module-level lock serializes concurrent in-process exports. Cross-process
@@ -33,6 +37,7 @@ def torch2axelera(
     model_name: str = "model",
     metadata: dict | None = None,
     prefix: str = "",
+    name: str = "metis",
 ) -> str:
     """Convert a YOLO model to Axelera format.
 
@@ -44,6 +49,7 @@ def torch2axelera(
         model_name (str, optional): Name for the compiled model. Defaults to "model".
         metadata (dict | None, optional): Optional metadata to save as YAML. Defaults to None.
         prefix (str, optional): Prefix for log messages. Defaults to "".
+        name (str, optional): Chip to compile for, a key of `AXELERA_TARGETS`. Defaults to "metis".
 
     Returns:
         (str): Path to exported Axelera model directory.
@@ -72,7 +78,7 @@ def torch2axelera(
             from axelera.compiler import CompilerConfig
             from axelera.compiler.config.model_specific import extract_ultralytics_metadata
 
-            LOGGER.info(f"\n{prefix} starting export with Axelera compiler...")
+            LOGGER.info(f"\n{prefix} starting export with Axelera compiler for {name}...")
 
             # Resolve to an absolute path so the relative compile dir below can never alias it.
             output_dir = Path(output_dir).resolve()
@@ -83,7 +89,7 @@ def torch2axelera(
             config = CompilerConfig(
                 model_metadata=axelera_model_metadata,
                 model_name=model_name,
-                resources_used=0.25,
+                **AXELERA_TARGETS[name],
                 aipu_cores_used=1,
                 multicore_mode="batch",
                 output_axm_format=True,
@@ -108,15 +114,8 @@ def torch2axelera(
                 for artifact in [f"{model_name}.axm", "compiler_config_final.toml"]:
                     for artifact_path in [compile_dir / artifact, Path(artifact)]:
                         if artifact_path.exists():
-                            artifact_path.replace(output_dir / artifact_path.name)
+                            shutil.move(str(artifact_path), output_dir / artifact_path.name)
                             break
-
-                # Remove intermediate compiler artifacts, keeping only the compiled model and config.
-                keep_suffixes = {".axm"}
-                keep_names = {"compiler_config_final.toml", "metadata.yaml"}
-                for f in output_dir.iterdir():
-                    if f.is_file() and f.suffix not in keep_suffixes and f.name not in keep_names:
-                        f.unlink()
 
                 if metadata is not None:
                     YAML.save(output_dir / "metadata.yaml", metadata)

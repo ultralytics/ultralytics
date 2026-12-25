@@ -7,7 +7,7 @@ import torch.nn.functional as F
 
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
-from ultralytics.utils import DEFAULT_CFG, ops
+from ultralytics.utils import ops
 
 
 class SemanticSegmentationPredictor(BasePredictor):
@@ -22,16 +22,7 @@ class SemanticSegmentationPredictor(BasePredictor):
         >>> predictor.predict_cli()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks=None):
-        """Initialize SemanticSegmentationPredictor.
-
-        Args:
-            cfg (dict): Configuration for the predictor.
-            overrides (dict, optional): Configuration overrides.
-            _callbacks (dict, optional): Callback functions.
-        """
-        super().__init__(cfg, overrides, _callbacks)
-        self.args.task = "semantic"
+    task = "semantic"
 
     @staticmethod
     def _class_map_dtype(num_classes: int) -> torch.dtype:
@@ -65,7 +56,7 @@ class SemanticSegmentationPredictor(BasePredictor):
         for i, (pred, orig_img) in enumerate(zip(preds, orig_imgs)):
             img_path = self.batch[0][i] if isinstance(self.batch[0], list) else self.batch[0]
             class_map_input = pred.ndim == 2  # exports with in-graph ArgMax emit a [H, W] class map directly
-            # Contiguous: channels_last logits (the x86 CPU default) upsample about 2x slower
+            # Contiguous: channels_last logits (the x86 CPU and CUDA FP16 default) upsample about 2x slower
             pred = (pred[None, None] if class_map_input else pred[None]).float().contiguous()
             if class_map_input:
                 # Class maps may arrive as float from OpenCV DNN, but they are still discrete IDs. Nearest-resize only.

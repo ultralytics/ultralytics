@@ -14,7 +14,7 @@ def is_right_padded(mask: torch.Tensor):
     return (mask.long() == torch.sort(mask.long(), dim=-1)[0]).all()
 
 
-def concat_padded_sequences(seq1, mask1, seq2, mask2, return_index: bool = False):
+def concat_padded_sequences(seq1, mask1, seq2, mask2):
     """Concatenate two right-padded sequences into a contiguous, right-padded sequence.
 
     Following PyTorch convention, tensors are sequence-first and masks are batch-first, with 1s for padded values.
@@ -24,12 +24,9 @@ def concat_padded_sequences(seq1, mask1, seq2, mask2, return_index: bool = False
         mask1 (torch.Tensor): A tensor of shape (batch_size, seq1_length).
         seq2 (torch.Tensor): A tensor of shape (seq2_length, batch_size, hidden_size).
         mask2 (torch.Tensor): A tensor of shape (batch_size, seq2_length).
-        return_index (bool): If True, also return the index of the ids of the elements of seq2 in the concatenated
-            sequence, which can be used to retrieve the elements of seq2.
 
     Returns:
-        (tuple): (concatenated_sequence, concatenated_mask) if return_index is False, otherwise (concatenated_sequence,
-            concatenated_mask, index).
+        (tuple): (concatenated_sequence, concatenated_mask).
     """
     seq1_length, batch_size, hidden_size = seq1.shape
     seq2_length, batch_size, hidden_size = seq2.shape
@@ -62,9 +59,6 @@ def concat_padded_sequences(seq1, mask1, seq2, mask2, return_index: bool = False
     index = index + actual_seq1_lengths[None]
 
     concatenated_sequence = concatenated_sequence.scatter(0, index[:, :, None].expand(-1, -1, hidden_size), seq2)
-
-    if return_index:
-        return concatenated_sequence, concatenated_mask, index
 
     return concatenated_sequence, concatenated_mask
 
@@ -174,29 +168,21 @@ class Prompt:
 class SequenceGeometryEncoder(nn.Module):
     """Encoder for geometric box prompts. Assumes boxes are passed in the "normalized CxCyWH" format.
 
-    Boxes can be encoded with any of the three possibilities:
+    Boxes are encoded with the sum of three embeddings:
     - direct projection: linear projection from coordinate space to d_model
     - pooling: RoI align features from the backbone
     - pos encoder: sinusoidal position encoding of the box center plus its width and height
 
-    These three options are mutually compatible and will be summed if multiple are selected.
-
-    The encoded sequence can be further processed with a transformer.
+    The encoded sequence, with a CLS token appended, is further processed with a transformer.
     """
 
     def __init__(
         self,
-        boxes_direct_project: bool,
-        boxes_pool: bool,
-        boxes_pos_enc: bool,
         d_model: int,
         pos_enc,
         num_layers: int,
         layer: nn.Module,
         roi_size: int = 7,
-        add_cls: bool = True,
-        add_post_encode_proj: bool = True,
-        use_act_ckpt: bool = False,
     ):
         """Initialize the SequenceGeometryEncoder."""
         super().__init__()
@@ -208,87 +194,43 @@ class SequenceGeometryEncoder(nn.Module):
         self.label_embed = torch.nn.Embedding(2, self.d_model)  # positive/negative box labels
 
         # CLS token for pooling
-        self.cls_embed = None
-        if add_cls:
-            self.cls_embed = torch.nn.Embedding(1, self.d_model)
+        self.cls_embed = torch.nn.Embedding(1, self.d_model)
 
         # Box encoding modules
-        assert boxes_direct_project or boxes_pos_enc or boxes_pool, "Error: need at least one way to encode boxes"
-        self.boxes_direct_project = nn.Linear(4, self.d_model) if boxes_direct_project else None
-        self.boxes_pool_project = nn.Conv2d(self.d_model, self.d_model, self.roi_size) if boxes_pool else None
-        self.boxes_pos_enc_project = nn.Linear(self.d_model + 2, self.d_model) if boxes_pos_enc else None
+        self.boxes_direct_project = nn.Linear(4, self.d_model)
+        self.boxes_pool_project = nn.Conv2d(self.d_model, self.d_model, self.roi_size)
+        self.boxes_pos_enc_project = nn.Linear(self.d_model + 2, self.d_model)
 
-        self.final_proj = None
-        if add_post_encode_proj:
-            self.final_proj = nn.Linear(self.d_model, self.d_model)
-            self.norm = nn.LayerNorm(self.d_model)
+        self.final_proj = nn.Linear(self.d_model, self.d_model)
+        self.norm = nn.LayerNorm(self.d_model)
+        self.img_pre_norm = nn.LayerNorm(self.d_model)
 
-        self.img_pre_norm = nn.Identity()
-        if self.boxes_pool_project is not None:
-            self.img_pre_norm = nn.LayerNorm(self.d_model)
+        self.encode = _get_clones(layer, num_layers)
+        self.encode_norm = nn.LayerNorm(self.d_model)
 
-        self.encode = None
-        if num_layers > 0:
-            assert add_cls, "It's currently highly recommended to add a CLS when using a transformer"
-            self.encode = _get_clones(layer, num_layers)
-            self.encode_norm = nn.LayerNorm(self.d_model)
+    def _encode_boxes(self, boxes, boxes_labels, img_feats: torch.Tensor):
+        """Encode boxes as the sum of their projected coordinates, pooled features, position and label embeddings."""
+        # Scoped for import ultralytics speed: ROI align requires optional torchvision ops.
+        from torchvision.ops import roi_align
 
-        self.use_act_ckpt = use_act_ckpt
-
-    def _encode_boxes(self, boxes, boxes_mask, boxes_labels, img_feats: torch.Tensor):
-        """Encode boxes using configured encoding methods."""
-        boxes_embed = None
         n_boxes, bs = boxes.shape[:2]
+        boxes_embed = self.boxes_direct_project(boxes.to(img_feats.dtype))
 
-        if self.boxes_direct_project is not None:
-            proj = self.boxes_direct_project(boxes.to(img_feats.dtype))
-            boxes_embed = proj
+        # RoI align on boxes in denormalized xyxy format
+        H, W = img_feats.shape[-2:]
+        boxes_xyxy = xywh2xyxy(boxes.to(img_feats.dtype))
+        boxes_xyxy = boxes_xyxy * boxes_xyxy.new_tensor([W, H, W, H])
+        sampled = roi_align(img_feats, boxes_xyxy.transpose(0, 1).unbind(0), self.roi_size)
+        boxes_embed = boxes_embed + self.boxes_pool_project(sampled).view(bs, n_boxes, self.d_model).transpose(0, 1)
 
-        if self.boxes_pool_project is not None:
-            H, W = img_feats.shape[-2:]
+        cx, cy, w, h = boxes.unbind(-1)
+        enc = self.pos_enc.encode_boxes(cx.flatten(), cy.flatten(), w.flatten(), h.flatten())
+        enc = enc.view(n_boxes, bs, enc.shape[-1])
+        boxes_embed = boxes_embed + self.boxes_pos_enc_project(enc.to(img_feats.dtype))
 
-            # Convert boxes to xyxy format and denormalize
-            boxes_xyxy = xywh2xyxy(boxes.to(img_feats.dtype))
-            scale = torch.tensor([W, H, W, H], dtype=boxes_xyxy.dtype)
-            scale = scale.to(device=boxes_xyxy.device, non_blocking=True)
-            scale = scale.view(1, 1, 4)
-            boxes_xyxy = boxes_xyxy * scale
+        return self.label_embed(boxes_labels.long()) + boxes_embed
 
-            # RoI align
-            # Scoped for import ultralytics speed: ROI align requires optional torchvision ops.
-            from torchvision.ops import roi_align
-
-            sampled = roi_align(img_feats, boxes_xyxy.transpose(0, 1).unbind(0), self.roi_size)
-            assert list(sampled.shape) == [
-                bs * n_boxes,
-                self.d_model,
-                self.roi_size,
-                self.roi_size,
-            ]
-            proj = self.boxes_pool_project(sampled)
-            proj = proj.view(bs, n_boxes, self.d_model).transpose(0, 1)
-
-            if boxes_embed is None:
-                boxes_embed = proj
-            else:
-                boxes_embed = boxes_embed + proj
-
-        if self.boxes_pos_enc_project is not None:
-            cx, cy, w, h = boxes.unbind(-1)
-            enc = self.pos_enc.encode_boxes(cx.flatten(), cy.flatten(), w.flatten(), h.flatten())
-            enc = enc.view(boxes.shape[0], boxes.shape[1], enc.shape[-1])
-
-            proj = self.boxes_pos_enc_project(enc.to(img_feats.dtype))
-            if boxes_embed is None:
-                boxes_embed = proj
-            else:
-                boxes_embed = boxes_embed + proj
-
-        # Add label embeddings
-        type_embed = self.label_embed(boxes_labels.long())
-        return type_embed + boxes_embed, boxes_mask
-
-    def forward(self, geo_prompt: Prompt, img_feats, img_sizes, img_pos_embeds=None):
+    def forward(self, geo_prompt: Prompt, img_feats, img_sizes, img_pos_embeds):
         """Encode geometric box prompts.
 
         Args:
@@ -296,63 +238,23 @@ class SequenceGeometryEncoder(nn.Module):
             img_feats (list[torch.Tensor]): List of sequence-first image features from the backbone, each with shape
                 (H*W, B, C).
             img_sizes (list[tuple[int, int]]): List of (H, W) tuples for each feature level.
-            img_pos_embeds (list[torch.Tensor] | None): Optional position embeddings for image features.
+            img_pos_embeds (list[torch.Tensor]): Position embeddings for image features.
 
         Returns:
             final_embeds (torch.Tensor): Encoded prompt embeddings with shape (N, B, d_model).
             final_mask (torch.Tensor): Padding mask with shape (B, N), True for padded entries.
         """
-        boxes = geo_prompt.box_embeddings
-        boxes_mask = geo_prompt.box_mask
-        boxes_labels = geo_prompt.box_labels
+        # Reshape the sequence-first [H*W, B, C] features to [B, C, H, W] for pooling
+        pooling_feats = self.img_pre_norm(img_feats[-1]).permute(1, 2, 0).unflatten(-1, img_sizes[-1])
+        embeds = self._encode_boxes(geo_prompt.box_embeddings, geo_prompt.box_labels, pooling_feats)
 
-        seq_first_img_feats = img_feats[-1]  # [H*W, B, C]
-        seq_first_img_pos_embeds = (
-            img_pos_embeds[-1] if img_pos_embeds is not None else torch.zeros_like(seq_first_img_feats)
-        )
+        # Add CLS token
+        bs = embeds.shape[1]
+        cls = self.cls_embed.weight.view(1, 1, self.d_model).repeat(1, bs, 1)
+        cls_mask = torch.zeros(bs, 1, dtype=geo_prompt.box_mask.dtype, device=geo_prompt.box_mask.device)
+        embeds, mask = concat_padded_sequences(embeds, geo_prompt.box_mask, cls, cls_mask)
 
-        # Prepare image features for pooling if needed
-        if self.boxes_pool_project is not None:
-            assert len(img_feats) == len(img_sizes)
-            cur_img_feat = img_feats[-1]
-            cur_img_feat = self.img_pre_norm(cur_img_feat)
-            H, W = img_sizes[-1]
-            assert cur_img_feat.shape[0] == H * W
-            N, C = cur_img_feat.shape[-2:]
-            # Reshape to NxCxHxW
-            cur_img_feat = cur_img_feat.permute(1, 2, 0)
-            cur_img_feat = cur_img_feat.view(N, C, H, W)
-            img_feats = cur_img_feat
-
-        final_embeds, final_mask = self._encode_boxes(
-            boxes=boxes,
-            boxes_mask=boxes_mask,
-            boxes_labels=boxes_labels,
-            img_feats=img_feats,
-        )
-
-        bs = final_embeds.shape[1]
-        assert final_mask.shape[0] == bs
-
-        # Add CLS token if configured
-        if self.cls_embed is not None:
-            cls = self.cls_embed.weight.view(1, 1, self.d_model).repeat(1, bs, 1)
-            cls_mask = torch.zeros(bs, 1, dtype=final_mask.dtype, device=final_mask.device)
-            final_embeds, final_mask = concat_padded_sequences(final_embeds, final_mask, cls, cls_mask)
-
-        # Final projection
-        if self.final_proj is not None:
-            final_embeds = self.norm(self.final_proj(final_embeds))
-
-        # Transformer encoding layers
-        if self.encode is not None:
-            for lay in self.encode:
-                final_embeds = lay(
-                    tgt=final_embeds,
-                    memory=seq_first_img_feats,
-                    tgt_key_padding_mask=final_mask,
-                    pos=seq_first_img_pos_embeds,
-                )
-            final_embeds = self.encode_norm(final_embeds)
-
-        return final_embeds, final_mask
+        embeds = self.norm(self.final_proj(embeds))
+        for layer in self.encode:
+            embeds = layer(embeds, img_feats[-1], tgt_key_padding_mask=mask, pos=img_pos_embeds[-1])
+        return self.encode_norm(embeds), mask

@@ -373,14 +373,17 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     # (N, M) sums and determinant shared by t1, t2 and t3: computed once and updated in place to bound peak memory
     a, b, c = a1 + a2, b1 + b2, c1 + c2
     det = a * b - c.pow(2)
+    det_eps = det + eps
+    dx, dy = x1 - x2, y1 - y2
     if torch.is_grad_enabled() and (obb1.requires_grad or obb2.requires_grad):
         a, b, c = a.clone(), b.clone(), c.clone()  # autograd saved a, b, c for det; update copies instead
-    t1 = a.mul_((y1 - y2).pow(2)).add_(b.mul_((x1 - x2).pow(2))).div_(det + eps).mul_(0.25)
+    t1 = a.mul_(dy.pow(2)).add_(b.mul_(dx.pow(2))).div_(det_eps).mul_(0.25)
     del b
-    t2 = c.mul_(x2 - x1).mul_(y1 - y2).div_(det + eps).mul_(0.5)
-    t3 = det.div_(4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
-    t3 = t3.add_(eps).log_().mul_(0.5)
-    bd = (t1 + t2 + t3).clamp(eps, 80.0)  # exp(-100) is subnormal in float32 and slow on CPU, hd is 1 either way
+    t2 = c.mul_(dx).mul_(dy).div_(det_eps).mul_(-0.5)
+    s1 = (a1 * b1 - c1.pow(2)).clamp_(0).sqrt()
+    s2 = s1.T if obb2 is obb1 else (a2 * b2 - c2.pow(2)).clamp_(0).sqrt()
+    t3 = det.div_(4 * (s1 * s2) + eps).add_(eps).log_().mul_(0.5)
+    bd = t1.add_(t2).add_(t3).clamp_(eps, 80.0)  # exp(-100) is subnormal in float32 and slow on CPU, hd is 1 either way
     hd = (1.0 - (-bd).exp() + eps).sqrt()
     return 1 - hd
 
@@ -452,7 +455,10 @@ class ConfusionMatrix(DataExportMixin):
             return
         for k, v in batch.items():
             if k in {"bboxes", "cls", "conf", "keypoints"}:
-                self.matches[mtype][k] += v[[idx]]
+                x = v[[idx]]
+                if k == "keypoints" and x.shape[-1] == 2:
+                    x = torch.cat((x, (x != 0).any(-1, keepdim=True).to(x.dtype)), -1)
+                self.matches[mtype][k] += x
             elif k == "masks":
                 # NOTE: masks.max() > 1.0 means overlap_mask=True with (1, H, W) shape
                 self.matches[mtype][k] += [v[0] == idx + 1] if v.max() > 1.0 else [v[idx]]
@@ -465,9 +471,7 @@ class ConfusionMatrix(DataExportMixin):
                 top-1 column is used.
             targets (list[torch.Tensor]): Ground truth class indices, each of shape (N,).
         """
-        preds, targets = torch.cat(preds)[:, 0], torch.cat(targets)
-        for p, t in zip(preds.cpu().numpy(), targets.cpu().numpy()):
-            self.matrix[p][t] += 1
+        np.add.at(self.matrix, (torch.cat(preds)[:, 0].cpu().numpy(), torch.cat(targets).cpu().numpy()), 1)
 
     def process_batch(
         self,
@@ -578,7 +582,7 @@ class ConfusionMatrix(DataExportMixin):
         for i, mtype in enumerate(["GT", "FP", "TP", "FN"]):
             mbatch = self.matches[mtype]
             if "conf" not in mbatch:
-                mbatch["conf"] = torch.tensor([1.0] * len(mbatch["bboxes"]), device=img.device)
+                mbatch["conf"] = [torch.ones_like(c) for c in mbatch["cls"]]
             mbatch["batch_idx"] = torch.ones(len(mbatch["bboxes"]), device=img.device) * i
             for k in mbatch:
                 labels[k] += mbatch[k]
@@ -1518,14 +1522,6 @@ class OBBMetrics(DetMetrics):
         nt_per_image (np.ndarray): Number of images containing each class.
     """
 
-    def __init__(self, names: dict[int, str] | None = None) -> None:
-        """Initialize an OBBMetrics instance with class names.
-
-        Args:
-            names (dict[int, str], optional): Dictionary of class names.
-        """
-        DetMetrics.__init__(self, names)
-
 
 class SemanticMetrics(SimpleClass, DataExportMixin):
     """Metrics for semantic segmentation, including mIoU, pixel accuracy, and per-class IoU.
@@ -1775,39 +1771,51 @@ class DepthMetrics(SimpleClass, DataExportMixin):
         g = targets.squeeze(1) if targets.ndim == 4 else targets
         if p.ndim == 2:  # single image (H,W) -> (1,H,W) so alignment is always per-image
             p, g = p[None], g[None]
-        for pi, gi in zip(p, g):
-            # Eigen protocol: score only pixels with gt inside (min_depth, max_depth)
-            mask = (gi > self.min_depth) & (gi < self.max_depth)
-            if int(mask.sum()) < 10:  # Depth Anything V2 floor: aligning the median of a few pixels is meaningless
+        # Eigen protocol: score only pixels with gt inside (min_depth, max_depth)
+        mask = (g > self.min_depth) & (g < self.max_depth)
+        counts = mask.sum((1, 2)).tolist()
+        if not any(c >= 10 for c in counts):  # Depth Anything V2 floor: aligning a few pixels is meaningless
+            return
+        if sum(counts) == mask.numel():
+            p_flat, g_flat = p.reshape(-1).float(), g.reshape(-1).float()
+        else:
+            idx = mask.flatten(1).nonzero(as_tuple=True)
+            p_flat, g_flat = p.flatten(1)[idx].float(), g.flatten(1)[idx].float()
+        all_finite = True if self.align != "median" else bool(torch.isfinite(p_flat).all())
+        batch_metrics = []
+        for pv, gv, c in zip(p_flat.split(counts), g_flat.split(counts), counts):
+            if c < 10:
                 continue
-            pv = pi[mask].float()
-            gv = gi[mask].float()
             if self.align == "median":
-                finite = torch.isfinite(pv)
-                if finite.any():
-                    scale = torch.median(gv[finite]) / torch.median(pv[finite].clamp_min(self.min_depth))
-                    pv = pv * scale
+                if all_finite:
+                    pv = pv * (torch.median(gv) / torch.median(pv.clamp_min(self.min_depth)))
+                else:
+                    finite = torch.isfinite(pv)
+                    if finite.any():
+                        pv = pv * (torch.median(gv[finite]) / torch.median(pv[finite].clamp_min(self.min_depth)))
             pv = torch.nan_to_num(pv, nan=self.max_depth, posinf=self.max_depth, neginf=self.min_depth).clamp(
                 self.min_depth, self.max_depth
             )
             thresh = torch.maximum(pv / gv, gv / pv)
             log_diff = torch.log(pv) - torch.log(gv)
-            # λ=1 variance form (ZoeDepth/KITTI), finalized per image so silog also averages per-sample
-            silog = (log_diff.pow(2).mean() - log_diff.mean().pow(2)).clamp_min(0.0).sqrt() * 100
-            image_metrics = torch.stack(
-                [
-                    (thresh < 1.25).float().mean(),
-                    (thresh < 1.25**2).float().mean(),
-                    (thresh < 1.25**3).float().mean(),
-                    (torch.abs(pv - gv) / gv).mean(),
-                    ((pv - gv) ** 2).mean().sqrt(),
-                    silog,
-                ]
+            # λ=1 variance form (ZoeDepth/KITTI), centered to avoid float32 cancellation
+            silog = (log_diff - log_diff.mean()).pow(2).mean().sqrt() * 100
+            batch_metrics.append(
+                torch.stack(
+                    [
+                        (thresh < 1.25).float().mean(),
+                        (thresh < 1.25**2).float().mean(),
+                        (thresh < 1.25**3).float().mean(),
+                        (torch.abs(pv - gv) / gv).mean(),
+                        ((pv - gv) ** 2).mean().sqrt(),
+                        silog,
+                    ]
+                )
             )
-            if self._totals is None:
-                self._totals = torch.zeros(6, dtype=torch.float64)
-            self._totals += image_metrics.cpu().double()  # float64 on CPU; MPS tensors cannot be float64
-            self._count += 1.0
+        if self._totals is None:
+            self._totals = torch.zeros(6, dtype=torch.float64)
+        self._totals += torch.stack(batch_metrics).cpu().double().sum(0)  # float64 on CPU; MPS lacks float64
+        self._count += len(batch_metrics)
 
     def process(self, *args, **kwargs) -> None:
         """Finalize metrics by averaging the accumulated per-image results.

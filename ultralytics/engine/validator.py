@@ -116,6 +116,9 @@ class BaseValidator:
         eval_json: Evaluate and return JSON format of prediction statistics.
     """
 
+    task: str | None = None
+    metrics_cls: type | None = None
+
     def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None):
         """Initialize a BaseValidator instance.
 
@@ -128,6 +131,8 @@ class BaseValidator:
         import torchvision  # noqa (import here so torchvision import time not recorded in postprocess time)
 
         self.args = get_cfg({**DEFAULT_CFG_DICT, "mode": "val"}, args)
+        if self.task:
+            self.args.task = self.task
         self.dataloader = dataloader
         self.stride = None
         self.data = None
@@ -141,6 +146,7 @@ class BaseValidator:
         self.nc = None
         self.iouv = None
         self.jdict = None
+        self.metrics = self.metrics_cls() if self.metrics_cls else None
         self.speed = {"preprocess": 0.0, "inference": 0.0, "loss": 0.0, "postprocess": 0.0}
 
         self.save_dir = save_dir or get_save_dir(self.args)
@@ -406,7 +412,7 @@ class BaseValidator:
             (torch.Tensor): Boolean correct tensor of shape (N, T) for T IoU thresholds (10 by default).
         """
         # LxD matrix where L - labels (rows), D - detections (columns)
-        iou = (iou * (true_classes[:, None] == pred_classes)).cpu().numpy()
+        iou = (iou.to(pred_classes.device) * (true_classes[:, None] == pred_classes)).cpu().numpy()
         thresholds = self.iouv.cpu().numpy()
         if not use_scipy:
             return torch.from_numpy(_match_iou(iou, thresholds))
@@ -470,7 +476,14 @@ class BaseValidator:
         """Update metrics based on predictions and batch."""
 
     def finalize_metrics(self):
-        """Finalize and return all metrics."""
+        """Set final values for metrics speed, save directory, and confusion matrix."""
+        if self.confusion_matrix is not None and self.args.plots:
+            self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
+        if self.metrics is not None:
+            self.metrics.speed = self.speed
+            self.metrics.save_dir = self.save_dir
+            if self.confusion_matrix is not None:
+                self.metrics.confusion_matrix = self.confusion_matrix
 
     def get_stats(self):
         """Return statistics about the model's performance."""

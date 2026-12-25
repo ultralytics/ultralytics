@@ -1013,19 +1013,17 @@ def _linear_sum_assignment_numpy(cost_matrix):
             return best_j[order], (ar - 1)[order]
         return ar - 1, best_j
 
-    # Reduce square matrices (row + column mins) to tighten duals before augmenting, skipping on overflow
+    # Reduce square matrices (row + column mins) to tighten duals before augmenting
     if n == m:
-        red = a - row_min[:, None]
-        if (np.isinf(red) == np.isinf(a)).all():
-            a = red
-            col_min = a.min(axis=0)
-            if np.any(col_min == np.inf):
-                raise ValueError("cost matrix is infeasible")
-            if col_min.any():
-                a -= col_min
-                best_j = a.argmin(axis=1)
-                p.fill(0)
-                p[best_j] = ar
+        a = a - row_min[:, None]
+        col_min = a.min(axis=0)
+        if np.any(col_min == np.inf):
+            raise ValueError("cost matrix is infeasible")
+        if col_min.any():
+            a -= col_min
+            best_j = a.argmin(axis=1)
+            p.fill(0)
+            p[best_j] = ar
 
     v = np.zeros(m, dtype=np.float64)  # column dual potentials
     unmatched = np.flatnonzero(p[best_j] != ar)
@@ -1061,7 +1059,7 @@ def _linear_sum_assignment_numpy(cost_matrix):
             j2 = int(rc.argmin())
             u2 = rc[j2]
             if u1 < u2:
-                if steps >= 12 or not np.isfinite(nv := v[j1] - (u2 - u1)):
+                if steps >= 12 or not math.isfinite(nv := v[j1] - (u2 - u1)):
                     rem.append(r)
                     break
                 v[j1] = nv
@@ -1069,7 +1067,7 @@ def _linear_sum_assignment_numpy(cost_matrix):
             elif not p[j2]:
                 p[j2] = r + 1
                 break
-            elif (fh := np.flatnonzero((p == 0) & (rc == u1))).size:
+            elif (fh := ((p == 0) & (rc == u1)).nonzero()[0]).size:
                 p[int(fh[0])] = r + 1
                 break
             else:
@@ -1078,15 +1076,16 @@ def _linear_sum_assignment_numpy(cost_matrix):
 
     # Phase 3: Shortest augmenting paths (Dijkstra) for any remaining rows
     for i in rem:
+        free = (p == 0).nonzero()[0]
         minv, cols, dist = a[i] - v, [], []
         for _ in range(n + 1):
             j0 = int(minv.argmin())
             delta = minv[j0]
-            if not np.isfinite(delta):
+            if not math.isfinite(delta):
                 raise ValueError("cost matrix is infeasible")
             if not p[j0]:
                 break
-            if (not cols or delta == dist[-1]) and (fh := np.flatnonzero((p == 0) & (minv == delta))).size:
+            if (not cols or delta == dist[-1]) and (fh := free[minv[free] == delta]).size:
                 j0 = int(fh[0])
                 break
             if not cols:
@@ -1096,11 +1095,7 @@ def _linear_sum_assignment_numpy(cost_matrix):
             vm[j0], minv[j0] = -np.inf, np.inf
             row = a[p[j0] - 1]
             cur = row - vm
-            if np.isfinite(shift := row[j0] - v[j0] - delta):
-                cur -= shift
-            else:
-                cur -= row[j0] - v[j0]
-                cur += delta
+            cur -= row[j0] - v[j0] - delta
             costs.append(cur)
             np.minimum(minv, cur, out=minv)
         if cols:

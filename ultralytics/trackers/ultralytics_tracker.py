@@ -302,12 +302,12 @@ class UltralyticsTracker:
         for group in (~weak, weak):
             detections = np.flatnonzero(group)
             if len(detections):
-                cost = -reward[:, detections]
-                active = np.flatnonzero(cost.any(1))
+                group_reward = reward if len(detections) == len(boxes) else reward[:, detections]
+                active = np.flatnonzero(group_reward.any(1))
                 if len(active):
-                    a, b = linear_sum_assignment(cost[active])
+                    a, b = linear_sum_assignment(-group_reward[active])
                     a = active[a]
-                    use = cost[a, b] < 0
+                    use = group_reward[a, b] > 0
                     match[detections[b[use]]] = a[use]
                     reward[a[use]] = 0
         return match

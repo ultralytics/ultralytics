@@ -26,15 +26,15 @@ def linear_assignment(cost_matrix: np.ndarray, thresh: float):
     if cost_matrix.size == 0:
         return np.empty((0, 2), dtype=int), tuple(range(cost_matrix.shape[0])), tuple(range(cost_matrix.shape[1]))
 
-    cost = np.asarray(cost_matrix, dtype=np.float64)
-    x, y = linear_sum_assignment(np.minimum(cost, np.nextafter(float(thresh), np.inf)))  # row x, col y
+    cost = np.fmin(cost_matrix, np.nextafter(float(thresh), np.inf), dtype=np.float64)
+    x, y = linear_sum_assignment(cost)  # row x, col y
     keep = cost[x, y] <= thresh
     x, y = x[keep], y[keep]
     unmatched_a = np.ones(cost.shape[0], dtype=bool)
     unmatched_b = np.ones(cost.shape[1], dtype=bool)
     unmatched_a[x] = False
     unmatched_b[y] = False
-    return np.column_stack((x, y)), np.flatnonzero(unmatched_a), np.flatnonzero(unmatched_b)
+    return np.column_stack((x, y)), unmatched_a.nonzero()[0], unmatched_b.nonzero()[0]
 
 
 def iou_distance(atracks: list, btracks: list) -> np.ndarray:
@@ -141,6 +141,5 @@ def fuse_score(cost_matrix: np.ndarray, detections: list) -> np.ndarray:
         return cost_matrix
     iou_sim = 1 - cost_matrix
     det_scores = np.array([det.score for det in detections])
-    det_scores = det_scores[None].repeat(cost_matrix.shape[0], axis=0)
     fuse_sim = iou_sim * det_scores
     return 1 - fuse_sim  # fuse_cost

@@ -553,25 +553,24 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
                 formatted_coords = [f"{coord:.6g}" for coord in normalized_coords]
                 g.write(f"{class_idx} {' '.join(formatted_coords)}\n")
 
-    max_pixels = Image.MAX_IMAGE_PIXELS
-    Image.MAX_IMAGE_PIXELS = None  # DOTA aerial PNGs can exceed Pillow's 178.9M pixel limit
-    try:
-        for phase in ("train", "val"):
-            image_dir = dota_root_path / "images" / phase
-            orig_label_dir = dota_root_path / "labels" / f"{phase}_original"
-            save_dir = dota_root_path / "labels" / phase
+    for phase in ("train", "val"):
+        image_dir = dota_root_path / "images" / phase
+        orig_label_dir = dota_root_path / "labels" / f"{phase}_original"
+        save_dir = dota_root_path / "labels" / phase
 
-            save_dir.mkdir(parents=True, exist_ok=True)
+        save_dir.mkdir(parents=True, exist_ok=True)
 
-            image_paths = list(image_dir.iterdir())
-            for image_path in TQDM(image_paths, desc=f"Processing {phase} images"):
-                if image_path.suffix != ".png" or not (orig_label_dir / f"{image_path.stem}.txt").is_file():
-                    continue  # skip non-PNG files and unlabeled background images
-                with Image.open(image_path) as im:
-                    w, h = im.size
-                convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
-    finally:
-        Image.MAX_IMAGE_PIXELS = max_pixels
+        image_paths = list(image_dir.iterdir())
+        for image_path in TQDM(image_paths, desc=f"Processing {phase} images"):
+            if image_path.suffix != ".png" or not (orig_label_dir / f"{image_path.stem}.txt").is_file():
+                continue  # skip non-PNG files and unlabeled background images
+            with open(image_path, "rb") as f:
+                hdr = f.read(24)
+            if hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+                w, h = int.from_bytes(hdr[16:20], "big"), int.from_bytes(hdr[20:24], "big")
+            else:
+                h, w = cv2.imread(str(image_path)).shape[:2]
+            convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
 
 
 def min_index(arr1: np.ndarray, arr2: np.ndarray):

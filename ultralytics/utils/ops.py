@@ -938,15 +938,19 @@ def empty_like(x):
     return torch.empty_like(x, dtype=x.dtype) if isinstance(x, torch.Tensor) else np.empty_like(x, dtype=x.dtype)
 
 
+_assignment_solver = None  # resolved once on first call: SciPy's C++ solver if already installed, else NumPy
+
+
 def linear_sum_assignment(cost_matrix):
     """Solve the rectangular linear sum assignment problem (minimum-cost one-to-one matching).
 
-    Pure-NumPy implementation of Jonker-Volgenant (row/column reduction, reduction transfer, and capped augmenting row
-    reduction) followed by shortest augmenting paths (Dijkstra) for any remaining unassigned rows. For a rectangular
-    matrix only `min(N, M)` entries are matched.
+    Uses `scipy.optimize.linear_sum_assignment` when SciPy is already installed (SciPy is optional and never
+    auto-installed), otherwise falls back to `_linear_sum_assignment_numpy`, an equivalent pure-NumPy Jonker-Volgenant
+    + shortest augmenting paths solver. For a rectangular matrix only `min(N, M)` entries are matched.
 
     Supports `+inf` as a forbidden assignment, raising `ValueError("cost matrix is infeasible")` when no finite
-    assignment exists and `ValueError("matrix contains invalid numeric entries")` for `NaN` or `-inf`.
+    assignment exists and `ValueError("matrix contains invalid numeric entries")` for `NaN` or `-inf`. Under exact
+    ties the two backends may select different equal-cost assignments with identical total cost.
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
@@ -960,6 +964,27 @@ def linear_sum_assignment(cost_matrix):
         >>> row_ind, col_ind = linear_sum_assignment(cost)
         >>> float(cost[row_ind, col_ind].sum())
         5.0
+    """
+    global _assignment_solver
+    if _assignment_solver is None:  # resolve once on first call, never auto-installing SciPy
+        try:
+            from scipy.optimize import linear_sum_assignment as solver  # faster compiled C++ solver when installed
+
+            _assignment_solver = solver
+        except ImportError:
+            _assignment_solver = _linear_sum_assignment_numpy
+    return _assignment_solver(cost_matrix)
+
+
+def _linear_sum_assignment_numpy(cost_matrix):
+    """Solve the rectangular linear sum assignment problem in pure NumPy (Jonker-Volgenant SciPy-free solver).
+
+    Args:
+        cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.
+
+    Returns:
+        row_ind (np.ndarray): Row indices of the optimal assignment, sorted ascending, with length min(N, M).
+        col_ind (np.ndarray): Column indices matched to each row in row_ind.
     """
     a = np.asarray(cost_matrix)
     if a.ndim != 2:

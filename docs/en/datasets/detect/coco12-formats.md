@@ -70,7 +70,7 @@ The COCO12-Formats dataset is configured using a YAML file that defines dataset 
 
 ### Requirements
 
-No manual setup is needed. [OpenCV](https://www.ultralytics.com/glossary/opencv) reads most formats directly, and Ultralytics falls back to Pillow for AVIF, HEIC, and HEIF. AVIF is decoded natively by Pillow 11.3 or newer, so upgrade Pillow if AVIF files fail to load, and HEIC/HEIF decoding installs the lightweight `pi-heif` package automatically on first use.
+No manual setup is needed. [OpenCV](https://www.ultralytics.com/glossary/opencv) reads most formats directly, and Ultralytics falls back to Pillow for AVIF, HEIC, and HEIF. AVIF is decoded natively by Pillow 11.3 or newer, so upgrade Pillow if AVIF files fail to load, and HEIC/HEIF decoding installs the `pillow-heif` package automatically on first use.
 
 ## Usage
 
@@ -123,11 +123,7 @@ Standard YOLO detection training loads `.tif` and `.tiff` images as `uint8`. Whe
 
 Both `.heic` and `.heif` extensions reference the same ISO/IEC 23008-12 container. By convention, `.heic` denotes HEVC-encoded HEIF files (the variant produced by Apple devices), while `.heif` is the broader umbrella extension.
 
-Ultralytics decodes both via the OpenCV → Pillow fallback in `ultralytics/utils/patches.py`, which auto-installs `pi-heif` (lightweight, decode-only) on first use — no manual setup required for reading. To produce HEIC/HEIF files yourself (e.g., re-encoding sample images), install the full `pillow-heif` package, which includes encoders:
-
-```bash
-pip install pillow-heif
-```
+Ultralytics decodes both via the OpenCV → Pillow fallback in `ultralytics/utils/patches.py`, which auto-installs `pillow-heif` on first use — no manual setup required. The same package writes HEIC/HEIF files, for example to re-encode sample images.
 
 ## Use Cases
 
@@ -192,4 +188,4 @@ Different image formats have unique characteristics (compression, bit depth, col
 
 ### Which Formats Require Special Dependencies?
 
-None need manual installation. AVIF is decoded natively by Pillow 11.3 or newer, and HEIC/HEIF decoding installs `pi-heif` automatically on first use. Install the full `pillow-heif` package only if you need to write HEIC/HEIF files yourself.
+None need manual installation. AVIF is decoded natively by Pillow 11.3 or newer, and HEIC/HEIF decoding installs `pillow-heif` automatically on first use.

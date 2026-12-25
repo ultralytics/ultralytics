@@ -451,7 +451,7 @@ The below table contains valid Ultralytics image formats.
 
 !!! note
 
-    HEIC/HEIF formats require `pi-heif`, which is installed automatically on first use. AVIF is supported natively by Pillow.
+    HEIC/HEIF formats require `pillow-heif`, which is installed automatically on first use. AVIF is supported natively by Pillow.
 
 | Image Suffixes | Example Predict Command          | Reference                                                                  |
 | -------------- | -------------------------------- | -------------------------------------------------------------------------- |

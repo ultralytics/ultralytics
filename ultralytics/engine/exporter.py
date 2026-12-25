@@ -6,6 +6,7 @@ Format                  | `format=argument`         | Model
 ---                     | ---                       | ---
 PyTorch                 | -                         | yolo26n.pt
 TorchScript             | `torchscript`             | yolo26n.torchscript
+ExportedProgram         | `exported_program`        | yolo26n.pt2
 ONNX                    | `onnx`                    | yolo26n.onnx
 OpenVINO                | `openvino`                | yolo26n_openvino_model/
 TensorRT                | `engine`                  | yolo26n.engine
@@ -48,6 +49,7 @@ CLI:
 Inference:
     $ yolo predict model=yolo26n.pt                 # PyTorch
                          yolo26n.torchscript        # TorchScript
+                         yolo26n.pt2                # ExportedProgram
                          yolo26n.onnx               # ONNX Runtime or OpenCV DNN with dnn=True
                          yolo26n_openvino_model     # OpenVINO
                          yolo26n.engine             # TensorRT
@@ -179,6 +181,7 @@ def export_formats():
             ["batch", "quantize", "nms", "dynamic", "embed"],
             "base",
         ],
+        ["ExportedProgram", "exported_program", ".pt2", True, True, ["batch", "quantize", "dynamic", "embed"], "base"],
         [
             "ONNX",
             "onnx",
@@ -516,6 +519,7 @@ EXPORT_ENVS = {
 FP16_FORMATS = frozenset(
     {
         "torchscript",
+        "exported_program",
         "onnx",
         "openvino",
         "engine",
@@ -654,6 +658,7 @@ class Exporter:
         __call__: Main export method that handles the export process.
         get_int8_calibration_dataloader: Build dataloader for INT8 calibration.
         export_torchscript: Export model to TorchScript format.
+        export_exported_program: Export model to PyTorch ExportedProgram format.
         export_onnx: Export model to ONNX format.
         export_openvino: Export model to OpenVINO format.
         export_paddle: Export model to PaddlePaddle format.
@@ -723,6 +728,8 @@ class Exporter:
         """
         t = time.time()
         fmt = self.args.format = self.args.format.lower()  # to lowercase
+        if fmt == "pt2":  # 'exported_program' alias
+            fmt = self.args.format = "exported_program"
         if fmt in {"tensorrt", "trt"}:  # 'engine' aliases
             fmt = self.args.format = "engine"
         if fmt in {"mlmodel", "mlpackage", "mlprogram", "apple", "ios"}:  # 'coreml' aliases, legacy 'mlmodel' kept
@@ -1276,6 +1283,18 @@ class Exporter:
             metadata=self.metadata,
             prefix=prefix,
         )
+
+    @try_export
+    def export_exported_program(self, prefix=colorstr("ExportedProgram:")):  # noqa: B008
+        """Export YOLO model to PyTorch ExportedProgram format."""
+        assert TORCH_2_9, f"ExportedProgram export requires torch>=2.9.0 but torch=={TORCH_VERSION} is installed"
+        from ultralytics.utils.export.torchscript import torch2exported_program
+
+        LOGGER.info(f"\n{prefix} starting export with torch {TORCH_VERSION}...")
+        f = self.file.with_suffix(".pt2")
+        model, im = (self.model.half(), self.im.half()) if self.args.quantize == 16 else (self.model, self.im)
+        torch2exported_program(model, im, f, self.args.dynamic, self.metadata)
+        return str(f)
 
     @try_export
     def export_onnx(self, prefix=colorstr("ONNX:")):  # noqa: B008

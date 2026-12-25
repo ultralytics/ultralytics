@@ -62,6 +62,8 @@ Choose an integration for your runtime, hardware, or development workflow.
 
 - [ExecuTorch](executorch.md): Developed by [Meta](https://about.meta.com/), ExecuTorch is PyTorch's unified solution for deploying Ultralytics YOLO models on edge devices.
 
+- [ExportedProgram](exported-program.md): The `.pt2` file of PyTorch's `torch.export`, which replaces TorchScript. It runs Ultralytics YOLO models in PyTorch without their Python code and compiles ahead of time with AOTInductor.
+
 - [Google LiteRT](litert.md): Developed by [Google](https://www.google.com/), LiteRT (formerly TensorFlow Lite) is the on-device runtime for the `.tflite` format, deploying a single model across mobile, embedded, edge, and the browser (via LiteRT.js).
 
 - [Intel OpenVINO](openvino.md): Intel's toolkit for optimizing and deploying [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) models on Intel CPUs, GPUs, and NPUs.

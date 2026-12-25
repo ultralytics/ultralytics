@@ -36,19 +36,20 @@ torch2onnx(model, torch.randn(1, 3, 224, 224), output_file="resnet18.onnx")
 
 The `torch2*` functions take a standard `torch.nn.Module` and an example input tensor. MNN, TF SavedModel, and TF Frozen Graph go through an intermediate ONNX file or TensorFlow function. No YOLO-specific attributes are required in either case.
 
-| Format          | Function                                                          | Install                                                                                          | Output                         |
-| --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------ |
-| TorchScript     | [`torch2torchscript()`](../reference/utils/export/torchscript.md) | included with PyTorch                                                                            | `.torchscript` file            |
-| ONNX            | [`torch2onnx()`](../reference/utils/export/engine.md)             | `pip install onnx`                                                                               | `.onnx` file                   |
-| OpenVINO        | [`torch2openvino()`](../reference/utils/export/openvino.md)       | `pip install openvino`                                                                           | `_openvino_model/` directory   |
-| CoreML          | [`torch2coreml()`](../reference/utils/export/coreml.md)           | `pip install coremltools`                                                                        | `.mlpackage`                   |
-| Core AI         | [`torch2coreai()`](../reference/utils/export/coreai.md)           | `pip install coreai-torch` (Apple silicon macOS 26+, x86_64 Linux glibc 2.34+; Python 3.11-3.15) | `.aimodel` directory           |
-| TF SavedModel   | [`onnx2saved_model()`](../reference/utils/export/tensorflow.md)   | [see detailed requirements below](#export-to-tensorflow-savedmodel)                              | `_saved_model/` directory      |
-| TF Frozen Graph | [`keras2pb()`](../reference/utils/export/tensorflow.md)           | [see detailed requirements below](#export-to-tensorflow-savedmodel)                              | `.pb` file                     |
-| PaddlePaddle    | [`torch2paddle()`](../reference/utils/export/paddle.md)           | [see detailed requirements below](#export-to-paddlepaddle)                                       | `_paddle_model/` directory     |
-| MNN             | [`onnx2mnn()`](../reference/utils/export/mnn.md)                  | `pip install MNN`                                                                                | `.mnn` file                    |
-| NCNN            | [`torch2ncnn()`](../reference/utils/export/ncnn.md)               | `pip install ncnn pnnx`                                                                          | `_ncnn_model/` directory       |
-| ExecuTorch      | [`torch2executorch()`](../reference/utils/export/executorch.md)   | `pip install executorch`                                                                         | `_executorch_model/` directory |
+| Format          | Function                                                               | Install                                                                                          | Output                         |
+| --------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------ |
+| TorchScript     | [`torch2torchscript()`](../reference/utils/export/torchscript.md)      | included with PyTorch                                                                            | `.torchscript` file            |
+| ExportedProgram | [`torch2exported_program()`](../reference/utils/export/torchscript.md) | included with PyTorch 2.9 or newer                                                               | `.pt2` file                    |
+| ONNX            | [`torch2onnx()`](../reference/utils/export/engine.md)                  | `pip install onnx`                                                                               | `.onnx` file                   |
+| OpenVINO        | [`torch2openvino()`](../reference/utils/export/openvino.md)            | `pip install openvino`                                                                           | `_openvino_model/` directory   |
+| CoreML          | [`torch2coreml()`](../reference/utils/export/coreml.md)                | `pip install coremltools`                                                                        | `.mlpackage`                   |
+| Core AI         | [`torch2coreai()`](../reference/utils/export/coreai.md)                | `pip install coreai-torch` (Apple silicon macOS 26+, x86_64 Linux glibc 2.34+; Python 3.11-3.15) | `.aimodel` directory           |
+| TF SavedModel   | [`onnx2saved_model()`](../reference/utils/export/tensorflow.md)        | [see detailed requirements below](#export-to-tensorflow-savedmodel)                              | `_saved_model/` directory      |
+| TF Frozen Graph | [`keras2pb()`](../reference/utils/export/tensorflow.md)                | [see detailed requirements below](#export-to-tensorflow-savedmodel)                              | `.pb` file                     |
+| PaddlePaddle    | [`torch2paddle()`](../reference/utils/export/paddle.md)                | [see detailed requirements below](#export-to-paddlepaddle)                                       | `_paddle_model/` directory     |
+| MNN             | [`onnx2mnn()`](../reference/utils/export/mnn.md)                       | `pip install MNN`                                                                                | `.mnn` file                    |
+| NCNN            | [`torch2ncnn()`](../reference/utils/export/ncnn.md)                    | `pip install ncnn pnnx`                                                                          | `_ncnn_model/` directory       |
+| ExecuTorch      | [`torch2executorch()`](../reference/utils/export/executorch.md)        | `pip install executorch`                                                                         | `_executorch_model/` directory |
 
 !!! tip "Embedding metadata"
 
@@ -323,6 +324,7 @@ For raw tensors without Ultralytics [preprocessing](https://www.ultralytics.com/
 | Format                      | Backend                                                       | Input layout |
 | --------------------------- | ------------------------------------------------------------- | ------------ |
 | TorchScript                 | [`TorchScriptBackend`](../reference/nn/backends/pytorch.md)   | BCHW         |
+| ExportedProgram             | [`TorchScriptBackend`](../reference/nn/backends/pytorch.md)   | BCHW         |
 | ONNX                        | [`ONNXBackend`](../reference/nn/backends/onnx.md)             | BCHW         |
 | OpenVINO                    | [`OpenVINOBackend`](../reference/nn/backends/openvino.md)     | BCHW         |
 | CoreML                      | [`CoreMLBackend`](../reference/nn/backends/coreml.md)         | BHWC         |
@@ -344,7 +346,7 @@ Three things the `YOLO()` route handles for you and a direct call does not:
 
 ## Known Limitations
 
-- **Multi-input support is uneven**: `torch2onnx`, `torch2openvino`, and `torch2torchscript` accept a tuple of example tensors for models with multiple inputs. `torch2coreml`, `torch2coreai`, `torch2ncnn`, `torch2paddle`, and `torch2executorch` assume a single input tensor.
+- **Multi-input support is uneven**: `torch2onnx`, `torch2openvino`, `torch2torchscript`, and `torch2exported_program` accept a tuple of example tensors for models with multiple inputs. `torch2coreml`, `torch2coreai`, `torch2ncnn`, `torch2paddle`, and `torch2executorch` assume a single input tensor.
 - **YOLO-only formats**: [Axelera](../integrations/axelera.md) and [Sony IMX500](../integrations/sony-imx500.md) exports require YOLO-specific model attributes and are not available for generic models.
 - **Platform-specific formats**: [TensorRT](../integrations/tensorrt.md) requires an NVIDIA GPU. [RKNN](../integrations/rockchip-rknn.md) requires the `rknn-toolkit2` SDK (Linux only). [Edge TPU](../integrations/edge-tpu.md) requires the `edgetpu_compiler` binary (x86_64 Linux only).
 

@@ -109,6 +109,7 @@ class AutoBackend(nn.Module):
             | --------------------- | ---------------------- |
             | PyTorch               | *.pt                   |
             | TorchScript           | *.torchscript          |
+            | ExportedProgram       | *.pt2                  |
             | ONNX Runtime          | *.onnx                 |
             | ONNX OpenCV DNN       | *.onnx (dnn=True)      |
             | OpenVINO              | *_openvino_model/      |
@@ -164,6 +165,7 @@ class AutoBackend(nn.Module):
     _BACKEND_MAP = {
         "pt": PyTorchBackend,
         "torchscript": TorchScriptBackend,
+        "exported_program": TorchScriptBackend,
         "onnx": ONNXBackend,
         "dnn": ONNXBackend,  # Special case: ONNX with DNN
         "openvino": OpenVINOBackend,
@@ -241,7 +243,7 @@ class AutoBackend(nn.Module):
         if (
             isinstance(device, torch.device)
             and device.type == "cuda"
-            and format not in {"pt", "torchscript", "engine", "onnx", "paddle"}
+            and format not in {"pt", "torchscript", "exported_program", "engine", "onnx", "paddle"}
             and torch.cuda.is_available()
         ):
             device = torch.device("cpu")
@@ -263,7 +265,7 @@ class AutoBackend(nn.Module):
             backend_kwargs["format"] = format
         self.backend = self._BACKEND_MAP[format](model, **backend_kwargs)
 
-        if format == "pt":
+        if format in {"pt", "exported_program"}:
             device_type = torch.device(self.backend.device).type
             supported = device_type == "cuda" or (
                 TORCH_1_13
@@ -273,7 +275,8 @@ class AutoBackend(nn.Module):
                 and torch.backends.mkldnn.enabled
             )
             if channels_last is None:  # FP32 gains nothing on CUDA
-                channels_last = fp16 and CUDA_NHWC if device_type == "cuda" else supported and (LINUX or WINDOWS)
+                cuda = self.backend.fp16 and CUDA_NHWC
+                channels_last = cuda if device_type == "cuda" else supported and (LINUX or WINDOWS)
             if channels_last and not supported:
                 LOGGER.warning(f"'channels_last=True' is not supported on '{device_type}', ignoring.")
             self.backend.model.to(
@@ -394,9 +397,8 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.utils.nms import non_max_suppression
 
-        if self.format in {"pt", "torchscript", "onnx", "engine", "saved_model", "pb", "triton"} and (
-            self.device.type != "cpu" or self.format in {"triton", "torchscript"}
-        ):
+        gpu_formats = {"pt", "exported_program", "onnx", "engine", "saved_model", "pb"}
+        if self.format in {"triton", "torchscript"} or (self.device.type != "cpu" and self.format in gpu_formats):
             im = (
                 im
                 if im is not None
@@ -450,7 +452,7 @@ class AutoBackend(nn.Module):
 
     def eval(self) -> AutoBackend:
         """Set the backend model to evaluation mode if supported."""
-        if hasattr(self.backend, "model") and hasattr(self.backend.model, "eval"):
+        if self.format in {"pt", "torchscript"}:  # exported programs keep their traced mode and raise on eval()
             self.backend.model.eval()
         return super().eval()
 

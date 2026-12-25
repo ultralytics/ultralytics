@@ -9,7 +9,7 @@ keywords: YOLO26, TorchScript, PyTorch TorchScript, TorchScript export, torchscr
 
 !!! warning "PyTorch is retiring TorchScript"
 
-    PyTorch has [deprecated TorchScript](https://docs.pytorch.org/docs/stable/jit.html) and is gradually removing its features. For new mobile and edge deployments, use the supported [ExecuTorch integration](executorch.md). Ultralytics retains regular TorchScript export for legacy C++ compatibility.
+    PyTorch has [deprecated TorchScript](https://docs.pytorch.org/docs/stable/jit.html) and is gradually removing its features. For new Python projects, use the [ExportedProgram export](exported-program.md), and for new mobile and edge deployments, the [ExecuTorch integration](executorch.md). Ultralytics retains regular TorchScript export for legacy C++ compatibility.
 
 [TorchScript](https://docs.pytorch.org/docs/stable/jit.html) is the serialized program format of [PyTorch](https://www.ultralytics.com/glossary/pytorch) that runs a model without its Python code, in the LibTorch C++ library or in PyTorch itself. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="torchscript"` traces it with PyTorch into a single `yolo26n.torchscript` file, in FP32 or FP16, that a C++ application loads with LibTorch and that `YOLO()` runs on CPUs and NVIDIA GPUs.
 

@@ -82,9 +82,10 @@ class OpenVINOBackend(BaseBackend):
         # Force sync inference because AsyncInferQueue can hang indefinitely on Intel and AMD CPUs, see
         # https://github.com/ultralytics/ultralytics/issues/25923.
         config = {"PERFORMANCE_HINT": "LATENCY"}
-        # ARM CPUs and Intel GPUs default to FP16, which also collapses embedded NMS class-offset boxes into duplicates
-        nms = self.metadata.get("args", {}).get("nms")
-        if (ARM64 and device_name == "CPU" and (LINUX or nms)) or (nms and device_name.startswith(("GPU", "AUTO"))):
+        # ARM CPUs and Intel GPUs default to FP16, which collapses embedded NMS class-offset boxes into duplicates
+        if self.metadata.get("args", {}).get("nms") and (
+            (ARM64 and device_name == "CPU") or device_name.startswith(("GPU", "AUTO"))
+        ):
             config["EXECUTION_MODE_HINT"] = ov.properties.hint.ExecutionMode.ACCURACY
             config["INFERENCE_PRECISION_HINT"] = ov.Type.f32
         elif self.bf16 and not WINDOWS and not ARM64 and device_name == "CPU":

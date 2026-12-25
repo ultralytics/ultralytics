@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections import deque
 from typing import Any
 
+import cv2
 import numpy as np
 
 from ultralytics.utils.metrics import bbox_ioa
+from ultralytics.utils.ops import xywhr2xyxyxyxy
 
 from .basetrack import TrackState
 from .byte_tracker import BYTETracker, STrack
@@ -296,7 +298,15 @@ class FASTTracker(BYTETracker):
         unmatched = [r_tracked[i] for i in u_track]
         if active and unmatched:
             if unmatched[0].angle is not None:
-                cov = 1.0 - matching.iou_distance(active, unmatched)
+                a_xywha = np.asarray([t.xywha for t in active], dtype=np.float32)
+                u_xywha = np.asarray([t.xywha for t in unmatched], dtype=np.float32)
+                inter = [
+                    [cv2.intersectConvexConvex(a, u)[0] for u in xywhr2xyxyxyxy(u_xywha)]
+                    for a in xywhr2xyxyxyxy(a_xywha)
+                ]
+                cov = np.asarray(inter, dtype=np.float32) / np.maximum(
+                    u_xywha[:, 2] * u_xywha[:, 3], 1e-9
+                )  # (A, U) = intersection / unmatched-track area
             else:
                 active_boxes = np.asarray([t.xyxy for t in active], dtype=np.float32)
                 unmatched_boxes = np.asarray([t.xyxy for t in unmatched], dtype=np.float32)

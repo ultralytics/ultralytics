@@ -44,7 +44,7 @@ The Account section helps you:
 | **Plans**    | Free, Pro, and Enterprise plan comparison                   |
 | **Billing**  | Credits, payment methods, and transaction history           |
 | **Usage**    | Spend, requests, tokens, errors, and storage                |
-| **Teams**    | Members, roles, invites, and seat management                |
+| **Team**     | Members, roles, invites, and seat management                |
 | **Trash**    | Recover deleted items within 30 days                        |
 | **Activity** | Event log with inbox, archive, search, and undo             |
 
@@ -60,7 +60,7 @@ Account management is organized into nine tabs within `Settings` (in order):
 | `Billing`      | Credit balance, top-ups, promo codes, payment methods, billing address, transactions              |
 | `Usage`        | Spend, requests, tokens, and errors by day, and storage for the active workspace                  |
 | `Referrals`    | Personal referral link and the $10 credit you and a referred friend each get once they top up $20 |
-| `Teams`        | Member list, roles, add-ons, invites, and seat allocation                                         |
+| `Team`         | Member list, roles, add-ons, invites, and seat allocation                                         |
 | `Integrations` | Manage storage, compute, Slack, imports, and [AI assistant access](../mcp.md#permissions)         |
 | `Trash`        | Soft-deleted projects, datasets, and models (30-day recovery)                                     |
 

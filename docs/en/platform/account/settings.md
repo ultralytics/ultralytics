@@ -10,7 +10,7 @@ title: Account Settings
 
 [Ultralytics Platform](https://platform.ultralytics.com) settings let you configure your profile, social links, and workspace preferences, and manage your data with GDPR-compliant export and deletion options.
 
-Settings is organized into nine tabs (in order): `Profile`, `API Keys`, `Plans`, `Billing`, `Usage`, `Referrals`, `Teams`, `Integrations`, and `Trash`.
+Settings is organized into nine tabs (in order): `Profile`, `API Keys`, `Plans`, `Billing`, `Usage`, `Referrals`, `Team`, `Integrations`, and `Trash`.
 
 Settings is workspace-aware. Switch workspaces in the sidebar and the profile, keys, billing, usage, members,
 integrations, and trash tabs show data for the workspace you're in; referrals stay tied to your personal account. On
@@ -340,9 +340,9 @@ Referral rewards apply to new users only, one code per person. You cannot refer 
 the rewards are Platform credits with no cash value that cannot be transferred. A refund that drops a friend's paid
 top-ups below $20 reverses both rewards, and that friend cannot earn another one.
 
-## Teams Tab
+## Team Tab {#teams-tab}
 
-The `Teams` tab lets you manage workspace members, roles, and invitations. Member seats are available on
+The `Team` tab lets you manage workspace members, roles, and invitations. Member seats are available on
 [Pro and Enterprise plans](billing.md#plans) — on the Free plan, **Invite** opens the
 **Upgrade to Pro** dialog.
 

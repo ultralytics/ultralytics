@@ -5,10 +5,9 @@ from __future__ import annotations
 from collections import deque
 from typing import Any
 
-import cv2
 import numpy as np
 
-from ultralytics.utils.metrics import bbox_ioa
+from ultralytics.utils.metrics import _polygon_intersection, bbox_ioa
 from ultralytics.utils.ops import xywhr2xyxyxyxy
 
 from .basetrack import TrackState
@@ -297,19 +296,13 @@ class FASTTracker(BYTETracker):
         active = [t for t in activated_stracks if t.is_activated and not t.is_occluded]
         unmatched = [r_tracked[i] for i in u_track]
         if active and unmatched:
-            if unmatched[0].angle is not None:
-                a_xywha = np.asarray([t.xywha for t in active], dtype=np.float32)
-                u_xywha = np.asarray([t.xywha for t in unmatched], dtype=np.float32)
-                inter = [
-                    [cv2.intersectConvexConvex(a, u)[0] for u in xywhr2xyxyxyxy(u_xywha)]
-                    for a in xywhr2xyxyxyxy(a_xywha)
-                ]
-                cov = np.asarray(inter, dtype=np.float32) / np.maximum(
-                    u_xywha[:, 2] * u_xywha[:, 3], 1e-9
-                )  # (A, U) = intersection / unmatched-track area
+            is_obb = unmatched[0].angle is not None
+            active_boxes = np.asarray([t.xywha if is_obb else t.xyxy for t in active], dtype=np.float32)
+            unmatched_boxes = np.asarray([t.xywha if is_obb else t.xyxy for t in unmatched], dtype=np.float32)
+            if is_obb:
+                inter = _polygon_intersection(xywhr2xyxyxyxy(active_boxes), xywhr2xyxyxyxy(unmatched_boxes))
+                cov = inter / (np.abs(unmatched_boxes[:, 2] * unmatched_boxes[:, 3]) + 1e-7)
             else:
-                active_boxes = np.asarray([t.xyxy for t in active], dtype=np.float32)
-                unmatched_boxes = np.asarray([t.xyxy for t in unmatched], dtype=np.float32)
                 cov = bbox_ioa(active_boxes, unmatched_boxes)  # (A, U) = intersection / unmatched-track area
             # Avoid self-match: zero out entries that correspond to the same track id.
             active_ids = np.asarray([t.track_id for t in active])

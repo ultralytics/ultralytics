@@ -238,7 +238,10 @@ class ONNXBackend(BaseBackend):
                 # Select execution provider
                 available = onnxruntime.get_available_providers()
                 if cuda and "CUDAExecutionProvider" in available:
-                    providers = [("CUDAExecutionProvider", {"device_id": self.device.index}), "CPUExecutionProvider"]
+                    providers = [
+                        ("CUDAExecutionProvider", {"device_id": self.device.index or 0}),
+                        "CPUExecutionProvider",
+                    ]
                 elif self.device.type == "mps" and "CoreMLExecutionProvider" in available:
                     # Dynamic-shape nodes run on CPU: the default NeuralNetwork format returns wrong outputs for them
                     flags = "COREML_FLAG_ONLY_ALLOW_STATIC_INPUT_SHAPES"
@@ -279,7 +282,7 @@ class ONNXBackend(BaseBackend):
             self.output_names = [x.name for x in self.session.get_outputs()]
 
             # Check if dynamic shapes
-            self.dynamic = isinstance(self.session.get_outputs()[0].shape[0], str)
+            self.dynamic = any(not isinstance(d, int) for d in self.session.get_inputs()[0].shape)
             self.fp16 = "float16" in self.session.get_inputs()[0].type
 
             # Setup IO binding for CUDA and MIGraphX
@@ -289,14 +292,14 @@ class ONNXBackend(BaseBackend):
                 self.bindings = []
                 for output in self.session.get_outputs():
                     torch_dtype, np_dtype = _ORT_DTYPES.get(output.type, (torch.float32, np.float32))
-                    y_tensor = torch.empty(output.shape, dtype=torch_dtype).to(self.device)
+                    y_tensor = torch.empty(output.shape, dtype=torch_dtype, device=self.device)
                     if rocm:  # the MIGraphX plugin EP binds GPU tensors through DLPack
                         self.io.bind_ortvalue_output(output.name, onnxruntime.OrtValue.from_dlpack(y_tensor))
                     else:
                         self.io.bind_output(
                             name=output.name,
                             device_type=self.device.type,
-                            device_id=self.device.index if cuda else 0,
+                            device_id=self.device.index or 0,
                             element_type=np_dtype,
                             shape=tuple(y_tensor.shape),
                             buffer_ptr=y_tensor.data_ptr(),
@@ -337,7 +340,7 @@ class ONNXBackend(BaseBackend):
                 self.io.bind_input(
                     name=self.session.get_inputs()[0].name,
                     device_type=im.device.type,
-                    device_id=im.device.index if im.device.type == "cuda" else 0,
+                    device_id=im.device.index or 0 if im.device.type == "cuda" else 0,
                     element_type=np.float16 if self.fp16 else np.float32,
                     shape=tuple(im.shape),
                     buffer_ptr=im.data_ptr(),
@@ -418,7 +421,7 @@ class ONNXIMXBackend(ONNXBackend):
 
         if self.task == "detect":
             # boxes, conf, cls
-            return np.concatenate([y[0], y[1][:, :, None], y[2][:, :, None]], axis=-1)
+            return np.concatenate([y[0], y[1][:, :, None], y[2][:, :, None]], axis=-1, dtype=y[0].dtype)
         elif self.task == "pose":
             # boxes, conf, cls, kpts
             return np.concatenate([y[0], y[1][:, :, None], y[2][:, :, None], y[3]], axis=-1, dtype=y[0].dtype)

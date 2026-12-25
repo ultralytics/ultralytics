@@ -61,5 +61,5 @@ class RKNNBackend(BaseBackend):
         Returns:
             (list): Model predictions as a list of output arrays.
         """
-        im = (im.cpu().numpy() * 255).astype("uint8")
+        im = im.mul(255).to(torch.uint8).contiguous().cpu().numpy()
         return self.run_tail(self.model.inference(inputs=[im]))

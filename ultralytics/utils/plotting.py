@@ -896,6 +896,8 @@ def plot_images(
     """
     images = np.zeros((0, 3, 640, 640), dtype=np.float32) if images is None else images
     labels = labels.copy()
+    if "cls" in labels and "bboxes" not in labels and labels["cls"].ndim == 2:  # multi-label classification
+        labels["batch_idx"], labels["cls"] = labels["cls"].nonzero().T  # multi-hot vectors to one row per label
     for k in ("cls", "bboxes", "conf", "masks", "keypoints", "batch_idx", "images", "semantic_mask", "depth"):
         if k not in labels:
             continue
@@ -984,7 +986,7 @@ def plot_images(
                         annotator.box_label(box, label, color=color)
 
             elif len(classes):
-                for j, c in enumerate(classes):  # one line per class, several for multi-label classification
+                for j, c in enumerate(classes):  # one line per class
                     color = colors(c, True, custom)
                     c = names.get(c, c) if names else c
                     label = f"{c}" if labels else f"{c} {conf[j]:.1f}"

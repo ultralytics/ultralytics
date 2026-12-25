@@ -64,11 +64,6 @@ class ClassificationTrainer(BaseTrainer):
             overrides["imgsz"] = 224
         super().__init__(cfg, overrides, _callbacks)
 
-    def set_model_attributes(self):
-        """Set the YOLO model's class names and multi-label mode from the loaded dataset."""
-        super().set_model_attributes()
-        self.model.model[-1].multi_label = self.data.get("multi_label", False)  # Classify head: sigmoid, not softmax
-
     def get_class_counts(self):
         """Return per-class image counts from the training dataset."""
         labels = list({s[0]: s[1] for s in self.train_loader.dataset.samples}.values())  # count tiled sources once
@@ -87,6 +82,7 @@ class ClassificationTrainer(BaseTrainer):
             (ClassificationModel): Configured PyTorch model for classification.
         """
         model = ClassificationModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
+        model.model[-1].multi_label = self.data.get("multi_label", False)  # sigmoid instead of softmax scores
         if weights:
             model.load(weights)
 
@@ -182,10 +178,9 @@ class ClassificationTrainer(BaseTrainer):
             batch (dict[str, torch.Tensor]): Batch containing images and class labels.
             ni (int): Batch index used for naming the output file.
         """
-        cls = batch["cls"]
-        batch_idx, cls = cls.nonzero().T if cls.ndim == 2 else (torch.arange(len(cls)), cls)  # multi-hot to rows
+        batch["batch_idx"] = torch.arange(batch["img"].shape[0])  # add batch index for plotting
         plot_images(
-            labels={"img": batch["img"], "batch_idx": batch_idx, "cls": cls},
+            labels=batch,
             fname=self.save_dir / f"train_batch{ni}.jpg",
             on_plot=self.on_plot,
         ).join()  # complete before epoch-end callbacks read trainer.plots

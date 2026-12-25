@@ -198,7 +198,8 @@ so `to_csv()` and `to_json()` export per-class metrics:
 | obb      | The detect columns                                                                                  |
 
 Depth estimation returns a single row with `delta1`, `delta2`, `delta3`, `abs_rel`, `rmse`, and `silog`, and
-classification a single row with `top1_acc` and `top5_acc`.
+classification a single row with `top1_acc` and `top5_acc`, or with `mAP` for
+[multi-label](../tasks/classify.md#multi-label-classification) data.
 
 ```python
 from ultralytics import YOLO

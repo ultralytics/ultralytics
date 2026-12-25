@@ -84,7 +84,7 @@ After every epoch except the last, the Ultralytics `raytune` callback reports th
 | Pose     | `metrics/mAP50-95(P)`   | `metrics/mAP50(B)`, `metrics/mAP50(P)`, `metrics/mAP50-95(B)`, `metrics/precision(B)`, `metrics/precision(P)`, `metrics/recall(B)`, `metrics/recall(P)`, `val/box_loss`, `val/cls_loss`, `val/kobj_loss`, `val/l1_loss`, `val/pose_loss`, `val/rle_loss` |
 | OBB      | `metrics/mAP50-95(B)`   | `metrics/mAP50(B)`, `metrics/precision(B)`, `metrics/recall(B)`, `val/angle_loss`, `val/box_loss`, `val/cls_loss`, `val/l1_loss`                                                                                                                         |
 
-The keys are those of YOLO26 models; YOLO11 detection models report `val/dfl_loss` instead of `val/l1_loss`.
+The keys are those of YOLO26 models; YOLO11 detection models report `val/dfl_loss` instead of `val/l1_loss`. With a dataset YAML, [multi-label classification](../tasks/classify.md#multi-label-classification) reports `metrics/mAP`, which ASHA maximizes, instead of the two accuracy metrics.
 
 In a search on one dataset, a trial that runs to `epochs`, or that `patience` stops, runs the final validation of `best.pt`, the end-of-training plots and the experiment trackers' end-of-training step, and its last result holds the `best.pt` metrics and `fitness`, without the `val/*` losses, at its last epoch. A trial that ASHA stops ends at that epoch without them, and its `weights/last.pt` and `weights/best.pt` keep the optimizer state (`best.pt` 10.7 MB for YOLO26n detection with SGD, against 5.5 MB from a trial that ran to the end). `yolo settings raytune=False` turns the per-epoch reports off: trials then run to the end and report only that last result, and ASHA can no longer stop a trial early.
 

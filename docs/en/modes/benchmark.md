@@ -28,7 +28,7 @@ Read the [benchmark walkthrough](https://www.ultralytics.com/blog/how-to-benchma
 - **[mAP<sub>50-95</sub>](https://www.ultralytics.com/glossary/mean-average-precision-map):** For [object detection](https://www.ultralytics.com/glossary/object-detection), instance segmentation, pose estimation, and OBB.
 - **mIoU:** For [semantic segmentation](https://www.ultralytics.com/glossary/semantic-segmentation).
 - **δ<sub>1</sub>:** For [depth estimation](https://www.ultralytics.com/glossary/depth-estimation).
-- **accuracy_top1:** For [image classification](https://www.ultralytics.com/glossary/image-classification).
+- **accuracy_top1:** For [image classification](https://www.ultralytics.com/glossary/image-classification), or **mAP** for [multi-label](../tasks/classify.md#multi-label-classification) data.
 - **Inference Time:** Time taken for each image in milliseconds.
 
 A lower inference time means the model processes each image faster. Measure decoding, preprocessing, postprocessing, and network transfers separately if your application has an end-to-end latency target.

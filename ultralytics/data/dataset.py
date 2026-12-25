@@ -1212,8 +1212,8 @@ class ClassificationDataset:
         base (torchvision.datasets.ImageFolder): The underlying ImageFolder dataset.
         cache_ram (bool): Indicates if caching in RAM is enabled.
         cache_disk (bool): Indicates if caching on disk is enabled.
-        samples (list): A list of samples, each holding the path to an image and its class index, plus its tile window
-            and source index when tiling.
+        samples (list): A list of samples, each holding the path to an image and its class index, or multi-hot class
+            vector if multi-label, plus its tile window and source index when tiling.
         img_cache (BaseDataset._ImageCache): Contiguous RAM cache of decoded images, set when caching in RAM.
         torch_transforms (callable): PyTorch transforms to be applied to the images.
         root (str): Root directory of the dataset.
@@ -1240,7 +1240,7 @@ class ClassificationDataset:
 
         Args:
             root (str | Path | list[str]): Path to the dataset directory where images are stored in a class-specific
-                folder structure, or the image paths of a multi-label `data` split.
+                folder structure, or the images of a multi-label `data` split.
             args (IterableSimpleNamespace): Configuration containing dataset-related settings such as image size,
                 augmentation parameters, and cache settings.
             augment (bool, optional): Whether to apply augmentations to the dataset.
@@ -1248,62 +1248,69 @@ class ClassificationDataset:
                 empty, 'train' is used when augment is True, otherwise 'val'.
             names (dict[int, str], optional): Model class names; class folders are aligned to this order by name and
                 folders the model lacks are dropped, since each split's ImageFolder scan is indexed on its own.
-            data (dict[str, Any], optional): Dataset dictionary; if 'multi_label' is set, `root` holds detection images
-                whose label files list each image's classes, returned as multi-hot labels with one entry per class.
+            data (dict[str, Any], optional): Dataset dictionary. If its 'multi_label' is set, each image's classes come
+                from its detection label file and are returned as a multi-hot vector.
         """
-        import torchvision  # scope for faster 'import ultralytics'
-
-        multi_label = (data or {}).get("multi_label", False)
-        if multi_label:  # the detection dataset owner verifies, caches and applies fraction and single_cls to labels
-            from .build import build_yolo_dataset
-
-            cfg = IterableSimpleNamespace(**{**vars(args), "cache": False, "tile": False})  # cached, tiled below
-            labels = build_yolo_dataset(cfg, root, 1, data, "train" if augment else "val").labels
+        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
+        self.cache_ram = args.cache is True or str(args.cache).lower() == "ram"  # cache images into RAM
+        self.cache_disk = str(args.cache).lower() == "disk"  # cache images on hard drive as uncompressed *.npy files
+        split = prefix or ("train" if augment else "val")
+        if (data or {}).get("multi_label"):  # the detection dataset verifies, caches and filters the labels
+            fraction = 1.0 if data.get("complete") else get_split_fraction(args.fraction, split)
+            kwargs = {"single_cls": args.single_cls, "classes": args.classes, "fraction": fraction}
+            labels = YOLODataset(root, data=data, augment=False, prefix=self.prefix, **kwargs).labels
+            if augment and not any(len(x["cls"]) for x in labels):  # e.g. a YAML of class folders
+                raise ValueError(f"No labels found in {root}. See https://docs.ultralytics.com/datasets/classify")
             nc = len(names or data["names"])
             self.samples = [(x["im_file"], np.isin(range(nc), x["cls"]).astype(np.float32)) for x in labels]
             self.root = root
-        else:  # ImageFolder assigned as attribute rather than base class to allow for scoping slow torchvision import
-            kwargs = {"allow_empty": True} if TORCHVISION_0_18 else {}  # 'allow_empty' added in torchvision 0.18
-            self.base = torchvision.datasets.ImageFolder(
-                root=root, is_valid_file=lambda x: x.rpartition(".")[-1].lower() in IMG_FORMATS, **kwargs
-            )
-            self.samples = self.base.samples
-            self.root = self.base.root
-        is_ndjson = multi_label or (Path(root).parent / ".ndjson.yaml").is_file()  # fraction already applied if True
+            self._setup(args, augment)
+            return
+
+        import torchvision  # scope for faster 'import ultralytics'
+
+        # Base class assigned as attribute rather than used as base class to allow for scoping slow torchvision import
+        kwargs = {"allow_empty": True} if TORCHVISION_0_18 else {}  # 'allow_empty' first introduced in torchvision 0.18
+        self.base = torchvision.datasets.ImageFolder(
+            root=root, is_valid_file=lambda x: x.rpartition(".")[-1].lower() in IMG_FORMATS, **kwargs
+        )
+        is_ndjson = (Path(root).parent / ".ndjson.yaml").is_file()
+        self.samples = self.base.samples
+        self.root = self.base.root
 
         # Initialize attributes
-        fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, prefix or ("train" if augment else "val"))
+        fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, split)
         count = fraction if isinstance(fraction, int) else max(int(fraction > 0), round(len(self.samples) * fraction))
         self.samples = (
             [self.samples[i] for i in np.linspace(0, len(self.samples) - 1, count, dtype=int)]
             if count < len(self.samples)
             else self.samples
         )
-        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
-        self.cache_ram = args.cache is True or str(args.cache).lower() == "ram"  # cache images into RAM
-        self.cache_disk = str(args.cache).lower() == "disk"  # cache images on hard drive as uncompressed *.npy files
-        if not multi_label:  # ImageFolder samples still need verifying and mapping to the model's classes
-            self.samples = self.verify_images()  # filter out bad images
-            classes = list(check_class_names(self.base.classes).values())  # resolve ImageNet folder codes
-            names = check_class_names(names) if names else names
-            if is_ndjson:  # folders are the class ids
-                index = {c: int(c) for c in classes}
-            elif names and not set(classes).isdisjoint(names.values()):  # align to the model's class order by name
-                index = {n: i for i, n in names.items()}
-            else:  # unrecognized folder names keep ImageFolder's ordering
-                index = {c: i for i, c in enumerate(classes)}
-            if args.classes is not None:  # keep requested class ids before single_cls merges them, like YOLODataset
-                keep = set(np.atleast_1d(args.classes).tolist())
-                self.samples = [(f, t) for f, t in self.samples if index.get(classes[t]) in keep]
-            if args.single_cls:
-                index = dict.fromkeys(classes, 0)
-            extra = {c for c in classes if index.get(c, len(names)) >= len(names)} if names else set()  # not in model
-            n = len(self.samples)
-            self.samples = [(f, index[classes[t]]) for f, t in self.samples if classes[t] not in extra]
-            if extra:
-                LOGGER.warning(
-                    f"{self.prefix}Skipping {n - len(self.samples)} samples from classes the model lacks: {sorted(extra)}"
-                )
+        self.samples = self.verify_images()  # filter out bad images
+        classes = list(check_class_names(self.base.classes).values())  # resolve ImageNet folder codes like model names
+        names = check_class_names(names) if names else names
+        if is_ndjson:  # folders are the class ids
+            index = {c: int(c) for c in classes}
+        elif names and not set(classes).isdisjoint(names.values()):  # align to the model's class order by name
+            index = {n: i for i, n in names.items()}
+        else:  # unrecognized folder names keep ImageFolder's ordering
+            index = {c: i for i, c in enumerate(classes)}
+        if args.classes is not None:  # keep the requested class ids before single_cls merges them, as YOLODataset does
+            keep = set(np.atleast_1d(args.classes).tolist())
+            self.samples = [(f, t) for f, t in self.samples if index.get(classes[t]) in keep]
+        if args.single_cls:
+            index = dict.fromkeys(classes, 0)
+        extra = {c for c in classes if index.get(c, len(names)) >= len(names)} if names else set()  # not in the model
+        n = len(self.samples)
+        self.samples = [(f, index[classes[t]]) for f, t in self.samples if classes[t] not in extra]
+        if extra:
+            LOGGER.warning(
+                f"{self.prefix}Skipping {n - len(self.samples)} samples from classes the model lacks: {sorted(extra)}"
+            )
+        self._setup(args, augment)
+
+    def _setup(self, args: IterableSimpleNamespace, augment: bool):
+        """Cache or tile the samples, then build the image transforms."""
         if self.cache_disk and not all(os.access(d, os.W_OK) for d in {os.path.dirname(s[0]) for s in self.samples}):
             self.cache_disk = False
             LOGGER.warning(f"{self.prefix}Skipping caching images to disk, directory not writable")

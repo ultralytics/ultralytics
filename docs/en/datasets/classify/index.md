@@ -79,6 +79,19 @@ cifar10/
 
 This structured approach ensures that the model can effectively learn from well-organized classes during the training phase and accurately evaluate performance during testing and validation phases.
 
+### Multi-Label Datasets
+
+To give an image more than one label, use the [YOLO detection format](../detect/index.md#ultralytics-yolo-format) instead of class folders: a dataset YAML with the image paths and class names, and one `*.txt` label file per image. [Multi-label classification](../../tasks/classify.md#multi-label-classification) reads only the class IDs, so an existing detection dataset works without changes.
+
+If your images have tags but no boxes, write one row per tag with a box that covers the whole image. This label file gives its image the classes `0` and `2`:
+
+```text
+0 0.5 0.5 1 1
+2 0.5 0.5 1 1
+```
+
+An image with an empty or missing label file is a negative example for every class.
+
 ## Usage
 
 !!! example

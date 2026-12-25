@@ -60,7 +60,7 @@ class ClassificationValidator(BaseValidator):
 
     def get_desc(self) -> str:
         """Return a formatted string summarizing classification metrics."""
-        columns = self.metrics.summary()[0]  # top1_acc and top5_acc, or mAP for multi-label data
+        columns = ["mAP"] if (self.data or {}).get("multi_label") else ["top1_acc", "top5_acc"]
         return ("%22s" + "%11s" * len(columns)) % ("classes", *columns)
 
     def init_metrics(self, model: torch.nn.Module) -> None:
@@ -69,9 +69,9 @@ class ClassificationValidator(BaseValidator):
         self.nc = len(model.names)
         self.pred = []
         self.targets = []
-        self.metrics.multi_label = self.data.get("multi_label", False)
-        # The confusion matrix counts one class per image
-        self.confusion_matrix = None if self.metrics.multi_label else ConfusionMatrix(names=model.names, task="classify")
+        self.metrics.multi_label = (self.data or {}).get("multi_label", False)
+        if not self.metrics.multi_label:  # the matrix counts one class per image
+            self.confusion_matrix = ConfusionMatrix(names=model.names, task="classify")
 
     def preprocess(self, batch: dict[str, Any]) -> dict[str, Any]:
         """Preprocess input batch by moving data to device and converting to appropriate dtype."""
@@ -159,7 +159,7 @@ class ClassificationValidator(BaseValidator):
     def print_results(self) -> None:
         """Print evaluation metrics for the classification model."""
         pf = "%22s" + "%11.3g" * len(self.metrics.keys)  # print format
-        LOGGER.info(pf % ("all", *list(self.metrics.results_dict.values())[:-1]))  # all but fitness
+        LOGGER.info(pf % ("all", *(self.metrics.results_dict[k] for k in self.metrics.keys)))
 
     def plot_val_samples(self, batch: dict[str, Any], ni: int) -> None:
         """Plot validation image samples with their ground truth labels.
@@ -173,10 +173,9 @@ class ClassificationValidator(BaseValidator):
             >>> batch = {"img": torch.rand(16, 3, 224, 224), "cls": torch.randint(0, 10, (16,))}
             >>> validator.plot_val_samples(batch, 0)
         """
-        cls = batch["cls"]
-        batch_idx, cls = cls.nonzero().T if cls.ndim == 2 else (torch.arange(len(cls)), cls)  # multi-hot to rows
+        batch["batch_idx"] = torch.arange(batch["img"].shape[0])  # add batch index for plotting
         self._plot_images(
-            labels={"img": batch["img"], "batch_idx": batch_idx, "cls": cls},
+            labels=batch,
             fname=self.save_dir / f"val_batch{ni}_labels.jpg",
             names=self.names,
         )

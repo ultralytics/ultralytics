@@ -882,7 +882,11 @@ class Model(torch.nn.Module):
         if isinstance(args.get("data"), (list, tuple)):  # fine-tune a single base model across multiple datasets
             from ultralytics.engine.trainer import MultiTrainer
 
-            use_python_trainer = trainer is not None or self.callbacks != callbacks.get_default_callbacks()
+            use_python_trainer = (
+                trainer is not None
+                or bool(args.get("augmentations"))
+                or self.callbacks != callbacks.get_default_callbacks()
+            )
             self.trainer = MultiTrainer(
                 (trainer or self._smart_load("trainer")) if use_python_trainer else None,
                 args,

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import torch
@@ -153,10 +152,10 @@ class YOLOEDetectValidator(DetectionValidator):
                 assert load_vp, "Refer data is only used for visual prompt validation."
             self.device = select_device(self.args.device, verbose=False)
 
-            if isinstance(model, (str, Path)):
+            if not isinstance(model, torch.nn.Module):
                 from ultralytics.nn.tasks import load_checkpoint
 
-                model, _ = load_checkpoint(model, device=self.device)  # model, ckpt
+                model, _ = load_checkpoint(model or self.args.model, device=self.device)  # model, ckpt
             model.eval().to(self.device)
             data = check_det_dataset(refer_data or self.args.data)
             names = [name.split("/", 1)[0] for name in list(data["names"].values())]
@@ -178,7 +177,7 @@ class YOLOEDetectValidator(DetectionValidator):
                 model.set_classes(names, vpe)
             elif not (isinstance(model.model[-1], YOLOEDetect) and hasattr(model.model[-1], "lrpc")):  # text prompts
                 LOGGER.info("Validate using the text prompt.")
-                tpe = model.get_text_pe(names)
+                tpe = model.pe if model.model[-1].is_fused and hasattr(model, "pe") else model.get_text_pe(names)
                 model.set_classes(names, tpe)
         return model
 

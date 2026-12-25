@@ -133,6 +133,7 @@ class SemanticSegmentationValidator(DetectionValidator):
         dist.reduce(self.metrics.matrix, dst=0, op=dist.ReduceOp.SUM)
         # Gather nt_per_image across ranks
         if RANK == 0:
+            self.seen = self.num_images
             gathered_nt = [None] * dist.get_world_size()
             dist.gather_object(self.metrics.nt_per_image, gathered_nt, dst=0)
             self.metrics.nt_per_image = np.sum(gathered_nt, axis=0)

@@ -395,7 +395,7 @@ class Instances:
                     hull = cv2.convexHull(segments[i].astype(np.float32))
                     pts = hull.reshape(-1, 2).tolist()
                     # Clip with Sutherland-Hodgman; cv2.intersectConvexConvex degenerates near canvas edges.
-                    for axis, bound, sign in ((0, 0.0, 1.0), (0, w, -1.0), (1, 0.0, 1.0), (1, h, -1.0)):
+                    for axis, bound, sign in ((0, 0.0, 1.0), (0, float(w), -1.0), (1, 0.0, 1.0), (1, float(h), -1.0)):
                         if not pts or (mn[axis] >= bound if sign > 0 else mx[axis] <= bound):
                             continue
                         out, prev = [], pts[-1]
@@ -409,7 +409,7 @@ class Instances:
                                 out.append(curr)
                             prev, prev_d = curr, curr_d
                         pts = out
-                    if len(pts) < 3 or cv2.contourArea(visible := np.asarray(pts, dtype=np.float32)) <= 0:
+                    if len(pts) < 3 or not (cv2.contourArea(visible := np.asarray(pts, dtype=np.float32)) > 0):
                         bboxes[i], segments[i] = 0, 0
                         continue
                     bboxes[i] = (*visible.min(0), *visible.max(0))

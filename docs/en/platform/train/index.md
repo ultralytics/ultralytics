@@ -66,7 +66,6 @@ Choose where the training process runs. The [Platform walkthrough](https://www.u
     When you select a GPU that costs at least $1 per hour but less than the RTX PRO 6000, and Ultralytics-managed
     capacity is free, the Platform runs your job on an RTX PRO 6000 while still billing your selected GPU's hourly rate.
     Runs can finish sooner and cost less than they would have on the selected GPU — the upgrade never adds time or cost.
-    GPUs under $1 per hour are never upgraded.
 
 ## GPU Options
 

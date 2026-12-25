@@ -160,7 +160,7 @@ The dialog shows your current **balance** and a **Top Up** button. The cost card
     Selecting a GPU that costs at least $1 per hour but less than the RTX PRO 6000 makes your job eligible for
     Ultralytics-managed infrastructure. When that capacity is free, the run executes on an RTX PRO 6000 but is still
     billed at your selected GPU's rate, so a run can finish faster and cost less than it would have on your selected
-    GPU — the upgrade itself never makes a run slower or more expensive. GPUs under $1 per hour are never upgraded.
+    GPU — the upgrade itself never makes a run slower or more expensive.
 
 ### Step 6: Start Training
 

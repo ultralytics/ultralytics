@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, teams, collaboration, enterprise, roles, permiss
 
 [Ultralytics Platform](https://platform.ultralytics.com) team features enable collaborative computer vision workflows. Create a team workspace to share datasets, projects, models, and deployments with your colleagues using role-based access control.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/3c19b396b09d123399c7bf7b493e3dd1.avif)<!-- screenshot -->
 
 ## Overview
 
@@ -138,7 +138,7 @@ Admins and Owners can invite new members to the team:
 5. Click **Continue**, review the seat cost, then click **Confirm and invite** (workspaces without seat billing, such as
    Enterprise, show **Send invitation** instead)
 
-![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/4756bf3fa0f28c66d3726bcf040f7f6b.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/bdc46c28f708d50cfa40369e003228b4.avif)<!-- screenshot -->
 
 What happens next depends on whether the invitee already uses the Platform:
 

@@ -346,7 +346,7 @@ The `Team` tab lets you manage workspace members, roles, and invitations. Member
 [Pro and Enterprise plans](billing.md#plans) — on the Free plan, **Invite** opens the
 **Upgrade to Pro** dialog.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/3c19b396b09d123399c7bf7b493e3dd1.avif)<!-- screenshot -->
 
 The member card header shows the workspace name, plan badge, username, and a seat summary such as
 `3 of 5 seats used · 2 available (includes 1 pending invite)`.

@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-from copy import copy
-from typing import Any
-
 import numpy as np
-import torch
 
 from ultralytics.data.utils import add_polygon_background
-from ultralytics.models import yolo
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import SemanticSegmentationModel
-from ultralytics.utils import DEFAULT_CFG, LOGGER, RANK
+from ultralytics.utils import LOGGER
 from ultralytics.utils.plots import Plots
+
+from .val import SemanticSegmentationValidator
 
 
 class SemanticSegmentationTrainer(DetectionTrainer):
@@ -29,47 +26,13 @@ class SemanticSegmentationTrainer(DetectionTrainer):
         >>> trainer.train()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides: dict[str, Any] | None = None, _callbacks: dict | None = None):
-        """Initialize SemanticSegmentationTrainer.
-
-        Args:
-            cfg (dict): Configuration dictionary with default training settings.
-            overrides (dict, optional): Dictionary of parameter overrides.
-            _callbacks (dict, optional): Callback functions.
-        """
-        if overrides is None:
-            overrides = {}
-        overrides["task"] = "semantic"
-        super().__init__(cfg, overrides, _callbacks)
+    task = "semantic"
+    model_cls = SemanticSegmentationModel
+    validator_cls = SemanticSegmentationValidator
 
     def get_dataset(self):
         """Parse the dataset YAML and add background metadata for polygon labels when required."""
         return add_polygon_background(super().get_dataset())
-
-    def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
-        """Return a SemanticSegmentationModel with optional pretrained backbone.
-
-        Args:
-            cfg (str | dict, optional): Model configuration file path or dictionary.
-            weights (torch.nn.Module, optional): Pretrained model whose weights are loaded into the new model.
-            verbose (bool): Whether to display model information.
-
-        Returns:
-            (SemanticSegmentationModel): Semantic segmentation model.
-        """
-        model = self.set_model_names_for_load(
-            SemanticSegmentationModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
-        )
-        if weights:
-            model.load(weights)
-
-        return model
-
-    def get_validator(self):
-        """Return a SemanticSegmentationValidator for model evaluation."""
-        return yolo.semantic.SemanticSegmentationValidator(
-            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
 
     def set_class_weights(self):
         """Compute pixel-frequency class weights; skipped for binary (nc==1, unweighted BCE in the loss)."""

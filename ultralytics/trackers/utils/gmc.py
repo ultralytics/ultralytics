@@ -261,25 +261,28 @@ class GMC:
         prevPoints = np.asarray(prevPoints).reshape(-1, 2)[good]
         currPoints = np.asarray(currPoints).reshape(-1, 2)[good]
 
-        # Estimate transformation matrix using RANSAC
-        if prevPoints.shape[0] > 4:
-            H_est = cv2.estimateAffinePartial2D(prevPoints, currPoints, cv2.RANSAC)[0]
-            if H_est is None:  # degenerate point sets: keep identity
-                LOGGER.warning("affine estimation failed")
-            else:
-                H = H_est
-                # Scale translation components back to original resolution
-                if self.downscale > 1.0:
-                    H[0, 2] *= self.downscale
-                    H[1, 2] *= self.downscale
-        else:
-            LOGGER.warning("not enough matching points")
+        H = self._estimate_affine(prevPoints, currPoints)
 
         # Store current frame data for next iteration
         self.prevFrame = frame.copy()
         self.prevKeyPoints = copy.copy(keypoints)
         self.prevDescriptors = copy.copy(descriptors)
 
+        return H
+
+    def _estimate_affine(self, prev_points: np.ndarray, curr_points: np.ndarray) -> np.ndarray:
+        """Estimate a 2x3 partial affine transform via RANSAC and scale translation back to full resolution."""
+        H = np.eye(2, 3)
+        if prev_points.shape[0] > 4:
+            H_est = cv2.estimateAffinePartial2D(prev_points, curr_points, cv2.RANSAC)[0]
+            if H_est is None:  # degenerate point sets: keep identity
+                LOGGER.warning("affine estimation failed")
+            else:
+                H = H_est
+                if self.downscale > 1.0:
+                    H[:, 2] *= self.downscale
+        else:
+            LOGGER.warning("not enough matching points")
         return H
 
     def apply_sparseoptflow(self, raw_frame: np.ndarray) -> np.ndarray:
@@ -317,20 +320,7 @@ class GMC:
             return H
 
         prevPoints, currPoints = self._sparse_matches(frame)
-
-        # Estimate transformation matrix using RANSAC
-        if prevPoints.shape[0] > 4:
-            H_est = cv2.estimateAffinePartial2D(prevPoints, currPoints, cv2.RANSAC)[0]
-            if H_est is None:  # degenerate point sets: keep identity
-                LOGGER.warning("affine estimation failed")
-            else:
-                H = H_est
-                # Scale translation components back to original resolution
-                if self.downscale > 1.0:
-                    H[0, 2] *= self.downscale
-                    H[1, 2] *= self.downscale
-        else:
-            LOGGER.warning("not enough matching points")
+        H = self._estimate_affine(prevPoints, currPoints)
 
         # Store current frame data for next iteration
         self.prevFrame = frame.copy()

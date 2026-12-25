@@ -1524,14 +1524,6 @@ class OBBMetrics(DetMetrics):
         nt_per_image (np.ndarray): Number of images containing each class.
     """
 
-    def __init__(self, names: dict[int, str] | None = None) -> None:
-        """Initialize an OBBMetrics instance with class names.
-
-        Args:
-            names (dict[int, str], optional): Dictionary of class names.
-        """
-        DetMetrics.__init__(self, names)
-
 
 class SemanticMetrics(SimpleClass, DataExportMixin):
     """Metrics for semantic segmentation, including mIoU, pixel accuracy, and per-class IoU.

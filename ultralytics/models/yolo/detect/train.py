@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import random
-from copy import copy
 from typing import Any
 
 import numpy as np
@@ -13,11 +12,12 @@ from torch import nn
 
 from ultralytics.data import build_dataloader, build_yolo_dataset
 from ultralytics.engine.trainer import BaseTrainer
-from ultralytics.models import yolo
 from ultralytics.nn.tasks import DetectionModel
-from ultralytics.utils import DEFAULT_CFG, LOGGER, RANK
+from ultralytics.utils import LOGGER, RANK
 from ultralytics.utils.plotting import plot_images, plot_labels
 from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, torch_distributed_zero_first, unwrap_model
+
+from .val import DetectionValidator
 
 
 class DetectionTrainer(BaseTrainer):
@@ -49,15 +49,8 @@ class DetectionTrainer(BaseTrainer):
         >>> trainer.train()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides: dict[str, Any] | None = None, _callbacks: dict | None = None):
-        """Initialize a DetectionTrainer object for training YOLO object detection models.
-
-        Args:
-            cfg (dict, optional): Default configuration dictionary containing training parameters.
-            overrides (dict, optional): Dictionary of parameter overrides for the default configuration.
-            _callbacks (dict, optional): Dictionary of callback functions to be executed during training.
-        """
-        super().__init__(cfg, overrides, _callbacks)
+    model_cls = DetectionModel
+    validator_cls = DetectionValidator
 
     def build_dataset(self, img_path: str, mode: str = "train", batch: int | None = None):
         """Build YOLO Dataset for training or validation.
@@ -155,7 +148,7 @@ class DetectionTrainer(BaseTrainer):
         return np.bincount(classes.astype(int), minlength=self.data["nc"]).astype(np.float32)
 
     def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
-        """Return a YOLO detection model.
+        """Return a YOLO model of `self.model_cls` initialized with `cfg` and optional `weights`.
 
         Args:
             cfg (str | dict, optional): Model configuration file path or dictionary.
@@ -163,38 +156,22 @@ class DetectionTrainer(BaseTrainer):
             verbose (bool): Whether to display model information.
 
         Returns:
-            (DetectionModel): YOLO detection model.
+            (torch.nn.Module): Initialized YOLO model.
         """
         model = self.set_model_names_for_load(
-            DetectionModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
+            self.model_cls(cfg, nc=self.data["nc"], ch=self.data.get("channels", 3), verbose=verbose and RANK == -1)
         )
         if weights:
             model.load(weights)
         return model
-
-    def get_validator(self):
-        """Return a DetectionValidator for YOLO model validation."""
-        return yolo.detect.DetectionValidator(
-            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
 
     def _build_train_pipeline(self):
         """Build the training pipeline and align the default detection limit with observed dataset object counts."""
         super()._build_train_pipeline()
         if self.args.task in {"detect", "segment", "pose", "obb"}:
             datasets = {"train": self.train_loader.dataset, "val": self.test_loader.dataset}
-            yolo.detect.DetectionValidator._check_max_det(self.args, datasets)
+            DetectionValidator._check_max_det(self.args, datasets)
             unwrap_model(self.model).set_head_attr(max_det=self.args.max_det)
-
-    def progress_string(self):
-        """Return a formatted string of training progress with epoch, GPU memory, loss, instances and size."""
-        return ("\n" + "%11s" * (4 + len(self.loss_names))) % (
-            "Epoch",
-            "GPU_mem",
-            *self.loss_names,
-            "Instances",
-            "Size",
-        )
 
     def plot_training_samples(self, batch: dict[str, Any], ni: int) -> None:
         """Plot training samples with their annotations.

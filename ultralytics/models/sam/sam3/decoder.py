@@ -213,9 +213,6 @@ class TransformerDecoder(nn.Module):
         super().__init__()
         self.d_model = d_model
         self.layers = _get_clones(layer, num_layers)
-        self.fine_layers = (
-            _get_clones(interaction_layer, num_layers) if interaction_layer is not None else [None] * num_layers
-        )
         self.num_layers = num_layers
         self.num_queries = num_queries
         self.dac = dac
@@ -262,13 +259,7 @@ class TransformerDecoder(nn.Module):
             self.boxRPB_embed_x = MLP(n_input, d_model, nheads, 2)
             self.boxRPB_embed_y = MLP(n_input, d_model, nheads, 2)
 
-        if interaction_layer is not None:
-            # Scoped for import ultralytics speed: ROI align requires optional torchvision ops.
-            from torchvision.ops.roi_align import RoIAlign
-
-            self.roi_pooler = RoIAlign(output_size=7, spatial_scale=1, sampling_ratio=-1, aligned=True)
-        else:
-            self.roi_pooler = None
+        assert interaction_layer is None, "interaction_layer is not supported"
         if frozen:
             for p in self.parameters():
                 p.requires_grad_(False)
@@ -289,7 +280,6 @@ class TransformerDecoder(nn.Module):
         if self.instance_query_embed is not None:
             nn.init.normal_(self.instance_query_embed.weight.data)
 
-        assert self.roi_pooler is None
         assert self.return_intermediate, "support return_intermediate only"
         assert self.box_refine, "support box refine only"
 
@@ -407,16 +397,12 @@ class TransformerDecoder(nn.Module):
         intermediate_presence_logits = []
         presence_feats = None
 
-        if self.box_refine:
-            if reference_boxes is None:
-                # In this case, we're in a one-stage model, so we generate the reference boxes
-                reference_boxes = self.reference_points.weight.unsqueeze(1)
-                reference_boxes = reference_boxes.repeat(2, bs, 1) if apply_dac else reference_boxes.repeat(1, bs, 1)
-                reference_boxes = reference_boxes.sigmoid()
-            intermediate_ref_boxes = [reference_boxes]
-        else:
-            reference_boxes = None
-            intermediate_ref_boxes = None
+        if reference_boxes is None:
+            # In this case, we're in a one-stage model, so we generate the reference boxes
+            reference_boxes = self.reference_points.weight.unsqueeze(1)
+            reference_boxes = reference_boxes.repeat(2, bs, 1) if apply_dac else reference_boxes.repeat(1, bs, 1)
+            reference_boxes = reference_boxes.sigmoid()
+        intermediate_ref_boxes = [reference_boxes]
 
         output = tgt
         presence_out = None
@@ -470,29 +456,26 @@ class TransformerDecoder(nn.Module):
             )
 
             # iter update
-            if self.box_refine:
-                reference_before_sigmoid = inverse_sigmoid(reference_boxes)
-                if box_head_trk is None:
-                    # delta_unsig = self.bbox_embed(output)
-                    if not self.use_normed_output_consistently:
-                        delta_unsig = box_head(output)
-                    else:
-                        delta_unsig = box_head(out_norm(output))
+            reference_before_sigmoid = inverse_sigmoid(reference_boxes)
+            if box_head_trk is None:
+                # delta_unsig = self.bbox_embed(output)
+                if not self.use_normed_output_consistently:
+                    delta_unsig = box_head(output)
                 else:
-                    # box_head_trk use a separate box head for tracking queries
-                    Q_det = decoder_extra_kwargs["Q_det"]
-                    assert output.size(0) >= Q_det
-                    delta_unsig_det = self.bbox_embed(output[:Q_det])
-                    delta_unsig_trk = box_head_trk(output[Q_det:])
-                    delta_unsig = torch.cat([delta_unsig_det, delta_unsig_trk], dim=0)
-                outputs_unsig = delta_unsig + reference_before_sigmoid
-                new_reference_points = outputs_unsig.sigmoid()
-
-                reference_boxes = new_reference_points.detach()
-                if layer_idx != self.num_layers - 1:
-                    intermediate_ref_boxes.append(new_reference_points)
+                    delta_unsig = box_head(out_norm(output))
             else:
-                raise NotImplementedError("not implemented yet")
+                # box_head_trk use a separate box head for tracking queries
+                Q_det = decoder_extra_kwargs["Q_det"]
+                assert output.size(0) >= Q_det
+                delta_unsig_det = self.bbox_embed(output[:Q_det])
+                delta_unsig_trk = box_head_trk(output[Q_det:])
+                delta_unsig = torch.cat([delta_unsig_det, delta_unsig_trk], dim=0)
+            outputs_unsig = delta_unsig + reference_before_sigmoid
+            new_reference_points = outputs_unsig.sigmoid()
+
+            reference_boxes = new_reference_points.detach()
+            if layer_idx != self.num_layers - 1:
+                intermediate_ref_boxes.append(new_reference_points)
 
             intermediate.append(out_norm(output))
             if self.presence_token is not None and is_instance_prompt is False:

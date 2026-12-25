@@ -6,7 +6,6 @@ from copy import copy, deepcopy
 
 import torch
 
-from ultralytics.data import YOLOConcatDataset
 from ultralytics.data.augment import LoadVisualPrompt
 from ultralytics.models.yolo.detect import DetectionTrainer, DetectionValidator
 from ultralytics.models.yolo.segment import SegmentationValidator
@@ -121,14 +120,10 @@ class YOLOEPETrainer(DetectionTrainer):
         model.load(weights)
         if not model.model[-1].is_fused:
             model.get_vocab(names)  # fuse text embeddings to classify head
-        model.model[-1].cv3[0][2] = deepcopy(model.model[-1].cv3[0][2]).requires_grad_(True)
-        model.model[-1].cv3[1][2] = deepcopy(model.model[-1].cv3[1][2]).requires_grad_(True)
-        model.model[-1].cv3[2][2] = deepcopy(model.model[-1].cv3[2][2]).requires_grad_(True)
-
-        if getattr(model.model[-1], "one2one_cv3", None) is not None:
-            model.model[-1].one2one_cv3[0][2] = deepcopy(model.model[-1].one2one_cv3[0][2]).requires_grad_(True)
-            model.model[-1].one2one_cv3[1][2] = deepcopy(model.model[-1].one2one_cv3[1][2]).requires_grad_(True)
-            model.model[-1].one2one_cv3[2][2] = deepcopy(model.model[-1].one2one_cv3[2][2]).requires_grad_(True)
+        for name in ("cv3", "one2one_cv3"):
+            if (head := getattr(model.model[-1], name, None)) is not None:
+                for branch in head:
+                    branch[2] = deepcopy(branch[2]).requires_grad_(True)
 
         model.train()
 
@@ -195,18 +190,13 @@ class YOLOEVPTrainer(YOLOETrainerFromScratch):
                 training mode.
         """
         dataset = super().build_dataset(img_path, mode, batch)
-        if isinstance(dataset, YOLOConcatDataset):
-            for d in dataset.datasets:
-                d.transforms.append(LoadVisualPrompt())
-        else:
-            dataset.transforms.append(LoadVisualPrompt())
+        for d in getattr(dataset, "datasets", [dataset]):
+            d.transforms.append(LoadVisualPrompt())
         return dataset
 
     def _close_dataloader_mosaic(self):
         """Close mosaic augmentation and add visual prompt loading to the training dataset."""
         super()._close_dataloader_mosaic()
-        if isinstance(self.train_loader.dataset, YOLOConcatDataset):
-            for d in self.train_loader.dataset.datasets:
-                d.transforms.append(LoadVisualPrompt())
-        else:
-            self.train_loader.dataset.transforms.append(LoadVisualPrompt())
+        dataset = self.train_loader.dataset
+        for d in getattr(dataset, "datasets", [dataset]):
+            d.transforms.append(LoadVisualPrompt())

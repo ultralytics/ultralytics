@@ -274,43 +274,30 @@ class TTSTrack(BOTrack):
 
     def activate(self, kalman_filter: KalmanFilterXYWH, frame_id: int) -> None:
         """Initialize Kalman state and set the track to New, or directly to Tracked when `min_track_len <= 1`."""
-        self.kalman_filter = kalman_filter
-        self.track_id = self.next_id()
-        self.mean, self.covariance = kalman_filter.initiate(self.convert_coords(self._tlwh))
+        super().activate(kalman_filter, frame_id)
         self._history.append((frame_id, self.xyxy))
-        self.tracklet_len = 0
-        self.state = TrackState.Tracked if self.min_track_len <= 1 else TrackState.New
+        if self.min_track_len > 1:
+            self.state = TrackState.New
         self.is_activated = frame_id == 1 or self.state == TrackState.Tracked
-        self.frame_id = self.start_frame = frame_id
 
     def re_activate(self, new_track, frame_id: int, new_id: bool = False) -> None:
         """Rebind a lost track to a fresh detection via NSA-Kalman."""
         self.prev_score = self.score
-        self.mean, self.covariance = self.kalman_filter.update(
-            self.mean, self.covariance, self.convert_coords(new_track.tlwh), confidence=new_track.score
-        )
+        self._update_from_detection(new_track, frame_id, confidence=new_track.score)
         self._history.append((frame_id, self.xyxy))
-        self.score = new_track.score  # set before update_features so the EMA weight uses the current confidence
         if new_track.curr_feat is not None:
             self.update_features(new_track.curr_feat)
         self.tracklet_len = 0
         self.state = TrackState.Tracked
         self.is_activated = True
-        self.frame_id = frame_id
         if new_id:
             self.track_id = self.next_id()
-        self.cls, self.idx = new_track.cls, new_track.idx
-        if self.angle is not None:  # keep the half-turn form (θ or θ ± π) nearest the track angle, so it never flips
-            self.angle = new_track.angle - np.pi * round((new_track.angle - self.angle) / np.pi)
 
     def update(self, new_track, frame_id: int) -> None:
         """Update a matched track with a new detection; promote to Tracked after min_track_len."""
-        self.frame_id = frame_id
         self.tracklet_len += 1
         self.prev_score = self.score
-        self.mean, self.covariance = self.kalman_filter.update(
-            self.mean, self.covariance, self.convert_coords(new_track.tlwh), confidence=new_track.score
-        )
+        self._update_from_detection(new_track, frame_id, confidence=new_track.score)
         curr_box = new_track.xyxy
         velocity = np.zeros((4, 2), dtype=np.float32)
         for dt in range(1, self._delta_t + 1):
@@ -322,16 +309,11 @@ class TTSTrack(BOTrack):
         self.velocity = velocity / sum(1.0 / dt for dt in range(1, self._delta_t + 1))
         self._history.append((frame_id, curr_box))
 
-        self.score = new_track.score  # set before update_features so the EMA weight uses the current confidence
         if new_track.curr_feat is not None:
             self.update_features(new_track.curr_feat)
-
         if self.state == TrackState.Tracked or self.tracklet_len + 1 >= self.min_track_len:
             self.state = TrackState.Tracked
             self.is_activated = True
-        self.cls, self.idx = new_track.cls, new_track.idx
-        if self.angle is not None:  # keep the half-turn form (θ or θ ± π) nearest the track angle, so it never flips
-            self.angle = new_track.angle - np.pi * round((new_track.angle - self.angle) / np.pi)
 
     def __repr__(self) -> str:
         """Short string representation of the track."""

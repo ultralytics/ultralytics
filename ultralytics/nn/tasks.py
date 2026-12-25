@@ -182,7 +182,7 @@ class BaseModel(torch.nn.Module):
             return self._predict_augment(x, embed if isinstance(embed, int) else None)
         return self._predict_once(x, profile, embed)
 
-    def _predict_once(self, x, profile=False, embed=None):
+    def _predict_once(self, x, profile=False, embed=None, run_layer=None):
         """Perform a forward pass through the network.
 
         Args:
@@ -190,6 +190,7 @@ class BaseModel(torch.nn.Module):
             profile (bool): Print the computation time of each layer if True.
             embed (list | int, optional): A list of layer indices to return embeddings from, or an int n to return the
                 first n Detect head input feature maps (finest first) after the predictions.
+            run_layer (Callable, optional): Custom `(module, x) -> out` executor for task-specific heads/layers.
 
         Returns:
             (torch.Tensor | tuple[torch.Tensor, ...]): The last output of the model, per-image embedding vectors if
@@ -204,7 +205,7 @@ class BaseModel(torch.nn.Module):
                 x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
             if profile:
                 self._profile_one_layer(m, x, dt)
-            x = m(x)  # run
+            x = run_layer(m, x) if run_layer else m(x)  # run
             y.append(x if m.i in self.save else None)  # save output
             if m.i in embed:
                 embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
@@ -322,6 +323,11 @@ class BaseModel(torch.nn.Module):
         elif isinstance(m, RTDETRDecoder):
             m.anchors = fn(m.anchors)
             m.valid_mask = fn(m.valid_mask)
+        elif isinstance(m, SemanticSegment):
+            m.stride = fn(m.stride)
+        for attr in ("txt_feats", "pe"):  # WorldModel / YOLOEModel cached prompt embeddings
+            if isinstance(t := getattr(self, attr, None), torch.Tensor):
+                setattr(self, attr, fn(t))
         return self
 
     def load(self, weights, verbose=True):
@@ -381,6 +387,26 @@ class BaseModel(torch.nn.Module):
             if getattr(model, "is_fused", lambda: False)() and not self.is_fused():
                 LOGGER.warning("Pretrained weights are fused for inference; train from the unfused checkpoint instead.")
 
+    def _cls_remap_keys(self, state_dict: dict[str, torch.Tensor], tgt_nc: int) -> set[str]:
+        """Return state_dict keys of class-logit tensors eligible for name-based remapping."""
+        cls_keys = set()
+        for name, m in self.named_modules():
+            if isinstance(m, Detect):
+                branches = {
+                    f"{attr}.{i}": seq
+                    for attr in ("cv3", "one2one_cv3")
+                    for i, seq in enumerate(getattr(m, attr, None) or ())
+                }
+                branches["proto.semseg"] = getattr(getattr(m, "proto", None), "semseg", None)
+            elif isinstance(m, SemanticSegment):
+                branches = {"classifier": m.classifier, "aux_head": m.aux_head}
+            else:
+                continue
+            for prefix, seq in branches.items():
+                if seq is not None and getattr(seq[-1], "out_channels", None) == tgt_nc:
+                    cls_keys.update(f"{name}.{prefix}.{len(seq) - 1}.{p}" for p in ("weight", "bias"))
+        return cls_keys
+
     def _remap_cls_by_names(self, csd: dict[str, torch.Tensor], src_model: torch.nn.Module, verbose: bool = True):
         """Remap pretrained classification head rows to current class order by name.
 
@@ -420,29 +446,10 @@ class BaseModel(torch.nn.Module):
 
         valid = idx >= 0
         state_dict = self.state_dict()
-
-        # Only remap class-logit convs, never other tensors that happen to share the class dimension.
-        cls_keys = set()
-        for name, m in self.named_modules():
-            if isinstance(m, Detect):
-                branches = {
-                    f"{attr}.{i}": seq
-                    for attr in ("cv3", "one2one_cv3")
-                    for i, seq in enumerate(getattr(m, attr, None) or ())
-                }
-                branches["proto.semseg"] = getattr(getattr(m, "proto", None), "semseg", None)
-            elif isinstance(m, SemanticSegment):
-                branches = {"classifier": m.classifier, "aux_head": m.aux_head}
-            else:
-                continue
-            for prefix, seq in branches.items():
-                if seq is not None and getattr(seq[-1], "out_channels", None) == tgt_nc:
-                    cls_keys.update(f"{name}.{prefix}.{len(seq) - 1}.{p}" for p in ("weight", "bias"))
-
         remapped = 0
-        for k in cls_keys & csd.keys():
+        for k in self._cls_remap_keys(state_dict, tgt_nc) & csd.keys():
             v_src, v_tgt = csd[k], state_dict[k]
-            if v_src.shape[1:] != v_tgt.shape[1:]:  # cls-conv input width differs across model scales; copy bias only
+            if v_src.ndim != v_tgt.ndim or v_src.shape[1:] != v_tgt.shape[1:]:
                 continue
             v_tgt[valid] = v_src[idx[valid]].to(v_tgt)
             csd.pop(k)  # prevent intersect_dicts from copying these rows in the wrong (source) order
@@ -784,14 +791,6 @@ class SemanticSegmentationModel(BaseModel):
         """Initialize the loss criterion for semantic segmentation."""
         return SemanticSegmentationLoss(self)
 
-    def _apply(self, fn):
-        """Apply a function to all tensors in the model."""
-        super()._apply(fn)
-        m = self.model[-1]
-        if isinstance(m, SemanticSegment):
-            m.stride = fn(m.stride)
-        return self
-
 
 class PoseModel(DetectionModel):
     """YOLO pose model.
@@ -989,55 +988,9 @@ class RTDETRDetectionModel(DetectionModel):
         """
         super().__init__(cfg=cfg, ch=ch, nc=nc, verbose=verbose)
 
-    def _remap_cls_by_names(self, csd: dict[str, torch.Tensor], src_model: torch.nn.Module, verbose: bool = True):
-        """Remap RT-DETR decoder cls-head rows by class name.
-
-        Overrides BaseModel's YOLO-specific implementation: RT-DETR's classification tensors live under
-        `score_head` and `class_embed` inside `RTDETRDecoder` rather than `Detect.cv3`. All of them are
-        row-per-class, including the training-only `denoising_class_embed` embedding, so matched class rows
-        transfer even when source and target `nc` differ; any residual shape mismatch is dropped by
-        `intersect_dicts`.
-
-        Args:
-            csd (dict): Pretrained checkpoint state_dict (will be mutated).
-            src_model (torch.nn.Module): Pretrained module, used to read `.names`.
-            verbose (bool): Log mapping summary.
-
-        Returns:
-            (int): Number of cls tensors remapped (counted toward "Transferred" log line).
-        """
-        src_names = getattr(src_model, "names", None)
-        tgt_names = getattr(self, "names", None)
-        if not (isinstance(src_names, dict) and isinstance(tgt_names, dict)):
-            return 0
-        # Skip default placeholder names {0:"0", 1:"1", ...} (also catches empty dicts)
-        if any(all(str(k) == str(v) for k, v in n.items()) for n in (src_names, tgt_names)):
-            return 0
-
-        src_lookup = {str(v).strip().lower(): k for k, v in src_names.items()}
-        tgt_nc = len(tgt_names)
-        idx = torch.tensor(
-            [src_lookup.get(str(tgt_names[k]).strip().lower(), -1) for k in range(tgt_nc)], dtype=torch.long
-        )
-        n_match = int((idx >= 0).sum())
-        # Skip if nothing matches, or class names already share order and count (intersect_dicts handles it directly)
-        if n_match == 0 or (len(src_names) == tgt_nc and torch.equal(idx, torch.arange(tgt_nc))):
-            return 0
-
-        valid = idx >= 0
-        state_dict = self.state_dict()
-        cls_keys = {k for k in csd if ("score_head" in k or "class_embed" in k) and k in state_dict}
-        remapped = 0
-        for k in cls_keys:
-            v_src, v_tgt = csd[k], state_dict[k]
-            if v_src.ndim != v_tgt.ndim or v_src.shape[1:] != v_tgt.shape[1:]:
-                continue
-            v_tgt[valid] = v_src[idx[valid]].to(v_tgt)
-            csd.pop(k)  # prevent intersect_dicts from copying these rows in the wrong (source) order
-            remapped += 1
-        if verbose and remapped:
-            LOGGER.info(f"Remapped {n_match}/{tgt_nc} decoder cls head rows from pretrained weights by class name")
-        return remapped
+    def _cls_remap_keys(self, state_dict: dict[str, torch.Tensor], tgt_nc: int) -> set[str]:
+        """Return RT-DETR decoder classification and denoising class-embedding state_dict keys."""
+        return {k for k in state_dict if "score_head" in k or "class_embed" in k}
 
     def init_criterion(self):
         """Initialize the loss criterion for the RTDETRDetectionModel."""
@@ -1106,23 +1059,8 @@ class RTDETRDetectionModel(DetectionModel):
         Returns:
             (torch.Tensor | tuple): Decoder head output, or per-image embedding vectors if `embed` is given.
         """
-        y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
-        max_idx = max(embed)
-        for m in self.model[:-1]:  # except the head part
-            if m.f != -1:  # if not from previous layer
-                x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
-            if profile:
-                self._profile_one_layer(m, x, dt)
-            x = m(x)  # run
-            y.append(x if m.i in self.save else None)  # save output
-            if m.i in embed:
-                embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
-                if m.i == max_idx:
-                    return torch.unbind(torch.cat(embeddings, 1), dim=0)
         head = self.model[-1]
-        x = head([y[j] for j in head.f], batch)  # head inference
-        return x
+        return self._predict_once(x, profile, embed, run_layer=lambda m, x: m(x, batch) if m is head else m(x))
 
 
 class WorldModel(DetectionModel):
@@ -1161,13 +1099,6 @@ class WorldModel(DetectionModel):
         self.txt_feats = torch.randn(1, nc or 80, 512)  # features placeholder
         self.clip_model = None  # CLIP model placeholder
         super().__init__(cfg=cfg, ch=ch, nc=nc, verbose=verbose)
-
-    def _apply(self, fn):
-        """Apply a function to parameters, buffers, and cached text features."""
-        super()._apply(fn)
-        if getattr(self, "txt_feats", None) is not None:
-            self.txt_feats = fn(self.txt_feats)
-        return self
 
     def set_classes(self, text, batch=80, cache_clip_model=False):
         """Set classes in advance so that model could do offline-inference without clip model.
@@ -1222,30 +1153,19 @@ class WorldModel(DetectionModel):
         if txt_feats.shape[0] != x.shape[0] or self.model[-1].export:
             txt_feats = txt_feats.expand(x.shape[0], -1, -1)
         ori_txt_feats = txt_feats.clone()
-        y, dt, embeddings = [], [], []  # outputs
-        n = embed if isinstance(embed, int) else 0
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed and not n else {-1}
-        max_idx = max(embed)
-        for m in self.model:
-            if m.f != -1:  # if not from previous layer
-                x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
-            if profile:
-                self._profile_one_layer(m, x, dt)
-            if isinstance(m, C2fAttn):
-                x = m(x, txt_feats)
-            elif isinstance(m, WorldDetect):
-                x = m(x, ori_txt_feats)
-            elif isinstance(m, ImagePoolingAttn):
-                txt_feats = m(x, txt_feats)
-            else:
-                x = m(x)  # run
 
-            y.append(x if m.i in self.save else None)  # save output
-            if m.i in embed:
-                embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
-                if m.i == max_idx:
-                    return torch.unbind(torch.cat(embeddings, 1), dim=0)
-        return (*(x if isinstance(x, tuple) else (x,)), *(y[j] for j in m.f[:n])) if n else x
+        def _run_layer(m, x):
+            nonlocal txt_feats
+            if isinstance(m, C2fAttn):
+                return m(x, txt_feats)
+            if isinstance(m, WorldDetect):
+                return m(x, ori_txt_feats)
+            if isinstance(m, ImagePoolingAttn):
+                txt_feats = m(x, txt_feats)
+                return x
+            return m(x)
+
+        return self._predict_once(x, profile, embed, run_layer=_run_layer)
 
     def loss(self, batch, preds=None):
         """Compute loss.
@@ -1444,13 +1364,6 @@ class YOLOEModel(DetectionModel):
         self.pe = embeddings
         self.model[-1].nc = len(names)
 
-    def _apply(self, fn):
-        """Apply a function to parameters, buffers, and cached prompt embeddings."""
-        super()._apply(fn)
-        if getattr(self, "pe", None) is not None:
-            self.pe = fn(self.pe)
-        return self
-
     def get_cls_pe(self, tpe, vpe):
         """Get class prompt embeddings.
 
@@ -1489,34 +1402,24 @@ class YOLOEModel(DetectionModel):
             (torch.Tensor | tuple): Model output, visual prompt embeddings if `return_vpe`, per-image embedding vectors
                 if `embed` is a list, or the outputs followed by n feature maps if `embed` is an int.
         """
-        y, dt, embeddings = [], [], []  # outputs
         b = x.shape[0]
-        n = embed if isinstance(embed, int) else 0
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed and not n else {-1}
-        max_idx = max(embed)
-        for m in self.model:
-            if m.f != -1:  # if not from previous layer
-                x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
-            if profile:
-                self._profile_one_layer(m, x, dt)
+
+        def _run_layer(m, x):
+            nonlocal vpe
             if isinstance(m, YOLOEDetect):
                 vpe = m.get_vpe(x, vpe) if vpe is not None else None
                 if return_vpe:
-                    assert vpe is not None
-                    assert not self.training
+                    assert vpe is not None and not self.training
                     return vpe
                 cls_pe = self.get_cls_pe(m.get_tpe(tpe), vpe).type_as(x[0])
                 if cls_pe.shape[0] != b or m.export:
                     cls_pe = cls_pe.expand(b, -1, -1)
                 x.append(cls_pe)  # adding cls embedding
-            x = m(x)  # run
+            return m(x)
 
-            y.append(x if m.i in self.save else None)  # save output
-            if m.i in embed:
-                embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
-                if m.i == max_idx:
-                    return torch.unbind(torch.cat(embeddings, 1), dim=0)
-        return (*(x if isinstance(x, tuple) else (x,)), *(y[j] for j in m.f[:n])) if n else x
+        return self._predict_once(x, profile, embed, run_layer=_run_layer)
+
+    _tvp_loss_name = "TVPDetectLoss"
 
     def loss(self, batch, preds=None):
         """Compute loss.
@@ -1530,18 +1433,17 @@ class YOLOEModel(DetectionModel):
             loss_items (dict[str, torch.Tensor]): Detached loss components, as returned by the criterion.
         """
         if getattr(self, "criterion", None) is None:
-            from ultralytics.utils.loss import TVPDetectLoss
+            if batch.get("visuals", None) is not None:
+                from ultralytics.utils import loss as loss_mod
 
-            visual_prompt = batch.get("visuals", None) is not None  # TODO
-            self.criterion = (
-                (
-                    E2ELoss(self, TVPDetectLoss)
+                tvp_loss = getattr(loss_mod, self._tvp_loss_name)
+                self.criterion = (
+                    E2ELoss(self, tvp_loss)
                     if getattr(self.model[-1], "one2one_cv2", None) is not None
-                    else TVPDetectLoss(self)
+                    else tvp_loss(self)
                 )
-                if visual_prompt
-                else self.init_criterion()
-            )
+            else:
+                self.criterion = self.init_criterion()
         if preds is None:
             preds = self.forward(
                 batch["img"],
@@ -1567,6 +1469,8 @@ class YOLOESegModel(YOLOEModel, SegmentationModel):
         >>> results = model.predict(image_tensor, tpe=text_embeddings)
     """
 
+    _tvp_loss_name = "TVPSegmentLoss"
+
     def __init__(self, cfg="yoloe-v8s-seg.yaml", ch=3, nc=None, verbose=True):
         """Initialize YOLOE segmentation model with given config and parameters.
 
@@ -1577,33 +1481,6 @@ class YOLOESegModel(YOLOEModel, SegmentationModel):
             verbose (bool): Whether to display model information.
         """
         super().__init__(cfg=cfg, ch=ch, nc=nc, verbose=verbose)
-
-    def loss(self, batch, preds=None):
-        """Compute loss.
-
-        Args:
-            batch (dict): Batch to compute loss on.
-            preds (torch.Tensor | list[torch.Tensor], optional): Predictions.
-
-        Returns:
-            loss (torch.Tensor): Loss tensor for backpropagation.
-            loss_items (dict[str, torch.Tensor]): Detached loss components, as returned by the criterion.
-        """
-        if getattr(self, "criterion", None) is None:
-            from ultralytics.utils.loss import TVPSegmentLoss
-
-            visual_prompt = batch.get("visuals", None) is not None  # TODO
-            self.criterion = (
-                (
-                    E2ELoss(self, TVPSegmentLoss)
-                    if getattr(self.model[-1], "one2one_cv2", None) is not None
-                    else TVPSegmentLoss(self)
-                )
-                if visual_prompt
-                else self.init_criterion()
-            )
-
-        return super().loss(batch, preds)
 
 
 class Ensemble(torch.nn.ModuleList):

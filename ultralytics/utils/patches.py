@@ -96,23 +96,20 @@ def image_open(filename, *args, **kwargs):
         return _image_open(filename, *args, **kwargs)
     try:
         return _image_open(filename, *args, **kwargs)
-    except Image.UnidentifiedImageError:
+    except Image.UnidentifiedImageError as e:
         from ultralytics.utils.checks import check_requirements
 
-        registered = False
         try:
-            if check_requirements("pi-heif"):
-                from pi_heif import register_heif_opener
+            if not check_requirements("pi-heif"):
+                raise
+            from pi_heif import register_heif_opener
 
-                register_heif_opener()
-                registered = True
+            register_heif_opener()
         except ImportError:
-            pass
+            raise e from None
         finally:
             _pil_plugins_registered = True  # attempt plugin registration only once
-        if registered:
-            return _image_open(filename, *args, **kwargs)
-        raise
+        return _image_open(filename, *args, **kwargs)
 
 
 Image.open = image_open  # apply patch

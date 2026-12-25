@@ -133,6 +133,9 @@ class BaseTrainer:
         >>> trainer.train()
     """
 
+    task: str | None = None
+    validator_cls: type | None = None
+
     def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
         """Initialize the BaseTrainer class.
 
@@ -141,6 +144,8 @@ class BaseTrainer:
             overrides (dict, optional): Configuration overrides.
             _callbacks (dict, optional): Dictionary of callback functions.
         """
+        if self.task:
+            overrides = {**(overrides or {}), "task": self.task}
         self.args = get_cfg(cfg, overrides)
         source_data = vars(self.args).pop("_ddp_source_data", None)
         self.check_resume(overrides or {})
@@ -970,8 +975,12 @@ class BaseTrainer:
         raise NotImplementedError("This task trainer doesn't support loading cfg files")
 
     def get_validator(self):
-        """Raise NotImplementedError (must be implemented by subclasses)."""
-        raise NotImplementedError("get_validator function not implemented in trainer")
+        """Return a validator instance for model evaluation."""
+        if self.validator_cls is None:
+            raise NotImplementedError("get_validator function not implemented in trainer")
+        return self.validator_cls(
+            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
+        )
 
     def get_dataloader(self, dataset_path, batch_size=16, rank=0, mode="train"):
         """Raise NotImplementedError (must return a `torch.utils.data.DataLoader` in subclasses)."""
@@ -1023,8 +1032,14 @@ class BaseTrainer:
         LOGGER.info(f"Class weights: {model.class_weights.cpu().numpy().round(3)}")
 
     def progress_string(self):
-        """Return a string describing training progress."""
-        return ""
+        """Return a formatted string of training progress with epoch, GPU memory, loss, instances and size."""
+        return ("\n" + "%11s" * (4 + len(self.loss_names))) % (
+            "Epoch",
+            "GPU_mem",
+            *self.loss_names,
+            "Instances",
+            "Size",
+        )
 
     # TODO: may need to put these following functions into callback
     def plot_training_samples(self, batch, ni):

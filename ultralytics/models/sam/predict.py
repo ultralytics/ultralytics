@@ -778,12 +778,6 @@ class SAM2Predictor(Predictor):
     ]
     stride = 32
 
-    def get_model(self):
-        """Retrieve and initialize the Segment Anything Model 2 (SAM2) for image segmentation tasks."""
-        from .build import build_sam  # slow import
-
-        return build_sam(self.args.model)
-
     def _prepare_prompts(self, dst_shape, src_shape, bboxes=None, points=None, labels=None, masks=None):
         """Prepare and transform the input prompts for processing based on the destination shape.
 
@@ -985,9 +979,30 @@ class SAM2VideoPredictor(SAM2Predictor):
                 for i in range(len(masks)):
                     self.add_new_prompts(obj_id=i, masks=masks[[i]], frame_idx=frame)
         self.propagate_in_video_preflight()
+        _, pred_masks, _ = self.propagate_in_video(self.inference_state, frame)
+        return pred_masks, (pred_masks > self.model.mask_threshold).flatten(1).any(1).to(pred_masks.dtype)
 
-        consolidated_frame_inds = self.inference_state["consolidated_frame_inds"]
-        batch_size = len(self.inference_state["obj_idx_to_id"])
+    def propagate_in_video(self, inference_state, frame_idx, run_mem_encoder: bool = True):
+        """Propagate the tracked objects of an inference state to a single video frame.
+
+        Args:
+            inference_state (dict): The current state of inference, including input cues and previous outputs.
+            frame_idx (int): The index of the current frame in the video sequence.
+            run_mem_encoder (bool): Whether to run the memory encoder immediately during propagation.
+
+        Returns:
+            obj_ids (list[int]): The object IDs tracked in this inference state.
+            pred_masks (torch.Tensor): Low-resolution mask logits for each object with shape (N, H, W).
+            obj_scores (torch.Tensor): Object score logits for each object with shape (N, 1).
+
+        Raises:
+            RuntimeError: If no prompts have been added to the inference state.
+        """
+        frame = frame_idx
+        output_dict = inference_state["output_dict"]
+        obj_ids = inference_state["obj_ids"]
+        consolidated_frame_inds = inference_state["consolidated_frame_inds"]
+        batch_size = len(inference_state["obj_idx_to_id"])
         if len(output_dict["cond_frame_outputs"]) == 0:
             raise RuntimeError("No points are provided; please add points first")
 
@@ -996,7 +1011,7 @@ class SAM2VideoPredictor(SAM2Predictor):
             current_out = output_dict[storage_key][frame]
             if self.clear_non_cond_mem_around_input and (self.clear_non_cond_mem_for_multi_obj or batch_size <= 1):
                 # clear non-conditioning memory of the surrounding frames
-                self._clear_non_cond_mem_around_input(frame)
+                self._clear_non_cond_mem_around_input(frame, inference_state)
         elif frame in consolidated_frame_inds["non_cond_frame_outputs"]:
             storage_key = "non_cond_frame_outputs"
             current_out = output_dict[storage_key][frame]
@@ -1010,16 +1025,19 @@ class SAM2VideoPredictor(SAM2Predictor):
                 point_inputs=None,
                 mask_inputs=None,
                 reverse=False,
-                run_mem_encoder=True,
+                run_mem_encoder=run_mem_encoder,
+                inference_state=inference_state,
             )
             output_dict[storage_key][frame] = current_out
-            self._prune_non_cond_memory(frame)
+            self._prune_non_cond_memory(frame, inference_state=inference_state)
         # Create slices of per-object outputs for subsequent interaction with each
         # individual object after tracking.
-        self._add_output_per_object(frame, current_out, storage_key)
-        self.inference_state["frames_already_tracked"].add(frame)
+        self._add_output_per_object(frame, current_out, storage_key, inference_state=inference_state)
+        inference_state["frames_already_tracked"].add(frame)
         pred_masks = current_out["pred_masks"].flatten(0, 1)
-        return pred_masks, (pred_masks > self.model.mask_threshold).flatten(1).any(1).to(pred_masks.dtype)
+        obj_scores = current_out["object_score_logits"]
+
+        return obj_ids, pred_masks, obj_scores
 
     @smart_inference_mode()
     def add_new_prompts(
@@ -2356,21 +2374,17 @@ class SAM3SemanticPredictor(SAM3Predictor):
             )
         return upscaled
 
-    def postprocess(self, preds, img, orig_imgs):
-        """Filter predictions by confidence and NMS, scale masks and boxes to the original image, and build Results."""
-        import torchvision
+    def _postprocess_preds(self, preds: dict[str, torch.Tensor], shape: tuple[int, int]):
+        """Filter raw SAM3 grounding predictions by confidence and NMS, then scale masks and boxes to `shape`."""
+        import torchvision  # lazy import to keep `import ultralytics` fast
 
         pred_boxes = preds["pred_boxes"]  # (nc, num_query, 4)
-        pred_logits = preds["pred_logits"]
         pred_masks = preds["pred_masks"]
-        pred_scores = pred_logits.sigmoid()
         presence_score = preds["presence_logit_dec"].sigmoid().unsqueeze(1)
-        pred_scores = (pred_scores * presence_score).squeeze(-1)
-        pred_cls = torch.tensor(
-            list(range(pred_scores.shape[0])),
-            dtype=pred_scores.dtype,
-            device=pred_scores.device,
-        )[:, None].expand_as(pred_scores)
+        pred_scores = (preds["pred_logits"].sigmoid() * presence_score).squeeze(-1)
+        pred_cls = torch.arange(pred_scores.shape[0], dtype=pred_scores.dtype, device=pred_scores.device)[
+            :, None
+        ].expand_as(pred_scores)
         pred_boxes = torch.cat([pred_boxes, pred_scores[..., None], pred_cls[..., None]], dim=-1)
 
         keep = pred_scores > self.args.conf
@@ -2382,17 +2396,21 @@ class SAM3SemanticPredictor(SAM3Predictor):
         keep = torchvision.ops.batched_nms(pred_boxes[:, :4].float(), pred_boxes[:, 4].float(), cls, self.args.iou)
         pred_boxes, pred_masks = pred_boxes[keep], pred_masks[keep]
 
-        names = getattr(self.model, "names", [str(i) for i in range(pred_scores.shape[0])])
+        if pred_masks.shape[0] == 0:
+            return None, torch.zeros((0, 6), device=pred_masks.device)
+        pred_masks = self._upscale_masks(pred_masks, shape)
+        pred_boxes[..., 0:4:2].mul_(shape[1])
+        pred_boxes[..., 1:4:2].mul_(shape[0])
+        return pred_masks, pred_boxes
+
+    def postprocess(self, preds, img, orig_imgs):
+        """Filter predictions by confidence and NMS, scale masks and boxes to the original image, and build Results."""
+        names = getattr(self.model, "names", [str(i) for i in range(preds["pred_logits"].shape[0])])
         if not isinstance(orig_imgs, list):  # input images are a torch.Tensor, not a list
             orig_imgs = ops.convert_torch2numpy_batch(orig_imgs)[..., ::-1]
         results = []
-        for masks, boxes, orig_img, img_path in zip([pred_masks], [pred_boxes], orig_imgs, self.batch[0]):
-            if masks.shape[0] == 0:
-                masks, boxes = None, torch.zeros((0, 6), device=pred_masks.device)
-            else:
-                masks = self._upscale_masks(masks, orig_img.shape[:2])
-                boxes[..., 0:4:2].mul_(orig_img.shape[1])
-                boxes[..., 1:4:2].mul_(orig_img.shape[0])
+        for orig_img, img_path in zip(orig_imgs, self.batch[0]):
+            masks, boxes = self._postprocess_preds(preds, orig_img.shape[:2])
             results.append(Results(orig_img, path=img_path, names=names, masks=masks, boxes=boxes))
         return results
 
@@ -2426,39 +2444,9 @@ class SAM3SemanticPredictor(SAM3Predictor):
             pred_bboxes (torch.Tensor): Bounding boxes for each mask with shape (N, 6), where N is the number of boxes.
                 Each box is in xyxy pixel format with additional columns for score and class.
         """
-        import torchvision
-
         prompts = self._prepare_geometric_prompts(src_shape[:2], bboxes, labels)
         preds = self._inference_features(features, *prompts, text=text)
-        pred_boxes = preds["pred_boxes"]  # (nc, num_query, 4)
-        pred_logits = preds["pred_logits"]
-        pred_masks = preds["pred_masks"]
-        pred_scores = pred_logits.sigmoid()
-        presence_score = preds["presence_logit_dec"].sigmoid().unsqueeze(1)
-        pred_scores = (pred_scores * presence_score).squeeze(-1)
-        pred_cls = torch.tensor(
-            list(range(pred_scores.shape[0])),
-            dtype=pred_scores.dtype,
-            device=pred_scores.device,
-        )[:, None].expand_as(pred_scores)
-        pred_boxes = torch.cat([pred_boxes, pred_scores[..., None], pred_cls[..., None]], dim=-1)
-
-        keep = pred_scores > self.args.conf
-        pred_masks, pred_boxes = pred_masks[keep], pred_boxes[keep]
-        pred_boxes[:, :4] = ops.xywh2xyxy(pred_boxes[:, :4])
-
-        cls = pred_boxes[:, 5] * (0 if self.args.agnostic_nms else 1)
-        # FP32 keeps box precision once batched_nms offsets boxes by class
-        keep = torchvision.ops.batched_nms(pred_boxes[:, :4].float(), pred_boxes[:, 4].float(), cls, self.args.iou)
-        pred_boxes, pred_masks = pred_boxes[keep], pred_masks[keep]
-
-        if pred_masks.shape[0] == 0:
-            pred_masks, pred_boxes = None, torch.zeros((0, 6), device=pred_masks.device)
-        else:
-            pred_masks = self._upscale_masks(pred_masks, src_shape[:2])
-            pred_boxes[..., 0:4:2].mul_(src_shape[1])
-            pred_boxes[..., 1:4:2].mul_(src_shape[0])
-        return pred_masks, pred_boxes
+        return self._postprocess_preds(preds, src_shape[:2])
 
     def reset_prompts(self):
         """Reset the prompts for the predictor."""
@@ -2480,63 +2468,6 @@ class SAM3SemanticPredictor(SAM3Predictor):
 class SAM3VideoPredictor(SAM2VideoPredictor, SAM3Predictor):
     """Segment Anything Model 3 (SAM3) Video Predictor for video segmentation tasks."""
 
-    def propagate_in_video(self, inference_state, frame_idx, run_mem_encoder: bool = True):
-        """Propagate the tracked objects of an inference state to a single video frame.
-
-        Args:
-            inference_state (dict): The current state of inference, including input cues and previous outputs.
-            frame_idx (int): The index of the current frame in the video sequence.
-            run_mem_encoder (bool): Whether to run the memory encoder immediately during propagation.
-
-        Returns:
-            obj_ids (list[int]): The object IDs tracked in this inference state.
-            pred_masks (torch.Tensor): Low-resolution mask logits for each object with shape (N, H, W).
-            obj_scores (torch.Tensor): Object score logits for each object with shape (N, 1).
-
-        Raises:
-            RuntimeError: If no prompts have been added to the inference state.
-        """
-        frame = frame_idx
-        output_dict = inference_state["output_dict"]
-        obj_ids = inference_state["obj_ids"]
-        consolidated_frame_inds = inference_state["consolidated_frame_inds"]
-        batch_size = len(inference_state["obj_idx_to_id"])
-        if len(output_dict["cond_frame_outputs"]) == 0:
-            raise RuntimeError("No points are provided; please add points first")
-
-        if frame in consolidated_frame_inds["cond_frame_outputs"]:
-            storage_key = "cond_frame_outputs"
-            current_out = output_dict[storage_key][frame]
-            if self.clear_non_cond_mem_around_input and (self.clear_non_cond_mem_for_multi_obj or batch_size <= 1):
-                # clear non-conditioning memory of the surrounding frames
-                self._clear_non_cond_mem_around_input(frame, inference_state)
-        elif frame in consolidated_frame_inds["non_cond_frame_outputs"]:
-            storage_key = "non_cond_frame_outputs"
-            current_out = output_dict[storage_key][frame]
-        else:
-            storage_key = "non_cond_frame_outputs"
-            current_out = self._run_single_frame_inference(
-                output_dict=output_dict,
-                frame_idx=frame,
-                batch_size=batch_size,
-                is_init_cond_frame=False,
-                point_inputs=None,
-                mask_inputs=None,
-                reverse=False,
-                run_mem_encoder=run_mem_encoder,
-                inference_state=inference_state,
-            )
-            output_dict[storage_key][frame] = current_out
-            self._prune_non_cond_memory(frame, inference_state=inference_state)
-        # Create slices of per-object outputs for subsequent interaction with each
-        # individual object after tracking.
-        self._add_output_per_object(frame, current_out, storage_key, inference_state=inference_state)
-        inference_state["frames_already_tracked"].add(frame)
-        pred_masks = current_out["pred_masks"].flatten(0, 1)
-        obj_scores = current_out["object_score_logits"]
-
-        return obj_ids, pred_masks, obj_scores
-
 
 class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
     """Segment Anything Model 3 (SAM3) Video Semantic Predictor."""
@@ -2549,12 +2480,6 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
 
     UNCONFIRMED = 1  # newly added masklet, not confirmed by any detection yet
     CONFIRMED = 2  # confirmed by at least one detection
-    _bb_feat_sizes = [
-        (288, 288),
-        (144, 144),
-        (72, 72),
-    ]
-    stride = 14
 
     def __init__(
         self,
@@ -2626,7 +2551,6 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         self.decrease_trk_keep_alive_for_empty_masklets = decrease_trk_keep_alive_for_empty_masklets
         self.o2o_matching_masklets_enable = o2o_matching_masklets_enable
         self.fill_hole_area = fill_hole_area
-        self._dist_pg_cpu = None  # CPU process group (lazy-initialized on first use)
 
         self.max_num_objects = max_num_objects if max_num_objects > 0 else 10000  # 10000 = no limit
         self.recondition_every_nth_frame = recondition_every_nth_frame
@@ -3158,19 +3082,15 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         # we avoid broadcasting them to other GPUs to save communication cost, assuming
         # that `metadata` is not needed by other GPUs
         metadata_new = tracker_metadata_prev["metadata"]
-        if not hasattr(self, "_warm_up_complete") or self._warm_up_complete:
-            obj_ids_newly_removed, metadata_new = self._process_hotstart(
-                frame_idx=frame_idx,
-                reverse=reverse,
-                det_to_matched_trk_obj_ids=det_to_matched_trk_obj_ids,
-                new_det_obj_ids=new_det_obj_ids,
-                empty_trk_obj_ids=empty_trk_obj_ids,
-                unmatched_trk_obj_ids=unmatched_trk_obj_ids,
-                metadata=metadata_new,
-            )
-        else:
-            # if warm-up is not complete, we don't remove any objects
-            obj_ids_newly_removed = set()
+        obj_ids_newly_removed, metadata_new = self._process_hotstart(
+            frame_idx=frame_idx,
+            reverse=reverse,
+            det_to_matched_trk_obj_ids=det_to_matched_trk_obj_ids,
+            new_det_obj_ids=new_det_obj_ids,
+            empty_trk_obj_ids=empty_trk_obj_ids,
+            unmatched_trk_obj_ids=unmatched_trk_obj_ids,
+            metadata=metadata_new,
+        )
         tracker_metadata_new["metadata"] = metadata_new
 
         # `tracker_update_plan` should be identical on all GPUs after broadcasting
@@ -3250,11 +3170,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         # Step 4: Run SAM2 memory encoder on the current frame's prediction masks
         # This is done on all GPUs
         batch_size = tracker_low_res_masks_global.size(0)
-        if (
-            batch_size > 0
-            and (not hasattr(self, "_warm_up_complete") or self._warm_up_complete)
-            and self.suppress_overlapping_based_on_recent_occlusion_threshold > 0.0
-        ):
+        if batch_size > 0 and self.suppress_overlapping_based_on_recent_occlusion_threshold > 0.0:
             # NOTE: tracker_low_res_masks_global is updated in-place then returned
             tracker_low_res_masks_global = self._suppress_overlapping_based_on_recent_occlusion(
                 frame_idx,
@@ -3807,8 +3723,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
             align_corners=False,
         )
         # We first apply non-overlapping constraints before memory encoding. This may include some suppression heuristics.
-        if not hasattr(self, "_warm_up_complete") or self._warm_up_complete:
-            high_res_masks = self.tracker.model._suppress_object_pw_area_shrinkage(high_res_masks)
+        high_res_masks = self.tracker.model._suppress_object_pw_area_shrinkage(high_res_masks)
         # Instead of gathering the predicted object scores, we use mask areas as a proxy.
         object_score_logits = torch.where((high_res_masks > 0).any(dim=(-1, -2)), 10.0, -10.0)
 

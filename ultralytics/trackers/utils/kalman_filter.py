@@ -71,26 +71,13 @@ class KalmanFilterXYAH:
             >>> mean, covariance = kf.initiate(measurement)
         """
         measurement = np.asarray(measurement, dtype=np.float64)
-        mean_pos = measurement
-        mean_vel = np.zeros_like(mean_pos)
-        mean = np.r_[mean_pos, mean_vel]
+        mean = np.r_[measurement, np.zeros_like(measurement)]
+        return mean, np.diag(self._motion_var(mean, pos_mult=2, vel_mult=10))
 
-        std = [
-            2 * self._std_weight_position * measurement[3],
-            2 * self._std_weight_position * measurement[3],
-            1e-2,
-            2 * self._std_weight_position * measurement[3],
-            10 * self._std_weight_velocity * measurement[3],
-            10 * self._std_weight_velocity * measurement[3],
-            1e-5,
-            10 * self._std_weight_velocity * measurement[3],
-        ]
-        covariance = np.diag(np.square(std))
-        return mean, covariance
-
-    def _motion_var(self, mean: np.ndarray) -> np.ndarray:
+    def _motion_var(self, mean: np.ndarray, pos_mult: float = 1, vel_mult: float = 1) -> np.ndarray:
         """Return squared process-noise standard deviations for 1D `(8,)` or 2D `(N, 8)` float64 states."""
-        p, v = self._std_weight_position * mean[..., 3], self._std_weight_velocity * mean[..., 3]
+        p = pos_mult * self._std_weight_position * mean[..., 3]
+        v = vel_mult * self._std_weight_velocity * mean[..., 3]
         c_p, c_v = (1e-2, 1e-5) if mean.ndim == 1 else (np.full_like(p, 1e-2), np.full_like(v, 1e-5))
         return np.square(np.stack((p, p, c_p, p, v, v, c_v, v), axis=-1))
 
@@ -299,44 +286,12 @@ class KalmanFilterXYWH(KalmanFilterXYAH):
         >>> mean, covariance = kf.initiate(measurement)
     """
 
-    def initiate(self, measurement: np.ndarray):
-        """Create track from unassociated measurement.
-
-        Args:
-            measurement (np.ndarray): Bounding box coordinates (x, y, w, h) with center position (x, y), width, and
-                height.
-
-        Returns:
-            mean (np.ndarray): Float64 mean vector (8 dimensional) with zero-initialized velocities.
-            covariance (np.ndarray): Float64 covariance matrix (8x8 dimensional).
-
-        Examples:
-            >>> kf = KalmanFilterXYWH()
-            >>> measurement = np.array([100, 50, 20, 40])
-            >>> mean, covariance = kf.initiate(measurement)
-        """
-        measurement = np.asarray(measurement, dtype=np.float64)
-        mean_pos = measurement
-        mean_vel = np.zeros_like(mean_pos)
-        mean = np.r_[mean_pos, mean_vel]
-
-        std = [
-            2 * self._std_weight_position * measurement[2],
-            2 * self._std_weight_position * measurement[3],
-            2 * self._std_weight_position * measurement[2],
-            2 * self._std_weight_position * measurement[3],
-            10 * self._std_weight_velocity * measurement[2],
-            10 * self._std_weight_velocity * measurement[3],
-            10 * self._std_weight_velocity * measurement[2],
-            10 * self._std_weight_velocity * measurement[3],
-        ]
-        covariance = np.diag(np.square(std))
-        return mean, covariance
-
-    def _motion_var(self, mean: np.ndarray) -> np.ndarray:
+    def _motion_var(self, mean: np.ndarray, pos_mult: float = 1, vel_mult: float = 1) -> np.ndarray:
         """Return squared process-noise standard deviations for 1D `(8,)` or 2D `(N, 8)` float64 states."""
-        pw, ph = self._std_weight_position * mean[..., 2], self._std_weight_position * mean[..., 3]
-        vw, vh = self._std_weight_velocity * mean[..., 2], self._std_weight_velocity * mean[..., 3]
+        pw = pos_mult * self._std_weight_position * mean[..., 2]
+        ph = pos_mult * self._std_weight_position * mean[..., 3]
+        vw = vel_mult * self._std_weight_velocity * mean[..., 2]
+        vh = vel_mult * self._std_weight_velocity * mean[..., 3]
         return np.square(np.stack((pw, ph, pw, ph, vw, vh, vw, vh), axis=-1))
 
     def _project_var(self, mean: np.ndarray) -> np.ndarray:

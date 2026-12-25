@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from copy import copy
 from pathlib import Path
 from typing import Any
 
 import torch
 
-from ultralytics.models import yolo
+from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import PoseModel
-from ultralytics.utils import DEFAULT_CFG, RANK
+from ultralytics.utils import RANK
+
+from .val import PoseValidator
 
 
-class PoseTrainer(yolo.detect.DetectionTrainer):
+class PoseTrainer(DetectionTrainer):
     """A class extending the DetectionTrainer class for training YOLO pose estimation models.
 
     This trainer specializes in handling pose estimation tasks, managing model training, validation, and visualization
@@ -39,21 +40,8 @@ class PoseTrainer(yolo.detect.DetectionTrainer):
         >>> trainer.train()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides: dict[str, Any] | None = None, _callbacks: dict | None = None):
-        """Initialize a PoseTrainer object for training YOLO pose estimation models.
-
-        Args:
-            cfg (dict, optional): Default configuration dictionary containing training parameters.
-            overrides (dict, optional): Dictionary of parameter overrides for the default configuration.
-            _callbacks (dict, optional): Dictionary of callback functions to be executed during training.
-
-        Notes:
-            This trainer will automatically set the task to 'pose' regardless of what is provided in overrides.
-        """
-        if overrides is None:
-            overrides = {}
-        overrides["task"] = "pose"
-        super().__init__(cfg, overrides, _callbacks)
+    task = "pose"
+    validator_cls = PoseValidator
 
     def get_model(
         self,
@@ -95,12 +83,6 @@ class PoseTrainer(yolo.detect.DetectionTrainer):
             names = list(map(str, range(self.model.kpt_shape[0])))
             kpt_names = {i: names for i in range(self.model.nc)}
         self.model.kpt_names = kpt_names
-
-    def get_validator(self):
-        """Return an instance of the PoseValidator class for validation."""
-        return yolo.pose.PoseValidator(
-            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
 
     def get_dataset(self) -> dict[str, Any]:
         """Retrieve the dataset and ensure it contains the required `kpt_shape` key.

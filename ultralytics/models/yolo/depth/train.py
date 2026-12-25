@@ -3,17 +3,15 @@
 
 from __future__ import annotations
 
-from copy import copy
 from pathlib import Path
 from typing import Any
 
-import torch
-
-from ultralytics.models import yolo
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import DepthModel
-from ultralytics.utils import DEFAULT_CFG, LOGGER, RANK
+from ultralytics.utils import LOGGER, RANK
 from ultralytics.utils.plots import Plots
+
+from .val import DepthValidator
 
 
 class DepthTrainer(DetectionTrainer):
@@ -28,35 +26,15 @@ class DepthTrainer(DetectionTrainer):
         >>> trainer.train()
     """
 
-    def __init__(
-        self, cfg=DEFAULT_CFG, overrides: dict[str, Any] | None = None, _callbacks: dict | None = None
-    ) -> None:
-        """Initialize DepthTrainer."""
-        if overrides is None:
-            overrides = {}
-        overrides["task"] = "depth"
-        super().__init__(cfg, overrides, _callbacks)
-
-    def get_model(
-        self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True
-    ) -> DepthModel:
-        """Return a DepthModel initialized with the given config and weights."""
-        model = DepthModel(cfg, ch=self.data.get("channels", 3), nc=self.data["nc"], verbose=verbose and RANK == -1)
-        if weights:
-            model.load(weights)
-        return model
+    task = "depth"
+    model_cls = DepthModel
+    validator_cls = DepthValidator
 
     def preprocess_batch(self, batch: dict[str, Any]) -> dict[str, Any]:
         """Preprocess batch: normalize images and keep depth as float32."""
         batch = super().preprocess_batch(batch)
         batch["depth"] = batch["depth"].float()
         return batch
-
-    def get_validator(self) -> yolo.depth.DepthValidator:
-        """Return a DepthValidator for model validation."""
-        return yolo.depth.DepthValidator(
-            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
 
     def plot_training_labels(self) -> None:
         """Plot the training-set GT depth distribution to ``labels.jpg``.

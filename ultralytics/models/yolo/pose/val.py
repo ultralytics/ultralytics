@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -52,23 +51,10 @@ class PoseValidator(DetectionValidator):
         for OKS calculation and sets up PoseMetrics for evaluation.
     """
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None) -> None:
-        """Initialize a PoseValidator object for pose estimation validation.
-
-        This validator is specifically designed for pose estimation tasks, handling keypoints and implementing
-        specialized metrics for pose evaluation.
-
-        Args:
-            dataloader (torch.utils.data.DataLoader, optional): DataLoader to be used for validation.
-            save_dir (Path | str, optional): Directory to save results.
-            args (dict, optional): Arguments for the validator including task set to "pose".
-            _callbacks (dict, optional): Dictionary of callback functions to be executed during validation.
-        """
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.sigma = None
-        self.kpt_shape = None
-        self.args.task = "pose"
-        self.metrics = PoseMetrics()
+    task = "pose"
+    metrics_cls = PoseMetrics
+    sigma = None
+    kpt_shape = None
 
     def preprocess_targets(self, batch: dict[str, Any]) -> dict[str, Any]:
         """Preprocess batch by converting keypoints data to float and moving it to the device."""
@@ -166,29 +152,6 @@ class PoseValidator(DetectionValidator):
             tp_p = self.match_predictions(preds["cls"], gt_cls, iou).cpu().numpy()
         tp.update({"tp_p": tp_p})  # update tp with kpts IoU
         return tp
-
-    def save_one_txt(self, predn: dict[str, torch.Tensor], save_conf: bool, shape: tuple[int, int], file: Path) -> None:
-        """Save YOLO pose detections to a text file in normalized coordinates.
-
-        Args:
-            predn (dict[str, torch.Tensor]): Prediction dict with keys 'bboxes', 'conf', 'cls', and 'keypoints'.
-            save_conf (bool): Whether to save confidence scores.
-            shape (tuple[int, int]): Shape of the original image (height, width).
-            file (Path): Output file path to save detections.
-
-        Notes:
-            The output format is: class_id x_center y_center width height confidence keypoints where keypoints are
-            normalized (x, y, visibility) values for each point.
-        """
-        from ultralytics.engine.results import Results
-
-        Results(
-            np.zeros((shape[0], shape[1]), dtype=np.uint8),
-            path=None,
-            names=self.names,
-            boxes=torch.cat([predn["bboxes"], predn["conf"].unsqueeze(-1), predn["cls"].unsqueeze(-1)], dim=1),
-            keypoints=predn["keypoints"],
-        ).save_txt(file, save_conf=save_conf)
 
     def _coco_predictions(self, predn, pbatch):
         """Attach original-image keypoints to the box records used for JSON export."""

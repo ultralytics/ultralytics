@@ -10,7 +10,7 @@ from PIL import Image
 from ultralytics.data.augment import classify_transforms
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
-from ultralytics.utils import DEFAULT_CFG, ops
+from ultralytics.utils import ops
 
 
 class ClassificationPredictor(BasePredictor):
@@ -38,19 +38,7 @@ class ClassificationPredictor(BasePredictor):
         - Torchvision classification models can also be passed to the 'model' argument, e.g. model='resnet18'.
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
-        """Initialize the ClassificationPredictor with the specified configuration and set task to 'classify'.
-
-        This constructor initializes a ClassificationPredictor instance, which extends BasePredictor for classification
-        tasks. It ensures the task is set to 'classify' regardless of input configuration.
-
-        Args:
-            cfg (dict): Default configuration dictionary containing prediction settings.
-            overrides (dict, optional): Configuration overrides that take precedence over cfg.
-            _callbacks (dict, optional): Dictionary of callback functions to be executed during prediction.
-        """
-        super().__init__(cfg, overrides, _callbacks)
-        self.args.task = "classify"
+    task = "classify"
 
     def setup_source(self, source):
         """Set up source and inference mode and classify transforms."""

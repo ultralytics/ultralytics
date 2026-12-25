@@ -341,11 +341,7 @@ class BaseMixTransform(BaseTransform):
         if random.uniform(0, 1) > self.p:
             return labels
 
-        params = self.get_params(labels)
-        labels = self.apply_image(labels, params)
-        labels = self.apply_instances(labels, params)
-        labels = self.apply_semantic(labels, params)
-        labels = self.apply_depth(labels, params)
+        labels = super().__call__(labels)
         labels.pop("mix_labels", None)
         return labels
 
@@ -597,6 +593,26 @@ class Mosaic(BaseMixTransform):
         params["layout"] = layout
         return params
 
+    def _paste_mosaic(
+        self, layout: list[dict[str, Any]], key: str, fill: int, channels: tuple[int, ...] = ()
+    ) -> np.ndarray:
+        """Allocate a 2x2 or 3x3 mosaic canvas and paste each patch's `key` array into it."""
+        scale = 2 if self.n == 4 else 3
+        canvas = np.full((self.imgsz * scale, self.imgsz * scale, *channels), fill, dtype=np.uint8)
+        for item in layout:
+            patch = item["labels_patch"].get(key)
+            if patch is None:
+                continue
+            if self.n == 4:
+                x1a, y1a, x2a, y2a = item["x1a"], item["y1a"], item["x2a"], item["y2a"]
+                x1b, y1b, x2b, y2b = item["x1b"], item["y1b"], item["x2b"], item["y2b"]
+            else:
+                x1a, y1a, x2a, y2a = item["x1"], item["y1"], item["x2"], item["y2"]
+                x1b, y1b = x1a - item["padw"], y1a - item["padh"]
+                x2b, y2b = x1b + (x2a - x1a), y1b + (y2a - y1a)
+            canvas[y1a:y2a, x1a:x2a] = patch[y1b:y2b, x1b:x2b]
+        return canvas if self.n == 4 else canvas[-self.border[0] : self.border[0], -self.border[1] : self.border[1]]
+
     def apply_image(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply mosaic augmentation to the image.
 
@@ -607,27 +623,7 @@ class Mosaic(BaseMixTransform):
         Returns:
             (dict): Updated labels with mosaic image.
         """
-        layout = params["layout"]
-        if self.n == 4:
-            img4 = np.full((self.imgsz * 2, self.imgsz * 2, labels["img"].shape[2]), 114, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                img = labels_patch["img"]
-                x1a, y1a, x2a, y2a = item["x1a"], item["y1a"], item["x2a"], item["y2a"]
-                x1b, y1b, x2b, y2b = item["x1b"], item["y1b"], item["x2b"], item["y2b"]
-                img4[y1a:y2a, x1a:x2a] = img[y1b:y2b, x1b:x2b]
-            labels["img"] = img4
-        elif self.n == 9:
-            img9 = np.full((self.imgsz * 3, self.imgsz * 3, labels["img"].shape[2]), 114, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                img = labels_patch["img"]
-                x1, y1, x2, y2 = item["x1"], item["y1"], item["x2"], item["y2"]
-                padw, padh = item["padw"], item["padh"]
-                x1b, y1b = x1 - padw, y1 - padh
-                x2b, y2b = x1b + (x2 - x1), y1b + (y2 - y1)
-                img9[y1:y2, x1:x2] = img[y1b:y2b, x1b:x2b]
-            labels["img"] = img9[-self.border[0] : self.border[0], -self.border[1] : self.border[1]]
+        labels["img"] = self._paste_mosaic(params["layout"], "img", 114, (labels["img"].shape[2],))
         return labels
 
     def apply_instances(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -670,31 +666,7 @@ class Mosaic(BaseMixTransform):
         ):
             return labels
 
-        layout = params["layout"]
-        if self.n == 4:
-            mask4 = np.full((self.imgsz * 2, self.imgsz * 2), 255, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                mask = labels_patch.get("semantic_mask")
-                if mask is None:
-                    continue
-                x1a, y1a, x2a, y2a = item["x1a"], item["y1a"], item["x2a"], item["y2a"]
-                x1b, y1b, x2b, y2b = item["x1b"], item["y1b"], item["x2b"], item["y2b"]
-                mask4[y1a:y2a, x1a:x2a] = mask[y1b:y2b, x1b:x2b]
-            labels["semantic_mask"] = mask4
-        elif self.n == 9:
-            mask9 = np.full((self.imgsz * 3, self.imgsz * 3), 255, dtype=np.uint8)
-            for item in layout:
-                labels_patch = item["labels_patch"]
-                mask = labels_patch.get("semantic_mask")
-                if mask is None:
-                    continue
-                x1, y1, x2, y2 = item["x1"], item["y1"], item["x2"], item["y2"]
-                padw, padh = item["padw"], item["padh"]
-                x1b, y1b = x1 - padw, y1 - padh
-                x2b, y2b = x1b + (x2 - x1), y1b + (y2 - y1)
-                mask9[y1:y2, x1:x2] = mask[y1b:y2b, x1b:x2b]
-            labels["semantic_mask"] = mask9[-self.border[0] : self.border[0], -self.border[1] : self.border[1]]
+        labels["semantic_mask"] = self._paste_mosaic(params["layout"], "semantic_mask", 255)
         return labels
 
     @staticmethod
@@ -805,19 +777,6 @@ class MixUp(BaseMixTransform):
         >>> mixup = MixUp(dataset, p=0.5)
         >>> augmented_labels = mixup(original_labels)
     """
-
-    def __init__(self, dataset, pre_transform=None, p: float = 0.0) -> None:
-        """Initialize the MixUp augmentation object.
-
-        MixUp is an image augmentation technique that combines two images by taking a weighted sum of their pixel values
-        and labels. This implementation is designed for use with the Ultralytics YOLO framework.
-
-        Args:
-            dataset (Any): The dataset to which MixUp augmentation will be applied.
-            pre_transform (Callable | None): Optional transform to apply to images before MixUp.
-            p (float): Probability of applying MixUp augmentation to an image. Must be in the range [0, 1].
-        """
-        super().__init__(dataset=dataset, pre_transform=pre_transform, p=p)
 
     def get_params(self, labels: dict[str, Any]) -> dict[str, Any]:
         """Compute MixUp parameters.
@@ -1355,6 +1314,15 @@ class RandomPerspective(BaseTransform):
         visible[out_mask] = 0
         return np.concatenate([xy, visible], axis=-1).reshape(n, nkpt, 3)
 
+    def _warp_map(self, arr: np.ndarray, params: dict[str, Any], border_value: int) -> np.ndarray:
+        """Warp a 2D dense map (semantic mask or depth) with nearest-neighbor interpolation."""
+        M, size = params["M"], params["size"]
+        if (size[0] != arr.shape[1] or size[1] != arr.shape[0]) or (M != np.eye(3)).any():
+            if self.perspective:
+                return cv2.warpPerspective(arr, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=border_value)
+            return cv2.warpAffine(arr, M[:2], dsize=size, flags=cv2.INTER_NEAREST, borderValue=border_value)
+        return arr
+
     def apply_semantic(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply affine transformation to semantic segmentation mask.
 
@@ -1365,17 +1333,8 @@ class RandomPerspective(BaseTransform):
         Returns:
             (dict): Updated labels with transformed semantic mask.
         """
-        if "semantic_mask" not in labels or labels["semantic_mask"] is None:
-            return labels
-        mask = labels["semantic_mask"]
-        M = params["M"]
-        size = params["size"]
-        if (size[0] != mask.shape[1] or size[1] != mask.shape[0]) or (M != np.eye(3)).any():
-            if self.perspective:
-                mask = cv2.warpPerspective(mask, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=255)
-            else:
-                mask = cv2.warpAffine(mask, M[:2], dsize=size, flags=cv2.INTER_NEAREST, borderValue=255)
-        labels["semantic_mask"] = mask
+        if (mask := labels.get("semantic_mask")) is not None:
+            labels["semantic_mask"] = self._warp_map(mask, params, border_value=255)
         return labels
 
     def apply_depth(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1391,18 +1350,8 @@ class RandomPerspective(BaseTransform):
         Returns:
             (dict): Updated labels with warped depth map, zero-filled outside the source image.
         """
-        depth = labels.get("depth")
-        if depth is None:
-            return labels
-
-        M = params["M"]
-        size = params["size"]
-        if (size[0] != depth.shape[1] or size[1] != depth.shape[0]) or (M != np.eye(3)).any():
-            if self.perspective:
-                depth = cv2.warpPerspective(depth, M, dsize=size, flags=cv2.INTER_NEAREST, borderValue=0)
-            else:
-                depth = cv2.warpAffine(depth, M[:2], dsize=size, flags=cv2.INTER_NEAREST, borderValue=0)
-        labels["depth"] = depth
+        if (depth := labels.get("depth")) is not None:
+            labels["depth"] = self._warp_map(depth, params, border_value=0)
         return labels
 
     @staticmethod
@@ -1982,11 +1931,7 @@ class CopyPaste(BaseMixTransform):
         if len(labels["instances"].segments) == 0 or self.p == 0:
             return labels
         if self.mode == "flip":
-            params = self.get_params(labels)
-            labels = self.apply_image(labels, params)
-            labels = self.apply_instances(labels, params)
-            labels = self.apply_semantic(labels, params)
-            return labels
+            return BaseTransform.__call__(self, labels)
         return super().__call__(labels)
 
     def get_params(self, labels: dict[str, Any]) -> dict[str, Any]:

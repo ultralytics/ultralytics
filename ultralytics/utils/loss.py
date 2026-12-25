@@ -364,23 +364,26 @@ class v8DetectionLoss:
                 self._anchors[key] = anchors = make_anchors(feats, self.stride, 0.5)
         return anchors
 
-    def preprocess(self, targets: torch.Tensor, batch_size: int, scale_tensor: torch.Tensor) -> torch.Tensor:
-        """Pad targets into a (batch_size, max_targets, 5) tensor of class and pixel xyxy boxes per image."""
+    def preprocess(
+        self, targets: torch.Tensor, batch_size: int, scale_tensor: torch.Tensor, xyxy: bool = True
+    ) -> torch.Tensor:
+        """Pad targets into a (batch_size, max_targets, ne - 1) tensor of class and pixel boxes per image."""
         nl, ne = targets.shape
         if nl == 0:
-            out = torch.zeros(batch_size, 0, ne - 1, device=self.device)
-        else:
-            batch_idx = targets[:, 0].long()  # image index
-            offsets = torch.zeros(batch_size + 1, dtype=torch.long, device=self.device)
-            offsets.scatter_add_(0, batch_idx + 1, torch.ones_like(batch_idx))
-            n = int(offsets.max())
-            if self.device.type == "mps":  # power-of-2 buckets bound MPS per-shape driver memory (#26742)
-                n = 1 << (n - 1).bit_length()
-            out = torch.zeros(batch_size, n, ne - 1, device=self.device)
-            offsets = offsets.cumsum(0)
-            within_idx = torch.arange(nl, device=self.device) - offsets[batch_idx]
-            out[batch_idx, within_idx] = targets[:, 1:]
-            out[..., 1:5] = xywh2xyxy(out[..., 1:5].mul_(scale_tensor))
+            return torch.zeros(batch_size, 0, ne - 1, device=self.device)
+        batch_idx = targets[:, 0].long()  # image index
+        offsets = torch.zeros(batch_size + 1, dtype=torch.long, device=self.device)
+        offsets.scatter_add_(0, batch_idx + 1, torch.ones_like(batch_idx))
+        n = int(offsets.max())
+        if self.device.type == "mps":  # power-of-2 buckets bound MPS per-shape driver memory (#26742)
+            n = 1 << (n - 1).bit_length()
+        out = torch.zeros(batch_size, n, ne - 1, device=self.device)
+        offsets = offsets.cumsum(0)
+        within_idx = torch.arange(nl, device=self.device) - offsets[batch_idx]
+        out[batch_idx, within_idx] = targets[:, 1:]
+        out[..., 1:5].mul_(scale_tensor)
+        if xyxy:
+            out[..., 1:5] = xywh2xyxy(out[..., 1:5])
         return out
 
     def bbox_decode(self, anchor_points: torch.Tensor, pred_dist: torch.Tensor) -> torch.Tensor:
@@ -689,42 +692,61 @@ class v8PoseLoss(v8DetectionLoss):
 
         self.keypoint_loss = KeypointLoss(sigmas=sigmas)
 
+    rle_loss = None
+
     def loss(
         self, preds: dict[str, torch.Tensor], batch: dict[str, torch.Tensor]
     ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         """Calculate the total loss and detach it for pose estimation."""
         pred_kpts = preds["kpts"].permute(0, 2, 1).contiguous()
-        loss = torch.zeros(5, device=self.device)  # box, kpt_location, kpt_visibility, cls, dfl
-        (fg_mask, target_gt_idx, target_bboxes, anchor_points, stride_tensor), det_loss, _ = (
-            self.get_assigned_targets_and_loss(preds, batch)
-        )
-        # NOTE: re-assign index for consistency for now. Need to be removed in the future.
-        loss[0], loss[3], loss[4] = det_loss[0], det_loss[1], det_loss[2]
-
+        loss = torch.zeros(
+            6 if self.rle_loss else 5, device=self.device
+        )  # box, kpt_location, kpt_visibility, cls, dfl[, rle]
+        anchor_points, stride_tensor = self._cached_anchors(preds["feats"])
         batch_size = pred_kpts.shape[0]
         imgsz = torch.tensor(preds["feats"][0].shape[2:], device=self.device, dtype=pred_kpts.dtype) * self.stride[0]
 
-        # Pboxes
-        pred_kpts = self.kpts_decode(anchor_points, pred_kpts.view(batch_size, -1, *self.kpt_shape))  # (b, h*w, 17, 3)
+        pred_kpts = pred_kpts.view(batch_size, -1, *self.kpt_shape)  # (b, h*w, 17, 3)
+        if self.rle_loss and preds.get("kpts_sigma", None) is not None:
+            pred_sigma = preds["kpts_sigma"].permute(0, 2, 1).contiguous().view(batch_size, -1, self.kpt_shape[0], 2)
+            pred_kpts = torch.cat([pred_kpts, pred_sigma], dim=-1)  # (b, h*w, 17, 5)
+        pred_kpts = self.kpts_decode(anchor_points, pred_kpts)
+        gt_kpts = self._batch_keypoints(batch, batch_size, imgsz)
+        assign_kwargs = (
+            {
+                "pd_kpts": pred_kpts.detach()[..., :2] * stride_tensor[:, None],
+                "gt_kpts": gt_kpts,
+                "anc_strides": stride_tensor.view(-1),
+            }
+            if isinstance(self.assigner, PoseTaskAlignedAssigner)
+            else {}
+        )
+        (fg_mask, target_gt_idx, target_bboxes, _, _), det_loss, _ = self.get_assigned_targets_and_loss(
+            preds, batch, **assign_kwargs
+        )
+        loss[0], loss[3], loss[4] = det_loss[0], det_loss[1], det_loss[2]
 
         # Keypoint loss
         if fg_mask.sum():
-            loss[1], loss[2] = self.calculate_keypoints_loss(
-                fg_mask,
-                target_gt_idx,
-                self._batch_keypoints(batch, batch_size, imgsz),
-                stride_tensor,
-                target_bboxes,
-                pred_kpts,
+            kpt_losses = self.calculate_keypoints_loss(
+                fg_mask, target_gt_idx, gt_kpts, stride_tensor, target_bboxes, pred_kpts
             )
-        # WARNING: line below prevents Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
+            loss[1], loss[2] = kpt_losses[0], kpt_losses[1]
+            if self.rle_loss is not None:
+                loss[5] = kpt_losses[2]
+        # WARNING: lines below prevent Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
         else:
             loss[1].add_(pred_kpts[..., :0].sum())
+            if self.rle_loss is not None:
+                loss[5].add_(self._rle_zero(pred_kpts))
 
         loss[1].mul_(self.hyp.pose)  # pose gain
         loss[2].mul_(self.hyp.kobj)  # kobj gain
+        if self.rle_loss is not None:
+            loss[5].mul_(self.hyp.rle)  # rle gain
 
-        return loss * batch_size, dict(zip(self.loss_names, loss.detach()))  # loss(box, pose, kobj, cls, dfl)
+        # loss(box, kpt_location, kpt_visibility, cls, dfl[, rle])
+        return loss * batch_size, dict(zip(self.loss_names, loss.detach()))
 
     @staticmethod
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
@@ -777,8 +799,7 @@ class v8PoseLoss(v8DetectionLoss):
             kpts_loss (torch.Tensor): The keypoints loss.
             kpts_obj_loss (torch.Tensor): The keypoints object loss.
         """
-        kpts_loss = 0
-        kpts_obj_loss = 0
+        kpts_loss = kpts_obj_loss = rle_loss = 0
 
         b, a = masks.nonzero(as_tuple=True)
         if len(b):
@@ -790,10 +811,12 @@ class v8PoseLoss(v8DetectionLoss):
             kpt_mask = gt_kpt[..., 2] != 0
             kpts_loss = self.keypoint_loss(pred_kpt, gt_kpt, kpt_mask, area)  # pose loss
 
-            if pred_kpt.shape[-1] == 3:
+            if self.rle_loss is not None and pred_kpt.shape[-1] in {4, 5}:
+                rle_loss = self.calculate_rle_loss(pred_kpt, gt_kpt, kpt_mask).clamp(min=0)
+            if pred_kpt.shape[-1] in {3, 5}:
                 kpts_obj_loss = self.bce_pose(pred_kpt[..., 2], kpt_mask.float())  # keypoint obj loss
 
-        return kpts_loss, kpts_obj_loss
+        return (kpts_loss, kpts_obj_loss, rle_loss) if self.rle_loss is not None else (kpts_loss, kpts_obj_loss)
 
 
 class PoseLoss26(v8PoseLoss):
@@ -816,59 +839,6 @@ class PoseLoss26(v8PoseLoss):
             )
         args = {k: getattr(self.assigner, k) for k in ("topk", "topk2", "num_classes", "alpha", "beta", "stride")}
         self.assigner = PoseTaskAlignedAssigner(self.keypoint_loss.sigmas, **args)
-
-    def loss(
-        self, preds: dict[str, torch.Tensor], batch: dict[str, torch.Tensor]
-    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Calculate the total loss and detach it for pose estimation."""
-        pred_kpts = preds["kpts"].permute(0, 2, 1).contiguous()
-        loss = torch.zeros(
-            6 if self.rle_loss else 5, device=self.device
-        )  # box, kpt_location, kpt_visibility, cls, dfl[, rle]
-        anchor_points, stride_tensor = self._cached_anchors(preds["feats"])
-        batch_size = pred_kpts.shape[0]
-        imgsz = torch.tensor(preds["feats"][0].shape[2:], device=self.device, dtype=pred_kpts.dtype) * self.stride[0]
-
-        pred_kpts = pred_kpts.view(batch_size, -1, *self.kpt_shape)  # (b, h*w, 17, 3)
-
-        if self.rle_loss and preds.get("kpts_sigma", None) is not None:
-            pred_sigma = preds["kpts_sigma"].permute(0, 2, 1).contiguous()
-            pred_sigma = pred_sigma.view(batch_size, -1, self.kpt_shape[0], 2)  # (b, h*w, 17, 2)
-            pred_kpts = torch.cat([pred_kpts, pred_sigma], dim=-1)  # (b, h*w, 17, 5)
-
-        pred_kpts = self.kpts_decode(anchor_points, pred_kpts)
-        gt_kpts = self._batch_keypoints(batch, batch_size, imgsz)
-        (fg_mask, target_gt_idx, target_bboxes, _, _), det_loss, _ = self.get_assigned_targets_and_loss(
-            preds,
-            batch,
-            pd_kpts=pred_kpts.detach()[..., :2] * stride_tensor[:, None],
-            gt_kpts=gt_kpts,
-            anc_strides=stride_tensor.view(-1),
-        )
-        loss[0], loss[3], loss[4] = det_loss[0], det_loss[1], det_loss[2]
-
-        # Keypoint loss
-        if fg_mask.sum():
-            keypoints_loss = self.calculate_keypoints_loss(
-                fg_mask, target_gt_idx, gt_kpts, stride_tensor, target_bboxes, pred_kpts
-            )
-            loss[1] = keypoints_loss[0]
-            loss[2] = keypoints_loss[1]
-            if self.rle_loss is not None:
-                loss[5] = keypoints_loss[2]
-        # WARNING: lines below prevent Multi-GPU DDP 'unused gradient' PyTorch errors, do not remove
-        else:
-            loss[1].add_(pred_kpts[..., :0].sum())
-            if self.rle_loss is not None:
-                loss[5].add_(self._rle_zero(pred_kpts))
-
-        loss[1].mul_(self.hyp.pose)  # pose gain
-        loss[2].mul_(self.hyp.kobj)  # kobj gain
-        if self.rle_loss is not None:
-            loss[5].mul_(self.hyp.rle)  # rle gain
-
-        # loss(box, kpt_location, kpt_visibility, cls, dfl[, rle])
-        return loss * batch_size, dict(zip(self.loss_names, loss.detach()))
 
     @staticmethod
     def kpts_decode(anchor_points: torch.Tensor, pred_kpts: torch.Tensor) -> torch.Tensor:
@@ -917,57 +887,6 @@ class PoseLoss26(v8PoseLoss):
 
         return self.rle_loss(pred_sigma, log_phi, error, target_weights)
 
-    def calculate_keypoints_loss(
-        self,
-        masks: torch.Tensor,
-        target_gt_idx: torch.Tensor,
-        keypoints: torch.Tensor,
-        stride_tensor: torch.Tensor,
-        target_bboxes: torch.Tensor,
-        pred_kpts: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Calculate the keypoints loss for the model.
-
-        This function calculates the keypoints loss and keypoints object loss for a given batch. The keypoints loss is
-        based on the difference between the predicted keypoints and ground truth keypoints. The keypoints object loss is
-        a binary classification loss that classifies whether a keypoint is present or not.
-
-        Args:
-            masks (torch.Tensor): Binary mask tensor indicating object presence, shape (BS, N_anchors).
-            target_gt_idx (torch.Tensor): Index tensor mapping anchors to ground truth objects, shape (BS, N_anchors).
-            keypoints (torch.Tensor): Per-image ground truth pixel keypoints with visibility, shape (BS, max_num_obj,
-                N_kpts_per_object, 3).
-            stride_tensor (torch.Tensor): Stride tensor for anchors, shape (N_anchors, 1).
-            target_bboxes (torch.Tensor): Ground truth boxes in (x1, y1, x2, y2) format, shape (BS, N_anchors, 4).
-            pred_kpts (torch.Tensor): Predicted keypoints, shape (BS, N_anchors, N_kpts_per_object, kpts_dim).
-
-        Returns:
-            kpts_loss (torch.Tensor): The keypoints loss.
-            kpts_obj_loss (torch.Tensor): The keypoints object loss.
-            rle_loss (torch.Tensor): The RLE loss.
-        """
-        kpts_loss = 0
-        kpts_obj_loss = 0
-        rle_loss = 0
-
-        b, a = masks.nonzero(as_tuple=True)
-        if len(b):
-            s = stride_tensor[a]
-            gt_kpt = keypoints[b, target_gt_idx[b, a]]
-            gt_kpt[..., :2].div_(s[:, None])
-            area = xyxy2xywh(target_bboxes[b, a] / s)[:, 2:].prod(1, keepdim=True)
-            pred_kpt = pred_kpts[b, a]
-            kpt_mask = gt_kpt[..., 2] != 0
-            kpts_loss = self.keypoint_loss(pred_kpt, gt_kpt, kpt_mask, area)  # pose loss
-
-            if self.rle_loss is not None and (pred_kpt.shape[-1] == 4 or pred_kpt.shape[-1] == 5):
-                rle_loss = self.calculate_rle_loss(pred_kpt, gt_kpt, kpt_mask)
-                rle_loss = rle_loss.clamp(min=0)
-            if pred_kpt.shape[-1] == 3 or pred_kpt.shape[-1] == 5:
-                kpts_obj_loss = self.bce_pose(pred_kpt[..., 2], kpt_mask.float())  # keypoint obj loss
-
-        return kpts_loss, kpts_obj_loss, rle_loss
-
 
 class v8ClassificationLoss:
     """Criterion class for computing training losses for classification."""
@@ -1003,22 +922,7 @@ class v8OBBLoss(v8DetectionLoss):
 
     def preprocess(self, targets: torch.Tensor, batch_size: int, scale_tensor: torch.Tensor) -> torch.Tensor:
         """Preprocess targets for oriented bounding box detection."""
-        if targets.shape[0] == 0:
-            out = torch.zeros(batch_size, 0, 6, device=self.device)
-        else:
-            batch_idx = targets[:, 0].long()  # image index
-            offsets = torch.zeros(batch_size + 1, dtype=torch.long, device=self.device)
-            offsets.scatter_add_(0, batch_idx + 1, torch.ones_like(batch_idx))
-            n = int(offsets.max())
-            if self.device.type == "mps":  # power-of-2 buckets bound MPS per-shape driver memory (#26742)
-                n = 1 << (n - 1).bit_length()
-            out = torch.zeros(batch_size, n, 6, device=self.device)
-            packed_targets = targets[:, 1:].clone()
-            packed_targets[:, 1:5].mul_(scale_tensor)
-            offsets = offsets.cumsum(0)
-            within_idx = torch.arange(len(targets), device=self.device) - offsets[batch_idx]
-            out[batch_idx, within_idx] = packed_targets
-        return out
+        return super().preprocess(targets, batch_size, scale_tensor, xyxy=False)
 
     def loss(
         self, preds: dict[str, torch.Tensor], batch: dict[str, torch.Tensor]
@@ -1292,10 +1196,13 @@ class E2ELoss:
 class TVPDetectLoss:
     """Criterion class for computing training losses for text-visual prompt detection."""
 
+    _criterion_cls = v8DetectionLoss
+    _cls_idx = 1
+
     def __init__(self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None):
         """Initialize TVPDetectLoss with task-prompt and visual-prompt criteria using the provided model."""
-        self.vp_criterion = v8DetectionLoss(model, tal_topk, tal_topk2)
-        self.loss_names = tuple(k[:-5] for k in self.vp_criterion.loss_names)  # strip "_loss" suffix
+        self.vp_criterion = self._criterion_cls(model, tal_topk, tal_topk2)
+        self.loss_names = tuple(k[:-5] for k in self.vp_criterion.loss_names if k != "sem_loss")  # strip "_loss"
         self.hyp = self.vp_criterion.hyp
 
     def parse_output(self, preds) -> dict[str, torch.Tensor]:
@@ -1311,24 +1218,15 @@ class TVPDetectLoss:
     ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         """Calculate the visual-prompt classification loss."""
         vp_loss = self.vp_criterion(preds, batch)
-        return vp_loss[0][1], dict(zip(self.loss_names, vp_loss[1].values()))
+        # zip drops any trailing "sem_loss" item to match the logged columns
+        return vp_loss[0][self._cls_idx], dict(zip(self.loss_names, vp_loss[1].values()))
 
 
 class TVPSegmentLoss(TVPDetectLoss):
     """Criterion class for computing training losses for text-visual prompt segmentation."""
 
-    def __init__(self, model: torch.nn.Module, tal_topk: int = 10, tal_topk2: int | None = None):
-        """Initialize TVPSegmentLoss with task-prompt and visual-prompt criteria using the provided model."""
-        self.vp_criterion = v8SegmentationLoss(model, tal_topk, tal_topk2)
-        self.loss_names = tuple(k[:-5] for k in self.vp_criterion.loss_names if k != "sem_loss")  # strip "_loss"
-        self.hyp = self.vp_criterion.hyp
-
-    def loss(self, preds: Any, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Calculate the visual-prompt classification loss."""
-        vp_loss = self.vp_criterion(preds, batch)
-        cls_loss = vp_loss[0][2]
-        # zip drops the trailing "sem_loss" item to match the logged columns
-        return cls_loss, dict(zip(self.loss_names, vp_loss[1].values()))
+    _criterion_cls = v8SegmentationLoss
+    _cls_idx = 2
 
 
 class SemanticSegmentationLoss(nn.Module):

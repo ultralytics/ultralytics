@@ -6,7 +6,7 @@ import torch
 
 from ultralytics.engine.results import Results
 from ultralytics.models.yolo.detect.predict import DetectionPredictor
-from ultralytics.utils import DEFAULT_CFG, ops
+from ultralytics.utils import ops
 
 
 class OBBPredictor(DetectionPredictor):
@@ -27,16 +27,7 @@ class OBBPredictor(DetectionPredictor):
         >>> predictor.predict_cli()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
-        """Initialize OBBPredictor with optional model and data configuration overrides.
-
-        Args:
-            cfg (dict, optional): Default configuration for the predictor.
-            overrides (dict, optional): Configuration overrides that take precedence over the default config.
-            _callbacks (dict, optional): Dictionary of callback functions to be invoked during prediction.
-        """
-        super().__init__(cfg, overrides, _callbacks)
-        self.args.task = "obb"
+    task = "obb"
 
     def construct_result(self, pred, img, orig_img, img_path):
         """Construct the result object from the prediction.

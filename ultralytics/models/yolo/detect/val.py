@@ -44,6 +44,9 @@ class DetectionValidator(BaseValidator):
         >>> validator()
     """
 
+    task = "detect"
+    metrics_cls = DetMetrics
+
     def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None) -> None:
         """Initialize detection validator with necessary variables and settings.
 
@@ -58,10 +61,8 @@ class DetectionValidator(BaseValidator):
         self.is_lvis = False
         self.class_map = None
         self._coco_cache = {}
-        self.args.task = "detect"
         self.iouv = torch.linspace(0.5, 0.95, 10)  # IoU vector for mAP50-95
         self.niou = self.iouv.numel()
-        self.metrics = DetMetrics()
 
     @staticmethod
     def _check_max_det(args, datasets: dict[str, torch.utils.data.Dataset]) -> None:
@@ -308,13 +309,7 @@ class DetectionValidator(BaseValidator):
             has_pred = len(predn["cls"]) > 0
             predn_scaled, records = predn, []
             if has_pred and (self.args.save_json or self.args.save_txt or self.coco_labels is not None):
-                predn_scaled = self.scale_preds(pred, pbatch)
-                predn_scaled = {
-                    **predn_scaled,
-                    "bboxes": predn_scaled["bboxes"].to(device),
-                    "conf": predn["conf"],
-                    "cls": predn["cls"],
-                }
+                predn_scaled = self.scale_preds(predn, pbatch)
                 if self.args.save_json:
                     first = len(self.jdict)
                     self.pred_to_json(predn_scaled, pbatch)
@@ -350,14 +345,6 @@ class DetectionValidator(BaseValidator):
                 self.save_one_txt(
                     predn_scaled, self.args.save_conf, pbatch["ori_shape"], self.save_dir / "labels" / f"{name}.txt"
                 )
-
-    def finalize_metrics(self) -> None:
-        """Set final values for metrics speed and confusion matrix."""
-        if self.args.plots:
-            self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
-        self.metrics.speed = self.speed
-        self.metrics.confusion_matrix = self.confusion_matrix
-        self.metrics.save_dir = self.save_dir
 
     def _gather_image_metrics(self, metric) -> None:
         """Gather per-image metrics from all GPUs for a single metric object."""
@@ -531,7 +518,8 @@ class DetectionValidator(BaseValidator):
         keys = preds[0].keys()
         max_det = max_det or self.args.max_det
         batched_preds = {k: torch.cat([x[k][:max_det] for x in preds], dim=0) for k in keys}
-        batched_preds["bboxes"] = ops.xyxy2xywh(batched_preds["bboxes"])  # convert to xywh format
+        if self.args.task != "obb":
+            batched_preds["bboxes"] = ops.xyxy2xywh(batched_preds["bboxes"])  # convert to xywh format
         self._plot_images(
             images=batch["img"],
             labels=batched_preds,
@@ -545,19 +533,23 @@ class DetectionValidator(BaseValidator):
         """Save YOLO detections to a txt file in normalized coordinates in a specific format.
 
         Args:
-            predn (dict[str, torch.Tensor]): Dictionary containing predictions with keys 'bboxes', 'conf', and 'cls'.
+            predn (dict[str, torch.Tensor]): Dictionary containing predictions with keys 'bboxes', 'conf', 'cls', and
+                optional task keys ('masks', 'keypoints').
             save_conf (bool): Whether to save confidence scores.
             shape (tuple[int, int]): Shape of the original image (height, width).
             file (Path): File path to save the detections.
         """
         from ultralytics.engine.results import Results
 
-        Results(
-            np.zeros((shape[0], shape[1]), dtype=np.uint8),
-            path=None,
-            names=self.names,
-            boxes=torch.cat([predn["bboxes"], predn["conf"].unsqueeze(-1), predn["cls"].unsqueeze(-1)], dim=1),
-        ).save_txt(file, save_conf=save_conf)
+        boxes = torch.cat([predn["bboxes"], predn["conf"].unsqueeze(-1), predn["cls"].unsqueeze(-1)], dim=1)
+        kwargs = {"obb": boxes} if self.args.task == "obb" else {"boxes": boxes}
+        if "masks" in predn:
+            kwargs["masks"] = torch.as_tensor(predn["masks"], dtype=torch.uint8)
+        if "keypoints" in predn:
+            kwargs["keypoints"] = predn["keypoints"]
+        Results(np.zeros((shape[0], shape[1]), dtype=np.uint8), path=None, names=self.names, **kwargs).save_txt(
+            file, save_conf=save_conf
+        )
 
     def pred_to_json(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> None:
         """Serialize YOLO predictions to COCO json format.
@@ -663,6 +655,7 @@ class DetectionValidator(BaseValidator):
                 predn["bboxes"].clone(),
                 pbatch["ori_shape"],
                 ratio_pad=pbatch["ratio_pad"],
+                xywh=self.args.task == "obb",
             ),
         }
 

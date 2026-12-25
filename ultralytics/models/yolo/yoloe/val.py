@@ -7,7 +7,7 @@ from typing import Any
 import torch
 from torch.nn import functional as F
 
-from ultralytics.data import YOLOConcatDataset, build_dataloader, build_yolo_dataset
+from ultralytics.data import build_dataloader, build_yolo_dataset
 from ultralytics.data.augment import LoadVisualPrompt
 from ultralytics.data.utils import check_det_dataset, get_split_fraction
 from ultralytics.models.yolo.detect import DetectionValidator
@@ -99,11 +99,8 @@ class YOLOEDetectValidator(DetectionValidator):
             rect=False,
             fraction=get_split_fraction(self.args.fraction, self.args.split or "val"),
         )
-        if isinstance(dataset, YOLOConcatDataset):
-            for d in dataset.datasets:
-                d.transforms.append(LoadVisualPrompt())
-        else:
-            dataset.transforms.append(LoadVisualPrompt())
+        for d in getattr(dataset, "datasets", [dataset]):
+            d.transforms.append(LoadVisualPrompt())
         return build_dataloader(
             dataset,
             self.args.batch,
@@ -136,17 +133,6 @@ class YOLOEDetectValidator(DetectionValidator):
         if trainer is not None:
             self.device = trainer.device
             names = [name.split("/", 1)[0] for name in list(self.dataloader.dataset.data["names"].values())]
-
-            if load_vp:
-                LOGGER.info("Validate using the visual prompt.")
-                self.args.quantize = None
-                # Directly use the same dataloader for visual embeddings extracted during training
-                vpe = self.get_visual_pe(self.dataloader, model)
-                model.set_classes(names, vpe)
-            else:
-                LOGGER.info("Validate using the text prompt.")
-                tpe = model.get_text_pe(names)
-                model.set_classes(names, tpe)
         else:
             if refer_data is not None:
                 assert load_vp, "Refer data is only used for visual prompt validation."
@@ -169,16 +155,19 @@ class YOLOEDetectValidator(DetectionValidator):
                         f"This may lead to incorrect validation results."
                     )
 
-            if load_vp:
-                LOGGER.info("Validate using the visual prompt.")
-                self.args.quantize = None
-                dataloader = self.get_vpe_dataloader(data)
-                vpe = self.get_visual_pe(dataloader, model)
-                model.set_classes(names, vpe)
-            elif not (isinstance(model.model[-1], YOLOEDetect) and hasattr(model.model[-1], "lrpc")):  # text prompts
-                LOGGER.info("Validate using the text prompt.")
-                tpe = model.pe if model.model[-1].is_fused and hasattr(model, "pe") else model.get_text_pe(names)
-                model.set_classes(names, tpe)
+        if load_vp:
+            LOGGER.info("Validate using the visual prompt.")
+            self.args.quantize = None
+            vpe = self.get_visual_pe(self.dataloader if trainer is not None else self.get_vpe_dataloader(data), model)
+            model.set_classes(names, vpe)
+        elif trainer is not None or not (isinstance(model.model[-1], YOLOEDetect) and hasattr(model.model[-1], "lrpc")):
+            LOGGER.info("Validate using the text prompt.")
+            tpe = (
+                model.pe
+                if trainer is None and model.model[-1].is_fused and hasattr(model, "pe")
+                else model.get_text_pe(names)
+            )
+            model.set_classes(names, tpe)
         return model
 
 

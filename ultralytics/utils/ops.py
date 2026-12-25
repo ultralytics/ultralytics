@@ -945,12 +945,12 @@ def linear_sum_assignment(cost_matrix):
     """Solve the rectangular linear sum assignment problem (minimum-cost one-to-one matching).
 
     Uses `scipy.optimize.linear_sum_assignment` when SciPy is already installed (SciPy is optional and never
-    auto-installed), otherwise falls back to `_linear_sum_assignment_numpy`, an equivalent pure-NumPy Jonker-Volgenant
-    + shortest augmenting paths solver. For a rectangular matrix only `min(N, M)` entries are matched.
+    auto-installed), otherwise falls back to `_linear_sum_assignment_numpy`, an equivalent pure-NumPy Jonker-Volgenant +
+    shortest augmenting paths solver. For a rectangular matrix only `min(N, M)` entries are matched.
 
     Supports `+inf` as a forbidden assignment, raising `ValueError("cost matrix is infeasible")` when no finite
-    assignment exists and `ValueError("matrix contains invalid numeric entries")` for `NaN` or `-inf`. Under exact
-    ties the two backends may select different equal-cost assignments with identical total cost.
+    assignment exists and `ValueError("matrix contains invalid numeric entries")` for `NaN` or `-inf`. Under exact ties
+    the two backends may select different equal-cost assignments with identical total cost.
 
     Args:
         cost_matrix (np.ndarray | torch.Tensor): Cost matrix with shape (N, M); `+inf` forbids assignments.

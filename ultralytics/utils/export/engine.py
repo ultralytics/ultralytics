@@ -243,7 +243,8 @@ def modelopt_quantize_onnx(
     # image: unstructured noise inflates the early activations and strands the first convolutions of most models.
     im = cv2.resize(imread(ASSETS / "bus.jpg"), shape[:1:-1])[..., ::-1].transpose(2, 0, 1)  # BGR HWC to RGB CHW
     im = np.resize(im, shape[1:])  # repeat or drop channels for models that are not 3-channel
-    im = np.broadcast_to(im, shape).astype(np.float32, order="C") / 255
+    # Copies of the image add no new ranges, so a dynamic model runs just one, in up to `batch` times less time and memory
+    im = np.broadcast_to(im, (1 if dynamic else shape[0], *shape[1:])).astype(np.float32, order="C") / 255
     onnx.save(
         autocast.convert_to_mixed_precision(
             onnx_file,
@@ -535,7 +536,8 @@ def onnx2engine(
         engine = builder.build_engine(network, config)
         engine = None if engine is None else engine.serialize()
     if engine is None:
-        raise RuntimeError("TensorRT engine build failed, check logs for errors")
+        hint = f". dynamic=True must fit batch={shape[0]} at twice imgsz, so try lowering them" if dynamic else ""
+        raise RuntimeError(f"TensorRT engine build failed, check logs for errors{hint}")
     with open(output_file, "wb") as t:
         if metadata is not None:
             meta = json.dumps(metadata)

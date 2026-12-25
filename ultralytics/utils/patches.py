@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from contextlib import contextmanager
 from copy import copy
@@ -74,6 +75,7 @@ def imread(filename: str | Path, flags: int = cv2.IMREAD_COLOR) -> np.ndarray | 
 # PIL patches ---------------------------------------------------------------------------------------------------------
 _image_open = Image.open  # copy to avoid recursion errors
 _pil_plugins_registered = False
+_pil_plugins_lock = threading.Lock()
 
 
 def image_open(filename, *args, **kwargs):
@@ -98,19 +100,21 @@ def image_open(filename, *args, **kwargs):
     try:
         return _image_open(filename, *args, **kwargs)
     except Image.UnidentifiedImageError as e:
-        from ultralytics.utils.checks import check_requirements
+        with _pil_plugins_lock:  # one thread registers the plugin while the others wait, then all retry
+            if not _pil_plugins_registered:
+                from ultralytics.utils.checks import check_requirements
 
-        try:
-            # keep the loaded Pillow, as replacing it under a running process can crash the process
-            if not check_requirements("pillow-heif", constrain=(f"pillow=={pil_version}",)):
-                raise
-            from pillow_heif import register_heif_opener
+                try:
+                    # keep the loaded Pillow, as replacing it under a running process can crash the process
+                    if not check_requirements("pillow-heif", constrain=(f"pillow=={pil_version}",)):
+                        raise
+                    from pillow_heif import register_heif_opener
 
-            register_heif_opener()
-        except ImportError:
-            raise e from None
-        finally:
-            _pil_plugins_registered = True  # attempt plugin registration only once
+                    register_heif_opener()
+                except ImportError:
+                    raise e from None
+                finally:
+                    _pil_plugins_registered = True  # attempt plugin registration only once
         return _image_open(filename, *args, **kwargs)
 
 

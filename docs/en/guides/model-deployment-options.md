@@ -40,7 +40,7 @@ Here is a short description of each format and when to reach for it. For the ful
 - **[TorchScript](../integrations/torchscript.md)** (`torchscript`): Serializes the model for a Python-free C++ runtime, suited to production systems where Python is unavailable.
 - **[ONNX](../integrations/onnx.md)** (`onnx`): A framework-agnostic interchange format with broad cross-platform and hardware support through ONNX Runtime, including NVIDIA GPUs through CUDA and [AMD GPUs through MIGraphX](../integrations/amd.md).
 - **[OpenVINO](../integrations/openvino.md)** (`openvino`): Intel's toolkit for optimized inference on Intel CPUs, integrated GPUs, and NPUs, common in IoT and [edge computing](https://www.ultralytics.com/glossary/edge-computing).
-- **[TensorRT](../integrations/tensorrt.md)** (`engine`): NVIDIA's high-performance runtime delivering top-tier GPU inference with FP16 and INT8 optimization.
+- **[TensorRT](../integrations/tensorrt.md)** (`engine`): NVIDIA's high-performance runtime delivering top-tier GPU inference with FP16 and INT8 optimization, including INT8 models fine-tuned with [quantization-aware training](quantization-aware-training.md).
 - **[CoreML](../integrations/coreml.md)** (`coreml`): Apple's on-device format for iOS, macOS, watchOS, and tvOS, using the Apple Neural Engine.
 - **[Core AI](../integrations/coreai.md)** (`coreai`): Apple's new `.aimodel` format for iOS 27 and macOS 27, scheduled across the CPU, GPU, and Apple Neural Engine; export needs macOS 26 or later on Apple silicon, or x86_64 Linux with glibc 2.34 or newer, with Python 3.11 to 3.15.
 - **[TF SavedModel](../integrations/tf-savedmodel.md)** (`saved_model`): TensorFlow's standard format for scalable server-side serving with TensorFlow Serving.

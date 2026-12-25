@@ -182,6 +182,10 @@ This approach is particularly useful when the target domain differs significantl
     model.train(data="custom.yaml", epochs=30, optimizer="AdamW", lr0=0.001, name="stage2")
     ```
 
+## Fine-Tuning for INT8 Deployment
+
+If your fine-tuned model loses accuracy when you export it to INT8 with ONNX or TensorRT, add one more short stage with `quantize=8`. This [quantization-aware training](quantization-aware-training.md) starts from your `best.pt`, uses the same dataset, and adapts the weights to INT8. Keep the original `best.pt` for every other export format.
+
 ## Common Pitfalls
 
 ### Model produces no predictions

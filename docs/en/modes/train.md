@@ -2,7 +2,7 @@
 title: "Train YOLO Models on Custom Data with Python or CLI"
 comments: true
 description: "Fine-tune a YOLO model, choose training settings, use multiple GPUs, resume interrupted runs, and find your best.pt and last.pt checkpoints."
-keywords: Ultralytics, YOLO26, model training, deep learning, object detection, GPU training, AMD ROCm, Huawei Ascend NPU, data augmentation, hyperparameter tuning, model performance, Apple silicon training, resume training, early stopping, patience, best.pt, last.pt, results.csv, runs directory, save directory
+keywords: Ultralytics, YOLO26, model training, deep learning, object detection, GPU training, AMD ROCm, Huawei Ascend NPU, data augmentation, hyperparameter tuning, model performance, Apple silicon training, quantization-aware training, QAT, INT8, resume training, early stopping, patience, best.pt, last.pt, results.csv, runs directory, save directory
 ---
 
 # Model Training with Ultralytics YOLO
@@ -133,37 +133,13 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=mps
 
 ### Quantization-Aware Training
 
-If you will deploy in INT8 with [ONNX](../integrations/onnx.md) or [TensorRT](../integrations/tensorrt.md) and the exported model loses accuracy, fine-tune your trained checkpoint with `quantize=8`. The model learns weights that tolerate INT8, and the export reads the ranges stored in the checkpoint, so it needs no calibration data.
+If you will deploy in INT8 with ONNX or TensorRT and the exported model loses accuracy, fine-tune your trained checkpoint with `quantize=8`. The weights adapt to INT8 rounding, and the export needs no calibration data:
 
-=== "Python"
+```bash
+yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 optimizer=AdamW lr0=0.00001 warmup_bias_lr=0.0 mosaic=0.0
+```
 
-    ```python
-    from ultralytics import YOLO
-
-    model = YOLO("path/to/best.pt")  # your trained FP32 checkpoint
-    model.train(
-        data="path/to/data.yaml",
-        quantize=8,
-        epochs=5,
-        optimizer="AdamW",
-        lr0=0.00001,
-        lrf=0.1,
-        warmup_epochs=0.5,
-        warmup_bias_lr=0.0,
-        cos_lr=True,
-        mosaic=0.0,
-    )
-    model.export(format="engine", quantize=8)  # or format="onnx"
-    ```
-
-=== "CLI"
-
-    ```bash
-    yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 optimizer=AdamW lr0=0.00001 lrf=0.1 warmup_epochs=0.5 warmup_bias_lr=0.0 cos_lr=True mosaic=0.0
-    yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8 # use the best.pt path your run prints
-    ```
-
-Other export formats reject a QAT checkpoint, so keep your FP32 checkpoint for those. See [Quantization-Aware Training](export.md#quantization-aware-training) for how to judge the result and the measured accuracy of each YOLO26 size: on COCO, QAT recovered 0.030 to 0.044 mAP<sub>50-95</sub> over a calibrated INT8 export for `yolo26s` to `yolo26x`, and almost nothing for `yolo26n`.
+See the [Quantization-Aware Training guide](../guides/quantization-aware-training.md) for the full recipe, COCO results, and supported export formats.
 
 ### Resuming Interrupted Trainings
 

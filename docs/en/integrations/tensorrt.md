@@ -133,7 +133,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 ### Exporting TensorRT with INT8 Quantization
 
-`quantize=8` builds an INT8 engine with post-training [quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ): the export runs calibration images through the model to measure the value range of each tensor. A checkpoint fine-tuned with `quantize=8` through [quantization-aware training](../modes/export.md#quantization-aware-training) already carries its INT8 ranges, so its export skips calibration.
+`quantize=8` builds an INT8 engine with post-training [quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ): the export runs calibration images through the model to measure the value range of each tensor. A checkpoint fine-tuned with `quantize=8` through [quantization-aware training](../guides/quantization-aware-training.md) already carries its INT8 ranges, so its export skips calibration.
 
 The `quantize` and `data` arguments are the same on every TensorRT version, but the export of a checkpoint not trained with `quantize=8` works differently underneath:
 
@@ -176,7 +176,7 @@ For a checkpoint not trained with `quantize=8`, pass calibration images with `da
         yolo predict model=yolo26n.engine source='https://ultralytics.com/images/bus.jpg'
         ```
 
-On the benchmark GPU, INT8 engines ran 1.04 to 2.3 times faster than FP32 engines, but faster than FP16 engines for only three of ten models. INT8 lost 1.7 to 2.9 mAP on YOLO26n to YOLO26l and far more on YOLO26x and YOLO26n-pose. The YOLO26n INT8 engine was larger than its FP32 engine (30 MB against 11 MB), while large models shrank (53 MB against 103 MB for YOLO26l). INT8 can also shift confidence values, so choose the confidence threshold from the INT8 engine's own [F1](https://www.ultralytics.com/glossary/f1-score) curve. See the [benchmarks](#fp32-fp16-and-int8-compared) for every model.
+On the benchmark GPU, INT8 engines ran 1.04 to 2.3 times faster than FP32 engines, but faster than FP16 engines for only three of ten models. INT8 lost 1.7 to 2.9 mAP on YOLO26n to YOLO26l and far more on YOLO26x and YOLO26n-pose. If that costs too much on your model, [fine-tune it with `quantize=8`](../guides/quantization-aware-training.md) before exporting. The YOLO26n INT8 engine was larger than its FP32 engine (30 MB against 11 MB), while large models shrank (53 MB against 103 MB for YOLO26l). INT8 can also shift confidence values, so choose the confidence threshold from the INT8 engine's own [F1](https://www.ultralytics.com/glossary/f1-score) curve. See the [benchmarks](#fp32-fp16-and-int8-compared) for every model.
 
 ## Output Format
 
@@ -330,7 +330,7 @@ Only on a GPU of the same model with the same TensorRT version. An engine is bui
 
 ### Should I export a TensorRT engine in FP16 or INT8?
 
-Start with FP16 (`quantize=16`). It needs no calibration data and keeps FP32 accuracy. In the [benchmarks](#fp32-fp16-and-int8-compared) on an NVIDIA RTX PRO 6000 Blackwell with TensorRT 11.4, FP16 reduced YOLO26s latency from 1.15 ms to 0.61 ms per image at the same 48.5 mAP<sup>val</sup> 50-95. INT8 (`quantize=8`) ran at 0.66 ms and 46.3 mAP<sup>val</sup> 50-95, so it was not faster than FP16 on that GPU, and it needs representative [calibration data](#exporting-tensorrt-with-int8-quantization) unless the checkpoint was trained with `quantize=8`. INT8 can pay off on other hardware: the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) list FP16 and INT8 results for embedded devices. Measure both precisions on your deployment device before you choose INT8.
+Start with FP16 (`quantize=16`). It needs no calibration data and keeps FP32 accuracy. In the [benchmarks](#fp32-fp16-and-int8-compared) on an NVIDIA RTX PRO 6000 Blackwell with TensorRT 11.4, FP16 reduced YOLO26s latency from 1.15 ms to 0.61 ms per image at the same 48.5 mAP<sup>val</sup> 50-95. INT8 (`quantize=8`) ran at 0.66 ms and 46.3 mAP<sup>val</sup> 50-95, so it was not faster than FP16 on that GPU, and it needs representative [calibration data](#exporting-tensorrt-with-int8-quantization) unless the checkpoint was trained with `quantize=8`. On TensorRT 10.16, that [quantization-aware training](../guides/quantization-aware-training.md) recovered 3.0 to 4.4 mAP<sup>val</sup> 50-95 over calibrated INT8 on YOLO26s to YOLO26x. INT8 can pay off on other hardware: the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) list FP16 and INT8 results for embedded devices. Measure both precisions on your deployment device before you choose INT8.
 
 ### How do I run batches or different image sizes with a TensorRT engine?
 

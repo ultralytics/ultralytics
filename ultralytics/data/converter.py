@@ -566,7 +566,7 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
                 continue  # skip non-PNG files and unlabeled background images
             with open(image_path, "rb") as f:
                 hdr = f.read(24)
-            if hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+            if len(hdr) == 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
                 w, h = int.from_bytes(hdr[16:20], "big"), int.from_bytes(hdr[20:24], "big")
             else:
                 h, w = cv2.imread(str(image_path)).shape[:2]

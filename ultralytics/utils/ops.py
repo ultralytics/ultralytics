@@ -1070,8 +1070,11 @@ def linear_sum_assignment(cost_matrix):
             vm[j0], minv[j0] = -np.inf, np.inf
             row = a[p[j0] - 1]
             cur = row - vm
-            cur -= row[j0] - v[j0]
-            cur += delta
+            if np.isfinite(shift := row[j0] - v[j0] - delta):
+                cur -= shift
+            else:
+                cur -= row[j0] - v[j0]
+                cur += delta
             costs.append(cur)
             np.minimum(minv, cur, out=minv)
         if cols:

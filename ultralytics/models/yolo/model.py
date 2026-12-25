@@ -551,11 +551,11 @@ class YOLOE(Model):
                 vp.setup_model(model=self.model, verbose=vp.args.verbose)
                 pe = {}  # embeddings of each class, summed over the images that show it
                 for image, (b, c) in zip(images if nested else [refer_image], pairs):  # one by one to bound memory
-                    vp.set_prompts({**visual_prompts, "bboxes": b, "cls": c})
+                    vp.set_prompts({"bboxes": b, "cls": c})
                     for i, vpe in zip(np.unique(c), vp.get_vpe(image)[0]):
                         pe[i] = pe.get(i, 0) + vpe
                 vp.set_prompts({"cls": list(pe)})  # name the classes of all images
-                pe = torch.stack([pe[i] for i in sorted(pe)])[None]
+                pe = torch.stack([pe[i] for i in sorted(pe)])[None]  # from one image, already unit length
                 self.model.set_classes(vp.model.names, torch.nn.functional.normalize(pe, dim=-1) if nested else pe)
                 self.task = "segment" if isinstance(vp, yolo.segment.SegmentationPredictor) else "detect"
                 self.predictor = None  # reset predictor

@@ -56,11 +56,11 @@ YOLOE supports three prompting modes, and the choice decides which checkpoint yo
 
 ![YOLOE detecting and segmenting objects from text prompts, visual prompts, and its prompt-free vocabulary](https://cdn.ul.run/i/b144f94979e9ca2ae30bcbb41c69816d.avif)
 
-| Mode              | Checkpoint    | You supply                         | Class names in the results                    | Use it when                                                                 |
-| ----------------- | ------------- | ---------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------- |
-| **Text prompt**   | `*-seg.pt`    | Class names as strings             | Exactly the names you passed                  | You can describe the target in words — the usual choice                     |
-| **Visual prompt** | `*-seg.pt`    | Example boxes on a reference image | Generic `object0`, `object1`, …               | You cannot put the target into words: a specific part, logo, or defect      |
-| **Prompt-free**   | `*-seg-pf.pt` | Nothing                            | Names from the built-in 4,585-name vocabulary | You are cataloging or exploring and do not know what to look for in advance |
+| Mode              | Checkpoint    | You supply                          | Class names in the results                    | Use it when                                                                 |
+| ----------------- | ------------- | ----------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------- |
+| **Text prompt**   | `*-seg.pt`    | Class names as strings              | Exactly the names you passed                  | You can describe the target in words — the usual choice                     |
+| **Visual prompt** | `*-seg.pt`    | Example boxes on one or more images | Generic `object0`, `object1`, …               | You cannot put the target into words: a specific part, logo, or defect      |
+| **Prompt-free**   | `*-seg-pf.pt` | Nothing                             | Names from the built-in 4,585-name vocabulary | You are cataloging or exploring and do not know what to look for in advance |
 
 !!! warning "Two Common Surprises"
 
@@ -317,6 +317,7 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         results[0].show()
 
         model.set_classes(["person", "tie"], model.model.pe)  # optional: replace object0 and object1 with your names
+        model.save_prompt_embeddings("person-tie.npz")  # optional: reuse the prompt later without the images
         ```
 
         More references usually help: with one random example box (32×32 pixels or larger) per COCO train2017 image, YOLOE-26s reaches 17.0 box mAP<sub>50-95</sub> on val2017 from one reference per class, 26.9 from four, and 31.2 from 16. Averaged prompts also score higher, so raise `conf` if you see more false positives.
@@ -348,7 +349,7 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         )
         ```
 
-        To predict on several images at once, nest the prompts one level deeper: one `bboxes` array and one `cls` array **per source image**, in the same order as the sources.
+        To give each source image its own prompts, leave out `refer_image` and pass one `bboxes` array and one `cls` array **per source image**, in the same order as the sources.
 
         ```python
         import numpy as np
@@ -410,7 +411,7 @@ Two variants of the same call cover the other prompting modes:
 
 ### Export Usage
 
-Prompt embeddings can be saved once and reused when producing static exports such as ONNX, OpenVINO, TensorRT, CoreML, LiteRT, and RKNN. The NPZ profile is loaded by the original PyTorch model before export; it is not an additional runtime input, and the exported model does not require the NPZ file.
+Prompt embeddings can be saved once and reused when producing static exports such as ONNX, OpenVINO, TensorRT, CoreML, LiteRT, and RKNN. The NPZ profile is loaded by the original PyTorch model before export; it is not an additional runtime input, and the exported model does not require the NPZ file. It holds one embedding per class, so prompts from [several reference images](#predict-usage) save and export the same way.
 
 !!! warning "Exported models are static"
 
@@ -649,7 +650,7 @@ Start with `yoloe-26s-seg.pt`: the YOLOE-26 family leads YOLOE-11 and YOLOE-v8 a
 
 ### Why are my detections labeled object0 and object1 instead of my class names?
 
-Labels like `object0` and `object1` mean the prediction came from a visual prompt, which groups the example boxes into temporary numbered classes instead of carrying your names. The class IDs you pass in `visual_prompts["cls"]` only do that grouping. The model reports them as `object0`, `object1`, and so on, in the order of the IDs you assigned, so map them back to your own labels on the result. If you want your names in the output, use a text prompt instead.
+Labels like `object0` and `object1` mean the prediction came from a visual prompt, which groups the example boxes into temporary numbered classes instead of carrying your names. The class IDs you pass in `visual_prompts["cls"]` only do that grouping. The model reports them as `object0`, `object1`, and so on, in the order of the IDs you assigned, so map them back to your own labels on the result. If you want your names in the output, call `model.set_classes(names, model.model.pe)` after prompting with `refer_image`, or use a text prompt instead.
 
 ### Why does set_classes() fail on a prompt-free checkpoint?
 

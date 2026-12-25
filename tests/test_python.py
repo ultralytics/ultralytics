@@ -2408,7 +2408,7 @@ def test_yoloe_visual_prompt_verbose_false(capfd):
 
     # Classes keep their IDs when their examples are in different reference images
     pe = model.model.pe[:, 0]
-    visuals = {"bboxes": [np.array([[20, 220, 805, 760]]), visuals["bboxes"]], "cls": [np.array([0]), np.array([1])]}
+    visuals = {"bboxes": [visuals["bboxes"], np.array([[20, 220, 805, 760]])], "cls": [np.array([1]), np.array([0])]}
     results = model.predict(SOURCE, refer_image=[SOURCE, SOURCE], visual_prompts=visuals, verbose=False)
     assert len(results[0].names) == 2 and torch.allclose(model.model.pe[:, 1], pe)
 

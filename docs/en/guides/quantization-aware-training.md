@@ -80,7 +80,7 @@ QAT bought almost nothing on `yolo26n`, where calibration already worked well, a
 
 ## How It Works
 
-1. **Calibrate.** Before the first epoch, training runs 8 batches through the model and records the range of each quantized activation and weight.
+1. **Calibrate.** Before the first epoch, training runs 8 batches through the model and sets the INT8 range of each quantized activation and weight. An activation range covers 99.995% of the values it sees, so a few extreme peaks do not coarsen all the others.
 2. **Fine-tune.** Every forward pass rounds those values to INT8 steps, a technique called fake quantization. The ranges stay fixed while the weights adapt to the rounding error.
 3. **Export.** The ranges are saved in the checkpoint. ONNX and TensorRT exports write them into the graph as quantize and dequantize (Q/DQ) nodes.
 
@@ -125,9 +125,9 @@ INT8 can shift confidence values, so choose the confidence threshold again on th
 - **Other export formats reject the checkpoint.** You see `cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Keep your original checkpoint and export that one to formats such as OpenVINO, LiteRT, or CoreML.
 - **A QAT checkpoint exports in INT8 only.** `quantize=16` and `quantize=32` raise an error. Export the original checkpoint for FP16 or FP32.
 - **`compile` must stay `False`.** ModelOpt's quantized layers do not support `torch.compile`.
-- **Loading the checkpoint needs ModelOpt.** Install `nvidia-modelopt` and `huggingface_hub` on any machine that loads the `.pt` file. The exported ONNX or TensorRT model does not need them.
+- **Loading the checkpoint needs ModelOpt.** Install `nvidia-modelopt` and `huggingface_hub` on any machine that loads the `.pt` file. The version may differ from the one used in training. The exported ONNX or TensorRT model does not need them.
 - **Loss is NaN from the first batch.** ModelOpt compiles a CUDA extension for the GPU architectures in `TORCH_CUDA_ARCH_LIST`, and a build that does not cover your GPU [can produce NaN losses](https://github.com/ultralytics/ultralytics/issues/26308). Unset that variable, delete `~/.cache/torch_extensions/*/modelopt_cuda_ext`, and train again. If the extension then fails to build, install the CUDA toolkit that matches your PyTorch build.
-- **`module 'torch.jit' has no attribute 'script'`.** ModelOpt fails to import on PyTorch 2.16 with older Ultralytics releases. Update with `pip install -U ultralytics`.
+- **Errors with older Ultralytics releases.** On PyTorch 2.16, training stops with `module 'torch.jit' has no attribute 'script'`. Loading a checkpoint fails with errors such as `validation errors for QuantizeConfig` if another ModelOpt version saved it. Both are fixed: update with `pip install -U ultralytics`, which also opens checkpoints you already have.
 
 ## FAQ
 

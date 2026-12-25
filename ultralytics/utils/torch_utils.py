@@ -32,7 +32,6 @@ from ultralytics.utils import (
     MACOS,
     NUM_THREADS,
     PYTHON_VERSION,
-    SAFE_LOAD,
     TORCH_VERSION,
     TORCHVISION_VERSION,
     WINDOWS,
@@ -420,13 +419,25 @@ def check_modelopt() -> None:
     torch.jit.script = torch.jit._script.script  # ModelOpt imports this alias, removed in torch 2.16
 
 
+def insert_qat(model: nn.Module, forward_loop=None) -> None:
+    """Insert INT8 fake-quantization into a model in place, calibrating its ranges if `forward_loop` is given."""
+    import modelopt.torch.quantization as mtq
+
+    mtq.quantize(model, {**mtq.INT8_DEFAULT_CFG, "algorithm": "max" if forward_loop else None}, forward_loop)
+    # Keep the head's output layers, the bare convolutions and linears outside its Conv blocks, in float to limit
+    # INT8 accuracy loss. DFL's fixed conv is left in float too.
+    head = f"model.{len(model.model) - 1}."
+    mtq.disable_quantizer(model, lambda n: n.startswith(head) and (".conv." not in n or ".dfl." in n))
+
+
 def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> nn.Module:
     """Insert INT8 fake-quantization into a model for quantization-aware training (QAT).
 
     Swaps Conv and Linear layers for ModelOpt equivalents that fake-quantize their input and weight, so training learns
     weights that survive INT8 export and `torch.onnx.export` emits those ranges as Q/DQ nodes. Activation and weight
     ranges are calibrated once from `batches` batches and then held fixed (ModelOpt's INT8 config keeps `amax` as a
-    buffer, not a learnable parameter), so training adapts the weights to them.
+    buffer, not a learnable parameter), so training adapts the weights to them. Activation ranges cover 99.995% of the
+    values, since a range stretched to the largest peak leaves fewer INT8 levels for all others.
 
     Training keeps BatchNorm unfused; `fuse()` folds it at export and rescales the weight ranges along. The head's
     output layers, the bare convolutions and linears outside its `Conv` blocks, are left in float to limit INT8 accuracy
@@ -443,10 +454,14 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> n
     """
     with torch_distributed_zero_first(LOCAL_RANK):
         check_modelopt()
-        import modelopt.torch.quantization as mtq
+        from modelopt.torch.quantization.calib import HistogramCalibrator
 
     def forward_loop(m):
-        """Calibrate through the task batch path."""
+        """Calibrate through the task batch path, leaving rare activation peaks out of the ranges."""
+        for name, q in m.named_modules():
+            if name.endswith("input_quantizer"):
+                calibrator = q._calibrator = HistogramCalibrator()
+                calibrator.compute_amax = functools.partial(calibrator.compute_amax, "percentile", percentile=99.995)
         for batch, _ in zip(dataloader, range(batches)):
             m(preprocess(batch))
 
@@ -454,13 +469,8 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> n
     training = model.training
     model.eval()  # freeze BatchNorm statistics
     with torch.no_grad():
-        model = mtq.quantize(model, mtq.INT8_DEFAULT_CFG, forward_loop)
-        # Keep the head's output layers, the bare convolutions and linears outside its Conv blocks, in float to limit
-        # INT8 accuracy loss. DFL's fixed conv is left in float too.
-        head = f"model.{len(model.model) - 1}."
-        mtq.disable_quantizer(model, lambda n: n.startswith(head) and (".conv." not in n or ".dfl." in n))
-    model.train(training)
-    return model
+        insert_qat(model, forward_loop)
+    return model.train(training).to(next(model.parameters()).device)  # percentile ranges are computed on the CPU
 
 
 def is_qat(model: nn.Module) -> bool:
@@ -483,17 +493,12 @@ def qat_state(model: nn.Module) -> dict[str, Any] | None:
         model (nn.Module): Model to read, left untouched.
 
     Returns:
-        (dict | None): ModelOpt conversion state and the calibrated quantizer ranges, or None for a plain model.
+        (dict | None): The calibrated quantizer ranges, or None for a plain model.
     """
     model = getattr(model, "student_model", model)  # distillation checkpoints quantize only the student
     if not is_qat(model):
         return None
-    import modelopt.torch.opt as mto
-
-    return {
-        "modelopt": mto.modelopt_state(model),
-        "ranges": {k: v for k, v in model.state_dict().items() if "quantizer" in k},
-    }
+    return {"ranges": {k: v for k, v in model.state_dict().items() if "quantizer" in k}}
 
 
 def strip_qat(model: nn.Module) -> None:
@@ -517,15 +522,12 @@ def strip_qat(model: nn.Module) -> None:
 
 def restore_qat(model: nn.Module, state: dict[str, Any]) -> None:
     """Re-apply the fake-quantization captured by `qat_state` to a model, in place."""
-    if SAFE_LOAD:  # quantization state is not part of the restricted checkpoint format
-        raise TypeError("Quantization-aware training state is outside the supported Ultralytics checkpoint format.")
     model = getattr(model, "student_model", model)  # distillation checkpoints quantize only the student
     check_modelopt()
-    import modelopt.torch.opt as mto
-
-    mto.restore_from_modelopt_state(model, state["modelopt"])
+    insert_qat(model)  # not ModelOpt's own saved state, which only the ModelOpt version that wrote it can open
+    for name, amax in state["ranges"].items():
+        model.get_submodule(name.rpartition(".")[0]).amax = amax
     model.to(next(model.parameters()).device)
-    model.load_state_dict(state["ranges"], strict=False)
 
 
 def model_info(model, detailed=False, verbose=True, imgsz=640):

@@ -104,6 +104,8 @@ Explore the links to learn more about each integration and how to get the most o
 
 - [Huawei Ascend](ascend.md): Compile Ultralytics YOLO models to the Huawei Ascend `.om` offline format with the CANN ATC compiler for FP16 inference on Atlas and Orange Pi AIpro devices.
 
+- [Intel Core Ultra](intel.md): Run Ultralytics YOLO26 on the CPU, integrated GPU, and NPU of Intel Core Ultra processors with [OpenVINO](openvino.md), train on the Intel GPU with PyTorch XPU, and compare FP32, FP16, and INT8 benchmarks.
+
 - [Luxonis OAK](luxonis.md): Convert Ultralytics YOLO models with Luxonis Hub or local Luxonis tooling and run them on-device on Luxonis OAK `RVC2` and `RVC4` cameras.
 
 - [MediaTek Dimensity](mediatek.md): Deploy Ultralytics YOLO on MediaTek Dimensity Android phones with the [LiteRT](litert.md) export and the official Flutter plugin, with measured CPU and Dimensity 9500 NPU results for all seven YOLO26 tasks.

@@ -56,6 +56,8 @@ Throughput optimization is crucial for scenarios serving numerous inference requ
     queue.wait_all()
     ```
 
+    On a GPU, `THROUGHPUT` turns on automatic batching, and requests that do not fill a batch wait for `AUTO_BATCH_TIMEOUT` (1000 ms by default): on the integrated GPU of a Core Ultra X7 358H, the 8 frames above took 1.0 s per pass and 32 frames took 0.08 s. With `"ALLOW_AUTO_BATCHING": False` added to `config`, the same 8 and 32 frames took 0.009 s and 0.033 s.
+
 2. **Explicit Batching and Streams:** A more granular approach involving explicit batching and the use of streams for advanced performance tuning.
 
 ### Designing Throughput-Oriented Applications
@@ -72,7 +74,7 @@ OpenVINO's multi-device mode simplifies scaling throughput by automatically bala
 
 ## Use with Ultralytics
 
-Ultralytics compiles OpenVINO models with the `LATENCY` hint and runs inference synchronously, so `YOLO("yolo26n_openvino_model/")` is already tuned for one stream. To serve many parallel requests, load the exported `.xml` with the OpenVINO Runtime API and the `THROUGHPUT` hint shown above. For export options, devices, and benchmarks, see the [OpenVINO integration](../integrations/openvino.md); for multi-stream video pipelines on Intel hardware, see [Intel DL Streamer](dlstreamer-intel.md#multi-stream-setup).
+Ultralytics compiles OpenVINO models with the `LATENCY` hint and runs inference synchronously, so `YOLO("yolo26n_openvino_model/")` is already tuned for one stream. To serve many parallel requests, load the exported `.xml` with the OpenVINO Runtime API and the `THROUGHPUT` hint shown above. For export options and devices, see the [OpenVINO integration](../integrations/openvino.md). For latency on Intel Core Ultra CPUs, GPUs, and NPUs, see the [Intel Core Ultra benchmarks](../integrations/intel.md#benchmarks), and for multi-stream video pipelines on Intel hardware, see [Intel DL Streamer](dlstreamer-intel.md#multi-stream-setup).
 
 ## Conclusion
 

@@ -183,7 +183,7 @@ which contains rotated boxes, class IDs, and confidence scores for each detected
 | `result.obb.xyxyxyxy` | `torch.float32` | `(N,4,2)` | Four corner points.                      |
 | `result.obb.conf`     | `torch.float32` | `(N,)`    | Confidence scores.                       |
 
-Labels are canonicalized to the long-edge convention but predictions are not, so `result.obb.xywhr` may report `w` smaller than `h` with the rotation measured from the short edge. Both forms describe the same rectangle, so `result.obb.xyxyxyxy` is correct either way. When tracking, each track keeps the half-turn form (θ or θ ± π) nearest its previous angle, so track angles do not flip by π between frames and may leave `[-π/4, 3π/4)`. Convert the corners back when downstream code needs the long-edge form, keeping in mind that rewriting the box parameters may cyclically shift the corner order:
+Labels are canonicalized to the long-edge convention but predictions are not. `result.obb.xywhr` may report `w` smaller than `h` with the rotation measured from the short edge, as the pretrained models do for more than half of their boxes on DOTAv1, so the rotations of two parallel objects can differ by 90°. Both forms describe the same rectangle, so `result.obb.xyxyxyxy` is correct either way. When tracking, each track keeps the half-turn form (θ or θ ± π) nearest its previous angle, so track angles do not flip by π between frames and may leave `[-π/4, 3π/4)`. Convert the corners back before comparing rotations or when downstream code needs the long-edge form, keeping in mind that rewriting the box parameters may cyclically shift the corner order:
 
 ```python
 from ultralytics.utils.ops import xyxyxyxy2xywhr
@@ -309,6 +309,36 @@ Exporting a YOLO26-OBB model to ONNX format is straightforward using either Pyth
         ```
 
 For more export formats and details, refer to the [Export](../modes/export.md) page.
+
+### How do I predict an object's heading over the full 360°?
+
+An OBB has no front or rear, so 0° and 180° are the same box. When the heading matters, train a [pose](pose.md) model on the four box corners as [keypoints](../datasets/pose/index.md) in a fixed order that starts at the front. The corners then give both the rotated box and its direction. Trained this way on DOTAv1 airplanes, YOLO26n-pose predicted headings with a median error of 3.1°, while YOLO26n-obb gave tighter boxes (median IoU of 0.86 against 0.78).
+
+!!! example
+
+    === "dataset.yaml"
+
+        ```yaml
+        kpt_shape: [4, 2] # front-left, front-right, rear-right, rear-left
+        flip_idx: [1, 0, 3, 2] # left and right swap in a flipped image
+        ```
+
+    === "Python"
+
+        ```python
+        import cv2
+        import numpy as np
+
+        from ultralytics import YOLO
+
+        model = YOLO("path/to/best.pt")  # pose model trained on ordered corners
+        result = model("path/to/image.jpg")[0]
+
+        for corners in result.keypoints.xy.cpu().numpy():  # (4, 2)
+            dx, dy = corners[:2].mean(0) - corners[2:].mean(0)  # rear center to front center
+            heading = np.degrees(np.arctan2(dy, dx)) % 360  # clockwise from the positive x-axis
+            box = cv2.boxPoints(cv2.minAreaRect(corners))  # rotated box, (4, 2)
+        ```
 
 ### Can I use YOLO26-OBB models commercially?
 

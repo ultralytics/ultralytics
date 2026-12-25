@@ -431,6 +431,7 @@ class v8DetectionLoss:
             gt_labels,
             gt_bboxes,
             mask_gt,
+            stride_tensor.view(-1),
             **assign_kwargs,
         )
 
@@ -716,7 +717,6 @@ class v8PoseLoss(v8DetectionLoss):
             {
                 "pd_kpts": pred_kpts.detach()[..., :2] * stride_tensor[:, None],
                 "gt_kpts": gt_kpts,
-                "anc_strides": stride_tensor.view(-1),
             }
             if isinstance(self.assigner, PoseTaskAlignedAssigner)
             else {}
@@ -971,6 +971,7 @@ class v8OBBLoss(v8DetectionLoss):
             gt_labels,
             gt_bboxes,
             mask_gt,
+            stride_tensor.view(-1),
         )
 
         target_scores_sum = target_scores.sum().clamp_(min=1)

@@ -1434,7 +1434,7 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
     Attributes:
         top1 (float): The top-1 accuracy.
         top5 (float): The top-5 accuracy.
-        map (float): The mean over classes of each class's average precision, for multi-label data.
+        map (float): The mean over classes of each class's average precision, set only for multi-label data.
         multi_label (bool): Whether targets are multi-hot, reported as mAP instead of top-1 and top-5 accuracy.
         speed (dict[str, float]): A dictionary containing the time taken for each step in the pipeline.
 
@@ -1452,7 +1452,6 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
         """Initialize a ClassifyMetrics instance."""
         self.top1 = 0
         self.top5 = 0
-        self.map = 0.0
         self.multi_label = False
         self.speed = {"preprocess": 0.0, "inference": 0.0, "loss": 0.0, "postprocess": 0.0}
 

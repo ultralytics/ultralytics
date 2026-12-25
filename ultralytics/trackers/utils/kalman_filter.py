@@ -88,6 +88,17 @@ class KalmanFilterXYAH:
         covariance = np.diag(np.square(std))
         return mean, covariance
 
+    def _motion_var(self, mean: np.ndarray) -> np.ndarray:
+        """Return squared process-noise standard deviations for 1D `(8,)` or 2D `(N, 8)` float64 states."""
+        p, v = self._std_weight_position * mean[..., 3], self._std_weight_velocity * mean[..., 3]
+        c_p, c_v = (1e-2, 1e-5) if mean.ndim == 1 else (np.full_like(p, 1e-2), np.full_like(v, 1e-5))
+        return np.square(np.stack((p, p, c_p, p, v, v, c_v, v), axis=-1))
+
+    def _project_var(self, mean: np.ndarray) -> np.ndarray:
+        """Return squared measurement-noise standard deviations for a 1D `(8,)` state."""
+        p = self._std_weight_position * float(mean[3])
+        return np.square((p, p, 1e-1, p))
+
     def predict(self, mean: np.ndarray, covariance: np.ndarray):
         """Run Kalman filter prediction step.
 
@@ -106,19 +117,8 @@ class KalmanFilterXYAH:
             >>> covariance = np.eye(8)
             >>> predicted_mean, predicted_covariance = kf.predict(mean, covariance)
         """
-        diag = np.square(
-            [
-                self._std_weight_position * mean[3],
-                self._std_weight_position * mean[3],
-                1e-2,
-                self._std_weight_position * mean[3],
-                self._std_weight_velocity * mean[3],
-                self._std_weight_velocity * mean[3],
-                1e-5,
-                self._std_weight_velocity * mean[3],
-            ]
-        )
         mean = np.array(mean, dtype=np.float64, copy=True)
+        diag = self._motion_var(mean)
         mean[:4] += mean[4:]
         covariance = np.array(covariance, dtype=np.float64, copy=True)
         covariance[:4, :4] += covariance[:4, 4:] + covariance[4:, :4] + covariance[4:, 4:]
@@ -146,14 +146,7 @@ class KalmanFilterXYAH:
             >>> covariance = np.eye(8)
             >>> projected_mean, projected_covariance = kf.project(mean, covariance)
         """
-        diag = np.square(
-            [
-                self._std_weight_position * mean[3],
-                self._std_weight_position * mean[3],
-                1e-1,
-                self._std_weight_position * mean[3],
-            ]
-        )
+        diag = self._project_var(mean)
         if confidence is not None:  # NSA-Kalman: scale measurement noise by detection confidence (StrongSORT)
             diag *= max(1.0 - float(confidence), 0.05)
 
@@ -178,21 +171,8 @@ class KalmanFilterXYAH:
             >>> covariance = np.random.rand(10, 8, 8)  # Covariance matrices for 10 object states
             >>> predicted_mean, predicted_covariance = kf.multi_predict(mean, covariance)
         """
-        std_pos = [
-            self._std_weight_position * mean[:, 3],
-            self._std_weight_position * mean[:, 3],
-            1e-2 * np.ones_like(mean[:, 3]),
-            self._std_weight_position * mean[:, 3],
-        ]
-        std_vel = [
-            self._std_weight_velocity * mean[:, 3],
-            self._std_weight_velocity * mean[:, 3],
-            1e-5 * np.ones_like(mean[:, 3]),
-            self._std_weight_velocity * mean[:, 3],
-        ]
-        sqr = np.square(np.r_[std_pos, std_vel]).T
-
         mean = np.array(mean, dtype=np.float64, copy=True)
+        sqr = self._motion_var(mean)
         mean[:, :4] += mean[:, 4:]
         covariance = np.array(covariance, dtype=np.float64, copy=True)
         covariance[:, :4, :4] += covariance[:, :4, 4:] + covariance[:, 4:, :4] + covariance[:, 4:, 4:]
@@ -353,142 +333,13 @@ class KalmanFilterXYWH(KalmanFilterXYAH):
         covariance = np.diag(np.square(std))
         return mean, covariance
 
-    def predict(self, mean: np.ndarray, covariance: np.ndarray):
-        """Run Kalman filter prediction step.
+    def _motion_var(self, mean: np.ndarray) -> np.ndarray:
+        """Return squared process-noise standard deviations for 1D `(8,)` or 2D `(N, 8)` float64 states."""
+        pw, ph = self._std_weight_position * mean[..., 2], self._std_weight_position * mean[..., 3]
+        vw, vh = self._std_weight_velocity * mean[..., 2], self._std_weight_velocity * mean[..., 3]
+        return np.square(np.stack((pw, ph, pw, ph, vw, vh, vw, vh), axis=-1))
 
-        Args:
-            mean (np.ndarray): The 8-dimensional mean vector of the object state at the previous time step.
-            covariance (np.ndarray): The 8x8-dimensional covariance matrix of the object state at the previous time
-                step.
-
-        Returns:
-            mean (np.ndarray): Mean vector of the predicted state.
-            covariance (np.ndarray): Covariance matrix of the predicted state.
-
-        Examples:
-            >>> kf = KalmanFilterXYWH()
-            >>> mean = np.array([0, 0, 1, 1, 0, 0, 0, 0])
-            >>> covariance = np.eye(8)
-            >>> predicted_mean, predicted_covariance = kf.predict(mean, covariance)
-        """
-        diag = np.square(
-            [
-                self._std_weight_position * mean[2],
-                self._std_weight_position * mean[3],
-                self._std_weight_position * mean[2],
-                self._std_weight_position * mean[3],
-                self._std_weight_velocity * mean[2],
-                self._std_weight_velocity * mean[3],
-                self._std_weight_velocity * mean[2],
-                self._std_weight_velocity * mean[3],
-            ]
-        )
-        mean = np.array(mean, dtype=np.float64, copy=True)
-        mean[:4] += mean[4:]
-        covariance = np.array(covariance, dtype=np.float64, copy=True)
-        covariance[:4, :4] += covariance[:4, 4:] + covariance[4:, :4] + covariance[4:, 4:]
-        covariance[:4, 4:] += covariance[4:, 4:]
-        covariance[4:, :4] += covariance[4:, 4:]
-        covariance[range(8), range(8)] += diag
-        return mean, covariance
-
-    def project(self, mean: np.ndarray, covariance: np.ndarray, confidence: float | None = None):
-        """Project state distribution to measurement space.
-
-        Args:
-            mean (np.ndarray): The state's mean vector (8 dimensional array).
-            covariance (np.ndarray): The state's covariance matrix (8x8 dimensional).
-            confidence (float, optional): Detection confidence; when set, scales measurement noise by max(1 -
-                confidence, 0.05) (NSA-Kalman).
-
-        Returns:
-            mean (np.ndarray): Projected mean of the given state estimate.
-            covariance (np.ndarray): Projected covariance matrix of the given state estimate.
-
-        Examples:
-            >>> kf = KalmanFilterXYWH()
-            >>> mean = np.array([0, 0, 1, 1, 0, 0, 0, 0])
-            >>> covariance = np.eye(8)
-            >>> projected_mean, projected_cov = kf.project(mean, covariance)
-        """
-        diag = np.square(
-            [
-                self._std_weight_position * mean[2],
-                self._std_weight_position * mean[3],
-                self._std_weight_position * mean[2],
-                self._std_weight_position * mean[3],
-            ]
-        )
-        if confidence is not None:  # NSA-Kalman: scale measurement noise by detection confidence (StrongSORT)
-            diag *= max(1.0 - float(confidence), 0.05)
-
-        projected_cov = np.array(covariance[:4, :4], dtype=np.float64, copy=True)
-        projected_cov[range(4), range(4)] += diag
-        return mean[:4].copy(), projected_cov
-
-    def multi_predict(self, mean: np.ndarray, covariance: np.ndarray):
-        """Run Kalman filter prediction step (Vectorized version).
-
-        Args:
-            mean (np.ndarray): The Nx8 dimensional mean matrix of the object states at the previous time step.
-            covariance (np.ndarray): The Nx8x8 covariance matrix of the object states at the previous time step.
-
-        Returns:
-            mean (np.ndarray): Mean matrix of the predicted states with shape (N, 8).
-            covariance (np.ndarray): Covariance matrix of the predicted states with shape (N, 8, 8).
-
-        Examples:
-            >>> mean = np.random.rand(5, 8)  # 5 objects with 8-dimensional state vectors
-            >>> covariance = np.random.rand(5, 8, 8)  # 5 objects with 8x8 covariance matrices
-            >>> kf = KalmanFilterXYWH()
-            >>> predicted_mean, predicted_covariance = kf.multi_predict(mean, covariance)
-        """
-        std_pos = [
-            self._std_weight_position * mean[:, 2],
-            self._std_weight_position * mean[:, 3],
-            self._std_weight_position * mean[:, 2],
-            self._std_weight_position * mean[:, 3],
-        ]
-        std_vel = [
-            self._std_weight_velocity * mean[:, 2],
-            self._std_weight_velocity * mean[:, 3],
-            self._std_weight_velocity * mean[:, 2],
-            self._std_weight_velocity * mean[:, 3],
-        ]
-        sqr = np.square(np.r_[std_pos, std_vel]).T
-
-        mean = np.array(mean, dtype=np.float64, copy=True)
-        mean[:, :4] += mean[:, 4:]
-        covariance = np.array(covariance, dtype=np.float64, copy=True)
-        covariance[:, :4, :4] += covariance[:, :4, 4:] + covariance[:, 4:, :4] + covariance[:, 4:, 4:]
-        covariance[:, :4, 4:] += covariance[:, 4:, 4:]
-        covariance[:, 4:, :4] += covariance[:, 4:, 4:]
-        covariance[:, range(8), range(8)] += sqr
-
-        return mean, covariance
-
-    def update(
-        self, mean: np.ndarray, covariance: np.ndarray, measurement: np.ndarray, confidence: float | None = None
-    ):
-        """Run Kalman filter correction step.
-
-        Args:
-            mean (np.ndarray): The predicted state's mean vector (8 dimensional).
-            covariance (np.ndarray): The state's covariance matrix (8x8 dimensional).
-            measurement (np.ndarray): The 4 dimensional measurement vector (x, y, w, h), where (x, y) is the center
-                position, w the width, and h the height of the bounding box.
-            confidence (float, optional): Detection confidence; when set, scales measurement noise by max(1 -
-                confidence, 0.05) (NSA-Kalman).
-
-        Returns:
-            new_mean (np.ndarray): Measurement-corrected state mean.
-            new_covariance (np.ndarray): Measurement-corrected state covariance.
-
-        Examples:
-            >>> kf = KalmanFilterXYWH()
-            >>> mean = np.array([0, 0, 1, 1, 0, 0, 0, 0])
-            >>> covariance = np.eye(8)
-            >>> measurement = np.array([0.5, 0.5, 1.2, 1.2])
-            >>> new_mean, new_covariance = kf.update(mean, covariance, measurement)
-        """
-        return super().update(mean, covariance, measurement, confidence=confidence)
+    def _project_var(self, mean: np.ndarray) -> np.ndarray:
+        """Return squared measurement-noise standard deviations for a 1D `(8,)` state."""
+        pw, ph = self._std_weight_position * float(mean[2]), self._std_weight_position * float(mean[3])
+        return np.square((pw, ph, pw, ph))

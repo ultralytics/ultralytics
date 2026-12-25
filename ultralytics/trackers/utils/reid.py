@@ -106,11 +106,8 @@ class ReID:
                 c = c[..., :3]
             arr[i] = cv2.resize(c, (iw, ih), dst=arr[i], interpolation=cv2.INTER_LINEAR)
         batch = torch.from_numpy(arr).to(self.device).permute(0, 3, 1, 2).flip(1)
-        return (
-            batch.to(dtype=torch.half if self.fp16 else torch.float32, memory_format=torch.contiguous_format)
-            .contiguous()
-            .div_(255.0)
-        )
+        batch = batch.to(dtype=torch.float32, memory_format=torch.contiguous_format).div_(255.0)
+        return batch.half() if self.fp16 else batch
 
     @torch.no_grad()
     def __call__(self, img: np.ndarray, dets: np.ndarray) -> list[np.ndarray | None]:

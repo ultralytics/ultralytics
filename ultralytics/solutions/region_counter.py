@@ -43,7 +43,6 @@ class RegionCounter(BaseSolution):
         self.region_template = {
             "name": "Default Region",
             "polygon": None,
-            "prepared_polygon": None,
             "counts": 0,
             "region_color": (255, 255, 255),
             "text_color": (0, 0, 0),
@@ -87,7 +86,6 @@ class RegionCounter(BaseSolution):
             {
                 "name": name,
                 "polygon": polygon,
-                "prepared_polygon": self.prep(polygon),
                 "centroid": (cx, cy),
                 "region_color": region_color,
                 "text_color": text_color,

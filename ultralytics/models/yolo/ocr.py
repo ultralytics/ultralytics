@@ -553,10 +553,10 @@ class OCRPredictor(BasePredictor):
                     horiz = abs(uy) >= abs(ux)
                     lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
                     if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
-                        tlo, thi = tp.get_charbox(idx)[horiz::2]
-                        if thi > tlo:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
+                        t0, t1 = tp.get_charbox(idx)[horiz::2]
+                        if t1 > t0:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
                             cut = (4 * o - (hi if pos else lo)) / 3
-                            a, b = (tlo, thi) if (tlo < cut if pos else thi > cut) else (cut, hi) if pos else (lo, cut)
+                            a, b = (t0, t1) if (t0 < cut if pos else t1 > cut) else (cut, hi) if pos else (lo, cut)
                             left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
                 x1, y1, x2, y2 = to_px(left, bottom, right, top)
                 if x2 <= x1 and y2 <= y1:

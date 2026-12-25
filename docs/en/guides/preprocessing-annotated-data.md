@@ -60,6 +60,7 @@ Keep these points in mind when splitting:
 
 - **Maintain class distribution**: Ensure each class is represented proportionally across the training, validation, and test sets.
 - **Balance classes**: For imbalanced datasets, rebalance the training set only, never validation or test. See [Handling Class Imbalance](#handling-class-imbalance) for the order of fixes.
+- **Keep related images together**: Put all frames from one video, or all images of one patient or scene, in the same split. Neighboring frames are nearly identical, so a random split by image puts near-copies of training images in the validation set and inflates the scores. Use a separate folder per split, or scikit-learn's [`GroupShuffleSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupShuffleSplit.html) with the video or patient ID as the group.
 
 !!! warning "Avoid data leakage"
 

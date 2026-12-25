@@ -226,7 +226,7 @@ By following these steps, you can contribute a new dataset that integrates well 
 
 ### Do all YOLO datasets need a YAML file?
 
-For [classification](classify/index.md), pass the dataset directory directly. For [object detection](detect/index.md), instance segmentation, semantic segmentation, depth estimation, pose estimation, and OBB, use the task’s dataset YAML to specify the splits and label format. [Tracking](track/index.md) can run on a video with pretrained weights.
+For [classification](classify/index.md), pass the dataset directory directly, or a detection dataset YAML if images have [several labels](classify/index.md#multi-label-datasets). For [object detection](detect/index.md), instance segmentation, semantic segmentation, depth estimation, pose estimation, and OBB, use the task’s dataset YAML to specify the splits and label format. [Tracking](track/index.md) can run on a video with pretrained weights.
 
 ### What datasets does Ultralytics support for object detection?
 

@@ -164,7 +164,7 @@ cifar10/
 |   ...
 ```
 
-For more details, visit the [Dataset Structure for YOLO Classification Tasks](#dataset-structure-for-yolo-classification-tasks) section.
+For more details, visit the [Dataset Structure for YOLO Classification Tasks](#dataset-structure-for-yolo-classification-tasks) section, or [Multi-Label Datasets](#multi-label-datasets) if an image can have several labels.
 
 ### What datasets are supported by Ultralytics YOLO for image classification?
 

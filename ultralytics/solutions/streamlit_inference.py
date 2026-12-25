@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import os
 
 import cv2
@@ -30,7 +29,7 @@ class Inference:
         model_path (str | None): Custom model path added to the top of the model selection list.
         model (YOLO): The YOLO model instance.
         source (str): Selected input source ("webcam", "video", or "image").
-        img_file_names (list[dict[str, str]]): Uploaded images as dicts with temporary file "path" and original "name".
+        img_file_names (list[dict[str, Any]]): Uploaded images as dicts with Streamlit file object "file" and "name".
         imgsz (int): Inference image size.
         enable_trk (bool): Enable tracking option.
         conf (float): Confidence threshold for detection, adjustable in the sidebar.
@@ -137,22 +136,17 @@ class Inference:
         if self.source == "video":
             vid_file = self.st.sidebar.file_uploader("Upload Video File", type=VID_FORMATS)
             if vid_file is not None:
-                g = io.BytesIO(vid_file.read())  # BytesIO Object
                 with open("ultralytics.mp4", "wb") as out:  # Open temporary file as bytes
-                    out.write(g.read())  # Read bytes into file
+                    out.write(vid_file.getvalue())
                 self.vid_file_name = "ultralytics.mp4"
         elif self.source == "webcam":
             self.vid_file_name = 0  # Use webcam index 0
-        elif self.source == "image":
-            import tempfile  # scope import
-
-            if imgfiles := self.st.sidebar.file_uploader(
+        elif self.source == "image" and (
+            imgfiles := self.st.sidebar.file_uploader(
                 "Upload Image Files", type=IMG_FORMATS, accept_multiple_files=True
-            ):
-                for imgfile in imgfiles:  # Save each uploaded image to a temporary file
-                    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{imgfile.name.split('.')[-1]}") as tf:
-                        tf.write(imgfile.read())
-                        self.img_file_names.append({"path": tf.name, "name": imgfile.name})
+            )
+        ):
+            self.img_file_names = [{"file": imgfile, "name": imgfile.name} for imgfile in imgfiles]
 
     def configure(self) -> None:
         """Configure the model and load selected classes for inference."""
@@ -168,12 +162,7 @@ class Inference:
         selected_model = self.st.sidebar.selectbox("Model", available_models)
 
         with self.st.spinner("Model is downloading..."):
-            if selected_model.endswith((".pt", ".onnx", ".torchscript", ".mlpackage", ".engine")) or any(
-                fmt in selected_model for fmt in ("openvino_model", "rknn_model")
-            ):
-                model_path = selected_model
-            else:
-                model_path = f"{selected_model.lower()}.pt"  # Default to .pt if no model provided during function call.
+            model_path = selected_model if selected_model == self.model_path else f"{selected_model.lower()}.pt"
             self.model = YOLO(model_path)  # Load the YOLO model
             class_names = list(self.model.names.values())  # Convert dictionary to list of class names
         self.st.success("Model loaded successfully!")
@@ -182,16 +171,25 @@ class Inference:
 
         # Multiselect box with class names and get indices of selected classes
         selected_classes = self.st.sidebar.multiselect("Classes", class_names, default=class_names[:3])
-        self.selected_ind = [class_names.index(option) for option in selected_classes]
-
-        if not isinstance(self.selected_ind, list):  # Ensure selected_options is a list
-            self.selected_ind = list(self.selected_ind)
+        name_to_id = {v: k for k, v in self.model.names.items()}
+        self.selected_ind = [name_to_id[option] for option in selected_classes]
 
     def image_inference(self) -> None:
         """Perform inference on uploaded images."""
+        import tempfile  # scope import
+
         for img_info in self.img_file_names:
-            img_path = img_info["path"]
-            image = imread(img_path)  # Load and display the original image
+            imgfile = img_info["file"]
+            with tempfile.NamedTemporaryFile(delete=False, suffix=f".{imgfile.name.split('.')[-1]}") as tf:
+                tf.write(imgfile.getvalue())
+                img_path = tf.name
+            try:
+                image = imread(img_path)  # Load and display the original image
+            finally:
+                try:
+                    os.unlink(img_path)
+                except FileNotFoundError:
+                    pass
             if image is not None:
                 self.st.markdown(f"#### Processed: {img_info['name']}")
                 col1, col2 = self.st.columns(2)
@@ -201,10 +199,6 @@ class Inference:
                 annotated_image = results[0].plot()
                 with col2:
                     self.st.image(annotated_image, channels="BGR", caption="Predicted Image")
-                try:  # Clean up temporary file
-                    os.unlink(img_path)
-                except FileNotFoundError:
-                    pass  # File doesn't exist, ignore
             else:
                 self.st.error("Could not load the uploaded image.")
 
@@ -223,38 +217,41 @@ class Inference:
                     self.st.info("Please upload an image file to perform inference.")
                 return
 
-            stop_button = self.st.sidebar.button("Stop")  # Button to stop the inference
+            self.st.sidebar.button("Stop")  # Clicking Stop triggers a Streamlit rerun, exiting via finally below
             cap = cv2.VideoCapture(self.vid_file_name)  # Capture the video
             if not cap.isOpened():
                 self.st.error("Could not open webcam or video source.")
                 return
 
-            while cap.isOpened():
-                success, frame = cap.read()
-                if not success:
-                    self.st.warning("Failed to read frame from webcam. Please verify the webcam is connected properly.")
-                    break
+            try:
+                while cap.isOpened():
+                    success, frame = cap.read()
+                    if not success:
+                        self.st.warning(
+                            "Failed to read frame from webcam. Please verify the webcam is connected properly."
+                        )
+                        break
 
-                # Process frame with model
-                if self.enable_trk:
-                    results = self.model.track(
-                        frame, conf=self.conf, iou=self.iou, classes=self.selected_ind, imgsz=self.imgsz, persist=True
-                    )
-                else:
-                    results = self.model(
-                        frame, conf=self.conf, iou=self.iou, classes=self.selected_ind, imgsz=self.imgsz
-                    )
+                    # Process frame with model
+                    if self.enable_trk:
+                        results = self.model.track(
+                            frame,
+                            conf=self.conf,
+                            iou=self.iou,
+                            classes=self.selected_ind,
+                            imgsz=self.imgsz,
+                            persist=True,
+                        )
+                    else:
+                        results = self.model(
+                            frame, conf=self.conf, iou=self.iou, classes=self.selected_ind, imgsz=self.imgsz
+                        )
 
-                annotated_frame = results[0].plot()  # Add annotations on frame
-
-                if stop_button:
-                    cap.release()  # Release the capture
-                    self.st.stop()  # Stop streamlit app
-
-                self.org_frame.image(frame, channels="BGR", caption="Original Frame")  # Display original frame
-                self.ann_frame.image(annotated_frame, channels="BGR", caption="Predicted Frame")  # Display processed
-
-            cap.release()  # Release the capture
+                    annotated_frame = results[0].plot()  # Add annotations on frame
+                    self.org_frame.image(frame, channels="BGR", caption="Original Frame")  # Display original frame
+                    self.ann_frame.image(annotated_frame, channels="BGR", caption="Predicted Frame")  # Display
+            finally:
+                cap.release()  # Always release capture on Stop click, widget rerun, or exception
 
 
 if __name__ == "__main__":

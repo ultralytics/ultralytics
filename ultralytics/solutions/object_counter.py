@@ -93,19 +93,25 @@ class ObjectCounter(BaseSolution):
 
         # An object fast enough to straddle the region leaves no centroid inside it, so count a crossing segment
         # too, but only from outside: a track already inside has had the containment check since it entered.
-        elif len(self.region) > 2 and (
-            self.r_s.contains(self.Point(current_centroid))
-            or (
-                not self.r_s.contains(self.Point(prev_position))
-                and self.r_s.crosses(self.LineString([prev_position, current_centroid]))
-            )
-        ):
+        elif len(self.region) > 2:
+            minx, miny, maxx, maxy = self.r_s.bounds
+            cx, cy = current_centroid
+            px, py = prev_position
+            if max(cx, px) < minx or min(cx, px) > maxx or max(cy, py) < miny or min(cy, py) > maxy:
+                return
+            if not (
+                self._shapely.contains_xy(self.r_s, cx, cy)
+                or (
+                    not self._shapely.contains_xy(self.r_s, px, py)
+                    and self.r_s.crosses(self.LineString([prev_position, current_centroid]))
+                )
+            ):
+                return
             # Direction follows the region's shape like a thick line: tall regions count horizontal motion, wide
             # regions vertical motion, so every object in one lane counts the same way whatever its angle
-            region_width = max(p[0] for p in self.region) - min(p[0] for p in self.region)
-            region_height = max(p[1] for p in self.region) - min(p[1] for p in self.region)
-            if (region_width < region_height and current_centroid[0] > prev_position[0]) or (
-                region_width >= region_height and current_centroid[1] > prev_position[1]
+            region_width, region_height = maxx - minx, maxy - miny
+            if (region_width < region_height and cx > px) or (
+                region_width >= region_height and cy > py
             ):  # Moving right or downward
                 self.in_count += 1
                 self.classwise_count[self.names[cls]]["IN"] += 1

@@ -924,6 +924,7 @@ def handle_yolo_solutions(args: list[str]) -> None:
         solution = getattr(solutions, SOLUTION_MAP[solution_name])(is_cli=True, **overrides)  # class i.e. ObjectCounter
 
         cap = cv2.VideoCapture(solution.CFG["source"])  # read the video file
+        vw = None
         if solution_name != "crop":
             # extract width, height and fps of the video file, create save directory and initialize video writer
             w, h = (round(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT))
@@ -950,6 +951,8 @@ def handle_yolo_solutions(args: list[str]) -> None:
                     break
         finally:
             cap.release()
+            if vw is not None:
+                vw.release()
 
 
 def parse_key_value_pair(pair: str = "key=value") -> tuple:

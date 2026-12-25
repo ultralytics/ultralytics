@@ -59,19 +59,15 @@ class Heatmap(ObjectCounter):
         x0, y0, x1, y1 = map(int, self.get_enclosing_box(box))
         h, w = self.heatmap.shape[:2]
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, w), min(y1, h)  # clip OBB corners to image bounds
-        radius_squared = (min(x1 - x0, y1 - y0) // 2) ** 2
-
-        # Create a meshgrid with region of interest (ROI) for vectorized distance calculations
-        xv, yv = np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))
-
-        # Calculate squared distances from the center
-        dist_squared = (xv - ((x0 + x1) // 2)) ** 2 + (yv - ((y0 + y1) // 2)) ** 2
-
-        # Create a mask of points within the radius
-        within_radius = dist_squared <= radius_squared
-
-        # Update only the values within the bounding box in a single vectorized operation
-        self.heatmap[y0:y1, x0:x1][within_radius] += 2
+        if x0 >= x1 or y0 >= y1:
+            return
+        r = min(x1 - x0, y1 - y0) // 2
+        cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+        rx0, ry0, rx1, ry1 = max(x0, cx - r), max(y0, cy - r), min(x1, cx + r + 1), min(y1, cy + r + 1)
+        mask = np.zeros((ry1 - ry0, rx1 - rx0), dtype=np.uint8)
+        cv2.circle(mask, (cx - rx0, cy - ry0), r, 255, -1)
+        roi = self.heatmap[ry0:ry1, rx0:rx1]
+        cv2.add(roi, 2.0, dst=roi, mask=mask)
 
     def process(self, im0: np.ndarray) -> SolutionResults:
         """Generate heatmap for each frame using Ultralytics tracking.
@@ -113,7 +109,7 @@ class Heatmap(ObjectCounter):
 
         # Normalize, apply colormap to heatmap and combine with original image
         if self.heatmap.any():
-            normalized_heatmap = cv2.normalize(self.heatmap, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+            normalized_heatmap = cv2.normalize(self.heatmap, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
             colored_heatmap = cv2.applyColorMap(normalized_heatmap, self.colormap)
             plot_im = cv2.addWeighted(plot_im, 0.5, colored_heatmap, 0.5, 0)
 

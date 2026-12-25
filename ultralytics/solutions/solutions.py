@@ -87,6 +87,7 @@ class BaseSolution:
         self.LOGGER = LOGGER  # Store logger object to be used in multiple solution classes
 
         check_requirements("shapely>=2.0.0")
+        import shapely
         from shapely.geometry import LineString, Point, Polygon
         from shapely.prepared import prep
 
@@ -94,6 +95,7 @@ class BaseSolution:
         self.Polygon = Polygon
         self.Point = Point
         self.prep = prep
+        self._shapely = shapely
         self.annotator = None  # Initialize annotator
         self.tracks = None
         self.track_data = None
@@ -236,6 +238,14 @@ class BaseSolution:
         """
         return torch.cat([box.amin(0), box.amax(0)]) if isinstance(box, torch.Tensor) and box.numel() > 4 else box
 
+    def _box_centers(self) -> np.ndarray:
+        """Return (N, 2) float center coordinates for `self.boxes` (xyxy or OBB corners)."""
+        if not len(self.boxes):
+            return np.empty((0, 2))
+        if isinstance(self.boxes, torch.Tensor):
+            return self.boxes.reshape(len(self.boxes), -1, 2).float().mean(1).cpu().numpy()
+        return np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in map(self.get_enclosing_box, self.boxes)])
+
     def initialize_region(self) -> None:
         """Initialize the counting region and line segment based on configuration settings."""
         if self.region is None:
@@ -243,6 +253,7 @@ class BaseSolution:
         self.r_s = (
             self.Polygon(self.region) if len(self.region) >= 3 else self.LineString(self.region)
         )  # region or line
+        self._shapely.prepare(self.r_s)
 
     def display_output(self, plot_im: np.ndarray) -> None:
         """Display the processed frame in an OpenCV window when `show=True` and the environment supports it.

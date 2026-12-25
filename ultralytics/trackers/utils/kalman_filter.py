@@ -106,23 +106,25 @@ class KalmanFilterXYAH:
             >>> covariance = np.eye(8)
             >>> predicted_mean, predicted_covariance = kf.predict(mean, covariance)
         """
-        std_pos = [
-            self._std_weight_position * mean[3],
-            self._std_weight_position * mean[3],
-            1e-2,
-            self._std_weight_position * mean[3],
-        ]
-        std_vel = [
-            self._std_weight_velocity * mean[3],
-            self._std_weight_velocity * mean[3],
-            1e-5,
-            self._std_weight_velocity * mean[3],
-        ]
-        motion_cov = np.diag(np.square(np.r_[std_pos, std_vel]))
-
-        mean = np.dot(mean, self._motion_mat.T)
-        covariance = np.linalg.multi_dot((self._motion_mat, covariance, self._motion_mat.T)) + motion_cov
-
+        diag = np.square(
+            [
+                self._std_weight_position * mean[3],
+                self._std_weight_position * mean[3],
+                1e-2,
+                self._std_weight_position * mean[3],
+                self._std_weight_velocity * mean[3],
+                self._std_weight_velocity * mean[3],
+                1e-5,
+                self._std_weight_velocity * mean[3],
+            ]
+        )
+        mean = np.array(mean, dtype=np.float64, copy=True)
+        mean[:4] += mean[4:]
+        covariance = np.array(covariance, dtype=np.float64, copy=True)
+        covariance[:4, :4] += covariance[:4, 4:] + covariance[4:, :4] + covariance[4:, 4:]
+        covariance[:4, 4:] += covariance[4:, 4:]
+        covariance[4:, :4] += covariance[4:, 4:]
+        covariance[range(8), range(8)] += diag
         return mean, covariance
 
     def project(self, mean: np.ndarray, covariance: np.ndarray, confidence: float | None = None):
@@ -144,19 +146,20 @@ class KalmanFilterXYAH:
             >>> covariance = np.eye(8)
             >>> projected_mean, projected_covariance = kf.project(mean, covariance)
         """
-        std = [
-            self._std_weight_position * mean[3],
-            self._std_weight_position * mean[3],
-            1e-1,
-            self._std_weight_position * mean[3],
-        ]
-        innovation_cov = np.diag(np.square(std))
+        diag = np.square(
+            [
+                self._std_weight_position * mean[3],
+                self._std_weight_position * mean[3],
+                1e-1,
+                self._std_weight_position * mean[3],
+            ]
+        )
         if confidence is not None:  # NSA-Kalman: scale measurement noise by detection confidence (StrongSORT)
-            innovation_cov *= max(1.0 - float(confidence), 0.05)
+            diag *= max(1.0 - float(confidence), 0.05)
 
-        mean = mean[:4].copy()
-        covariance = covariance[:4, :4]
-        return mean, covariance + innovation_cov
+        projected_cov = np.array(covariance[:4, :4], dtype=np.float64, copy=True)
+        projected_cov[range(4), range(4)] += diag
+        return mean[:4].copy(), projected_cov
 
     def multi_predict(self, mean: np.ndarray, covariance: np.ndarray):
         """Run Kalman filter prediction step for multiple object states (Vectorized version).
@@ -189,12 +192,13 @@ class KalmanFilterXYAH:
         ]
         sqr = np.square(np.r_[std_pos, std_vel]).T
 
-        motion_cov = np.zeros((sqr.shape[0], 8, 8))
-        motion_cov[:, range(8), range(8)] = sqr
-
-        mean = np.dot(mean, self._motion_mat.T)
-        left = np.dot(self._motion_mat, covariance).transpose((1, 0, 2))
-        covariance = np.dot(left, self._motion_mat.T) + motion_cov
+        mean = np.array(mean, dtype=np.float64, copy=True)
+        mean[:, :4] += mean[:, 4:]
+        covariance = np.array(covariance, dtype=np.float64, copy=True)
+        covariance[:, :4, :4] += covariance[:, :4, 4:] + covariance[:, 4:, :4] + covariance[:, 4:, 4:]
+        covariance[:, :4, 4:] += covariance[:, 4:, 4:]
+        covariance[:, 4:, :4] += covariance[:, 4:, 4:]
+        covariance[:, range(8), range(8)] += sqr
 
         return mean, covariance
 
@@ -228,7 +232,7 @@ class KalmanFilterXYAH:
         innovation = measurement - projected_mean
 
         new_mean = mean + np.dot(innovation, kalman_gain.T)
-        new_covariance = covariance - np.linalg.multi_dot((kalman_gain, projected_cov, kalman_gain.T))
+        new_covariance = covariance - covariance[:, :4] @ kalman_gain.T
         new_covariance = (new_covariance + new_covariance.T) / 2
         return new_mean, new_covariance
 
@@ -367,23 +371,25 @@ class KalmanFilterXYWH(KalmanFilterXYAH):
             >>> covariance = np.eye(8)
             >>> predicted_mean, predicted_covariance = kf.predict(mean, covariance)
         """
-        std_pos = [
-            self._std_weight_position * mean[2],
-            self._std_weight_position * mean[3],
-            self._std_weight_position * mean[2],
-            self._std_weight_position * mean[3],
-        ]
-        std_vel = [
-            self._std_weight_velocity * mean[2],
-            self._std_weight_velocity * mean[3],
-            self._std_weight_velocity * mean[2],
-            self._std_weight_velocity * mean[3],
-        ]
-        motion_cov = np.diag(np.square(np.r_[std_pos, std_vel]))
-
-        mean = np.dot(mean, self._motion_mat.T)
-        covariance = np.linalg.multi_dot((self._motion_mat, covariance, self._motion_mat.T)) + motion_cov
-
+        diag = np.square(
+            [
+                self._std_weight_position * mean[2],
+                self._std_weight_position * mean[3],
+                self._std_weight_position * mean[2],
+                self._std_weight_position * mean[3],
+                self._std_weight_velocity * mean[2],
+                self._std_weight_velocity * mean[3],
+                self._std_weight_velocity * mean[2],
+                self._std_weight_velocity * mean[3],
+            ]
+        )
+        mean = np.array(mean, dtype=np.float64, copy=True)
+        mean[:4] += mean[4:]
+        covariance = np.array(covariance, dtype=np.float64, copy=True)
+        covariance[:4, :4] += covariance[:4, 4:] + covariance[4:, :4] + covariance[4:, 4:]
+        covariance[:4, 4:] += covariance[4:, 4:]
+        covariance[4:, :4] += covariance[4:, 4:]
+        covariance[range(8), range(8)] += diag
         return mean, covariance
 
     def project(self, mean: np.ndarray, covariance: np.ndarray, confidence: float | None = None):
@@ -405,19 +411,20 @@ class KalmanFilterXYWH(KalmanFilterXYAH):
             >>> covariance = np.eye(8)
             >>> projected_mean, projected_cov = kf.project(mean, covariance)
         """
-        std = [
-            self._std_weight_position * mean[2],
-            self._std_weight_position * mean[3],
-            self._std_weight_position * mean[2],
-            self._std_weight_position * mean[3],
-        ]
-        innovation_cov = np.diag(np.square(std))
+        diag = np.square(
+            [
+                self._std_weight_position * mean[2],
+                self._std_weight_position * mean[3],
+                self._std_weight_position * mean[2],
+                self._std_weight_position * mean[3],
+            ]
+        )
         if confidence is not None:  # NSA-Kalman: scale measurement noise by detection confidence (StrongSORT)
-            innovation_cov *= max(1.0 - float(confidence), 0.05)
+            diag *= max(1.0 - float(confidence), 0.05)
 
-        mean = mean[:4].copy()
-        covariance = covariance[:4, :4]
-        return mean, covariance + innovation_cov
+        projected_cov = np.array(covariance[:4, :4], dtype=np.float64, copy=True)
+        projected_cov[range(4), range(4)] += diag
+        return mean[:4].copy(), projected_cov
 
     def multi_predict(self, mean: np.ndarray, covariance: np.ndarray):
         """Run Kalman filter prediction step (Vectorized version).
@@ -450,12 +457,13 @@ class KalmanFilterXYWH(KalmanFilterXYAH):
         ]
         sqr = np.square(np.r_[std_pos, std_vel]).T
 
-        motion_cov = np.zeros((sqr.shape[0], 8, 8))
-        motion_cov[:, range(8), range(8)] = sqr
-
-        mean = np.dot(mean, self._motion_mat.T)
-        left = np.dot(self._motion_mat, covariance).transpose((1, 0, 2))
-        covariance = np.dot(left, self._motion_mat.T) + motion_cov
+        mean = np.array(mean, dtype=np.float64, copy=True)
+        mean[:, :4] += mean[:, 4:]
+        covariance = np.array(covariance, dtype=np.float64, copy=True)
+        covariance[:, :4, :4] += covariance[:, :4, 4:] + covariance[:, 4:, :4] + covariance[:, 4:, 4:]
+        covariance[:, :4, 4:] += covariance[:, 4:, 4:]
+        covariance[:, 4:, :4] += covariance[:, 4:, 4:]
+        covariance[:, range(8), range(8)] += sqr
 
         return mean, covariance
 

@@ -79,8 +79,8 @@ class HungarianMatcher(nn.Module):
         the optimal bipartite assignment between predictions and ground truth.
 
         Args:
-            pred_bboxes (torch.Tensor): Predicted bounding boxes with shape (batch_size, num_queries, 4) or
-                (num_layers, batch_size, num_queries, 4).
+            pred_bboxes (torch.Tensor): Predicted bounding boxes with shape (batch_size, num_queries, 4) or (num_layers,
+                batch_size, num_queries, 4).
             pred_scores (torch.Tensor): Predicted classification scores with shape (batch_size, num_queries,
                 num_classes) or (num_layers, batch_size, num_queries, num_classes).
             gt_bboxes (torch.Tensor): Ground truth bounding boxes with shape (num_gts, 4).

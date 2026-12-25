@@ -39,11 +39,10 @@ def _platform_client(max_retries=1):
 
     from ultralytics import Platform
 
-    if _http is None:
-        with _http_lock:
-            if _http is None:
-                _http = httpx2.Client(follow_redirects=True)
-                atexit.register(_http.close)
+    with _http_lock:
+        if _http is None:
+            _http = httpx2.Client(follow_redirects=True)
+            atexit.register(_http.close)
     return Platform(
         api_key=_api_key,
         base_url=PLATFORM_URL,

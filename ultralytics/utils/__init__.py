@@ -1249,8 +1249,7 @@ def get_user_config_dir(sub_dir="Ultralytics"):
         if env_dir := os.getenv("YOLO_CONFIG_DIR"):
             p = Path(env_dir).expanduser() / sub_dir
         elif LINUX:
-            xdg = os.getenv("XDG_CONFIG_HOME")
-            p = (Path(xdg) if xdg is not None else Path.home() / ".config") / sub_dir
+            p = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / sub_dir
         elif WINDOWS:
             p = Path.home() / "AppData" / "Roaming" / sub_dir
         elif MACOS:

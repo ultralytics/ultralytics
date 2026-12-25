@@ -156,9 +156,9 @@ class Attention(nn.Module):
 
         self.freqs_cis = freqs_cis.to(self.qkv.weight.device)
 
-    def _apply(self, fn, recurse=True):
+    def _apply(self, fn, *args, **kwargs):
         """Keep complex RoPE frequencies on the module device without casting their dtype."""
-        super()._apply(fn, recurse)
+        super()._apply(fn, *args, **kwargs)
         if self.freqs_cis is not None:
             self.freqs_cis = self.freqs_cis.to(self.qkv.weight.device)
         return self

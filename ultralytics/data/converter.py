@@ -244,7 +244,9 @@ def coco80_to_coco91_class() -> list[int]:
     ]
 
 
-def _coco_seg_to_yolo(seg, box: list[float], w: int, h: int, dtype=np.float64) -> tuple[list[float], bool, bool]:
+def _convert_coco_polygon_to_yolo(
+    seg, box: list[float], w: int, h: int, dtype=np.float64
+) -> tuple[list[float], bool, bool]:
     """Convert a COCO polygon list to normalized YOLO segment coordinates, falling back to a box polygon.
 
     Returns:
@@ -371,7 +373,7 @@ def convert_coco(
                         mask = decode(segmToRle(seg, w, h))
                         contours = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
                         seg = [c.ravel().tolist() for c in contours]
-                    s, fell_back, _ = _coco_seg_to_yolo(seg, box, w, h)
+                    s, fell_back, _ = _convert_coco_polygon_to_yolo(seg, box, w, h)
                     dropped |= fell_back
                     segments.append([cls, *s])
 

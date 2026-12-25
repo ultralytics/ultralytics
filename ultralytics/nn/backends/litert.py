@@ -46,9 +46,10 @@ class LiteRTBackend(BaseBackend):
         device = {"XPU": "GPU", "NPU": "NPU"}.get(raw_device.upper().partition(":")[0])
         self.device = torch.device("cpu")
         self.intel = self.format == "litert" and device is not None
+        if self.format != "edgetpu":
+            LOGGER.info(f"Loading {tflite_file} for LiteRT inference...")
 
         if self.intel:  # Intel OpenVINO plugin through CompiledModel
-            LOGGER.info(f"Loading {tflite_file} for LiteRT inference...")
             check_requirements(["ai-edge-litert>=2.3.0", "ai-edge-litert-sdk-intel>=2.3.0"])
             from ai_edge_litert.compiled_model import CompiledModel, HardwareAccelerator, IntelOpenVinoOptions, Options
 
@@ -70,7 +71,6 @@ class LiteRTBackend(BaseBackend):
         else:
             delegates = []
             if self.format == "nxp":
-                LOGGER.info(f"Loading {tflite_file} for LiteRT inference...")
                 from tflite_runtime.interpreter import Interpreter, load_delegate
 
                 delegates = [load_delegate("libneutron_delegate.so")]
@@ -93,7 +93,6 @@ class LiteRTBackend(BaseBackend):
                 ]
                 delegates = [load_delegate(delegate, options={"device": tpu_device})]
             else:
-                LOGGER.info(f"Loading {tflite_file} for LiteRT inference...")
                 check_requirements("ai-edge-litert>=2.1.4")
                 from ai_edge_litert.interpreter import Interpreter
 

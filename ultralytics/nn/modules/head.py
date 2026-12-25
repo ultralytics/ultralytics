@@ -462,6 +462,8 @@ class OBB(Detect):
         >>> outputs = obb(x)
     """
 
+    _squash_angle = True
+
     def __init__(
         self, nc: int = 80, ne: int = 1, reg_max: int = 16, end2end: bool = False, ch: list[int] | tuple[int, ...] = ()
     ):
@@ -497,8 +499,6 @@ class OBB(Detect):
         preds = super()._inference(x)
         return torch.cat([preds, x["angle"]], dim=1)
 
-    _squash_angle = True
-
     def forward_head(
         self, x: list[torch.Tensor], box_head: torch.nn.Module, cls_head: torch.nn.Module, angle_head: torch.nn.Module
     ) -> dict[str, torch.Tensor]:
@@ -526,9 +526,6 @@ class OBB26(OBB):
     Attributes:
         ne (int): Number of extra parameters.
         cv4 (nn.ModuleList): Convolution layers for angle prediction.
-
-    Methods:
-        forward_head: Concatenate and return predicted bounding boxes, class probabilities, and raw angles.
 
     Examples:
         Create an OBB26 detection head
@@ -560,6 +557,8 @@ class Pose(Detect):
         >>> x = [torch.randn(1, 256, 80, 80), torch.randn(1, 512, 40, 40), torch.randn(1, 1024, 20, 20)]
         >>> outputs = pose(x)
     """
+
+    _kpt_anchor_offset = True
 
     def __init__(
         self,
@@ -612,8 +611,6 @@ class Pose(Detect):
             preds["kpts"] = torch.cat([pose_head[i](x[i]).view(bs, self.nk, -1) for i in range(self.nl)], 2)
         return preds
 
-    _kpt_anchor_offset = True
-
     def kpts_decode(self, kpts: torch.Tensor) -> torch.Tensor:
         """Decode keypoints from predictions."""
         bs = kpts.shape[0]
@@ -637,7 +634,6 @@ class Pose26(Pose):
 
     Methods:
         forward: Perform forward pass through YOLO model and return predictions.
-        kpts_decode: Decode keypoints from predictions.
 
     Examples:
         Create a pose detection head
@@ -645,6 +641,8 @@ class Pose26(Pose):
         >>> x = [torch.randn(1, 256, 80, 80), torch.randn(1, 512, 40, 40), torch.randn(1, 1024, 20, 20)]
         >>> outputs = pose(x)
     """
+
+    _kpt_anchor_offset = False
 
     def __init__(
         self,
@@ -720,8 +718,6 @@ class Pose26(Pose):
                     [kpts_sigma_head[i](features[i]).view(bs, self.nk_sigma, -1) for i in range(self.nl)], 2
                 )
         return preds
-
-    _kpt_anchor_offset = False
 
     def fuse(self) -> None:
         """Remove the unused detection branch and training-only layers for inference."""

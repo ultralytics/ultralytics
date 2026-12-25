@@ -37,7 +37,7 @@ from .augment import (
     v8_transforms,
 )
 from .base import BaseDataset
-from .converter import _coco_seg_to_yolo
+from .converter import _convert_coco_polygon_to_yolo
 from .utils import (
     HELP_URL,
     IMG_FORMATS,
@@ -790,7 +790,7 @@ class GroundingDataset(YOLODataset):
                     bboxes.append(box)
                     raw_seg = ann.get("segmentation")
                     segmented |= raw_seg is not None
-                    s, _, partial = _coco_seg_to_yolo(raw_seg, box, w, h, dtype=np.float32)
+                    s, _, partial = _convert_coco_polygon_to_yolo(raw_seg, box, w, h, dtype=np.float32)
                     dropped |= bool(raw_seg) and partial
                     segments.append([cls, *s])
             lb = np.array(bboxes, dtype=np.float32) if len(bboxes) else np.zeros((0, 5), dtype=np.float32)

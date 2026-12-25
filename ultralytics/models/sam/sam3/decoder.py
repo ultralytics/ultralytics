@@ -185,7 +185,6 @@ class TransformerDecoder(nn.Module):
         self,
         d_model: int,
         frozen: bool,
-        interaction_layer,
         layer,
         num_layers: int,
         num_queries: int,
@@ -259,7 +258,6 @@ class TransformerDecoder(nn.Module):
             self.boxRPB_embed_x = MLP(n_input, d_model, nheads, 2)
             self.boxRPB_embed_y = MLP(n_input, d_model, nheads, 2)
 
-        assert interaction_layer is None, "interaction_layer is not supported"
         if frozen:
             for p in self.parameters():
                 p.requires_grad_(False)

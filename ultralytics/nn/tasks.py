@@ -97,6 +97,8 @@ from ultralytics.utils.loss import (
     PoseLoss26,
     SegmentLoss26,
     SemanticSegmentationLoss,
+    TVPDetectLoss,
+    TVPSegmentLoss,
     v8ClassificationLoss,
     v8DetectionLoss,
     v8OBBLoss,
@@ -1213,6 +1215,8 @@ class YOLOEModel(DetectionModel):
         >>> results = model.predict(image_tensor, tpe=text_embeddings)
     """
 
+    _tvp_loss_cls = TVPDetectLoss
+
     def __init__(self, cfg="yoloe-v8s.yaml", ch=3, nc=None, verbose=True):
         """Initialize YOLOE model with given config and parameters.
 
@@ -1419,8 +1423,6 @@ class YOLOEModel(DetectionModel):
 
         return self._predict_once(x, profile, embed, run_layer=_run_layer)
 
-    _tvp_loss_name = "TVPDetectLoss"
-
     def loss(self, batch, preds=None):
         """Compute loss.
 
@@ -1434,13 +1436,10 @@ class YOLOEModel(DetectionModel):
         """
         if getattr(self, "criterion", None) is None:
             if batch.get("visuals", None) is not None:
-                from ultralytics.utils import loss as loss_mod
-
-                tvp_loss = getattr(loss_mod, self._tvp_loss_name)
                 self.criterion = (
-                    E2ELoss(self, tvp_loss)
+                    E2ELoss(self, self._tvp_loss_cls)
                     if getattr(self.model[-1], "one2one_cv2", None) is not None
-                    else tvp_loss(self)
+                    else self._tvp_loss_cls(self)
                 )
             else:
                 self.criterion = self.init_criterion()
@@ -1461,7 +1460,6 @@ class YOLOESegModel(YOLOEModel, SegmentationModel):
 
     Methods:
         __init__: Initialize YOLOE segmentation model.
-        loss: Compute loss with prompts for segmentation.
 
     Examples:
         Initialize a YOLOE segmentation model
@@ -1469,7 +1467,7 @@ class YOLOESegModel(YOLOEModel, SegmentationModel):
         >>> results = model.predict(image_tensor, tpe=text_embeddings)
     """
 
-    _tvp_loss_name = "TVPSegmentLoss"
+    _tvp_loss_cls = TVPSegmentLoss
 
     def __init__(self, cfg="yoloe-v8s-seg.yaml", ch=3, nc=None, verbose=True):
         """Initialize YOLOE segmentation model with given config and parameters.

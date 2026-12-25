@@ -125,7 +125,6 @@ def _create_sam3_transformer() -> TransformerWrapper:
         boxRPB="log",
         d_model=256,
         frozen=False,
-        interaction_layer=None,
         dac_use_selfatt_ln=True,
         use_act_checkpoint=True,
         presence_token=True,

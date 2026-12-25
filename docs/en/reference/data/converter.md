@@ -20,7 +20,7 @@ keywords: Ultralytics, data conversion, YOLO models, COCO, DOTA, YOLO bbox2segme
 
 <br><br><hr><br>
 
-## ::: ultralytics.data.converter._coco_seg_to_yolo
+## ::: ultralytics.data.converter._convert_coco_polygon_to_yolo
 
 <br><br><hr><br>
 

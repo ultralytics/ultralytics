@@ -998,7 +998,6 @@ class SAM2VideoPredictor(SAM2Predictor):
         Raises:
             RuntimeError: If no prompts have been added to the inference state.
         """
-        frame = frame_idx
         output_dict = inference_state["output_dict"]
         obj_ids = inference_state["obj_ids"]
         consolidated_frame_inds = inference_state["consolidated_frame_inds"]
@@ -1006,20 +1005,20 @@ class SAM2VideoPredictor(SAM2Predictor):
         if len(output_dict["cond_frame_outputs"]) == 0:
             raise RuntimeError("No points are provided; please add points first")
 
-        if frame in consolidated_frame_inds["cond_frame_outputs"]:
+        if frame_idx in consolidated_frame_inds["cond_frame_outputs"]:
             storage_key = "cond_frame_outputs"
-            current_out = output_dict[storage_key][frame]
+            current_out = output_dict[storage_key][frame_idx]
             if self.clear_non_cond_mem_around_input and (self.clear_non_cond_mem_for_multi_obj or batch_size <= 1):
                 # clear non-conditioning memory of the surrounding frames
-                self._clear_non_cond_mem_around_input(frame, inference_state)
-        elif frame in consolidated_frame_inds["non_cond_frame_outputs"]:
+                self._clear_non_cond_mem_around_input(frame_idx, inference_state)
+        elif frame_idx in consolidated_frame_inds["non_cond_frame_outputs"]:
             storage_key = "non_cond_frame_outputs"
-            current_out = output_dict[storage_key][frame]
+            current_out = output_dict[storage_key][frame_idx]
         else:
             storage_key = "non_cond_frame_outputs"
             current_out = self._run_single_frame_inference(
                 output_dict=output_dict,
-                frame_idx=frame,
+                frame_idx=frame_idx,
                 batch_size=batch_size,
                 is_init_cond_frame=False,
                 point_inputs=None,
@@ -1028,12 +1027,12 @@ class SAM2VideoPredictor(SAM2Predictor):
                 run_mem_encoder=run_mem_encoder,
                 inference_state=inference_state,
             )
-            output_dict[storage_key][frame] = current_out
-            self._prune_non_cond_memory(frame, inference_state=inference_state)
+            output_dict[storage_key][frame_idx] = current_out
+            self._prune_non_cond_memory(frame_idx, inference_state=inference_state)
         # Create slices of per-object outputs for subsequent interaction with each
         # individual object after tracking.
-        self._add_output_per_object(frame, current_out, storage_key, inference_state=inference_state)
-        inference_state["frames_already_tracked"].add(frame)
+        self._add_output_per_object(frame_idx, current_out, storage_key, inference_state=inference_state)
+        inference_state["frames_already_tracked"].add(frame_idx)
         pred_masks = current_out["pred_masks"].flatten(0, 1)
         obj_scores = current_out["object_score_logits"]
 

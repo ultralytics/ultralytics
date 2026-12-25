@@ -60,13 +60,13 @@ hyphens, and it must not already be taken.
 
     You can own up to 5 teams. To create another, you must first delete or transfer ownership of an existing team.
 
-![Ultralytics Platform Teams Create Team Landing](https://cdn.ul.run/i/51a4acbc89c4c4d652ebcdd6e78f7b7b.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Create Team Landing](https://cdn.ul.run/i/3c040a9a50c018f9a7c234373a6ca2a5.avif)<!-- screenshot -->
 
 ## Switching Workspaces
 
 Switch between your personal account and team workspaces using the workspace switcher in the sidebar. All teams you belong to appear in the list.
 
-![Ultralytics Platform Teams Workspace Switcher Dropdown](https://cdn.ul.run/i/d30dae62950d5f88c39c3f8b59d154b2.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Workspace Switcher Dropdown](https://cdn.ul.run/i/fa7bca88f26994042b131d611632759c.avif)<!-- screenshot -->
 
 When you switch to a team workspace, all resources you see and create belong to that team. Your personal workspace resources remain separate.
 

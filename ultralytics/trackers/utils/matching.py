@@ -30,12 +30,11 @@ def linear_assignment(cost_matrix: np.ndarray, thresh: float):
     x, y = linear_sum_assignment(np.minimum(cost, np.nextafter(float(thresh), np.inf)))  # row x, col y
     keep = cost[x, y] <= thresh
     x, y = x[keep], y[keep]
-    matches = np.column_stack((x, y)) if x.size else np.empty((0, 2), dtype=int)
     unmatched_a = np.ones(cost.shape[0], dtype=bool)
     unmatched_b = np.ones(cost.shape[1], dtype=bool)
     unmatched_a[x] = False
     unmatched_b[y] = False
-    return matches, np.flatnonzero(unmatched_a), np.flatnonzero(unmatched_b)
+    return np.column_stack((x, y)), np.flatnonzero(unmatched_a), np.flatnonzero(unmatched_b)
 
 
 def iou_distance(atracks: list, btracks: list) -> np.ndarray:

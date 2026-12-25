@@ -987,17 +987,19 @@ def linear_sum_assignment(cost_matrix):
             return best_j[order], (ar - 1)[order]
         return ar - 1, best_j
 
-    # Reduce square matrices (row + column mins) to tighten duals before augmenting
+    # Reduce square matrices (row + column mins) to tighten duals before augmenting, skipping on overflow
     if n == m:
-        a = a - row_min[:, None]
-        col_min = a.min(axis=0)
-        if np.any(col_min == np.inf):
-            raise ValueError("cost matrix is infeasible")
-        if col_min.any():
-            a -= col_min
-            best_j = a.argmin(axis=1)
-            p.fill(0)
-            p[best_j] = ar
+        red = a - row_min[:, None]
+        if (np.isinf(red) == np.isinf(a)).all():
+            a = red
+            col_min = a.min(axis=0)
+            if np.any(col_min == np.inf):
+                raise ValueError("cost matrix is infeasible")
+            if col_min.any():
+                a -= col_min
+                best_j = a.argmin(axis=1)
+                p.fill(0)
+                p[best_j] = ar
 
     v = np.zeros(m, dtype=np.float64)  # column dual potentials
     unmatched = np.flatnonzero(p[best_j] != ar)
@@ -1009,7 +1011,7 @@ def linear_sum_assignment(cost_matrix):
             urows = p[ucols] - 1
             sub = a[urows]
             ri = np.arange(len(urows))
-            diag = 0.0 if n == m else sub[ri, ucols]
+            diag = sub[ri, ucols]
             sub[ri, ucols] = np.inf
             mu = sub.min(axis=1) - diag
             fin = np.isfinite(mu) & (mu > 0)
@@ -1033,10 +1035,10 @@ def linear_sum_assignment(cost_matrix):
             j2 = int(rc.argmin())
             u2 = rc[j2]
             if u1 < u2:
-                if not np.isfinite(u2 - u1) or steps >= 12:
+                if steps >= 12 or not np.isfinite(nv := v[j1] - (u2 - u1)):
                     rem.append(r)
                     break
-                v[j1] -= u2 - u1
+                v[j1] = nv
                 p[j1], r, steps = r + 1, int(p[j1]) - 1, steps + 1
             elif not p[j2]:
                 p[j2] = r + 1
@@ -1054,7 +1056,7 @@ def linear_sum_assignment(cost_matrix):
         for _ in range(n + 1):
             j0 = int(minv.argmin())
             delta = minv[j0]
-            if delta == np.inf:
+            if not np.isfinite(delta):
                 raise ValueError("cost matrix is infeasible")
             if not p[j0]:
                 break
@@ -1068,7 +1070,8 @@ def linear_sum_assignment(cost_matrix):
             vm[j0], minv[j0] = -np.inf, np.inf
             row = a[p[j0] - 1]
             cur = row - vm
-            cur -= row[j0] - v[j0] - delta
+            cur -= row[j0] - v[j0]
+            cur += delta
             costs.append(cur)
             np.minimum(minv, cur, out=minv)
         if cols:

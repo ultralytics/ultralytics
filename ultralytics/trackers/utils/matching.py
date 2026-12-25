@@ -1,63 +1,41 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-from functools import lru_cache
-
 import numpy as np
 
 from ultralytics.utils.metrics import batch_probiou, bbox_ioa
+from ultralytics.utils.ops import linear_sum_assignment
 
 
-@lru_cache(maxsize=1)
-def _get_lapjv():
-    """Load the LAP solver only when a tracker needs it."""
-    from ultralytics.utils.checks import check_requirements
-
-    check_requirements("lap>=0.5.12")
-    from lap import lapjv
-
-    return lapjv
-
-
-def linear_assignment(cost_matrix: np.ndarray, thresh: float, use_lap: bool = True):
-    """Perform linear assignment using either lap.lapjv or `ultralytics.utils.ops.linear_sum_assignment`.
+def linear_assignment(cost_matrix: np.ndarray, thresh: float):
+    """Perform thresholded linear assignment using `ultralytics.utils.ops.linear_sum_assignment`.
 
     Args:
         cost_matrix (np.ndarray): The matrix containing cost values for assignments, with shape (N, M).
         thresh (float): Threshold for considering an assignment valid.
-        use_lap (bool): Use lap.lapjv for the assignment. If False, ops.linear_sum_assignment is used.
 
     Returns:
-        matched_indices (list[list[int]] | np.ndarray): Matched indices of shape (K, 2), where K is the number of
-            matches.
-        unmatched_a (tuple | list | np.ndarray): Unmatched indices from the first set.
-        unmatched_b (tuple | list | np.ndarray): Unmatched indices from the second set.
+        matched_indices (np.ndarray): Matched indices of shape (K, 2), where K is the number of matches.
+        unmatched_a (tuple | np.ndarray): Unmatched indices from the first set.
+        unmatched_b (tuple | np.ndarray): Unmatched indices from the second set.
 
     Examples:
         >>> cost_matrix = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
         >>> thresh = 5.0
-        >>> matched_indices, unmatched_a, unmatched_b = linear_assignment(cost_matrix, thresh, use_lap=True)
+        >>> matched_indices, unmatched_a, unmatched_b = linear_assignment(cost_matrix, thresh)
     """
     if cost_matrix.size == 0:
         return np.empty((0, 2), dtype=int), tuple(range(cost_matrix.shape[0])), tuple(range(cost_matrix.shape[1]))
 
-    if use_lap:
-        x, y = _get_lapjv()(cost_matrix, extend_cost=True, cost_limit=thresh, return_cost=False)
-        matches = [[ix, mx] for ix, mx in enumerate(x) if mx >= 0]
-        unmatched_a = np.where(x < 0)[0]
-        unmatched_b = np.where(y < 0)[0]
-    else:
-        from ultralytics.utils.ops import linear_sum_assignment
-
-        x, y = linear_sum_assignment(np.minimum(cost_matrix, thresh))  # row x, col y
-        matches = np.asarray([[x[i], y[i]] for i in range(len(x)) if cost_matrix[x[i], y[i]] <= thresh])
-        if len(matches) == 0:
-            unmatched_a = list(np.arange(cost_matrix.shape[0]))
-            unmatched_b = list(np.arange(cost_matrix.shape[1]))
-        else:
-            unmatched_a = list(frozenset(np.arange(cost_matrix.shape[0])) - frozenset(matches[:, 0]))
-            unmatched_b = list(frozenset(np.arange(cost_matrix.shape[1])) - frozenset(matches[:, 1]))
-
-    return matches, unmatched_a, unmatched_b
+    cost = np.asarray(cost_matrix, dtype=np.float64)
+    x, y = linear_sum_assignment(np.minimum(cost, np.nextafter(float(thresh), np.inf)))  # row x, col y
+    keep = cost[x, y] <= thresh
+    x, y = x[keep], y[keep]
+    matches = np.column_stack((x, y)) if x.size else np.empty((0, 2), dtype=int)
+    unmatched_a = np.ones(cost.shape[0], dtype=bool)
+    unmatched_b = np.ones(cost.shape[1], dtype=bool)
+    unmatched_a[x] = False
+    unmatched_b[y] = False
+    return matches, np.flatnonzero(unmatched_a), np.flatnonzero(unmatched_b)
 
 
 def iou_distance(atracks: list, btracks: list) -> np.ndarray:

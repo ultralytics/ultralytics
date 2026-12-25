@@ -119,7 +119,7 @@ class SAM3SemanticModel(torch.nn.Module):
             img_pos_embeds=img_pos_embeds,
         )
         if visual_prompt_embed is None:
-            visual_prompt_embed = torch.zeros((0, *geo_feats.shape[1:]), device=geo_feats.device)
+            visual_prompt_embed = torch.zeros((0, *geo_feats.shape[1:]), device=geo_feats.device, dtype=geo_feats.dtype)
             visual_prompt_mask = torch.zeros(
                 (*geo_masks.shape[:-1], 0),
                 device=geo_masks.device,

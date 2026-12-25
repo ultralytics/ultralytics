@@ -334,8 +334,11 @@ def onnx2engine(
     # Engine builder
     builder = trt.Builder(logger)
     config = builder.create_builder_config()
-    if optimize and hasattr(config, "builder_optimization_level"):  # TensorRT >= 8.6
-        config.builder_optimization_level = 5  # longer build, faster engine; TensorRT defaults to 3
+    if optimize:
+        if hasattr(config, "builder_optimization_level"):  # TensorRT >= 8.6
+            config.builder_optimization_level = 5  # longer build, faster engine; TensorRT defaults to 3
+        else:
+            LOGGER.warning(f"{prefix} optimize=True requires TensorRT>=8.6 (got {trt.__version__}), ignoring.")
     workspace_bytes = int((workspace or 0) * (1 << 30))
     trt_major = int(trt.__version__.split(".", 1)[0])
     is_trt10 = trt_major >= 10

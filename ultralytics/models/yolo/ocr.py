@@ -263,16 +263,17 @@ class OCRModel(nn.Module):
         **kwargs: Any,
     ) -> Path:
         """Export this `.pt` OCR model to a presaved OpenVINO directory or single-file TensorRT `.engine`."""
+        fmt = format.lower().strip()
         if bad := {
             k: v
             for k, v in kwargs.items()
             if k != "model"
             and not (k == "mode" and v == "export")
             and not (k == "quantize" and v in {None, 16})
+            and not (k == "optimize" and isinstance(v, bool) and fmt in {"engine", "tensorrt"})
             and (k not in DEFAULT_CFG_DICT or v != DEFAULT_CFG_DICT[k])
         }:
             raise ValueError(f"Unsupported OCR export arguments: {bad}")
-        fmt = format.lower().strip()
         src_path = Path(self.pt_path)
         raw_imgsz = imgsz or self.args.get("imgsz", 1920)
         sz = max(int(x) for x in raw_imgsz) if isinstance(raw_imgsz, (list, tuple)) else int(raw_imgsz)
@@ -361,12 +362,14 @@ class OCRModel(nn.Module):
                             "output2": {2: "h4", 3: "w4"},
                         },
                     )
+                    optimize = bool(kwargs.get("optimize", False))
                     onnx2engine(
                         str(det_onnx),
                         det_eng,
                         workspace=workspace,
                         quantize=16,
                         profiles={"images": ((1, 3, 32, 32), (1, 3, 1280, 1920), (1, 3, 2048, 2048))},
+                        optimize=optimize,
                     )
                     torch2onnx(
                         head_m,
@@ -377,7 +380,14 @@ class OCRModel(nn.Module):
                         output_names=["output0", "output1"],
                         dynamic=head_dyn,
                     )
-                    onnx2engine(str(head_onnx), head_eng, workspace=workspace, quantize=16, profiles=head_prof)
+                    onnx2engine(
+                        str(head_onnx),
+                        head_eng,
+                        workspace=workspace,
+                        quantize=16,
+                        profiles=head_prof,
+                        optimize=optimize,
+                    )
                     det_b, head_b = det_eng.read_bytes(), head_eng.read_bytes()
                     meta_b = json.dumps({**base_meta, "det_bytes": len(det_b)}, ensure_ascii=False).encode("utf-8")
                     tmp_eng.write_bytes(len(meta_b).to_bytes(4, "little") + meta_b + det_b + head_b)

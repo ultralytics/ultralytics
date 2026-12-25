@@ -1244,18 +1244,19 @@ def get_user_config_dir(sub_dir="Ultralytics"):
     Raises:
         ValueError: If the operating system is not supported and YOLO_CONFIG_DIR is not set.
     """
-    if env_dir := os.getenv("YOLO_CONFIG_DIR"):
-        p = Path(env_dir).expanduser() / sub_dir
-    elif LINUX:
-        p = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config")) / sub_dir
-    elif WINDOWS:
-        p = Path.home() / "AppData" / "Roaming" / sub_dir
-    elif MACOS:
-        p = Path.home() / "Library" / "Application Support" / sub_dir
-    else:
-        raise ValueError(f"Unsupported operating system: {platform.system()}")
-
-    with contextlib.suppress(OSError):  # create if possible
+    p = "~"
+    # Create if possible; Path.home() raises KeyError (3.8-3.9) or RuntimeError (3.10+) when HOME and passwd are absent
+    with contextlib.suppress(OSError, RuntimeError, KeyError):
+        if env_dir := os.getenv("YOLO_CONFIG_DIR"):
+            p = Path(env_dir).expanduser() / sub_dir
+        elif LINUX:
+            p = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / sub_dir
+        elif WINDOWS:
+            p = Path.home() / "AppData" / "Roaming" / sub_dir
+        elif MACOS:
+            p = Path.home() / "Library" / "Application Support" / sub_dir
+        else:
+            raise ValueError(f"Unsupported operating system: {platform.system()}")
         p.mkdir(parents=True, exist_ok=True)
         return p
 

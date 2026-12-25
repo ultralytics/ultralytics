@@ -28,6 +28,21 @@ _api_key = None
 _executor = ThreadPoolExecutor(max_workers=10)
 
 
+def _platform_client(max_retries):
+    """Return a Platform SDK client that follows redirects and retries POST requests."""
+    import httpx2
+
+    from ultralytics import Platform
+
+    return Platform(
+        api_key=_api_key,
+        base_url=PLATFORM_URL,
+        max_retries=max_retries,
+        retry_methods=("POST",),
+        http_client=httpx2.Client(follow_redirects=True),
+    )
+
+
 def slugify(text):
     """Convert text to URL-safe slug (e.g., 'My Project 1' -> 'my-project-1')."""
     if not text:
@@ -88,23 +103,15 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
     global _api_key
     if not _api_key:
         return None
-    import httpx2
-
-    from ultralytics import APIError, Platform
+    from ultralytics import APIError
 
     identity = {"model_id": model_id} if model_id else {"project": project, "name": name}
     try:
-        with Platform(
-            api_key=_api_key,
-            base_url=PLATFORM_URL,
-            max_retries=retry - 1,
-            retry_methods=("POST",),
-            http_client=httpx2.Client(follow_redirects=True),
-        ) as client:
+        with _platform_client(retry - 1) as client:
             response = client.training.metrics(
                 event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
             )
-            return response if isinstance(response, dict) else None
+        return response if isinstance(response, dict) else None
     except Exception as error:
         if isinstance(error, APIError) and error.status_code == 401:
             if os.getenv("ALPHA_JOB_ID"):  # a cloud run without a valid key can only end
@@ -144,27 +151,19 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
         LOGGER.warning(f"{PREFIX}File not found: {file_path}")
         return None
     file_size = file_path.stat().st_size
-    import httpx2
-
-    from ultralytics import APIError, Platform
+    from ultralytics import APIError
 
     identity = {"model_id": model_id} if model_id else {"project": project, "name": name}
     if run_id:
         identity["run_id"] = run_id
 
     try:
-        with Platform(
-            api_key=_api_key,
-            base_url=PLATFORM_URL,
-            max_retries=2,
-            retry_methods=("POST",),
-            http_client=httpx2.Client(follow_redirects=True),
-        ) as client:
+        with _platform_client(2) as client:
             data = client.models.upload_checkpoint(
                 filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
             )
-            if not isinstance(data, dict):
-                raise TypeError("Invalid Platform upload response")
+        if not isinstance(data, dict):
+            raise TypeError("Invalid Platform upload response")
     except Exception as error:
         detail = f"HTTP {error.status_code}" if isinstance(error, APIError) else str(error)
         LOGGER.warning(f"{PREFIX}Failed to get upload URL: {detail}")

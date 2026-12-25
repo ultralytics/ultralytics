@@ -1259,10 +1259,10 @@ class ClassificationDataset:
             fraction = 1.0 if data.get("complete") else get_split_fraction(args.fraction, split)
             kwargs = {"single_cls": args.single_cls, "classes": args.classes, "fraction": fraction}
             labels = YOLODataset(root, data=data, augment=False, prefix=self.prefix, **kwargs).labels
-            if augment and not any(len(x["cls"]) for x in labels):  # e.g. a YAML of class folders
-                raise ValueError(f"No labels found in {root}. See https://docs.ultralytics.com/datasets/classify")
             nc = len(names or data["names"])
-            self.samples = [(x["im_file"], np.isin(range(nc), x["cls"]).astype(np.float32)) for x in labels]
+            self.samples = [(x["im_file"], np.isin(range(nc), x["cls"])) for x in labels]
+            if not any(y.any() for _, y in self.samples):  # e.g. a YAML of class folders
+                raise ValueError(f"No labels found in {root}. See https://docs.ultralytics.com/datasets/classify")
             self.root = root
             self._setup(args, augment)
             return

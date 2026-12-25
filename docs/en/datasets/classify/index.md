@@ -7,7 +7,7 @@ keywords: YOLO, image classification, dataset structure, CIFAR-10, Ultralytics, 
 
 # Image Classification Datasets Overview
 
-Use folder names as class labels. For example, put cat images in `train/cat/` and `val/cat/`, then pass the parent dataset directory to [train](#usage). See the [complete folder structure](#folder-structure-example).
+Use folder names as class labels. For example, put cat images in `train/cat/` and `val/cat/`, then pass the parent dataset directory to [train](#usage). See the [complete folder structure](#folder-structure-example), or use [label files](#multi-label-datasets) if an image can have several labels.
 
 ## Dataset Structure for YOLO Classification Tasks
 

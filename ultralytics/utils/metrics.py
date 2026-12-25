@@ -1468,8 +1468,7 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
         if self.multi_label:  # rank the images by each class's score, as detection ranks boxes
             cls = torch.arange(targets.shape[1]).repeat(len(targets)).numpy()
             tp = targets.flatten().numpy() > 0
-            ap = ap_per_class(tp[:, None], pred.flatten().numpy(), cls, cls[tp])[5]
-            self.map = float(ap.mean()) if len(ap) else 0.0
+            self.map = float(ap_per_class(tp[:, None], pred.flatten().numpy(), cls, cls[tp])[5].mean())
             return
         correct = (targets[:, None] == pred).float()
         acc = torch.stack((correct[:, 0], correct.max(1).values), dim=1)  # (top1, top5) accuracy

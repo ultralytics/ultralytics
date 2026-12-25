@@ -484,8 +484,8 @@ class YOLOE(Model):
                 are computed.
             visual_prompts (dict[str, np.ndarray | list[np.ndarray]], optional): Dictionary containing visual prompts
                 for the model. Must include 'bboxes' and 'cls' keys when non-empty, holding either flat arrays or one
-                array per image for an explicit list, tuple, or 4-D tensor. They describe refer_image if given, else
-                source.
+                array per image for an explicit list, tuple, or 4-D tensor. They describe refer_image if given,
+                else source.
             refer_image (str | PIL.Image | np.ndarray | torch.Tensor | list, optional): Reference image for visual
                 prompts, or several that share class IDs, with each class averaged over the images that show it.
             predictor (type, optional): Visual-prompt predictor class. Defaults to the predictor matching the model

@@ -961,15 +961,16 @@ def linear_sum_assignment(cost_matrix):
         >>> float(cost[row_ind, col_ind].sum())
         5.0
     """
-    a = np.asarray(cost_matrix, dtype=np.float64)
+    a = np.asarray(cost_matrix)
     if a.ndim != 2:
         raise ValueError(f"expected a 2D array, got {a.ndim}D")
     n, m = a.shape
     if n == 0 or m == 0:
         return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
     transposed = n > m
+    a = np.ascontiguousarray(a.T if transposed else a, dtype=np.float64)
     if transposed:
-        a, n, m = a.T, m, n  # ensure rows <= columns
+        n, m = m, n  # ensure rows <= columns
 
     # Phase 1: Greedy row match with zero-copy fast exit when every row claims a distinct column
     best_j = a.argmin(axis=1)
@@ -1085,6 +1086,8 @@ def linear_sum_assignment(cost_matrix):
 
     cols = np.nonzero(p)[0]
     rows = p[cols] - 1
-    row_ind, col_ind = (cols, rows) if transposed else (rows, cols)
-    order = np.argsort(row_ind, kind="stable")  # row-sorted output
-    return row_ind[order].astype(np.intp), col_ind[order].astype(np.intp)
+    if transposed:
+        return cols, rows
+    col_ind = np.empty(n, dtype=np.intp)
+    col_ind[rows] = cols
+    return ar - 1, col_ind

@@ -106,7 +106,7 @@ To annotate images:
 4. Select a class and add or adjust annotations directly on the image
 5. Continue to another image or close the editor; changes save automatically after each edit
 
-For datasets you can edit, annotation controls are active as soon as the fullscreen viewer opens on desktop. There is no separate edit mode or `Edit` button. On mobile, and when you do not have edit access, the fullscreen viewer is read-only.
+For datasets you can edit, or annotate through an [add-on](../account/teams.md#roles-and-permissions) such as **Annotator**, annotation controls are active as soon as the fullscreen viewer opens on desktop. There is no separate edit mode or `Edit` button. On mobile, and without either permission, the fullscreen viewer is read-only. An add-on that allows annotating covers drawing and the free Smart annotation models; models that use a provider key, [Annotate similar](#annotate-similar-objects-with-visual-prompts), and [Batch Annotation](#batch-annotation) need the Editor role.
 
 ```mermaid
 flowchart TD

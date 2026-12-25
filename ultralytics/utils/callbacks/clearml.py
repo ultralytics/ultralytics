@@ -116,7 +116,7 @@ def on_train_end(trainer) -> None:
         for k, v in trainer.validator.metrics.results_dict.items():
             task.get_logger().report_single_value(k, v)
         # Log the final model, which clearml>=1.15 cannot register offline (clearml/clearml#1243)
-        if not task.is_offline():
+        if not task.is_offline() and trainer.best and trainer.best.exists():
             task.update_output_model(model_path=str(trainer.best), model_name=trainer.args.name, auto_delete_file=False)
 
 

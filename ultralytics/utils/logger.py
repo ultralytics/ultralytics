@@ -128,7 +128,8 @@ class ConsoleLogger:
             self._log_handler = None
 
         # Final flush, without the frames of any bar that outlived the capture
-        self.progress.clear()
+        with self.buffer_lock:
+            self.progress.clear()
         self._flush_buffer()
 
     def _queue_log(self, text, bar_id):
@@ -240,23 +241,21 @@ class ConsoleLogger:
 
         def write(self, text):
             """Write text to the original stream and forward it to the capture callback."""
-            self.original.write(text)
+            n = self.original.write(text)
             if self.callback:
                 self.callback(text, None)
+            return n
 
         def progress(self, bar_id, frame):
             """Write a TQDM frame to the original stream and report it as bar state instead of a log line."""
-            self.original.write(frame)
+            n = self.original.write(frame)
             if self.callback:
                 self.callback(frame, bar_id)
+            return n
 
-        def flush(self):
-            """Flush the wrapped stream to propagate buffered output promptly during console capture."""
-            self.original.flush()
-
-        def isatty(self):
-            """Delegate isatty check to the original stream."""
-            return self.original.isatty()
+        def __getattr__(self, name):
+            """Delegate stream attributes such as flush, isatty, encoding, and fileno to the original stream."""
+            return getattr(self.original, name)
 
     class _LogHandler(logging.Handler):
         """Lightweight logging handler."""
@@ -585,17 +584,18 @@ class SystemLogger:
 
         # Calculate elapsed time since last call
         elapsed = max(0.1, now - self._prev_time)  # Avoid division by zero
+        scale = 1e6 * elapsed if rates else 1e6
+        sfx = "mbs" if rates else "mb"
 
-        if rates:
-            disk_io_metrics = {
-                "read_mbs": round(max(0, (disk_io.read_bytes - self._prev_disk.read_bytes) / 1e6 / elapsed), 3),
-                "write_mbs": round(max(0, (disk_io.write_bytes - self._prev_disk.write_bytes) / 1e6 / elapsed), 3),
-            }
+        prev_disk = self._prev_disk if rates else self.disk_start
+        if disk_io and prev_disk:
+            rd = (disk_io.read_bytes - prev_disk.read_bytes) / scale
+            wr = (disk_io.write_bytes - prev_disk.write_bytes) / scale
+            if rates:
+                rd, wr = max(0, rd), max(0, wr)
         else:
-            disk_io_metrics = {
-                "read_mb": round((disk_io.read_bytes - self.disk_start.read_bytes) / 1e6, 3),
-                "write_mb": round((disk_io.write_bytes - self.disk_start.write_bytes) / 1e6, 3),
-            }
+            rd, wr = 0.0, 0.0
+        disk_io_metrics = {f"read_{sfx}": round(rd, 3), f"write_{sfx}": round(wr, 3)}
 
         disks = []
         for mounts in (self.mounts, ["C:\\" if WINDOWS else "/"]):
@@ -614,6 +614,15 @@ class SystemLogger:
             if disks:
                 break
 
+        prev_net = self._prev_net if rates else self.net_start
+        if net and prev_net:
+            rx = (net.bytes_recv - prev_net.bytes_recv) / scale
+            tx = (net.bytes_sent - prev_net.bytes_sent) / scale
+            if rates:
+                rx, tx = max(0, rx), max(0, tx)
+        else:
+            rx, tx = 0.0, 0.0
+
         metrics = {
             **self.nvidia_versions,
             "cpu": round(psutil.cpu_percent(), 3),
@@ -621,18 +630,8 @@ class SystemLogger:
             "disk": disks,
             "disk_io": disk_io_metrics,
             "gpus": {},
+            "network": {f"recv_{sfx}": round(rx, 3), f"sent_{sfx}": round(tx, 3)},
         }
-
-        if rates:
-            metrics["network"] = {
-                "recv_mbs": round(max(0, (net.bytes_recv - self._prev_net.bytes_recv) / 1e6 / elapsed), 3),
-                "sent_mbs": round(max(0, (net.bytes_sent - self._prev_net.bytes_sent) / 1e6 / elapsed), 3),
-            }
-        else:
-            metrics["network"] = {
-                "recv_mb": round((net.bytes_recv - self.net_start.bytes_recv) / 1e6, 3),
-                "sent_mb": round((net.bytes_sent - self.net_start.bytes_sent) / 1e6, 3),
-            }
 
         # Always update previous values for accurate rate calculation on next call
         self._prev_net = net

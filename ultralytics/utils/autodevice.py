@@ -78,10 +78,14 @@ class GPUInfo:
 
         try:
             device_count = self.pynvml.nvmlDeviceGetCount()
-            self.gpu_stats.extend(self._get_device_stats(i) for i in range(device_count))
         except Exception as e:
             LOGGER.warning(f"Error during device query: {e}")
-            self.gpu_stats = []
+            return
+        for i in range(device_count):
+            try:
+                self.gpu_stats.append(self._get_device_stats(i))
+            except Exception as e:
+                LOGGER.warning(f"Error querying GPU {i}: {e}")
 
     def _get_device_stats(self, index: int) -> dict[str, Any]:
         """Get stats for a single GPU device."""
@@ -178,8 +182,10 @@ class GPUInfo:
             gpu
             for gpu in self.gpu_stats
             if (indices is None or gpu["index"] in indices)
-            and gpu.get("memory_free", 0) / gpu.get("memory_total", 1) >= min_memory_fraction
-            and (100 - gpu.get("utilization", 100)) >= min_util_fraction * 100
+            and gpu.get("memory_total", 0) > 0
+            and gpu.get("utilization", -1) >= 0
+            and gpu.get("memory_free", 0) / gpu["memory_total"] >= min_memory_fraction
+            and (100 - gpu["utilization"]) >= min_util_fraction * 100
         ]
         # Random tiebreaker prevents race conditions when multiple processes start simultaneously
         # and all GPUs appear equally idle (same utilization and free memory)

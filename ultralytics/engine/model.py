@@ -780,7 +780,8 @@ class Model(torch.nn.Module):
                 - format (str): Export format (e.g., 'onnx', 'engine', 'coreml').
                 - quantize (int | str): Precision, e.g. 16 (FP16) or 8 (INT8); 32/None is FP32.
                 - device (str): Device to run the export on.
-                - workspace (int): Maximum memory workspace size for TensorRT engines.
+                - workspace (float | None): Maximum memory workspace size in GiB for TensorRT engines.
+                - optimize (bool): Higher compiler optimization for DEEPX and TensorRT (slower build, faster inference).
                 - nms (bool | None): None for raw output, True to embed NMS, or False for the NMS-free head where available.
                 - simplify (bool): Simplify ONNX model.
 

@@ -249,7 +249,9 @@ def modelopt_quantize_onnx(
     # image: unstructured noise inflates the early activations and strands the first convolutions of most models.
     im = cv2.resize(imread(ASSETS / "bus.jpg"), shape[:1:-1])[..., ::-1].transpose(2, 0, 1)  # BGR HWC to RGB CHW
     im = np.resize(im, shape[1:])  # repeat or drop channels for models that are not 3-channel
-    im = np.broadcast_to(im, shape).astype(np.float32, order="C") / 255
+    # Copies of the image add no new ranges, so a dynamic batch gets one: up to `batch` times less time and memory
+    batch = graph.input[0].type.tensor_type.shape.dim[0].dim_value or 1
+    im = np.broadcast_to(im, (batch, *shape[1:])).astype(np.float32, order="C") / 255
     onnx.save(
         autocast.convert_to_mixed_precision(
             onnx_file,
@@ -404,6 +406,7 @@ def onnx2engine(
     for out in outputs:
         LOGGER.info(f'{prefix} output "{out.name}" with shape{out.shape} {out.dtype}')
 
+    hint = ""
     if profiles:
         profile = builder.create_optimization_profile()
         for name, (mn, opt, mx) in profiles.items():
@@ -419,6 +422,7 @@ def onnx2engine(
             inp_min = tuple(d if d != -1 else lo for d, lo in zip(inp.shape, min_shape))
             inp_max = tuple(d if d != -1 else hi for d, hi in zip(inp.shape, max_shape))
             profile.set_shape(inp.name, min=inp_min, opt=shape, max=inp_max)
+            hint = f" or lower batch or imgsz: dynamic=True builds for inputs up to {inp_max}"
         config.add_optimization_profile(profile)
         if calibrate and not is_trt10:  # deprecated in TensorRT 10, causes internal errors
             config.set_calibration_profile(profile)
@@ -541,7 +545,7 @@ def onnx2engine(
         engine = builder.build_engine(network, config)
         engine = None if engine is None else engine.serialize()
     if engine is None:
-        raise RuntimeError("TensorRT engine build failed, check logs for errors")
+        raise RuntimeError(f"TensorRT engine build failed, check logs for errors{hint}")
     with open(output_file, "wb") as t:
         if metadata is not None:
             meta = json.dumps(metadata)

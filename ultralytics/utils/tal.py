@@ -73,8 +73,8 @@ class TaskAlignedAssigner(nn.Module):
             gt_labels (torch.Tensor): Ground truth labels with shape (bs, n_max_boxes, 1).
             gt_bboxes (torch.Tensor): Ground truth boxes with shape (bs, n_max_boxes, 4).
             mask_gt (torch.Tensor): Mask for valid ground truth boxes with shape (bs, n_max_boxes, 1).
-            anc_strides (torch.Tensor, optional): Stride of each anchor with shape (num_total_anchors,). Without it every
-                pyramid level stays open to every box.
+            anc_strides (torch.Tensor, optional): Stride of each anchor with shape (num_total_anchors,). Without it
+                every pyramid level stays open to every box.
             **extra (torch.Tensor): Batch-first tensors passed through to `pair_overlaps`.
 
         Returns:

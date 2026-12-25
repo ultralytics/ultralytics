@@ -271,6 +271,7 @@ def onnx2engine(
     verbose: bool = False,
     prefix: str = "",
     profiles: dict[str, tuple] | None = None,
+    optimize: bool = False,
 ) -> str:
     """Export a YOLO model to TensorRT engine format.
 
@@ -289,6 +290,8 @@ def onnx2engine(
         prefix (str, optional): Prefix for log messages.
         profiles (dict[str, tuple] | None): Optional per-input TensorRT optimization profiles mapping input name to
             ``(min_shape, opt_shape, max_shape)``.
+        optimize (bool, optional): Build at the highest builder optimization level (5) instead of the TensorRT default
+            (3), which searches more tactics for a faster engine at the cost of a longer build.
 
     Returns:
         (str): Path to the exported engine file.
@@ -331,6 +334,8 @@ def onnx2engine(
     # Engine builder
     builder = trt.Builder(logger)
     config = builder.create_builder_config()
+    if optimize and hasattr(config, "builder_optimization_level"):  # TensorRT >= 8.6
+        config.builder_optimization_level = 5  # longer build, faster engine; TensorRT defaults to 3
     workspace_bytes = int((workspace or 0) * (1 << 30))
     trt_major = int(trt.__version__.split(".", 1)[0])
     is_trt10 = trt_major >= 10

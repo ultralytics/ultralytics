@@ -166,14 +166,14 @@ class Detect(nn.Module):
             LOGGER.warning("The one-to-many head was removed by fusion; using the remaining one-to-one head.")
         self._end2end = value
 
-    @staticmethod
-    def _cat_levels(head: nn.ModuleList, x: list[torch.Tensor], c: int) -> torch.Tensor:
+    def _cat_levels(self, head: nn.ModuleList, x: list[torch.Tensor], c: int) -> torch.Tensor:
         """Apply a head branch to each feature level and concatenate its outputs to shape (B, c, num_anchors)."""
+        bs = x[0].shape[0]  # batch size
         outputs = [m(xi) for m, xi in zip(head, x)]
         for y in outputs:
-            if y.device.type == "mps" and y.requires_grad:  # MPS conv backward is slow, or fails, on strided gradients
+            if self.training and y.device.type == "mps" and y.requires_grad:  # strided grads slow or crash MPS convs
                 y.register_hook(torch.Tensor.contiguous)
-        return torch.cat([y.view(x[0].shape[0], c, -1) for y in outputs], dim=-1)
+        return torch.cat([y.view(bs, c, -1) for y in outputs], dim=-1)
 
     def forward_head(
         self, x: list[torch.Tensor], box_head: nn.Module | None = None, cls_head: nn.Module | None = None

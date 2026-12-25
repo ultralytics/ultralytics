@@ -136,8 +136,8 @@ class TaskAlignedAssigner(nn.Module):
                 self.bs, self.n_max_boxes = bs, n_max_boxes
             if not self._oom_warned:
                 LOGGER.warning(
-                    f"CUDA out of memory in TaskAlignedAssigner with batch_size={bs} and max_num_obj={n_max_boxes}; "
-                    "retrying assignment one image at a time on GPU. Model forward batch size is unchanged."
+                    f"{mask_gt.device.type.upper()} out of memory in TaskAlignedAssigner with batch_size={bs} and "
+                    f"max_num_obj={n_max_boxes}; retrying one image at a time. Model forward batch size is unchanged."
                 )
                 self._oom_warned = True
 

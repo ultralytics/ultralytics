@@ -97,6 +97,8 @@ from ultralytics.utils.loss import (
     PoseLoss26,
     SegmentLoss26,
     SemanticSegmentationLoss,
+    TVPDetectLoss,
+    TVPSegmentLoss,
     v8ClassificationLoss,
     v8DetectionLoss,
     v8OBBLoss,
@@ -182,7 +184,7 @@ class BaseModel(torch.nn.Module):
             return self._predict_augment(x, embed if isinstance(embed, int) else None)
         return self._predict_once(x, profile, embed)
 
-    def _predict_once(self, x, profile=False, embed=None):
+    def _predict_once(self, x, profile=False, embed=None, run_layer=None):
         """Perform a forward pass through the network.
 
         Args:
@@ -190,6 +192,7 @@ class BaseModel(torch.nn.Module):
             profile (bool): Print the computation time of each layer if True.
             embed (list | int, optional): A list of layer indices to return embeddings from, or an int n to return the
                 first n Detect head input feature maps (finest first) after the predictions.
+            run_layer (Callable, optional): Custom `(module, x) -> out` executor for task-specific heads/layers.
 
         Returns:
             (torch.Tensor | tuple[torch.Tensor, ...]): The last output of the model, per-image embedding vectors if
@@ -204,7 +207,7 @@ class BaseModel(torch.nn.Module):
                 x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
             if profile:
                 self._profile_one_layer(m, x, dt)
-            x = m(x)  # run
+            x = run_layer(m, x) if run_layer else m(x)  # run
             y.append(x if m.i in self.save else None)  # save output
             if m.i in embed:
                 embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
@@ -322,6 +325,11 @@ class BaseModel(torch.nn.Module):
         elif isinstance(m, RTDETRDecoder):
             m.anchors = fn(m.anchors)
             m.valid_mask = fn(m.valid_mask)
+        elif isinstance(m, SemanticSegment):
+            m.stride = fn(m.stride)
+        for attr in ("txt_feats", "pe"):  # WorldModel / YOLOEModel cached prompt embeddings
+            if isinstance(t := getattr(self, attr, None), torch.Tensor):
+                setattr(self, attr, fn(t))
         return self
 
     def load(self, weights, verbose=True):
@@ -381,6 +389,26 @@ class BaseModel(torch.nn.Module):
             if getattr(model, "is_fused", lambda: False)() and not self.is_fused():
                 LOGGER.warning("Pretrained weights are fused for inference; train from the unfused checkpoint instead.")
 
+    def _cls_remap_keys(self, state_dict: dict[str, torch.Tensor], tgt_nc: int) -> set[str]:
+        """Return state_dict keys of class-logit tensors eligible for name-based remapping."""
+        cls_keys = set()
+        for name, m in self.named_modules():
+            if isinstance(m, Detect):
+                branches = {
+                    f"{attr}.{i}": seq
+                    for attr in ("cv3", "one2one_cv3")
+                    for i, seq in enumerate(getattr(m, attr, None) or ())
+                }
+                branches["proto.semseg"] = getattr(getattr(m, "proto", None), "semseg", None)
+            elif isinstance(m, SemanticSegment):
+                branches = {"classifier": m.classifier, "aux_head": m.aux_head}
+            else:
+                continue
+            for prefix, seq in branches.items():
+                if seq is not None and getattr(seq[-1], "out_channels", None) == tgt_nc:
+                    cls_keys.update(f"{name}.{prefix}.{len(seq) - 1}.{p}" for p in ("weight", "bias"))
+        return cls_keys
+
     def _remap_cls_by_names(self, csd: dict[str, torch.Tensor], src_model: torch.nn.Module, verbose: bool = True):
         """Remap pretrained classification head rows to current class order by name.
 
@@ -420,29 +448,10 @@ class BaseModel(torch.nn.Module):
 
         valid = idx >= 0
         state_dict = self.state_dict()
-
-        # Only remap class-logit convs, never other tensors that happen to share the class dimension.
-        cls_keys = set()
-        for name, m in self.named_modules():
-            if isinstance(m, Detect):
-                branches = {
-                    f"{attr}.{i}": seq
-                    for attr in ("cv3", "one2one_cv3")
-                    for i, seq in enumerate(getattr(m, attr, None) or ())
-                }
-                branches["proto.semseg"] = getattr(getattr(m, "proto", None), "semseg", None)
-            elif isinstance(m, SemanticSegment):
-                branches = {"classifier": m.classifier, "aux_head": m.aux_head}
-            else:
-                continue
-            for prefix, seq in branches.items():
-                if seq is not None and getattr(seq[-1], "out_channels", None) == tgt_nc:
-                    cls_keys.update(f"{name}.{prefix}.{len(seq) - 1}.{p}" for p in ("weight", "bias"))
-
         remapped = 0
-        for k in cls_keys & csd.keys():
+        for k in self._cls_remap_keys(state_dict, tgt_nc) & csd.keys():
             v_src, v_tgt = csd[k], state_dict[k]
-            if v_src.shape[1:] != v_tgt.shape[1:]:  # cls-conv input width differs across model scales; copy bias only
+            if v_src.ndim != v_tgt.ndim or v_src.shape[1:] != v_tgt.shape[1:]:
                 continue
             v_tgt[valid] = v_src[idx[valid]].to(v_tgt)
             csd.pop(k)  # prevent intersect_dicts from copying these rows in the wrong (source) order
@@ -784,14 +793,6 @@ class SemanticSegmentationModel(BaseModel):
         """Initialize the loss criterion for semantic segmentation."""
         return SemanticSegmentationLoss(self)
 
-    def _apply(self, fn):
-        """Apply a function to all tensors in the model."""
-        super()._apply(fn)
-        m = self.model[-1]
-        if isinstance(m, SemanticSegment):
-            m.stride = fn(m.stride)
-        return self
-
 
 class PoseModel(DetectionModel):
     """YOLO pose model.
@@ -911,9 +912,9 @@ class ClassificationModel(BaseModel):
         self.yaml = cfg if isinstance(cfg, dict) else yaml_model_load(cfg)  # cfg dict
 
         # Define model
-        ch = self.yaml["channels"] = self.yaml.get("channels", ch)  # input channels
-        if nc and nc != self.yaml["nc"]:
-            LOGGER.info(f"Overriding model.yaml nc={self.yaml['nc']} with nc={nc}")
+        self.yaml["channels"] = ch  # input channels
+        if nc and nc != self.yaml.get("nc"):
+            LOGGER.info(f"Overriding model.yaml nc={self.yaml.get('nc')} with nc={nc}")
             self.yaml["nc"] = nc  # override YAML value
         elif not nc and not self.yaml.get("nc", None):
             raise ValueError("nc not specified. Must specify nc in model.yaml or function arguments.")
@@ -989,55 +990,9 @@ class RTDETRDetectionModel(DetectionModel):
         """
         super().__init__(cfg=cfg, ch=ch, nc=nc, verbose=verbose)
 
-    def _remap_cls_by_names(self, csd: dict[str, torch.Tensor], src_model: torch.nn.Module, verbose: bool = True):
-        """Remap RT-DETR decoder cls-head rows by class name.
-
-        Overrides BaseModel's YOLO-specific implementation: RT-DETR's classification tensors live under
-        `score_head` and `class_embed` inside `RTDETRDecoder` rather than `Detect.cv3`. All of them are
-        row-per-class, including the training-only `denoising_class_embed` embedding, so matched class rows
-        transfer even when source and target `nc` differ; any residual shape mismatch is dropped by
-        `intersect_dicts`.
-
-        Args:
-            csd (dict): Pretrained checkpoint state_dict (will be mutated).
-            src_model (torch.nn.Module): Pretrained module, used to read `.names`.
-            verbose (bool): Log mapping summary.
-
-        Returns:
-            (int): Number of cls tensors remapped (counted toward "Transferred" log line).
-        """
-        src_names = getattr(src_model, "names", None)
-        tgt_names = getattr(self, "names", None)
-        if not (isinstance(src_names, dict) and isinstance(tgt_names, dict)):
-            return 0
-        # Skip default placeholder names {0:"0", 1:"1", ...} (also catches empty dicts)
-        if any(all(str(k) == str(v) for k, v in n.items()) for n in (src_names, tgt_names)):
-            return 0
-
-        src_lookup = {str(v).strip().lower(): k for k, v in src_names.items()}
-        tgt_nc = len(tgt_names)
-        idx = torch.tensor(
-            [src_lookup.get(str(tgt_names[k]).strip().lower(), -1) for k in range(tgt_nc)], dtype=torch.long
-        )
-        n_match = int((idx >= 0).sum())
-        # Skip if nothing matches, or class names already share order and count (intersect_dicts handles it directly)
-        if n_match == 0 or (len(src_names) == tgt_nc and torch.equal(idx, torch.arange(tgt_nc))):
-            return 0
-
-        valid = idx >= 0
-        state_dict = self.state_dict()
-        cls_keys = {k for k in csd if ("score_head" in k or "class_embed" in k) and k in state_dict}
-        remapped = 0
-        for k in cls_keys:
-            v_src, v_tgt = csd[k], state_dict[k]
-            if v_src.ndim != v_tgt.ndim or v_src.shape[1:] != v_tgt.shape[1:]:
-                continue
-            v_tgt[valid] = v_src[idx[valid]].to(v_tgt)
-            csd.pop(k)  # prevent intersect_dicts from copying these rows in the wrong (source) order
-            remapped += 1
-        if verbose and remapped:
-            LOGGER.info(f"Remapped {n_match}/{tgt_nc} decoder cls head rows from pretrained weights by class name")
-        return remapped
+    def _cls_remap_keys(self, state_dict: dict[str, torch.Tensor], tgt_nc: int) -> set[str]:
+        """Return RT-DETR decoder classification and denoising class-embedding state_dict keys."""
+        return {k for k in state_dict if "score_head" in k or "class_embed" in k}
 
     def init_criterion(self):
         """Initialize the loss criterion for the RTDETRDetectionModel."""
@@ -1063,7 +1018,7 @@ class RTDETRDetectionModel(DetectionModel):
         # NOTE: preprocess gt_bbox and gt_labels to list.
         bs = img.shape[0]
         batch_idx = batch["batch_idx"]
-        gt_groups = [(batch_idx == i).sum().item() for i in range(bs)]
+        gt_groups = torch.bincount(batch_idx.to("cpu", dtype=torch.long).view(-1), minlength=bs).tolist()
         targets = {
             "cls": batch["cls"].to(img.device, dtype=torch.long).view(-1),
             "bboxes": batch["bboxes"].to(device=img.device),
@@ -1106,23 +1061,8 @@ class RTDETRDetectionModel(DetectionModel):
         Returns:
             (torch.Tensor | tuple): Decoder head output, or per-image embedding vectors if `embed` is given.
         """
-        y, dt, embeddings = [], [], []  # outputs
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed else {-1}
-        max_idx = max(embed)
-        for m in self.model[:-1]:  # except the head part
-            if m.f != -1:  # if not from previous layer
-                x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
-            if profile:
-                self._profile_one_layer(m, x, dt)
-            x = m(x)  # run
-            y.append(x if m.i in self.save else None)  # save output
-            if m.i in embed:
-                embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
-                if m.i == max_idx:
-                    return torch.unbind(torch.cat(embeddings, 1), dim=0)
         head = self.model[-1]
-        x = head([y[j] for j in head.f], batch)  # head inference
-        return x
+        return self._predict_once(x, profile, embed, run_layer=lambda m, x: m(x, batch) if m is head else m(x))
 
 
 class WorldModel(DetectionModel):
@@ -1215,30 +1155,19 @@ class WorldModel(DetectionModel):
         if txt_feats.shape[0] != x.shape[0] or self.model[-1].export:
             txt_feats = txt_feats.expand(x.shape[0], -1, -1)
         ori_txt_feats = txt_feats.clone()
-        y, dt, embeddings = [], [], []  # outputs
-        n = embed if isinstance(embed, int) else 0
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed and not n else {-1}
-        max_idx = max(embed)
-        for m in self.model:
-            if m.f != -1:  # if not from previous layer
-                x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
-            if profile:
-                self._profile_one_layer(m, x, dt)
-            if isinstance(m, C2fAttn):
-                x = m(x, txt_feats)
-            elif isinstance(m, WorldDetect):
-                x = m(x, ori_txt_feats)
-            elif isinstance(m, ImagePoolingAttn):
-                txt_feats = m(x, txt_feats)
-            else:
-                x = m(x)  # run
 
-            y.append(x if m.i in self.save else None)  # save output
-            if m.i in embed:
-                embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
-                if m.i == max_idx:
-                    return torch.unbind(torch.cat(embeddings, 1), dim=0)
-        return (*(x if isinstance(x, tuple) else (x,)), *(y[j] for j in m.f[:n])) if n else x
+        def _run_layer(m, x):
+            nonlocal txt_feats
+            if isinstance(m, C2fAttn):
+                return m(x, txt_feats)
+            if isinstance(m, WorldDetect):
+                return m(x, ori_txt_feats)
+            if isinstance(m, ImagePoolingAttn):
+                txt_feats = m(x, txt_feats)
+                return x
+            return m(x)
+
+        return self._predict_once(x, profile, embed, run_layer=_run_layer)
 
     def loss(self, batch, preds=None):
         """Compute loss.
@@ -1285,6 +1214,8 @@ class YOLOEModel(DetectionModel):
         >>> model = YOLOEModel("yoloe-v8s.yaml", ch=3, nc=80)
         >>> results = model.predict(image_tensor, tpe=text_embeddings)
     """
+
+    _tvp_loss_cls = TVPDetectLoss
 
     def __init__(self, cfg="yoloe-v8s.yaml", ch=3, nc=None, verbose=True):
         """Initialize YOLOE model with given config and parameters.
@@ -1475,34 +1406,22 @@ class YOLOEModel(DetectionModel):
             (torch.Tensor | tuple): Model output, visual prompt embeddings if `return_vpe`, per-image embedding vectors
                 if `embed` is a list, or the outputs followed by n feature maps if `embed` is an int.
         """
-        y, dt, embeddings = [], [], []  # outputs
         b = x.shape[0]
-        n = embed if isinstance(embed, int) else 0
-        embed = frozenset(range(len(self.model))[i] for i in embed) if embed and not n else {-1}
-        max_idx = max(embed)
-        for m in self.model:
-            if m.f != -1:  # if not from previous layer
-                x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]  # from earlier layers
-            if profile:
-                self._profile_one_layer(m, x, dt)
+
+        def _run_layer(m, x):
+            nonlocal vpe
             if isinstance(m, YOLOEDetect):
                 vpe = m.get_vpe(x, vpe) if vpe is not None else None
                 if return_vpe:
-                    assert vpe is not None
-                    assert not self.training
+                    assert vpe is not None and not self.training
                     return vpe
                 cls_pe = self.get_cls_pe(m.get_tpe(tpe), vpe).type_as(x[0])
                 if cls_pe.shape[0] != b or m.export:
                     cls_pe = cls_pe.expand(b, -1, -1)
                 x.append(cls_pe)  # adding cls embedding
-            x = m(x)  # run
+            return m(x)
 
-            y.append(x if m.i in self.save else None)  # save output
-            if m.i in embed:
-                embeddings.append(torch.nn.functional.adaptive_avg_pool2d(x, (1, 1)).squeeze(-1).squeeze(-1))  # flatten
-                if m.i == max_idx:
-                    return torch.unbind(torch.cat(embeddings, 1), dim=0)
-        return (*(x if isinstance(x, tuple) else (x,)), *(y[j] for j in m.f[:n])) if n else x
+        return self._predict_once(x, profile, embed, run_layer=_run_layer)
 
     def loss(self, batch, preds=None):
         """Compute loss.
@@ -1516,18 +1435,14 @@ class YOLOEModel(DetectionModel):
             loss_items (dict[str, torch.Tensor]): Detached loss components, as returned by the criterion.
         """
         if getattr(self, "criterion", None) is None:
-            from ultralytics.utils.loss import TVPDetectLoss
-
-            visual_prompt = batch.get("visuals", None) is not None  # TODO
-            self.criterion = (
-                (
-                    E2ELoss(self, TVPDetectLoss)
+            if batch.get("visuals", None) is not None:
+                self.criterion = (
+                    E2ELoss(self, self._tvp_loss_cls)
                     if getattr(self.model[-1], "one2one_cv2", None) is not None
-                    else TVPDetectLoss(self)
+                    else self._tvp_loss_cls(self)
                 )
-                if visual_prompt
-                else self.init_criterion()
-            )
+            else:
+                self.criterion = self.init_criterion()
         if preds is None:
             preds = self.forward(
                 batch["img"],
@@ -1545,13 +1460,14 @@ class YOLOESegModel(YOLOEModel, SegmentationModel):
 
     Methods:
         __init__: Initialize YOLOE segmentation model.
-        loss: Compute loss with prompts for segmentation.
 
     Examples:
         Initialize a YOLOE segmentation model
         >>> model = YOLOESegModel("yoloe-v8s-seg.yaml", ch=3, nc=80)
         >>> results = model.predict(image_tensor, tpe=text_embeddings)
     """
+
+    _tvp_loss_cls = TVPSegmentLoss
 
     def __init__(self, cfg="yoloe-v8s-seg.yaml", ch=3, nc=None, verbose=True):
         """Initialize YOLOE segmentation model with given config and parameters.
@@ -1563,33 +1479,6 @@ class YOLOESegModel(YOLOEModel, SegmentationModel):
             verbose (bool): Whether to display model information.
         """
         super().__init__(cfg=cfg, ch=ch, nc=nc, verbose=verbose)
-
-    def loss(self, batch, preds=None):
-        """Compute loss.
-
-        Args:
-            batch (dict): Batch to compute loss on.
-            preds (torch.Tensor | list[torch.Tensor], optional): Predictions.
-
-        Returns:
-            loss (torch.Tensor): Loss tensor for backpropagation.
-            loss_items (dict[str, torch.Tensor]): Detached loss components, as returned by the criterion.
-        """
-        if getattr(self, "criterion", None) is None:
-            from ultralytics.utils.loss import TVPSegmentLoss
-
-            visual_prompt = batch.get("visuals", None) is not None  # TODO
-            self.criterion = (
-                (
-                    E2ELoss(self, TVPSegmentLoss)
-                    if getattr(self.model[-1], "one2one_cv2", None) is not None
-                    else TVPSegmentLoss(self)
-                )
-                if visual_prompt
-                else self.init_criterion()
-            )
-
-        return super().loss(batch, preds)
 
 
 class Ensemble(torch.nn.ModuleList):
@@ -1711,7 +1600,7 @@ class _SafeLoad:
     """
 
     # Restricted loading needs torch 2.6+: the checkpoint global scan and `(obj, "module.Name")` allow-list aliases.
-    # On older torch restricted loading degrades to a standard load.
+    # On older torch a restricted load raises: it must never fall back to a standard load.
     SUPPORTED = hasattr(torch.serialization, "get_unsafe_globals_in_checkpoint")
     _registry = None  # {"module.Name": allow-list entry}, built once per process
     _lock = (
@@ -1892,7 +1781,7 @@ def torch_safe_load(weight, safe_only=None):
     if safe_only is None:
         safe_only = SAFE_LOAD
     if safe_only and not _SafeLoad.SUPPORTED:
-        safe_only = False
+        raise RuntimeError(f"Safe checkpoint loading requires torch>=2.6, but torch=={torch.__version__} is installed.")
     check_suffix(file=weight, suffix=".pt")
     file = attempt_download_asset(weight)  # search online if missing locally
 
@@ -2031,6 +1920,12 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
     if str(weight).lower().startswith(REMOTE_FILE_PREFIXES):
         weight = check_file(weight, download_dir=SETTINGS["weights_dir"])
     ckpt, weight = torch_safe_load(weight)  # load ckpt
+    if isinstance(ckpt, dict) and ckpt.get("format") == "yolo26-ocr-v1":
+        from ultralytics.models.yolo.ocr import OCRModel
+
+        return OCRModel(ckpt, str(weight), device=device), {
+            k: v for k, v in ckpt.items() if k not in {"detector", "detail_stem", "p2_lin", "head"}
+        }
     args = {**DEFAULT_CFG_DICT, **(ckpt.get("train_args", {}))}  # combine model and default args, preferring model args
     candidate = ckpt.get("ema") or ckpt.get("model")
     if not isinstance(candidate, torch.nn.Module):
@@ -2095,188 +1990,197 @@ def parse_model(d, ch, verbose=True):
             LOGGER.warning(f"no model scale passed. Assuming scale='{scale}'.")
         depth, width, max_channels = scales[scale]
 
-    default_act = Conv.default_act  # restore before returning: Conv.default_act is process-wide state
-    if act:
-        Conv.default_act = _SafeLoad.activation(act)  # redefine default activation, i.e. Conv.default_act = nn.SiLU()
+    default_act, default_legacy = Conv.default_act, Detect.legacy  # restore process-wide class state on return/error
+    try:
+        if act:
+            Conv.default_act = _SafeLoad.activation(
+                act
+            )  # redefine default activation, i.e. Conv.default_act = nn.SiLU()
+            if verbose:
+                LOGGER.info(f"{colorstr('activation:')} {act}")  # print
+
         if verbose:
-            LOGGER.info(f"{colorstr('activation:')} {act}")  # print
-
-    if verbose:
-        LOGGER.info(f"\n{'':>3}{'from':>20}{'n':>3}{'params':>10}  {'module':<45}{'arguments':<30}")
-    ch = [ch]
-    layers, save, c2 = [], [], ch[-1]  # layers, savelist, ch out
-    base_modules = frozenset(
-        {
-            Classify,
-            Conv,
-            ConvTranspose,
-            GhostConv,
-            Bottleneck,
-            GhostBottleneck,
-            SPP,
-            SPPF,
-            C2fPSA,
-            C2PSA,
-            DWConv,
-            Focus,
-            BottleneckCSP,
-            C1,
-            C2,
-            C2f,
-            C3k2,
-            RepNCSPELAN4,
-            ELAN1,
-            ADown,
-            AConv,
-            SPPELAN,
-            C2fAttn,
-            C3,
-            C3TR,
-            C3Ghost,
-            torch.nn.ConvTranspose2d,
-            DWConvTranspose2d,
-            C3x,
-            RepC3,
-            PSA,
-            SCDown,
-            C2fCIB,
-            A2C2f,
-        }
-    )
-    repeat_modules = frozenset(  # modules with 'repeat' arguments
-        {
-            BottleneckCSP,
-            C1,
-            C2,
-            C2f,
-            C3k2,
-            C2fAttn,
-            C3,
-            C3TR,
-            C3Ghost,
-            C3x,
-            RepC3,
-            C2fPSA,
-            C2fCIB,
-            C2PSA,
-            A2C2f,
-        }
-    )
-    for i, (f, n, m, args) in enumerate(d["backbone"] + d["head"]):  # from, number, module, args
-        m = (
-            getattr(torch.nn, m[3:])
-            if m.startswith("nn.")
-            else getattr(__import__("torchvision").ops, m[16:])
-            if m.startswith("torchvision.ops.")
-            else globals()[m]
-        )  # get module
-        if not (isinstance(m, type) and issubclass(m, torch.nn.Module)):
-            raise TypeError(emojis(f"ERROR ❌️ module '{m}' is not a permitted model layer."))
-        for j, a in enumerate(args):
-            if isinstance(a, str):
-                with contextlib.suppress(ValueError):
-                    args[j] = locals()[a] if a in locals() else ast.literal_eval(a)
-        n = n_ = max(round(n * depth), 1) if n > 1 else n  # depth gain
-        if m in base_modules:
-            c1, c2 = ch[f], args[0]
-            if m is not Classify:  # Classify() output must stay at nc; every other layer scales by width
-                c2 = make_divisible(min(c2, max_channels) * width, 8)
-            if m is C2fAttn:  # set 1) embed channels and 2) num heads
-                args[2] = int(max(round(min(args[2], max_channels // 2 // 32)) * width, 1) if args[2] > 1 else args[2])
-                hidden_channels = int(c2 * (args[6] if len(args) > 6 else 0.5))
-                if hidden_channels % args[2]:
-                    raise ValueError(
-                        f"C2fAttn hidden channels {hidden_channels} (from c2={c2}) must be divisible by nh={args[2]}; "
-                        "adjust width_multiple, nh, or C2fAttn expansion"
-                    )
-                args[1] = hidden_channels
-
-            args = [c1, c2, *args[1:]]
-            if m in repeat_modules:
-                args.insert(2, n)  # number of repeats
-                n = 1
-            if m is C3k2:  # for M/L/X sizes
-                legacy = False
-                if scale in {"m", "l", "x"}:
-                    args[3:4] = [True]  # slice assignment also supplies c3k when the YAML omits it
-            if m is A2C2f:
-                legacy = False
-                if scale in {"l", "x"}:  # for L/X sizes
-                    args.extend((True, 1.2))
-            if m is C2fCIB:
-                legacy = False
-        elif m is AIFI:
-            args = [ch[f], *args]
-        elif m in frozenset({HGStem, HGBlock}):
-            c1, cm, c2 = ch[f], args[0], args[1]
-            args = [c1, cm, c2, *args[2:]]
-            if m is HGBlock:
-                args.insert(4, n)  # number of repeats
-                n = 1
-        elif m is ResNetLayer:
-            c2 = args[1] if args[3] else args[1] * 4
-        elif m is torch.nn.BatchNorm2d:
-            args = [ch[f]]
-        elif m is Concat:
-            c2 = sum(ch[x] for x in f)
-        elif m in frozenset(
+            LOGGER.info(f"\n{'':>3}{'from':>20}{'n':>3}{'params':>10}  {'module':<45}{'arguments':<30}")
+        ch = [ch]
+        layers, save, c2 = [], [], ch[-1]  # layers, savelist, ch out
+        base_modules = frozenset(
             {
-                Detect,
-                WorldDetect,
-                YOLOEDetect,
-                Segment,
-                Segment26,
-                YOLOESegment,
-                YOLOESegment26,
-                Pose,
-                Pose26,
-                OBB,
-                OBB26,
+                Classify,
+                Conv,
+                ConvTranspose,
+                GhostConv,
+                Bottleneck,
+                GhostBottleneck,
+                SPP,
+                SPPF,
+                C2fPSA,
+                C2PSA,
+                DWConv,
+                Focus,
+                BottleneckCSP,
+                C1,
+                C2,
+                C2f,
+                C3k2,
+                RepNCSPELAN4,
+                ELAN1,
+                ADown,
+                AConv,
+                SPPELAN,
+                C2fAttn,
+                C3,
+                C3TR,
+                C3Ghost,
+                torch.nn.ConvTranspose2d,
+                DWConvTranspose2d,
+                C3x,
+                RepC3,
+                PSA,
+                SCDown,
+                C2fCIB,
+                A2C2f,
             }
-        ):
-            args.extend([reg_max, end2end, [ch[x] for x in f]])
-            if m is Segment or m is YOLOESegment or m is Segment26 or m is YOLOESegment26:
-                args[2] = make_divisible(min(args[2], max_channels) * width, 8)
-            if m in {Detect, YOLOEDetect, Segment, Segment26, YOLOESegment, YOLOESegment26, Pose, Pose26, OBB, OBB26}:
-                m.legacy = legacy
-        elif m is Depth:
-            args = [*args[:1], [ch[x] for x in f]]  # c_mid, ch tuple; drops the legacy mode arg old checkpoints store
-        elif m is SemanticSegment:
-            args.append([ch[x] for x in f])  # nc, ch tuple
-        elif m is v10Detect:
-            args.append([ch[x] for x in f])
-        elif m is ImagePoolingAttn:
-            args.insert(1, [ch[x] for x in f])  # channels as second arg
-        elif m is RTDETRDecoder:  # special case, channels arg must be passed in index 1
-            args.insert(1, [ch[x] for x in f])
-        elif m is CBLinear:
-            c2 = args[0]
-            c1 = ch[f]
-            args = [c1, c2, *args[1:]]
-        elif m is CBFuse:
-            c2 = ch[f[-1]]
-        elif m in frozenset({TorchVision, Index}):
-            c2 = args[0]
-            c1 = ch[f]
-            args = [*args[1:]]
-        else:
-            c2 = ch[f]
+        )
+        repeat_modules = frozenset(  # modules with 'repeat' arguments
+            {
+                BottleneckCSP,
+                C1,
+                C2,
+                C2f,
+                C3k2,
+                C2fAttn,
+                C3,
+                C3TR,
+                C3Ghost,
+                C3x,
+                RepC3,
+                C2fPSA,
+                C2fCIB,
+                C2PSA,
+                A2C2f,
+            }
+        )
+        for i, (f, n, m, args) in enumerate(d["backbone"] + d["head"]):  # from, number, module, args
+            m = (
+                getattr(torch.nn, m[3:])
+                if m.startswith("nn.")
+                else getattr(__import__("torchvision").ops, m[16:])
+                if m.startswith("torchvision.ops.")
+                else globals()[m]
+            )  # get module
+            if not (isinstance(m, type) and issubclass(m, torch.nn.Module)):
+                raise TypeError(emojis(f"ERROR ❌️ module '{m}' is not a permitted model layer."))
+            for j, a in enumerate(args):
+                if isinstance(a, str):
+                    with contextlib.suppress(ValueError):
+                        args[j] = locals()[a] if a in locals() else ast.literal_eval(a)
+            n = n_ = max(round(n * depth), 1) if n > 1 else n  # depth gain
+            if m in base_modules:
+                c1, c2 = ch[f], args[0]
+                if m is not Classify:  # Classify() output must stay at nc; every other layer scales by width
+                    c2 = make_divisible(min(c2, max_channels) * width, 8)
+                if m is C2fAttn:  # set 1) embed channels and 2) num heads
+                    args[2] = int(
+                        max(round(min(args[2], max_channels // 2 // 32)) * width, 1) if args[2] > 1 else args[2]
+                    )
+                    hidden_channels = int(c2 * (args[6] if len(args) > 6 else 0.5))
+                    if hidden_channels % args[2]:
+                        raise ValueError(
+                            f"C2fAttn hidden channels {hidden_channels} (from c2={c2}) must be divisible by nh={args[2]}; "
+                            "adjust width_multiple, nh, or C2fAttn expansion"
+                        )
+                    args[1] = hidden_channels
 
-        m_ = torch.nn.Sequential(*(m(*args) for _ in range(n))) if n > 1 else m(*args)  # module
-        if m is SPPF and len(args) <= 3:  # Legacy YAML rows predate the unactivated YOLO26 SPPF.
-            for block in m_ if n > 1 else [m_]:
-                block.cv1.act = Conv.default_act
-        t = str(m)[8:-2].replace("__main__.", "")  # module type
-        m_.np = get_num_params(m_)
-        m_.i, m_.f, m_.type = i, f, t  # attach index, 'from' index, type
-        if verbose:
-            LOGGER.info(f"{i:>3}{f!s:>20}{n_:>3}{m_.np:10.0f}  {t:<45}{args!s:<30}")  # print
-        save.extend(x % i for x in ([f] if isinstance(f, int) else f) if x != -1)  # append to savelist
-        layers.append(m_)
-        if i == 0:
-            ch = []
-        ch.append(c2)
-    Conv.default_act = default_act
+                args = [c1, c2, *args[1:]]
+                if m in repeat_modules:
+                    args.insert(2, n)  # number of repeats
+                    n = 1
+                if m is C3k2:  # for M/L/X sizes
+                    legacy = False
+                    if scale in {"m", "l", "x"}:
+                        args[3:4] = [True]  # slice assignment also supplies c3k when the YAML omits it
+                if m is A2C2f:
+                    legacy = False
+                    if scale in {"l", "x"}:  # for L/X sizes
+                        args.extend((True, 1.2))
+                if m is C2fCIB:
+                    legacy = False
+            elif m is AIFI:
+                args = [ch[f], *args]
+            elif m in frozenset({HGStem, HGBlock}):
+                c1, cm, c2 = ch[f], args[0], args[1]
+                args = [c1, cm, c2, *args[2:]]
+                if m is HGBlock:
+                    args.insert(4, n)  # number of repeats
+                    n = 1
+            elif m is ResNetLayer:
+                c2 = args[1] if args[3] else args[1] * 4
+            elif m is torch.nn.BatchNorm2d:
+                args = [ch[f]]
+            elif m is Concat:
+                c2 = sum(ch[x] for x in f)
+            elif m in frozenset(
+                {
+                    Detect,
+                    WorldDetect,
+                    YOLOEDetect,
+                    Segment,
+                    Segment26,
+                    YOLOESegment,
+                    YOLOESegment26,
+                    Pose,
+                    Pose26,
+                    OBB,
+                    OBB26,
+                }
+            ):
+                args.extend([reg_max, end2end, [ch[x] for x in f]])
+                if m is Segment or m is YOLOESegment or m is Segment26 or m is YOLOESegment26:
+                    args[2] = make_divisible(min(args[2], max_channels) * width, 8)
+                if m is not WorldDetect:
+                    Detect.legacy = legacy
+            elif m is Depth:
+                args = [
+                    *args[:1],
+                    [ch[x] for x in f],
+                ]  # c_mid, ch tuple; drops the legacy mode arg old checkpoints store
+            elif m is SemanticSegment:
+                args.append([ch[x] for x in f])  # nc, ch tuple
+            elif m is v10Detect:
+                args.append([ch[x] for x in f])
+            elif m is ImagePoolingAttn:
+                args.insert(1, [ch[x] for x in f])  # channels as second arg
+            elif m is RTDETRDecoder:  # special case, channels arg must be passed in index 1
+                args.insert(1, [ch[x] for x in f])
+            elif m is CBLinear:
+                c2 = args[0]
+                c1 = ch[f]
+                args = [c1, c2, *args[1:]]
+            elif m is CBFuse:
+                c2 = ch[f[-1]]
+            elif m in frozenset({TorchVision, Index}):
+                c2 = args[0]
+                c1 = ch[f]
+                args = [*args[1:]]
+            else:
+                c2 = ch[f]
+
+            m_ = torch.nn.Sequential(*(m(*args) for _ in range(n))) if n > 1 else m(*args)  # module
+            if m is SPPF and len(args) <= 3:  # Legacy YAML rows predate the unactivated YOLO26 SPPF.
+                for block in m_ if n > 1 else [m_]:
+                    block.cv1.act = Conv.default_act
+            t = str(m)[8:-2].replace("__main__.", "")  # module type
+            m_.np = get_num_params(m_)
+            m_.i, m_.f, m_.type = i, f, t  # attach index, 'from' index, type
+            if verbose:
+                LOGGER.info(f"{i:>3}{f!s:>20}{n_:>3}{m_.np:10.0f}  {t:<45}{args!s:<30}")  # print
+            save.extend(x % i for x in ([f] if isinstance(f, int) else f) if x != -1)  # append to savelist
+            layers.append(m_)
+            if i == 0:
+                ch = []
+            ch.append(c2)
+    finally:
+        Conv.default_act, Detect.legacy = default_act, default_legacy
     return torch.nn.Sequential(*layers), sorted(save)
 
 
@@ -2333,7 +2237,7 @@ def guess_model_task(model):
         m = cfg["head"][-1][-2].lower()  # output module name
         if m in {"classify", "classifier", "cls", "fc"}:
             return "classify"
-        if "detect" in m:
+        if "detect" in m or "rtdetr" in m:
             return "detect"
         if "semanticsegment" in m:
             return "semantic"
@@ -2349,7 +2253,8 @@ def guess_model_task(model):
     # Guess from model cfg
     if isinstance(model, dict):
         with contextlib.suppress(Exception):
-            return cfg2task(model)
+            if task := cfg2task(model):
+                return task
     # Guess from PyTorch model
     if isinstance(model, torch.nn.Module):  # PyTorch model
         for x in "model.args", "model.model.args", "model.model.model.args":
@@ -2357,7 +2262,8 @@ def guess_model_task(model):
                 return eval(x)["task"]  # nosec B307: safe eval of known attribute paths
         for x in "model.yaml", "model.model.yaml", "model.model.model.yaml":
             with contextlib.suppress(Exception):
-                return cfg2task(eval(x))  # nosec B307: safe eval of known attribute paths
+                if task := cfg2task(eval(x)):  # nosec B307: safe eval of known attribute paths
+                    return task
         for m in model.modules():
             if isinstance(m, SemanticSegment):
                 return "semantic"
@@ -2371,7 +2277,7 @@ def guess_model_task(model):
                 return "obb"
             elif isinstance(m, Depth):
                 return "depth"
-            elif isinstance(m, (Detect, WorldDetect, YOLOEDetect, v10Detect)):
+            elif isinstance(m, (Detect, WorldDetect, YOLOEDetect, v10Detect, RTDETRDecoder)):
                 return "detect"
 
     if isinstance(model, (str, Path)):
@@ -2394,6 +2300,8 @@ def guess_model_task(model):
             return "obb"
         elif "-depth" in model.stem or "depth" in model.parts:
             return "depth"
+        elif "-ocr" in model.stem:
+            return "ocr"
         elif "detect" in model.parts:
             return "detect"
 

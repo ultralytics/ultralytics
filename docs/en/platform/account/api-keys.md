@@ -14,7 +14,7 @@ keywords: Ultralytics Platform, API keys, ULTRALYTICS_API_KEY, yolo login, set e
 
 !!! note "Owner-Only"
 
-    Only the workspace owner can create, view, or revoke a workspace's **Ultralytics API keys**, because these keys authenticate as the workspace owner. Other members cannot view that key list. They can see external provider connection status, but cannot view full provider keys or change those connections. API keys themselves
+    Only workspace owners can create, view, or revoke a workspace's **Ultralytics API keys**, because these keys authenticate as the workspace owner. Other members cannot view that key list. They can see external provider connection status, but cannot view full provider keys or change those connections. API keys themselves
     cannot create or revoke other API keys. The one exception is [On Premise worker keys](#on-premise-worker-keys),
     which are revoked by disconnecting the host from the On Premise integration.
 
@@ -49,14 +49,14 @@ After creation, the key is displayed in a confirmation dialog:
 
 ## Provider Keys for Agents and Annotation
 
-[Agents](../agents.md), [class-prompted annotation](../data/annotation.md#class-prompted-smart-annotation) and [Generate Similar Images](../data/datasets.md#paid-image-generation-models) can use external providers. Annotation and image generation use the key saved in the dataset's workspace. Only the workspace owner can add, replace or remove keys. Team members can see which providers are connected.
+[Agents](../agents.md), [class-prompted annotation](../data/annotation.md#class-prompted-smart-annotation) and [Generate Similar Images](../data/datasets.md#paid-image-generation-models) can use external providers. Annotation and image generation use the key saved in the dataset's workspace. Only workspace owners can add, replace or remove keys. Team members can see which providers are connected.
 
 To connect a provider while annotating, select its model in the picker. For example, choose **Gemma 4 26B** under **Google**, enter a **Google Gemini** API key and click **Save Key**. You return to the same screen with Gemma selected.
 
 You can also add a key in **Settings > API Keys**.
 
 1. Click **Add Key**.
-2. Select the provider matching your workflow's language or vision-language model, or the annotation or image generation model you want to run.
+2. Select the provider matching your workflow's language model, or the annotation or image generation model you want to run.
 3. Paste that provider's API key into **API Key**, then click **Save Key**. The dialog's **Get an API key** link opens the provider's key page.
 
 An Ultralytics key does not authenticate external model providers. The provider account associated with the saved key determines your quota and any token charges. Use the key row's edit control to replace a provider key.
@@ -174,16 +174,16 @@ Revoke a key that's compromised or no longer needed:
 
 !!! warning "Immediate Effect"
 
-    Revocation is immediate and permanent — the key record is deleted, not disabled. Any applications using the key
-    will stop working.
+    Revocation is immediate and permanent: the key record is deleted, not disabled. Applications using the key lose access to Ultralytics, except that a [deployment bound to the key](../deploy/endpoints.md#authentication), including one created in the app, still accepts it on direct requests whenever it is running, also after a stop and restart. Its Monitoring tab and predictions through Platform, including in Agents, stop working. The **Remove API Key** dialog lists these deployments. To cut off access for good, delete them.
 
 ### Regenerate Key
 
 If a key is compromised:
 
 1. Create a new key with the same name
-2. Update your applications
-3. Revoke the old key
+2. Update your applications, except where they call a deployment directly
+3. Revoke the old key. The **Remove API Key** dialog lists the deployments bound to it: note their names before you click **Remove Key**
+4. Replace each of those deployments without delay, as in step 3 of [Key Rotation](#key-rotation): it accepts the old key until it is stopped or deleted
 
 ## Workspace API Keys
 
@@ -193,7 +193,7 @@ API keys are scoped to the currently active workspace:
 - **Team workspace**: Keys authenticate as the team workspace owner, with full owner permissions in that workspace
 
 When switching workspaces in the sidebar, the API Keys section shows keys for that workspace. Because a workspace key
-carries owner permissions, only the workspace owner can create, view, or revoke one. See [Teams](teams.md) for role
+carries owner permissions, only workspace owners can create, view, or revoke one. See [Teams](teams.md) for role
 details.
 
 ### On Premise Worker Keys
@@ -224,9 +224,10 @@ disconnecting the host — which also cancels that host's queued and running job
 Rotate keys periodically for security:
 
 1. Create a new key with the same name
-2. Update applications to use the new key
-3. Verify applications work correctly
-4. Revoke the old key
+2. Update applications to use the new key, except where they call a deployment directly
+3. Replace each deployment bound to the old key. To find them, click the remove (trash) button on the old key, note the deployments the dialog lists, and click **Cancel**. [Create each one again through the API](../api/index.md#create-deployment) with the new key, under a different deployment name and with the same `region`, `cpu`, and `memoryGi` (the size defaults to 1 vCPU and 2 GiB), and add any [background camera](../deploy/inference.md#background-camera) again. When it is ready, move its callers: direct requests need the new URL and key, and requests through the Platform API and [Agents](../agents.md) need the new deployment name. Then delete the old deployment. At your deployment limit, delete the old deployment first; its callers fail until you move them.
+4. Verify applications work correctly
+5. Revoke the old key
 
 !!! tip "Rotation Schedule"
 
@@ -263,7 +264,7 @@ Solutions:
 
 1. Verify you're the resource owner or have appropriate workspace access
 2. Check the key belongs to the correct workspace
-3. If you're managing keys in a team workspace, confirm you're the workspace owner — other roles get
+3. If you're managing keys in a team workspace, confirm you're a workspace owner — other roles get
    `Workspace owner access required`
 4. Create a new key if needed
 
@@ -301,8 +302,8 @@ Keys work across regions but access data in your account's region only.
 
 ### Can I share keys with team members?
 
-No — a team workspace key authenticates as the workspace owner, so only the owner can create or view one, and sharing it
-hands over owner permissions. Have each member create a key in their own personal workspace instead, and ask the owner
+No — a team workspace key authenticates as the workspace owner, so only owners can create or view one, and sharing it
+hands over owner permissions. Have each member create a key in their own personal workspace instead, and ask an owner
 to mint a dedicated workspace key for shared automation such as CI.
 
 ### Do keys work in every workspace I belong to?

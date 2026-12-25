@@ -37,7 +37,7 @@ class AIGym(BaseSolution):
             **kwargs (Any): Keyword arguments passed to the parent class constructor including:
                 - model (str): Model name or path, defaults to "yolo26n-pose.pt".
         """
-        kwargs["model"] = kwargs.get("model", "yolo26n-pose.pt")
+        kwargs["model"] = kwargs.get("model") or "yolo26n-pose.pt"
         super().__init__(**kwargs)
         self.states = defaultdict(lambda: {"angle": 0, "count": 0, "stage": "-"})  # Dict for count, angle and stage
 
@@ -83,9 +83,12 @@ class AIGym(BaseSolution):
 
             for i, k in enumerate(kpt_data):
                 state = self.states[self.track_ids[i]]  # get state details
-                # Get keypoints and estimate the angle
-                state["angle"] = annotator.estimate_pose_angle(*[k[int(idx)] for idx in self.kpts])
+                pts = [k[int(idx)] for idx in self.kpts]
                 annotator.draw_specific_kpts(k, self.kpts, radius=self.line_width * 3)
+                if any((p[2] < 0.25 if len(p) > 2 else (p[0] == 0 and p[1] == 0)) for p in pts):
+                    continue
+                # Get keypoints and estimate the angle
+                state["angle"] = annotator.estimate_pose_angle(*pts)
 
                 # Determine stage and count logic based on angle thresholds
                 if state["angle"] < self.down_angle:

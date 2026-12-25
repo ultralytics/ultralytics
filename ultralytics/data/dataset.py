@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections import defaultdict
+from functools import cached_property
 from itertools import repeat
 from multiprocessing.pool import ThreadPool
 from pathlib import Path
@@ -36,7 +37,7 @@ from .augment import (
     v8_transforms,
 )
 from .base import BaseDataset
-from .converter import merge_multi_segment
+from .converter import _convert_coco_polygon_to_yolo
 from .utils import (
     HELP_URL,
     IMG_FORMATS,
@@ -346,6 +347,8 @@ class YOLODataset(BaseDataset):
             hyp.mosaic = hyp.mosaic if self.augment and not self.rect else 0.0
             hyp.mixup = hyp.mixup if self.augment and not self.rect else 0.0
             hyp.cutmix = hyp.cutmix if self.augment and not self.rect else 0.0
+            if self.rect and hyp.copy_paste_mode == "mixup":
+                hyp.copy_paste = 0.0
             transforms = v8_transforms(self, self.imgsz, hyp)
             if self.format_class is SemanticFormat:  # masks rasterize from self.labels; only these read polygons
                 self.use_segments = bool(hyp.copy_paste or hyp.cutmix or getattr(hyp, "augmentations", None))
@@ -502,16 +505,6 @@ class DepthDataset(YOLODataset):
 
     format_class = DepthFormat
 
-    def _depth_path_for(self, im_file: str) -> str:
-        """Map an image path to its companion PNG or NPY depth target."""
-        parts = list(Path(im_file).parts)
-        for i in range(len(parts) - 1, -1, -1):
-            if parts[i] == "images":
-                parts[i] = "depth"
-                break
-        path = Path(*parts).with_suffix(".png")
-        return str(path if path.is_file() else path.with_suffix(".npy"))
-
     def get_label_files(self) -> list[str]:
         """Return the depth paths paired with the dataset's images.
 
@@ -519,8 +512,11 @@ class DepthDataset(YOLODataset):
             (list[str]): List of depth file paths.
         """
         self._source_depth = (None, None)
-        self.depth_files_by_image = {f: self._depth_path_for(f) for f in self.im_files}
-        self.depth_files = list(self.depth_files_by_image.values())
+        self.depth_files = [
+            p if Path(p).is_file() else str(Path(p).with_suffix(".npy"))
+            for p in img2label_paths(self.im_files, label_dir="depth", suffix=".png")
+        ]
+        self.depth_files_by_image = dict(zip(self.im_files, self.depth_files))
         return self.depth_files
 
     def get_cache_hash(self) -> str:
@@ -626,6 +622,11 @@ class YOLOMultiModalDataset(YOLODataset):
         >>> print(sample.keys())  # Should include 'texts'
     """
 
+    @cached_property
+    def _texts(self) -> list[list[str]]:
+        """Return class synonym lists split on `/` with surrounding whitespace stripped."""
+        return [[t.strip() for t in v.split("/")] for v in self.data["names"].values()]
+
     def update_labels_info(self, label: dict) -> dict:
         """Add text information for multi-modal model training.
 
@@ -638,7 +639,7 @@ class YOLOMultiModalDataset(YOLODataset):
         labels = super().update_labels_info(label)
         # NOTE: some categories are concatenated with its synonyms by `/`.
         # NOTE: and `RandomLoadText` would randomly select one of them if there are multiple words.
-        labels["texts"] = [v.split("/") for _, v in self.data["names"].items()]
+        labels["texts"] = list(self._texts)
 
         return labels
 
@@ -660,22 +661,18 @@ class YOLOMultiModalDataset(YOLODataset):
         Returns:
             (set[str]): Set of class names.
         """
-        names = self.data["names"].values()
-        return {n.strip() for name in names for n in name.split("/")}  # category names
+        return {t for text in self._texts for t in text}
 
     @property
     def category_freq(self):
         """Return frequency of each category in the dataset."""
-        texts = [v.split("/") for v in self.data["names"].values()]
         category_freq = defaultdict(int)
         for label in self.labels:
             for c in label["cls"].squeeze(-1):  # to check
-                text = texts[int(c)]
-                for t in text:
-                    t = t.strip()
+                for t in self._texts[int(c)]:
                     category_freq[t] += 1
         # a background-only dataset sees no class, leaving every class an equally valid negative
-        return category_freq or dict.fromkeys((t.strip() for text in texts for t in text), 0)
+        return category_freq or dict.fromkeys((t for text in self._texts for t in text), 0)
 
 
 class GroundingDataset(YOLODataset):
@@ -793,31 +790,8 @@ class GroundingDataset(YOLODataset):
                     bboxes.append(box)
                     raw_seg = ann.get("segmentation")
                     segmented |= raw_seg is not None
-                    seg = raw_seg if isinstance(raw_seg, list) else []
-                    polygons = [
-                        p
-                        for p in seg
-                        if isinstance(p, list)
-                        and len(p) >= 6
-                        and not len(p) % 2
-                        and all(isinstance(c, (int, float)) for c in p)
-                    ]
-                    dropped |= bool(raw_seg) and (not isinstance(raw_seg, list) or len(polygons) < len(seg))
-                    if not polygons:  # keep one segment per box so an image mixing the two kinds stays aligned
-                        cx, cy, bw, bh = box[1:]
-                        x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
-                        segments.append([cls, x1, y1, x2, y1, x2, y2, x1, y2])  # segments2boxes returns the box
-                        continue
-                    elif len(polygons) > 1:
-                        s = merge_multi_segment(polygons)
-                        s = (np.concatenate(s, axis=0) / np.array([w, h], dtype=np.float32)).reshape(-1).tolist()
-                    else:
-                        s = [j for i in polygons for j in i]  # all segments concatenated
-                        s = (
-                            (np.array(s, dtype=np.float32).reshape(-1, 2) / np.array([w, h], dtype=np.float32))
-                            .reshape(-1)
-                            .tolist()
-                        )
+                    s, _, partial = _convert_coco_polygon_to_yolo(raw_seg, box, w, h, dtype=np.float32)
+                    dropped |= bool(raw_seg) and partial
                     segments.append([cls, *s])
             lb = np.array(bboxes, dtype=np.float32) if len(bboxes) else np.zeros((0, 5), dtype=np.float32)
 

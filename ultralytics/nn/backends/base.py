@@ -228,10 +228,14 @@ class BaseBackend(ABC):
         if not self.tail:
             return y
         feeds = [
-            {t.name: v[i : i + 1].astype(np.float32) for t, v in zip(self.tail.get_inputs(), y)}
+            {t.name: v[i : i + 1].astype(np.float32, copy=False) for t, v in zip(self.tail.get_inputs(), y)}
             for i in range(len(y[0]))
         ]
-        return [np.concatenate(x) for x in zip(*(self.tail.run(None, f) for f in feeds))]
+        return (
+            self.tail.run(None, feeds[0])
+            if len(feeds) == 1
+            else [np.concatenate(x) for x in zip(*(self.tail.run(None, f) for f in feeds))]
+        )
 
     def apply_metadata(self, metadata: dict | None) -> None:
         """Process and apply model metadata to backend attributes.

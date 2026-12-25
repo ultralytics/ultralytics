@@ -50,8 +50,10 @@ class PaddleBackend(BaseBackend):
         if cuda:
             config.enable_use_gpu(memory_pool_init_size_mb=2048, device_id=self.device.index or 0)
         # oneDNN bugs PaddlePaddle/Paddle#79984, #79985; enable_use_gpu() silently no-ops on the CPU paddlepaddle wheel
-        if not config.use_gpu() and config.mkldnn_enabled() and self.task in {"obb", "depth"}:
-            config.delete_pass("inplace_pass" if self.task == "obb" else "onednn_placement_pass")
+        if not config.use_gpu():
+            self.device = torch.device("cpu")
+            if config.mkldnn_enabled() and self.task in {"obb", "depth"}:
+                config.delete_pass("inplace_pass" if self.task == "obb" else "onednn_placement_pass")
 
         self.predictor = pdi.create_predictor(config)
         self.input_handle = self.predictor.get_input_handle(self.predictor.get_input_names()[0])

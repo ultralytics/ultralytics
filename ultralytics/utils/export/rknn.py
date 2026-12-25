@@ -5,6 +5,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import numpy as np
+
 from ultralytics.utils import IS_JUPYTER, LOGGER, YAML
 
 
@@ -22,11 +24,12 @@ def check_rknn_requirements():
     # <2.5: 2.5.0 fails YOLO11 and YOLO26 builds https://github.com/airockchip/rknn-toolkit2/issues/581
     # --no-deps: rknn-toolkit2 requires torch<=2.4.0 and opencv-python, which would replace the installed torch and cv2
     check_requirements("rknn-toolkit2>=2.3.2,<2.5", cmds="--no-deps")
-    # numpy>=2.4 and protobuf>=7 fail rknn-toolkit2 builds; onnx and onnxruntime come from the preceding ONNX export
+    # numpy 2.2 removed the NumPy 1 type promotion that onnx2rknn() builds with, and protobuf>=7 fails those builds;
+    # onnx and onnxruntime come from the preceding ONNX export
     check_requirements(
         [
             "setuptools<82",
-            "numpy<2.4",
+            "numpy>=1.24,<2.2",
             "protobuf<7",
             "psutil>=5.9.0",
             "scipy>=1.9.3",
@@ -101,22 +104,24 @@ def onnx2rknn(
     rknn = RKNN(verbose=False)
     config = {"mean_values": [[0, 0, 0]], "std_values": [[255, 255, 255]], "target_platform": name}
     outputs = None
-    if use_int8:
-        if not int8_only:
-            config["auto_hybrid_cos_thresh"] = 0.999
-        if head:
-            import onnx
+    if use_int8 and head:
+        import onnx
 
-            from ultralytics.utils.export.onnx import head_outputs, save_head_tail
+        from ultralytics.utils.export.onnx import head_outputs, save_head_tail
 
-            graph = onnx.load(onnx_file).graph
-            outputs = head_outputs(graph, head)
+        graph = onnx.load(onnx_file).graph
+        outputs = head_outputs(graph, head)
     _check_rknn_return(rknn.config(**config), "config")
     _check_rknn_return(rknn.load_onnx(model=onnx_file, outputs=outputs or None), "load_onnx")
     build_kwargs = {"do_quantization": use_int8}
     if use_int8:
         build_kwargs.update(dataset=str(dataset), auto_hybrid=not int8_only)  # INT8-only NPUs have no FP16 layers
-    _check_rknn_return(rknn.build(**build_kwargs, rknn_batch_size=batch), "build")
+    promotion = np._get_promotion_state()
+    np._set_promotion_state("legacy")  # with NumPy 2 type promotion, auto_hybrid keeps no layer in floating point
+    try:
+        _check_rknn_return(rknn.build(**build_kwargs, rknn_batch_size=batch), "build")
+    finally:
+        np._set_promotion_state(promotion)
     output_dir = Path(output_dir).resolve()  # rmtree refuses a symlinked directory
     shutil.rmtree(output_dir, ignore_errors=True)  # a re-export would keep another chip's model and INT8 tail
     output_dir.mkdir(parents=True)

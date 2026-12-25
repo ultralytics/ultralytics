@@ -383,6 +383,24 @@ class Model(torch.nn.Module):
         from ultralytics import __version__
         from ultralytics.utils.torch_utils import qat_state, strip_qat
 
+        updates = {
+            "date": datetime.now().astimezone().isoformat(),
+            "version": __version__,
+            "license": "AGPL-3.0 License (https://ultralytics.com/license)",
+            "docs": "https://docs.ultralytics.com",
+        }
+        if self.task == "ocr" and hasattr(self.model, "state_dict_ckpt"):
+            torch.save(
+                {
+                    **(self.ckpt or {}),
+                    **self.model.state_dict_ckpt(),
+                    **updates,
+                    "docs": "https://docs.ultralytics.com/guides/ocr",
+                },
+                filename,
+            )
+            return
+
         state = qat_state(self.model) if isinstance(self.model, torch.nn.Module) else None
         model = (
             deepcopy(self.model).half().to(memory_format=torch.contiguous_format)
@@ -391,15 +409,7 @@ class Model(torch.nn.Module):
         )
         if isinstance(model, torch.nn.Module):
             strip_qat(model)
-        updates = {
-            "ema": None,
-            "model": model,
-            "modelopt": state,
-            "date": datetime.now().astimezone().isoformat(),
-            "version": __version__,
-            "license": "AGPL-3.0 License (https://ultralytics.com/license)",
-            "docs": "https://docs.ultralytics.com",
-        }
+        updates = {"ema": None, "model": model, "modelopt": state, **updates}
         torch.save({**self.ckpt, **updates}, filename)
 
     def info(self, detailed: bool = False, verbose: bool = True, imgsz: int | list[int] = 640):
@@ -544,7 +554,7 @@ class Model(torch.nn.Module):
             x in ARGV for x in ("predict", "track", "mode=predict", "mode=track")
         )
 
-        custom = {"conf": 0.25, "batch": 1, "save": is_cli, "mode": "predict", "rect": True, "embed": None}
+        custom = {"conf": None, "batch": 1, "save": is_cli, "mode": "predict", "rect": True, "embed": None}
         kwargs = _handle_deprecation(kwargs)
         prompts = kwargs.pop("prompts", None)  # for SAM-type models and YOLOE visual prompts
         args = {**self.overrides, **custom, **kwargs}  # highest priority args on the right
@@ -770,7 +780,8 @@ class Model(torch.nn.Module):
                 - format (str): Export format (e.g., 'onnx', 'engine', 'coreml').
                 - quantize (int | str): Precision, e.g. 16 (FP16) or 8 (INT8); 32/None is FP32.
                 - device (str): Device to run the export on.
-                - workspace (int): Maximum memory workspace size for TensorRT engines.
+                - workspace (float | None): Maximum memory workspace size in GiB for TensorRT engines.
+                - optimize (bool): Higher compiler optimization for DEEPX and TensorRT (slower build, faster inference).
                 - nms (bool | None): None for raw output, True to embed NMS, or False for the NMS-free head where available.
                 - simplify (bool): Simplify ONNX model.
 
@@ -788,6 +799,8 @@ class Model(torch.nn.Module):
             'path/to/exported/model.onnx'
         """
         self._check_is_pytorch_model()
+        if self.task == "ocr":
+            return str(self.model.export(**_handle_deprecation(kwargs)))
         from .exporter import Exporter, export_formats
 
         custom = {
@@ -870,7 +883,11 @@ class Model(torch.nn.Module):
         if isinstance(args.get("data"), (list, tuple)):  # fine-tune a single base model across multiple datasets
             from ultralytics.engine.trainer import MultiTrainer
 
-            use_python_trainer = trainer is not None or self.callbacks != callbacks.get_default_callbacks()
+            use_python_trainer = (
+                trainer is not None
+                or bool(args.get("augmentations"))
+                or self.callbacks != callbacks.get_default_callbacks()
+            )
             self.trainer = MultiTrainer(
                 (trainer or self._smart_load("trainer")) if use_python_trainer else None,
                 args,

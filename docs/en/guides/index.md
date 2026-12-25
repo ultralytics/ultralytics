@@ -7,7 +7,7 @@ keywords: Ultralytics, YOLO, tutorials, guides, object detection, deep learning,
 
 # Comprehensive Tutorials for Ultralytics YOLO
 
-Browse the [full guide list](#guides), [run an example notebook](https://github.com/ultralytics/notebooks), or [follow a guided course](https://academy.ultralytics.com/courses).
+Browse the [full guide list](#guides), [run an example notebook](https://github.com/ultralytics/notebooks), or [follow a guided course](https://academy.ultralytics.com).
 
 <div class="grid cards" markdown>
 

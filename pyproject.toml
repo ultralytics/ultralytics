@@ -19,7 +19,7 @@
 # For comprehensive documentation and usage instructions, visit: https://docs.ultralytics.com
 
 [build-system]
-requires = ["setuptools>=70.0.0", "wheel"]
+requires = ["setuptools>=70.1.0"]
 build-backend = "setuptools.build_meta"
 
 # Project settings -----------------------------------------------------------------------------------------------------
@@ -74,8 +74,8 @@ dependencies = [
     "torchvision>=0.9.0",
     "psutil>=5.8.0", # system utilization
     "nvidia-ml-py>=12.0.0; platform_system != 'Darwin'", # NVIDIA GPU monitoring
-    "ultralytics-thop>=2.2.6", # FLOPs computation https://github.com/ultralytics/thop
-    "ultralytics-platform>=0.2.0; python_version >= '3.11'",
+    "ultralytics-thop>=2.2.7", # FLOPs computation https://github.com/ultralytics/thop
+    "ultralytics-platform>=0.2.22; python_version >= '3.11'",
 ]
 
 # Optional dependencies ------------------------------------------------------------------------------------------------
@@ -112,15 +112,7 @@ export-tensorflow = [
     "numpy<2.0.0; python_version < '3.13'", # TF 2.20 compatibility
     "tensorflow>=2.0.0,<=2.19.0; python_version < '3.13'", # TF bug https://github.com/ultralytics/ultralytics/issues/5161
     "tensorflow>2.19.0; python_version >= '3.13'",
-    "tf_keras<=2.19.0; python_version >= '3.10' and python_version < '3.13'", # onnx2tf and its dependencies need Python>=3.10
-    "tf_keras>2.19.0; python_version >= '3.13'",
-    "onnx2tf>=1.26.3,<1.29.0; python_version >= '3.10'", # pin to avoid h5py build issues on aarch64
-    "sng4onnx>=1.0.1; python_version >= '3.10'",
-    "onnx_graphsurgeon>=0.3.26; python_version >= '3.10'",
-    "ai-edge-litert>=1.2.0; python_version >= '3.10'",
-    "ydf<0.13.0; platform_machine != 'aarch64' and python_version <= '3.12'", # ydf>=0.13 has protobuf gencode 6.x but tensorflow<=2.19 requires protobuf<6
     "googleapis-common-protos<1.74.0; python_version <= '3.12'", # >=1.74.0 uses protobuf gencode 7.34.1, incompatible with tensorflow<=2.19 (protobuf<6) and breaks ray[tune] import
-    "tensorstore>=0.1.63; platform_machine == 'aarch64' and python_version >= '3.9'", # for TF Raspberry Pi exports
     "h5py!=3.11.0; platform_machine == 'aarch64'", # fix h5py build issues due to missing aarch64 wheels in 3.11 release
 ]
 export-coreai = [
@@ -157,7 +149,6 @@ export = [
 ]
 solutions = [
     "shapely>=2.0.0",    # shapely for point and polygon data matching
-    "lap>=0.5.12",  # for solution tracking linear assignment
     # CLIP for similarity search auto-installs on first use via ultralytics.nn.text_model (https://github.com/ultralytics/CLIP)
     "streamlit>=1.51.0; python_version >= '3.10'",    # for live inference in a web browser, e.g. `yolo solutions inference`
     "streamlit>=1.29.0,<1.51.0; python_version < '3.10' and (platform_machine != 'aarch64' or platform_system != 'Linux')",

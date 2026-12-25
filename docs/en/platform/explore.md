@@ -305,7 +305,7 @@ Official datasets include benchmark datasets like [coco8](https://platform.ultra
 
 Click on a creator's username to view their public profile at `platform.ultralytics.com/{username}`. Public profiles show:
 
-![Ultralytics Platform User Profile Public Content](https://cdn.ul.run/i/d8ac8f301be5a10bcb1098cd155b3d9d.avif)<!-- screenshot -->
+![Ultralytics Platform User Profile Public Content](https://cdn.ul.run/i/686011a1be59d86ec9ab1ac10305ea84.avif)<!-- screenshot -->
 
 | Section       | Content                                           |
 | ------------- | ------------------------------------------------- |
@@ -314,9 +314,11 @@ Click on a creator's username to view their public profile at `platform.ultralyt
 | **Links**     | Social profiles                                   |
 | **Followers** | Follower count                                    |
 | **Datasets**  | Public datasets (default tab)                     |
-| **Projects**  | Public projects with models                       |
+| **Images**    | Images from the account's datasets                |
+| **Projects**  | Public projects                                   |
+| **Models**    | Trained models from the account's projects        |
 
-The Datasets and Projects tabs use the same search, sort, and view controls as the Explore page, without the **Relevance** sort.
+An account with public projects but no public datasets opens on the **Projects** tab. The **Models** tab lists each trained model separately, not one per dataset. The tabs use the same [search](#search), including search by photo, and the same [sort options and filters](#sort-and-filter) as the Explore page, for this account's content only. When you view your own account or one whose workspace you belong to, the tabs also list private content, and a **Visibility** filter narrows them to **Public** or **Private**.
 
 ### Follow Users
 

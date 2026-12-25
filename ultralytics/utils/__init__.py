@@ -39,9 +39,12 @@ from ultralytics.utils.tqdm import TQDM  # noqa
 
 
 def __getattr__(name: str):
-    """Load utility modules on first access, after settings initialization."""
+    """Load utility modules and lazy constants on first access, after settings initialization."""
     if name in {"checks", "cpu", "downloads", "torch_utils"}:
         return importlib.import_module(f"{__name__}.{name}")
+    if name == "ONLINE":
+        globals()["ONLINE"] = is_online()
+        return globals()["ONLINE"]
     raise AttributeError(f"module {__name__} has no attribute {name}")
 
 
@@ -582,7 +585,7 @@ class YAML:
     _FLOW = re.compile(  # flow token: quoted scalar | indicator | comment | plain scalar
         rf"\s*(?:({_QUOTED.pattern})|([\[\]{{}},:])|(#.*)|([^\s,\[\]{{}}#](?:[^,\[\]{{}}:#]|:(?=[^\s,\[\]{{}}])|(?<=\S)#)*))"
     )
-    _FOLD = r"[ \t]*\n((?:[ \t]*\n)*)[ \t]*"  # quoted line break: one folds to a space, n + 1 to n newlines
+    _FOLD = r"(?:(?:(?<![ \t])|(?<=\\[ \t]))[ \t]+)?\n((?:[ \t]*\n)*)[ \t]*"  # quoted line break: one folds to a space, n + 1 to n newlines
     _DQ = re.compile(rf"\\(x[0-9A-Fa-f]{{2}}|u[0-9A-Fa-f]{{4}}|U[0-9A-Fa-f]{{8}}|\n[ \t]*|[\s\S])|{_FOLD}")
     _PLAIN = re.compile(r"(?:\.\.?/|[^\s\d+.\-?:,\[\]{}#&*!|>'\"%@`<=])(?:[^\n\r\t:#]|:(?! |$)|(?<! )#)*(?<! )")
 
@@ -905,7 +908,7 @@ class YAML:
     def _flow_tokens(cls, text):
         """Tokenize the leading flow collection, returning its end index or -1 if incomplete."""
         depth, toks = 0, []
-        for m in cls._FLOW.finditer(text):
+        for m in cls._FLOW.finditer(text.rstrip()):
             if m[3]:  # comment
                 continue
             toks.append((m[1], m[2], m[4]))
@@ -1025,13 +1028,13 @@ def is_debian(codenames: list[str] | str | None = None) -> list[bool] | bool:
         (list[bool] | bool): List of booleans indicating if OS matches each Debian codename, or a single boolean if no
             codenames provided.
     """
+    if isinstance(codenames, str):
+        codenames = [codenames]
     try:
         with open("/etc/os-release") as f:
             content = f.read()
             if codenames is None:
                 return "ID=debian" in content
-            if isinstance(codenames, str):
-                codenames = [codenames]
             return [
                 f"VERSION_CODENAME={codename}" in content if codename else "ID=debian" in content
                 for codename in codenames
@@ -1241,18 +1244,19 @@ def get_user_config_dir(sub_dir="Ultralytics"):
     Raises:
         ValueError: If the operating system is not supported and YOLO_CONFIG_DIR is not set.
     """
-    if env_dir := os.getenv("YOLO_CONFIG_DIR"):
-        p = Path(env_dir).expanduser() / sub_dir
-    elif LINUX:
-        p = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config")) / sub_dir
-    elif WINDOWS:
-        p = Path.home() / "AppData" / "Roaming" / sub_dir
-    elif MACOS:
-        p = Path.home() / "Library" / "Application Support" / sub_dir
-    else:
-        raise ValueError(f"Unsupported operating system: {platform.system()}")
-
-    with contextlib.suppress(OSError):  # create if possible
+    p = "~"
+    # Create if possible; Path.home() raises KeyError (3.8-3.9) or RuntimeError (3.10+) when HOME and passwd are absent
+    with contextlib.suppress(OSError, RuntimeError, KeyError):
+        if env_dir := os.getenv("YOLO_CONFIG_DIR"):
+            p = Path(env_dir).expanduser() / sub_dir
+        elif LINUX:
+            p = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / sub_dir
+        elif WINDOWS:
+            p = Path.home() / "AppData" / "Roaming" / sub_dir
+        elif MACOS:
+            p = Path.home() / "Library" / "Application Support" / sub_dir
+        else:
+            raise ValueError(f"Unsupported operating system: {platform.system()}")
         p.mkdir(parents=True, exist_ok=True)
         return p
 
@@ -1272,7 +1276,6 @@ def get_user_config_dir(sub_dir="Ultralytics"):
 
 # Define constants (required below)
 DEVICE_MODEL = read_device_model()  # is_jetson() and is_raspberrypi() depend on this constant
-ONLINE = is_online()
 IS_COLAB = is_colab()
 IS_KAGGLE = is_kaggle()
 IS_DOCKER = is_docker()
@@ -1397,7 +1400,7 @@ class TryExcept(contextlib.ContextDecorator):
         return True
 
 
-class Retry(contextlib.ContextDecorator):
+class Retry:
     """Retry class for function execution with exponential backoff.
 
     This decorator can be used to retry a function on exceptions, up to a specified number of times with an
@@ -1422,24 +1425,21 @@ class Retry(contextlib.ContextDecorator):
         self.times = times
         self.delay = delay
         self.verbose = verbose  # False when the caller's own logging would feed back into its retries
-        self._attempts = 0
 
     def __call__(self, func):
         """Decorator implementation for Retry with exponential backoff."""
 
         def wrapped_func(*args, **kwargs):
             """Apply retries to the decorated function or method."""
-            self._attempts = 0
-            while self._attempts < self.times:
+            for attempt in range(1, self.times + 1):
                 try:
                     return func(*args, **kwargs)
                 except Exception as e:
-                    self._attempts += 1
                     if self.verbose:
-                        LOGGER.warning(f"Retry {self._attempts}/{self.times} failed: {e}")
-                    if self._attempts >= self.times:
+                        LOGGER.warning(f"Retry {attempt}/{self.times} failed: {e}")
+                    if attempt >= self.times:
                         raise
-                    time.sleep(self.delay * (2**self._attempts))  # exponential backoff delay
+                    time.sleep(self.delay * (2**attempt))  # exponential backoff delay
 
         return wrapped_func
 
@@ -1502,9 +1502,9 @@ def set_sentry():
         or RANK not in {-1, 0}
         or Path(ARGV[0]).name != "yolo"
         or TESTS_RUNNING
-        or not ONLINE
         or not IS_PIP_PACKAGE
         or GIT.is_repo
+        or not is_online()
     ):
         return
     # If sentry_sdk package is not installed then return and do not use Sentry
@@ -1603,11 +1603,20 @@ class JSONDict(dict):
             LOGGER.error(f"Error reading from {self.file_path}: {e}")
 
     def _save(self):
-        """Save the current state of the dictionary to the JSON file."""
+        """Atomically save the current state of the dictionary to the JSON file."""
+        tmp = None
         try:
             self.file_path.parent.mkdir(parents=True, exist_ok=True)
-            self.file_path.write_text(json.dumps(self, indent=2, default=self._json_default), encoding="utf-8")
+            with tempfile.NamedTemporaryFile(
+                "w", dir=self.file_path.parent, prefix=f".{self.file_path.name}.", delete=False, encoding="utf-8"
+            ) as f:
+                tmp = f.name
+                json.dump(self, f, indent=2, default=self._json_default)
+            os.replace(tmp, self.file_path)
         except Exception as e:
+            if tmp:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
             LOGGER.error(f"Error writing to {self.file_path}: {e}")
 
     @staticmethod
@@ -1791,8 +1800,9 @@ class SettingsManager(JSONDict):
         self._replace(self.defaults)
 
 
+@lru_cache(maxsize=None)
 def deprecation_warn(arg, new_arg=None):
-    """Issue a deprecation warning when a deprecated argument is used, suggesting an updated argument."""
+    """Issue a deprecation warning once per process for a deprecated argument, suggesting an updated argument."""
     msg = f"'{arg}' is deprecated and will be removed in the future."
     if new_arg is not None:
         msg += f" Use '{new_arg}' instead."
@@ -1801,8 +1811,10 @@ def deprecation_warn(arg, new_arg=None):
 
 def clean_url(url):
     """Strip auth from URL, e.g. `https://example.com/path/file.txt?auth` -> `https://example.com/path/file.txt`."""
-    url = Path(url).as_posix().replace(":/", "://")  # Pathlib turns :// -> :/, as_posix() for Windows
-    return unquote(url).split("?", 1)[0]  # '%2F' to '/', split authentication query strings
+    url = (
+        Path(str(url).split("?", 1)[0]).as_posix().replace(":/", "://", 1)
+    )  # Pathlib turns :// -> :/, as_posix() for Windows
+    return unquote(url)  # '%2F' to '/'
 
 
 def url2file(url):
@@ -1812,7 +1824,7 @@ def url2file(url):
 
 def vscode_msg(ext="ultralytics.ultralytics-snippets") -> str:
     """Return a message to install Ultralytics-Snippets for VS Code, or an empty string if already installed."""
-    path = (USER_CONFIG_DIR.parents[2] if WINDOWS else USER_CONFIG_DIR.parents[1]) / ".vscode/extensions"
+    path = Path.home() / ".vscode/extensions"
     obs_file = path / ".obsolete"  # file tracks uninstalled extensions, while source directory remains
     installed = any(path.glob(f"{ext}*")) and ext not in (obs_file.read_text("utf-8") if obs_file.exists() else "")
     url = "https://docs.ultralytics.com/integrations/vscode"

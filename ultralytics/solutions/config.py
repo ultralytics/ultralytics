@@ -58,9 +58,6 @@ class SolutionConfig:
             for solutions that read no track IDs.
         verbose (bool): Enable verbose logging output for debugging or diagnostics.
         data (str): Path to image directory used for similarity search.
-        recognizer (str | Callable): PP-OCRv6 on ONNX Runtime ('paddleocr'), OpenVINO ('openvino' on CPU), or TensorRT
-            ('tensorrt' on NVIDIA GPUs), a PaddleOCR model name such as 'korean_PP-OCRv5_mobile_rec' on ONNX Runtime, or
-            a callable returning `(text, confidence)` from a BGR crop.
 
     Methods:
         update: Update the configuration with user-defined keyword arguments and raise error on invalid keys.
@@ -107,7 +104,6 @@ class SolutionConfig:
     tracker: str | None = DEFAULT_CFG.tracker
     verbose: bool = True
     data: str = "images"
-    recognizer: Any = "paddleocr"
 
     def update(self, **kwargs: Any):
         """Update configuration parameters with new values provided as keyword arguments.

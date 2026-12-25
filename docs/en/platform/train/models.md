@@ -98,7 +98,7 @@ Directly below, one card per task metric shows the final value over a sparkline 
 
 The **Run Information** card records how the run executed: status, start time, runtime, compute cost with the GPU and hourly rate, the `ultralytics` version, host details (hostname, environment, OS, Python, CPU, GPU), the parent model, the pinned dataset version, Git repository, branch and commit when the run reported them, and a reproducible `yolo train` command you can copy.
 
-While a run is active the card shows live progress — epoch counter, progress bar, elapsed time, ETA, accruing cost — and a **Cancel** button. If a run fails, an error banner replaces it with the captured error and a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher).
+While a run is active the card shows live progress — epoch counter, progress bar, elapsed time, ETA, accruing cost — and a **Cancel** button. If a run fails, an error banner replaces it with the captured error and a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher, or an add-on that allows training).
 
 Below it, **Training Configuration** lists every hyperparameter used and **Performance Metrics** lists the final evaluation results. Both tables are searchable and have an **Export data** menu (Copy JSON, Download CSV, Download JSON).
 
@@ -122,7 +122,7 @@ Each group collapses, its menu hides or shows individual charts (and, for losses
 
 Above the charts, a **Visuals** group shows the run's first three training batches as images with their labels and [augmentations](../../guides/yolo-data-augmentation.md#preview-augmentations-on-your-own-images) applied, when the run uploaded them. They are AVIF copies of the `train_batch0.jpg` to `train_batch2.jpg` files a local run saves. Click one to open it full size and check that boxes line up with objects and that augmented images still look like your deployment scene.
 
-![Ultralytics Platform Model Train Metrics Subtab](https://cdn.ul.run/i/597a5e7c01ca5da7251610aeae8909c3.avif)<!-- screenshot -->
+![Ultralytics Platform Model Train Metrics Subtab](https://cdn.ul.run/i/eb0c46fab0c62361eb3c3e25eb5a2829.avif)<!-- screenshot -->
 
 #### Console Subtab
 
@@ -159,6 +159,7 @@ Run interactive inference directly in the browser:
 - Results display with bounding boxes, masks, semantic class maps, or keypoints
 - Auto-inference when an image is provided
 - Supports all task types ([detect](../../tasks/detect.md), [segment](../../tasks/segment.md), [semantic](../../tasks/semantic.md), [depth](../../tasks/depth.md), [classify](../../tasks/classify.md), [pose](../../tasks/pose.md), [OBB](../../tasks/obb.md))
+- [OCR models](../deploy/inference.md#ocr-models) list the text they read
 
 !!! tip "Quick Testing"
 
@@ -166,7 +167,7 @@ Run interactive inference directly in the browser:
 
 ### Export Tab
 
-Export your model to 26 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details.
+Export your model to 26 deployment formats. See [Export Model](#export-model) below and the core [Export mode guide](../../modes/export.md) for full details. OCR models export to OpenVINO and TensorRT only; the tab marks the other formats **Unsupported**.
 
 ### Deploy Tab
 
@@ -174,19 +175,21 @@ Create and manage dedicated inference endpoints. See [Deployments](../deploy/ind
 
 ## Validation Plots
 
-The **Validation** subtab shows a detailed analysis when validation results are available.
+The **Validation** subtab of the **Train** tab shows a detailed analysis when validation results are available. The results are for the dataset's validation split. If it has none, training holds out about 10% of the training images instead, or uses the test split for classification. To score a model on the test split, download its weights and run [`yolo val`](../../modes/val.md) with `split=test` and the dataset's [`ul://` URI](../data/datasets.md#dataset-uri) as `data`.
 
 ### Confusion Matrix
 
-The [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) compares predicted classes (rows) with true classes (columns). Hover over a cell to see its value. **Normalize** switches between raw counts and each cell's share of its true class.
+The [confusion matrix](https://www.ultralytics.com/glossary/confusion-matrix) compares predicted classes (rows) with true classes (columns). Hover over a cell to see what it means, such as `horse mistaken for dog`, and its count. **Normalize** switches between raw counts and each cell's share of its true class.
 
-For models with more than 30 classes, the default view hides classes with no predictions and no labels. **Show all classes** toggles empty rows and columns together when there are any to hide. Platform displays up to the first 100 rows and columns. It draws the chart from validation counts, so the controls also work on older runs that saved local PNG charts.
+For models with more than 30 classes, the default view shows up to 30 classes with the most errors and leaves out classes with no predictions and no labels. **Show all classes** shows up to 100. When a model has more, these are the ones with the most errors, or the first 100 if it was trained with Ultralytics 8.4.209 to 8.4.253. Platform draws the chart from validation counts, so the controls also work on older runs that saved local PNG charts.
 
-![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/3328d055c214e9368444d9748d05e330.avif)<!-- screenshot -->
+Open **Fullscreen** to fit more class names and values. The **More options** menu shows the data as a table and downloads the chart as a PNG image, or its values as CSV or JSON.
+
+![Ultralytics Platform Model Confusion Matrix](https://cdn.ul.run/i/578132787afd9108482b18aed26cbbd2.avif)<!-- screenshot -->
 
 ### PR/F1 Curves
 
-When the training run provides them, the **Validation** view also displays performance curves at different confidence thresholds. Available validation plots depend on the artifacts produced by the run. Hover over a curve and open its **More options** menu to download it as a PNG image, or its values as CSV or JSON. The confusion matrix has no download menu.
+When the training run provides them, the **Validation** view also displays performance curves at different confidence thresholds. Available validation plots depend on the artifacts produced by the run. Hover over a curve and open its **More options** menu to download it as a PNG image, or its values as CSV or JSON.
 
 ![Ultralytics Platform Model Pr F1 Curves](https://cdn.ul.run/i/539dc0773fa062f9e3d8094e5c885e27.avif)<!-- screenshot -->
 
@@ -229,7 +232,7 @@ flowchart TD
 
 1. Navigate to the **Export** tab
 2. Select target format
-3. Configure export arguments: image size and precision for every format, plus batch, dynamic, and NMS (**Post-processing**) where the format supports them, and format-specific options such as **Simplify** and **Opset** for ONNX (opset 9–23; leave it on auto unless your runtime needs a specific version) and **Workspace (GB)** for TensorRT
+3. Configure export arguments: image size and precision for every format, plus batch, dynamic, and NMS (**Post-processing**) where the format supports them, and format-specific options such as **Simplify** and **Opset** for ONNX (opset 9–23; leave it on auto unless your runtime needs a specific version) and **Workspace (GB)** and **Optimize** for TensorRT
 4. For GPU-required formats (TensorRT), select a GPU type
 5. Click **Start Export**
 6. Download when complete
@@ -250,21 +253,21 @@ The Platform supports export to [26 deployment formats](../../modes/export.md#ex
 
 ### Format Selection Guide
 
-| Target             | Recommended Format  | Notes                                                                                                                            |
-| ------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **NVIDIA GPUs**    | TensorRT            | Select the same GPU family as the deployment device                                                                              |
-| **NVIDIA Jetson**  | TensorRT            | Select the intended target and check its validation status                                                                       |
-| **Intel Hardware** | OpenVINO            | CPUs, GPUs, and NPUs                                                                                                             |
-| **Apple Devices**  | CoreML or Core AI   | iOS, macOS, Apple Silicon. Core AI exports at FP32, FP16 (default), INT8, or W8A16                                               |
-| **Android**        | LiteRT or NCNN      | LiteRT exports at FP32, INT8 (default), W8A16, or W8A32; INT8 runs on Snapdragon and MediaTek NPUs, GPUs, and CPUs. NCNN for ARM |
-| **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime                                                                           |
-| **Web Browsers**   | LiteRT.js or ONNX   | LiteRT.js or ONNX via ONNX Runtime Web                                                                                           |
-| **Edge Devices**   | TF Edge TPU or RKNN | Coral and Rockchip (see [supported chips](#rknn-chip-support))                                                                   |
-| **D-Robotics RDK** | D-Robotics          | RDK X5 BPU, compiled with `hb_mapper`; detect, segment, pose and OBB add a CPU `tail.onnx`                                       |
-| **AMD Versal**     | AMD Xilinx          | Versal AI Edge Series Gen 2 NPUs, compiled with AMD Vitis AI                                                                     |
-| **STM32**          | ST Edge AI          | STM32 MCUs and STM32N6 NPU, compiled with ST Edge AI Core                                                                        |
-| **AXERA NPUs**     | AXERA               | AX650 and AX8860 support INT8. AX8860 also supports BF16.                                                                        |
-| **General**        | ONNX                | Works with most runtimes                                                                                                         |
+| Target             | Recommended Format  | Notes                                                                                                                                                                             |
+| ------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **NVIDIA GPUs**    | TensorRT            | Select the same GPU family as the deployment device                                                                                                                               |
+| **NVIDIA Jetson**  | TensorRT            | Select the intended target and check its validation status                                                                                                                        |
+| **Intel Hardware** | OpenVINO            | CPUs, GPUs, and NPUs                                                                                                                                                              |
+| **Apple Devices**  | CoreML or Core AI   | iOS, macOS, Apple Silicon. Core AI exports at FP32, FP16 (default), INT8, or W8A16                                                                                                |
+| **Android**        | LiteRT or NCNN      | LiteRT exports at FP32, INT8 (default), W8A16, or W8A32; INT8 runs on Snapdragon and [MediaTek Dimensity 9500](../../integrations/mediatek.md) NPUs, GPUs, and CPUs. NCNN for ARM |
+| **NXP i.MX95**     | NXP                 | Neutron SDK 3.3.0; requires a compatible board runtime                                                                                                                            |
+| **Web Browsers**   | LiteRT.js or ONNX   | LiteRT.js or ONNX via ONNX Runtime Web                                                                                                                                            |
+| **Edge Devices**   | TF Edge TPU or RKNN | Coral and Rockchip (see [supported chips](#rknn-chip-support))                                                                                                                    |
+| **D-Robotics RDK** | D-Robotics          | RDK X5 BPU, compiled with `hb_mapper`; detect, segment, pose and OBB add a CPU `tail.onnx`                                                                                        |
+| **AMD Versal**     | AMD Xilinx          | Versal AI Edge Series Gen 2 NPUs, compiled with AMD Vitis AI                                                                                                                      |
+| **STM32**          | ST Edge AI          | STM32 MCUs and STM32N6 NPU, compiled with ST Edge AI Core                                                                                                                         |
+| **AXERA NPUs**     | AXERA               | AX650 and AX8860 support INT8. AX8860 also supports BF16.                                                                                                                         |
+| **General**        | ONNX                | Works with most runtimes                                                                                                                                                          |
 
 ### NVIDIA Jetson TensorRT Targets
 
@@ -331,7 +334,7 @@ Export jobs progress through the following statuses:
 
 Run CoreML, Core AI, and LiteRT exports on your phone in the free Ultralytics YOLO app ([App Store](https://apps.apple.com/app/ultralytics-yolo/id1452689527), [Google Play](https://play.google.com/store/apps/details?id=com.ultralytics.yolo)):
 
-1. Open the export dialog for **CoreML**, **Core AI**, or **LiteRT**. The app box shows a green check when the settings work in the app, or a yellow warning that names the setting to change. Click **Use iPhone app defaults** or **Use Android app defaults** to apply the settings of the official app models: INT8 CoreML (NMS-free for YOLO26), FP16 Core AI, or INT8 LiteRT, at batch 1 and 640 px (224 px for classification).
+1. Open the export dialog for **CoreML**, **Core AI**, or **LiteRT**. The app box shows a green check when the settings work in the app, or a yellow warning that names the setting to change. Click **Use iPhone app defaults** or **Use Android app defaults** to apply settings that run in the app: INT8 CoreML (NMS-free for YOLO26) and INT8 LiteRT, as the official app models, or FP16 Core AI, at batch 1 and 640 px (224 px for classification). The official Core AI app models are INT8, which takes longer to export than FP16.
 2. Click **Start Export** and wait for the export to complete.
 3. Click the QR button on the completed export.
 4. In the Ultralytics YOLO app, tap the QR button in the bottom bar and point the camera at the code.
@@ -351,7 +354,7 @@ Some export formats have architecture or task restrictions:
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **IMX500**     | Available only for `YOLOv8n` and `YOLO11n` detect, segment, classify, and pose models; INT8 only                                                                                                          |
 | **D-Robotics** | INT8 `.bin` for the RDK X5 BPU, zipped with `metadata.yaml`, plus a [`tail.onnx` to run on the CPU](../../integrations/rdk.md#output-format) for detect, segment, pose, and OBB; no batch or embedded NMS |
-| **Axelera**    | INT8 only                                                                                                                                                                                                 |
+| **Axelera**    | INT8 only; select [Metis or Europa](../../integrations/axelera.md#choose-your-chip)                                                                                                                       |
 | **DEEPX**      | INT8 only; runs on [DX-RT 3.5.0 or newer](../../integrations/deepx.md#runtime-installation)                                                                                                               |
 | **Qualcomm**   | Fixed W8A16 quantization; select a [supported HTP target](../../integrations/qnn.md#supported-htp-targets). Dragonwing IQ-8275 is supported with `name=iq-8275`; IQ-615 is unsupported                    |
 | **Hailo**      | INT8 HEF output; select Hailo-8, Hailo-8L, Hailo-10H, Hailo-15H, or Hailo-15L. YOLOv8, YOLO11, and YOLO26 only; for YOLO26, detect, semantic, depth, and classify                                         |
@@ -363,7 +366,8 @@ Some export formats have architecture or task restrictions:
 !!! note "Additional Export Rules"
 
     - Classification, semantic segmentation, and depth exports do not include NMS. CoreML embeds NMS only for detect, segment, and pose, and MNN only for detect and pose.
-    - TF SavedModel, TF GraphDef, PaddlePaddle, and ExecuTorch export at FP32 only. For an INT8 `.tflite` model, export LiteRT.
+    - TF SavedModel, TF GraphDef, and PaddlePaddle export at FP32 only. For an INT8 `.tflite` model, export LiteRT.
+    - ExecuTorch exports at FP32 (default) or FP16. FP16 runs YOLO26 about 2x faster than FP32 on a [Raspberry Pi 5](../../guides/raspberry-pi.md#raspberry-pi-5-yolo26-benchmarks). For INT8, export with Python or the CLI.
     - CoreML exports with batch sizes greater than `1` use `dynamic=true`.
     - Unsupported format/model combinations are disabled in the export dialog before you launch.
     - Only one export per format can run at a time for a given model.
@@ -472,6 +476,8 @@ Ultralytics Platform supports the following YOLO architectures, each with an off
 - [**YOLOv5**](../../models/yolov5.md): n, s, m, l, x variants — [platform.ultralytics.com/ultralytics/yolov5](https://platform.ultralytics.com/ultralytics/yolov5)
 
 YOLO26 supports 7 task types: [detect](../../tasks/detect.md), [segment](../../tasks/segment.md), [semantic](../../tasks/semantic.md), [depth](../../tasks/depth.md), [classify](../../tasks/classify.md), [pose](../../tasks/pose.md), and [OBB](../../tasks/obb.md). YOLO11 and YOLOv8 support the same set except semantic segmentation and depth, while YOLOv5 supports detect only.
+
+The YOLO26 project also has [YOLO26-OCR](../../guides/ocr.md) models, which read text. See [OCR models in the Predict tab](../deploy/inference.md#ocr-models).
 
 ### Can I download my trained model?
 

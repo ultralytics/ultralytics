@@ -53,20 +53,10 @@ class ClassificationValidator(BaseValidator):
         Torchvision classification models can also be passed to the 'model' argument, e.g. model='resnet18'.
     """
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None) -> None:
-        """Initialize ClassificationValidator with dataloader, save directory, and other parameters.
-
-        Args:
-            dataloader (torch.utils.data.DataLoader, optional): DataLoader to use for validation.
-            save_dir (str | Path, optional): Directory to save results.
-            args (dict, optional): Arguments containing model and validation configuration.
-            _callbacks (dict, optional): Dictionary of callback functions to be called during validation.
-        """
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.targets = None
-        self.pred = None
-        self.args.task = "classify"
-        self.metrics = ClassifyMetrics()
+    task = "classify"
+    metrics_cls = ClassifyMetrics
+    targets = None
+    pred = None
 
     def get_desc(self) -> str:
         """Return a formatted string summarizing classification metrics."""
@@ -79,8 +69,9 @@ class ClassificationValidator(BaseValidator):
         self.nc = len(model.names)
         self.pred = []
         self.targets = []
-        self.confusion_matrix = ConfusionMatrix(names=model.names, task="classify")
         self.metrics.multi_label = self.data.get("multi_label", False)
+        # The confusion matrix counts one class per image
+        self.confusion_matrix = None if self.metrics.multi_label else ConfusionMatrix(names=model.names, task="classify")
 
     def preprocess(self, batch: dict[str, Any]) -> dict[str, Any]:
         """Preprocess input batch by moving data to device and converting to appropriate dtype."""
@@ -100,8 +91,8 @@ class ClassificationValidator(BaseValidator):
             prediction list for later evaluation. N is limited to the minimum of 5 and the number of classes.
             Multi-label data keeps every class score instead.
         """
-        n5 = min(len(self.names), 5)
-        pred = preds.float() if self.metrics.multi_label else preds.argsort(1, descending=True)[:, :n5].int()
+        n5 = min(preds.shape[1], len(self.names), 5)
+        pred = preds.float() if self.metrics.multi_label else preds.topk(n5, dim=1).indices.type(torch.int32)
         self.pred.append(pred.cpu())
         self.targets.append(batch["cls"].type(torch.int32).cpu())
 
@@ -120,13 +111,9 @@ class ClassificationValidator(BaseValidator):
             This method processes the accumulated predictions and targets to generate the confusion matrix,
             optionally plots it, and updates the metrics object with speed information.
         """
-        if not self.metrics.multi_label:  # the confusion matrix counts one class per image
+        if self.confusion_matrix is not None:
             self.confusion_matrix.process_cls_preds(self.pred, self.targets)
-            if self.args.plots:
-                self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
-        self.metrics.speed = self.speed
-        self.metrics.save_dir = self.save_dir
-        self.metrics.confusion_matrix = self.confusion_matrix
+        super().finalize_metrics()
 
     def postprocess(self, preds: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor]) -> torch.Tensor:
         """Extract the primary prediction from model output if it's in a list or tuple format."""

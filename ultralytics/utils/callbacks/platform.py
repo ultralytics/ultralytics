@@ -28,6 +28,21 @@ _api_key = None
 _executor = ThreadPoolExecutor(max_workers=10)
 
 
+def _platform_client(max_retries):
+    """Return a Platform SDK client that follows redirects and retries POST requests."""
+    import httpx2
+
+    from ultralytics import Platform
+
+    return Platform(
+        api_key=_api_key,
+        base_url=PLATFORM_URL,
+        max_retries=max_retries,
+        retry_methods=("POST",),
+        http_client=httpx2.Client(follow_redirects=True),
+    )
+
+
 def slugify(text):
     """Convert text to URL-safe slug (e.g., 'My Project 1' -> 'my-project-1')."""
     if not text:
@@ -38,12 +53,20 @@ def slugify(text):
 def _compact_plot(plot, n=101):
     """Reduce plot data to what Platform renders so the completion payload stays bounded for any class count.
 
-    Platform draws the first 100 confusion matrix classes and per-class curves up to 20 classes, else only the mean.
+    Platform draws the 100 confusion matrix classes with the most errors, and per-class curves up to 20 classes, else
+    only the mean.
     """
     import numpy as np
 
-    if "matrix" in plot:  # Platform draws the first 100 classes, normalized by column totals over all rows
-        return {**plot, "matrix": (m := np.array(plot["matrix"])[:, :100])[:100].tolist(), "totals": m.sum(0).tolist()}
+    if "matrix" in plot:  # normalized by column totals over all rows
+        m = np.array(plot["matrix"])
+        totals = m.sum(0)
+        if len(m) > 100:  # the last row and 99 classes with the most errors
+            seen = (totals + m.sum(1))[:-1]
+            errors = seen - 2 * m.diagonal()[:-1]
+            idx = np.append(np.sort(np.lexsort((-seen, -errors))[:99]), len(m) - 1)  # ties keep the most frequent
+            m, totals, plot = m[np.ix_(idx, idx)], totals[idx], {**plot, "classes": idx.tolist()}
+        return {**plot, "matrix": m.tolist(), "totals": totals.tolist()}
 
     x, y = np.array(plot["x"]), np.array(plot["y"])
     if len(y) > 20:  # mean curve and AP only, so rows no longer map to classes
@@ -80,25 +103,19 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
     global _api_key
     if not _api_key:
         return None
-    import httpx2
-
-    from ultralytics import APIError, Platform
+    from ultralytics import APIError
 
     identity = {"model_id": model_id} if model_id else {"project": project, "name": name}
     try:
-        with Platform(
-            api_key=_api_key,
-            base_url=PLATFORM_URL,
-            max_retries=retry - 1,
-            retry_methods=("POST",),
-            http_client=httpx2.Client(follow_redirects=True),
-        ) as client:
+        with _platform_client(retry - 1) as client:
             response = client.training.metrics(
                 event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
             )
-            return response if isinstance(response, dict) else None
+        return response if isinstance(response, dict) else None
     except Exception as error:
         if isinstance(error, APIError) and error.status_code == 401:
+            if os.getenv("ALPHA_JOB_ID"):  # a cloud run without a valid key can only end
+                return {"cancelled": True}
             _api_key = None
         # Console errors must not generate another console event; clearing the key makes 401 safe to log.
         if event != "console_output" or not _api_key:
@@ -134,27 +151,19 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
         LOGGER.warning(f"{PREFIX}File not found: {file_path}")
         return None
     file_size = file_path.stat().st_size
-    import httpx2
-
-    from ultralytics import APIError, Platform
+    from ultralytics import APIError
 
     identity = {"model_id": model_id} if model_id else {"project": project, "name": name}
     if run_id:
         identity["run_id"] = run_id
 
     try:
-        with Platform(
-            api_key=_api_key,
-            base_url=PLATFORM_URL,
-            max_retries=2,
-            retry_methods=("POST",),
-            http_client=httpx2.Client(follow_redirects=True),
-        ) as client:
+        with _platform_client(2) as client:
             data = client.models.upload_checkpoint(
                 filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
             )
-            if not isinstance(data, dict):
-                raise TypeError("Invalid Platform upload response")
+        if not isinstance(data, dict):
+            raise TypeError("Invalid Platform upload response")
     except Exception as error:
         detail = f"HTTP {error.status_code}" if isinstance(error, APIError) else str(error)
         LOGGER.warning(f"{PREFIX}Failed to get upload URL: {detail}")
@@ -373,6 +382,8 @@ def on_pretrain_routine_start(trainer):
         ctx["console_logger"].start_capture()  # only now: the run is tracked and model_id is known
         # Note: trainer.stop is set in on_pretrain_routine_end (after _setup_train resets it)
         _handle_control_response(trainer, ctx, response)
+    elif response and response.get("cancelled") and os.getenv("ALPHA_JOB_ID"):  # a refused cloud run ends here
+        _handle_control_response(trainer, ctx, response)
     else:
         LOGGER.warning(f"{PREFIX}Training will not be tracked on Platform")
         trainer.platform = None  # Disable further callbacks
@@ -384,6 +395,8 @@ def on_pretrain_routine_end(trainer):
     if ctx and ctx["cancelled"]:
         LOGGER.info(f"{PREFIX}Training cancelled from Platform before starting ✅")
         trainer.stop = True
+        if not ctx["model_id"]:
+            trainer.platform = None  # refused before creation; nothing to upload or complete
 
 
 def on_fit_epoch_end(trainer):

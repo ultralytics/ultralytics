@@ -25,6 +25,7 @@ def test_special_modes() -> None:
     run("yolo help")
     run("yolo checks")
     run("yolo version")
+    subprocess.run([sys.executable, "-m", "ultralytics", "version"], check=True)
     run("yolo settings reset")
     run(f"yolo settings weights_dir={WEIGHTS_DIR} datasets_dir={DATASETS_DIR}")
     run("yolo cfg")

@@ -425,10 +425,10 @@ def test_export_coreml_rtdetr():
 
 
 @pytest.mark.skipif(not LINUX, reason="TF suffers from install conflicts on Windows and macOS")
-def test_export_pb(isolated_model):
-    """Test YOLO export to TensorFlow's Protobuf (*.pb) format."""
-    model = YOLO(isolated_model)
-    file = model.export(format="pb", imgsz=32)
+@pytest.mark.parametrize("task", TASKS)
+def test_export_pb(task, tmp_path):
+    """Test YOLO export to TensorFlow's Protobuf (*.pb) format for every task."""
+    file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])).export(format="pb", imgsz=32)
     YOLO(file)(SOURCE, imgsz=32)
 
 

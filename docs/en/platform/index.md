@@ -125,7 +125,7 @@ flowchart TD
 
 - **Cloud Training**: Train on cloud GPUs (24 on all plans, 26 with [Pro or Enterprise](account/billing.md#plans) for B200 and B300) with real-time metrics and a live cost estimate
 - **Remote Training**: Train anywhere and stream metrics to Ultralytics Platform
-- **Advanced Settings**: Override any Ultralytics training argument from a built-in YAML editor in the training dialog
+- **Advanced Settings**: Override 50+ Ultralytics training arguments from a built-in YAML editor in the training dialog
 - **Project Organization**: Group related models, compare experiments, track activity
 - **26 Export Formats**: ONNX, TensorRT, CoreML, LiteRT, Hailo, Ascend, and more (see [supported formats](train/models.md#supported-formats))
 

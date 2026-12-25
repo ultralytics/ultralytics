@@ -239,7 +239,7 @@ returns a `nextPageToken` for paging further back.
 
 ## Code Examples
 
-The **Docs** result tab in each deployment's `Predict` tab shows ready-to-use API code with the endpoint URL and, for
+The **Code** view in each deployment's `Predict` tab shows ready-to-use API code with the endpoint URL and, for
 workspace owners, the deployment's bound API key filled in, ready to copy and run. Non-owners see a `YOUR_API_KEY`
 placeholder:
 
@@ -299,7 +299,7 @@ placeholder:
 
 !!! note "Auto-Populated Credentials"
 
-    In the deployment's `Predict` tab **Docs** examples, the endpoint URL and, for workspace owners, the deployment's [bound API key](endpoints.md#authentication) are filled in for you. See [API Keys](../account/api-keys.md) to generate a key.
+    In the **Code** view of the deployment's `Predict` tab, the endpoint URL and, for workspace owners, the deployment's [bound API key](endpoints.md#authentication) are filled in for you. See [API Keys](../account/api-keys.md) to generate a key.
 
 ## Deployment Predict
 

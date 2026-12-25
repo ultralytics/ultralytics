@@ -192,11 +192,10 @@ class DETRLoss(nn.Module):
         Returns:
             (dict[str, torch.Tensor]): Dictionary of losses.
         """
-        match_indices = [
-            m
-            for bboxes, scores in zip(pred_bboxes, pred_scores)
-            for m in match_indices or self.matcher(bboxes, scores, gt_bboxes, gt_cls, gt_groups)
-        ]
+        if match_indices is None:
+            match_indices = self.matcher(pred_bboxes, pred_scores, gt_bboxes, gt_cls, gt_groups)
+        elif len(match_indices) == len(gt_groups):
+            match_indices = match_indices * len(pred_bboxes)
         idx, gt_idx = self._get_index(match_indices)
         num_gts = len(gt_idx) // len(pred_bboxes)  # per layer
         pred_scores = pred_scores.flatten(0, 1)
@@ -242,17 +241,33 @@ class DETRLoss(nn.Module):
         self.device = pred_bboxes.device
         gt_cls, gt_bboxes, gt_groups = batch["cls"], batch["bboxes"], batch["gt_groups"]
 
+        all_matches = (
+            self.matcher(pred_bboxes, pred_scores, gt_bboxes, gt_cls, gt_groups)
+            if match_indices is None and self.aux_loss and len(pred_bboxes) > 1 and not self.use_uni_match
+            else None
+        )
+        bs = len(gt_groups)
         total_loss = self._get_loss(
-            pred_bboxes[-1:], pred_scores[-1:], gt_bboxes, gt_cls, gt_groups, postfix, match_indices
+            pred_bboxes[-1:],
+            pred_scores[-1:],
+            gt_bboxes,
+            gt_cls,
+            gt_groups,
+            postfix,
+            match_indices if all_matches is None else all_matches[-bs:],
         )
 
         if self.aux_loss and len(pred_bboxes) > 1:
             pred_bboxes, pred_scores = pred_bboxes[:-1], pred_scores[:-1]
-            if match_indices is None and self.use_uni_match:
+            if all_matches is not None:
+                aux_matches = all_matches[:-bs]
+            elif match_indices is None and self.use_uni_match:
                 i = self.uni_match_ind
-                match_indices = self.matcher(pred_bboxes[i], pred_scores[i], gt_bboxes, gt_cls, gt_groups)
+                aux_matches = self.matcher(pred_bboxes[i], pred_scores[i], gt_bboxes, gt_cls, gt_groups)
+            else:
+                aux_matches = match_indices
             total_loss.update(
-                self._get_loss(pred_bboxes, pred_scores, gt_bboxes, gt_cls, gt_groups, f"_aux{postfix}", match_indices)
+                self._get_loss(pred_bboxes, pred_scores, gt_bboxes, gt_cls, gt_groups, f"_aux{postfix}", aux_matches)
             )
 
         return total_loss

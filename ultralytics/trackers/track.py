@@ -159,7 +159,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         return
     prepared_camera = getattr(predictor, "_prepared_tracker_motion", None)
     predictor._prepared_tracker_motion = None
-    is_obb = predictor.args.task == "obb"
+    is_obb = predictor.args.task in {"obb", "ocr"}
     is_stream = predictor.dataset.mode == "stream"
 
     tracker_cls = type(predictor.trackers[0])

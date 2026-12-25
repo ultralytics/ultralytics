@@ -32,6 +32,7 @@ from ultralytics.utils import (
     MACOS,
     NUM_THREADS,
     PYTHON_VERSION,
+    SAFE_LOAD,
     TORCH_VERSION,
     TORCHVISION_VERSION,
     WINDOWS,
@@ -65,6 +66,8 @@ TORCHVISION_0_10 = check_version(TORCHVISION_VERSION, "0.10.0")
 TORCHVISION_0_11 = check_version(TORCHVISION_VERSION, "0.11.0")
 TORCHVISION_0_13 = check_version(TORCHVISION_VERSION, "0.13.0")
 TORCHVISION_0_18 = check_version(TORCHVISION_VERSION, "0.18.0")
+# channels_last default on CUDA: Windows measured 3x slower (#26105), ROCm 90x on W7900D and 1.09x on MI300X (#27257)
+CUDA_NHWC = TORCH_1_11 and not WINDOWS and not torch.version.hip
 if WINDOWS and check_version(TORCH_VERSION, "==2.4.0"):  # reject version 2.4.0 on Windows
     LOGGER.warning(
         "Known issue with torch==2.4.0 on Windows with CPU, recommend upgrading to torch>=2.4.1 to resolve "
@@ -510,6 +513,8 @@ def strip_qat(model: nn.Module) -> None:
 
 def restore_qat(model: nn.Module, state: dict[str, Any]) -> None:
     """Re-apply the fake-quantization captured by `qat_state` to a model, in place."""
+    if SAFE_LOAD:  # quantization state is not part of the restricted checkpoint format
+        raise TypeError("Quantization-aware training state is outside the supported Ultralytics checkpoint format.")
     model = getattr(model, "student_model", model)  # distillation checkpoints quantize only the student
     check_requirements(MODELOPT_REQUIREMENTS)
     import modelopt.torch.opt as mto

@@ -37,7 +37,6 @@ from ultralytics.utils import (
     LOGGER,
     MACOS,
     MACOS_VERSION,
-    ONLINE,
     PLATFORM_URL,
     PYTHON_VERSION,
     RKNN_CHIPS,
@@ -54,6 +53,7 @@ from ultralytics.utils import (
     downloads,
     env_bool,
     is_github_action_running,
+    is_online,
     is_pip_package,
     url2file,
 )
@@ -175,7 +175,7 @@ def parse_requirements(file_path=ROOT.parent / "requirements.txt", package="", e
             Marker = None
 
         requires = [
-            x
+            x.partition(";")[0]
             for x in metadata.distribution(package).requires or ()  # None when no requirements are declared
             if ("extra == " in x) == bool(extra)
             and (";" not in x or (Marker and Marker(x.partition(";")[2]).evaluate({"extra": extra})))
@@ -262,19 +262,19 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
     # Convert stride to integer if it is a tensor
     stride = int(stride.max() if isinstance(stride, torch.Tensor) else stride)
 
-    # Convert image size to list if it is an integer
-    if isinstance(imgsz, int):
-        imgsz = [imgsz]
-    elif isinstance(imgsz, (list, tuple)):
-        imgsz = list(imgsz)
-    elif isinstance(imgsz, str):  # i.e. '640' or '[640,640]'
+    # Parse string input before normalizing to list of ints
+    if isinstance(imgsz, str):  # i.e. '640', '640,480', or '[640,640]'
         try:
-            imgsz = [int(imgsz)] if imgsz.isnumeric() else ast.literal_eval(imgsz)
+            imgsz = ast.literal_eval(imgsz.strip())
         except (ValueError, SyntaxError):
             raise ValueError(
                 f"'imgsz={imgsz}' is not a valid image size. "
                 f"Valid imgsz values are int i.e. 'imgsz=640' or list i.e. 'imgsz=[640,640]'"
             ) from None
+    if isinstance(imgsz, int):
+        imgsz = [imgsz]
+    elif isinstance(imgsz, (list, tuple)):
+        imgsz = list(imgsz)
     else:
         raise TypeError(
             f"'imgsz={imgsz}' is of invalid type {type(imgsz).__name__}. "
@@ -371,22 +371,30 @@ def check_version(
     if not required:  # if required is '' or None
         return True
 
-    if "sys_platform" in required and (  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
-        (WINDOWS and "win32" not in required)
-        or (LINUX and "linux" not in required)
-        or (MACOS and "macos" not in required and "darwin" not in required)
-    ):
-        return True
+    req, _, marker = required.partition(";")
+    if "sys_platform" in marker:  # i.e. required='<2.4.0,>=1.8.0; sys_platform == "win32"'
+        matched = (
+            (WINDOWS and "win32" in marker)
+            or (LINUX and "linux" in marker)
+            or (MACOS and ("macos" in marker or "darwin" in marker))
+        )
+        if matched == bool(re.search(r"sys_platform\s*!=", marker)):
+            return True
 
     result = True
     c = parse_version(current)  # '1.2.3' -> (1, 2, 3)
-    for r in required.strip(",").split(","):
+    for r in req.strip(",").split(","):
+        if not (r := r.strip()):
+            continue
         op, version = re.match(r"([^0-9]*)([\d.]+)", r).groups()  # split '>=22.04' -> ('>=', '22.04')
-        if not op:
-            op = ">="  # assume >= if no op passed
-        v = parse_version(version)  # '1.2.3' -> (1, 2, 3)
-        n = max(len(c), len(v))  # pad to equal length so 4-segment pins like '!=4.13.0.90' compare exactly
-        cn, vn = c + (0,) * (n - len(c)), v + (0,) * (n - len(v))
+        op = op.strip() or ">="  # assume >= if no op passed
+        if r.endswith(".*"):
+            vn = tuple(int(x) for x in version.rstrip(".").split("."))
+            cn = (c + (0,) * (len(vn) - len(c)))[: len(vn)]
+        else:
+            v = parse_version(version)  # '1.2.3' -> (1, 2, 3)
+            n = max(len(c), len(v))  # pad to equal length so 4-segment pins like '!=4.13.0.90' compare exactly
+            cn, vn = c + (0,) * (n - len(c)), v + (0,) * (n - len(v))
         if (
             (op == "==" and cn != vn)
             or (op == "!=" and cn == vn)
@@ -431,7 +439,7 @@ def check_pip_update_available():
     Returns:
         (bool): True if an update is available, False otherwise.
     """
-    if ONLINE and IS_PIP_PACKAGE:
+    if IS_PIP_PACKAGE and is_online():
         try:
             from ultralytics import __version__
 
@@ -506,7 +514,7 @@ def check_font(font=FONT):
         with contextlib.suppress(OSError):
             return ImageFont.truetype(name, 10).path
 
-    if ONLINE:
+    if is_online():
         with contextlib.suppress(ConnectionError):  # Optional fonts can fall back to Pillow's default.
             return downloads.safe_download(url=f"{ASSETS_URL}/{name}", file=file, retry=0)
 
@@ -624,7 +632,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
 
         for candidate in candidates:
             r_stripped = candidate.partition(" @ ")[0].rpartition("/")[-1].replace(".git", "")  # PEP 508 or git URL
-            match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?([<>!=~]+.*)?", r_stripped)
+            match = re.match(r"([a-zA-Z0-9-_.]+)(?:\[([^\]]*)\])?\s*([<>!=~]+.*)?", r_stripped)
             name, required = match[1], match[3].strip() if match[3] else ""
             try:
                 if not check_version(metadata.version(name), required):
@@ -683,7 +691,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             LOGGER.info(f"{prefix} Ultralytics requirement{'s' * (n > 1)} {pkgs} not found, attempting AutoUpdate...")
             try:
                 t = time.time()
-                assert ONLINE, "AutoUpdate skipped (offline)"
+                assert is_online(), "AutoUpdate skipped (offline)"
                 use_uv = check_uv()
                 LOGGER.info(attempt_install(packages, cmds, use_uv=use_uv))
                 dt = time.time() - t
@@ -743,7 +751,9 @@ def check_tensorrt(min_version: str = "7.0.0"):
     """
     if LINUX:
         spec = f">={min_version},!=10.2.0"
-        check_requirements([(f"tensorrt-cu{torch.version.cuda.split('.')[0]}{spec}", f"tensorrt{spec}")])
+        cuda = torch.version.cuda
+        candidates = (f"tensorrt-cu{cuda.split('.')[0]}{spec}", f"tensorrt{spec}") if cuda else (f"tensorrt{spec}",)
+        check_requirements([candidates])
 
 
 def check_torchvision():
@@ -863,7 +873,7 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
     """
     file = normalize_platform_uri(file)  # accept Platform web URLs (rewritten to ul://)
     check_suffix(file, suffix)  # optional
-    file = str(file).strip()  # convert to string and strip spaces
+    file = os.path.expanduser(str(file).strip())  # convert to string, strip spaces and expand ~
     file = check_yolov5u_filename(file)  # yolov5n -> yolov5nu
     if (
         not file

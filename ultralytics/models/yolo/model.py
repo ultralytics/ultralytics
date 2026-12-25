@@ -139,6 +139,10 @@ class YOLO(Model):
                 "validator": yolo.semantic.SemanticSegmentationValidator,
                 "predictor": yolo.semantic.SemanticSegmentationPredictor,
             },
+            "ocr": {
+                "model": yolo.ocr.OCRModel,
+                "predictor": yolo.ocr.OCRPredictor,
+            },
         }
 
 
@@ -536,7 +540,9 @@ class YOLOE(Model):
             predictor = predictor or (
                 yolo.yoloe.YOLOEVPSegPredictor if self.model.task == "segment" else yolo.yoloe.YOLOEVPDetectPredictor
             )
-            if refer_image is None and source is not None:
+            if refer_image is None and (
+                isinstance(source, (str, int, Path)) or getattr(source, "mode", None) in {"video", "stream"}
+            ):
                 dataset = load_inference_source(source)
                 if dataset.mode in {"video", "stream"}:
                     # NOTE: set the first frame as refer image for videos/streams inference

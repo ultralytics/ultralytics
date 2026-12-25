@@ -215,6 +215,7 @@ class Results(SimpleClass, DataExportMixin):
         probs (Probs | None): Classification probabilities.
         keypoints (Keypoints | None): Detected keypoints.
         obb (OBB | None): Oriented bounding boxes.
+        texts (list[dict] | None): Per-word OCR records with text, confidence, polygon, line, and detection index.
         semantic_mask (SemanticMask | None): Semantic segmentation class map.
         depth (DepthMap | None): Per-pixel depth map.
         speed (dict): Dictionary containing inference speed information.
@@ -263,6 +264,7 @@ class Results(SimpleClass, DataExportMixin):
         speed: dict[str, float] | None = None,
         semantic_mask: torch.Tensor | None = None,
         depth: torch.Tensor | None = None,
+        texts: list[dict[str, Any]] | None = None,
     ) -> None:
         """Initialize the Results class for storing and manipulating inference results.
 
@@ -279,6 +281,7 @@ class Results(SimpleClass, DataExportMixin):
             speed (dict | None): A dictionary containing preprocess, inference, and postprocess speeds (ms/image).
             semantic_mask (torch.Tensor | None): A 2D tensor of class IDs for semantic segmentation results.
             depth (torch.Tensor | None): A 2D float tensor of per-pixel depth values (H, W).
+            texts (list[dict[str, Any]] | None): Ordered OCR word records with text, confidence, line, and polygon.
 
         Notes:
             For the default pose model, keypoint indices for human body pose estimation are:
@@ -296,6 +299,7 @@ class Results(SimpleClass, DataExportMixin):
         self.obb = OBB(obb, self.orig_shape) if obb is not None else None
         self.semantic_mask = SemanticMask(semantic_mask, self.orig_shape) if semantic_mask is not None else None
         self.depth = DepthMap(depth, self.orig_shape) if depth is not None else None
+        self.texts = texts
         self.speed = speed if speed is not None else {"preprocess": None, "inference": None, "postprocess": None}
         self.names = names
         self.colors = None
@@ -438,6 +442,17 @@ class Results(SimpleClass, DataExportMixin):
             ...     result_cpu = result.cpu()
         """
         r = self.new()
+        if self.texts is not None:
+            if fn == "__getitem__" and self.obb is not None:
+                idx = args[0].cpu().numpy() if isinstance(args[0], torch.Tensor) else args[0]
+                remap = {int(old): new for new, old in enumerate(np.atleast_1d(np.arange(len(self.obb))[idx]))}
+                r.texts = [
+                    {**t, "detection_index": remap[t["detection_index"]]}
+                    for t in self.texts
+                    if t["detection_index"] in remap
+                ]
+            elif fn != "__getitem__":
+                r.texts = self.texts
         for k in self._keys:
             v = getattr(self, k)
             if v is None:
@@ -594,7 +609,7 @@ class Results(SimpleClass, DataExportMixin):
             font_size,
             font,
             pil or (pred_probs is not None and show_probs),  # Classify tasks default to pil=True
-            example=names,
+            example="".join(t["text"] for t in self.texts) if self.texts else names,
         )
 
         # Plot Segment results
@@ -616,8 +631,17 @@ class Results(SimpleClass, DataExportMixin):
 
         ids = pred_boxes.id.tolist()[::-1] if pred_boxes and pred_boxes.is_track else None  # drawn newest first
 
+        # Plot OCR results
+        if self.texts is not None and show_boxes:
+            for t in self.texts:
+                label = (
+                    (f"{t['text']} {t['confidence']:.2f}" if conf else t["text"])
+                    if labels
+                    else (f"{t['confidence']:.2f}" if conf else None)
+                )
+                annotator.box_label(t["polygon"], label, color=(0, 255, 0), txt_color=(0, 0, 0))
         # Plot Detect results
-        if pred_boxes is not None and show_boxes:
+        elif pred_boxes is not None and show_boxes:
             coords = (pred_boxes.xyxyxyxy if is_obb else pred_boxes.xyxy).tolist()[::-1]
             classes, confs = pred_boxes.cls.tolist()[::-1], pred_boxes.conf.tolist()[::-1]
             for i, box in enumerate(coords):
@@ -629,7 +653,9 @@ class Results(SimpleClass, DataExportMixin):
 
         # Plot Classify results
         if pred_probs is not None and show_probs:
-            text = "\n".join(f"{names[j] if names else j} {pred_probs.data[j]:.2f}" for j in pred_probs.top5)
+            text = "\n".join(
+                f"{names[j] if names else j} {c:.2f}" for j, c in zip(pred_probs.top5, pred_probs.top5conf.tolist())
+            )
             x = round(self.orig_shape[0] * 0.03)
             annotator.text([x, x], text, txt_color=txt_color, box_color=(64, 64, 64, 128))  # RGBA box
 
@@ -740,14 +766,26 @@ class Results(SimpleClass, DataExportMixin):
         if len(self) == 0:
             return "" if self.probs is not None else "(no detections), "
         if self.probs is not None:
-            return f"{', '.join(f'{self.names[j]} {self.probs.data[j]:.2f}' for j in self.probs.top5)}, "
+            return f"{', '.join(f'{self.names[j]} {c:.2f}' for j, c in zip(self.probs.top5, self.probs.top5conf.tolist()))}, "
         if boxes:
             counts = torch.as_tensor(boxes.cpu().cls, dtype=torch.int64).bincount()  # count on host, no GPU kernels
             return "".join(f"{n} {self.names[i]}{'s' * (n > 1)}, " for i, n in enumerate(counts.tolist()) if n > 0)
         if self.depth is not None:
             d = self.depth.data.reshape(-1)
-            d = d if (d > 0).all() else d[d > 0]  # skip the masked copy when every pixel is valid
-            return f"depth {float(d.min()):.2f}-{float(d.max()):.2f}m, " if len(d) else "depth (no valid pixels), "
+            for _ in range(2):
+                if not len(d):
+                    break
+                lo, hi = (
+                    torch.stack((d.min(), d.max())).tolist()
+                    if isinstance(d, torch.Tensor)
+                    else (float(d.min()), float(d.max()))
+                )
+                if lo > 0 and hi > 0:
+                    return f"depth {lo:.2f}-{hi:.2f}m, "
+                if hi <= 0:
+                    break
+                d = d[d > 0]
+            return "depth (no valid pixels), "
         return ""
 
     def save_txt(self, txt_file: str | Path, save_conf: bool = False) -> str:
@@ -790,7 +828,7 @@ class Results(SimpleClass, DataExportMixin):
         texts = []
         if probs is not None:
             # Classify
-            [texts.append(f"{probs.data[j]:.2f} {self.names[j]}") for j in probs.top5]
+            texts.extend(f"{c:.2f} {self.names[j]}" for j, c in zip(probs.top5, probs.top5conf.tolist()))
         elif boxes:
             # Detect/segment/pose
             boxes = boxes.cpu()  # one host transfer avoids per-box GPU syncs in the loop below
@@ -890,6 +928,18 @@ class Results(SimpleClass, DataExportMixin):
         """
         # Create list of detection dictionaries
         results = []
+        if self.texts is not None:
+            h, w = self.orig_shape if normalize else (1, 1)
+            return [
+                {
+                    "text": t["text"],
+                    "line": t["line"],
+                    "confidence": round(t["confidence"], decimals),
+                    "detection_confidence": round(t["detection_confidence"], decimals),
+                    "polygon": [[round(x / w, decimals), round(y / h, decimals)] for x, y in t["polygon"]],
+                }
+                for t in self.texts
+            ]
         if self.probs is not None:
             # Return top 5 classification results
             for class_id, conf in zip(self.probs.top5, self.probs.top5conf.tolist()):

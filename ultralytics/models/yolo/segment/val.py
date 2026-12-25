@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -33,19 +32,9 @@ class SegmentationValidator(DetectionValidator):
         >>> validator()
     """
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None) -> None:
-        """Initialize SegmentationValidator and set task to 'segment', metrics to SegmentMetrics.
-
-        Args:
-            dataloader (torch.utils.data.DataLoader, optional): DataLoader to use for validation.
-            save_dir (Path, optional): Directory to save results.
-            args (dict, optional): Arguments for the validator.
-            _callbacks (dict, optional): Dictionary of callback functions.
-        """
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.process = None
-        self.args.task = "segment"
-        self.metrics = SegmentMetrics()
+    task = "segment"
+    metrics_cls = SegmentMetrics
+    process = None
 
     def preprocess_targets(self, batch: dict[str, Any]) -> dict[str, Any]:
         """Move segmentation targets to the device as float32.
@@ -172,25 +161,6 @@ class SegmentationValidator(DetectionValidator):
                 LOGGER.warning(f"Limiting validation plots to 'max_det={max_det}' items.")
             p["masks"] = torch.as_tensor(masks[:max_det], dtype=torch.uint8).cpu()
         super().plot_predictions(batch, preds, ni, max_det=max_det)  # plot bboxes
-
-    def save_one_txt(self, predn: dict[str, torch.Tensor], save_conf: bool, shape: tuple[int, int], file: Path) -> None:
-        """Save YOLO detections to a txt file in normalized coordinates in a specific format.
-
-        Args:
-            predn (dict[str, torch.Tensor]): Prediction dictionary containing 'bboxes', 'conf', 'cls', and 'masks' keys.
-            save_conf (bool): Whether to save confidence scores.
-            shape (tuple[int, int]): Shape of the original image.
-            file (Path): File path to save the detections.
-        """
-        from ultralytics.engine.results import Results
-
-        Results(
-            np.zeros((shape[0], shape[1]), dtype=np.uint8),
-            path=None,
-            names=self.names,
-            boxes=torch.cat([predn["bboxes"], predn["conf"].unsqueeze(-1), predn["cls"].unsqueeze(-1)], dim=1),
-            masks=torch.as_tensor(predn["masks"], dtype=torch.uint8),
-        ).save_txt(file, save_conf=save_conf)
 
     def _coco_predictions(self, predn, pbatch):
         """Save one JSON result for COCO evaluation.

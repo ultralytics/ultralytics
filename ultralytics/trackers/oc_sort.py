@@ -10,7 +10,6 @@ from ..utils.ops import xyxy2ltwh
 from .basetrack import TrackState
 from .byte_tracker import BYTETracker, STrack
 from .utils import matching
-from .utils.stracks import parse_bboxes
 
 
 class OCSortTrack(STrack):
@@ -76,6 +75,7 @@ class OCSortTrack(STrack):
             frame_id (int): Current frame id.
             new_id (bool): If True, assign a fresh track id instead of reusing the old one.
         """
+        self.apply_oru(new_track.xyxy, frame_id)
         self._record_observation(new_track.xyxy.copy(), frame_id)
         super().re_activate(new_track, frame_id, new_id)
         self._saved_mean = self.mean.copy()
@@ -195,12 +195,9 @@ class OCSORT(BYTETracker):
         self.inertia = getattr(args, "inertia", 0.2)
         self.use_byte = getattr(args, "use_byte", False)
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[OCSortTrack]:
-        """Build `OCSortTrack` instances from a `Results`-like object."""
-        if len(results) == 0:
-            return []
-        bboxes = parse_bboxes(results)
-        return [OCSortTrack(xywh, s, c, self.delta_t) for (xywh, s, c) in zip(bboxes, results.conf, results.cls)]
+    def _track_kwargs(self) -> dict[str, Any]:
+        """Return extra keyword arguments forwarded to `OCSortTrack` in `init_track`."""
+        return {"delta_t": self.delta_t}
 
     def _fuse_appearance(
         self,
@@ -237,15 +234,7 @@ class OCSORT(BYTETracker):
         ocr_dists = matching.fuse_score(iou_dists, dets) if self.args.fuse_score else iou_dists
         ocr_dists = self._fuse_appearance(ocr_dists, tracks, dets, iou_dists=iou_dists)
         matches, u_track, u_det = matching.linear_assignment(ocr_dists, thresh=self.args.match_thresh)
-        for itracked, idet in matches:
-            track, det = tracks[itracked], dets[idet]
-            if track.state == TrackState.Tracked:
-                track.update(det, self.frame_id)
-                activated.append(track)
-            else:
-                track.apply_oru(det.xyxy, self.frame_id)
-                track.re_activate(det, self.frame_id, new_id=False)
-                refind.append(track)
+        self._apply_matches(matches, tracks, dets, activated, refind)
         return list(u_track), list(u_det)
 
     def _post_first_association(
@@ -277,25 +266,6 @@ class OCSORT(BYTETracker):
         u_detection = [u_detection[u_d1[j]] for j in u_d2]
         return u_track, u_detection
 
-    def _second_association(
-        self,
-        strack_pool: list[OCSortTrack],
-        u_track: list[int],
-        detections_second: list[OCSortTrack],
-        activated: list[OCSortTrack],
-        refind: list[OCSortTrack],
-        lost: list[OCSortTrack],
-    ) -> None:
-        """Run ByteTrack-style second pass only when ``use_byte`` is enabled."""
-        if not self.use_byte:
-            for i in u_track:
-                track = strack_pool[i]
-                if track.state == TrackState.Tracked:
-                    track.mark_lost()
-                    lost.append(track)
-            return
-        super()._second_association(strack_pool, u_track, detections_second, activated, refind, lost)
-
     def _velocity_direction_cost(self, tracks: list[OCSortTrack], detections: list[OCSortTrack]) -> np.ndarray:
         """Compute OCM velocity direction consistency cost matrix (vectorized).
 
@@ -314,23 +284,32 @@ class OCSORT(BYTETracker):
         if cost.size == 0:
             return cost
 
-        # Pre-extract detection centers as (M, 2) array
-        det_centers = np.array([OCSortTrack._xyxy_center(det.xyxy) for det in detections], dtype=np.float32)
         window = range(self.frame_id - self.delta_t, self.frame_id)  # velocity span, so box jitter can't flip direction
-
+        valid_idx, prev_boxes, vels = [], [], []
         for i, track in enumerate(tracks):
-            if track.velocity is None or track.last_observation[0] < 0:
-                continue
-            prev = next((track.observations[f] for f in window if f in track.observations), track.last_observation)
-            directions = det_centers - OCSortTrack._xyxy_center(prev)  # (M, 2)
-            norms = np.linalg.norm(directions, axis=1)  # (M,)
-            valid = norms > 1e-6
-            if not valid.any():
-                continue
-            directions[valid] /= norms[valid, None]
-            dots = np.clip(directions[valid] @ track.velocity, -1.0, 1.0)
-            cost[i, valid] = np.arccos(dots) / np.pi
+            if track.velocity is not None and track.last_observation[0] >= 0:
+                valid_idx.append(i)
+                prev_boxes.append(
+                    next((track.observations[f] for f in window if f in track.observations), track.last_observation)
+                )
+                vels.append(track.velocity)
+        if not valid_idx:
+            return cost
 
+        det_boxes = np.asarray([det.xyxy for det in detections], dtype=np.float32)
+        det_c = (det_boxes[:, :2] + det_boxes[:, 2:]) * 0.5  # (M, 2)
+        prev_arr = np.asarray(prev_boxes, dtype=np.float32)
+        prev_c = (prev_arr[:, :2] + prev_arr[:, 2:]) * 0.5  # (Nv, 2)
+        vel_arr = np.asarray(vels, dtype=np.float32)  # (Nv, 2)
+        dx = det_c[None, :, 0] - prev_c[:, None, 0]
+        dy = det_c[None, :, 1] - prev_c[:, None, 1]
+        norms = np.hypot(dx, dy)
+        valid = norms > 1e-6
+        if valid.any():
+            dots = np.clip(
+                (dx * vel_arr[:, None, 0] + dy * vel_arr[:, None, 1]) / np.where(valid, norms, 1.0), -1.0, 1.0
+            )
+            cost[valid_idx] = np.where(valid, np.arccos(dots) / np.pi, 0.0)
         return cost
 
     def _ocr_distance(self, tracks: list[OCSortTrack], detections: list[OCSortTrack]) -> np.ndarray:

@@ -10,13 +10,11 @@ from types import SimpleNamespace
 import numpy as np
 
 from ultralytics.engine.results import OBB, Boxes
-from ultralytics.utils import LOGGER
 from ultralytics.utils.metrics import bbox_ioa
 from ultralytics.utils.ops import linear_sum_assignment, scale_boxes
 
 from .basetrack import BaseTrack
 from .utils.gmc import GMC
-from .utils.matching import _get_lapjv
 
 _VELOCITY_TIME = 2.0
 _INNOVATION_TIME = 0.22
@@ -24,20 +22,6 @@ _MOTION = ("state", "velocity", "variance", "cross", "velocity_variance")
 # Columns of a stored history endpoint: time, camera pose, P3 time, P3 availability, the four-wide _MOTION fields,
 # the two motion residuals, then the P3 mean and variance. _remember writes them in this order.
 _POSE, _P3_TIME, _P3_KNOWN, _MOTION_COLUMNS, _RESIDUAL, _P3 = slice(1, 10), 10, 11, slice(12, 32), slice(32, 34), 34
-
-
-@lru_cache(maxsize=1)
-def _lap_solver():
-    """Recommend SciPy when Ultralytics Tracker first uses LAP."""
-    LOGGER.warning("Ultralytics Tracker is using LAP. Install SciPy for faster track assignment.")
-    return _get_lapjv()
-
-
-def _lap_assignment(cost):
-    """Solve Ultralytics Tracker's finite assignment costs using the tracker package's existing LAP solver."""
-    assignment, _ = _lap_solver()(cost, extend_cost=True, return_cost=False)
-    rows = np.flatnonzero(assignment >= 0)
-    return rows, assignment[rows]
 
 
 @lru_cache(maxsize=32)
@@ -204,7 +188,7 @@ class UltralyticsTracker:
         )
 
     def _association_geometry(self, boxes, state, size, conf, label, extent, visibility, pred, age, missed):
-        """Return overlap, geometric scores and class-aware motion gates."""
+        """Return overlap, geometric scores that favor detections of the track's class, and motion gates."""
         d = self.data
         iou = bbox_ioa(pred, boxes, iou=True)
         dx = state[:, 0] - d["state"][:, 0, None]
@@ -233,19 +217,20 @@ class UltralyticsTracker:
             # Keep the original geometry as a separate observation hypothesis.
             iou[i, j] = np.maximum(iou[i, j], revised_iou)
             distance[i, j] = np.minimum(distance[i, j], revised_distance)
-        gate = ((distance < 25) | (iou > 0.1)) & same_label
-        overlap = np.maximum(0, np.minimum(pred[:, None, 3], boxes[:, 3]) - np.maximum(pred[:, None, 1], boxes[:, 1]))
-        score = iou * (0.5 + 0.5 * overlap / np.maximum(extent[:, None, 1] + size[:, 1] - overlap, 1))
+        # Another class must overlap: a flickering label stays on the same box.
+        gate = ((distance < 25) & same_label) | (iou > 0.1)
         # A nearby center can support a fast target even when its boxes barely overlap.
-        i, j = np.nonzero(gate & (score < 0.82))
-        if len(i):
-            delta = np.abs(state[j, 2:] - d["state"][i, 2:])
-            scale = delta[:, 0] + delta[:, 1]
-            quality = (0.82 - 0.17 * self.density) * np.exp(
-                -scale - missed[i] * age[i] - distance[i, j] / (20.0 - 6.0 * self.density)
-            )
-            score[i, j] = np.maximum(score[i, j], quality)
-        score *= np.exp(-0.4 * np.abs(conf[None] - d["confidence"][:, None]) / (1 + age[:, None]))
+        i, j = np.nonzero(gate)
+        overlap = np.maximum(0, np.minimum(pred[i, 3], boxes[j, 3]) - np.maximum(pred[i, 1], boxes[j, 1]))
+        aligned = iou[i, j] * (0.5 + 0.5 * overlap / np.maximum(extent[i, 1] + size[j, 1] - overlap, 1))
+        delta = np.abs(state[j, 2:] - d["state"][i, 2:])
+        quality = (0.82 - 0.17 * self.density) * np.exp(
+            -delta[:, 0] - delta[:, 1] - missed[i] * age[i] - distance[i, j] / (20.0 - 6.0 * self.density)
+        )
+        decay = np.exp(-0.4 * np.abs(conf[j] - d["confidence"][i]) / (1 + age[i]))
+        score = np.zeros_like(iou)
+        # Prefer the track's own class.
+        score[i, j] = np.maximum(aligned, quality).astype(iou.dtype) * decay * np.where(same_label[i, j], 1, 0.5)
         return iou, score, gate
 
     def _associate(self, geometry, conf, label, features, full, extent, visibility, quadrants, pred):
@@ -289,7 +274,6 @@ class UltralyticsTracker:
                 score[i, j] += 0.55 * (cos - np.maximum(high[j], peak[i]))
         score *= np.exp(-age * (0.15 + 0.2 * self.density))[:, None]
         score -= (0.25 + 0.1 * self.density) * np.maximum(0, 0.6 - conf)
-        score[~gate] = 0
         # Prefer motion along the last observed heading, with less weight after a gap or at low speed.
         i, j = np.nonzero(ambiguous & (score > 0.14))
         if len(i):
@@ -318,12 +302,12 @@ class UltralyticsTracker:
         for group in (~weak, weak):
             detections = np.flatnonzero(group)
             if len(detections):
-                cost = -reward[:, detections]
-                active = np.flatnonzero(cost.any(1))
+                group_reward = reward if len(detections) == len(boxes) else reward[:, detections]
+                active = np.flatnonzero(group_reward.any(1))
                 if len(active):
-                    a, b = linear_sum_assignment(cost[active], fallback=_lap_assignment)
+                    a, b = linear_sum_assignment(-group_reward[active])
                     a = active[a]
-                    use = cost[a, b] < 0
+                    use = group_reward[a, b] > 0
                     match[detections[b[use]]] = a[use]
                     reward[a[use]] = 0
         return match
@@ -437,7 +421,6 @@ class UltralyticsTracker:
         d["hits"][k] += reliable
         d["missed"][k] = 0
         d["last"][k] = self.time
-        d["trusted"][k[reliable]] = self.time
 
     def _birth_prior(self, scene, selection, shape, seed, dt, elapsed, slow, obs, k):
         """Estimate how much evidence a detection needs from its class, scale and motion relative to the scene."""
@@ -673,6 +656,12 @@ class UltralyticsTracker:
             reliable = trusted[obs]
             gap = self.time - d["last"][k]
             d["evidence"][k] = np.exp(-gap / 0.5) * d["evidence"][k] + evidence[obs] * reliable
+            # Take the class of the most confident detection, or the current one after 2 s detected as another class.
+            # Time without any detection does not count toward the 2 s.
+            d["trusted"][k] += (gap - dt) * (label[obs] != d["label"][k])
+            stale = self.time - d["trusted"][k] > 2
+            d["label"][k] = np.where(stale | (conf[obs] > d["peak"][k]), label[obs], d["label"][k])
+            d["trusted"][k[reliable & (label[obs] == d["label"][k])]] = self.time
             self._update_matches(obs, k, reliable, geometry, conf, visibility, dt, pred, features, full, quadrants)
         reportable = trusted & (conf > conf_thresh)
         birth = np.flatnonzero((match == -1) & reportable & start)
@@ -742,7 +731,7 @@ class UltralyticsTracker:
             seen = seen[valid & ready & credible & (d["pending"][k] == 0)]
             k = match[seen]
             d["reported"][k] = self.time
-        scores, labels, indices = conf[seen], label[seen], idx[seen]
+        scores, indices = conf[seen], idx[seen]
         if rotated:
             output = source[indices]
         else:
@@ -760,11 +749,10 @@ class UltralyticsTracker:
                     obs = np.arange(len(ids))
                     self._update_matches(obs, ids, np.ones(len(ids), bool), (coords, state, size), prob, vis, dt, pred)
                     self._remember(ids, dt)
-                    d["reported"][ids] = self.time
+                    d["reported"][ids] = d["trusted"][ids] = self.time
                     k = np.concatenate((k, ids))
                     measured = np.concatenate((measured, coords))
                     scores = np.concatenate((scores, prob))
-                    labels = np.concatenate((labels, cls))
                     indices = np.concatenate((indices, np.full(len(ids), -1)))
             if len(k):
                 # Blend weaker boxes toward the posterior, limiting each edge correction to one observed span.
@@ -778,7 +766,7 @@ class UltralyticsTracker:
                 output = measured + weight * error
         if not len(k):
             return np.empty((0, source.shape[1] + 4), np.float32)
-        return np.column_stack((output, d["id"][k], scores, labels, indices)).astype(np.float32)
+        return np.column_stack((output, d["id"][k], scores, d["label"][k], indices)).astype(np.float32)
 
     def _remember(self, indices, dt):
         """Keep two observed endpoints in each identity's row and the most recent gap per surviving identity."""

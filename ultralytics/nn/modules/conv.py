@@ -9,6 +9,8 @@ import numpy as np
 import torch
 from torch import nn
 
+from ultralytics.utils.torch_utils import TORCH_2_3
+
 __all__ = (
     "CBAM",
     "ChannelAttention",
@@ -97,7 +99,12 @@ class Conv(nn.Module):
         Returns:
             (torch.Tensor): Output tensor.
         """
-        return self.act(self.conv(x))
+        conv, act = self.conv, self.act
+        if TORCH_2_3 and not torch.compiler.is_compiling() and torch.is_inference_mode_enabled():
+            hooks = conv._forward_hooks or conv._forward_pre_hooks or act._forward_hooks or act._forward_pre_hooks
+            if not hooks and not torch.jit.is_tracing():  # hooks and traces need the module calls
+                return act.forward(conv.forward(x))
+        return act(conv(x))
 
 
 class Conv2(Conv):
@@ -475,7 +482,7 @@ class RepConv(nn.Module):
                 kernel_value = np.zeros((self.c1, input_dim, 3, 3), dtype=np.float32)
                 for i in range(self.c1):
                     kernel_value[i, i % input_dim, 1, 1] = 1
-                self.id_tensor = torch.from_numpy(kernel_value).to(branch.weight.device)
+                self.id_tensor = torch.from_numpy(kernel_value).to(branch.weight)
             kernel = self.id_tensor
             running_mean = branch.running_mean
             running_var = branch.running_var

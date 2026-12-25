@@ -125,7 +125,7 @@ class YOLOEVPDetectPredictor(DetectionPredictor):
     def get_vpe(self, source):
         """Extract visual prompt embeddings from one source image."""
         self.setup_source(source)
-        assert len(self.dataset) == 1, "get_vpe only supports one image!"
+        assert len(self.dataset) == 1, "Expected one reference image, or a list of prompt arrays with one per image"
         for _, im0s, _ in self.dataset:
             im = super().preprocess(im0s)
             visuals = self._prompts_to_tensor(im, im0s)

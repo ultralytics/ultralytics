@@ -212,8 +212,6 @@ class YOLOE(Model):
         model: The loaded YOLOE model instance.
         task: The task type (detect or segment).
         overrides: Configuration overrides for the model.
-        memory_bank: Prompt class (name or index) to visual prompt embeddings dict, populated by predict_memory.
-        vp_weight_dict: Per-class visual-prototype weight used to blend with text embeddings in prototype mode.
 
     Methods:
         __init__: Initialize YOLOE model with a pre-trained model file.
@@ -227,7 +225,6 @@ class YOLOE(Model):
         load_prompt_embeddings: Load prompt embeddings and class names from an NPZ file.
         val: Validate the model using text or visual prompts.
         predict: Run prediction on images, videos, directories, streams, etc.
-        predict_memory: Run prediction with memory bank for multi-image prompts.
 
     Examples:
         Load a YOLOE segmentation model
@@ -254,8 +251,6 @@ class YOLOE(Model):
             verbose (bool): If True, prints additional information during initialization.
         """
         super().__init__(model=model, task=task, verbose=verbose)
-        self.memory_bank = {}  # prompt class -> list of visual prompt embeddings, populated by predict_memory
-        self.vp_weight_dict = {}  # per-class visual-prototype weight for blending with text embeddings
 
     @property
     def task_map(self) -> dict[str, dict[str, Any]]:
@@ -560,114 +555,5 @@ class YOLOE(Model):
         elif isinstance(self.predictor, yolo.yoloe.YOLOEVPDetectPredictor):
             self.predictor = None  # reset predictor if no visual prompts
         kwargs.setdefault("agnostic_nms", True)  # use agnostic nms for YOLOE predict default
-
-        return super().predict(source, stream, **kwargs)
-
-    def predict_memory(
-        self,
-        source=None,
-        stream: bool = False,
-        visual_prompts: dict[str, list] | None = None,
-        predictor: type | None = None,
-        vp_weight: dict[str, float] | None = None,
-        class_mode: str = "prototype",
-        **kwargs,
-    ):
-        """Run prediction backed by a memory bank of prompt embeddings.
-
-        When visual prompts are given, their embeddings are extracted from the source image and stored in the memory
-        bank, which then updates the model's class embeddings. When no visual prompts are given, prediction runs from
-        the embeddings already in the memory bank.
-
-        Args:
-            source (str | int | PIL.Image | np.ndarray, optional): Source for prediction. When visual prompts are given,
-                only a single image is supported for extraction, e.g. an image path, PIL image, or numpy array.
-            stream (bool): Whether to stream the prediction results. If True, results are yielded as a generator as they
-                are computed.
-            visual_prompts (dict[str, list]): Dictionary containing visual prompts for the model. Must include 'bboxes'
-                and 'cls' keys when non-empty, where a string class name also pulls in its text embedding and any other
-                class value is stored as a visual-only class.
-            predictor (type, optional): Visual-prompt predictor class. Defaults to the predictor matching the model
-                task.
-            vp_weight (dict[str, float], optional): Weight of the visual prototype per class name, defaults to 1 for
-                classes not listed. Only used when class_mode is 'prototype' and the class is a name.
-            class_mode (str): How the memory bank is aggregated into class embeddings. 'prototype' gives each class one
-                embedding, the mean of its visual prompts blended with its text embedding by `vp_weight`. 'retrieval'
-                keeps every embedding as its own class slot, so a class scores as its best-matching embedding at the
-                cost of a wider head, and `vp_weight` is unused.
-            **kwargs (Any): Additional keyword arguments passed to the predictor.
-
-        Returns:
-            (list | generator): List of Results objects or generator of Results objects if stream=True.
-
-        Examples:
-            >>> model = YOLOE("yoloe-11s-seg.pt")
-            >>> prompts = {"bboxes": [[10, 20, 100, 200]], "cls": ["person"]}
-            >>> results = model.predict_memory("path/to/image.jpg", visual_prompts=prompts, vp_weight={"person": 0.5})
-            >>> # Reuse the stored embeddings on a new image without providing prompts again
-            >>> results = model.predict_memory("path/to/other.jpg")
-        """
-        visual_prompts = visual_prompts if visual_prompts is not None else {}
-        if len(visual_prompts):
-            assert class_mode in {"prototype", "retrieval"}, (
-                f"Invalid class_mode {class_mode}, expected 'prototype' or 'retrieval'"
-            )
-            assert "bboxes" in visual_prompts and "cls" in visual_prompts, (
-                f"Expected 'bboxes' and 'cls' in visual prompts, but got {visual_prompts.keys()}"
-            )
-            assert len(visual_prompts["bboxes"]) == len(visual_prompts["cls"]), (
-                f"Expected equal number of bounding boxes and classes, but got {len(visual_prompts['bboxes'])} and "
-                f"{len(visual_prompts['cls'])} respectively"
-            )
-            overrides = {"verbose": True, **self.overrides, **_handle_deprecation(kwargs)}
-            overrides.update(task=self.model.task, mode="predict", save=False, batch=1)
-            predictor = predictor or (
-                yolo.yoloe.YOLOEVPSegPredictor if self.model.task == "segment" else yolo.yoloe.YOLOEVPDetectPredictor
-            )
-            vp = predictor(overrides=overrides, _callbacks=self.callbacks)
-            vp.setup_model(model=self.model, verbose=vp.args.verbose)
-            # get the vpe from current image and visual prompts, one throwaway class index per prompted box
-            vp.set_prompts({"bboxes": visual_prompts["bboxes"], "cls": np.arange(len(visual_prompts["cls"]))})
-            vpe = vp.get_vpe(source).squeeze(0)  # (N, D), one embedding per prompted box
-            self.task = "segment" if isinstance(vp, yolo.segment.SegmentationPredictor) else "detect"
-
-            # update the memory bank with new visual prompt embeddings, keyed by the prompt class
-            for cls, cls_vpe in zip(visual_prompts["cls"], vpe):
-                self.memory_bank.setdefault(cls, []).append(cls_vpe.clone())
-
-            self.vp_weight_dict.update(vp_weight or {})
-
-            # set classes based on the memory bank, where non-string classes are visual-only prompts and named
-            # classes are encoded once, skipping the text encoder entirely for pure visual prototypes
-            text_cls = [
-                cls
-                for cls in self.memory_bank
-                if isinstance(cls, str) and (class_mode == "retrieval" or self.vp_weight_dict.get(cls, 1) != 1)
-            ]
-            text_pe = dict(zip(text_cls, self.get_text_pe(text_cls).squeeze(0))) if text_cls else {}
-            names, memory_pe_list = [], []
-            if class_mode == "prototype":  # each class only has unique prototype embedding
-                for cls, vpe_list in self.memory_bank.items():
-                    final_pe = torch.mean(torch.stack(vpe_list), dim=0)  # mean visual prototype embedding
-                    if cls in text_pe:  # blend the visual prototype with the text embedding
-                        cls_vp_weight = self.vp_weight_dict.get(cls, 1)
-                        final_pe = cls_vp_weight * final_pe + (1 - cls_vp_weight) * text_pe[cls]
-                    memory_pe_list.append(final_pe)
-                    names.append(cls)
-            else:  # retrieval, where each class keeps every embedding as its own slot and NMS scores it as their max
-                for cls, cls_pe in text_pe.items():  # add text embeddings first
-                    memory_pe_list.append(cls_pe)
-                    names.append(cls)
-                for cls, vpe_list in self.memory_bank.items():  # then each individual visual embedding
-                    memory_pe_list.extend(vpe_list)
-                    names.extend([cls] * len(vpe_list))  # name is duplicated for each visual instance
-
-            # visual-only classes are detected as "objectN" from their integer prompt class
-            names = [cls if isinstance(cls, str) else f"object{cls}" for cls in names]
-            self.set_classes(names, torch.stack(memory_pe_list).unsqueeze(0))
-
-        elif isinstance(self.predictor, yolo.yoloe.YOLOEVPDetectPredictor):
-            self.predictor = None  # reset a prompt-carrying predictor so the memory bank drives inference
-        kwargs.setdefault("agnostic_nms", True)  # YOLOE default, also collapses the duplicated 'retrieval' class slots
 
         return super().predict(source, stream, **kwargs)

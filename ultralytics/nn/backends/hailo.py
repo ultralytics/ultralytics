@@ -92,7 +92,7 @@ class HailoBackend(BaseBackend):
             (np.ndarray | torch.Tensor | list[torch.Tensor]): Decoded detections, dense outputs (plus prototypes for
                 segmentation), class probabilities, semantic logits or class map, or a depth map, depending on task.
         """
-        im = np.ascontiguousarray(np.clip(im.permute(0, 2, 3, 1).cpu().numpy() * 255, 0, 255).astype(np.uint8))
+        im = im.mul(255).clamp_(0, 255).to(torch.uint8).permute(0, 2, 3, 1).contiguous().cpu().numpy()
         results = self.model.infer({self.input_info.name: im})
         outputs = [results[x.name] for x in self.output_infos]
         if self.task == "segment":
@@ -130,8 +130,7 @@ class HailoBackend(BaseBackend):
                     rows.append(np.concatenate((boxes, class_detections[:, 4:5], classes), axis=1))
             frame = np.concatenate(rows) if rows else np.empty((0, 6), dtype=np.float32)
             frames.append(frame[np.argsort(-frame[:, 4])[:300]])
-        count = max(map(len, frames), default=0)
-        predictions = np.zeros((len(frames), count, 6), dtype=np.float32)
+        predictions = np.zeros((len(frames), 300, 6), dtype=np.float32)
         for i, frame in enumerate(frames):
             predictions[i, : len(frame)] = frame
         return predictions

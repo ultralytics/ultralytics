@@ -218,7 +218,7 @@ class Detect(nn.Module):
 
     def _get_decode_boxes(self, x: dict[str, torch.Tensor]) -> torch.Tensor:
         """Get decoded boxes based on anchors and strides."""
-        shape = x["feats"][0].shape[2 if self.export else 0 :]  # export keys by HW: a 1-image dry run serves any batch
+        shape = x["feats"][0].shape[2:]  # HW
         if self.dynamic or self.shape != shape:
             self.anchors, self.strides = (a.transpose(0, 1) for a in make_anchors(x["feats"], self.stride, 0.5))
             self.shape = shape
@@ -643,21 +643,12 @@ class Pose(Detect):
 
     def kpts_decode(self, kpts: torch.Tensor) -> torch.Tensor:
         """Decode keypoints from predictions."""
-        ndim = self.kpt_shape[1]
         bs = kpts.shape[0]
-        if self.export:
-            y = kpts.view(bs, *self.kpt_shape, -1)
-            a = (y[:, :, :2] * 2.0 + (self.anchors - 0.5)) * self.strides
-            if ndim == 3:
-                a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
-            return a.view(bs, self.nk, -1)
-        else:
-            y = kpts.clone()
-            if ndim == 3:
-                y[:, 2::ndim] = y[:, 2::ndim].sigmoid()
-            y[:, 0::ndim] = (y[:, 0::ndim] * 2.0 + (self.anchors[0] - 0.5)) * self.strides
-            y[:, 1::ndim] = (y[:, 1::ndim] * 2.0 + (self.anchors[1] - 0.5)) * self.strides
-            return y
+        y = kpts.view(bs, *self.kpt_shape, -1)
+        a = (y[:, :, :2] * 2.0 + (self.anchors - 0.5)) * self.strides
+        if self.kpt_shape[1] == 3:
+            a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
+        return a.view(bs, self.nk, -1)
 
 
 class Pose26(Pose):
@@ -764,22 +755,13 @@ class Pose26(Pose):
 
     def kpts_decode(self, kpts: torch.Tensor) -> torch.Tensor:
         """Decode keypoints from predictions."""
-        ndim = self.kpt_shape[1]
         bs = kpts.shape[0]
-        if self.export:
-            y = kpts.view(bs, *self.kpt_shape, -1)
-            # NCNN fix
-            a = (y[:, :, :2] + self.anchors) * self.strides
-            if ndim == 3:
-                a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
-            return a.view(bs, self.nk, -1)
-        else:
-            y = kpts.clone()
-            if ndim == 3:
-                y[:, 2::ndim] = y[:, 2::ndim].sigmoid()
-            y[:, 0::ndim] = (y[:, 0::ndim] + self.anchors[0]) * self.strides
-            y[:, 1::ndim] = (y[:, 1::ndim] + self.anchors[1]) * self.strides
-            return y
+        y = kpts.view(bs, *self.kpt_shape, -1)
+        # NCNN fix
+        a = (y[:, :, :2] + self.anchors) * self.strides
+        if self.kpt_shape[1] == 3:
+            a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
+        return a.view(bs, self.nk, -1)
 
 
 class Depth(nn.Module):
@@ -851,7 +833,11 @@ class Depth(nn.Module):
         for i in range(self.nl - 2, -1, -1):
             # align_corners=True is baked into the released depth weights. Constant scale (consecutive pyramid
             # levels) keeps the upsample static for dynamic-shape CoreML export; output size is identical.
-            out = interpolate_bilinear(out, scale_factor=2, align_corners=True)
+            out = (
+                F.interpolate(out, scale_factor=2, mode="bilinear", align_corners=True)
+                if self.export
+                else interpolate_bilinear(out, scale_factor=2, align_corners=True)
+            )
             out = out + feats[i]
             out = self.refine[i](out)
 
@@ -999,14 +985,11 @@ class WorldDetect(Detect):
             (dict[str, torch.Tensor] | torch.Tensor | tuple): Raw prediction dict in training, decoded predictions of
                 shape (B, 4 + nc, num_anchors) in export mode, otherwise a (predictions, raw prediction dict) tuple.
         """
-        feats = list(x)  # snapshot references for anchor generation; the loop below reassigns x[i], never mutates
-        for i in range(self.nl):
-            x[i] = torch.cat((self.cv2[i](x[i]), self.cv4[i](self.cv3[i](x[i]), text)), 1)
-        self.no = self.nc + self.reg_max * 4  # self.nc could be changed when inference with different texts
-        bs = x[0].shape[0]
-        x_cat = torch.cat([xi.view(bs, self.no, -1) for xi in x], 2)
-        boxes, scores = x_cat.split((self.reg_max * 4, self.nc), 1)
-        preds = {"boxes": boxes, "scores": scores, "feats": feats}
+        bs, self.nc = x[0].shape[0], int(text.shape[1])  # self.nc could be changed when inference with different texts
+        self.no = self.nc + self.reg_max * 4
+        boxes = torch.cat([self.cv2[i](x[i]).view(bs, 4 * self.reg_max, -1) for i in range(self.nl)], dim=-1)
+        scores = torch.cat([self.cv4[i](self.cv3[i](x[i]), text).view(bs, self.nc, -1) for i in range(self.nl)], dim=-1)
+        preds = {"boxes": boxes, "scores": scores, "feats": x}
         if self.training:
             return preds
         y = self._inference(preds)

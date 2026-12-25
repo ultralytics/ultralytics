@@ -143,11 +143,8 @@ class TensorFlowBackend(BaseBackend):
                     self.denormalize(x, w, h, end2end=x.shape[-1] == 6 or self.end2end)
                 y.append(x)
 
-        if self.task == "segment":  # segment with (det, proto) output order reversed
-            if len(y[1].shape) != 4:
-                y = list(reversed(y))  # should be y = (1, 116, 8400), (1, 160, 160, 32)
-            if y[1].shape[-1] == 6:  # end-to-end model
-                y = [y[1]]
+        if self.task == "segment" and len(y[1].shape) != 4:  # segment with (det, proto) output order reversed
+            y[0], y[1] = y[1], y[0]  # should be y = (1, 116, 8400), (1, 160, 160, 32)
         y = [x if isinstance(x, np.ndarray) else x.numpy() for x in y]
         # NHWC → NCHW for segment protos, semantic and depth maps and `embed` feature maps: (1, 32, 160, 160)
         return [x.transpose(0, 3, 1, 2) if x.ndim == 4 else x for x in y]

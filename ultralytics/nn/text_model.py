@@ -36,6 +36,12 @@ class TextModel(nn.Module):
         """Initialize the TextModel base class."""
         super().__init__()
 
+    @property
+    def device(self) -> torch.device:
+        """Return the device of the model's parameters or buffers."""
+        p = next(self.parameters(), next(self.buffers(), None))
+        return p.device if p is not None else getattr(self, "_device", torch.device("cpu"))
+
     @abstractmethod
     def tokenize(self, texts):
         """Convert input texts to tokens for model processing."""
@@ -88,12 +94,12 @@ class CLIP(TextModel):
             state = torch.jit._serialization.load(path, map_location="cpu").state_dict()
         else:
             state = torch_load(path, map_location="cpu", weights_only=True)
+        device = torch.device(device or "cpu")
         self.model = clip.build_model(state)
-        if str(device) == "cpu":
+        if device.type == "cpu":
             self.model.float()
         self.image_preprocess = clip._transform(self.model.visual.input_resolution)
         self.to(device)
-        self.device = device
         self.eval()
 
     def tokenize(self, texts: str | list[str], truncate: bool = True) -> torch.Tensor:
@@ -224,7 +230,6 @@ class MobileCLIP(TextModel):
         self.model = mobileclip.create_model_and_transforms(f"mobileclip_{config}", pretrained=file, device=device)[0]
         self.tokenizer = mobileclip.get_tokenizer(f"mobileclip_{config}")
         self.to(device)
-        self.device = device
         self.eval()
 
     def tokenize(self, texts: list[str]) -> torch.Tensor:
@@ -301,15 +306,16 @@ class MobileCLIPTS(TextModel):
         super().__init__()
         from ultralytics.utils.downloads import attempt_download_asset
 
+        device = torch.device(device or "cpu")
+        self._device = device
         # torch>=2.16 removes the public torch.jit.load alias (pytorch/pytorch#203621); every torch defines it here
         self.encoder = torch.jit._serialization.load(attempt_download_asset(weight), map_location=device)
         if hasattr(self.encoder, "encode_image"):
             from torchvision import transforms as T
 
             self.image_preprocess = T.Compose([T.Resize((224, 224)), T.ToTensor()])
-            self.encoder.half() if torch.device(device).type == "cuda" else self.encoder.float()
+            self.encoder.half() if device.type == "cuda" else self.encoder.float()
         self.tokenizer = clip.tokenize
-        self.device = device
 
     def tokenize(self, texts: list[str], truncate: bool = True) -> torch.Tensor:
         """Convert input texts to MobileCLIP tokens.

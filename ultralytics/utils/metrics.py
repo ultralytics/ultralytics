@@ -325,14 +325,11 @@ def probiou(
     a1, b1, c1 = _get_covariance_matrix(obb1, floor)
     a2, b2, c2 = _get_covariance_matrix(obb2, floor)
 
-    t1 = (
-        ((a1 + a2) * (y1 - y2).pow(2) + (b1 + b2) * (x1 - x2).pow(2)) / ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2) + eps)
-    ) * 0.25
-    t2 = (((c1 + c2) * (x2 - x1) * (y1 - y2)) / ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2) + eps)) * 0.5
+    det = ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2)).clamp(0)
+    t1 = (((a1 + a2) * (y1 - y2).pow(2) + (b1 + b2) * (x1 - x2).pow(2)) / (det + eps)) * 0.25
+    t2 = (((c1 + c2) * (x2 - x1) * (y1 - y2)) / (det + eps)) * 0.5
     t3 = (
-        ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2))
-        / (4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
-        + eps
+        det / (4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps) + eps
     ).log() * 0.5
     bd = (t1 + t2 + t3).clamp(eps, 100.0)
     hd = (1.0 - (-bd).exp() + eps).sqrt()
@@ -372,7 +369,7 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
 
     # (N, M) sums and determinant shared by t1, t2 and t3: computed once and updated in place to bound peak memory
     a, b, c = a1 + a2, b1 + b2, c1 + c2
-    det = a * b - c.pow(2)
+    det = (a * b - c.pow(2)).clamp_(0)
     det_eps = det + eps
     dx, dy = x1 - x2, y1 - y2
     if torch.is_grad_enabled() and (obb1.requires_grad or obb2.requires_grad):

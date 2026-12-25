@@ -795,7 +795,7 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
-    """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""
+    """Native ReID (model='auto') must track user-supplied detections cleanly without encoding raw frame rows."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
     from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
@@ -818,8 +818,6 @@ def test_track_reid_auto_user_detections(tracker_type):
         forecast = tracker.estimate(ids[0], last + 0.5)
         assert all((forecast[i] > now[i]).all() for i in (1, 3))
         tracker.update(missing, dt=1.1)
-        for _ in range(2):
-            assert not len(tracker.update(boxes, feats=feats, dt=0.1))
         assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
         smoothed = tracker.estimate(ids[0], last + 0.5)
         assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))

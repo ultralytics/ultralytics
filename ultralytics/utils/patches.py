@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 import torch
 from PIL import Image, ImageOps
+from PIL import __version__ as pil_version
 
 # OpenCV Multilanguage-friendly functions ------------------------------------------------------------------------------
 _imshow = cv2.imshow  # copy to avoid recursion errors
@@ -78,10 +79,10 @@ _pil_plugins_registered = False
 def image_open(filename, *args, **kwargs):
     """Open an image with PIL, lazily registering the HEIF plugin the first time Pillow cannot identify a file.
 
-    This monkey-patches PIL.Image.open to add HEIC/HEIF support via pi-heif (lightweight, decode-only), avoiding the
-    ~800ms startup cost of importing the package unless actually needed. Only `PIL.UnidentifiedImageError` triggers the
-    plugin install and retry; other errors, such as a missing or unreadable file, are raised unchanged. AVIF is decoded
-    natively by Pillow 11.3+ wheels and does not require a plugin.
+    This monkey-patches PIL.Image.open to add HEIC/HEIF support via pillow-heif, avoiding the ~800ms startup cost of
+    importing the package unless actually needed. Only `PIL.UnidentifiedImageError` triggers the plugin install and
+    retry; other errors, such as a missing or unreadable file, are raised unchanged. AVIF is decoded natively by Pillow
+    11.3+ wheels and does not require a plugin.
 
     Args:
         filename (str | Path | IO[bytes]): Path to the image file or a binary file object.
@@ -100,9 +101,10 @@ def image_open(filename, *args, **kwargs):
         from ultralytics.utils.checks import check_requirements
 
         try:
-            if not check_requirements("pi-heif"):
+            # keep the loaded Pillow, as replacing it under a running process can crash the process
+            if not check_requirements("pillow-heif", constrain=(f"pillow=={pil_version}",)):
                 raise
-            from pi_heif import register_heif_opener
+            from pillow_heif import register_heif_opener
 
             register_heif_opener()
         except ImportError:

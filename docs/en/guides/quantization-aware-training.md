@@ -126,6 +126,7 @@ INT8 can shift confidence values, so choose the confidence threshold again on th
 - **A QAT checkpoint exports in INT8 only.** `quantize=16` and `quantize=32` raise an error. Export the original checkpoint for FP16 or FP32.
 - **`compile` must stay `False`.** ModelOpt's quantized layers do not support `torch.compile`.
 - **Loading the checkpoint needs ModelOpt.** Install `nvidia-modelopt` and `huggingface_hub` on any machine that loads the `.pt` file. The exported ONNX or TensorRT model does not need them.
+- **Loss is NaN from the first batch.** ModelOpt compiles a CUDA extension for the GPU architectures in `TORCH_CUDA_ARCH_LIST`, and a build that does not cover your GPU [can produce NaN losses](https://github.com/ultralytics/ultralytics/issues/26308). Unset that variable, delete `~/.cache/torch_extensions/*/modelopt_cuda_ext`, and train again. If the extension then fails to build, install the CUDA toolkit that matches your PyTorch build.
 - **`module 'torch.jit' has no attribute 'script'`.** ModelOpt fails to import on PyTorch 2.16 with older Ultralytics releases. Update with `pip install -U ultralytics`.
 
 ## FAQ

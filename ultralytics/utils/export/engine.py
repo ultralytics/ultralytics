@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import types
 from functools import lru_cache
 from pathlib import Path
@@ -233,6 +234,11 @@ def modelopt_quantize_onnx(
             from modelopt.onnx.autocast import convert_to_f16
 
             onnx.save(convert_to_f16(onnx.load(out_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
+        # ModelOpt patches ONNX Runtime's quantizer in place, which breaks later INT8 exports that use it (ONNX, QNN,
+        # ST Edge AI), so unload both and let the next export import clean modules
+        patched = "onnxruntime.quantization", "modelopt.onnx.quantization"
+        for name in [m for m in sys.modules if m.startswith(patched)]:
+            del sys.modules[name]
         return out_file
 
     from modelopt.onnx import autocast

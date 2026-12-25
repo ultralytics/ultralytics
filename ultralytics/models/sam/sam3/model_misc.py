@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 import torch
-from torch import Tensor, nn
+from torch import nn
 
 
 class DotProductScoring(torch.nn.Module):
@@ -49,10 +49,10 @@ class DotProductScoring(torch.nn.Module):
 
     def forward(self, hs, prompt, prompt_mask):
         """Compute dot-product scores between hs and prompt."""
-        # hs has shape (num_layer, bs, num_query, d_model)
+        # hs has shape (bs, num_query, d_model)
         # prompt has shape (seq, bs, d_model)
         # prompt_mask has shape (bs, seq), where 1 is padding and 0 is valid
-        assert hs.dim() == 4 and prompt.dim() == 3 and prompt_mask.dim() == 2
+        assert hs.dim() == 3 and prompt.dim() == 3 and prompt_mask.dim() == 2
 
         # apply MLP on prompt if specified
         if self.prompt_mlp is not None:
@@ -63,9 +63,9 @@ class DotProductScoring(torch.nn.Module):
 
         # then, project pooled_prompt and hs to d_proj dimensions
         proj_pooled_prompt = self.prompt_proj(pooled_prompt)  # (bs, d_proj)
-        proj_hs = self.hs_proj(hs)  # (num_layer, bs, num_query, d_proj)
+        proj_hs = self.hs_proj(hs)  # (bs, num_query, d_proj)
 
-        # finally, get dot-product scores of shape (num_layer, bs, num_query, 1)
+        # finally, get dot-product scores of shape (bs, num_query, 1)
         scores = torch.matmul(proj_hs, proj_pooled_prompt.unsqueeze(-1))
         scores *= self.scale
 
@@ -76,66 +76,21 @@ class DotProductScoring(torch.nn.Module):
         return scores
 
 
-class LayerScale(nn.Module):
-    """LayerScale module for per-channel scaling of layer outputs."""
-
-    def __init__(
-        self,
-        dim: int,
-        init_values: float | Tensor = 1e-5,
-        inplace: bool = False,
-    ) -> None:
-        """Initialize the LayerScale module."""
-        super().__init__()
-        self.inplace = inplace
-        self.gamma = nn.Parameter(init_values * torch.ones(dim))
-
-    def forward(self, x: Tensor) -> Tensor:
-        """Apply LayerScale to the input tensor."""
-        return x.mul_(self.gamma) if self.inplace else x * self.gamma
-
-
 class TransformerWrapper(nn.Module):
     """A wrapper for the transformer consisting of an encoder and a decoder."""
 
-    def __init__(
-        self,
-        encoder,
-        decoder,
-        d_model: int,
-        two_stage_type="none",  # ["none"] only for now
-        pos_enc_at_input_dec=True,
-    ):
+    def __init__(self, encoder, decoder):
         """Initialize the TransformerWrapper."""
         super().__init__()
         self.encoder = encoder
         self.decoder = decoder
-        self.num_queries = decoder.num_queries if decoder is not None else None
-        self.pos_enc_at_input_dec = pos_enc_at_input_dec
-
-        # for two stage
-        assert two_stage_type in ["none"], f"unknown param {two_stage_type} of two_stage_type"
-        self.two_stage_type = two_stage_type
-
         self._reset_parameters()
-        self.d_model = d_model
 
     def _reset_parameters(self):
         """Initialize the parameters of the model."""
         for n, p in self.named_parameters():
             if p.dim() > 1 and "box_embed" not in n and "query_embed" not in n and "reference_points" not in n:
                 nn.init.xavier_uniform_(p)
-
-
-def get_valid_ratio(mask):
-    """Compute the valid (unpadded) ratios of width and height from a (B, H, W) padding mask, returned as (B, 2)."""
-    _, H, W = mask.shape
-    valid_H = torch.sum(~mask[:, :, 0], 1)
-    valid_W = torch.sum(~mask[:, 0, :], 1)
-    valid_ratio_h = valid_H.float() / H
-    valid_ratio_w = valid_W.float() / W
-    valid_ratio = torch.stack([valid_ratio_w, valid_ratio_h], -1)
-    return valid_ratio
 
 
 def gen_sineembed_for_position(pos_tensor: torch.Tensor, num_feats: int = 256):

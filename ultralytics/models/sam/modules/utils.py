@@ -389,126 +389,18 @@ def add_decomposed_rel_pos(
     return attn
 
 
-def get_abs_pos(
-    abs_pos: torch.Tensor,
-    has_cls_token: bool,
-    hw: tuple[int, int],
-    retain_cls_token: bool = False,
-    tiling: bool = False,
-) -> torch.Tensor:
-    """Calculate absolute positional embeddings, resizing them and removing the cls_token dimension if needed.
+def get_abs_pos(abs_pos: torch.Tensor, hw: tuple[int, int]) -> torch.Tensor:
+    """Tile pretrained absolute positional embeddings to the input token grid, dropping the cls_token embedding.
 
     Args:
-        abs_pos (torch.Tensor): Absolute positional embeddings with shape (1, num_position, C).
-        has_cls_token (bool): If true, has 1 embedding in abs_pos for cls token.
+        abs_pos (torch.Tensor): Absolute positional embeddings with shape (1, 1 + size * size, C).
         hw (tuple[int, int]): Size of input image tokens.
-        retain_cls_token (bool): Whether to retain the cls_token.
-        tiling (bool): Whether to tile the embeddings, *instead* of interpolation (a la abs_win).
 
     Returns:
-        (torch.Tensor): Absolute positional embeddings after processing with shape (1, H, W, C) if retain_cls_token is
-            False, otherwise (1, 1+H*W, C).
+        (torch.Tensor): Absolute positional embeddings with shape (1, H, W, C).
     """
-    if retain_cls_token:
-        assert has_cls_token
-
     h, w = hw
-    if has_cls_token:
-        cls_pos = abs_pos[:, :1]
-        abs_pos = abs_pos[:, 1:]
-
-    xy_num = abs_pos.shape[1]
-    size = int(math.sqrt(xy_num))
-    assert size * size == xy_num
-
-    if size != h or size != w:
-        new_abs_pos = abs_pos.reshape(1, size, size, -1).permute(0, 3, 1, 2)
-        if tiling:
-            new_abs_pos = new_abs_pos.tile([1, 1] + [x // y + 1 for x, y in zip((h, w), new_abs_pos.shape[2:])])[
-                :, :, :h, :w
-            ]
-        else:
-            new_abs_pos = F.interpolate(
-                new_abs_pos,
-                size=(h, w),
-                mode="bicubic",
-                align_corners=False,
-            )
-
-        if not retain_cls_token:
-            return new_abs_pos.permute(0, 2, 3, 1)
-        else:
-            # add cls_token back, flatten spatial dims
-            assert has_cls_token
-            return torch.cat(
-                [cls_pos, new_abs_pos.permute(0, 2, 3, 1).reshape(1, h * w, -1)],
-                dim=1,
-            )
-
-    else:
-        if not retain_cls_token:
-            return abs_pos.reshape(1, h, w, -1)
-        else:
-            assert has_cls_token
-            return torch.cat([cls_pos, abs_pos], dim=1)
-
-
-def concat_rel_pos(
-    q: torch.Tensor,
-    k: torch.Tensor,
-    q_hw: tuple[int, int],
-    k_hw: tuple[int, int],
-    rel_pos_h: torch.Tensor,
-    rel_pos_w: torch.Tensor,
-    rescale: bool = False,
-    relative_coords: torch.Tensor | None = None,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Concatenate rel pos coeffs to the q & k tensors, so that qk^T is now effectively including rel pos biases.
-
-    Args:
-        q (torch.Tensor): Query tensor with shape (B, L_q, C).
-        k (torch.Tensor): Key tensor with shape (B, L_k, C).
-        q_hw (tuple[int, int]): Spatial size of query tensors as (height, width).
-        k_hw (tuple[int, int]): Spatial size of key tensors as (height, width).
-        rel_pos_h (torch.Tensor): Relative positional embeddings for the height axis.
-        rel_pos_w (torch.Tensor): Relative positional embeddings for the width axis.
-        rescale (bool): Whether to rescale for use with SDPA, which would scale by the wrong factor due to the concat.
-        relative_coords (torch.Tensor | None): Precomputed relative coords index tensor.
-
-    Returns:
-        q (torch.Tensor): Query tensor padded so that qk^T accounts for relative position biases.
-        k (torch.Tensor): Key tensor padded so that qk^T accounts for relative position biases.
-    """
-    q_h, q_w = q_hw
-    k_h, k_w = k_hw
-
-    assert (q_h == q_w) and (k_h == k_w), "only square inputs supported"
-
-    if relative_coords is not None:
-        Rh = rel_pos_h[relative_coords]
-        Rw = rel_pos_w[relative_coords]
-    else:
-        Rh = get_rel_pos(q_h, k_h, rel_pos_h)
-        Rw = get_rel_pos(q_w, k_w, rel_pos_w)
-
-    B, _, dim = q.shape
-    r_q = q.reshape(B, q_h, q_w, dim)
-
-    old_scale = dim**0.5
-    new_scale = (dim + k_h + k_w) ** 0.5 if rescale else old_scale  # for sdpa
-    # attn will be divided by new_scale, but we want to divide q by old_scale
-    scale_ratio = new_scale / old_scale
-
-    rel_h = torch.einsum("bhwc,hkc->bhwk", r_q, Rh) * new_scale  # (B, q_h, q_w, k_h)
-    rel_w = torch.einsum("bhwc,wkc->bhwk", r_q, Rw) * new_scale  # (B, q_h, q_w, k_w)
-
-    eye_h = torch.eye(k_h, dtype=q.dtype, device=q.device)
-    eye_w = torch.eye(k_w, dtype=q.dtype, device=q.device)
-
-    eye_h = eye_h.view(1, k_h, 1, k_h).expand([B, k_h, k_w, k_h])
-    eye_w = eye_w.view(1, 1, k_w, k_w).expand([B, k_h, k_w, k_w])
-
-    q = torch.cat([r_q * scale_ratio, rel_h, rel_w], dim=-1).view(B, q_h * q_w, -1)
-    k = torch.cat([k.view(B, k_h, k_w, -1), eye_h, eye_w], dim=-1).view(B, k_h * k_w, -1)
-
-    return q, k
+    abs_pos = abs_pos[:, 1:]
+    size = int(math.sqrt(abs_pos.shape[1]))
+    abs_pos = abs_pos.reshape(1, size, size, -1)
+    return abs_pos.repeat(1, math.ceil(h / size), math.ceil(w / size), 1)[:, :h, :w]

@@ -357,13 +357,16 @@ class Segment(Detect):
         """Compute mask prototypes from backbone feature maps."""
         return self.proto(x[0])
 
-    def forward(self, x: list[torch.Tensor]) -> tuple | list[torch.Tensor] | dict[str, torch.Tensor]:
+    def forward(self, x: list[torch.Tensor]) -> tuple | dict[str, torch.Tensor]:
         """Return predictions with mask prototypes.
 
         Returns raw predictions with prototypes attached in training, `(outputs, proto)` in export mode, and
         `((outputs, proto), raw predictions)` otherwise.
         """
-        outputs = super().forward(x)
+        return self._attach_proto(super().forward(x), x)
+
+    def _attach_proto(self, outputs, x: list[torch.Tensor]) -> tuple | dict[str, torch.Tensor]:
+        """Attach mask prototypes computed from the feature maps x to the detection outputs."""
         preds = outputs[1] if isinstance(outputs, tuple) else outputs
         proto = self._forward_proto(x)  # mask protos
         if isinstance(preds, dict):  # training and validating during training
@@ -1307,6 +1310,9 @@ class YOLOESegment(YOLOEDetect):
         >>> outputs = yoloe_segment([*x, text])
     """
 
+    _forward_proto = Segment._forward_proto
+    _attach_proto = Segment._attach_proto
+
     def __init__(
         self,
         nc: int = 80,
@@ -1361,30 +1367,9 @@ class YOLOESegment(YOLOEDetect):
         mc = torch.cat([cv5[i](x[i]).view(x[0].shape[0], self.nm, -1) for i in range(self.nl)], 2)
         return {"mask_coefficient": mc if index is None else mc[..., index]}
 
-    def _forward_proto(self, x: list[torch.Tensor]):
-        """Compute mask prototypes from backbone feature maps."""
-        return self.proto(x[0])
-
-    def forward(self, x: list[torch.Tensor]) -> tuple | list[torch.Tensor] | dict[str, torch.Tensor]:
-        """Return predictions with mask prototypes.
-
-        Returns raw predictions with prototypes attached in training, `(outputs, proto)` in export mode, and
-        `((outputs, proto), raw predictions)` otherwise.
-        """
-        outputs = super().forward(x)
-        preds = outputs[1] if isinstance(outputs, tuple) else outputs
-        proto = self._forward_proto(x)  # mask protos
-        if isinstance(preds, dict):  # training and validating during training
-            if "one2one" in preds:
-                preds["one2many"]["proto"] = proto
-                preds["one2one"]["proto"] = (
-                    tuple(p.detach() for p in proto) if isinstance(proto, tuple) else proto.detach()
-                )
-            else:
-                preds["proto"] = proto
-        if self.training:
-            return preds
-        return (outputs, proto) if self.export else ((outputs[0], proto), preds)
+    def forward(self, x: list[torch.Tensor]) -> tuple | dict[str, torch.Tensor]:
+        """Return predictions with mask prototypes in the same formats as Segment."""
+        return self._attach_proto(super().forward(x), x)
 
     def _inference(self, x: dict[str, torch.Tensor]) -> torch.Tensor:
         """Decode predicted bounding boxes and class probabilities, concatenated with mask coefficients."""

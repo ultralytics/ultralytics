@@ -25,7 +25,7 @@ from .sam3.vitdet import ViT
 from .sam3.vl_combiner import SAM3VLBackbone
 
 
-def _create_vision_backbone(compile_mode=None, enable_inst_interactivity=True) -> Sam3DualViTDetNeck:
+def _create_vision_backbone(compile_mode=None) -> Sam3DualViTDetNeck:
     """Create SAM3 visual backbone with ViT and neck."""
     # Position encoding
     position_encoding = PositionEmbeddingSine(
@@ -47,18 +47,10 @@ def _create_vision_backbone(compile_mode=None, enable_inst_interactivity=True) -
         norm_layer="LayerNorm",
         drop_path_rate=0.1,
         qkv_bias=True,
-        use_abs_pos=True,
-        tile_abs_pos=True,
         global_att_blocks=(7, 15, 23, 31),
-        rel_pos_blocks=(),
-        use_rope=True,
         use_interp_rope=True,
         window_size=24,
-        pretrain_use_cls_token=True,
-        retain_cls_token=False,
         ln_pre=True,
-        ln_post=False,
-        return_interm_layers=False,
         bias_patch_embed=False,
         compile_mode=compile_mode,
     )
@@ -67,7 +59,6 @@ def _create_vision_backbone(compile_mode=None, enable_inst_interactivity=True) -
         d_model=256,
         scale_factors=[4.0, 2.0, 1.0, 0.5],
         trunk=vit_backbone,
-        add_sam2_neck=enable_inst_interactivity,
     )
 
 
@@ -81,7 +72,6 @@ def _create_sam3_transformer() -> TransformerWrapper:
             pos_enc_at_attn=True,
             pos_enc_at_cross_attn_keys=False,
             pos_enc_at_cross_attn_queries=False,
-            pre_norm=True,
             self_attention=nn.MultiheadAttention(
                 num_heads=8,
                 dropout=0.1,
@@ -96,12 +86,6 @@ def _create_sam3_transformer() -> TransformerWrapper:
             ),
         ),
         num_layers=6,
-        d_model=256,
-        num_feature_levels=1,
-        frozen=False,
-        use_act_checkpoint=True,
-        add_pooled_text_to_img_feat=False,
-        pool_text_with_mask=True,
     )
     decoder: TransformerDecoder = TransformerDecoder(
         layer=TransformerDecoderLayer(
@@ -114,23 +98,13 @@ def _create_sam3_transformer() -> TransformerWrapper:
                 embed_dim=256,
             ),
             n_heads=8,
-            use_text_cross_attention=True,
         ),
         num_layers=6,
         num_queries=200,
-        return_intermediate=True,
-        box_refine=True,
-        num_o2m_queries=0,
-        dac=True,
-        boxRPB="log",
         d_model=256,
-        frozen=False,
-        dac_use_selfatt_ln=True,
-        use_act_checkpoint=True,
-        presence_token=True,
     )
 
-    return TransformerWrapper(encoder=encoder, decoder=decoder, d_model=256)
+    return TransformerWrapper(encoder=encoder, decoder=decoder)
 
 
 def build_sam3_image_model(checkpoint_path: str, enable_segmentation: bool = True, compile: bool | str = False):
@@ -154,7 +128,7 @@ def build_sam3_image_model(checkpoint_path: str, enable_segmentation: bool = Tru
         import clip
     # Create visual components
     compile_mode = "default" if compile is True else compile or None
-    vision_encoder = _create_vision_backbone(compile_mode=compile_mode, enable_inst_interactivity=True)
+    vision_encoder = _create_vision_backbone(compile_mode=compile_mode)
 
     # Create text components
     text_encoder = VETextEncoder(
@@ -189,11 +163,6 @@ def build_sam3_image_model(checkpoint_path: str, enable_segmentation: bool = Tru
     segmentation_head = (
         UniversalSegmentationHead(
             hidden_dim=256,
-            upsampling_stages=3,
-            aux_masks=False,
-            presence_head=False,
-            dot_product_scorer=None,
-            act_ckpt=True,
             cross_attend_prompt=nn.MultiheadAttention(
                 num_heads=8,
                 dropout=0,
@@ -218,9 +187,6 @@ def build_sam3_image_model(checkpoint_path: str, enable_segmentation: bool = Tru
             scale=None,
             temperature=10000,
         ),
-        boxes_direct_project=True,
-        boxes_pool=True,
-        boxes_pos_enc=True,
         d_model=256,
         num_layers=3,
         layer=TransformerEncoderLayer(
@@ -228,13 +194,9 @@ def build_sam3_image_model(checkpoint_path: str, enable_segmentation: bool = Tru
             dim_feedforward=2048,
             dropout=0.1,
             pos_enc_at_attn=False,
-            pre_norm=True,
             pos_enc_at_cross_attn_queries=False,
             pos_enc_at_cross_attn_keys=True,
         ),
-        use_act_ckpt=True,
-        add_cls=True,
-        add_post_encode_proj=True,
     )
 
     # Create the SAM3SemanticModel model
@@ -243,11 +205,7 @@ def build_sam3_image_model(checkpoint_path: str, enable_segmentation: bool = Tru
         transformer=transformer,
         input_geometry_encoder=input_geometry_encoder,
         segmentation_head=segmentation_head,
-        num_feature_levels=1,
-        o2m_mask_predict=True,
         dot_prod_scoring=dot_prod_scoring,
-        use_instance_query=False,
-        multimask_output=True,
     )
 
     # Load checkpoint

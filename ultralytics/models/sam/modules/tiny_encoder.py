@@ -923,11 +923,6 @@ class TinyViT(nn.Module):
             nn.init.constant_(m.bias, 0)
             nn.init.constant_(m.weight, 1.0)
 
-    @torch.jit.ignore
-    def no_weight_decay_keywords(self):
-        """Return a set of keywords for parameters that should not use weight decay."""
-        return {"attention_biases"}
-
     def forward_features(self, x: torch.Tensor) -> torch.Tensor:
         """Process input through feature extraction layers, returning spatial features."""
         x = self.patch_embed(x)  # x input is (N, C, H, W)

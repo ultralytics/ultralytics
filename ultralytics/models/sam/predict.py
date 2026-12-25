@@ -2902,7 +2902,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
                 "scores": empty,
                 "cls": empty,
             }
-        features = self.get_im_features(im)
+        features = self.model.backbone.forward_image(im, sam2=True)
         sam3_image_out = self.model.forward_grounding(
             backbone_out=features, text_ids=text_ids, geometric_prompt=geometric_prompt
         )
@@ -2916,11 +2916,9 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
             sam3_image_out["pred_logits"].squeeze(-1).sigmoid() * sam3_image_out["presence_logit_dec"].sigmoid()
         )
 
-        pred_cls = torch.tensor(
-            list(range(pred_probs.shape[0])),
-            dtype=pred_probs.dtype,
-            device=pred_probs.device,
-        )[:, None].expand_as(pred_probs)
+        pred_cls = torch.arange(len(pred_probs), dtype=pred_probs.dtype, device=pred_probs.device)[:, None].expand_as(
+            pred_probs
+        )
 
         pred_boxes_xyxy = sam3_image_out["pred_boxes_xyxy"]
         pred_masks = sam3_image_out["pred_masks"]
@@ -3499,33 +3497,11 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         )
         if trk_masks.size(0) == 0:
             # all detections are new
-            new_det_fa_inds = np.arange(det_masks.size(0))
-            unmatched_trk_obj_ids = np.array([], np.int64)
-            empty_trk_obj_ids = np.array([], np.int64)
-            det_to_matched_trk_obj_ids = {}
-            trk_id_to_max_iou_high_conf_det = {}
-            return (
-                new_det_fa_inds,
-                unmatched_trk_obj_ids,
-                det_to_matched_trk_obj_ids,
-                trk_id_to_max_iou_high_conf_det,
-                empty_trk_obj_ids,
-            )
+            return np.arange(det_masks.size(0)), np.array([], np.int64), {}, {}, np.array([], np.int64)
         elif det_masks.size(0) == 0:
             # all previous tracklets are unmatched if they have a non-zero area
-            new_det_fa_inds = np.array([], np.int64)
             trk_is_nonempty = (trk_masks > 0).any(dim=(1, 2)).cpu().numpy()
-            unmatched_trk_obj_ids = trk_obj_ids[trk_is_nonempty]
-            empty_trk_obj_ids = trk_obj_ids[~trk_is_nonempty]
-            det_to_matched_trk_obj_ids = {}
-            trk_id_to_max_iou_high_conf_det = {}
-            return (
-                new_det_fa_inds,
-                unmatched_trk_obj_ids,
-                det_to_matched_trk_obj_ids,
-                trk_id_to_max_iou_high_conf_det,
-                empty_trk_obj_ids,
-            )
+            return np.array([], np.int64), trk_obj_ids[trk_is_nonempty], {}, {}, trk_obj_ids[~trk_is_nonempty]
 
         if det_masks.shape[-2:] != trk_masks.shape[-2:]:
             # resize to the smaller size to save GPU memory

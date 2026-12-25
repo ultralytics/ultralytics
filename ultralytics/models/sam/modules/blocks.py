@@ -624,7 +624,6 @@ class PositionEmbeddingSine(nn.Module):
     Methods:
         _encode_xy: Encodes 2D positions using sine and cosine functions.
         encode_boxes: Encodes box coordinates and dimensions into positional embeddings.
-        encode_points: Encodes 2D point coordinates with sinusoidal positional embeddings.
         forward: Generates sinusoidal position embeddings for 2D inputs.
 
     Examples:
@@ -676,17 +675,6 @@ class PositionEmbeddingSine(nn.Module):
         """Encode box coordinates and dimensions into positional embeddings for detection."""
         pos_x, pos_y = self._encode_xy(x, y)
         return torch.cat((pos_y, pos_x, h[:, None], w[:, None]), dim=1)
-
-    encode = encode_boxes  # Backwards compatibility
-
-    @torch.no_grad()
-    def encode_points(self, x: torch.Tensor, y: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
-        """Encode 2D points with sinusoidal embeddings and append labels."""
-        (bx, nx), (by, ny), (bl, nl) = x.shape, y.shape, labels.shape
-        assert bx == by and nx == ny and bx == bl and nx == nl
-        pos_x, pos_y = self._encode_xy(x.flatten(), y.flatten())
-        pos_x, pos_y = pos_x.reshape(bx, nx, -1), pos_y.reshape(by, ny, -1)
-        return torch.cat((pos_y, pos_x, labels[:, :, None]), dim=2)
 
     @torch.no_grad()
     def forward(self, x: torch.Tensor) -> Tensor:

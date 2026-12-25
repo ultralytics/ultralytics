@@ -116,6 +116,12 @@ class ObjectCounter(BaseSolution):
             self.classwise_count[self.names[cls]]["OUT"] += 1
         self.counted_ids.add(track_id)
 
+    def _update_counts(self, box, track_id: int, cls: int) -> None:
+        """Store the track's new position and count the object if it moved across the region."""
+        self.store_tracking_history(track_id, box)
+        line = self.track_line
+        self.count_objects(line[-1], track_id, line[-2] if len(line) > 1 else None, cls)
+
     def forget_tracks(self, track_ids: list[int]) -> None:
         """Drop retired IDs from `counted_ids` so it doesn't grow across a 24/7 stream (see BaseSolution).
 
@@ -179,13 +185,7 @@ class ObjectCounter(BaseSolution):
         for box, track_id, cls, conf in zip(self.boxes, self.track_ids, self.clss, self.confs):
             # Draw bounding box and label
             self.annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(cls, True))
-            self.store_tracking_history(track_id, box)  # Store track history
-
-            # Store previous position of track for object counting
-            prev_position = None
-            if len(self.track_history[track_id]) > 1:
-                prev_position = self.track_history[track_id][-2]
-            self.count_objects(self.track_history[track_id][-1], track_id, prev_position, cls)  # object counting
+            self._update_counts(box, track_id, cls)
 
         plot_im = self.annotator.result()
         self.display_counts(plot_im)  # Display the counts on the frame

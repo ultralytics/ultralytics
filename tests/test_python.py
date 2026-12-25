@@ -2406,6 +2406,12 @@ def test_yoloe_visual_prompt_verbose_false(capfd):
     assert "Ultralytics" not in output
     assert model.task == "segment" and results[0].masks is not None
 
+    # Classes keep their IDs when their examples are in different reference images
+    pe = model.model.pe[:, 0]
+    visuals = {"bboxes": [visuals["bboxes"], np.array([[20, 220, 805, 760]])], "cls": [np.array([1]), np.array([0])]}
+    results = model.predict(SOURCE, refer_image=[SOURCE, SOURCE], visual_prompts=visuals, verbose=False)
+    assert len(results[0].names) == 2 and torch.allclose(model.model.pe[:, 1], pe)
+
 
 def test_yolov10():
     """Test YOLOv10 model training, validation, and prediction functionality."""

@@ -411,9 +411,13 @@ def fuse_deconv_and_bn(deconv, bn):
     return deconv.requires_grad_(False)
 
 
-# ModelOpt's torch plugins import huggingface_hub unconditionally but declare it only under its heavy [hf] extra,
-# so a bare install cannot import modelopt.torch at all
-MODELOPT_REQUIREMENTS = ["nvidia-modelopt>=0.44", "huggingface_hub"]
+def check_modelopt() -> None:
+    """Install ModelOpt for quantization-aware training if needed and make it importable on torch>=2.16."""
+    # ModelOpt imports huggingface_hub but declares it only in its [hf] extra. Pin torch so its torch cap can't replace it.
+    check_requirements(
+        ["nvidia-modelopt>=0.44", "huggingface_hub"], constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",)
+    )
+    torch.jit.script = torch.jit._script.script  # ModelOpt imports this alias, removed in torch 2.16
 
 
 def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> nn.Module:
@@ -438,7 +442,7 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> n
         (nn.Module): The prepared model, carrying fake-quantization modules.
     """
     with torch_distributed_zero_first(LOCAL_RANK):
-        check_requirements(MODELOPT_REQUIREMENTS)
+        check_modelopt()
         import modelopt.torch.quantization as mtq
 
     def forward_loop(m):
@@ -516,7 +520,7 @@ def restore_qat(model: nn.Module, state: dict[str, Any]) -> None:
     if SAFE_LOAD:  # quantization state is not part of the restricted checkpoint format
         raise TypeError("Quantization-aware training state is outside the supported Ultralytics checkpoint format.")
     model = getattr(model, "student_model", model)  # distillation checkpoints quantize only the student
-    check_requirements(MODELOPT_REQUIREMENTS)
+    check_modelopt()
     import modelopt.torch.opt as mto
 
     mto.restore_from_modelopt_state(model, state["modelopt"])

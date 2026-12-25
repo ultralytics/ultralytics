@@ -131,6 +131,40 @@ On Apple silicon, request the GPU explicitly through [Metal Performance Shaders 
 yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=mps
 ```
 
+### Quantization-Aware Training
+
+If you will deploy in INT8 with [ONNX](../integrations/onnx.md) or [TensorRT](../integrations/tensorrt.md) and the exported model loses accuracy, fine-tune your trained checkpoint with `quantize=8`. The model learns weights that tolerate INT8, and the export reads the ranges stored in the checkpoint, so it needs no calibration data.
+
+=== "Python"
+
+    ```python
+    from ultralytics import YOLO
+
+    model = YOLO("path/to/best.pt")  # your trained FP32 checkpoint
+    model.train(
+        data="path/to/data.yaml",
+        quantize=8,
+        epochs=5,
+        optimizer="AdamW",
+        lr0=0.00001,
+        lrf=0.1,
+        warmup_epochs=0.5,
+        warmup_bias_lr=0.0,
+        cos_lr=True,
+        mosaic=0.0,
+    )
+    model.export(format="engine", quantize=8)  # or format="onnx"
+    ```
+
+=== "CLI"
+
+    ```bash
+    yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 optimizer=AdamW lr0=0.00001 lrf=0.1 warmup_epochs=0.5 warmup_bias_lr=0.0 cos_lr=True mosaic=0.0
+    yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8 # use the best.pt path your run prints
+    ```
+
+Other export formats reject a QAT checkpoint, so keep your FP32 checkpoint for those. See [Quantization-Aware Training](export.md#quantization-aware-training) for how to judge the result and the measured accuracy of each YOLO26 size: on COCO, QAT recovered 0.030 to 0.044 mAP<sub>50-95</sub> over a calibrated INT8 export for `yolo26s` to `yolo26x`, and almost nothing for `yolo26n`.
+
 ### Resuming Interrupted Trainings
 
 If a session ends unexpectedly, resume from the run's `weights/last.pt`. With the default `save=True`, training writes this checkpoint after each completed [epoch](https://www.ultralytics.com/glossary/epoch). If the first epoch never finished, restart the original command.

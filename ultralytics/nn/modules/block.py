@@ -239,7 +239,8 @@ class SPPF(nn.Module):
         y = [self.cv1(x)]
         k = self.m.kernel_size
         # Faster on CPU only, CUDA and exports keep square pooling; export first so torch.fx tracing never reads device
-        separable = not self.export and x.device.type == "cpu"
+        # Subclasses are QAT pooling, which must run to calibrate its input range
+        separable = not self.export and x.device.type == "cpu" and type(self.m) is nn.MaxPool2d
         for _ in range(getattr(self, "n", 3)):
             # Pool width first to preserve square pooling's row-major tie breaking during backpropagation.
             y.append(

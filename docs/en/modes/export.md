@@ -219,6 +219,8 @@ The calibrated INT8 exports above are [post-training quantization](https://www.u
         yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8
         ```
 
+Only `format=onnx` and `format=engine` (TensorRT) export a QAT checkpoint. Every other format rejects it, so keep the original checkpoint for those. To use your own dataset, start from your trained `best.pt` and set `data` to your dataset YAML.
+
 Use a small learning rate when fine-tuning a pretrained checkpoint. QAT can initially reduce accuracy, and its benefit over post-training quantization depends on the model, dataset, and training budget. Validate the exported model against both the original checkpoint and a post-training quantized export; fake-quantization scores during training do not establish deployment accuracy.
 
 How much QAT is worth depends on how well the export backend's own calibration handles the model. The values below are mAP<sub>50-95</sub> on COCO val2017, measured with TensorRT 10.16 engines at `imgsz=640` and batch 1, where each QAT checkpoint was trained with `epochs=20 patience=3` and the default `warmup_bias_lr=0.1`:

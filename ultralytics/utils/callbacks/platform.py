@@ -1,5 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+import atexit
 import os
 import platform
 import re
@@ -7,6 +8,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PureWindowsPath
 from time import time
@@ -26,6 +28,29 @@ from ultralytics.utils import (
 PREFIX = colorstr("Platform: ")
 _api_key = None
 _executor = ThreadPoolExecutor(max_workers=10)
+_http = None
+_http_lock = threading.Lock()
+
+
+def _platform_client(max_retries=1):
+    """Return a Platform SDK client backed by a shared pooled httpx2.Client."""
+    global _http
+    import httpx2
+
+    from ultralytics import Platform
+
+    if _http is None:
+        with _http_lock:
+            if _http is None:
+                _http = httpx2.Client(follow_redirects=True)
+                atexit.register(_http.close)
+    return Platform(
+        api_key=_api_key,
+        base_url=PLATFORM_URL,
+        max_retries=max_retries,
+        retry_methods=("POST",),
+        http_client=_http,
+    )
 
 
 def slugify(text):
@@ -88,23 +113,14 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
     global _api_key
     if not _api_key:
         return None
-    import httpx2
-
-    from ultralytics import APIError, Platform
+    from ultralytics import APIError
 
     identity = {"model_id": model_id} if model_id else {"project": project, "name": name}
     try:
-        with Platform(
-            api_key=_api_key,
-            base_url=PLATFORM_URL,
-            max_retries=retry - 1,
-            retry_methods=("POST",),
-            http_client=httpx2.Client(follow_redirects=True),
-        ) as client:
-            response = client.training.metrics(
-                event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
-            )
-            return response if isinstance(response, dict) else None
+        response = _platform_client(retry - 1).training.metrics(
+            event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
+        )
+        return response if isinstance(response, dict) else None
     except Exception as error:
         if isinstance(error, APIError) and error.status_code == 401:
             if os.getenv("ALPHA_JOB_ID"):  # a cloud run without a valid key can only end
@@ -144,27 +160,18 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
         LOGGER.warning(f"{PREFIX}File not found: {file_path}")
         return None
     file_size = file_path.stat().st_size
-    import httpx2
-
-    from ultralytics import APIError, Platform
+    from ultralytics import APIError
 
     identity = {"model_id": model_id} if model_id else {"project": project, "name": name}
     if run_id:
         identity["run_id"] = run_id
 
     try:
-        with Platform(
-            api_key=_api_key,
-            base_url=PLATFORM_URL,
-            max_retries=2,
-            retry_methods=("POST",),
-            http_client=httpx2.Client(follow_redirects=True),
-        ) as client:
-            data = client.models.upload_checkpoint(
-                filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
-            )
-            if not isinstance(data, dict):
-                raise TypeError("Invalid Platform upload response")
+        data = _platform_client(2).models.upload_checkpoint(
+            filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
+        )
+        if not isinstance(data, dict):
+            raise TypeError("Invalid Platform upload response")
     except Exception as error:
         detail = f"HTTP {error.status_code}" if isinstance(error, APIError) else str(error)
         LOGGER.warning(f"{PREFIX}Failed to get upload URL: {detail}")
@@ -532,7 +539,7 @@ def on_train_end(trainer):
     # Upload best.pt, or last.pt when save=False never wrote best.pt (blocking with progress bar to ensure it completes)
     artifact = None
     model_path = trainer.best if trainer.best and Path(trainer.best).exists() else trainer.last
-    if Path(model_path).exists():
+    if model_path and Path(model_path).exists():
         if ctx["checkpoint_upload"]:
             ctx["checkpoint_upload"].result()
         artifact = _upload_file(

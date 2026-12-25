@@ -1244,18 +1244,19 @@ def get_user_config_dir(sub_dir="Ultralytics"):
     Raises:
         ValueError: If the operating system is not supported and YOLO_CONFIG_DIR is not set.
     """
-    if env_dir := os.getenv("YOLO_CONFIG_DIR"):
-        p = Path(env_dir).expanduser() / sub_dir
-    elif LINUX:
-        p = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config")) / sub_dir
-    elif WINDOWS:
-        p = Path.home() / "AppData" / "Roaming" / sub_dir
-    elif MACOS:
-        p = Path.home() / "Library" / "Application Support" / sub_dir
-    else:
-        raise ValueError(f"Unsupported operating system: {platform.system()}")
-
-    with contextlib.suppress(OSError):  # create if possible
+    p = None
+    with contextlib.suppress(OSError, RuntimeError):  # create if possible; Path.home() raises RuntimeError without HOME
+        if env_dir := os.getenv("YOLO_CONFIG_DIR"):
+            p = Path(env_dir).expanduser() / sub_dir
+        elif LINUX:
+            xdg = os.getenv("XDG_CONFIG_HOME")
+            p = (Path(xdg) if xdg is not None else Path.home() / ".config") / sub_dir
+        elif WINDOWS:
+            p = Path.home() / "AppData" / "Roaming" / sub_dir
+        elif MACOS:
+            p = Path.home() / "Library" / "Application Support" / sub_dir
+        else:
+            raise ValueError(f"Unsupported operating system: {platform.system()}")
         p.mkdir(parents=True, exist_ok=True)
         return p
 
@@ -1269,7 +1270,9 @@ def get_user_config_dir(sub_dir="Ultralytics"):
             if stat.S_ISDIR(info.st_mode) and (WINDOWS or (info.st_uid, info.st_mode & 0o777) == (os.getuid(), 0o700)):
                 return alt
         alt = Path(tempfile.mkdtemp(prefix=f"{sub_dir}-"))  # otherwise a new private dir for this process
-    LOGGER.warning(f"user config directory '{p}' is not writable, using '{alt}'. Set YOLO_CONFIG_DIR to override.")
+    LOGGER.warning(
+        f"user config directory '{p or '~'}' is not writable, using '{alt}'. Set YOLO_CONFIG_DIR to override."
+    )
     return alt
 
 

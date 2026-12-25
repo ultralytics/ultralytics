@@ -10,13 +10,11 @@ from types import SimpleNamespace
 import numpy as np
 
 from ultralytics.engine.results import OBB, Boxes
-from ultralytics.utils import LOGGER
 from ultralytics.utils.metrics import bbox_ioa
 from ultralytics.utils.ops import linear_sum_assignment, scale_boxes
 
 from .basetrack import BaseTrack
 from .utils.gmc import GMC
-from .utils.matching import _get_lapjv
 
 _VELOCITY_TIME = 2.0
 _INNOVATION_TIME = 0.22
@@ -24,20 +22,6 @@ _MOTION = ("state", "velocity", "variance", "cross", "velocity_variance")
 # Columns of a stored history endpoint: time, camera pose, P3 time, P3 availability, the four-wide _MOTION fields,
 # the two motion residuals, then the P3 mean and variance. _remember writes them in this order.
 _POSE, _P3_TIME, _P3_KNOWN, _MOTION_COLUMNS, _RESIDUAL, _P3 = slice(1, 10), 10, 11, slice(12, 32), slice(32, 34), 34
-
-
-@lru_cache(maxsize=1)
-def _lap_solver():
-    """Recommend SciPy when Ultralytics Tracker first uses LAP."""
-    LOGGER.warning("Ultralytics Tracker is using LAP. Install SciPy for faster track assignment.")
-    return _get_lapjv()
-
-
-def _lap_assignment(cost):
-    """Solve Ultralytics Tracker's finite assignment costs using the tracker package's existing LAP solver."""
-    assignment, _ = _lap_solver()(cost, extend_cost=True, return_cost=False)
-    rows = np.flatnonzero(assignment >= 0)
-    return rows, assignment[rows]
 
 
 @lru_cache(maxsize=32)
@@ -318,12 +302,12 @@ class UltralyticsTracker:
         for group in (~weak, weak):
             detections = np.flatnonzero(group)
             if len(detections):
-                cost = -reward[:, detections]
-                active = np.flatnonzero(cost.any(1))
+                group_reward = reward if len(detections) == len(boxes) else reward[:, detections]
+                active = np.flatnonzero(group_reward.any(1))
                 if len(active):
-                    a, b = linear_sum_assignment(cost[active], fallback=_lap_assignment)
+                    a, b = linear_sum_assignment(-group_reward[active])
                     a = active[a]
-                    use = cost[a, b] < 0
+                    use = group_reward[a, b] > 0
                     match[detections[b[use]]] = a[use]
                     reward[a[use]] = 0
         return match

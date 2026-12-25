@@ -1774,9 +1774,12 @@ def test_rtdetr_remap_cls_by_names():
         "score_head.bias": torch.tensor([10.0, 20.0]),
         "decoder.denoising_class_embed.weight": torch.full((2, 4), 9.0),
     }
-    tgt = SimpleNamespace(names={0: "person", 1: "bird", 2: "airplane"}, state_dict=lambda: dst_state)
+    tgt = object.__new__(RTDETRDetectionModel)
+    torch.nn.Module.__init__(tgt)
+    tgt.names = {0: "person", 1: "bird", 2: "airplane"}
+    tgt.state_dict = lambda: dst_state
     src = SimpleNamespace(names={0: "bird", 1: "person"})  # inverted order to exercise the row-index mapping
-    n = RTDETRDetectionModel._remap_cls_by_names(tgt, csd, src, verbose=False)
+    n = tgt._remap_cls_by_names(csd, src, verbose=False)
     assert n == 3  # score_head.weight + score_head.bias + denoising_class_embed remapped
     assert dst_state["score_head.weight"][0, 0].item() == 2.0  # 'person' <- src[1]
     assert dst_state["score_head.weight"][1, 0].item() == 1.0  # 'bird' <- src[0]

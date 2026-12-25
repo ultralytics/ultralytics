@@ -35,212 +35,18 @@ def _get_ray_search_alg_kind(search_alg):
     if search_alg is None:
         return None
     if isinstance(search_alg, str):
-        normalized = search_alg.strip().lower()
-        return normalized or None
+        return search_alg.strip().lower() or None
 
     cls = search_alg.__class__
-    module, name = cls.__module__, cls.__name__
-    if name == "AxSearch" and module.startswith("ray.tune.search.ax"):
-        return "ax"
-    if name == "BayesOptSearch" and module.startswith("ray.tune.search.bayesopt"):
-        return "bayesopt"
-    if name == "TuneBOHB" and module.startswith("ray.tune.search.bohb"):
-        return "bohb"
-    if name == "ZOOptSearch" and module.startswith("ray.tune.search.zoopt"):
-        return "zoopt"
+    for kind, cls_name, mod_prefix in (
+        ("ax", "AxSearch", "ray.tune.search.ax"),
+        ("bayesopt", "BayesOptSearch", "ray.tune.search.bayesopt"),
+        ("bohb", "TuneBOHB", "ray.tune.search.bohb"),
+        ("zoopt", "ZOOptSearch", "ray.tune.search.zoopt"),
+    ):
+        if cls.__name__ == cls_name and cls.__module__.startswith(mod_prefix):
+            return kind
     return None
-
-
-def _validate_ax_search_space(space):
-    """Validate that a Tune search space can be consumed by Ax.
-
-    Args:
-        space (dict): The hyperparameter search space to validate.
-
-    Returns:
-        (list): The converted Ax parameters.
-
-    Raises:
-        ImportError: If the required 'ax-platform' package is not installed.
-    """
-    checks.check_requirements(RAY_SEARCH_ALG_REQUIREMENTS["ax"])
-
-    from ray.tune.search.ax.ax_search import AxSearch
-
-    return AxSearch.convert_search_space(space)
-
-
-def _create_ax_search(space, task):
-    """Create an Ax searcher with an initialized experiment.
-
-    Args:
-        space (dict): The hyperparameter search space.
-        task (str): The task type (e.g., 'detect', 'segment', 'classify').
-
-    Returns:
-        (ray.tune.search.ax.AxSearch): The configured Ax search algorithm.
-
-    Raises:
-        ImportError: If required Ax packages are not installed.
-    """
-    parameters = _validate_ax_search_space(space)
-
-    from ax.service.ax_client import AxClient
-    from ax.service.utils.instantiation import ObjectiveProperties
-    from ray.tune.search.ax.ax_search import AxSearch
-
-    ax_client = AxClient()
-    ax_client.create_experiment(
-        parameters=parameters,
-        objectives={TASK2METRIC[task]: ObjectiveProperties(minimize=False)},
-    )
-    return AxSearch(ax_client=ax_client)
-
-
-def _convert_bohb_search_space(space):
-    """Convert a Tune search space into BOHB-compatible ConfigSpace and fixed-only Tune param_space.
-
-    Args:
-        space (dict): The hyperparameter search space.
-
-    Returns:
-        (tuple): A tuple containing the ConfigSpace object and a dict of fixed parameters.
-
-    Raises:
-        ValueError: If the search space contains grid search parameters.
-        TypeError: If the search space contains quantized or otherwise unsupported samplers.
-        ImportError: If required BOHB packages are not installed.
-    """
-    checks.check_requirements(RAY_SEARCH_ALG_REQUIREMENTS["bohb"])
-
-    import ConfigSpace
-    from ray.tune.search.sample import Categorical, Float, Integer, LogUniform, Quantized, Uniform
-    from ray.tune.search.variant_generator import parse_spec_vars
-    from ray.tune.utils import flatten_dict
-
-    resolved_space = flatten_dict(space, prevent_delimiter=True)
-    resolved_vars, domain_vars, grid_vars = parse_spec_vars(resolved_space)
-    if grid_vars:
-        raise ValueError("Grid search parameters cannot be automatically converted to a TuneBOHB search space.")
-
-    cs = ConfigSpace.ConfigurationSpace()
-    for path, domain in domain_vars:
-        par = "/".join(str(p) for p in path)
-        sampler = domain.get_sampler()
-        if isinstance(sampler, Quantized):
-            raise TypeError("TuneBOHB does not support quantized search spaces with the current ConfigSpace version.")
-
-        if isinstance(domain, Float) and isinstance(sampler, (Uniform, LogUniform)):
-            cs.add(
-                ConfigSpace.UniformFloatHyperparameter(
-                    par, lower=domain.lower, upper=domain.upper, log=isinstance(sampler, LogUniform)
-                )
-            )
-        elif isinstance(domain, Integer) and isinstance(sampler, (Uniform, LogUniform)):
-            upper = domain.upper - 1  # Tune integer search spaces are exclusive on the upper bound
-            cs.add(
-                ConfigSpace.UniformIntegerHyperparameter(
-                    par, lower=domain.lower, upper=upper, log=isinstance(sampler, LogUniform)
-                )
-            )
-        elif isinstance(domain, Categorical) and isinstance(sampler, Uniform):
-            cs.add(ConfigSpace.CategoricalHyperparameter(par, choices=domain.categories))
-        else:
-            raise TypeError(
-                f"TuneBOHB does not support parameters of type {type(domain).__name__} "
-                f"with sampler type {type(domain.sampler).__name__}."
-            )
-
-    fixed_param_space = {"/".join(str(p) for p in path): value for path, value in resolved_vars}
-    return cs, fixed_param_space
-
-
-def _create_bohb_search(space, task):
-    """Create a BOHB searcher using a ConfigSpace definition compatible with current ConfigSpace versions.
-
-    Args:
-        space (dict): The hyperparameter search space.
-        task (str): The task type (e.g., 'detect', 'segment', 'classify').
-
-    Returns:
-        (tuple): A tuple containing the TuneBOHB searcher and fixed parameter space dict.
-
-    Raises:
-        ImportError: If required BOHB packages are not installed.
-    """
-    cs, fixed_param_space = _convert_bohb_search_space(space)
-
-    from ray.tune.search.bohb.bohb_search import TuneBOHB
-
-    return TuneBOHB(space=cs, metric=TASK2METRIC[task], mode="max"), fixed_param_space
-
-
-def _create_nevergrad_search(task):
-    """Create a Nevergrad searcher with a default optimizer.
-
-    Args:
-        task (str): The task type (e.g., 'detect', 'segment', 'classify').
-
-    Returns:
-        (ray.tune.search.nevergrad.NevergradSearch): The configured Nevergrad search algorithm.
-
-    Raises:
-        ImportError: If the 'nevergrad' package is not installed.
-    """
-    checks.check_requirements(RAY_SEARCH_ALG_REQUIREMENTS["nevergrad"])
-
-    import nevergrad as ng
-    from ray.tune.search.nevergrad import NevergradSearch
-
-    return NevergradSearch(optimizer=ng.optimizers.OnePlusOne, metric=TASK2METRIC[task], mode="max")
-
-
-def _convert_zoopt_search_space(space):
-    """Convert a Tune search space into ZOOpt-compatible dimensions and fixed-only Tune param_space.
-
-    Args:
-        space (dict): The hyperparameter search space.
-
-    Returns:
-        (tuple): A tuple containing the ZOOpt dimension dict and fixed parameter space dict.
-
-    Raises:
-        ImportError: If the 'zoopt' package is not installed.
-    """
-    checks.check_requirements(RAY_SEARCH_ALG_REQUIREMENTS["zoopt"])
-
-    from ray.tune.search.variant_generator import parse_spec_vars
-    from ray.tune.search.zoopt import ZOOptSearch
-    from ray.tune.utils import flatten_dict
-
-    resolved_space = flatten_dict(space, prevent_delimiter=True)
-    resolved_vars, _, _ = parse_spec_vars(resolved_space)
-    fixed_param_space = {"/".join(str(p) for p in path): value for path, value in resolved_vars}
-    dim_dict = ZOOptSearch.convert_search_space(space)
-    return dim_dict, fixed_param_space
-
-
-def _create_zoopt_search(space, task, iterations):
-    """Create a ZOOpt searcher with required budget and converted search space.
-
-    Args:
-        space (dict): The hyperparameter search space.
-        task (str): The task type (e.g., 'detect', 'segment', 'classify').
-        iterations (int): The maximum number of trials (budget) for ZOOpt.
-
-    Returns:
-        (tuple): A tuple containing the ZOOptSearch searcher and fixed parameter space dict.
-
-    Raises:
-        ImportError: If the 'zoopt' package is not installed.
-    """
-    dim_dict, fixed_param_space = _convert_zoopt_search_space(space)
-
-    from ray.tune.search.zoopt import ZOOptSearch
-
-    return ZOOptSearch(
-        algo="asracos", budget=iterations, dim_dict=dim_dict, metric=TASK2METRIC[task], mode="max"
-    ), fixed_param_space
 
 
 def _resolve_ray_search_alg(search_alg, task, space, iterations):
@@ -260,14 +66,16 @@ def _resolve_ray_search_alg(search_alg, task, space, iterations):
             - resolved_search_alg_kind: The normalized algorithm name or None.
 
     Raises:
-        ValueError: If an unsupported search_alg string is provided.
+        ValueError: If an unsupported search_alg string is provided or BOHB receives grid parameters.
+        TypeError: If BOHB receives quantized or unsupported samplers.
         ModuleNotFoundError: If required dependencies for the chosen algorithm are not installed.
     """
     if search_alg is None:
         return None, space, None
 
     normalized = _get_ray_search_alg_kind(search_alg)
-    if isinstance(search_alg, str):
+    is_str = isinstance(search_alg, str)
+    if is_str:
         if not normalized:
             return None, space, None
         if normalized not in RAY_SEARCH_ALG_REQUIREMENTS:
@@ -275,53 +83,103 @@ def _resolve_ray_search_alg(search_alg, task, space, iterations):
             raise ValueError(f"Unsupported Ray Tune search_alg '{search_alg}'. Supported values: {supported}.")
         if normalized == "random":
             return None, space, normalized
+    elif normalized not in {"ax", "bohb", "zoopt"}:
+        return search_alg, space, None
 
     try:
-        if normalized == "ax":
-            if isinstance(search_alg, str):
-                return _create_ax_search(space, task), {}, normalized
-            _validate_ax_search_space(space)
-            return search_alg, {}, normalized
-        if normalized == "bohb":
-            if isinstance(search_alg, str):
-                resolved_search_alg, tuner_param_space = _create_bohb_search(space, task)
-            else:
-                _, tuner_param_space = _convert_bohb_search_space(space)
-                resolved_search_alg = search_alg
-            return resolved_search_alg, tuner_param_space, normalized
-        if normalized == "nevergrad":
-            return _create_nevergrad_search(task), space, normalized
-        if normalized == "zoopt":
-            if isinstance(search_alg, str):
-                resolved_search_alg, tuner_param_space = _create_zoopt_search(space, task, iterations)
-            else:
-                _, tuner_param_space = _convert_zoopt_search_space(space)
-                resolved_search_alg = search_alg
-            return resolved_search_alg, tuner_param_space, normalized
-        if not isinstance(search_alg, str):
-            return search_alg, space, None
-
-        requirements = RAY_SEARCH_ALG_REQUIREMENTS[normalized]
-        if requirements:
+        if requirements := RAY_SEARCH_ALG_REQUIREMENTS.get(normalized):
             checks.check_requirements(requirements)
+
+        metric = TASK2METRIC[task]
+        if normalized == "ax":
+            from ray.tune.search.ax.ax_search import AxSearch
+
+            parameters = AxSearch.convert_search_space(space)
+            if not is_str:
+                return search_alg, {}, normalized
+            from ax.service.ax_client import AxClient
+            from ax.service.utils.instantiation import ObjectiveProperties
+
+            ax_client = AxClient()
+            ax_client.create_experiment(parameters=parameters, objectives={metric: ObjectiveProperties(minimize=False)})
+            return AxSearch(ax_client=ax_client), {}, normalized
+
+        if normalized in {"bohb", "zoopt"}:
+            from ray.tune.search.variant_generator import parse_spec_vars
+            from ray.tune.utils import flatten_dict
+
+            resolved_vars, domain_vars, grid_vars = parse_spec_vars(flatten_dict(space, prevent_delimiter=True))
+            fixed_param_space = {"/".join(str(p) for p in path): value for path, value in resolved_vars}
+            if normalized == "bohb":
+                import ConfigSpace
+                from ray.tune.search.sample import Categorical, Float, Integer, LogUniform, Quantized, Uniform
+
+                if grid_vars:
+                    raise ValueError(
+                        "Grid search parameters cannot be automatically converted to a TuneBOHB search space."
+                    )
+                cs = ConfigSpace.ConfigurationSpace()
+                for path, domain in domain_vars:
+                    par = "/".join(str(p) for p in path)
+                    sampler = domain.get_sampler()
+                    if isinstance(sampler, Quantized):
+                        raise TypeError(
+                            "TuneBOHB does not support quantized search spaces with the current ConfigSpace version."
+                        )
+                    if isinstance(domain, Float) and isinstance(sampler, (Uniform, LogUniform)):
+                        cs.add(
+                            ConfigSpace.UniformFloatHyperparameter(
+                                par, lower=domain.lower, upper=domain.upper, log=isinstance(sampler, LogUniform)
+                            )
+                        )
+                    elif isinstance(domain, Integer) and isinstance(sampler, (Uniform, LogUniform)):
+                        # Tune integer search spaces are exclusive on the upper bound
+                        cs.add(
+                            ConfigSpace.UniformIntegerHyperparameter(
+                                par, lower=domain.lower, upper=domain.upper - 1, log=isinstance(sampler, LogUniform)
+                            )
+                        )
+                    elif isinstance(domain, Categorical) and isinstance(sampler, Uniform):
+                        cs.add(ConfigSpace.CategoricalHyperparameter(par, choices=domain.categories))
+                    else:
+                        raise TypeError(
+                            f"TuneBOHB does not support parameters of type {type(domain).__name__} "
+                            f"with sampler type {type(domain.sampler).__name__}."
+                        )
+                if is_str:
+                    from ray.tune.search.bohb.bohb_search import TuneBOHB
+
+                    search_alg = TuneBOHB(space=cs, metric=metric, mode="max")
+                return search_alg, fixed_param_space, normalized
+
+            from ray.tune.search.zoopt import ZOOptSearch
+
+            dim_dict = ZOOptSearch.convert_search_space(space)
+            if is_str:
+                search_alg = ZOOptSearch(
+                    algo="asracos", budget=iterations, dim_dict=dim_dict, metric=metric, mode="max"
+                )
+            return search_alg, fixed_param_space, normalized
+
+        if normalized == "nevergrad":
+            import nevergrad as ng
+            from ray.tune.search.nevergrad import NevergradSearch
+
+            return NevergradSearch(optimizer=ng.optimizers.OnePlusOne, metric=metric, mode="max"), space, normalized
 
         if normalized == "optuna":
             from optuna.samplers import TPESampler
             from ray.tune.search.optuna import OptunaSearch
 
             return (
-                OptunaSearch(
-                    sampler=TPESampler(multivariate=True, constant_liar=True),
-                    metric=TASK2METRIC[task],
-                    mode="max",
-                ),
+                OptunaSearch(sampler=TPESampler(multivariate=True, constant_liar=True), metric=metric, mode="max"),
                 space,
                 normalized,
             )
 
         from ray.tune.search import create_searcher
 
-        return create_searcher(normalized, metric=TASK2METRIC[task], mode="max"), space, normalized
+        return create_searcher(normalized, metric=metric, mode="max"), space, normalized
     except (ImportError, ModuleNotFoundError) as e:
         raise ModuleNotFoundError(
             f"Ray Tune search_alg '{search_alg}' requires additional dependencies. Original error: {e}"

@@ -10,7 +10,6 @@ from ..utils.ops import xyxy2ltwh
 from .basetrack import TrackState
 from .byte_tracker import BYTETracker, STrack
 from .utils import matching
-from .utils.stracks import parse_bboxes
 
 
 class OCSortTrack(STrack):
@@ -196,12 +195,9 @@ class OCSORT(BYTETracker):
         self.inertia = getattr(args, "inertia", 0.2)
         self.use_byte = getattr(args, "use_byte", False)
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[OCSortTrack]:
-        """Build `OCSortTrack` instances from a `Results`-like object."""
-        if len(results) == 0:
-            return []
-        bboxes = parse_bboxes(results)
-        return [OCSortTrack(xywh, s, c, self.delta_t) for (xywh, s, c) in zip(bboxes, results.conf, results.cls)]
+    def _track_kwargs(self) -> dict[str, Any]:
+        """Return extra keyword arguments forwarded to `OCSortTrack` in `init_track`."""
+        return {"delta_t": self.delta_t}
 
     def _fuse_appearance(
         self,

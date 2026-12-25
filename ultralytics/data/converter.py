@@ -244,6 +244,38 @@ def coco80_to_coco91_class() -> list[int]:
     ]
 
 
+def _convert_coco_polygon_to_yolo(
+    seg, box: list[float], w: int, h: int, dtype=np.float64
+) -> tuple[list[float], bool, bool]:
+    """Convert a COCO polygon list to normalized YOLO segment coordinates, falling back to a box polygon.
+
+    Returns:
+        coords (list[float]): Normalized [x1, y1, ...] polygon coordinates.
+        fell_back (bool): True if `seg` had no valid polygon and fell back to `box`.
+        partial (bool): True if `seg` was not a list or any entry was dropped.
+    """
+    polygons = (
+        [
+            p
+            for p in seg
+            if isinstance(p, list) and len(p) >= 6 and not len(p) % 2 and all(isinstance(c, (int, float)) for c in p)
+        ]
+        if isinstance(seg, list)
+        else []
+    )
+    if not polygons:
+        cx, cy, bw, bh = box[1:]
+        x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
+        return [x1, y1, x2, y1, x2, y2, x1, y2], True, True
+    scale = np.array([w, h], dtype=dtype)
+    pts = (
+        np.concatenate(merge_multi_segment(polygons), axis=0)
+        if len(polygons) > 1
+        else np.array(polygons[0], dtype=dtype).reshape(-1, 2)
+    )
+    return (pts / scale).reshape(-1).tolist(), False, len(polygons) < len(seg)
+
+
 def convert_coco(
     labels_dir: str = "../coco/annotations/",
     save_dir: str = "coco_converted/",
@@ -341,31 +373,9 @@ def convert_coco(
                         mask = decode(segmToRle(seg, w, h))
                         contours = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
                         seg = [c.ravel().tolist() for c in contours]
-                    polygons = (
-                        [
-                            p
-                            for p in seg or []
-                            if isinstance(p, list)
-                            and len(p) >= 6
-                            and not len(p) % 2
-                            and all(isinstance(c, (int, float)) for c in p)
-                        ]
-                        if isinstance(seg, list)
-                        else []
-                    )
-                    if not polygons:
-                        dropped = True
-                        cx, cy, bw, bh = box[1:]
-                        x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
-                        segments.append([cls, x1, y1, x2, y1, x2, y2, x1, y2])
-                    elif len(polygons) > 1:
-                        s = merge_multi_segment(polygons)
-                        s = (np.concatenate(s, axis=0) / np.array([w, h])).reshape(-1).tolist()
-                        segments.append([cls, *s])
-                    else:
-                        s = [j for i in polygons for j in i]  # all segments concatenated
-                        s = (np.array(s).reshape(-1, 2) / np.array([w, h])).reshape(-1).tolist()
-                        segments.append([cls, *s])
+                    s, fell_back, _ = _convert_coco_polygon_to_yolo(seg, box, w, h)
+                    dropped |= fell_back
+                    segments.append([cls, *s])
 
             # Write inside fn, absolute and '..' file_names (e.g. Label Studio upload paths) keep only the file name
             label_file = (fn / (f.name if f.anchor or ".." in f.parts else f)).with_suffix(".txt")

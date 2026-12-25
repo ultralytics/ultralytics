@@ -286,31 +286,10 @@ class SAM2TwoWayAttentionBlock(TwoWayAttentionBlock):
         >>> queries, keys = block(queries, keys, query_pe, key_pe)
     """
 
-    def __init__(
-        self,
-        embedding_dim: int,
-        num_heads: int,
-        mlp_dim: int = 2048,
-        activation: type[nn.Module] = nn.ReLU,
-        attention_downsample_rate: int = 2,
-        skip_first_layer_pe: bool = False,
-    ) -> None:
-        """Initialize a SAM2TwoWayAttentionBlock for performing self-attention and cross-attention in two directions.
-
-        This block extends the TwoWayAttentionBlock and consists of four main components: self-attention on sparse
-        inputs, cross-attention from sparse to dense inputs, an MLP block on sparse inputs, and cross-attention from
-        dense to sparse inputs.
-
-        Args:
-            embedding_dim (int): The channel dimension of the embeddings.
-            num_heads (int): The number of heads in the attention layers.
-            mlp_dim (int): The hidden dimension of the MLP block.
-            activation (type[nn.Module]): The activation function of the MLP block.
-            attention_downsample_rate (int): The downsample rate for attention computations.
-            skip_first_layer_pe (bool): Whether to skip the positional encoding in the first layer.
-        """
-        super().__init__(embedding_dim, num_heads, mlp_dim, activation, attention_downsample_rate, skip_first_layer_pe)
-        self.mlp = MLP(embedding_dim, mlp_dim, embedding_dim, num_layers=2, act=activation)
+    @staticmethod
+    def _build_mlp(embedding_dim: int, mlp_dim: int, activation: type[nn.Module]) -> nn.Module:
+        """Build the 2-layer MLP block used by SAM2 two-way attention."""
+        return MLP(embedding_dim, mlp_dim, embedding_dim, num_layers=2, act=activation)
 
 
 class SAM2TwoWayTransformer(TwoWayTransformer):
@@ -342,41 +321,7 @@ class SAM2TwoWayTransformer(TwoWayTransformer):
         torch.Size([1, 100, 256]) torch.Size([1, 4096, 256])
     """
 
-    def __init__(
-        self,
-        depth: int,
-        embedding_dim: int,
-        num_heads: int,
-        mlp_dim: int,
-        activation: type[nn.Module] = nn.ReLU,
-        attention_downsample_rate: int = 2,
-    ) -> None:
-        """Initialize a SAM2TwoWayTransformer instance.
-
-        This transformer decoder attends to an input image using queries with supplied positional embeddings. It is
-        designed for tasks like object detection, image segmentation, and point cloud processing.
-
-        Args:
-            depth (int): Number of layers in the transformer.
-            embedding_dim (int): Channel dimension for the input embeddings.
-            num_heads (int): Number of heads for multihead attention. Must divide embedding_dim.
-            mlp_dim (int): Channel dimension internal to the MLP block.
-            activation (type[nn.Module]): Activation function to use in the MLP block.
-            attention_downsample_rate (int): Downsampling rate for attention computations.
-        """
-        super().__init__(depth, embedding_dim, num_heads, mlp_dim, activation, attention_downsample_rate)
-        self.layers = nn.ModuleList()
-        for i in range(depth):
-            self.layers.append(
-                SAM2TwoWayAttentionBlock(
-                    embedding_dim=embedding_dim,
-                    num_heads=num_heads,
-                    mlp_dim=mlp_dim,
-                    activation=activation,
-                    attention_downsample_rate=attention_downsample_rate,
-                    skip_first_layer_pe=(i == 0),
-                )
-            )
+    _block_cls = SAM2TwoWayAttentionBlock
 
 
 class RoPEAttention(Attention):
@@ -679,7 +624,6 @@ class PositionEmbeddingSine(nn.Module):
     Methods:
         _encode_xy: Encodes 2D positions using sine and cosine functions.
         encode_boxes: Encodes box coordinates and dimensions into positional embeddings.
-        encode_points: Encodes 2D point coordinates with sinusoidal positional embeddings.
         forward: Generates sinusoidal position embeddings for 2D inputs.
 
     Examples:
@@ -731,17 +675,6 @@ class PositionEmbeddingSine(nn.Module):
         """Encode box coordinates and dimensions into positional embeddings for detection."""
         pos_x, pos_y = self._encode_xy(x, y)
         return torch.cat((pos_y, pos_x, h[:, None], w[:, None]), dim=1)
-
-    encode = encode_boxes  # Backwards compatibility
-
-    @torch.no_grad()
-    def encode_points(self, x: torch.Tensor, y: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
-        """Encode 2D points with sinusoidal embeddings and append labels."""
-        (bx, nx), (by, ny), (bl, nl) = x.shape, y.shape, labels.shape
-        assert bx == by and nx == ny and bx == bl and nx == nl
-        pos_x, pos_y = self._encode_xy(x.flatten(), y.flatten())
-        pos_x, pos_y = pos_x.reshape(bx, nx, -1), pos_y.reshape(by, ny, -1)
-        return torch.cat((pos_y, pos_x, labels[:, :, None]), dim=2)
 
     @torch.no_grad()
     def forward(self, x: torch.Tensor) -> Tensor:

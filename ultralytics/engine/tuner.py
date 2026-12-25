@@ -378,12 +378,7 @@ class Tuner:
                     "_id", 1
                 )
             ):
-                history = np.array(
-                    [
-                        [r["fitness"]] + [r["hyperparameters"].get(k, self.args.get(k)) for k in self.space]
-                        for r in results
-                    ]
-                )
+                history = self._local_results_to_array(results)
             else:
                 from pymongo.errors import DuplicateKeyError
 

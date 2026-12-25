@@ -287,12 +287,7 @@ class Instances:
         """
         if not self.normalized:
             return
-        self._bboxes.mul(scale=(w, h, w, h))
-        self.segments[..., 0] *= w
-        self.segments[..., 1] *= h
-        if self.keypoints is not None:
-            self.keypoints[..., 0] *= w
-            self.keypoints[..., 1] *= h
+        self.scale(w, h)
         self.normalized = False
 
     def normalize(self, w: int, h: int) -> None:
@@ -304,12 +299,7 @@ class Instances:
         """
         if self.normalized:
             return
-        self._bboxes.mul(scale=(1 / w, 1 / h, 1 / w, 1 / h))
-        self.segments[..., 0] /= w
-        self.segments[..., 1] /= h
-        if self.keypoints is not None:
-            self.keypoints[..., 0] /= w
-            self.keypoints[..., 1] /= h
+        self.scale(1 / w, 1 / h)
         self.normalized = True
 
     def add_padding(self, padw: int, padh: int) -> None:
@@ -349,24 +339,26 @@ class Instances:
             normalized=self.normalized,
         )
 
+    def _flip(self, axis: int, size: int) -> None:
+        """Flip coordinates along `axis` (0 for horizontal/width, 1 for vertical/height)."""
+        if self._bboxes.format == "xyxy":
+            a, b = self.bboxes[:, axis].copy(), self.bboxes[:, axis + 2].copy()
+            self.bboxes[:, axis], self.bboxes[:, axis + 2] = size - b, size - a
+        elif self._bboxes.format == "ltwh":
+            self.bboxes[:, axis] = size - self.bboxes[:, axis] - self.bboxes[:, axis + 2]
+        else:
+            self.bboxes[:, axis] = size - self.bboxes[:, axis]
+        self.segments[..., axis] = size - self.segments[..., axis]
+        if self.keypoints is not None:
+            self.keypoints[..., axis] = size - self.keypoints[..., axis]
+
     def flipud(self, h: int) -> None:
         """Flip coordinates vertically.
 
         Args:
             h (int): Image height.
         """
-        if self._bboxes.format == "xyxy":
-            y1 = self.bboxes[:, 1].copy()
-            y2 = self.bboxes[:, 3].copy()
-            self.bboxes[:, 1] = h - y2
-            self.bboxes[:, 3] = h - y1
-        elif self._bboxes.format == "ltwh":
-            self.bboxes[:, 1] = h - self.bboxes[:, 1] - self.bboxes[:, 3]
-        else:
-            self.bboxes[:, 1] = h - self.bboxes[:, 1]
-        self.segments[..., 1] = h - self.segments[..., 1]
-        if self.keypoints is not None:
-            self.keypoints[..., 1] = h - self.keypoints[..., 1]
+        self._flip(1, h)
 
     def fliplr(self, w: int) -> None:
         """Flip coordinates horizontally.
@@ -374,18 +366,7 @@ class Instances:
         Args:
             w (int): Image width.
         """
-        if self._bboxes.format == "xyxy":
-            x1 = self.bboxes[:, 0].copy()
-            x2 = self.bboxes[:, 2].copy()
-            self.bboxes[:, 0] = w - x2
-            self.bboxes[:, 2] = w - x1
-        elif self._bboxes.format == "ltwh":
-            self.bboxes[:, 0] = w - self.bboxes[:, 0] - self.bboxes[:, 2]
-        else:
-            self.bboxes[:, 0] = w - self.bboxes[:, 0]
-        self.segments[..., 0] = w - self.segments[..., 0]
-        if self.keypoints is not None:
-            self.keypoints[..., 0] = w - self.keypoints[..., 0]
+        self._flip(0, w)
 
     def clip(self, w: int, h: int, preserve_obb: bool = False) -> None:
         """Clip coordinates to stay within image boundaries.

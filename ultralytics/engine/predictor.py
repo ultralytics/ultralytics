@@ -151,6 +151,7 @@ class BasePredictor:
         add_callback: Register a new callback function.
     """
 
+    task: str | None = None
     scale_fill = False
     default_conf = 0.25
     default_iou = PREDICT_IOU
@@ -170,6 +171,8 @@ class BasePredictor:
             _callbacks (dict, optional): Dictionary of callback functions.
         """
         self.args = get_cfg(cfg, overrides)
+        if self.task:
+            self.args.task = self.task
         self.args.mode = "track" if self.args.mode == "track" else "predict"  # keep track mode so tracker callbacks run
         self.save_dir = get_save_dir(self.args)
         if self.args.conf is None:

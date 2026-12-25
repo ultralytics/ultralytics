@@ -37,7 +37,7 @@ from .augment import (
     v8_transforms,
 )
 from .base import BaseDataset
-from .converter import merge_multi_segment
+from .converter import _convert_coco_polygon_to_yolo
 from .utils import (
     HELP_URL,
     IMG_FORMATS,
@@ -505,16 +505,6 @@ class DepthDataset(YOLODataset):
 
     format_class = DepthFormat
 
-    def _depth_path_for(self, im_file: str) -> str:
-        """Map an image path to its companion PNG or NPY depth target."""
-        parts = list(Path(im_file).parts)
-        for i in range(len(parts) - 1, -1, -1):
-            if parts[i] == "images":
-                parts[i] = "depth"
-                break
-        path = Path(*parts).with_suffix(".png")
-        return str(path if path.is_file() else path.with_suffix(".npy"))
-
     def get_label_files(self) -> list[str]:
         """Return the depth paths paired with the dataset's images.
 
@@ -522,8 +512,11 @@ class DepthDataset(YOLODataset):
             (list[str]): List of depth file paths.
         """
         self._source_depth = (None, None)
-        self.depth_files_by_image = {f: self._depth_path_for(f) for f in self.im_files}
-        self.depth_files = list(self.depth_files_by_image.values())
+        self.depth_files = [
+            p if Path(p).is_file() else str(Path(p).with_suffix(".npy"))
+            for p in img2label_paths(self.im_files, label_dir="depth", suffix=".png")
+        ]
+        self.depth_files_by_image = dict(zip(self.im_files, self.depth_files))
         return self.depth_files
 
     def get_cache_hash(self) -> str:
@@ -797,31 +790,8 @@ class GroundingDataset(YOLODataset):
                     bboxes.append(box)
                     raw_seg = ann.get("segmentation")
                     segmented |= raw_seg is not None
-                    seg = raw_seg if isinstance(raw_seg, list) else []
-                    polygons = [
-                        p
-                        for p in seg
-                        if isinstance(p, list)
-                        and len(p) >= 6
-                        and not len(p) % 2
-                        and all(isinstance(c, (int, float)) for c in p)
-                    ]
-                    dropped |= bool(raw_seg) and (not isinstance(raw_seg, list) or len(polygons) < len(seg))
-                    if not polygons:  # keep one segment per box so an image mixing the two kinds stays aligned
-                        cx, cy, bw, bh = box[1:]
-                        x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
-                        segments.append([cls, x1, y1, x2, y1, x2, y2, x1, y2])  # segments2boxes returns the box
-                        continue
-                    elif len(polygons) > 1:
-                        s = merge_multi_segment(polygons)
-                        s = (np.concatenate(s, axis=0) / np.array([w, h], dtype=np.float32)).reshape(-1).tolist()
-                    else:
-                        s = [j for i in polygons for j in i]  # all segments concatenated
-                        s = (
-                            (np.array(s, dtype=np.float32).reshape(-1, 2) / np.array([w, h], dtype=np.float32))
-                            .reshape(-1)
-                            .tolist()
-                        )
+                    s, _, partial = _convert_coco_polygon_to_yolo(raw_seg, box, w, h, dtype=np.float32)
+                    dropped |= bool(raw_seg) and partial
                     segments.append([cls, *s])
             lb = np.array(bboxes, dtype=np.float32) if len(bboxes) else np.zeros((0, 5), dtype=np.float32)
 

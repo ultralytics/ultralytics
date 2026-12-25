@@ -14,12 +14,13 @@ from __future__ import annotations
 import itertools
 
 import torch
-import torch.nn.functional as F
 from torch import nn
 
 from ultralytics.nn.modules import LayerNorm2d
 from ultralytics.utils.instance import to_2tuple
 from ultralytics.utils.torch_utils import TORCH_1_11
+
+from .utils import window_partition, window_unpartition
 
 CKPT_KWARGS = {"use_reentrant": False} if TORCH_1_11 else {}  # use_reentrant added in torch 1.11, required in 2.9
 
@@ -600,31 +601,9 @@ class TinyViTBlock(nn.Module):
         if h == self.window_size and w == self.window_size:
             x = self.attn(x)
         else:
-            x = x.view(b, h, w, c)
-            pad_b = (self.window_size - h % self.window_size) % self.window_size
-            pad_r = (self.window_size - w % self.window_size) % self.window_size
-            padding = pad_b > 0 or pad_r > 0
-            if padding:
-                x = F.pad(x, (0, 0, 0, pad_r, 0, pad_b))
-
-            pH, pW = h + pad_b, w + pad_r
-            nH = pH // self.window_size
-            nW = pW // self.window_size
-
-            # Window partition
-            x = (
-                x.view(b, nH, self.window_size, nW, self.window_size, c)
-                .transpose(2, 3)
-                .reshape(b * nH * nW, self.window_size * self.window_size, c)
-            )
-            x = self.attn(x)
-
-            # Window reverse
-            x = x.view(b, nH, nW, self.window_size, self.window_size, c).transpose(2, 3).reshape(b, pH, pW, c)
-            if padding:
-                x = x[:, :h, :w].contiguous()
-
-            x = x.view(b, hw, c)
+            x, pad_hw = window_partition(x.view(b, h, w, c), self.window_size)
+            x = self.attn(x.view(-1, self.window_size * self.window_size, c))
+            x = window_unpartition(x, self.window_size, pad_hw, (h, w)).view(b, hw, c)
 
         x = res_x + self.drop_path(x)
         x = x.transpose(1, 2).reshape(b, c, h, w)
@@ -943,11 +922,6 @@ class TinyViT(nn.Module):
         elif isinstance(m, nn.LayerNorm):
             nn.init.constant_(m.bias, 0)
             nn.init.constant_(m.weight, 1.0)
-
-    @torch.jit.ignore
-    def no_weight_decay_keywords(self):
-        """Return a set of keywords for parameters that should not use weight decay."""
-        return {"attention_biases"}
 
     def forward_features(self, x: torch.Tensor) -> torch.Tensor:
         """Process input through feature extraction layers, returning spatial features."""

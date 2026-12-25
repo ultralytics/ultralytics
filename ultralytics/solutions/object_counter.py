@@ -78,18 +78,13 @@ class ObjectCounter(BaseSolution):
             return
 
         if len(self.region) == 2:  # Linear region (defined as a line segment)
-            if self.r_s.intersects(self.LineString([prev_position, current_centroid])):
-                # Direction is the side of the line the object moves toward: down for wide lines, right for tall lines
-                (x0, y0), (x1, y1) = self.region
-                dx, dy = x1 - x0, y1 - y0
-                moved = (current_centroid[0] - prev_position[0]) * -dy + (current_centroid[1] - prev_position[1]) * dx
-                if moved * (dx if abs(dx) >= abs(dy) else -dy) > 0:  # Moving down or right
-                    self.in_count += 1
-                    self.classwise_count[self.names[cls]]["IN"] += 1
-                else:  # Moving up or left
-                    self.out_count += 1
-                    self.classwise_count[self.names[cls]]["OUT"] += 1
-                self.counted_ids.add(track_id)
+            if not self.r_s.intersects(self.LineString([prev_position, current_centroid])):
+                return
+            # Direction is the side of the line the object moves toward: down for wide lines, right for tall lines
+            (x0, y0), (x1, y1) = self.region
+            dx, dy = x1 - x0, y1 - y0
+            moved = (current_centroid[0] - prev_position[0]) * -dy + (current_centroid[1] - prev_position[1]) * dx
+            is_in = moved * (dx if abs(dx) >= abs(dy) else -dy) > 0  # Moving down or right
 
         # An object fast enough to straddle the region leaves no centroid inside it, so count a crossing segment
         # too, but only from outside: a track already inside has had the containment check since it entered.
@@ -109,16 +104,23 @@ class ObjectCounter(BaseSolution):
                 return
             # Direction follows the region's shape like a thick line: tall regions count horizontal motion, wide
             # regions vertical motion, so every object in one lane counts the same way whatever its angle
-            region_width, region_height = maxx - minx, maxy - miny
-            if (region_width < region_height and cx > px) or (
-                region_width >= region_height and cy > py
-            ):  # Moving right or downward
-                self.in_count += 1
-                self.classwise_count[self.names[cls]]["IN"] += 1
-            else:  # Moving left or upward
-                self.out_count += 1
-                self.classwise_count[self.names[cls]]["OUT"] += 1
-            self.counted_ids.add(track_id)
+            is_in = (cx > px) if (maxx - minx) < (maxy - miny) else (cy > py)  # Moving right or downward
+        else:
+            return
+
+        if is_in:
+            self.in_count += 1
+            self.classwise_count[self.names[cls]]["IN"] += 1
+        else:
+            self.out_count += 1
+            self.classwise_count[self.names[cls]]["OUT"] += 1
+        self.counted_ids.add(track_id)
+
+    def _update_counts(self, box, track_id: int, cls: int) -> None:
+        """Store the track's new position and count the object if it moved across the region."""
+        self.store_tracking_history(track_id, box)
+        line = self.track_line
+        self.count_objects(line[-1], track_id, line[-2] if len(line) > 1 else None, cls)
 
     def forget_tracks(self, track_ids: list[int]) -> None:
         """Drop retired IDs from `counted_ids` so it doesn't grow across a 24/7 stream (see BaseSolution).
@@ -183,13 +185,7 @@ class ObjectCounter(BaseSolution):
         for box, track_id, cls, conf in zip(self.boxes, self.track_ids, self.clss, self.confs):
             # Draw bounding box and label
             self.annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(cls, True))
-            self.store_tracking_history(track_id, box)  # Store track history
-
-            # Store previous position of track for object counting
-            prev_position = None
-            if len(self.track_history[track_id]) > 1:
-                prev_position = self.track_history[track_id][-2]
-            self.count_objects(self.track_history[track_id][-1], track_id, prev_position, cls)  # object counting
+            self._update_counts(box, track_id, cls)
 
         plot_im = self.annotator.result()
         self.display_counts(plot_im)  # Display the counts on the frame

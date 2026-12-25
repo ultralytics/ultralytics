@@ -471,9 +471,7 @@ class ConfusionMatrix(DataExportMixin):
                 top-1 column is used.
             targets (list[torch.Tensor]): Ground truth class indices, each of shape (N,).
         """
-        preds, targets = torch.cat(preds)[:, 0], torch.cat(targets)
-        for p, t in zip(preds.cpu().numpy(), targets.cpu().numpy()):
-            self.matrix[p][t] += 1
+        np.add.at(self.matrix, (torch.cat(preds)[:, 0].cpu().numpy(), torch.cat(targets).cpu().numpy()), 1)
 
     def process_batch(
         self,
@@ -1523,14 +1521,6 @@ class OBBMetrics(DetMetrics):
         nt_per_class (np.ndarray): Number of targets per class.
         nt_per_image (np.ndarray): Number of images containing each class.
     """
-
-    def __init__(self, names: dict[int, str] | None = None) -> None:
-        """Initialize an OBBMetrics instance with class names.
-
-        Args:
-            names (dict[int, str], optional): Dictionary of class names.
-        """
-        DetMetrics.__init__(self, names)
 
 
 class SemanticMetrics(SimpleClass, DataExportMixin):

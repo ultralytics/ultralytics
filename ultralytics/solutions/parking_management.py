@@ -77,15 +77,6 @@ class ParkingPtsSelection:
         self.canvas = self.tk.Canvas(self.master, bg="white")  # Canvas widget for displaying images
         self.canvas.pack(side=self.tk.BOTTOM)
 
-        self.image = None  # Variable to store the loaded image
-        self.canvas_image = None  # Reference to the image displayed on the canvas
-        self.canvas_max_width = None  # Maximum allowed width for the canvas
-        self.canvas_max_height = None  # Maximum allowed height for the canvas
-        self.rg_data = None  # Data for region annotation management
-        self.current_box = None  # Stores the currently selected bounding box
-        self.imgh = None  # Height of the current image
-        self.imgw = None  # Width of the current image
-
         # Button frame with buttons
         button_frame = self.tk.Frame(self.master)
         button_frame.pack(side=self.tk.TOP)

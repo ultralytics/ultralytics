@@ -47,11 +47,6 @@ def _get_comet_mode() -> str:
     return "online"
 
 
-def _get_comet_model_name() -> str:
-    """Return the Comet model name from environment variable or default to 'Ultralytics'."""
-    return os.getenv("COMET_MODEL_NAME", "Ultralytics")
-
-
 def _get_eval_batch_logging_interval() -> int:
     """Get the evaluation batch logging interval from environment variable or use default value 1."""
     return int(os.getenv("COMET_EVAL_BATCH_LOGGING_INTERVAL", "1"))
@@ -441,34 +436,18 @@ def _log_plots(experiment, trainer) -> None:
 def _log_model(experiment, trainer) -> None:
     """Log the best-trained model to Comet.ml."""
     if trainer.best and trainer.best.exists():
-        model_name = _get_comet_model_name()
-        experiment.log_model(model_name, file_or_folder=str(trainer.best), file_name="best.pt", overwrite=True)
+        experiment.log_model(
+            os.getenv("COMET_MODEL_NAME", "Ultralytics"),
+            file_or_folder=str(trainer.best),
+            file_name="best.pt",
+            overwrite=True,
+        )
 
 
 def _log_image_batches(experiment, trainer, curr_step: int) -> None:
     """Log samples of image batches for train and validation."""
     _log_images(experiment, trainer.save_dir.glob("train_batch*.jpg"), curr_step)
     _log_images(experiment, trainer.save_dir.glob("val_batch*.jpg"), curr_step)
-
-
-def _log_asset(experiment, asset_path) -> None:
-    """Log a specific asset file to the given experiment.
-
-    Args:
-        experiment (comet_ml.CometExperiment): The experiment instance to which the asset will be logged.
-        asset_path (Path): The file path of the asset to log.
-    """
-    experiment.log_asset(asset_path)
-
-
-def _log_table(experiment, table_path) -> None:
-    """Log a table file to the provided experiment.
-
-    Args:
-        experiment (comet_ml.CometExperiment): The experiment object where the table file will be logged.
-        table_path (Path): The file path of the table to be logged.
-    """
-    experiment.log_table(str(table_path))
 
 
 def on_pretrain_routine_end(trainer) -> None:
@@ -569,12 +548,12 @@ def on_train_end(trainer) -> None:
     # log results table
     table_path = trainer.save_dir / RESULTS_TABLE_NAME
     if table_path.exists():
-        _log_table(experiment, table_path)
+        experiment.log_table(str(table_path))
 
     # log arguments YAML
     args_path = trainer.save_dir / ARGS_YAML_NAME
     if args_path.exists():
-        _log_asset(experiment, args_path)
+        experiment.log_asset(args_path)
 
 
 callbacks = (

@@ -53,20 +53,10 @@ class ClassificationValidator(BaseValidator):
         Torchvision classification models can also be passed to the 'model' argument, e.g. model='resnet18'.
     """
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None) -> None:
-        """Initialize ClassificationValidator with dataloader, save directory, and other parameters.
-
-        Args:
-            dataloader (torch.utils.data.DataLoader, optional): DataLoader to use for validation.
-            save_dir (str | Path, optional): Directory to save results.
-            args (dict, optional): Arguments containing model and validation configuration.
-            _callbacks (dict, optional): Dictionary of callback functions to be called during validation.
-        """
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.targets = None
-        self.pred = None
-        self.args.task = "classify"
-        self.metrics = ClassifyMetrics()
+    task = "classify"
+    metrics_cls = ClassifyMetrics
+    targets = None
+    pred = None
 
     def get_desc(self) -> str:
         """Return a formatted string summarizing classification metrics."""
@@ -117,11 +107,7 @@ class ClassificationValidator(BaseValidator):
             optionally plots it, and updates the metrics object with speed information.
         """
         self.confusion_matrix.process_cls_preds(self.pred, self.targets)
-        if self.args.plots:
-            self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
-        self.metrics.speed = self.speed
-        self.metrics.save_dir = self.save_dir
-        self.metrics.confusion_matrix = self.confusion_matrix
+        super().finalize_metrics()
 
     def postprocess(self, preds: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor]) -> torch.Tensor:
         """Extract the primary prediction from model output if it's in a list or tuple format."""

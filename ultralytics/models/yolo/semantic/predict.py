@@ -7,7 +7,7 @@ import torch.nn.functional as F
 
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
-from ultralytics.utils import DEFAULT_CFG, ops
+from ultralytics.utils import ops
 
 
 class SemanticSegmentationPredictor(BasePredictor):
@@ -22,16 +22,7 @@ class SemanticSegmentationPredictor(BasePredictor):
         >>> predictor.predict_cli()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks=None):
-        """Initialize SemanticSegmentationPredictor.
-
-        Args:
-            cfg (dict): Configuration for the predictor.
-            overrides (dict, optional): Configuration overrides.
-            _callbacks (dict, optional): Callback functions.
-        """
-        super().__init__(cfg, overrides, _callbacks)
-        self.args.task = "semantic"
+    task = "semantic"
 
     @staticmethod
     def _class_map_dtype(num_classes: int) -> torch.dtype:

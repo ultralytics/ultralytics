@@ -40,10 +40,6 @@ keywords: Ultralytics, SAM, AMG, API Reference, models, mask stability, crop box
 
 <br><br><hr><br>
 
-## ::: ultralytics.models.sam.amg.uncrop_points
-
-<br><br><hr><br>
-
 ## ::: ultralytics.models.sam.amg.uncrop_masks
 
 <br><br><hr><br>

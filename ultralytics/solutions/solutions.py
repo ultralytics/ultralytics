@@ -15,7 +15,7 @@ from ultralytics import YOLO
 from ultralytics.solutions.config import SolutionConfig
 from ultralytics.utils import ASSETS_URL, LOGGER, ops
 from ultralytics.utils.checks import check_imshow, check_requirements
-from ultralytics.utils.plotting import FONT, Annotator
+from ultralytics.utils.plotting import Annotator
 
 
 class BaseSolution:
@@ -345,27 +345,6 @@ class SolutionAnnotator(Annotator):
         ...     image, text={"Available Spots": 5}, txt_color=(0, 0, 0), bg_color=(255, 255, 255), margin=10
         ... )
     """
-
-    def __init__(
-        self,
-        im: np.ndarray,
-        line_width: int | None = None,
-        font_size: int | None = None,
-        font: str = FONT,
-        pil: bool = False,
-        example: str = "abc",
-    ):
-        """Initialize the SolutionAnnotator class with an image for annotation.
-
-        Args:
-            im (np.ndarray): The image to be annotated.
-            line_width (int, optional): Line thickness for drawing on the image.
-            font_size (int, optional): Font size for text annotations.
-            font (str): Path to the font file.
-            pil (bool): Indicates whether to use PIL for rendering text.
-            example (str): Example text used to detect non-ASCII labels for PIL rendering.
-        """
-        super().__init__(im, line_width, font_size, font, pil, example)
 
     def draw_region(
         self,

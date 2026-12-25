@@ -11,7 +11,6 @@ from .oc_sort import OCSORT, OCSortTrack
 from .utils import matching
 from .utils.gmc import GMC
 from .utils.reid import build_encoder, smooth_feature
-from .utils.stracks import parse_bboxes
 
 
 class DeepOCSortTrack(OCSortTrack):
@@ -171,6 +170,8 @@ class DeepOCSORT(OCSORT):
     - ByteTrack-style low-confidence second pass disabled by default
     """
 
+    track_class = DeepOCSortTrack
+
     def __init__(self, args: Any):
         """Initialize Deep OC-SORT tracker.
 
@@ -192,62 +193,13 @@ class DeepOCSORT(OCSORT):
             getattr(args, "with_reid", False), getattr(args, "model", "auto"), getattr(args, "device", None)
         )
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[DeepOCSortTrack]:
-        """Build `DeepOCSortTrack` instances, attaching ReID features when enabled.
-
-        When `with_reid=True` and `model="auto"`, `img` should already be a list of native
-        backbone features (one per detection); for any other `model`, `img` is the source frame
-        and the configured external ReID encoder is invoked on detection crops.
-
-        Args:
-            results (Any): Object exposing `xywh` (or `xywhr`), `conf`, and `cls`.
-            img (np.ndarray | None): Either the BGR frame or pre-extracted feature tensors, depending on the ReID
-                configuration.
-
-        Returns:
-            (list[DeepOCSortTrack]): One track per detection, empty if no detections.
-        """
-        if len(results) == 0:
-            return []
-        bboxes = parse_bboxes(results)
-
-        if self.encoder is not None and img is not None:
-            features = self.encoder(img, bboxes)
-            return [
-                DeepOCSortTrack(
-                    xywh,
-                    s,
-                    c,
-                    self.delta_t,
-                    feat=f,
-                    alpha_fixed_emb=self.alpha_fixed_emb,
-                    det_thresh=self.args.track_high_thresh,
-                )
-                for (xywh, s, c, f) in zip(bboxes, results.conf, results.cls, features)
-            ]
-        return [
-            DeepOCSortTrack(
-                xywh, s, c, self.delta_t, alpha_fixed_emb=self.alpha_fixed_emb, det_thresh=self.args.track_high_thresh
-            )
-            for (xywh, s, c) in zip(bboxes, results.conf, results.cls)
-        ]
-
-    def _pre_first_associate(
-        self,
-        strack_pool: list[DeepOCSortTrack],
-        unconfirmed: list[DeepOCSortTrack],
-        img: np.ndarray | None,
-        results_high: Any,
-    ) -> None:
-        """Apply GMC warp to Kalman state before first-stage association."""
-        if img is None or self.gmc.method is None:
-            return
-        try:
-            warp = self.gmc.apply(img, results_high.xyxy if len(results_high) else np.empty((0, 4)))
-        except Exception:
-            warp = np.eye(2, 3)
-        DeepOCSortTrack.multi_gmc(strack_pool, warp)
-        DeepOCSortTrack.multi_gmc(unconfirmed, warp)
+    def _track_kwargs(self) -> dict[str, Any]:
+        """Return extra keyword arguments forwarded to `DeepOCSortTrack` in `init_track`."""
+        return {
+            "delta_t": self.delta_t,
+            "alpha_fixed_emb": self.alpha_fixed_emb,
+            "det_thresh": self.args.track_high_thresh,
+        }
 
     def _fuse_appearance(
         self,
@@ -264,8 +216,3 @@ class DeepOCSORT(OCSORT):
         if iou_dists is not None:
             emb_dists[iou_dists > (1 - self.proximity_thresh)] = 1.0
         return np.minimum(dists, emb_dists)
-
-    def reset(self) -> None:
-        """Reset the Deep OC-SORT tracker, also clearing the GMC warp state."""
-        super().reset()
-        self.gmc.reset_params()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import platform
 from pathlib import Path
 
 import numpy as np
@@ -15,44 +14,41 @@ from .base import BaseBackend
 
 
 class TensorFlowBackend(BaseBackend):
-    """Google TensorFlow inference backend supporting multiple serialization formats.
+    """Google TensorFlow inference backend supporting SavedModel and GraphDef (.pb) formats.
 
-    Loads and runs inference with Google TensorFlow models in SavedModel, GraphDef (.pb), and Edge TPU formats. Handles
-    quantized model dequantization and task-specific output formatting.
+    Loads and runs inference with Google TensorFlow models in SavedModel and GraphDef (.pb) formats, handling
+    task-specific output formatting.
     """
 
     def __init__(self, weight: str | Path, device: torch.device | str, fp16: bool = False, format: str = "saved_model"):
         """Initialize the Google TensorFlow backend.
 
         Args:
-            weight (str | Path): Path to the SavedModel directory, .pb file, or Edge TPU .tflite file.
-            device (torch.device | str): Device to run inference on, e.g. 'tpu:0' to select an Edge TPU.
+            weight (str | Path): Path to the SavedModel directory or .pb file.
+            device (torch.device | str): Device to run inference on.
             fp16 (bool): Whether to use FP16 half-precision inference.
-            format (str): Model format, one of "saved_model", "pb", or "edgetpu".
+            format (str): Model format, either "saved_model" or "pb".
         """
-        assert format in {"saved_model", "pb", "edgetpu"}, f"Unsupported TensorFlow format: {format}."
+        assert format in {"saved_model", "pb"}, f"Unsupported TensorFlow format: {format}."
         self.format = format
         super().__init__(weight, device, fp16)
 
     def load_model(self, weight: str | Path) -> None:
-        """Load a Google TensorFlow model in SavedModel, GraphDef, or Edge TPU format.
+        """Load a Google TensorFlow model in SavedModel or GraphDef format.
 
         Args:
             weight (str | Path): Path to the model file or directory.
         """
         import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
+        import tensorflow as tf
 
-        if self.format in {"saved_model", "pb"}:
-            import tensorflow as tf
-
-            with contextlib.suppress(Exception):  # fails only if TF GPUs are already initialized by earlier user code
-                tf.config.set_visible_devices([], "GPU")  # AutoBackend runs these formats on CPU
+        with contextlib.suppress(Exception):  # fails only if TF GPUs are already initialized by earlier user code
+            tf.config.set_visible_devices([], "GPU")  # AutoBackend runs these formats on CPU
 
         if self.format == "saved_model":
             LOGGER.info(f"Loading {weight} for TensorFlow SavedModel inference...")
             self.model = tf.saved_model.load(weight)
-            self.apply_metadata(self.read_metadata(weight))
-        elif self.format == "pb":
+        else:  # pb
             LOGGER.info(f"Loading {weight} for TensorFlow GraphDef inference...")
             from ultralytics.utils.export.tensorflow import gd_outputs
 
@@ -66,34 +62,7 @@ class TensorFlowBackend(BaseBackend):
             with open(weight, "rb") as f:
                 gd.ParseFromString(f.read())
             self.frozen_func = wrap_frozen_graph(gd, inputs="x:0", outputs=gd_outputs(gd))
-            self.apply_metadata(self.read_metadata(weight))
-        else:  # edgetpu
-            try:
-                from tflite_runtime.interpreter import Interpreter, load_delegate
-
-                self.tf = None
-            except ImportError:
-                import tensorflow as tf
-
-                self.tf = tf
-                Interpreter, load_delegate = tf.lite.Interpreter, tf.lite.experimental.load_delegate
-
-            device = self.device[3:] if str(self.device).startswith("tpu") else ":0"
-            LOGGER.info(f"Loading {weight} on device {device[1:]} for TensorFlow Lite Edge TPU inference...")
-            delegate = {"Linux": "libedgetpu.so.1", "Darwin": "libedgetpu.1.dylib", "Windows": "edgetpu.dll"}[
-                platform.system()
-            ]
-            self.interpreter = Interpreter(
-                model_path=str(weight),
-                experimental_delegates=[load_delegate(delegate, options={"device": device})],
-            )
-            self.device = torch.device("cpu")  # Edge TPU runs on CPU from PyTorch's perspective
-
-            self.interpreter.allocate_tensors()
-            self.input_details = self.interpreter.get_input_details()
-            self.output_details = self.interpreter.get_output_details()
-
-            self.apply_metadata(self.read_metadata(weight))
+        self.apply_metadata(self.read_metadata(weight))
 
     def forward(self, im: torch.Tensor) -> list[np.ndarray]:
         """Run Google TensorFlow inference with format-specific execution and output post-processing.
@@ -109,39 +78,10 @@ class TensorFlowBackend(BaseBackend):
             y = self.model.serving_default(im)
             if not isinstance(y, list):
                 y = [y]
-        elif self.format == "pb":
+        else:  # pb
             import tensorflow as tf
 
             y = self.frozen_func(x=tf.constant(im))
-        else:
-            h, w = im.shape[1:3]
-
-            details = self.input_details[0]
-            is_int = details["dtype"] in {np.int8, np.int16}
-
-            if is_int:
-                scale, zero_point = details["quantization"]
-                limits = np.iinfo(details["dtype"])
-                im = im / scale + zero_point
-                im = im.clip(limits.min, limits.max, out=im).astype(details["dtype"])
-
-            self.interpreter.set_tensor(details["index"], im)
-            self.interpreter.invoke()
-
-            y = []
-            for output in self.output_details:
-                x = self.interpreter.get_tensor(output["index"])
-                if self.task == "semantic" and x.ndim == 3:
-                    # Baked argmax class map [B, H, W] of integer class IDs, not boxes or quantized logits:
-                    # skip dequantization and xywh denormalization, which would corrupt and overflow the indices.
-                    y.append(x)
-                    continue
-                if is_int:
-                    scale, zero_point = output["quantization"]
-                    x = (x.astype(np.float32) - zero_point) * scale
-                if x.ndim == 3:
-                    self.denormalize(x, w, h, end2end=x.shape[-1] == 6 or self.end2end)
-                y.append(x)
 
         if self.task == "segment" and len(y[1].shape) != 4:  # segment with (det, proto) output order reversed
             y[0], y[1] = y[1], y[0]  # should be y = (1, 116, 8400), (1, 160, 160, 32)

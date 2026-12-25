@@ -393,8 +393,10 @@ def read_mask(mask_file: str, mode: str) -> np.ndarray:
     """
     if mode == "P":  # colored (VOC-style) palettes hold class ids as indices, gray palettes as gray levels
         with Image.open(mask_file) as im:  # unless a short gray palette, e.g. Image.fromarray(m, "P"), merges ids
-            p, gray = np.array(im.getpalette()).reshape(-1, 3), im.convert("L")
-            return np.array(gray if (p == p[:, :1]).all() and len(gray.getcolors()) == len(im.getcolors()) else im)
+            p = np.array(im.getpalette()).reshape(-1, 3)
+            if (p == p[:, :1]).all() and len((gray := im.convert("L")).getcolors()) == len(im.getcolors()):
+                return np.array(gray)
+            return np.array(im)
     mask = cv2.imread(mask_file, cv2.IMREAD_ANYDEPTH)  # keeps 16-bit ids
     if mask is None:
         raise FileNotFoundError(f"Semantic mask not found or unreadable: {mask_file}")
@@ -570,7 +572,7 @@ def polygon2mask(
     cv2.fillPoly(mask, polygons, color=color)
     nh, nw = (imgsz[0] // downsample_ratio, imgsz[1] // downsample_ratio)
     # Note: fillPoly first then resize is trying to keep the same loss calculation method when mask-ratio=1
-    return cv2.resize(mask, (nw, nh))
+    return cv2.resize(mask, (nw, nh)) if downsample_ratio != 1 else mask
 
 
 def polygons2masks(
@@ -607,27 +609,38 @@ def polygons2masks_overlap(
             marks the i-th instance in area-descending order, so smaller instances are drawn over larger ones.
         index (np.ndarray): Indices that sort the segments by area in descending order.
     """
-    masks = np.zeros(
-        (imgsz[0] // downsample_ratio, imgsz[1] // downsample_ratio),
-        dtype=np.int32 if len(segments) > 255 else np.uint8,
-    )
-    areas = []
+    h, w = imgsz
+    r = downsample_ratio
+    nh, nw = h // r, w // r
+    masks = np.zeros((nh, nw), dtype=np.int32 if len(segments) > 255 else np.uint8)
+    if not len(segments):
+        return masks, np.empty(0, dtype=np.int64)
+    areas = np.zeros(len(segments), dtype=np.int64)
     ms = []
-    for segment in segments:
-        mask = polygon2mask(
-            imgsz,
-            [segment.reshape(-1)],
-            downsample_ratio=downsample_ratio,
-            color=1,
-        )
-        ms.append(mask.astype(masks.dtype))
-        areas.append(mask.sum())
-    areas = np.asarray(areas)
+    for k, seg in enumerate(segments):
+        if r == 1:
+            pts = np.asarray(seg, dtype=np.int32).reshape(-1, 2)
+            if not len(pts):
+                ms.append(None)
+                continue
+            x0, y0 = max(0, int(pts[:, 0].min())), max(0, int(pts[:, 1].min()))
+            x1, y1 = min(w, int(pts[:, 0].max()) + 1), min(h, int(pts[:, 1].max()) + 1)
+            if x0 >= x1 or y0 >= y1:
+                ms.append(None)
+                continue
+            sub = np.zeros((y1 - y0, x1 - x0), dtype=np.uint8)
+            cv2.fillPoly(sub, [pts], color=1, offset=(-x0, -y0))
+            ms.append((y0, y1, x0, x1, sub))
+            areas[k] = int(sub.sum())
+        else:
+            mask = polygon2mask(imgsz, [seg.reshape(-1)], downsample_ratio=r, color=1)
+            ms.append((0, nh, 0, nw, mask))
+            areas[k] = int(mask.sum())
     index = np.argsort(-areas)
-    ms = np.array(ms)[index]
-    # Running max: the old `masks + mask` sum hit 2 * i + 1 and overflowed uint8 past 128 overlapping instances
-    for i in range(len(segments)):
-        np.maximum(masks, ms[i] * (i + 1), out=masks)
+    for i, k in enumerate(index, 1):
+        if ms[k] is not None:
+            y0, y1, x0, x1, sub = ms[k]
+            masks[y0:y1, x0:x1][sub != 0] = i
     return masks, index
 
 

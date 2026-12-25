@@ -553,20 +553,25 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
                 formatted_coords = [f"{coord:.6g}" for coord in normalized_coords]
                 g.write(f"{class_idx} {' '.join(formatted_coords)}\n")
 
-    for phase in ("train", "val"):
-        image_dir = dota_root_path / "images" / phase
-        orig_label_dir = dota_root_path / "labels" / f"{phase}_original"
-        save_dir = dota_root_path / "labels" / phase
+    max_pixels = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = None  # DOTA aerial PNGs can exceed Pillow's 178.9M pixel limit
+    try:
+        for phase in ("train", "val"):
+            image_dir = dota_root_path / "images" / phase
+            orig_label_dir = dota_root_path / "labels" / f"{phase}_original"
+            save_dir = dota_root_path / "labels" / phase
 
-        save_dir.mkdir(parents=True, exist_ok=True)
+            save_dir.mkdir(parents=True, exist_ok=True)
 
-        image_paths = list(image_dir.iterdir())
-        for image_path in TQDM(image_paths, desc=f"Processing {phase} images"):
-            if image_path.suffix != ".png" or not (orig_label_dir / f"{image_path.stem}.txt").is_file():
-                continue  # skip non-PNG files and unlabeled background images
-            img = cv2.imread(str(image_path))
-            h, w = img.shape[:2]
-            convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
+            image_paths = list(image_dir.iterdir())
+            for image_path in TQDM(image_paths, desc=f"Processing {phase} images"):
+                if image_path.suffix != ".png" or not (orig_label_dir / f"{image_path.stem}.txt").is_file():
+                    continue  # skip non-PNG files and unlabeled background images
+                with Image.open(image_path) as im:
+                    w, h = im.size
+                convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
+    finally:
+        Image.MAX_IMAGE_PIXELS = max_pixels
 
 
 def min_index(arr1: np.ndarray, arr2: np.ndarray):
@@ -681,7 +686,8 @@ def yolo_bbox2segment(
         boxes[:, 0:4:2] *= w
         boxes[:, 1:4:2] *= h
         res = sam_model(label["im_file"], bboxes=xywh2xyxy(boxes), verbose=False, save=False, device=device)[0]
-        label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]  # kept masks
+        if res.masks is not None:
+            label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]
 
     save_dir = Path(save_dir) if save_dir else Path(im_dir).parent / "labels-segment"
     for label in dataset.labels:

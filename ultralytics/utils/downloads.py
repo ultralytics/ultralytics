@@ -198,11 +198,12 @@ def unzip_file(
         top_level_dirs = {part for f in files for part in Path(f).parts[:1]}
 
         # Decide to unzip directly or unzip into a directory
-        unzip_as_dir = len(top_level_dirs) == 1
+        top = next(iter(top_level_dirs)) if len(top_level_dirs) == 1 else ""
+        unzip_as_dir = bool(top) and top not in {".", ".."} and not Path(top).anchor
         if unzip_as_dir:
             # Zip has 1 top-level directory or file
             extract_path = path  # i.e. ../datasets
-            path = Path(path) / next(iter(top_level_dirs))  # i.e. extract coco8/ dir to ../datasets/
+            path = Path(path) / top  # i.e. extract coco8/ dir to ../datasets/
         else:
             # Zip has multiple files at top level
             path = extract_path = Path(path) / Path(file).stem  # i.e. extract multiple files to ../datasets/coco8/
@@ -365,7 +366,7 @@ def safe_download(
                             headers["Range"] = f"bytes={resume}-"
                         with requests.get(url, stream=True, headers=headers, timeout=(30, 300)) as response:
                             if response.status_code == 416:  # nothing left to resume, so the next retry restarts
-                                f.unlink()
+                                f.unlink(missing_ok=True)
                             if response.status_code >= 400:  # raise_for_status() passes non-standard 6xx codes
                                 raise requests.HTTPError(f"{response.status_code} {response.reason}", response=response)
                             encoding = response.headers.get("Content-Encoding", "").lower()
@@ -394,9 +395,10 @@ def safe_download(
                     if f.exists():
                         file_size = f.stat().st_size
                         if expected_size and file_size != expected_size:  # only if Content-Length is known
-                            LOGGER.warning(
-                                f"Partial download: {file_size}/{expected_size} bytes ({file_size / expected_size * 100:.1f}%)"
-                            )
+                            msg = f"Partial download: {file_size}/{expected_size} bytes ({file_size / expected_size * 100:.1f}%)"
+                            if file_size < expected_size:
+                                raise ConnectionError(msg)  # keep partial file to resume via Range request on retry
+                            LOGGER.warning(msg)
                         else:
                             if encoding not in {"", "identity"}:  # undo the transfer encoding of the complete body
                                 decoded = f.with_name(f"{f.name}.decoded")
@@ -561,25 +563,28 @@ def attempt_download_asset(
     """
     from ultralytics.utils import SETTINGS, checks
 
-    # YOLOv3/5u updates
-    file = Path(checks.check_yolov5u_filename(str(file).strip()))
+    # YOLOv3/5u updates; check HTTP(S) URLs before Path() so presigned query strings and '%2F' are preserved
+    raw = checks.check_yolov5u_filename(str(file).strip())
+    if raw.lower().startswith(("http://", "https://")) or (
+        isinstance(file, Path) and file.as_posix().lower().startswith(("http:/", "https:/"))
+    ):
+        url = raw if "://" in raw else Path(raw).as_posix().replace(":/", "://", 1)
+        file = url2file(url)
+        if Path(file).is_file():
+            LOGGER.info(f"Found {clean_url(url)} locally at {file}")  # file already exists
+        else:
+            safe_download(url=url, file=file, min_bytes=1e5, **kwargs)
+        return str(file)
+
+    file = Path(raw)
     if file.exists():
         return str(file)
     elif (SETTINGS["weights_dir"] / file).exists():
         return str(SETTINGS["weights_dir"] / file)
     else:
-        # URL specified
         name = Path(parse.unquote(str(file))).name  # decode '%2F' to '/' etc.
         download_url = f"https://github.com/{repo}/releases/download"
-        if file.as_posix().lower().startswith(("http:/", "https:/")):  # download
-            url = file.as_posix().replace(":/", "://")  # Pathlib turns :// -> :/, as_posix() for Windows
-            file = url2file(name)  # parse authentication query strings
-            if Path(file).is_file():
-                LOGGER.info(f"Found {clean_url(url)} locally at {file}")  # file already exists
-            else:
-                safe_download(url=url, file=file, min_bytes=1e5, **kwargs)
-
-        elif repo == GITHUB_ASSETS_REPO and name in GITHUB_ASSETS_NAMES:
+        if repo == GITHUB_ASSETS_REPO and name in GITHUB_ASSETS_NAMES:
             safe_download(url=f"{download_url}/{release}/{name}", file=file, min_bytes=1e5, **kwargs)
 
         else:

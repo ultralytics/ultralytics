@@ -396,6 +396,8 @@ def on_pretrain_routine_end(trainer):
     if ctx and ctx["cancelled"]:
         LOGGER.info(f"{PREFIX}Training cancelled from Platform before starting ✅")
         trainer.stop = True
+        if not ctx["model_id"]:
+            trainer.platform = None  # refused before creation; nothing to upload or complete
 
 
 def on_fit_epoch_end(trainer):

@@ -266,7 +266,7 @@ After upgrading:
 
 Ultralytics bills the Pro plan directly from your saved payment method. At the end of each billing period,
 your default payment method is charged for the seats currently in use. If the charge fails, you're emailed, the
-**Billing** and **Teams** settings show a **Payment failed** banner, and the platform retries every third day. After three
+**Billing** and **Team** settings show a **Payment failed** banner, and the platform retries every third day. After three
 failed attempts, the workspace is downgraded to Free.
 
 ### Cancel Pro

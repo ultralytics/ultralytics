@@ -30,7 +30,7 @@ Ultralytics is listed in the Claude and ChatGPT directories, next to **Ultralyti
 3. Sign in to Ultralytics and click **Allow**.
 4. In a conversation, turn Ultralytics on from the **+** button in the message box.
 
-The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps, and in Claude Code when you sign in there with the same Claude account.
+The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps, and in Claude Code when you sign in there with the same Claude account. For a worked example, see [how to build a parcel counter with Ultralytics in Claude](https://www.ultralytics.com/blog/ultralytics-mcp-in-claude).
 
 ### Claude Code
 

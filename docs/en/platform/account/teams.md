@@ -10,7 +10,7 @@ keywords: Ultralytics Platform, teams, collaboration, enterprise, roles, permiss
 
 [Ultralytics Platform](https://platform.ultralytics.com) team features enable collaborative computer vision workflows. Create a team workspace to share datasets, projects, models, and deployments with your colleagues using role-based access control.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/3c19b396b09d123399c7bf7b493e3dd1.avif)<!-- screenshot -->
 
 ## Overview
 
@@ -23,14 +23,14 @@ Teams allow multiple users to work together under a shared workspace:
 
 !!! note "Plan Requirement"
 
-    Member seats require a [Pro or Enterprise plan](billing.md#plans). On the Free plan, **Invite** on the Teams tab opens the **Upgrade to Pro** dialog.
+    Member seats require a [Pro or Enterprise plan](billing.md#plans). On the Free plan, **Invite** on the Team tab opens the **Upgrade to Pro** dialog.
 
 ## Personal Workspaces and Team Workspaces
 
-There are two ways to collaborate, and the Teams tab handles both:
+There are two ways to collaborate, and the Team tab handles both:
 
 - **Invite members into your personal workspace.** Upgrading your own account to Pro turns your personal workspace into
-  a team of up to 5 people, listed under `<Your Name>'s Team` on the Teams tab. Resources stay under your username.
+  a team of up to 5 people, listed under `<Your Name>'s Team` on the Team tab. Resources stay under your username.
 - **Create a separate team workspace.** A team workspace has its own username, its own URL namespace, and its own
   credit balance and storage quota, kept entirely separate from your personal account.
 
@@ -42,7 +42,7 @@ with different members.
 Create a new team workspace:
 
 1. Click the workspace switcher in the sidebar
-2. Click **Create Team** to open the Teams tab in Settings
+2. Click **Create Team** to open the Team tab in Settings
 3. On a Free personal workspace, click **Invite** to open the **Upgrade to Pro** dialog
 4. Select **Team**
 5. Enter the team name and unique team URL, choose monthly or yearly billing, and click
@@ -76,7 +76,7 @@ Each member has one role, which inherits all permissions from the roles below it
 
 {% include "macros/platform-team-roles.md" %}
 
-The **Roles** tab of `Settings > Teams` lists the permissions of every role and add-on, and **Compare** shows them side by side. In summary, without add-ons:
+The **Roles** tab of `Settings > Team` lists the permissions of every role and add-on, and **Compare** shows them side by side. In summary, without add-ons:
 
 | Feature                    | Owner | Admin | Editor | Viewer |
 | -------------------------- | ----- | ----- | ------ | ------ |
@@ -100,7 +100,7 @@ Admins can manage only Editors and Viewers, so an admin cannot demote another ad
 
 !!! note "Primary Owner"
 
-    A team workspace can have several owners. One of them is the primary owner and billing contact, and only the primary owner can transfer that position, from the Teams tab in Settings. The previous primary owner becomes an Admin and cannot undo the change. A personal workspace has one owner.
+    A team workspace can have several owners. One of them is the primary owner and billing contact, and only the primary owner can transfer that position, from the Team tab in Settings. The previous primary owner becomes an Admin and cannot undo the change. A personal workspace has one owner.
 
 !!! warning "API Keys Are Owner-Only"
 
@@ -131,14 +131,14 @@ shows member charges such as training.
 
 Admins and Owners can invite new members to the team:
 
-1. Go to **Settings > Teams**
+1. Go to **Settings > Team**
 2. Click **Invite**
 3. Enter the invitee's email address
 4. Select an access level (Admin, Editor, or Viewer) and any add-ons
 5. Click **Continue**, review the seat cost, then click **Confirm and invite** (workspaces without seat billing, such as
    Enterprise, show **Send invitation** instead)
 
-![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/4756bf3fa0f28c66d3726bcf040f7f6b.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Invite Member Dialog](https://cdn.ul.run/i/bdc46c28f708d50cfa40369e003228b4.avif)<!-- screenshot -->
 
 What happens next depends on whether the invitee already uses the Platform:
 
@@ -177,7 +177,7 @@ Enterprise plans include additional capabilities for organizations with advanced
 !!! warning "License Expiration"
 
     If an Enterprise license expires, team members lose access to the workspace. The primary owner can still open the workspace
-    to manage renewal and sees an **Enterprise license expired** banner on the Billing and Teams tabs with a renewal
+    to manage renewal and sees an **Enterprise license expired** banner on the Billing and Team tabs with a renewal
     contact. No one, including the owner, can invite members until the license is renewed. See
     [Ultralytics Licensing](https://www.ultralytics.com/license) for details.
 

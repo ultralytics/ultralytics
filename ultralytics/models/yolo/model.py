@@ -484,8 +484,10 @@ class YOLOE(Model):
                 are computed.
             visual_prompts (dict[str, np.ndarray | list[np.ndarray]], optional): Dictionary containing visual prompts
                 for the model. Must include 'bboxes' and 'cls' keys when non-empty, holding either flat arrays or one
-                array per image for an explicit list, tuple, or 4-D tensor source with no refer_image.
-            refer_image (str | PIL.Image | np.ndarray, optional): Reference image for visual prompts.
+                array per image for an explicit list, tuple, or 4-D tensor. They describe refer_image if given, else
+                source.
+            refer_image (str | PIL.Image | np.ndarray | torch.Tensor | list, optional): Reference image for visual
+                prompts, or several that share class IDs, with each class averaged over the images that show it.
             predictor (type, optional): Visual-prompt predictor class. Defaults to the predictor matching the model
                 task.
             **kwargs (Any): Additional keyword arguments passed to the predictor. Calls with `visual_prompts` default to
@@ -515,20 +517,15 @@ class YOLOE(Model):
             assert len(bboxes) == len(classes) > 0, "Expected an equal, non-zero number of boxes and classes"
             nested = yolo.yoloe.YOLOEVPDetectPredictor.is_per_image(visual_prompts)  # one prompt array per image
             assert not isinstance(source, np.ndarray) or source.ndim != 4, "4-D NumPy sources are not supported"
-            per_image_source = isinstance(source, (list, tuple)) or (
-                isinstance(source, torch.Tensor) and source.ndim == 4
+            images = source if refer_image is None else refer_image  # images that the prompts describe
+            images = images.split(1) if isinstance(images, torch.Tensor) and images.ndim == 4 else images
+            assert not nested or (isinstance(images, (list, tuple)) and len(images) == len(bboxes)), (
+                f"Expected a list of {len(bboxes)} images for {len(bboxes)} prompt arrays, or flat arrays for one image"
             )
-            assert not nested or (refer_image is None and per_image_source), (
-                "Expected flat 'bboxes' and 'cls' arrays for a non-sequence source or when refer_image is set"
-            )
-            multi = nested
-            pairs = list(zip(bboxes, classes)) if multi else [(bboxes, classes)]
-            assert not multi or len(pairs) == len(source), (
-                f"Expected one prompt per source image, but got {len(pairs)} prompts for {len(source)} images"
-            )
+            pairs = list(zip(bboxes, classes)) if nested else [(bboxes, classes)]
             assert all(
                 getattr(b, "ndim", 2) == 2
-                and (not multi or b.shape[1:] == (4,))
+                and (not nested or b.shape[1:] == (4,))
                 and getattr(c, "ndim", 1) == 1
                 and len(b) == len(c)
                 and all(np.isscalar(x) and not isinstance(x, (str, bytes)) for x in c)
@@ -552,8 +549,14 @@ class YOLOE(Model):
             if refer_image is not None:
                 vp = predictor(overrides=overrides, _callbacks=self.callbacks)
                 vp.setup_model(model=self.model, verbose=vp.args.verbose)
-                vp.set_prompts(visual_prompts.copy())
-                self.model.set_classes(vp.model.names, vp.get_vpe(refer_image))
+                pe = {}  # embeddings of each class, summed over the images that show it
+                for image, (b, c) in zip(images if nested else [refer_image], pairs):  # one by one to bound memory
+                    vp.set_prompts({**visual_prompts, "bboxes": b, "cls": c})
+                    for i, vpe in zip(np.unique(c), vp.get_vpe(image)[0]):
+                        pe[i] = pe.get(i, 0) + vpe
+                vp.set_prompts({"cls": list(pe)})  # name the classes of all images
+                pe = torch.stack([pe[i] for i in sorted(pe)])[None]
+                self.model.set_classes(vp.model.names, torch.nn.functional.normalize(pe, dim=-1) if nested else pe)
                 self.task = "segment" if isinstance(vp, yolo.segment.SegmentationPredictor) else "detect"
                 self.predictor = None  # reset predictor
             else:  # Model.predict owns the predictor, rebuilding it only when a setup arg changes

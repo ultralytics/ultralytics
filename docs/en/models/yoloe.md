@@ -292,7 +292,34 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         results[0].show()
         ```
 
-        The model retains the classes for later calls in this session. To keep them for deployment, [export the prompted model](#export-usage).
+        To show a class from several angles, or classes that never appear together, pass a list of reference images with one `bboxes` array and one `cls` array **per reference image**. Class IDs are shared across the list, and each class averages the images that show it:
+
+        ```python
+        import numpy as np
+
+        from ultralytics import YOLOE
+
+        model = YOLOE("yoloe-26l-seg.pt")
+
+        visual_prompts = {
+            "bboxes": [
+                np.array([[221.52, 405.8, 344.98, 857.54]]),  # bus.jpg: person
+                np.array([[150, 200, 1150, 700], [437, 437, 524, 717]]),  # zidane.jpg: person, tie
+            ],
+            "cls": [np.array([0]), np.array([0, 1])],
+        }
+
+        results = model.predict(
+            "https://ultralytics.com/images/zidane.jpg",  # Target image
+            refer_image=["https://ultralytics.com/images/bus.jpg", "https://ultralytics.com/images/zidane.jpg"],
+            visual_prompts=visual_prompts,
+        )
+        results[0].show()
+
+        model.set_classes(["person", "tie"], model.model.pe)  # optional: replace object0 and object1 with your names
+        ```
+
+        The model retains the classes for later calls in this session, so pass the prompts once. To keep them for deployment, [export the prompted model](#export-usage).
 
         !!! note
 
@@ -432,32 +459,6 @@ from ultralytics import YOLOE
 model = YOLOE("yoloe-26n.yaml").load("yoloe-26n-seg.pt")
 model.load_prompt_embeddings("person-bus.npz")
 model.export(format="rknn", name="rk3588", quantize=16)
-```
-
-To detect objects whose examples are in different images, make one prompt per reference image, then join the embeddings and give each object its name:
-
-```python
-import numpy as np
-import torch
-
-from ultralytics import YOLOE
-
-# One reference image and example box (xyxy pixels) per object
-references = {
-    "person": ("https://ultralytics.com/images/bus.jpg", [221.52, 405.8, 344.98, 857.54]),
-    "tie": ("https://ultralytics.com/images/zidane.jpg", [437, 437, 524, 717]),
-}
-
-model = YOLOE("yoloe-26n-seg.pt")
-embeddings = []
-for image, box in references.values():
-    model.predict(image, refer_image=image, visual_prompts={"bboxes": np.array([box]), "cls": np.array([0])})
-    model.save_prompt_embeddings("reference.npz")  # holds only the latest predict() call's prompt
-    embeddings.append(np.load("reference.npz")["embeddings"])
-
-model.set_classes(list(references), torch.from_numpy(np.concatenate(embeddings, axis=1)))
-model.save_prompt_embeddings("person-tie.npz")
-results = model.predict("https://ultralytics.com/images/zidane.jpg")  # classes are "person" and "tie"
 ```
 
 ### Track Usage
@@ -638,7 +639,7 @@ Ultralytics YOLOE adds two capabilities YOLO-World does not have: **visual promp
 
 ### What types of prompts can I use with YOLOE?
 
-Ultralytics YOLOE supports three prompting modes. A **text prompt** is class names as strings on a `*-seg.pt` checkpoint, and is the usual choice. A **visual prompt** is one or more example boxes on a reference image, for targets that are hard to put into words. **Prompt-free** inference uses a separate `*-seg-pf.pt` checkpoint that answers from a built-in 4,585-name vocabulary with nothing supplied. Text and visual prompts share the same checkpoints; prompt-free ones are different files and reject `set_classes()`. See [Choosing a Prompting Mode](#choosing-a-prompting-mode) for the full comparison.
+Ultralytics YOLOE supports three prompting modes. A **text prompt** is class names as strings on a `*-seg.pt` checkpoint, and is the usual choice. A **visual prompt** is one or more example boxes on one or more reference images, for targets that are hard to put into words. **Prompt-free** inference uses a separate `*-seg-pf.pt` checkpoint that answers from a built-in 4,585-name vocabulary with nothing supplied. Text and visual prompts share the same checkpoints; prompt-free ones are different files and reject `set_classes()`. See [Choosing a Prompting Mode](#choosing-a-prompting-mode) for the full comparison.
 
 ### Which YOLOE model should I use?
 

@@ -319,6 +319,8 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         model.set_classes(["person", "tie"], model.model.pe)  # optional: replace object0 and object1 with your names
         ```
 
+        More references usually help: with one random example box (32×32 pixels or larger) per COCO train2017 image, YOLOE-26s reaches 17.0 box mAP<sub>50-95</sub> on val2017 from one reference per class, 26.9 from four, and 31.2 from 16. Averaged prompts also score higher, so raise `conf` if you see more false positives.
+
         The model retains the classes for later calls in this session, so pass the prompts once. To keep them for deployment, [export the prompted model](#export-usage).
 
         !!! note

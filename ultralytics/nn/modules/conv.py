@@ -101,7 +101,15 @@ class Conv(nn.Module):
         """
         conv, act = self.conv, self.act
         if TORCH_2_3 and not torch.compiler.is_compiling() and torch.is_inference_mode_enabled():
-            hooks = conv._forward_hooks or conv._forward_pre_hooks or act._forward_hooks or act._forward_pre_hooks
+            module = torch.nn.modules.module
+            hooks = (
+                conv._forward_hooks
+                or conv._forward_pre_hooks
+                or act._forward_hooks
+                or act._forward_pre_hooks
+                or module._global_forward_hooks
+                or module._global_forward_pre_hooks
+            )
             if not hooks and not torch.jit.is_tracing():  # hooks and traces need the module calls
                 return act.forward(conv.forward(x))
         return act(conv(x))

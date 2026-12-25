@@ -1,6 +1,5 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-import atexit
 import os
 import platform
 import re
@@ -8,7 +7,6 @@ import shutil
 import socket
 import sys
 import tempfile
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PureWindowsPath
 from time import time
@@ -28,27 +26,20 @@ from ultralytics.utils import (
 PREFIX = colorstr("Platform: ")
 _api_key = None
 _executor = ThreadPoolExecutor(max_workers=10)
-_http = None
-_http_lock = threading.Lock()
 
 
-def _platform_client(max_retries=1):
-    """Return a Platform SDK client backed by a shared pooled httpx2.Client."""
-    global _http
+def _platform_client(max_retries):
+    """Return a Platform SDK client that follows redirects and retries POST requests."""
     import httpx2
 
     from ultralytics import Platform
 
-    with _http_lock:
-        if _http is None:
-            _http = httpx2.Client(follow_redirects=True)
-            atexit.register(_http.close)
     return Platform(
         api_key=_api_key,
         base_url=PLATFORM_URL,
         max_retries=max_retries,
         retry_methods=("POST",),
-        http_client=_http,
+        http_client=httpx2.Client(follow_redirects=True),
     )
 
 
@@ -116,9 +107,10 @@ def _send(event, data, project, name, model_id=None, retry=2, timeout=30):
 
     identity = {"model_id": model_id} if model_id else {"project": project, "name": name}
     try:
-        response = _platform_client(retry - 1).training.metrics(
-            event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
-        )
+        with _platform_client(retry - 1) as client:
+            response = client.training.metrics(
+                event=event, data=_sanitize_json_value(data), timeout=timeout, **identity
+            )
         return response if isinstance(response, dict) else None
     except Exception as error:
         if isinstance(error, APIError) and error.status_code == 401:
@@ -166,9 +158,10 @@ def _upload_file(file_path, project, name, progress=False, retry=1, model_id=Non
         identity["run_id"] = run_id
 
     try:
-        data = _platform_client(2).models.upload_checkpoint(
-            filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
-        )
+        with _platform_client(2) as client:
+            data = client.models.upload_checkpoint(
+                filename=file_path.name, size=file_size if visual else None, timeout=30, **identity
+            )
         if not isinstance(data, dict):
             raise TypeError("Invalid Platform upload response")
     except Exception as error:
@@ -538,7 +531,7 @@ def on_train_end(trainer):
     # Upload best.pt, or last.pt when save=False never wrote best.pt (blocking with progress bar to ensure it completes)
     artifact = None
     model_path = trainer.best if trainer.best and Path(trainer.best).exists() else trainer.last
-    if model_path and Path(model_path).exists():
+    if Path(model_path).exists():
         if ctx["checkpoint_upload"]:
             ctx["checkpoint_upload"].result()
         artifact = _upload_file(

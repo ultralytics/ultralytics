@@ -691,8 +691,13 @@ class OCRPredictor(BasePredictor):
             width = (48 * cr[:, 2] / cr[:, 3].clamp(min=1.0)).round().long().clamp(1, 3200)
             groups: dict[int, list[int]] = {}
             for i, wi in enumerate(width.tolist()):
-                groups.setdefault(max(192, math.ceil(wi / 64) * 64), []).append(i)
-            words, scores, batches, cap = [""] * len(cr), cr.new_zeros(len(cr)), [], (16384 if p0.is_cuda else 4096)
+                bw = (
+                    next((b for b in (192, 320, 512, 768, 1024) if wi <= b), math.ceil(wi / 64) * 64)
+                    if p0.is_cuda
+                    else max(192, math.ceil(wi / 64) * 64)
+                )
+                groups.setdefault(bw, []).append(i)
+            words, scores, batches, cap = [""] * len(cr), cr.new_zeros(len(cr)), [], (32768 if p0.is_cuda else 4096)
             for bw, ix in groups.items():
                 step = max(1, min(64, cap // bw))
                 for s in range(0, len(ix), step):
@@ -716,23 +721,15 @@ class OCRPredictor(BasePredictor):
                     words[idx] = "".join(vocab[c] for c in row if 0 < c < n_vocab)
             return words, scores.cpu().tolist()
 
+        words, scores_list = decode_crops(crops)
         top = torch.topk(crops[:, 2], min(8, len(crops))).indices.tolist()
-        top_w, top_s = decode_crops(crops[top])
-        if sum(top_s) < 0.84 * len(top_s):
+        if (top_sum := sum(scores_list[i] for i in top)) < 0.84 * len(top):
             opp = crops[top].clone()
             opp[:, 4] += math.pi
-            opp_w, opp_s = decode_crops(opp)
-            if sum(opp_s) > sum(top_s):
+            if sum(decode_crops(opp)[1]) > top_sum:
                 angle += math.pi
                 crops[:, 4] += math.pi
-                top_w, top_s = opp_w, opp_s
-        words, scores_list = [""] * len(crops), [0.0] * len(crops)
-        for idx, wd, sc in zip(top, top_w, top_s):
-            words[idx], scores_list[idx] = wd, sc
-        top_set = set(top)
-        if rest := [i for i in range(len(crops)) if i not in top_set]:
-            for idx, wd, sc in zip(rest, *decode_crops(crops[rest])):
-                words[idx], scores_list[idx] = wd, sc
+                words, scores_list = decode_crops(crops)
         kept_idx = [i for i in range(len(words)) if words[i] and scores_list[i] >= 0.6]
         items = [
             {

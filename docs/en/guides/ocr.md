@@ -229,9 +229,10 @@ Check `len(result.obb)` after reading a page. It includes detections with empty 
 
 1. **Single-backbone feature extraction**: A fused stride-1 detail stem captures high-resolution `P0` features alongside
    the YOLO26 OBB backbone's `P2` features and word polygon detections in one pass.
-2. **Page rotation & orientation**: Elongated word polygons estimate page rotation (mod 180°). Up to 8 widest words are
-   read directly from aligned `(P0, P2)` features; when confidence is below 0.84, the opposite 180° orientation is tested
-   and the more confident direction wins before reading the remaining words once.
+2. **Page rotation & orientation**: Elongated word polygons estimate page rotation (mod 180°). All detected words are
+   read in one bucketed pass directly from aligned `(P0, P2)` features; only when mean confidence across up to 8 widest
+   words falls below 0.84 is the opposite 180° orientation tested, and if more confident, the page is flipped and all
+   words are re-read.
 3. **Reading order & RTL support**: Words are grouped by baseline, split at gaps wider than 1.25 text heights, and
    Arabic lines automatically restore logical bidirectional reading order.
 

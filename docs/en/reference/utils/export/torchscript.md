@@ -14,4 +14,8 @@ keywords: Ultralytics, TorchScript, model export, PyTorch, JIT trace, production
 
 ## ::: ultralytics.utils.export.torchscript.torch2torchscript
 
+<br><br><hr><br>
+
+## ::: ultralytics.utils.export.torchscript.torch2exported_program
+
 <br><br>

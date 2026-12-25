@@ -16,7 +16,7 @@ Ultralytics ships standalone export utilities under [`ultralytics.utils.export`]
 - **One API across 11 formats:** learn a single calling convention instead of a dozen.
 - **Same code path as YOLO exports:** the same helpers power every Ultralytics YOLO export.
 - **FP16 and INT8 [quantization](https://www.ultralytics.com/glossary/model-quantization)** through one `quantize` argument for formats that support it.
-- **Works on CPU:** no GPU required for the export step itself, so you can run it locally on a laptop; CoreML export is not supported on Windows, and Core AI export needs macOS 26 or later on Apple silicon, or x86_64 Linux with glibc 2.34 or newer, with Python 3.11 to 3.14.
+- **Works on CPU:** no GPU required for the export step itself, so you can run it locally on a laptop; CoreML export is not supported on Windows, and Core AI export needs macOS 26 or later on Apple silicon, or x86_64 Linux with glibc 2.34 or newer, with Python 3.11 to 3.15.
 
 ## Quick Start
 

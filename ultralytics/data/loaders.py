@@ -339,6 +339,10 @@ class LoadScreenshots:
         self.frame += 1
         return [str(self.screen)], [im0], [s]  # screen, img, string
 
+    def close(self) -> None:
+        """Release the underlying mss screen capture resources."""
+        self.sct.close()
+
 
 class LoadImagesAndVideos:
     """A class for loading and processing images and videos for YOLO object detection.
@@ -619,7 +623,7 @@ class LoadPilAndNumpy:
         """Initialize a loader for PIL and Numpy images, converting inputs to a standardized format.
 
         Args:
-            im0 (PIL.Image.Image | np.ndarray | list): A PIL image, NumPy array, or list including local TIFF paths.
+            im0 (PIL.Image.Image | np.ndarray | list): A PIL image, NumPy array, or list including local image paths.
             channels (int): Number of image channels expected by the model.
         """
         if not isinstance(im0, list):
@@ -645,8 +649,11 @@ class LoadPilAndNumpy:
         """
         if isinstance(im, (str, Path)):
             if (bands := imread(im, IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED))) is None:
-                raise FileNotFoundError(f"Image Not Found {im}")
-            return bands
+                if not Path(im).is_file():
+                    raise FileNotFoundError(f"Image Not Found {im}")
+                with Image.open(im) as pil_im:
+                    return LoadPilAndNumpy._single_check(pil_im, channels)
+            im = bands
         if not isinstance(im, (Image.Image, np.ndarray)):
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)
@@ -786,7 +793,7 @@ def autocast_list(source: list[Any], channels: int = 3) -> list[Image.Image | np
         channels (int): Number of image channels expected by the model.
 
     Returns:
-        (list[PIL.Image.Image | np.ndarray | Path]): PIL images, NumPy arrays, or local multispectral TIFF paths.
+        (list[PIL.Image.Image | np.ndarray | Path]): PIL images, NumPy arrays, or local image paths.
 
     Raises:
         TypeError: If an element is not a supported source type.
@@ -797,14 +804,9 @@ def autocast_list(source: list[Any], channels: int = 3) -> list[Image.Image | np
             if str(im).lower().startswith(("https://", "http://")):  # requests: urllib pre-3.11 lacks 308 redirects
                 import requests  # scoped as slow import
 
-                im = BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content)
-            elif channels > 3 and Path(im).suffix.lower() in {".tif", ".tiff"}:
-                files.append(Path(im))
-                continue
-            im = Image.open(im)
-            filename = im.filename
-            im = ImageOps.exif_transpose(im)
-            im.filename = filename
+                im = Image.open(BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content))
+            else:  # local paths decode faster via imread in LoadPilAndNumpy (falling back to PIL if needed)
+                im = Path(im)
             files.append(im)
         elif isinstance(im, (Image.Image, np.ndarray)):  # PIL or np Image
             files.append(im)

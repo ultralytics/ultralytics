@@ -321,7 +321,7 @@ python3 -m venv --system-site-packages hailo-env && source hailo-env/bin/activat
 pip install ultralytics
 ```
 
-With `--system-site-packages`, pip keeps every package that apt already installed in a version that Ultralytics accepts, such as NumPy or PyTorch. Copy the `yolo26n_hailo_model/` directory to the device. `YOLO("yolo26n_hailo_model")` then runs the HEF through HailoRT with the `hailo_platform` Python package. The points below follow from the Ultralytics code and were not run on a Hailo device for this page:
+With `--system-site-packages`, pip keeps every package that apt already installed in a version that Ultralytics accepts, such as NumPy or PyTorch. Copy the `yolo26n_hailo_model/` directory to the device. `YOLO("yolo26n_hailo_model")` then runs the HEF through HailoRT with the `hailo_platform` Python package. On the Hailo-10H this currently fails, see [Limitations and Troubleshooting](#limitations-and-troubleshooting). The points below follow from the Ultralytics code and were not run on a Hailo device for this page:
 
 - **Input conversion**: Ultralytics converts each preprocessed image to the `uint8` channels-last array that the HEF takes, so `predict` and `val` need no extra arguments.
 - **Fixed input shape**: the model always runs at its export `imgsz`, which Ultralytics reads from `metadata.yaml`. An `imgsz` passed to `predict` or `val` is ignored; export again to change it.
@@ -441,6 +441,7 @@ Do not assume Hailo is faster or more power-efficient solely because it is an NP
 - **Fixed input size**: one HEF runs at one `imgsz`. `imgsz=320` and `imgsz=(480, 640)` compiled for this page; export again for another size, or letterbox frames on the host to the compiled size.
 - **Calibration on few images**: with `data="coco8.yaml"` the export ran, but the DFC calibrated and fine-tuned on its 4 images (`Using dataset with 4 entries for calibration`). Pass a dataset of deployment images, see [Export a Hailo HEF Model](#export-a-hailo-hef-model).
 - **Inference on the export host**: without HailoRT, `YOLO("yolo26n_hailo_model")` loads, but its first prediction fails with `Hailo inference requires HailoRT. See https://docs.ultralytics.com/integrations/hailo#run-inference-on-hailo-hardware`. On the export host you can validate the PyTorch checkpoint, which does not check the INT8 computation of the HEF.
+- **Hailo-10H**: Predict and Validate currently fail on the device with `HAILO_NOT_IMPLEMENTED` ([#27937](https://github.com/ultralytics/ultralytics/issues/27937)). Run the HEF with the `InferModel` API of HailoRT instead.
 - **HEF does not load on the device**: confirm that `name` matched the physical Hailo architecture and that the device driver, firmware, and HailoRT packages are mutually compatible. Inspect the artifact with `hailortcli parse-hef` and verify the accelerator with `hailortcli fw-control identify`.
 - **Output parsing in your own application**: keep `metadata.yaml` beside the HEF so Ultralytics can select the matching YOLOv8, YOLO11, or YOLO26 post-processing path. Custom HailoRT applications must likewise match post-processing to the exported model family, see [Output Format](#output-format).
 

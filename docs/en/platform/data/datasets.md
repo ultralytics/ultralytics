@@ -405,7 +405,7 @@ Click any image to open the fullscreen viewer with:
 - **Custom metadata**: Owners and editors can add or replace a JSON object, including nested values up to 500,000 serialized characters and top-level keys up to 128 characters
 - **Annotations**: Toggle annotation overlay visibility
 - **Class Breakdown**: Per-class label counts with color indicators
-- **Annotate**: When you have edit access, annotation controls are active immediately when the fullscreen viewer opens on desktop
+- **Annotate**: When you can edit or annotate the dataset, annotation controls are active immediately when the fullscreen viewer opens on desktop
 - **Blur faces**: Right-click the image or an annotation to [preview and apply face blurring](#blur-faces) to the image when available
 - **Rotate**: With edit access, press `R` or use the rotate button to turn the image and its annotations 90° clockwise. Platform keeps the image as first stored and renders each turn from it, so repeated turns do not degrade the image and turning back to upright restores the original. Rotation is not available for depth datasets, multispectral datasets, images stored as TIFF, or cloud storage and On Premise datasets
 - **Download**: Download the full-size image file, turned as displayed if you rotated it
@@ -525,7 +525,7 @@ The default view showing the image gallery with annotation overlays. Supports gr
 
 This tab appears when the dataset has images and its task has classes.
 
-Manage annotation classes for your dataset (view-only on phone-sized screens):
+On phone-sized screens this tab is view-only, but [Ask AI](../train/autotrain.md) can add or rename a class for you. On larger screens, manage annotation classes for your dataset:
 
 - **Class histogram**: Bar chart showing annotation count per class, sorted by frequency, with a linear/log scale toggle
 - **Class table**: Sortable, searchable table with index, name, annotation count, and image count
@@ -863,7 +863,7 @@ Copy or move images from one dataset you can edit into another, including a data
 1. In the source dataset, right-click an image in **Grid** or **Compact** view and choose **Copy** or **Cut**, or select images in **Table** view and press `Cmd/Ctrl+C` or `Cmd/Ctrl+X`. `Esc` clears the clipboard.
 2. Open the destination dataset, right-click an image and choose **Paste**, or press `Cmd/Ctrl+V`.
 
-Pasted images keep their labels, splits, and filenames, and an image identical to one the destination already holds in the same split is skipped. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
+Pasted images keep their labels, splits, and filenames, and an image identical to one the destination already holds in the same split is skipped, and its labels are not added to the image already there. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
 
 Classes are matched by name, ignoring case except for one- and two-character names, and a destination without classes takes the source's class list. When a pasted image uses a class the destination does not have, the **Map classes** dialog asks you to map each such class to a dataset class or a new class, or to clear its **Include** checkbox to drop that class's labels; the images are pasted either way.
 

@@ -206,7 +206,7 @@ class BasePredictor:
         """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
         im = im.to(self.device).permute(0, 3, 1, 2)  # transfer as uint8, then reorder on device, (n, 3, h, w)
         dtype = torch.half if self.model.fp16 else torch.float
-        if self.device.type == "cuda":  # flip the strided view, then one kernel writes the dense fp16/32 batch
+        if self.device.type in {"cuda", "mps"}:  # flip the strided view, then one kernel writes the dense fp16/32 batch
             im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
             return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))
         im = im.contiguous()  # dense first for a faster flip on CPU

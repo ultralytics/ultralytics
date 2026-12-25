@@ -69,7 +69,7 @@ To test images without writing code, open the [Predict tab in Ultralytics Platfo
 
 ## Inference Sources
 
-The table marks sources that load step by step with ✅. Use `stream=True` to iterate over them without retaining every result.
+Predict reads images only from `source`; `data` and `split` choose images for [validation](val.md), not here. To predict on one split of a dataset, pass its image directory, for example `source=path/to/dataset/images/test`. The table marks sources that load step by step with ✅. Use `stream=True` to iterate over them without retaining every result.
 
 | Source                                                | Example                                    | Type            | Notes                                                                                          |
 | ----------------------------------------------------- | ------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
@@ -81,7 +81,7 @@ The table marks sources that load step by step with ✅. Use `stream=True` to it
 | NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
 | torch                                                 | `torch.zeros(16,3,320,640)`                | `torch.Tensor`  | BCHW format with RGB channels `float32 (0.0-1.0)`.                                             |
 | list                                                  | `['image1.jpg', 'image2.jpg']`             | `list`          | Images run as one batch: paths, URLs, PIL, or arrays. PDFs, videos, and directories fail.      |
-| CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV or TXT file with paths to images, PDFs, videos, or directories.                            |
+| CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV or TXT file with local paths, not links, to images, PDFs, videos, or directories.          |
 | PDF ✅                                                | `'document.pdf'`                           | `str` or `Path` | [PDF file](#documents) from Ultralytics 8.4.253, one result per page.                          |
 | video ✅                                              | `'video.mp4'`                              | `str` or `Path` | Video file in formats like MP4, AVI, etc.                                                      |
 | directory ✅                                          | `'path/'`                                  | `str` or `Path` | Path to a directory containing images or videos. PDFs in it are skipped.                       |

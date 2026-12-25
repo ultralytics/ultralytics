@@ -479,7 +479,9 @@ class SegTaskAlignedAssigner(TaskAlignedAssigner):
                 pm = crop_mask(pm.view(-1, mh, mw), boxes[s, :m].reshape(-1, 4)).view(pm.shape)
                 gm, pmt = gt_masks[o].flatten(2).to(dtype), pm.to(dtype).transpose(1, 2)
                 blk = mh * mw if proto.device.type in {"cpu", "mps"} and mh * mw <= 1 << 24 else 2048  # exact FP32 sums
-                with autocast(False):  # intersections over <=2048-pixel blocks are exact FP16 integers, unlike BF16
+                with autocast(
+                    False, device=proto.device.type
+                ):  # intersections over <=2048-pixel blocks are exact FP16 integers, unlike BF16
                     inter = sum((gm[..., k : k + blk] @ pmt[:, k : k + blk]).float() for k in range(0, mh * mw, blk))
                 union = gm.sum(-1, dtype=torch.float)[..., None] + pmt.sum(1, dtype=torch.float)[:, None] - inter
                 ious[s, :, :m] = inter / union.clamp(min=1)

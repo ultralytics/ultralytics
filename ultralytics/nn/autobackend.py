@@ -235,7 +235,7 @@ class AutoBackend(nn.Module):
             model = deepcopy(model)  # retained backends require normal tensors for fusion and later mutation
 
         # Check if format supports FP16; PyTorch CPU FP16 is slow and breaks some models (e.g. RT-DETR returns no boxes)
-        fp16 &= format in {"onnx", "openvino", "engine"} or (format in {"pt", "torchscript"} and str(device) != "cpu")
+        fp16 &= format in {"pt", "torchscript"} and str(device) != "cpu"
 
         # Set device
         if (
@@ -425,14 +425,14 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.engine.exporter import export_formats
 
-        sf = export_formats()["Suffix"]
+        sf = (*export_formats()["Suffix"], ".mlmodel")
         if not is_url(p) and not isinstance(p, str):
             check_suffix(p, sf)
         name = Path(p).name.lower()
         # The suffix ending last wins, then the longest, i.e. 'best.pt.onnx' -> onnx, 'best_qnn.onnx' -> qnn
         matches = [
             (name.rfind(s) + len(s), len(s), f)
-            for s, f in zip([*sf, ".mlmodel"], [*export_formats()["Argument"], "coreml"])
+            for s, f in zip(sf, [*export_formats()["Argument"], "coreml"])
             if s in name
         ]
         format = max(matches)[2] if matches else None

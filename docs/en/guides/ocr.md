@@ -284,6 +284,9 @@ indicates that a baseline's default single checkpoint omits that script):
 | docTR (Mindee)           |    —     |      ~120 |      86.78 / 60.69       |               95.2 |          4,633.7 |       0.0 / 12.1        |
 | EasyOCR                  |    —     |      ~150 |      85.23 / 58.27       |            1,167.6 |         23,675.4 |       4.7 / 12.2        |
 
+For the test conditions, the cases where other systems score higher, and a script to compare the five sizes on your own
+pages, read the [YOLO26-OCR benchmark article](https://www.ultralytics.com/blog/ocr-benchmark).
+
 ### Runtime Speedups (`yolo26m-ocr.pt`)
 
 Exporting `yolo26m-ocr.pt` once via `model.export()` yields consistent speedups across GPU and CPU (`imgsz=1920`, no

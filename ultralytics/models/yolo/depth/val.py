@@ -31,6 +31,7 @@ class DepthValidator(DetectionValidator):
         """Initialize DepthValidator."""
         super().__init__(dataloader, save_dir, args, _callbacks)
         self.args.task = "depth"
+        self.metrics = DepthMetrics()
 
     def init_metrics(self, model: torch.nn.Module) -> None:
         """Initialize the DepthMetrics accumulator with the dataset's depth range."""

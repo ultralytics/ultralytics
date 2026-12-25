@@ -504,7 +504,8 @@ class BaseDataset(Dataset):
             elif mini > 1:
                 shapes[i] = [1, 1 / mini]
 
-        self.batch_shapes = np.ceil(np.array(shapes) * self.imgsz / self.stride + self.pad).astype(int) * self.stride
+        imgsz = max(self.imgsz) if isinstance(self.imgsz, (tuple, list)) else self.imgsz
+        self.batch_shapes = np.ceil(np.array(shapes) * imgsz / self.stride + self.pad).astype(int) * self.stride
         self.batch = bi  # batch index of image
 
     def __getitem__(self, index: int) -> dict[str, Any]:

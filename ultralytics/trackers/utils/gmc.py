@@ -194,7 +194,7 @@ class GMC:
         # Exclude detection regions from mask to avoid tracking detected objects
         if detections is not None:
             for det in detections:
-                tlbr = (det[:4] / self.downscale).astype(np.int_)
+                tlbr = np.maximum(0, (det[:4] / self.downscale).astype(np.int_))
                 mask[tlbr[1] : tlbr[3], tlbr[0] : tlbr[2]] = 0
 
         # Find keypoints and compute descriptors

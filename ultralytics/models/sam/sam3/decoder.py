@@ -106,6 +106,7 @@ class TransformerDecoderLayer(nn.Module):
                 memory_text.to(tgt.dtype),
                 memory_text.to(tgt.dtype),
                 key_padding_mask=text_attention_mask,
+                need_weights=False,
             )[0]
             tgt = tgt + self.catext_dropout(tgt2)
             tgt = self.catext_norm(tgt)
@@ -160,7 +161,7 @@ class TransformerDecoderLayer(nn.Module):
 
         # Self-attention
         q = k = self.with_pos_embed(tgt_o2o, tgt_query_pos_o2o)
-        tgt2 = self.self_attn(q, k, tgt_o2o, attn_mask=self_attn_mask)[0].to(tgt.dtype)
+        tgt2 = self.self_attn(q, k, tgt_o2o, attn_mask=self_attn_mask, need_weights=False)[0].to(tgt.dtype)
         tgt_o2o = tgt_o2o + self.dropout2(tgt2)
 
         # Recombine and normalize

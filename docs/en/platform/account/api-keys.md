@@ -14,7 +14,7 @@ keywords: Ultralytics Platform, API keys, ULTRALYTICS_API_KEY, yolo login, set e
 
 !!! note "Owner-Only"
 
-    Only the workspace owner can create, view, or revoke a workspace's **Ultralytics API keys**, because these keys authenticate as the workspace owner. Other members cannot view that key list. They can see external provider connection status, but cannot view full provider keys or change those connections. API keys themselves
+    Only workspace owners can create, view, or revoke a workspace's **Ultralytics API keys**, because these keys authenticate as the workspace owner. Other members cannot view that key list. They can see external provider connection status, but cannot view full provider keys or change those connections. API keys themselves
     cannot create or revoke other API keys. The one exception is [On Premise worker keys](#on-premise-worker-keys),
     which are revoked by disconnecting the host from the On Premise integration.
 
@@ -49,7 +49,7 @@ After creation, the key is displayed in a confirmation dialog:
 
 ## Provider Keys for Agents and Annotation
 
-[Agents](../agents.md), [class-prompted annotation](../data/annotation.md#class-prompted-smart-annotation) and [Generate Similar Images](../data/datasets.md#paid-image-generation-models) can use external providers. Annotation and image generation use the key saved in the dataset's workspace. Only the workspace owner can add, replace or remove keys. Team members can see which providers are connected.
+[Agents](../agents.md), [class-prompted annotation](../data/annotation.md#class-prompted-smart-annotation) and [Generate Similar Images](../data/datasets.md#paid-image-generation-models) can use external providers. Annotation and image generation use the key saved in the dataset's workspace. Only workspace owners can add, replace or remove keys. Team members can see which providers are connected.
 
 To connect a provider while annotating, select its model in the picker. For example, choose **Gemma 4 26B** under **Google**, enter a **Google Gemini** API key and click **Save Key**. You return to the same screen with Gemma selected.
 
@@ -193,7 +193,7 @@ API keys are scoped to the currently active workspace:
 - **Team workspace**: Keys authenticate as the team workspace owner, with full owner permissions in that workspace
 
 When switching workspaces in the sidebar, the API Keys section shows keys for that workspace. Because a workspace key
-carries owner permissions, only the workspace owner can create, view, or revoke one. See [Teams](teams.md) for role
+carries owner permissions, only workspace owners can create, view, or revoke one. See [Teams](teams.md) for role
 details.
 
 ### On Premise Worker Keys
@@ -264,7 +264,7 @@ Solutions:
 
 1. Verify you're the resource owner or have appropriate workspace access
 2. Check the key belongs to the correct workspace
-3. If you're managing keys in a team workspace, confirm you're the workspace owner — other roles get
+3. If you're managing keys in a team workspace, confirm you're a workspace owner — other roles get
    `Workspace owner access required`
 4. Create a new key if needed
 
@@ -302,8 +302,8 @@ Keys work across regions but access data in your account's region only.
 
 ### Can I share keys with team members?
 
-No — a team workspace key authenticates as the workspace owner, so only the owner can create or view one, and sharing it
-hands over owner permissions. Have each member create a key in their own personal workspace instead, and ask the owner
+No — a team workspace key authenticates as the workspace owner, so only owners can create or view one, and sharing it
+hands over owner permissions. Have each member create a key in their own personal workspace instead, and ask an owner
 to mint a dedicated workspace key for shared automation such as CI.
 
 ### Do keys work in every workspace I belong to?

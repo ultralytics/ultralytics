@@ -141,7 +141,7 @@ For a look ahead, explore [YOLO27 (Coming Soon)](models/yolo27.md). Its models a
 
 ### Why is the yolo command missing after installation?
 
-Activate the environment where you installed the package and run `python -m pip show ultralytics`. If Python finds the package, check that the environment’s executable directory is on your `PATH`. See [common installation issues](guides/yolo-common-issues.md).
+Activate the environment where you installed the package and run `python -m pip show ultralytics`. If Python finds the package, check that the environment’s executable directory is on your `PATH`. With `ultralytics>=8.4.255`, you can also replace `yolo` with `python -m ultralytics`. See [common installation issues](guides/yolo-common-issues.md).
 
 ### How do I install Ultralytics using pip?
 

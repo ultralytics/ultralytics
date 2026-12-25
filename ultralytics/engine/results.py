@@ -653,7 +653,9 @@ class Results(SimpleClass, DataExportMixin):
 
         # Plot Classify results
         if pred_probs is not None and show_probs:
-            text = "\n".join(f"{names[j] if names else j} {pred_probs.data[j]:.2f}" for j in pred_probs.top5)
+            text = "\n".join(
+                f"{names[j] if names else j} {c:.2f}" for j, c in zip(pred_probs.top5, pred_probs.top5conf.tolist())
+            )
             x = round(self.orig_shape[0] * 0.03)
             annotator.text([x, x], text, txt_color=txt_color, box_color=(64, 64, 64, 128))  # RGBA box
 
@@ -764,14 +766,26 @@ class Results(SimpleClass, DataExportMixin):
         if len(self) == 0:
             return "" if self.probs is not None else "(no detections), "
         if self.probs is not None:
-            return f"{', '.join(f'{self.names[j]} {self.probs.data[j]:.2f}' for j in self.probs.top5)}, "
+            return f"{', '.join(f'{self.names[j]} {c:.2f}' for j, c in zip(self.probs.top5, self.probs.top5conf.tolist()))}, "
         if boxes:
             counts = torch.as_tensor(boxes.cpu().cls, dtype=torch.int64).bincount()  # count on host, no GPU kernels
             return "".join(f"{n} {self.names[i]}{'s' * (n > 1)}, " for i, n in enumerate(counts.tolist()) if n > 0)
         if self.depth is not None:
             d = self.depth.data.reshape(-1)
-            d = d if (d > 0).all() else d[d > 0]  # skip the masked copy when every pixel is valid
-            return f"depth {float(d.min()):.2f}-{float(d.max()):.2f}m, " if len(d) else "depth (no valid pixels), "
+            for _ in range(2):
+                if not len(d):
+                    break
+                lo, hi = (
+                    torch.stack((d.min(), d.max())).tolist()
+                    if isinstance(d, torch.Tensor)
+                    else (float(d.min()), float(d.max()))
+                )
+                if lo > 0 and hi > 0:
+                    return f"depth {lo:.2f}-{hi:.2f}m, "
+                if hi <= 0:
+                    break
+                d = d[d > 0]
+            return "depth (no valid pixels), "
         return ""
 
     def save_txt(self, txt_file: str | Path, save_conf: bool = False) -> str:
@@ -814,7 +828,7 @@ class Results(SimpleClass, DataExportMixin):
         texts = []
         if probs is not None:
             # Classify
-            [texts.append(f"{probs.data[j]:.2f} {self.names[j]}") for j in probs.top5]
+            texts.extend(f"{c:.2f} {self.names[j]}" for j, c in zip(probs.top5, probs.top5conf.tolist()))
         elif boxes:
             # Detect/segment/pose
             boxes = boxes.cpu()  # one host transfer avoids per-box GPU syncs in the loop below

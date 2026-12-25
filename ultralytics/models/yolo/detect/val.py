@@ -148,7 +148,10 @@ class DetectionValidator(BaseValidator):
         native_model = model.model if getattr(model, "format", None) == "pt" else model
         if self.end2end and hasattr(native_model, "set_head_attr"):
             # Class filtering needs candidates before max_det truncation.
-            native_model.set_head_attr(max_det=max(self.args.max_det, 300), agnostic_nms=self.args.agnostic_nms)
+            native_model.set_head_attr(
+                max_det=max(self.args.max_det, 300),
+                agnostic_nms=self.args.agnostic_nms or (self.args.single_cls and self.args.classes is None),
+            )
         self.seen = 0
         self.jdict = []
         self.is_custom_json = self.args.save_json and self.args.task == "detect" and not (self.is_coco or self.is_lvis)
@@ -306,6 +309,12 @@ class DetectionValidator(BaseValidator):
             predn_scaled, records = predn, []
             if has_pred and (self.args.save_json or self.args.save_txt or self.coco_labels is not None):
                 predn_scaled = self.scale_preds(pred, pbatch)
+                predn_scaled = {
+                    **predn_scaled,
+                    "bboxes": predn_scaled["bboxes"].to(device),
+                    "conf": predn["conf"],
+                    "cls": predn["cls"],
+                }
                 if self.args.save_json:
                     first = len(self.jdict)
                     self.pred_to_json(predn_scaled, pbatch)

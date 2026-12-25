@@ -6,24 +6,23 @@ from copy import copy, deepcopy
 
 import torch
 
-from ultralytics.data import YOLOConcatDataset, build_yolo_dataset
+from ultralytics.data import YOLOConcatDataset
 from ultralytics.data.augment import LoadVisualPrompt
-from ultralytics.engine.trainer import BaseTrainer
 from ultralytics.models.yolo.detect import DetectionTrainer, DetectionValidator
 from ultralytics.models.yolo.segment import SegmentationValidator
 from ultralytics.nn.tasks import YOLOEModel, YOLOESegModel
 from ultralytics.utils import DEFAULT_CFG, RANK
-from ultralytics.utils.torch_utils import unwrap_model
 
+from ..world import WorldTrainer
 from ..world.train_world import WorldTrainerFromScratch
 from .val import YOLOEDetectValidator, YOLOESegValidator
 
 
-class YOLOETrainer(DetectionTrainer):
+class YOLOETrainer(WorldTrainer):
     """A trainer class for YOLOE object detection models.
 
-    This class extends DetectionTrainer to provide specialized training functionality for YOLOE models, including custom
-    model initialization, validation, and dataset building with multi-modal support.
+    This class extends WorldTrainer to provide specialized training functionality for YOLOE models, including custom
+    model initialization, validation, and cached text embeddings for multi-modal training.
 
     Attributes:
         loss_names (tuple): Names of loss components, derived from the loss dict returned by the criterion.
@@ -31,7 +30,6 @@ class YOLOETrainer(DetectionTrainer):
     Methods:
         get_model: Initialize and return a task-appropriate YOLOE model.
         get_validator: Return a task-appropriate YOLOE validator.
-        build_dataset: Build YOLO dataset with multi-modal support for training.
     """
 
     def __init__(self, cfg=DEFAULT_CFG, overrides: dict | None = None, _callbacks: dict | None = None):
@@ -44,7 +42,6 @@ class YOLOETrainer(DetectionTrainer):
         """
         if overrides is None:
             overrides = {}
-        assert not overrides.get("compile"), f"Training with 'model={overrides['model']}' requires 'compile=False'"
         overrides["overlap_mask"] = False
         super().__init__(cfg, overrides, _callbacks)
 
@@ -82,24 +79,6 @@ class YOLOETrainer(DetectionTrainer):
         """Return a task-appropriate YOLOE validator."""
         validator = YOLOESegValidator if self.args.task == "segment" else YOLOEDetectValidator
         return validator(self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks)
-
-    def build_dataset(self, img_path: str, mode: str = "train", batch: int | None = None):
-        """Build YOLO Dataset.
-
-        Args:
-            img_path (str): Path to the folder containing images.
-            mode (str): 'train' mode or 'val' mode, users are able to customize different augmentations for each mode.
-            batch (int, optional): Size of batches, this is for rectangular training.
-
-        Returns:
-            (Dataset): YOLO dataset configured for training or validation.
-        """
-        gs = max(int(unwrap_model(self.model).stride.max() if self.model else 0), 32)
-        return build_yolo_dataset(
-            self.args, img_path, batch, self.data, mode=mode, rect=mode == "val", stride=gs, multi_modal=mode == "train"
-        )
-
-    get_class_counts = BaseTrainer.get_class_counts  # cls channels are prompt positions, not dataset classes
 
 
 class YOLOEPETrainer(DetectionTrainer):
@@ -166,27 +145,7 @@ class YOLOETrainerFromScratch(YOLOETrainer, WorldTrainerFromScratch):
 
     This trainer combines YOLOE training capabilities with world training features, enabling training from scratch with
     text embeddings and grounding datasets.
-
-    Methods:
-        build_dataset: Build datasets for training with grounding support.
-        generate_text_embeddings: Generate and cache text embeddings for training.
     """
-
-    def build_dataset(self, img_path: list[str] | str, mode: str = "train", batch: int | None = None):
-        """Build YOLO Dataset for training or validation.
-
-        This method constructs appropriate datasets based on the mode and input paths, handling both standard YOLO
-        datasets and grounding datasets with different formats.
-
-        Args:
-            img_path (list[str] | str): Path to the folder containing images or list of paths.
-            mode (str): 'train' mode or 'val' mode, allowing customized augmentations for each mode.
-            batch (int, optional): Size of batches, used for rectangular training/validation.
-
-        Returns:
-            (YOLOConcatDataset | Dataset): The constructed dataset for training or validation.
-        """
-        return WorldTrainerFromScratch.build_dataset(self, img_path, mode, batch)
 
 
 class YOLOEPEFreeTrainer(YOLOEPETrainer, YOLOETrainerFromScratch):

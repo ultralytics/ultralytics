@@ -475,7 +475,7 @@ class RepConv(nn.Module):
                 kernel_value = np.zeros((self.c1, input_dim, 3, 3), dtype=np.float32)
                 for i in range(self.c1):
                     kernel_value[i, i % input_dim, 1, 1] = 1
-                self.id_tensor = torch.from_numpy(kernel_value).to(branch.weight.device)
+                self.id_tensor = torch.from_numpy(kernel_value).to(branch.weight)
             kernel = self.id_tensor
             running_mean = branch.running_mean
             running_var = branch.running_var

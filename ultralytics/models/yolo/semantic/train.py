@@ -80,7 +80,7 @@ class SemanticSegmentationTrainer(DetectionTrainer):
         """Return per-class pixel counts from training masks, optionally sampled to max_masks."""
         nc = self.data["nc"]
         k = 2 if nc == 1 else nc  # binary masks store the class as 1 and background as 0
-        pixel_counts = np.zeros(k, dtype=np.float32)
+        pixel_counts = np.zeros(k, dtype=np.int64)
         dataset = self.train_loader.dataset
         labels = getattr(dataset, "labels", [])
         indices = np.arange(len(labels))
@@ -93,13 +93,12 @@ class SemanticSegmentationTrainer(DetectionTrainer):
                 mask = dataset.load_mask(idx, image_shape=tuple(shape) if shape is not None else None)
             except Exception:  # noqa: S112
                 continue
-            if include_class is not None:
-                mask[~np.isin(mask, include_class)] = 255
-            valid = (mask >= 0) & (mask < k) & (mask != 255)
-            if valid.any():
-                classes, counts = np.unique(mask[valid], return_counts=True)
-                pixel_counts[classes.astype(int)] += counts
-        return pixel_counts[-nc:]
+            pixel_counts += np.bincount(mask.ravel(), minlength=max(k, 256))[:k]
+        if k > 255:
+            pixel_counts[255] = 0
+        if include_class is not None:
+            pixel_counts[~np.isin(np.arange(k), include_class)] = 0
+        return pixel_counts[-nc:].astype(np.float32)
 
     def compute_class_weights(self, class_counts):
         """Compute ENet inverse-log `(1/ln(1.02 + p))**cls_pw` weights (Paszke et al., 2016, arXiv:1606.02147)."""

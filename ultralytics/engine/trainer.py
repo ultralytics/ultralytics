@@ -627,17 +627,22 @@ class BaseTrainer:
 
                 # Log
                 if RANK in {-1, 0}:
-                    loss_length = len(self.tloss)
-                    pbar.set_description(
-                        ("%11s" * 2 + "%11.4g" * (2 + loss_length))
-                        % (
-                            f"{epoch + 1}/{self.epochs}",
-                            f"{self._get_memory():.3g}G",  # (GB) GPU memory util
-                            *self.tloss.values(),  # losses
-                            batch.get("cls", batch["img"]).shape[0],  # no. of instances
-                            batch["img"].shape[-1],  # imgsz, i.e 640
+                    if not pbar.disable and (
+                        i == 0 or i == nb - 1 or pbar._should_update(time.time() - pbar.last_print_t)
+                    ):
+                        loss_vals = (
+                            torch.stack([v.reshape(()) for v in self.tloss.values()]).tolist() if self.tloss else ()
                         )
-                    )
+                        pbar.set_description(
+                            ("%11s" * 2 + "%11.4g" * (2 + len(loss_vals)))
+                            % (
+                                f"{epoch + 1}/{self.epochs}",
+                                f"{self._get_memory():.3g}G",  # (GB) GPU memory util
+                                *loss_vals,  # losses
+                                batch.get("cls", batch["img"]).shape[0],  # no. of instances
+                                batch["img"].shape[-1],  # imgsz, i.e 640
+                            )
+                        )
                     if self.args.plots and ni in self.plot_idx:
                         self.plot_training_samples(batch, ni)
 
@@ -684,7 +689,7 @@ class BaseTrainer:
                     self.stop |= (time.time() - self.train_time_start) > (self.args.time * 3600)
 
                 # Save model
-                if (self.args.save or final_epoch) and self.save_model():
+                if (self.args.save or self.stop) and self.save_model():
                     self.run_callbacks("on_model_save")
 
             # Scheduler
@@ -693,7 +698,7 @@ class BaseTrainer:
             self.epoch_time_start = t
             if self.args.time:
                 mean_epoch_time = (t - self.train_time_start) / (epoch - self.start_epoch + 1)
-                self.epochs = self.args.epochs = math.ceil(self.args.time * 3600 / mean_epoch_time)
+                self.epochs = self.args.epochs = self.start_epoch + math.ceil(self.args.time * 3600 / mean_epoch_time)
                 nw = self._get_warmup_iterations(nb)
                 self._setup_scheduler()
                 self.scheduler.last_epoch = self.epoch  # do not move
@@ -1397,7 +1402,7 @@ class MultiTrainer:
                             [
                                 *_YOLO_CLI_COMMAND,
                                 "train",
-                                *(f"{k}={v}" for k, v in overrides.items()),
+                                *(f"{k}={v}" for k, v in overrides.items() if v != ""),
                             ],
                             check=True,
                         )

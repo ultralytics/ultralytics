@@ -88,7 +88,7 @@ class TensorRTBackend(BaseBackend):
                 dtype = trt.nptype(engine.get_tensor_dtype(name))
                 is_input = engine.get_tensor_mode(name) == trt.TensorIOMode.INPUT
                 shape = tuple(engine.get_tensor_shape(name))
-                profile_shape = tuple(engine.get_tensor_profile_shape(name, 0)[2]) if is_input else None
+                profile_shape = tuple(engine.get_tensor_profile_shape(name, 0)[1]) if is_input else None
             else:
                 name = engine.get_binding_name(i)
                 dtype = trt.nptype(engine.get_binding_dtype(i))
@@ -115,8 +115,13 @@ class TensorRTBackend(BaseBackend):
                 if self.is_trt10
                 else tuple(self.context.get_binding_shape(i))
             )
-            im = torch.from_numpy(np.empty(shape, dtype=dtype)).to(self.device)
+            im = torch.empty(
+                () if is_input and self.dynamic else shape,
+                dtype=torch.from_numpy(np.empty(0, dtype=dtype)).dtype,
+                device=self.device,
+            )
             self.bindings[name] = Binding(name, dtype, shape, im)
+        self.output_names.sort()
 
         # Replay the engine from one captured CUDA graph instead of relaunching every kernel, worth ~50 us per call.
         # A dynamic engine would recapture on every shape change, and DLA or an embedded NMS does host work mid-stream
@@ -182,4 +187,4 @@ class TensorRTBackend(BaseBackend):
         else:
             self.bindings[self.input].data.copy_(ims[0])  # the capture reads this address, so the input must land in it
             self.graph.replay()
-        return [self.bindings[x].data for x in sorted(self.output_names)]
+        return [self.bindings[x].data for x in self.output_names]

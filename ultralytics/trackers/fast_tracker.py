@@ -229,13 +229,15 @@ class FASTTracker(BYTETracker):
         refind: list[STrack] | None = None,
     ) -> None:
         """Activate new tracks, suppressing detections that heavily overlap already-active tracks."""
-        active_boxes = [t.xyxy for t in activated if t.is_activated]
-        if refind:
-            active_boxes.extend(t.xyxy for t in refind if t.is_activated)
-        active_boxes.extend(t.xyxy for t in self.tracked_stracks if t.state == TrackState.Tracked)
+        if not len(u_detection):
+            return
         suppress_on = self.init_iou_suppress < 1.0
-        active_stack = (
-            np.asarray(active_boxes, dtype=np.float32) if active_boxes else np.empty((0, 4), dtype=np.float32)
+        active_tracks = (
+            [t for t in activated if t.is_activated]
+            + [t for t in (refind or ()) if t.is_activated]
+            + [t for t in self.tracked_stracks if t.state == TrackState.Tracked]
+            if suppress_on
+            else []
         )
         for inew in u_detection:
             det = detections[inew]
@@ -243,13 +245,14 @@ class FASTTracker(BYTETracker):
                 continue
             if (
                 suppress_on
-                and len(active_stack)
-                and bbox_ioa(det.xyxy[None, :], active_stack, iou=True).max() >= self.init_iou_suppress
+                and active_tracks
+                and (1.0 - matching.iou_distance([det], active_tracks)).max() >= self.init_iou_suppress
             ):
                 continue
             det.activate(self.kalman_filter, self.frame_id)
             activated.append(det)
-            active_stack = np.concatenate([active_stack, det.xyxy[None, :]], axis=0)
+            if suppress_on:
+                active_tracks.append(det)
 
     def _remove_stale_lost(self, removed: list[STrack]) -> None:
         """Remove lost tracks, with a grace window for recently-occluded ones."""
@@ -289,28 +292,19 @@ class FASTTracker(BYTETracker):
         if len(u_track) == 0:
             return
 
-        # Build active-track box array once (vectorized cover check).
         active = [t for t in activated_stracks if t.is_activated and not t.is_occluded]
-        if len(active):
-            active_boxes = np.asarray([t.xyxy for t in active], dtype=np.float32)
-            active_ids = np.asarray([t.track_id for t in active])
-        else:
-            active_boxes = np.empty((0, 4), dtype=np.float32)
-            active_ids = np.empty((0,), dtype=np.int64)
-
         unmatched = [r_tracked[i] for i in u_track]
-        unmatched_boxes = (
-            np.asarray([t.xyxy for t in unmatched], dtype=np.float32)
-            if unmatched
-            else np.empty((0, 4), dtype=np.float32)
-        )
-
-        if active_boxes.size and unmatched_boxes.size:
-            cov = bbox_ioa(active_boxes, unmatched_boxes)  # (A, U) = intersection / unmatched-track area
+        if active and unmatched:
+            if unmatched[0].angle is not None:
+                cov = 1.0 - matching.iou_distance(active, unmatched)
+            else:
+                active_boxes = np.asarray([t.xyxy for t in active], dtype=np.float32)
+                unmatched_boxes = np.asarray([t.xyxy for t in unmatched], dtype=np.float32)
+                cov = bbox_ioa(active_boxes, unmatched_boxes)  # (A, U) = intersection / unmatched-track area
             # Avoid self-match: zero out entries that correspond to the same track id.
+            active_ids = np.asarray([t.track_id for t in active])
             unm_ids = np.asarray([t.track_id for t in unmatched])
-            same = active_ids[:, None] == unm_ids[None, :]
-            cov[same] = 0.0
+            cov[active_ids[:, None] == unm_ids[None, :]] = 0.0
             max_cov = cov.max(axis=0)  # per unmatched track, max fraction of its area covered by an active track
         else:
             max_cov = np.zeros(len(unmatched), dtype=np.float32)

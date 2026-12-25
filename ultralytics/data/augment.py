@@ -844,7 +844,8 @@ class MixUp(BaseMixTransform):
         """
         r = params["r"]
         labels2 = labels["mix_labels"][0]
-        labels["img"] = (labels["img"] * r + labels2["img"] * (1 - r)).astype(np.uint8)
+        img = cv2.addWeighted(labels["img"], r, labels2["img"], 1 - r, 0)
+        labels["img"] = img[..., None] if img.ndim == 2 else img
         return labels
 
     def apply_instances(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1234,16 +1235,15 @@ class RandomPerspective(BaseTransform):
         M = params["M"]
         scale = params["scale"]
 
-        bboxes = self.apply_bboxes(instances.bboxes, M)
-
         segments = instances.segments
         keypoints = instances.keypoints
-        # Drop objects crossing the projection plane (w = 0), e.g. at Mosaic canvas corners, as they flip into huge boxes
-        pts = segments if len(segments) else instances.bboxes[:, [0, 1, 2, 3, 0, 3, 2, 1]].reshape(-1, 4, 2)
-        w = pts @ M[2, :2] + M[2, 2]  # projective divisor
-        # Update bboxes if there are segments.
+        if self.perspective:  # drop objects crossing the projection plane (w = 0), which flip into huge boxes
+            pts = segments if len(segments) else instances.bboxes[:, [0, 1, 2, 3, 0, 3, 2, 1]].reshape(-1, 4, 2)
+            w = pts @ M[2, :2] + M[2, 2]  # projective divisor
         if len(segments):
             bboxes, segments = self.apply_segments(segments, M)
+        else:
+            bboxes = self.apply_bboxes(instances.bboxes, M)
 
         if keypoints is not None:
             keypoints = self.apply_keypoints(keypoints, M, params["size"])
@@ -1254,9 +1254,11 @@ class RandomPerspective(BaseTransform):
         # Filter instances
         instances.scale(scale_w=scale, scale_h=scale, bbox_only=True)
         # Make the bboxes have the same scale with new_bboxes
-        i = (w.min(1) * w.max(1) > 0) & self.box_candidates(
+        i = self.box_candidates(
             box1=instances.bboxes.T, box2=new_instances.bboxes.T, area_thr=0.01 if len(segments) else 0.10
         )
+        if self.perspective:
+            i &= w.min(1) * w.max(1) > 0
         labels["instances"] = new_instances[i]
         labels["cls"] = cls[i]
         return labels
@@ -1306,17 +1308,18 @@ class RandomPerspective(BaseTransform):
             bboxes (np.ndarray): Unclipped bounding boxes in xyxy format with shape (N, 4).
             segments (np.ndarray): Transformed segments with shape (N, K, 2).
         """
-        n, num = segments.shape[:2]
+        n = len(segments)
         if n == 0:
             return [], segments
 
-        xy = np.ones((n * num, 3), dtype=segments.dtype)
-        xy[:, 0], xy[:, 1] = segments.reshape(-1, 2).T  # per-column operations are much faster than on (N, 2)
-        xy = (xy @ M.T).reshape(n, num, 3)  # transform
-        x, y, w = xy.transpose(2, 0, 1)
-        x /= w
-        y /= w
-        return np.stack((x.min(1), y.min(1), x.max(1), y.max(1)), 1), xy[..., :2]
+        x, y = segments[..., 0], segments[..., 1]
+        nx = x * M[0, 0] + y * M[0, 1] + M[0, 2]
+        ny = x * M[1, 0] + y * M[1, 1] + M[1, 2]
+        if M[2, 0] or M[2, 1] or M[2, 2] != 1:
+            w = x * M[2, 0] + y * M[2, 1] + M[2, 2]
+            nx /= w
+            ny /= w
+        return np.stack((nx.min(1), ny.min(1), nx.max(1), ny.max(1)), 1), np.stack((nx, ny), -1)
 
     def apply_keypoints(self, keypoints: np.ndarray, M: np.ndarray, size: tuple[int, int]) -> np.ndarray:
         """Apply affine transformation to keypoints.
@@ -2012,13 +2015,16 @@ class CopyPaste(BaseMixTransform):
         if instances2 is None:
             instances2 = deepcopy(instances)
             instances2.fliplr(w)
+        else:
+            instances2.convert_bbox(format="xyxy")
+            instances2.denormalize(*labels2["img"].shape[:2][::-1])
 
         ioa = bbox_ioa(instances2.bboxes, instances.bboxes)
         indexes = np.nonzero((ioa < 0.30).all(1))[0]
         indexes = indexes[np.argsort(ioa.max(1)[indexes])]
         selected = indexes[: round(self.p * len(indexes))]
 
-        im_new = np.zeros((h, w), np.uint8)
+        im_new = np.zeros((h, w), np.uint8) if len(selected) else None
 
         params["instances"] = instances
         params["instances2"] = instances2
@@ -2038,10 +2044,12 @@ class CopyPaste(BaseMixTransform):
         Returns:
             (dict): Updated labels with pasted objects.
         """
-        im = labels["img"].copy()
-
-        instances2 = params["instances2"]
         selected = params["selected"]
+        if not len(selected):
+            return labels
+
+        im = labels["img"].copy()
+        instances2 = params["instances2"]
         im_new = params["im_new"]
 
         for j in selected:
@@ -2084,7 +2092,7 @@ class CopyPaste(BaseMixTransform):
     def apply_semantic(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
         """Apply CopyPaste to semantic segmentation masks."""
         mask = labels.get("semantic_mask")
-        if mask is None:
+        if mask is None or not len(params["selected"]):
             return labels
 
         source = labels.get("mix_labels", [{}])[0].get("semantic_mask") if self.mode == "mixup" else cv2.flip(mask, 1)
@@ -2309,6 +2317,7 @@ class Albumentations(BaseTransform):
                     segments = moved[:n].reshape(segments.shape)[i]
                     instances = Instances(segments2boxes(segments), segments, keypoints, normalized=False)
                     instances.clip(w, h, preserve_obb=self.preserve_obb)
+                    i = i[instances.remove_zero_area_boxes()]
                     instances.normalize(w, h)
                 else:
                     if keypoints is not None:

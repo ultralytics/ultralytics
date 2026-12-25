@@ -564,8 +564,12 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
         for image_path in TQDM(image_paths, desc=f"Processing {phase} images"):
             if image_path.suffix != ".png" or not (orig_label_dir / f"{image_path.stem}.txt").is_file():
                 continue  # skip non-PNG files and unlabeled background images
-            img = cv2.imread(str(image_path))
-            h, w = img.shape[:2]
+            with open(image_path, "rb") as f:
+                hdr = f.read(24)
+            if len(hdr) == 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+                w, h = int.from_bytes(hdr[16:20], "big"), int.from_bytes(hdr[20:24], "big")
+            else:
+                h, w = cv2.imread(str(image_path)).shape[:2]
             convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
 
 
@@ -681,7 +685,8 @@ def yolo_bbox2segment(
         boxes[:, 0:4:2] *= w
         boxes[:, 1:4:2] *= h
         res = sam_model(label["im_file"], bboxes=xywh2xyxy(boxes), verbose=False, save=False, device=device)[0]
-        label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]  # kept masks
+        if res.masks is not None:
+            label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]
 
     save_dir = Path(save_dir) if save_dir else Path(im_dir).parent / "labels-segment"
     for label in dataset.labels:

@@ -149,7 +149,13 @@ def _orthogonalize(grads, updates):
         # Newton-Schulz) while the fill below and every write-back below stay contiguous
         X = torch.zeros(len(items), items[0][1].size(0), cols, device=device, dtype=dtype)
         torch._foreach_add_([X[j, : m.size(0)] for j, (_, m, _) in enumerate(items)], [m for _, m, _ in items])
-        X = zeropower_via_newtonschulz5(X).contiguous().to(grads[items[0][0]].dtype).mul_(scale)
+        X = (
+            zeropower_via_newtonschulz5(X)
+            .to(dtype=grads[items[0][0]].dtype, memory_format=torch.contiguous_format)
+            .contiguous()
+        )
+        if scale != 1:
+            X.mul_(scale)
         for j, (i, m, stride) in enumerate(items):
             x = X[j, : m.size(0)]
             updates[i] = x.as_strided(grads[i].shape, stride) if stride else x.reshape(grads[i].shape)

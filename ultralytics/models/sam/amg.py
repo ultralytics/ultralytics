@@ -222,12 +222,13 @@ def remove_small_regions(mask: np.ndarray, area_thresh: float, mode: str) -> tup
     small_regions = [i + 1 for i, s in enumerate(sizes) if s < area_thresh]
     if not small_regions:
         return mask, False
-    fill_labels = [0, *small_regions]
+    keep = np.zeros(n_labels, dtype=bool)
+    keep[[0, *small_regions]] = True
     if not correct_holes:
-        # If every region is below threshold, keep largest
-        fill_labels = [i for i in range(n_labels) if i not in fill_labels] or [int(np.argmax(sizes)) + 1]
-    mask = np.isin(regions, fill_labels)
-    return mask, True
+        keep = ~keep
+        if not keep.any():  # If every region is below threshold, keep largest
+            keep[int(np.argmax(sizes)) + 1] = True
+    return keep[regions], True
 
 
 def batched_mask_to_box(masks: torch.Tensor) -> torch.Tensor:

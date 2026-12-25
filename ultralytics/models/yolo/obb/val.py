@@ -236,7 +236,7 @@ class OBBValidator(DetectionValidator):
                 merged_results[image_id].append([r[0] + x, r[1] + y, *r[2:], d["score"], d["category_id"] - 1])
             for image_id, bbox in merged_results.items():
                 bbox = torch.tensor(bbox)
-                max_wh = torch.max(bbox[:, :2]).item() * 2
+                max_wh = (bbox[:, :2].clamp(min=0) + bbox[:, 2:4]).max().item() * 2
                 c = bbox[:, 6:7] * max_wh  # classes
                 scores = bbox[:, 5]  # scores
                 b = bbox[:, :5].clone()

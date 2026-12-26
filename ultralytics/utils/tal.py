@@ -339,8 +339,8 @@ class TaskAlignedAssigner(nn.Module):
             - Valid boxes with a side smaller than stride_val are enlarged to stride_val about their center.
         """
         gt_bboxes_xywh = xyxy2xywh(gt_bboxes)
-        wh = gt_bboxes_xywh[..., 2:]
-        wh.masked_fill_((wh < self.stride_val) & mask_gt.bool(), self.stride_val)
+        wh = gt_bboxes_xywh[..., 2:]  # no masked_fill_ on this view: wrong on MPS with torch<2.5
+        gt_bboxes_xywh[..., 2:] = wh.masked_fill((wh < self.stride_val) & mask_gt.bool(), self.stride_val)
         gt_bboxes = xywh2xyxy(gt_bboxes_xywh)
 
         lt, rb = gt_bboxes.unsqueeze(2).chunk(2, 3)  # (b, n_boxes, 1, 2) left-top, right-bottom
@@ -509,8 +509,8 @@ class RotatedTaskAlignedAssigner(TaskAlignedAssigner):
             (torch.Tensor): Boolean mask of positive anchors with shape (b, n_boxes, h*w).
         """
         gt_bboxes_clone = gt_bboxes.clone()
-        wh = gt_bboxes_clone[..., 2:4]
-        wh.masked_fill_((wh < self.stride_val) & mask_gt.bool(), self.stride_val)
+        wh = gt_bboxes_clone[..., 2:4]  # no masked_fill_ on this view: wrong on MPS with torch<2.5
+        gt_bboxes_clone[..., 2:4] = wh.masked_fill((wh < self.stride_val) & mask_gt.bool(), self.stride_val)
 
         # (b, n_boxes, 5) --> (b, n_boxes, 4, 2)
         corners = xywhr2xyxyxyxy(gt_bboxes_clone)

@@ -331,49 +331,39 @@ def convert_coco(
         annotations = defaultdict(list)
         for ann in data["annotations"]:
             annotations[ann["image_id"]].append(ann)
-        if use_segments and any(
-            isinstance(a.get("segmentation"), dict) and not a.get("iscrowd") for a in data["annotations"]
+        if (
+            use_segments
+            and not use_keypoints
+            and any(isinstance(a.get("segmentation"), dict) and not a.get("iscrowd") for a in data["annotations"])
         ):
             check_requirements("faster-coco-eval>=1.6.7")  # decodes RLE masks
             from faster_coco_eval.core.mask import decode, segmToRle
 
         dropped = False
-        created_dirs: set[Path] = set()
-        row_fmts: dict[int, str] = {}
+        created_dirs = set()
         # Write labels file
         for img_id, anns in TQDM(annotations.items(), desc=f"Annotations {json_file}"):
             img = images[img_id]
             h, w = img["height"], img["width"]
             f = Path(img["coco_url"]).relative_to("http://images.cocodataset.org") if lvis else Path(img["file_name"])
 
-            bboxes = []
-            segments = []
-            keypoints = []
+            rows = []
             for ann in anns:
                 if ann.get("iscrowd", False):
                     continue
                 # The COCO box format is [top left x, top left y, width, height]
                 bx, by, bw, bh = ann["bbox"]
-                bw_n, bh_n = bw / w, bh / h
-                if bw_n <= 0 or bh_n <= 0:  # if w <= 0 or h <= 0
+                if bw <= 0 or bh <= 0:  # if w <= 0 or h <= 0
                     continue
 
                 cls = coco80[ann["category_id"] - 1] if cls91to80 else ann["category_id"] - 1  # class
-                box = [cls, (bx + bw * 0.5) / w, (by + bh * 0.5) / h, bw_n, bh_n]
+                box = [cls, (bx + bw / 2) / w, (by + bh / 2) / h, bw / w, bh / h]
                 if use_keypoints:
-                    kpts = ann.get("keypoints") or []
-                    if not any(kpts[2::3]):  # no labeled keypoints, ignored by COCO eval
+                    k = ann.get("keypoints") or []
+                    if not any(k[2::3]):  # no labeled keypoints, ignored by COCO eval
                         continue
-                    keypoints.append(
-                        box
-                        + [
-                            v
-                            for i in range(0, len(kpts), 3)
-                            for v in (kpts[i] / w, kpts[i + 1] / h, float(kpts[i + 2]))
-                        ]
-                    )
-                bboxes.append(box)
-                if use_segments:
+                    rows.append(box + [v for i in range(0, len(k), 3) for v in (k[i] / w, k[i + 1] / h, k[i + 2])])
+                elif use_segments:
                     seg = ann.get("segmentation")
                     if isinstance(seg, dict) and seg.get("size") == [h, w]:  # RLE mask, decode its outer contours
                         mask = decode(segmToRle(seg, w, h))
@@ -381,26 +371,19 @@ def convert_coco(
                         seg = [c.ravel().tolist() for c in contours]
                     s, fell_back, _ = _convert_coco_polygon_to_yolo(seg, box, w, h)
                     dropped |= fell_back
-                    segments.append([cls, *s])
+                    rows.append([cls, *s])
+                else:
+                    rows.append(box)
 
             # Write inside fn, absolute and '..' file_names (e.g. Label Studio upload paths) keep only the file name
             label_file = (fn / (f.name if f.anchor or ".." in f.parts else f)).with_suffix(".txt")
-            parent = label_file.parent
-            if parent not in created_dirs:
+            if (parent := label_file.parent) not in created_dirs:
                 parent.mkdir(parents=True, exist_ok=True)  # file_name may include subfolders
                 created_dirs.add(parent)
             with open(label_file, "a" if lvis else "x", encoding="utf-8") as file:  # "x" rejects images sharing a label
-                rows = keypoints if use_keypoints else segments if use_segments else bboxes
-                lines = []
-                for line in dict.fromkeys(map(tuple, rows)):
-                    n = len(line)
-                    fmt = row_fmts.get(n)
-                    if fmt is None:
-                        fmt = row_fmts[n] = ("%g " * n)[:-1] + "\n"
-                    lines.append(fmt % line)
-                file.writelines(lines)
+                file.writelines(("%g " * len(line)).rstrip() % line + "\n" for line in dict.fromkeys(map(tuple, rows)))
 
-        if dropped and not use_keypoints:  # segments are unused when keypoints own the output
+        if dropped:
             LOGGER.warning(
                 f"{json_file}: annotations without a usable polygon, because the segmentation is missing, "
                 "empty, or not a point list or RLE mask, use a segment shaped like their bounding box."

@@ -220,8 +220,8 @@ class AutoBackend(nn.Module):
             fp16 (bool): Enable half-precision inference. Supported only on specific backends.
             fuse (bool): Fuse Conv2D + BatchNorm layers for optimization.
             verbose (bool): Enable verbose logging.
-            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 CPUs and
-                for FP16 on NVIDIA CUDA outside Windows.
+            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 and
+                Linux ARM CPUs and for FP16 on NVIDIA CUDA outside Windows.
             end2end (bool, optional): Select the native detection head before fusion; None preserves its current mode.
         """
         super().__init__()
@@ -270,7 +270,7 @@ class AutoBackend(nn.Module):
             supported = device_type == "cuda" or (
                 TORCH_1_13
                 and device_type == "cpu"
-                and platform.machine() in {"AMD64", "x86_64"}
+                and platform.machine() in {"AMD64", "x86_64", "aarch64"}
                 and torch.backends.mkldnn.is_available()
                 and torch.backends.mkldnn.enabled
             )

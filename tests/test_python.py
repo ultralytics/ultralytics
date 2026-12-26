@@ -241,7 +241,7 @@ def test_autobackend_memory_format(tmp_path):
 
     cpu_supported = (
         TORCH_1_13
-        and platform.machine() in {"AMD64", "x86_64"}
+        and platform.machine() in {"AMD64", "x86_64", "aarch64"}
         and torch.backends.mkldnn.is_available()
         and torch.backends.mkldnn.enabled
     )

@@ -164,6 +164,7 @@ weights/
 *.mlmodel
 *.mlpackage
 *.torchscript
+*.pt2
 *.tflite
 *.h5
 *.mnn

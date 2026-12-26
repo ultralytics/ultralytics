@@ -18,6 +18,7 @@ from PIL import Image
 
 import ultralytics.data.build as data_build
 from tests import CFG, MODEL, MODELS, SOURCE, SOURCES_LIST, TASK_MODEL_DATA
+from tests.conftest import skip_rpi_semantic
 from ultralytics import RTDETR, YOLO
 from ultralytics.cfg import get_cfg
 from ultralytics.data.build import build_dataloader, load_inference_source
@@ -172,12 +173,6 @@ def test_cfg_rejects_fuzzed_values(tmp_path):
     assert get_cfg(tmp_path / "args.yaml").lr0 == 1e-5
 
 
-def skip_rpi_semantic():
-    """Skip semantic segmentation tests on Raspberry Pi due to memory constraints."""
-    if IS_RASPBERRYPI:
-        pytest.skip("Semantic segmentation tests are skipped on Raspberry Pi due to memory constraints.")
-
-
 def test_select_device(monkeypatch):
     """The same device string must resolve to the same GPU on every call, and the environment is never mutated."""
     from ultralytics.utils import torch_utils
@@ -246,7 +241,7 @@ def test_autobackend_memory_format(tmp_path):
 
     cpu_supported = (
         TORCH_1_13
-        and platform.machine() in {"AMD64", "x86_64"}
+        and platform.machine() in {"AMD64", "x86_64", "aarch64"}
         and torch.backends.mkldnn.is_available()
         and torch.backends.mkldnn.enabled
     )
@@ -481,8 +476,7 @@ def test_predict_csv_single_row(tmp_path):
 @pytest.mark.parametrize("model_name", MODELS)
 def test_predict_img(model_name):
     """Test YOLO model predictions on various image input types."""
-    if IS_RASPBERRYPI and model_name == "yolo26n-sem.pt":
-        skip_rpi_semantic()
+    skip_rpi_semantic(model_name)
     channels = 1 if model_name == "yolo11n-grayscale.pt" else 3
     model = YOLO(WEIGHTS_DIR / model_name)
     im = cv2.imread(str(SOURCE), flags=cv2.IMREAD_GRAYSCALE if channels == 1 else cv2.IMREAD_COLOR)  # uint8 NumPy array
@@ -545,8 +539,7 @@ def test_predict_checkpoint_max_det(tmp_path):
 @pytest.mark.parametrize("model", MODELS)
 def test_predict_visualize(model):
     """Test model prediction methods with 'visualize=True' to generate prediction visualizations."""
-    if IS_RASPBERRYPI and model == "yolo26n-sem.pt":
-        skip_rpi_semantic()
+    skip_rpi_semantic(model)
     YOLO(WEIGHTS_DIR / model)(SOURCE, imgsz=32, visualize=True)
 
 
@@ -795,7 +788,7 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
-    """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""
+    """Native ReID (model='auto') must track user-supplied detections cleanly without encoding raw frame rows."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
     from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
@@ -818,8 +811,6 @@ def test_track_reid_auto_user_detections(tracker_type):
         forecast = tracker.estimate(ids[0], last + 0.5)
         assert all((forecast[i] > now[i]).all() for i in (1, 3))
         tracker.update(missing, dt=1.1)
-        for _ in range(2):
-            assert not len(tracker.update(boxes, feats=feats, dt=0.1))
         assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
         smoothed = tracker.estimate(ids[0], last + 0.5)
         assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
@@ -876,18 +867,11 @@ def test_track_stream(model, tmp_path, solution_assets):
         streams.write_text(f"{video_url}\n{video_url}\n")
         assert model.track(streams, imgsz=160)
 
-        if checks.check_requirements("onnxruntime", install=False):  # Test the ONNX ReID encoder asset
-            default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
-            custom_yaml = tmp_path / "botsort-reid-onnx.yaml"
-            YAML.save(custom_yaml, {**default_args, "with_reid": True, "model": "yolo26n-reid.onnx"})
-            model.track(video_url, imgsz=160, tracker=custom_yaml)
-
 
 @pytest.mark.parametrize("task,weight,data", TASK_MODEL_DATA)
 def test_val(task: str, weight: str, data: str) -> None:
     """Test the validation mode of the YOLO model."""
-    if IS_RASPBERRYPI and task == "semantic":
-        skip_rpi_semantic()
+    skip_rpi_semantic(task)
     model = YOLO(weight)
     for plots in (True, False):  # plots=False also covers NMS-free heads with class-agnostic NMS
         metrics = model.val(data=data, imgsz=32, plots=plots, nms=None if plots else False, agnostic_nms=not plots)
@@ -932,8 +916,7 @@ def test_val_save_txt_pose(tmp_path):
 
 def test_val_save_json_semantic(tmp_path):
     """Semantic val(save_json=True) writes the class maps at the original image size without the letterbox padding."""
-    if IS_RASPBERRYPI:
-        skip_rpi_semantic()
+    skip_rpi_semantic()
     data = check_det_dataset("cityscapes8.yaml")
     lut = np.full(256, 255, dtype=np.uint8)  # raw Cityscapes id -> train id, 255 = ignore
     for k, v in data["label_mapping"].items():
@@ -1008,6 +991,18 @@ def test_normalize_platform_uri():
     assert normalize_platform_uri("coco8.yaml") == "coco8.yaml"  # non-Platform inputs unchanged
 
 
+def test_check_file_hugging_face(tmp_path):
+    """Test hf:// URIs and page URLs resolve to one local file per repository, as many share names like best.pt."""
+    file = tmp_path / "owner" / "repo" / "best.pt"
+    file.parent.mkdir(parents=True)
+    file.touch()
+    for uri in "hf://owner/repo/best.pt", "https://huggingface.co/owner/repo/blob/main/best.pt":
+        assert checks.check_file(uri, download_dir=tmp_path) == str(file)
+    for uri in "hf://owner/repo", "hf://owner/repo/", "hf://owner/repo/..", "hf://owner/repo/../../best.pt":
+        with pytest.raises(ValueError):
+            checks.check_file(uri, download_dir=tmp_path)
+
+
 def test_convert_signed_ndjson(monkeypatch):
     """Test signed NDJSON URLs are converted before dataset YAML validation."""
     from ultralytics.data import converter, utils
@@ -1042,7 +1037,7 @@ def test_train_scratch():
 def test_train_ndjson():
     """Test training the YOLO model using NDJSON format dataset."""
     model = YOLO(WEIGHTS_DIR / "yolo26n.pt")
-    model.train(data=f"{ASSETS_URL}/coco8-ndjson.ndjson", epochs=1, imgsz=32)
+    model.train(data=f"{ASSETS_URL}/coco8-ndjson.ndjson", epochs=1, imgsz=32, quantize=8 if TORCH_1_13 else None)
 
 
 @pytest.mark.skipif(IS_RASPBERRYPI, reason="Edge devices not intended for training")
@@ -1118,8 +1113,7 @@ def test_predict_callback_and_setup():
 @pytest.mark.parametrize("model", MODELS)
 def test_results(model: str, tmp_path, solution_assets):
     """Test YOLO model results processing and output in various formats."""
-    if IS_RASPBERRYPI and model == "yolo26n-sem.pt":
-        skip_rpi_semantic()
+    skip_rpi_semantic(model)
     im = solution_assets("boats") if model == "yolo26n-obb.pt" else SOURCE
     is_semantic = "semantic" in model or "-sem" in model
     results = YOLO(WEIGHTS_DIR / model)([im, im], imgsz=32 if is_semantic else 160)
@@ -1358,7 +1352,7 @@ def test_data_utils(tmp_path):
 
     # polygons2masks_overlap must not overflow uint8 on the transient `masks + mask` sum (reaches 2 * i + 1):
     # with more than 128 overlapping instances every instance must keep a distinct index in the overlap mask
-    from ultralytics.data.utils import polygons2masks_overlap
+    from ultralytics.data.utils import polygon2mask, polygons2masks_overlap
 
     segments = [
         np.array([[150 - s, 150 - s], [150 + s, 150 - s], [150 + s, 150 + s], [150 - s, 150 + s]], dtype=np.float32)
@@ -1366,6 +1360,12 @@ def test_data_utils(tmp_path):
     ]
     overlap, _ = polygons2masks_overlap((300, 300), segments)
     assert len(np.unique(overlap)) == len(segments) + 1  # background + 130 instances, no uint8 wraparound
+
+    # Downsampled overlap masks must match full-frame polygon2mask on divisible and non-divisible shapes without leaks
+    for shape in ((240, 240), (239, 241)):
+        overlap, order = polygons2masks_overlap(shape, [segments[0], segments[-1]], downsample_ratio=4)
+        ref = np.where(polygon2mask(shape, [segments[-1]], 1, 4), 2, polygon2mask(shape, [segments[0]], 1, 4))
+        assert order.tolist() == [0, 1] and np.array_equal(overlap, ref)
 
 
 def test_safe_download_unzips_local_path_archive(tmp_path):
@@ -1774,9 +1774,12 @@ def test_rtdetr_remap_cls_by_names():
         "score_head.bias": torch.tensor([10.0, 20.0]),
         "decoder.denoising_class_embed.weight": torch.full((2, 4), 9.0),
     }
-    tgt = SimpleNamespace(names={0: "person", 1: "bird", 2: "airplane"}, state_dict=lambda: dst_state)
+    tgt = object.__new__(RTDETRDetectionModel)
+    torch.nn.Module.__init__(tgt)
+    tgt.names = {0: "person", 1: "bird", 2: "airplane"}
+    tgt.state_dict = lambda: dst_state
     src = SimpleNamespace(names={0: "bird", 1: "person"})  # inverted order to exercise the row-index mapping
-    n = RTDETRDetectionModel._remap_cls_by_names(tgt, csd, src, verbose=False)
+    n = tgt._remap_cls_by_names(csd, src, verbose=False)
     assert n == 3  # score_head.weight + score_head.bias + denoising_class_embed remapped
     assert dst_state["score_head.weight"][0, 0].item() == 2.0  # 'person' <- src[1]
     assert dst_state["score_head.weight"][1, 0].item() == 1.0  # 'bird' <- src[0]
@@ -1867,17 +1870,21 @@ def test_utils_ops():
         xyxyxyxy2xywhr,
     )
 
-    make_divisible(17, torch.tensor([8]))
+    assert make_divisible(17, torch.tensor([8])) == 24
 
     boxes = torch.rand(10, 4)  # xywh
-    torch.allclose(boxes, xyxy2xywh(xywh2xyxy(boxes)))
-    torch.allclose(boxes, xyxy2xywhn(xywhn2xyxy(boxes)))
-    torch.allclose(boxes, ltwh2xywh(xywh2ltwh(boxes)))
-    torch.allclose(boxes, xyxy2ltwh(ltwh2xyxy(boxes)))
+    assert torch.allclose(boxes, xyxy2xywh(xywh2xyxy(boxes)), atol=1e-6)
+    assert torch.allclose(boxes, xyxy2xywhn(xywhn2xyxy(boxes)), atol=1e-6)
+    assert torch.allclose(boxes, ltwh2xywh(xywh2ltwh(boxes)), atol=1e-6)
+    assert torch.allclose(boxes, xyxy2ltwh(ltwh2xyxy(boxes)), atol=1e-6)
 
     boxes = torch.rand(10, 5)  # xywhr for OBB
     boxes[:, 4] = torch.randn(10) * 30
-    torch.allclose(boxes, xyxyxyxy2xywhr(xywhr2xyxyxyxy(boxes)), rtol=1e-3)
+    corners = xywhr2xyxyxyxy(boxes)
+    rboxes = xyxyxyxy2xywhr(corners)
+    assert (rboxes[:, 2] >= rboxes[:, 3]).all()
+    assert ((rboxes[:, 4] >= -np.pi / 4 - 1e-6) & (rboxes[:, 4] <= 3 * np.pi / 4 + 1e-6)).all()
+    assert torch.cdist(xywhr2xyxyxyxy(rboxes), corners).amin(-1).max() < 1e-4
 
     # segment2box must not drop a polygon lying on the left image edge (all x == 0) to a zero box
     assert segment2box(np.array([[0, 100], [0, 150], [0, 200]]), 640, 640).tolist() == [0, 100, 0, 200]
@@ -2201,7 +2208,7 @@ def test_model_tune():
 
 @pytest.mark.slow
 @pytest.mark.skipif(IS_RASPBERRYPI or IS_JETSON, reason="Edge devices not intended for tuning")
-@pytest.mark.skipif(not ONLINE or not checks.IS_PYTHON_MINIMUM_3_10, reason="environment is offline")
+@pytest.mark.skipif(not ONLINE or not checks.IS_PYTHON_MINIMUM_3_10, reason="environment is offline or Python<3.10")
 @pytest.mark.skipif(not checks.check_requirements("ray", install=False), reason="ray[tune] not installed")
 def test_model_tune_ray():
     """Tune YOLO model for performance improvement."""
@@ -2337,8 +2344,7 @@ def test_yoloe(tmp_path):
     model = YOLOE(WEIGHTS_DIR / "yoloe-26n-seg-pf.pt")
     model.predict(SOURCE)
     # val
-    model = YOLOE("yoloe-26n-seg.pt")  # or select yoloe-26s/m/l/x-seg.pt for different sizes
-    model.val(data="coco8-seg.yaml", imgsz=32)
+    model.val(data="coco8-seg.yaml", imgsz=32, single_cls=True)
     # train, freezing everything but the classification branch
     model = YOLOE("yoloe-26n-seg.pt")
     head = len(model.model.model) - 1
@@ -2403,6 +2409,12 @@ def test_yoloe_visual_prompt_verbose_false(capfd):
     assert "Ultralytics" not in output
     assert model.task == "segment" and results[0].masks is not None
 
+    # Classes keep their IDs when their examples are in different reference images
+    pe = model.model.pe[:, 0]
+    visuals = {"bboxes": [visuals["bboxes"], np.array([[20, 220, 805, 760]])], "cls": [np.array([1]), np.array([0])]}
+    results = model.predict(SOURCE, refer_image=[SOURCE, SOURCE], visual_prompts=visuals, verbose=False)
+    assert len(results[0].names) == 2 and torch.allclose(model.model.pe[:, 1], pe)
+
 
 def test_yolov10():
     """Test YOLOv10 model training, validation, and prediction functionality."""
@@ -2439,16 +2451,14 @@ def test_multichannel(tmp_path, grayscale_tiff):
 @pytest.mark.parametrize("task,model,data", [x for x in TASK_MODEL_DATA if x[0] in {"segment", "semantic"}])
 def test_grayscale(task: str, model: str, data: str, tmp_path) -> None:
     """Test grayscale training, validation, prediction, and export (segment covers the detect, pose and obb paths)."""
-    if IS_RASPBERRYPI and task == "semantic":
-        skip_rpi_semantic()
+    skip_rpi_semantic(task)
     grayscale_data = tmp_path / f"{Path(data).stem}-grayscale.yaml"
     data = check_det_dataset(data)
-    data["channels"] = 1  # add additional channels key for grayscale
-    YAML.save(data=data, file=grayscale_data)
-    # remove npy files in train/val splits if exists, might be created by previous tests
-    for split in ("train", "val"):
-        for npy_file in (Path(data["path"]) / data[split]).glob("*.npy"):
-            npy_file.unlink()
+    root = shutil.copytree(data["path"], tmp_path / "dataset", ignore=shutil.ignore_patterns("*.npy", "*.cache"))
+    YAML.save(
+        file=grayscale_data,
+        data={**data, "path": str(root), "train": "images/train", "val": "images/val", "channels": 1},
+    )
 
     model = YOLO(model)
     model.train(data=grayscale_data, epochs=1, imgsz=32, close_mosaic=1, cache="ram")

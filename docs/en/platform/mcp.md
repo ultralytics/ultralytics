@@ -30,7 +30,7 @@ The **Ultralytics** MCP server is listed in the Claude and ChatGPT directories n
 3. Sign in to your Ultralytics account and click **Allow**.
 4. In a conversation, enable the **Ultralytics** connector from the **+** button in the message box.
 
-The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps, and in Claude Code when you sign in there with the same Claude account.
+The connector then works in Claude on the web, Claude Desktop, and the Claude mobile apps, and in Claude Code when you sign in there with the same Claude account. For a worked example, see [how to build a parcel counter with Ultralytics in Claude](https://www.ultralytics.com/blog/ultralytics-mcp-in-claude).
 
 ### Claude Code
 
@@ -125,7 +125,7 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
 
 ## Verify the Connection
 
-Ask “Which Ultralytics account am I connected to, and how many datasets do I have?” The assistant can answer with `account_summary` using only **View**. Check the username before asking it to make changes. For a team project, include the project URL.
+Ask "Which Ultralytics account am I connected to, and how many datasets do I have?" The assistant can answer with `account_summary` using only **View**. Check the username before asking it to make changes. For a team project, include the project URL.
 
 ## What the Assistant Can Do
 

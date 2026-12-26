@@ -116,7 +116,7 @@ Ultralytics publishes the following images to [Docker Hub](https://hub.docker.co
 | [`latest-python-export`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-python-export)     | Linux AMD64 Python 3.13 CPU image with export dependencies                                                                           | [`Dockerfile-python-export`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-python-export)     |
 | [`latest-cpu`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-cpu)                         | Linux AMD64 CPU image with Bash as the default command                                                                               | [`Dockerfile-cpu`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-cpu)                         |
 | [`latest-jupyter`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-jupyter)                 | Linux AMD64 CPU image with JupyterLab and Ultralytics tutorial notebooks                                                             | [`Dockerfile-jupyter`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-jupyter)                 |
-| [`latest-arm64`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-arm64)                     | Linux ARM64 Python 3.13 CPU image for Apple silicon, [Raspberry Pi](raspberry-pi.md), and other ARM64 systems                        | [`Dockerfile-arm64`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-arm64)                     |
+| [`latest-arm64`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-arm64)                     | Linux ARM64 Python 3.14 CPU image for Apple silicon, [Raspberry Pi](raspberry-pi.md), and other ARM64 systems                        | [`Dockerfile-arm64`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-arm64)                     |
 | [`latest-nvidia-arm64`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-nvidia-arm64)       | Linux ARM64 for [DGX Spark](nvidia-dgx-spark.md) and PyTorch on Thor (JetPack 7.1); bundled TensorRT lacks JetPack support           | [`Dockerfile-nvidia-arm64`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-nvidia-arm64)       |
 | [`latest-jetson-jetpack6`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-jetson-jetpack6) | Linux ARM64 for [NVIDIA Jetson](nvidia-jetson.md) devices running [JetPack 6](https://developer.nvidia.com/embedded/jetpack-sdk-61)  | [`Dockerfile-jetson-jetpack6`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-jetson-jetpack6) |
 | [`latest-jetson-jetpack5`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-jetson-jetpack5) | Linux ARM64 for [NVIDIA Jetson](nvidia-jetson.md) devices running [JetPack 5](https://developer.nvidia.com/embedded/jetpack-sdk-512) | [`Dockerfile-jetson-jetpack5`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-jetson-jetpack5) |
@@ -124,11 +124,11 @@ Ultralytics publishes the following images to [Docker Hub](https://hub.docker.co
 | [`latest-runner`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-runner)                   | Linux AMD64 CUDA image for a self-hosted GitHub Actions GPU runner                                                                   | [`Dockerfile-runner`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-runner)                   |
 | [`latest-runner-cpu`](https://hub.docker.com/r/ultralytics/ultralytics/tags?name=latest-runner-cpu)           | Linux AMD64 image for a self-hosted GitHub Actions CPU runner                                                                        | [`Dockerfile-runner-cpu`](https://github.com/ultralytics/ultralytics/blob/main/docker/Dockerfile-runner-cpu)           |
 
-The AMD64 GPU images (`latest`, `latest-export`, and `latest-runner`) use PyTorch 2.15 and CUDA 13.2. Check the [host driver's CUDA support](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html) with `nvidia-smi` before launching them; installing a newer container does not upgrade the host driver. [CUDA 13 removes support](https://docs.nvidia.com/cuda/archive/13.0.0/cuda-toolkit-release-notes/index.html#deprecated-architectures) for Maxwell, Pascal, and Volta GPUs, including Tesla P100 and V100.
+The AMD64 GPU images (`latest`, `latest-export`, and `latest-runner`) use PyTorch 2.16 and CUDA 13.2. Check the [host driver's CUDA support](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html) with `nvidia-smi` before launching them; installing a newer container does not upgrade the host driver. [CUDA 13 removes support](https://docs.nvidia.com/cuda/archive/13.0.0/cuda-toolkit-release-notes/index.html#deprecated-architectures) for Maxwell, Pascal, and Volta GPUs, including Tesla P100 and V100.
 
 The Conda Dockerfile is available for [local builds](conda-quickstart.md#ultralytics-conda-docker-image); automated publishing of `latest-conda` is disabled, so that registry tag does not contain these updates.
 
-The Python, CPU, Jupyter, and CPU runner images use Python 3.14. The Python export image uses the `latest-python-3.13` base, built from the same `Dockerfile-python` with `--build-arg PYTHON_VERSION=3.13`, because CoreML and PaddlePaddle do not support Python 3.14 yet.
+The Python, CPU, Jupyter, ARM64, and CPU runner images use Python 3.14. The Python export image uses the `latest-python-3.13` base, built from the same `Dockerfile-python` with `--build-arg PYTHON_VERSION=3.13`, because CoreML and PaddlePaddle do not support Python 3.14 yet.
 
 Tags beginning with `latest` track the most recently published main-branch build. Versioned tags replace the `latest` prefix with an Ultralytics release, such as `VERSION`, `VERSION-cpu`, or `VERSION-jetson-jetpack6`. Use a versioned tag for a reproducible environment.
 
@@ -242,7 +242,7 @@ Start a container that mounts the directory, installs those packages, and serves
 
 ```bash
 sudo docker run -d --name yolo-api --ipc=host -p 127.0.0.1:8000:8000 -v "$(pwd)":/w -w /w ultralytics/ultralytics:latest-cpu \
-  bash -c "pip install fastapi uvicorn python-multipart && uvicorn app:app --host 0.0.0.0 --port 8000"
+  bash -c "uv pip install --system fastapi uvicorn python-multipart && uvicorn app:app --host 0.0.0.0 --port 8000"
 ```
 
 The first start installs the packages and downloads `yolo26n.pt` into the mounted directory. Follow it with `sudo docker logs -f yolo-api`, and once it shows `Uvicorn running on http://0.0.0.0:8000`, send an image from the host:
@@ -314,7 +314,7 @@ Ultralytics images ship headless OpenCV, so first install the GUI build of OpenC
 
 ```bash
 apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libsm6
-pip uninstall -y opencv-python-headless && pip install opencv-python
+uv pip uninstall --system opencv-python-headless && uv pip install --system opencv-python
 ```
 
 Now you can display graphical applications inside your Docker container. For example, you can run the following [CLI command](../usage/cli.md) to visualize the [predictions](../modes/predict.md) from a [YOLO26 model](../models/yolo26.md):

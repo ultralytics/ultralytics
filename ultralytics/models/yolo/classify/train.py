@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import copy
 from typing import Any
 
 import numpy as np
@@ -10,11 +9,12 @@ import torch
 
 from ultralytics.data import ClassificationDataset, build_dataloader
 from ultralytics.engine.trainer import BaseTrainer
-from ultralytics.models import yolo
 from ultralytics.nn.tasks import ClassificationModel
 from ultralytics.utils import DEFAULT_CFG, RANK
 from ultralytics.utils.plotting import plot_images
-from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, is_parallel, torch_distributed_zero_first
+from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, torch_distributed_zero_first, unwrap_model
+
+from .val import ClassificationValidator
 
 
 class ClassificationTrainer(BaseTrainer):
@@ -48,6 +48,9 @@ class ClassificationTrainer(BaseTrainer):
         >>> trainer.train()
     """
 
+    task = "classify"
+    validator_cls = ClassificationValidator
+
     def __init__(self, cfg=DEFAULT_CFG, overrides: dict[str, Any] | None = None, _callbacks: dict | None = None):
         """Initialize a ClassificationTrainer object.
 
@@ -56,22 +59,16 @@ class ClassificationTrainer(BaseTrainer):
             overrides (dict[str, Any], optional): Dictionary of parameter overrides for the default configuration.
             _callbacks (dict, optional): Dictionary of callback functions to be executed during training.
         """
-        if overrides is None:
-            overrides = {}
-        overrides["task"] = "classify"
-        overrides["multi_scale"] = 0.0  # classification batches are never rescaled
+        overrides = {**(overrides or {}), "multi_scale": 0.0}  # classification batches are never rescaled
         if overrides.get("imgsz") is None and not overrides.get("resume"):
             overrides["imgsz"] = 224
         super().__init__(cfg, overrides, _callbacks)
 
-    def set_model_attributes(self):
-        """Set the YOLO model's class names from the loaded dataset."""
-        self.model.names = self.data["names"]
-
     def get_class_counts(self):
         """Return per-class image counts from the training dataset."""
-        classes = {s[0]: s[1] for s in self.train_loader.dataset.samples}  # count each tiled source once
-        return np.bincount(list(classes.values()), minlength=self.data["nc"]).astype(np.float32)
+        labels = list({s[0]: s[1] for s in self.train_loader.dataset.samples}.values())  # count tiled sources once
+        counts = np.sum(labels, 0) if self.data.get("multi_label") else np.bincount(labels, minlength=self.data["nc"])
+        return counts.astype(np.float32)
 
     def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
         """Return a modified PyTorch model configured for training YOLO classification.
@@ -85,6 +82,7 @@ class ClassificationTrainer(BaseTrainer):
             (ClassificationModel): Configured PyTorch model for classification.
         """
         model = ClassificationModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
+        model.model[-1].multi_label = self.data.get("multi_label", False)  # sigmoid instead of softmax scores
         if weights:
             model.load(weights)
 
@@ -124,6 +122,7 @@ class ClassificationTrainer(BaseTrainer):
             augment=mode == "train",
             prefix="train" if mode == "train" else self.args.split,
             names=self.data["names"],
+            data=self.data,
         )
 
     def get_dataloader(self, dataset_path: str, batch_size: int = 16, rank: int = 0, mode: str = "train"):
@@ -154,10 +153,7 @@ class ClassificationTrainer(BaseTrainer):
         )
         # Attach inference transforms
         if mode != "train":
-            if is_parallel(self.model):
-                self.model.module.transforms = loader.dataset.torch_transforms
-            else:
-                self.model.transforms = loader.dataset.torch_transforms
+            unwrap_model(self.model).transforms = loader.dataset.torch_transforms
         return loader
 
     def preprocess_batch(self, batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
@@ -166,21 +162,11 @@ class ClassificationTrainer(BaseTrainer):
         batch["cls"] = batch["cls"].to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         return batch
 
-    def progress_string(self) -> str:
-        """Return a formatted string showing training progress."""
-        return ("\n" + "%11s" * (4 + len(self.loss_names))) % (
-            "Epoch",
-            "GPU_mem",
-            *self.loss_names,
-            "Instances",
-            "Size",
-        )
-
     def get_validator(self):
         """Return an instance of ClassificationValidator for validation."""
-        return yolo.classify.ClassificationValidator(
-            self.test_loader, self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
+        validator = super().get_validator()
+        validator.metrics.multi_label = self.data.get("multi_label", False)  # metric keys are read before validation
+        return validator
 
     def plot_training_samples(self, batch: dict[str, torch.Tensor], ni: int):
         """Plot training samples with their annotations.

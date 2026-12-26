@@ -45,7 +45,7 @@ Ask AI uses the [Platform CLI](https://github.com/ultralytics/sdk), `ul cloud`, 
 
 ### Sign in to the Platform CLI
 
-Install the CLI in your agent’s Python 3.11+ environment. In that terminal, replace `YOUR_API_KEY` with a [Platform API key](../account/api-keys.md) and verify the account. Keep the key out of chat.
+Install the CLI in your agent's Python 3.11+ environment. In that terminal, replace `YOUR_API_KEY` with a [Platform API key](../account/api-keys.md) and verify the account. Keep the key out of chat.
 
 ```bash
 pip install -U ultralytics

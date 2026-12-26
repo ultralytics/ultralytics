@@ -8,11 +8,11 @@
 nc: 80 # number of classes
 scales: # model compound scaling constants, i.e. 'model=yoloe-v8n.yaml' will call yoloe-v8.yaml with scale 'n'
   # [depth, width, max_channels]
-  n: [0.33, 0.25, 1024] # YOLOE-v8n summary: 148 layers, 3695183 parameters, 3695167 gradients, 19.5 GFLOPs
-  s: [0.33, 0.50, 1024] # YOLOE-v8s summary: 148 layers, 12759880 parameters, 12759864 gradients, 51.0 GFLOPs
-  m: [0.67, 0.75, 768] # YOLOE-v8m summary: 188 layers, 28376158 parameters, 28376142 gradients, 110.5 GFLOPs
-  l: [1.00, 1.00, 512] # YOLOE-v8l summary: 228 layers, 46832050 parameters, 46832034 gradients, 204.5 GFLOPs
-  x: [1.00, 1.25, 512] # YOLOE-v8x summary: 228 layers, 72886377 parameters, 72886361 gradients, 309.3 GFLOPs
+  n: [0.33, 0.25, 1024] # YOLOE-v8n summary: 164 layers, 5538406 parameters, 5538390 gradients, 9.5 GFLOPs
+  s: [0.33, 0.50, 1024] # YOLOE-v8s summary: 164 layers, 14763350 parameters, 14763334 gradients, 29.8 GFLOPs
+  m: [0.67, 0.75, 768] # YOLOE-v8m summary: 204 layers, 31327398 parameters, 31327382 gradients, 80.7 GFLOPs
+  l: [1.00, 1.00, 512] # YOLOE-v8l summary: 244 layers, 51165430 parameters, 51165414 gradients, 167.6 GFLOPs
+  x: [1.00, 1.25, 512] # YOLOE-v8x summary: 244 layers, 78752134 parameters, 78752118 gradients, 260.9 GFLOPs
 
 # YOLOv8.0n backbone
 backbone:

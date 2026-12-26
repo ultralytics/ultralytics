@@ -178,7 +178,7 @@ COMBO_POOL = [
     ("train", "hsv_h=1.0 hsv_s=0.0 degrees=180 perspective=0.001"),
     ("val", "save_json=True"),
     ("val", "split=train"),
-    ("val", "end2end=True max_det=5"),
+    ("val", "nms=False max_det=5"),
     ("val", "agnostic_nms=True conf=0.9 iou=0.1"),
     ("predict", "save_txt=True save_conf=True save_crop=True"),
     ("predict", "visualize=True"),
@@ -198,7 +198,7 @@ COMBO_POOL = [
     ("export", "simplify=False"),
     ("export", "opset=12"),
     ("export", "quantize=fp16"),
-    ("export", "end2end=True max_det=10"),
+    ("export", "nms=False max_det=10"),
 ]
 TASK_COMBO_POOL = [
     ("train", "depth", "dlog=0.5 dgrad=1.0 dlam=0.0"),
@@ -354,7 +354,7 @@ def make_dataset(root, mutation):
                 images / f"{i}.{extension}"
             )
             # mixed-background leaves only the odd images labelled, the batch composition all-background misses
-            (labels / f"{i}.txt").write_text("" if mutation == "mixed-background" and i % 2 == 0 else rows)
+            (labels / f"{i}.txt").write_bytes(("" if mutation == "mixed-background" and i % 2 == 0 else rows).encode())
     if mutation == "missing-val-dir":
         shutil.rmtree(root / "images" / "val")
     yaml = f"path: {root}\ntrain: images/train\nval: images/val\nnames:\n  0: item\n"
@@ -588,7 +588,8 @@ def run_trial(trial, timeout=None):
     workdir = Path(tempfile.mkdtemp(prefix="fuzz-trial-"))
     argv = list(trial["argv"])
     if mode == "export":  # exports write beside the model file: copy the weight in so shared weights_dir stays clean
-        src = Path(next(a for a in argv if a.startswith("model=")).split("=", 1)[1])
+        idx = next(i for i, a in enumerate(argv) if a.startswith("model="))
+        src = Path(argv[idx].split("=", 1)[1])
         if not src.exists():  # bare weight name: resolve via the package downloader (no-op on the precached cache)
             from ultralytics.utils import WEIGHTS_DIR
             from ultralytics.utils.downloads import attempt_download_asset
@@ -596,7 +597,7 @@ def run_trial(trial, timeout=None):
             src = Path(attempt_download_asset(WEIGHTS_DIR / src.name))
         local = workdir / src.name
         shutil.copy2(src, local)
-        argv = [a if not a.startswith("model=") else f"model={local}" for a in argv]
+        argv[idx] = f"model={local}"
     else:
         argv.append(f"project={workdir / 'runs'}")
     from ultralytics.cfg import _YOLO_CLI_COMMAND  # same invocation trainer/tuner use to respawn the CLI
@@ -708,6 +709,7 @@ def classify(trial, rc, stderr):
         # Intentional unsupported-choice errors are expected; abstract "not implemented" gaps keep their signatures
         (exc == "NotImplementedError" and re.search(r"not supported|(?:doesn't|does not) support", stderr))
         or (exc == "NotImplementedError" and "not found in list of available optimizers" in stderr)
+        or (exc == "ValueError" and "momentum" in trial["mutated"] and "Invalid beta parameter" in stderr)
         or (exc == "ValueError" and "Expected `mode` to be `flip` or `mixup`" in stderr)
         or (
             exc == "ValueError"
@@ -857,7 +859,7 @@ def cmd_fuzz(args):
     new_keys, duplicate_samples, saturated_samples = [], 0, 0
     log.info(f"[fuzz] history: {len(history)} commands explored in the last {HISTORY_DAYS} days")
     for base in corpus:  # canaries first: unmutated corpus must pass or the environment itself is broken
-        if time.time() > deadline or (args.max_trials and n >= args.max_trials):
+        if time.time() >= deadline or (args.max_trials and n >= args.max_trials):
             break
         explored.add(command_hash(base["argv"]))
         execute(dict(base), canary=True)
@@ -1056,7 +1058,7 @@ def cmd_report(args):
         created += 1
 
     if new_t2:  # T2 validation gaps roll up into one umbrella issue; only its creation counts against the cap
-        lines = [f"- `{f['command']}` → {f['title']} `<!-- fuzz-signature: {f['signature']} -->`" for f in new_t2]
+        lines = [f"- `{f['command']}` → {f['title']} <!-- fuzz-signature: {f['signature']} -->" for f in new_t2]
         comment = f"New CLI validation gaps found by [fuzzing]({run_url}):\n\n" + "\n".join(lines)
         if umbrella and umbrella["state"] == "OPEN":
             gh(

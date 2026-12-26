@@ -22,6 +22,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from ultralytics import __version__
+from ultralytics.cfg import QUANTIZE_ALIASES
 from ultralytics.data.augment import LetterBox
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
@@ -258,21 +259,22 @@ class OCRModel(nn.Module):
         format: str = "openvino",
         output: str | Path | None = None,
         imgsz: int | list[int] | tuple[int, int] | None = None,
-        workspace: float = 4.0,
+        workspace: float | None = 4.0,
         device: str | int | None = None,
         **kwargs: Any,
     ) -> Path:
         """Export this `.pt` OCR model to a presaved OpenVINO directory or single-file TensorRT `.engine`."""
+        fmt = format.lower().strip()
         if bad := {
             k: v
             for k, v in kwargs.items()
             if k != "model"
             and not (k == "mode" and v == "export")
-            and not (k == "quantize" and v in {None, 16})
+            and not (k == "quantize" and QUANTIZE_ALIASES.get(str(v).lower(), v) in {None, 16})
+            and not (k == "optimize" and isinstance(v, bool) and fmt in {"engine", "tensorrt"})
             and (k not in DEFAULT_CFG_DICT or v != DEFAULT_CFG_DICT[k])
         }:
             raise ValueError(f"Unsupported OCR export arguments: {bad}")
-        fmt = format.lower().strip()
         src_path = Path(self.pt_path)
         raw_imgsz = imgsz or self.args.get("imgsz", 1920)
         sz = max(int(x) for x in raw_imgsz) if isinstance(raw_imgsz, (list, tuple)) else int(raw_imgsz)
@@ -361,12 +363,14 @@ class OCRModel(nn.Module):
                             "output2": {2: "h4", 3: "w4"},
                         },
                     )
+                    optimize = bool(kwargs.get("optimize", False))
                     onnx2engine(
                         str(det_onnx),
                         det_eng,
                         workspace=workspace,
                         quantize=16,
                         profiles={"images": ((1, 3, 32, 32), (1, 3, 1280, 1920), (1, 3, 2048, 2048))},
+                        optimize=optimize,
                     )
                     torch2onnx(
                         head_m,
@@ -377,7 +381,14 @@ class OCRModel(nn.Module):
                         output_names=["output0", "output1"],
                         dynamic=head_dyn,
                     )
-                    onnx2engine(str(head_onnx), head_eng, workspace=workspace, quantize=16, profiles=head_prof)
+                    onnx2engine(
+                        str(head_onnx),
+                        head_eng,
+                        workspace=workspace,
+                        quantize=16,
+                        profiles=head_prof,
+                        optimize=optimize,
+                    )
                     det_b, head_b = det_eng.read_bytes(), head_eng.read_bytes()
                     meta_b = json.dumps({**base_meta, "det_bytes": len(det_b)}, ensure_ascii=False).encode("utf-8")
                     tmp_eng.write_bytes(len(meta_b).to_bytes(4, "little") + meta_b + det_b + head_b)
@@ -402,6 +413,12 @@ class _OCRRuntime(BaseBackend):
         self.names, self.task, self.dynamic = {0: "text"}, "ocr", True
 
     def load_model(self, weight: OCRModel | str | Path) -> None:
+        if isinstance(weight, (str, Path)) and Path(weight).suffix.lower() == ".pt":
+            from ultralytics.nn.tasks import load_checkpoint
+
+            loaded = load_checkpoint(weight)[0]
+            if isinstance(loaded, OCRModel):
+                weight = loaded
         if isinstance(weight, OCRModel):
             self.format = "pt"
             self.device = select_device(self._dev_arg, verbose=False)
@@ -553,10 +570,10 @@ class OCRPredictor(BasePredictor):
                     horiz = abs(uy) >= abs(ux)
                     lo, hi, o, pos = (bottom, top, oy.value, uy > 0) if horiz else (left, right, ox.value, ux > 0)
                     if hi > lo and (o - lo if pos else hi - o) > 0.45 * (hi - lo):
-                        tlo, thi = tp.get_charbox(idx)[horiz::2]
-                        if thi > tlo:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
+                        t0, t1 = tp.get_charbox(idx)[horiz::2]
+                        if t1 > t0:  # trim fake math-font descent; keep tight box for top-origin glyphs (√, ∑, ∫)
                             cut = (4 * o - (hi if pos else lo)) / 3
-                            a, b = (tlo, thi) if (tlo < cut if pos else thi > cut) else (cut, hi) if pos else (lo, cut)
+                            a, b = (t0, t1) if (t0 < cut if pos else t1 > cut) else (cut, hi) if pos else (lo, cut)
                             left, bottom, right, top = (left, a, right, b) if horiz else (a, bottom, b, top)
                 x1, y1, x2, y2 = to_px(left, bottom, right, top)
                 if x2 <= x1 and y2 <= y1:
@@ -691,8 +708,13 @@ class OCRPredictor(BasePredictor):
             width = (48 * cr[:, 2] / cr[:, 3].clamp(min=1.0)).round().long().clamp(1, 3200)
             groups: dict[int, list[int]] = {}
             for i, wi in enumerate(width.tolist()):
-                groups.setdefault(max(192, math.ceil(wi / 64) * 64), []).append(i)
-            words, scores, batches, cap = [""] * len(cr), cr.new_zeros(len(cr)), [], (16384 if p0.is_cuda else 4096)
+                bw = (
+                    next((b for b in (192, 320, 512, 768, 1024) if wi <= b), math.ceil(wi / 64) * 64)
+                    if p0.is_cuda
+                    else max(192, math.ceil(wi / 64) * 64)
+                )
+                groups.setdefault(bw, []).append(i)
+            words, scores, batches, cap = [""] * len(cr), cr.new_zeros(len(cr)), [], (32768 if p0.is_cuda else 4096)
             for bw, ix in groups.items():
                 step = max(1, min(64, cap // bw))
                 for s in range(0, len(ix), step):
@@ -716,23 +738,15 @@ class OCRPredictor(BasePredictor):
                     words[idx] = "".join(vocab[c] for c in row if 0 < c < n_vocab)
             return words, scores.cpu().tolist()
 
+        words, scores_list = decode_crops(crops)
         top = torch.topk(crops[:, 2], min(8, len(crops))).indices.tolist()
-        top_w, top_s = decode_crops(crops[top])
-        if sum(top_s) < 0.84 * len(top_s):
+        if (top_sum := sum(scores_list[i] for i in top)) < 0.84 * len(top):
             opp = crops[top].clone()
             opp[:, 4] += math.pi
-            opp_w, opp_s = decode_crops(opp)
-            if sum(opp_s) > sum(top_s):
+            if sum(decode_crops(opp)[1]) > top_sum:
                 angle += math.pi
                 crops[:, 4] += math.pi
-                top_w, top_s = opp_w, opp_s
-        words, scores_list = [""] * len(crops), [0.0] * len(crops)
-        for idx, wd, sc in zip(top, top_w, top_s):
-            words[idx], scores_list[idx] = wd, sc
-        top_set = set(top)
-        if rest := [i for i in range(len(crops)) if i not in top_set]:
-            for idx, wd, sc in zip(rest, *decode_crops(crops[rest])):
-                words[idx], scores_list[idx] = wd, sc
+                words, scores_list = decode_crops(crops)
         kept_idx = [i for i in range(len(words)) if words[i] and scores_list[i] >= 0.6]
         items = [
             {

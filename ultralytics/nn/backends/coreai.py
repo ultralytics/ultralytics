@@ -42,6 +42,11 @@ class CoreAIBackend(BaseBackend):
         self.fp16 = "float16" in str(descriptor.input_descriptor(self._input_name).dtype)
         self.apply_metadata(self.read_metadata(w))
 
+    def __del__(self) -> None:
+        """Close the private asyncio event loop owned by this backend."""
+        if (loop := getattr(self, "_loop", None)) is not None and not loop.is_closed():
+            loop.close()
+
     def forward(self, im: torch.Tensor) -> list:
         """Run inference through the Core AI runtime.
 

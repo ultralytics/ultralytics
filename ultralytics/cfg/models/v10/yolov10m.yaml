@@ -6,7 +6,7 @@
 
 # Parameters
 nc: 80 # number of classes
-scales: # model compound scaling constants, i.e. 'model=yolov10n.yaml' uses the 'n' scale
+scales: # model compound scaling constants, i.e. 'model=yolov10m.yaml' uses the 'm' scale
   # [depth, width, max_channels]
   m: [0.67, 0.75, 768]
 

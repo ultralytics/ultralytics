@@ -98,7 +98,7 @@ Directly below, one card per task metric shows the final value over a sparkline 
 
 The **Run Information** card records how the run executed: status, start time, runtime, compute cost with the GPU and hourly rate, the `ultralytics` version, host details (hostname, environment, OS, Python, CPU, GPU), the parent model, the pinned dataset version, Git repository, branch and commit when the run reported them, and a reproducible `yolo train` command you can copy.
 
-While a run is active the card shows live progress — epoch counter, progress bar, elapsed time, ETA, accruing cost — and a **Cancel** button. If a run fails, an error banner replaces it with the captured error and a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher).
+While a run is active the card shows live progress — epoch counter, progress bar, elapsed time, ETA, accruing cost — and a **Cancel** button. If a run fails, an error banner replaces it with the captured error and a **View full console logs** action, plus **Diagnose with AI** and **Retry Training** (Editor role or higher, or an add-on that allows training).
 
 Below it, **Training Configuration** lists every hyperparameter used and **Performance Metrics** lists the final evaluation results. Both tables are searchable and have an **Export data** menu (Copy JSON, Download CSV, Download JSON).
 
@@ -175,7 +175,7 @@ Create and manage dedicated inference endpoints. See [Deployments](../deploy/ind
 
 ## Validation Plots
 
-The **Validation** subtab shows a detailed analysis when validation results are available.
+The **Validation** subtab of the **Train** tab shows a detailed analysis when validation results are available. The results are for the dataset's validation split. If it has none, training holds out about 10% of the training images instead, or uses the test split for classification. To score a model on the test split, download its weights and run [`yolo val`](../../modes/val.md) with `split=test` and the dataset's [`ul://` URI](../data/datasets.md#dataset-uri) as `data`.
 
 ### Confusion Matrix
 
@@ -232,7 +232,7 @@ flowchart TD
 
 1. Navigate to the **Export** tab
 2. Select target format
-3. Configure export arguments: image size and precision for every format, plus batch, dynamic, and NMS (**Post-processing**) where the format supports them, and format-specific options such as **Simplify** and **Opset** for ONNX (opset 9–23; leave it on auto unless your runtime needs a specific version) and **Workspace (GB)** for TensorRT
+3. Configure export arguments: image size and precision for every format, plus batch, dynamic, and NMS (**Post-processing**) where the format supports them, and format-specific options such as **Simplify** and **Opset** for ONNX (opset 9–23; leave it on auto unless your runtime needs a specific version) and **Workspace (GB)** and **Optimize** for TensorRT
 4. For GPU-required formats (TensorRT), select a GPU type
 5. Click **Start Export**
 6. Download when complete
@@ -365,7 +365,7 @@ Some export formats have architecture or task restrictions:
 
 !!! note "Additional Export Rules"
 
-    - Classification, semantic segmentation, and depth exports do not include NMS. CoreML embeds NMS only for detect, segment, and pose, and MNN only for detect and pose.
+    - Semantic segmentation, depth, and classification exports do not include NMS. CoreML embeds NMS only for detect, segment, and pose, and MNN only for detect and pose.
     - TF SavedModel, TF GraphDef, and PaddlePaddle export at FP32 only. For an INT8 `.tflite` model, export LiteRT.
     - ExecuTorch exports at FP32 (default) or FP16. FP16 runs YOLO26 about 2x faster than FP32 on a [Raspberry Pi 5](../../guides/raspberry-pi.md#raspberry-pi-5-yolo26-benchmarks). For INT8, export with Python or the CLI.
     - CoreML exports with batch sizes greater than `1` use `dynamic=true`.

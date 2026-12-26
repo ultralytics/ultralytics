@@ -19,7 +19,7 @@
 # For comprehensive documentation and usage instructions, visit: https://docs.ultralytics.com
 
 [build-system]
-requires = ["setuptools>=70.0.0", "wheel"]
+requires = ["setuptools>=70.1.0"]
 build-backend = "setuptools.build_meta"
 
 # Project settings -----------------------------------------------------------------------------------------------------
@@ -74,8 +74,8 @@ dependencies = [
     "torchvision>=0.9.0",
     "psutil>=5.8.0", # system utilization
     "nvidia-ml-py>=12.0.0; platform_system != 'Darwin'", # NVIDIA GPU monitoring
-    "ultralytics-thop>=2.2.6", # FLOPs computation https://github.com/ultralytics/thop
-    "ultralytics-platform>=0.2.0; python_version >= '3.11'",
+    "ultralytics-thop>=2.2.7", # FLOPs computation https://github.com/ultralytics/thop
+    "ultralytics-platform>=0.2.22; python_version >= '3.11'",
 ]
 
 # Optional dependencies ------------------------------------------------------------------------------------------------
@@ -90,50 +90,40 @@ dev = [
     "minijinja>=2.0.0", # render docs macros without mkdocs-macros-plugin
 ]
 export-base = [
-    "onnx>=1.12.0; platform_system != 'Darwin'", # ONNX export
-    "onnx>=1.12.0,<1.18.0; platform_system == 'Darwin' and python_version < '3.13'",  # TF inference hanging on MacOS (tested up to onnx==1.20.0)
-    "onnx>=1.20.0; platform_system == 'Darwin' and python_version >= '3.13'",
-    "onnxslim>=0.1.82",
+    "onnx>=1.13.0", # ONNX export
+    "onnx!=1.18.*,!=1.19.*,!=1.20.*,!=1.21.*; platform_system == 'Darwin'",  # these hang TensorFlow 2.19 inference in the same process
     # ONNX export validation and inference. Jetson jobs provide custom aarch64 onnxruntime-gpu wheels.
-    "onnxruntime<1.20.0; python_version < '3.11' and (platform_machine != 'aarch64' or platform_system != 'Linux')",
-    "onnxruntime>=1.20.0; python_version >= '3.11'",
+    "onnxruntime>=1.19.0; python_version >= '3.11' or platform_machine != 'aarch64' or platform_system != 'Linux'",
 ]
 export-openvino = [
-    "nncf>=2.14.0; python_version >= '3.9'",  # OpenVINO INT8 export
     "openvino>=2024.0.0",  # OpenVINO export
-    "packaging>=26.0; platform_machine == 'aarch64' and platform_system == 'Linux' and python_version >= '3.9'", # NNCF on Linux ARM64
 ]
 export-legacy-torch = [
     "numpy<2; python_version < '3.13'",  # legacy torch wheels break with NumPy 2 and stop at Python 3.12
     "setuptools<81.0.0; python_version >= '3.9'",  # legacy torch's torch_version imports pkg_resources, removed in setuptools>=81
-    "nncf<3.0.0; python_version >= '3.9'",  # nncf>=3 reads torch.uint16, added in torch 2.3
 ]
 export-tensorflow = [
-    "numpy<2.0.0; python_version < '3.13'", # TF 2.20 compatibility
-    "tensorflow>=2.0.0,<=2.19.0; python_version < '3.13'", # TF bug https://github.com/ultralytics/ultralytics/issues/5161
-    "tensorflow>2.19.0; python_version >= '3.13'",
-    "googleapis-common-protos<1.74.0; python_version <= '3.12'", # >=1.74.0 uses protobuf gencode 7.34.1, incompatible with tensorflow<=2.19 (protobuf<6) and breaks ray[tune] import
+    # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle; 2.19 needs NumPy 1 and protobuf 5
+    "numpy<2.0.0; platform_system == 'Darwin' and python_version < '3.13'",
+    "tensorflow>=2.0.0,<=2.19.0; platform_system == 'Darwin' and python_version < '3.13'",
+    "tensorflow>=2.0.0; platform_system != 'Darwin' or python_version >= '3.13'",
+    "googleapis-common-protos<1.74.0; platform_system == 'Darwin' and python_version < '3.13'",
     "h5py!=3.11.0; platform_machine == 'aarch64'", # fix h5py build issues due to missing aarch64 wheels in 3.11 release
 ]
 export-coreai = [
     "coreai-torch>=0.4.3; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI export
-    "coreai-opt>=0.5.0; ((platform_system == 'Darwin' and platform_machine == 'arm64') or (platform_system == 'Linux' and platform_machine == 'x86_64')) and python_version >= '3.11' and python_version < '3.15'",  # Core AI INT8 quantization
 ]
 export-coreml = [
-    "numpy<=2.3.5; platform_system != 'Windows' and python_version <= '3.13'",  # pin until CoreML>9.0 fixes numpy>=2.4 int() cast crash
     "coremltools>=9.0; platform_system != 'Windows' and python_version <= '3.13'", # CoreML supported on macOS and Linux
-    "scikit-learn>=1.3.2; platform_system != 'Windows' and python_version <= '3.13'", # CoreML k-means quantization
 ]
 export-executorch = [
     "executorch",
-    "numpy<=2.3.5",
 ]
 export-deepx = [
     "dx_com>=2.5.0",
-    "numpy<2; python_version < '3.13'",  # NumPy 1.x wheels stop at Python 3.12
 ]
 export-xilinx = [  # AMD Xilinx Versal AI Edge Gen 2 export, AMD Quark quantizer
-    "amd-quark>=0.13.0,<0.14.0; platform_system == 'Linux' and python_version >= '3.11' and python_version < '3.14'",
+    "amd-quark>=0.13.0; platform_system == 'Linux' and python_version >= '3.11' and python_version < '3.15'",
 ]
 export-litert = [  # LiteRT export, Linux x86 and macOS; litert-torch brings ai-edge-litert and litert-quantizer
     "litert-torch>=0.11.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
@@ -144,16 +134,6 @@ export = [
     "ultralytics[export-tensorflow]",
     "ultralytics[export-coreml]",
     "ultralytics[export-litert]",
-    # Raspberry Pi Python 3.11 ExecuTorch inference requires the last known-good Linux ARM64 Torch 2.14 stack.
-    "torch>=2.12.0,<2.15.0; platform_system == 'Linux' and platform_machine == 'aarch64' and python_version == '3.11'",
-]
-solutions = [
-    "shapely>=2.0.0",    # shapely for point and polygon data matching
-    "lap>=0.5.12",  # for solution tracking linear assignment
-    # CLIP for similarity search auto-installs on first use via ultralytics.nn.text_model (https://github.com/ultralytics/CLIP)
-    "streamlit>=1.51.0; python_version >= '3.10'",    # for live inference in a web browser, e.g. `yolo solutions inference`
-    "streamlit>=1.29.0,<1.51.0; python_version < '3.10' and (platform_machine != 'aarch64' or platform_system != 'Linux')",
-    "flask>=3.0.1",  # for similarity search solution
 ]
 llm = [
     "openai>=2.0.0",
@@ -172,7 +152,6 @@ typing = [
     "types-pillow",
     "types-psutil",
     "types-requests",
-    "types-shapely",
 ]
 
 [project.urls]
@@ -196,12 +175,10 @@ version = { attr = "ultralytics.__version__" }
 
 [tool.uv]  # extras pinning incompatible NumPy/Torch stacks, never resolved together; pip installs are unaffected
 conflicts = [
-    [{ extra = "export" }, { extra = "export-executorch" }, { extra = "export-legacy-torch" }],
-    [{ extra = "export-deepx" }, { extra = "export-executorch" }, { extra = "export-tensorflow" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export-openvino" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export-tensorflow" }],
-    [{ extra = "export-xilinx" }, { extra = "export" }, { extra = "export-legacy-torch" }],
-    [{ extra = "export-xilinx" }, { extra = "export-tensorflow" }, { extra = "export-deepx" }],
+    [{ extra = "export-coreai" }, { extra = "export" }],
+    [{ extra = "export-coreai" }, { extra = "export-legacy-torch" }],
+    [{ extra = "export-coreai" }, { extra = "export-tensorflow" }],
+    [{ extra = "export-legacy-torch" }, { extra = "export-xilinx" }],
 ]
 
 [tool.pytest.ini_options]

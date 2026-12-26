@@ -46,13 +46,13 @@ python main.py --device cpu
 # Use a different video classifier model from TorchVision
 python main.py --video-classifier-model "s3d"
 
-# Use FP16 (half-precision) for faster inference (only for HuggingFace models)
+# Use FP16 (half-precision) for faster inference (only for Hugging Face models)
 python main.py --fp16
 
 # Export the output video with recognized actions to an mp4 file
 python main.py --output-path output.mp4
 
-# Combine multiple options: specific YouTube source, GPU device 0, specific HuggingFace model, custom labels, and FP16
+# Combine multiple options: specific YouTube source, GPU device 0, specific Hugging Face model, custom labels, and FP16
 python main.py --source "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --device 0 --video-classifier-model "microsoft/xclip-base-patch32" --labels "dancing" "singing a song" --fp16
 ```
 
@@ -63,7 +63,7 @@ python main.py --source "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --device 0
 - `--source`: Path to a local MP4 video file or a YouTube URL (default: "[rickroll](https://www.youtube.com/watch?v=dQw4w9WgXcQ)").
 - `--output-path`: Path to save the output video file (default: `output_video.mp4`).
 - `--crop-margin-percentage`: Percentage of margin to add around detected objects before cropping for classification (default: `10`).
-- `--num-video-sequence-samples`: Number of video frames sampled from a sequence to feed into the classifier (default: `8`).
+- `--num-video-sequence-samples`: Number of video frames sampled from a sequence to feed into the classifier (default: `8`; automatically set to `16` for `s3d`, `mvit_v1_b`, and `mvit_v2_s`).
 - `--skip-frame`: Number of frames to skip between detections to speed up processing (default: `2`).
 - `--video-cls-overlap-ratio`: Overlap ratio between consecutive video sequences sent for classification (default: `0.25`).
 - `--fp16`: Use [FP16 (half-precision)](https://www.ultralytics.com/glossary/half-precision) for inference, potentially speeding it up on compatible hardware (only applicable to Hugging Face models).

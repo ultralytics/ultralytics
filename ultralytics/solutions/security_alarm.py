@@ -109,6 +109,7 @@ class SecurityAlarm(BaseSolution):
         # Send the email
         try:
             self.server.send_message(message)
+            self.email_sent = True
             LOGGER.info("Email sent successfully!")
         except Exception as e:
             LOGGER.error(f"Failed to send email: {e}")
@@ -140,12 +141,11 @@ class SecurityAlarm(BaseSolution):
             # Draw bounding box
             annotator.box_label(box, label=self.adjust_box_label(cls, conf), color=colors(cls, True))
 
+        plot_im = annotator.result()
         total_det = len(self.clss)
         if total_det >= self.records and not self.email_sent and self.server:
-            self.send_email(im0, total_det)
-            self.email_sent = True
+            self.send_email(plot_im, total_det)
 
-        plot_im = annotator.result()
         self.display_output(plot_im)  # Display output with base class function
 
         # Return a SolutionResults

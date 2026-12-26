@@ -6,7 +6,7 @@
 
 # Site metadata
 site_name: Ultralytics YOLO Docs
-site_description: Explore Ultralytics YOLO, a cutting-edge real-time model for object detection, segmentation, semantic segmentation, classification, pose estimation, and tracking across various applications and hardware platforms.
+site_description: Explore Ultralytics YOLO, a cutting-edge real-time model for object detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, oriented object detection, and tracking across various applications and hardware platforms.
 site_url: https://docs.ultralytics.com
 site_author: Ultralytics
 repo_url: https://github.com/ultralytics/ultralytics
@@ -428,13 +428,6 @@ nav:
           - SUN RGB-D: datasets/depth/sunrgbd.md
           - TartanAir: datasets/depth/tartanair.md
           - Virtual KITTI 2: datasets/depth/vkitti2.md
-      - Pose:
-          - datasets/pose/index.md
-          - COCO: datasets/pose/coco.md
-          - COCO8-pose: datasets/pose/coco8-pose.md
-          - Dog-pose: datasets/pose/dog-pose.md
-          - Hand-keypoints: datasets/pose/hand-keypoints.md
-          - Tiger-pose: datasets/pose/tiger-pose.md
       - Classification:
           - datasets/classify/index.md
           - Caltech 101: datasets/classify/caltech101.md
@@ -447,6 +440,13 @@ nav:
           - Imagenette: datasets/classify/imagenette.md
           - Imagewoof: datasets/classify/imagewoof.md
           - MNIST: datasets/classify/mnist.md
+      - Pose:
+          - datasets/pose/index.md
+          - COCO: datasets/pose/coco.md
+          - COCO8-pose: datasets/pose/coco8-pose.md
+          - Dog-pose: datasets/pose/dog-pose.md
+          - Hand-keypoints: datasets/pose/hand-keypoints.md
+          - Tiger-pose: datasets/pose/tiger-pose.md
       - Oriented Bounding Boxes (OBB):
           - datasets/obb/index.md
           - DOTA8: datasets/obb/dota8.md
@@ -498,6 +498,7 @@ nav:
           - YOLO26 Training Recipe: guides/yolo26-training-recipe.md
           - Hyperparameter Tuning: guides/hyperparameter-tuning.md
           - Knowledge Distillation 🚀: guides/knowledge-distillation.md
+          - Quantization-Aware Training 🚀: guides/quantization-aware-training.md
           - K-Fold Cross Validation: guides/kfold-cross-validation.md
           - Customizing Trainer: guides/custom-trainer.md
           - Model YAML Configuration Guide: guides/model-yaml-config.md
@@ -537,7 +538,7 @@ nav:
           - Transfer learning with frozen layers: yolov5/tutorials/transfer-learning-with-frozen-layers.md
           - Architecture Summary: yolov5/tutorials/architecture-description.md
           - Comet Logging: yolov5/tutorials/comet-logging-integration.md
-          - Clearml Logging: yolov5/tutorials/clearml-logging-integration.md
+          - ClearML Logging: yolov5/tutorials/clearml-logging-integration.md
   - Integrations:
       - Integrations: integrations/index.md
       - Export formats:
@@ -546,6 +547,7 @@ nav:
           - Apple Core ML: integrations/coreml.md
           - Baidu PaddlePaddle: integrations/paddlepaddle.md
           - ExecuTorch: integrations/executorch.md
+          - ExportedProgram: integrations/pt2.md
           - Google LiteRT: integrations/litert.md
           - Intel OpenVINO: integrations/openvino.md
           - NVIDIA TensorRT: integrations/tensorrt.md
@@ -590,6 +592,7 @@ nav:
           - ClearML: integrations/clearml.md
           - Comet: integrations/comet.md
           - DVC: integrations/dvc.md
+          - Hugging Face: integrations/hugging-face.md
           - MLflow: integrations/mlflow.md
           - Ray Tune: integrations/ray-tune.md
           - Roboflow: integrations/roboflow.md
@@ -809,6 +812,7 @@ nav:
           - config: reference/solutions/config.md
           - distance_calculation: reference/solutions/distance_calculation.md
           - heatmap: reference/solutions/heatmap.md
+          - inference: reference/solutions/inference.md
           - instance_segmentation: reference/solutions/instance_segmentation.md
           - object_blurrer: reference/solutions/object_blurrer.md
           - object_counter: reference/solutions/object_counter.md
@@ -820,7 +824,6 @@ nav:
           - similarity_search: reference/solutions/similarity_search.md
           - solutions: reference/solutions/solutions.md
           - speed_estimation: reference/solutions/speed_estimation.md
-          - streamlit_inference: reference/solutions/streamlit_inference.md
           - trackzone: reference/solutions/trackzone.md
           - vision_eye: reference/solutions/vision_eye.md
       - trackers:

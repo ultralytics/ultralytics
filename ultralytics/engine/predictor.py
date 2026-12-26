@@ -17,6 +17,7 @@ Usage - sources:
 Usage - formats:
     $ yolo predict model=yolo26n.pt                 # PyTorch
                          yolo26n.torchscript        # TorchScript
+                         yolo26n.pt2                # ExportedProgram
                          yolo26n.onnx               # ONNX Runtime or OpenCV DNN with dnn=True
                          yolo26n_openvino_model     # OpenVINO
                          yolo26n.engine             # TensorRT
@@ -151,6 +152,7 @@ class BasePredictor:
         add_callback: Register a new callback function.
     """
 
+    task: str | None = None
     scale_fill = False
     default_conf = 0.25
     default_iou = PREDICT_IOU
@@ -170,6 +172,8 @@ class BasePredictor:
             _callbacks (dict, optional): Dictionary of callback functions.
         """
         self.args = get_cfg(cfg, overrides)
+        if self.task:
+            self.args.task = self.task
         self.args.mode = "track" if self.args.mode == "track" else "predict"  # keep track mode so tracker callbacks run
         self.save_dir = get_save_dir(self.args)
         if self.args.conf is None:
@@ -206,7 +210,7 @@ class BasePredictor:
         """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
         im = im.to(self.device).permute(0, 3, 1, 2)  # transfer as uint8, then reorder on device, (n, 3, h, w)
         dtype = torch.half if self.model.fp16 else torch.float
-        if self.device.type == "cuda":  # flip the strided view, then one kernel writes the dense fp16/32 batch
+        if self.device.type in {"cuda", "mps"}:  # flip the strided view, then one kernel writes the dense fp16/32 batch
             im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
             return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))
         im = im.contiguous()  # dense first for a faster flip on CPU
@@ -256,7 +260,7 @@ class BasePredictor:
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
         """Run inference on a given image using the specified model and arguments."""
-        embed = self.args.embed or getattr(self, "_embed", None)  # a tracker asks for Detect feature maps itself
+        embed = self.args.embed or (getattr(self, "_embed", None) if self.args.mode == "track" else None)
         skip = self.source_type.tensor or self.args.augment or self.args.embed  # unsupported with activation maps
         if self.args.visualize and getattr(self.model, "base_model", True) and not skip:
             return class_activation_map(

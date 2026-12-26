@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOL
 
 # Image Annotation Editor
 
-[Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, keypoints, oriented boxes, and classifications. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): Ultralytics VLM1 on detect, segment, and OBB datasets, and other hosted models or provider models on detection datasets.
+[Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, classifications, keypoints, and oriented boxes. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): Ultralytics VLM1 on detect, segment, and OBB datasets, and other hosted models or provider models on detection datasets.
 
 ![Ultralytics Platform Annotate Editor Toolbar With Canvas](https://cdn.ul.run/i/4723218e25791c7b4fe708c5a5a52760.avif)<!-- screenshot -->
 
@@ -66,6 +66,16 @@ The annotation editor provides annotation tools for 6 YOLO task types:
 
     **Use cases:** Medical imaging, autonomous vehicles, photo editing, agricultural analysis
 
+??? info "Semantic Segmentation"
+
+    **What it does:** Assigns a class label to every pixel belonging to a region, without separating individual instances.
+
+    **Label format:** [`class_id x1 y1 x2 y2 x3 y3 ...`](../../datasets/semantic/index.md#yolo-polygon-label-format) (polygon vertices, normalized 0-1) or [PNG masks](../../datasets/semantic/index.md#png-mask-format)
+
+    **Example:** `0 0.1 0.1 0.9 0.1 0.9 0.9 0.1 0.9` — Class 0 region polygon
+
+    **Use cases:** Road and lane parsing, satellite land-cover mapping, medical tissue segmentation, scene understanding
+
 ??? info "Image Classification"
 
     **What it does:** Assigns a single label to the entire image.
@@ -106,7 +116,7 @@ To annotate images:
 4. Select a class and add or adjust annotations directly on the image
 5. Continue to another image or close the editor; changes save automatically after each edit
 
-For datasets you can edit, annotation controls are active as soon as the fullscreen viewer opens on desktop. There is no separate edit mode or `Edit` button. On mobile, and when you do not have edit access, the fullscreen viewer is read-only.
+For datasets you can edit, or annotate through an [add-on](../account/teams.md#roles-and-permissions) such as **Annotator**, annotation controls are active as soon as the fullscreen viewer opens on desktop. There is no separate edit mode or `Edit` button. On mobile, and without either permission, the fullscreen viewer is read-only. An add-on that allows annotating covers drawing and the free Smart annotation models; models that use a provider key, [Annotate similar](#annotate-similar-objects-with-visual-prompts), and [Batch Annotation](#batch-annotation) need the Editor role.
 
 ```mermaid
 flowchart TD
@@ -171,6 +181,15 @@ While drawing, press `Z` to remove the last vertex, or `Delete` to discard the p
     - Drag the entire polygon to move
     - Click or drag an edge of the selected polygon to insert a vertex
     - Right-click a vertex and choose **Remove Point** (polygons keep at least 3 vertices), or right-click an edge and choose **Add Point**
+
+### Classification (Classify)
+
+Assign image-level class labels:
+
+1. Click an image to open the fullscreen editor
+2. Select a class in the class sidebar, or press a number key from `1-9`
+
+![Ultralytics Platform Annotate Classify Side Panel](https://cdn.ul.run/i/d408f0440a059a9e2139d8aa41f85e45.avif)<!-- screenshot -->
 
 ### Keypoint (Pose)
 
@@ -276,15 +295,6 @@ Draw rotated boxes for angled objects:
 
 ![Ultralytics Platform Annotate Obb Rotated Box](https://cdn.ul.run/i/e6873fbf7a2504d748062cf4192cc4ae.avif)<!-- screenshot -->
 
-### Classification (Classify)
-
-Assign image-level class labels:
-
-1. Click an image to open the fullscreen editor
-2. Select a class in the class sidebar, or press a number key from `1-9`
-
-![Ultralytics Platform Annotate Classify Side Panel](https://cdn.ul.run/i/d408f0440a059a9e2139d8aa41f85e45.avif)<!-- screenshot -->
-
 ## Smart Annotation
 
 Smart annotation adds [model-assisted annotation](https://www.ultralytics.com/blog/how-ultralytics-platform-uses-ai-to-automate-annotation) to the editor. In Smart mode, you can use [Segment Anything Model (SAM)](../../models/sam.md) for click-based annotation or use pretrained Ultralytics YOLO models and your own fine-tuned YOLO models to add predictions as annotations. On datasets with 1–200 classes, the picker also offers [class-prompted models](#class-prompted-smart-annotation) that find the dataset's classes: [Ultralytics VLM1](#ultralytics-vlm1) in two sizes on detect, segment, and OBB datasets, and on detection datasets other hosted models, including text-prompted [SAM 3](https://platform.ultralytics.com/models/sam3) and [SAM 3.1](https://platform.ultralytics.com/models/sam3.1), and models that use a provider key. SAM smart annotation is available for **detect**, **segment**, **semantic**, and **OBB** tasks; YOLO smart annotation also covers **pose**.
@@ -303,7 +313,7 @@ Ultralytics VLM1 is Ultralytics' own family of vision-language models for auto-a
 These are December 2026 results from the [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm), measured on 360 images from 36 real-world detection datasets:
 
 - **Accuracy:** Ultralytics VLM1 4B and Ultralytics VLM1 2B are the most accurate models Platform hosts. Ultralytics VLM1 4B scores about 12 mAP<sub>50</sub> points above the next hosted model.
-- **Speed:** both answer in under half a second per image at the median. Every paid provider model that scores higher than Ultralytics VLM1 4B takes 2 to 24 seconds.
+- **Speed:** both answer in under half a second per image at the median. Every paid provider model that scores higher than Ultralytics VLM1 4B takes 1.3 to 24 seconds.
 - **Cost:** both are free for a limited time. [Batch Annotation](#batch-annotation) runs, [`POST /v1/predict`](../api/index.md#run-an-annotation-model) requests, and API-key calls to [`POST /v1/images/{imageId}/predict`](../api/index.md#auto-annotate-image), which other hosted models bill to your credits, cost nothing with either model.
 
 Ultralytics VLM1 finds each object's box, and [SAM 3.1](../../models/sam-3.md#sam-31) outlines the object inside it, so the label matches the dataset's task:
@@ -450,7 +460,7 @@ The following models use a provider key from the dataset's workspace.
 
 <platform-annotation-models></platform-annotation-models>
 
-If prompted, the workspace owner can enter the key and click **Save Key** to continue with the selected model. If the provider rejects the key, click **Check API key**. Team members can ask the owner to update the key in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation).
+If prompted, a workspace owner can enter the key and click **Save Key** to continue with the selected model. If the provider rejects the key, click **Check API key**. Other members can ask an owner to update the key in [**Settings > API Keys**](../account/api-keys.md#provider-keys-for-agents-and-annotation).
 
 After a prediction, the notification shows the object count, elapsed time and output tokens when available. It shows **Free** for hosted models and Gemma, and the estimated cost or **Billed by** and the provider name for paid models.
 
@@ -755,7 +765,7 @@ Ultralytics VLM1 4B is the more accurate size, and Ultralytics VLM1 2B is the fa
 
 ### Can Ultralytics VLM1 label polygons, segmentation, or OBB datasets?
 
-Yes. On a segment dataset Ultralytics VLM1 adds a polygon for each object it finds, and on an OBB dataset a rotated box: it finds the boxes from your class names, and SAM 3.1 outlines each object, in the editor and in [Batch Annotation](#batch-annotation). It doesn't annotate semantic, pose, or classification datasets; label those with [SAM smart annotation](#sam-smart-annotation) or a pretrained or your own model with [YOLO Smart Annotation](#yolo-smart-annotation).
+Yes. On a segment dataset Ultralytics VLM1 adds a polygon for each object it finds, and on an OBB dataset a rotated box: it finds the boxes from your class names, and SAM 3.1 outlines each object, in the editor and in [Batch Annotation](#batch-annotation). It doesn't annotate semantic, classification, or pose datasets; label those with [SAM smart annotation](#sam-smart-annotation) or a pretrained or your own model with [YOLO Smart Annotation](#yolo-smart-annotation).
 
 ### How do I change the class of many annotations at once?
 
@@ -771,7 +781,7 @@ Yes. On detection datasets with 1–200 classes, Smart annotation and [Batch Ann
 
 ### Which class-prompted model should I use?
 
-Start with [Ultralytics VLM1](#ultralytics-vlm1): Ultralytics VLM1 2B is the default on detect, segment, and OBB datasets, Ultralytics VLM1 4B is the most accurate model Platform hosts, and both are free for a limited time. Choose a frontier paid model when you need the last points of accuracy and can wait several seconds per image. The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its December 2026 results, frontier paid models such as Gemini 4 Carbon (`gemini-4-carbon`), [GPT-6.3 Astra](https://platform.ultralytics.com/models/gpt-6.3-astra) (`gpt-6.3-astra`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), and [Gemini Helium](https://platform.ultralytics.com/models/gemini-helium) (`gemini-helium`) were the most accurate, and [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Qwen4-35B-A3B](https://platform.ultralytics.com/models/qwen4-35b-a3b) (`qwen4-35b-a3b`) were the most accurate models under $1 per 1,000 images in provider cost. Each model's page on Platform, such as [Xiaomi-Lens-0](https://platform.ultralytics.com/models/lens), replays its boxes on benchmark images, compares it side by side with up to two other models through **Compare with…**, and shows its accuracy on every benchmark dataset. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
+Start with [Ultralytics VLM1](#ultralytics-vlm1): Ultralytics VLM1 2B is the default on detect, segment, and OBB datasets, Ultralytics VLM1 4B is the most accurate model Platform hosts, and both are free for a limited time. Choose a frontier paid model when you need the highest accuracy and can wait longer: the median is 1.3 seconds per image for Claude Opus 5.6 and 2 to 24 seconds for the next most accurate models. The [VLM Leaderboard](https://www.ultralytics.com/benchmarks/vlm) ranks class-prompted models by mAP<sub>50</sub> and compares their cost and speed on 360 images from 36 real-world detection datasets spanning medical, aerial, industrial, retail, and everyday scenes. In its December 2026 results, frontier paid models such as [Claude Opus 5.6](https://platform.ultralytics.com/models/claude-opus-5-6) (`claude-opus-5-6`), [Claude Sonnet 5.6](https://platform.ultralytics.com/models/claude-sonnet-5-6) (`claude-sonnet-5-6`), Gemini 4 Carbon (`gemini-4-carbon`), [GPT-6.3 Astra](https://platform.ultralytics.com/models/gpt-6.3-astra) (`gpt-6.3-astra`), Gemini 4 Neon (`gemini-4-neon`), [GPT-6.1 Terra](https://platform.ultralytics.com/models/gpt-6.1-terra), and [Gemini Helium](https://platform.ultralytics.com/models/gemini-helium) (`gemini-helium`) were the most accurate, and [Claude Haiku 5.5](https://platform.ultralytics.com/models/claude-haiku-5-5) (`claude-haiku-5-5`) and [Qwen4-35B-A3B](https://platform.ultralytics.com/models/qwen4-35b-a3b) (`qwen4-35b-a3b`) were the most accurate models under $1 per 1,000 images in provider cost. See [where Claude Opus 5.6 leads and where it misses](https://www.ultralytics.com/blog/claude-opus-5-6-auto-annotation) by image type. Each model's page on Platform, such as [Xiaomi-Lens-0](https://platform.ultralytics.com/models/lens), replays its boxes on benchmark images, compares it side by side with up to two other models through **Compare with…**, and shows its accuracy on every benchmark dataset. Accuracy depends heavily on the domain: models that find nearly every object in everyday photos miss many objects in PCB, X-ray, retail, and traffic images and in some medical datasets, so run a few predictions on your own images before starting [Batch Annotation](#batch-annotation).
 
 ### Can I create custom skeleton templates for pose annotation?
 

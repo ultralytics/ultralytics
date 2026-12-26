@@ -52,6 +52,7 @@ class STrack(BaseTrack):
     """
 
     shared_kalman = KalmanFilterXYAH()
+    _untracked_vel_slice = slice(7, 8)
 
     def __init__(self, xywh: np.ndarray, score: float, cls: Any):
         """Initialize a new STrack instance.
@@ -82,11 +83,11 @@ class STrack(BaseTrack):
         """Predict the next state (mean and covariance) of the object using the Kalman filter."""
         mean_state = self.mean.copy()
         if self.state != TrackState.Tracked:
-            mean_state[7] = 0
+            mean_state[self._untracked_vel_slice] = 0
         self.mean, self.covariance = self.kalman_filter.predict(mean_state, self.covariance)
 
-    @staticmethod
-    def multi_predict(stracks: list[STrack]):
+    @classmethod
+    def multi_predict(cls, stracks: list[STrack]):
         """Perform multi-object predictive tracking using Kalman filter for the provided list of STrack instances."""
         if not stracks:
             return
@@ -94,8 +95,8 @@ class STrack(BaseTrack):
         multi_covariance = np.asarray([st.covariance for st in stracks])
         for i, st in enumerate(stracks):
             if st.state != TrackState.Tracked:
-                multi_mean[i][7] = 0
-        multi_mean, multi_covariance = STrack.shared_kalman.multi_predict(multi_mean, multi_covariance)
+                multi_mean[i, cls._untracked_vel_slice] = 0
+        multi_mean, multi_covariance = cls.shared_kalman.multi_predict(multi_mean, multi_covariance)
         for i, (mean, cov) in enumerate(zip(multi_mean, multi_covariance)):
             stracks[i].mean = mean
             stracks[i].covariance = cov
@@ -113,22 +114,26 @@ class STrack(BaseTrack):
         self.frame_id = frame_id
         self.start_frame = frame_id
 
-    def re_activate(self, new_track: STrack, frame_id: int, new_id: bool = False):
-        """Reactivate a previously lost track using new detection data and update its state and attributes."""
+    def _update_from_detection(self, new_track: STrack, frame_id: int, confidence: float | None = None) -> None:
+        """Update Kalman state and detection metadata from a matched detection."""
         self.mean, self.covariance = self.kalman_filter.update(
-            self.mean, self.covariance, self.convert_coords(new_track.tlwh)
+            self.mean, self.covariance, self.convert_coords(new_track.tlwh), confidence=confidence
         )
-        self.tracklet_len = 0
-        self.state = TrackState.Tracked
-        self.is_activated = True
         self.frame_id = frame_id
-        if new_id:
-            self.track_id = self.next_id()
         self.score = new_track.score
         self.cls = new_track.cls
         if self.angle is not None:  # keep the half-turn form (θ or θ ± π) nearest the track angle, so it never flips
             self.angle = new_track.angle - np.pi * round((new_track.angle - self.angle) / np.pi)
         self.idx = new_track.idx
+
+    def re_activate(self, new_track: STrack, frame_id: int, new_id: bool = False):
+        """Reactivate a previously lost track using new detection data and update its state and attributes."""
+        self._update_from_detection(new_track, frame_id)
+        self.tracklet_len = 0
+        self.state = TrackState.Tracked
+        self.is_activated = True
+        if new_id:
+            self.track_id = self.next_id()
 
     def update(self, new_track: STrack, frame_id: int):
         """Update the state of a matched track.
@@ -144,21 +149,10 @@ class STrack(BaseTrack):
             >>> new_track = STrack(np.array([105, 205, 55, 85, 0]), score=0.95, cls=0)
             >>> track.update(new_track, 2)
         """
-        self.frame_id = frame_id
         self.tracklet_len += 1
-
-        new_tlwh = new_track.tlwh
-        self.mean, self.covariance = self.kalman_filter.update(
-            self.mean, self.covariance, self.convert_coords(new_tlwh)
-        )
+        self._update_from_detection(new_track, frame_id)
         self.state = TrackState.Tracked
         self.is_activated = True
-
-        self.score = new_track.score
-        self.cls = new_track.cls
-        if self.angle is not None:  # keep the half-turn form (θ or θ ± π) nearest the track angle, so it never flips
-            self.angle = new_track.angle - np.pi * round((new_track.angle - self.angle) / np.pi)
-        self.idx = new_track.idx
 
     def convert_coords(self, tlwh: np.ndarray) -> np.ndarray:
         """Convert a bounding box's top-left-width-height format to its x-y-aspect-height equivalent."""
@@ -202,7 +196,7 @@ class STrack(BaseTrack):
         if self.angle is None:
             LOGGER.warning("`angle` attr not found, returning `xywh` instead.")
             return self.xywh
-        return np.concatenate([self.xywh, self.angle[None]])
+        return np.append(self.xywh, self.angle)
 
     @property
     def result(self) -> list[float]:
@@ -265,6 +259,7 @@ class BYTETracker:
         self.tracked_stracks: list[STrack] = []
         self.lost_stracks: list[STrack] = []
         self.removed_stracks: list[STrack] = []
+        self.removed_stracks_frame: list[STrack] = []
 
         self.frame_id = 0
         self.args = args
@@ -294,7 +289,7 @@ class BYTETracker:
 
         results_high, results_low, mask_high, mask_low = self._split_detections(results)
         detections = self.init_track(results_high, self._input_for(img, feats, mask_high))
-        detections_second = self.init_track(results_low, self._input_for(img, feats, mask_low)) if self.use_byte else []
+        detections_second = self.init_track(results_low) if self.use_byte else []
         for tracks, mask in ((detections, mask_high), (detections_second, mask_low)):
             for track, i in zip(tracks, np.flatnonzero(mask)):
                 track.idx = i  # idx must be in full detection-set space; parse_bboxes only sees the subset
@@ -332,8 +327,8 @@ class BYTETracker:
             (tuple[Any, Any, np.ndarray, np.ndarray]): High-confidence results, low-confidence results, high mask, and
                 low mask.
         """
-        scores = results.conf
-        wh = (results.xywhr if hasattr(results, "xywhr") else results.xywh)[:, 2:4]
+        scores = np.asarray(results.conf)  # keep masks numpy; numpy coerces a 1-element torch bool mask via __index__
+        wh = np.asarray((results.xywhr if hasattr(results, "xywhr") else results.xywh)[:, 2:4])
         valid = (wh[:, 0] > 0) & (wh[:, 1] > 0)  # tlwh_to_xyah divides by height, so h=0 would give an inf Kalman mean
         remain_inds = valid & (scores >= self.args.track_high_thresh)
         inds_low = valid & (scores > self.args.track_low_thresh) & (scores < self.args.track_high_thresh)
@@ -379,12 +374,13 @@ class BYTETracker:
         """Hook called after Kalman predict, before first-stage assignment. Default: GMC if available."""
         if hasattr(self, "gmc") and self.gmc.method is not None and img is not None:
             try:
-                warp = self.gmc.apply(img, results_high.xyxy)
+                warp = self.gmc.apply(img, results_high.xyxy if len(results_high) else np.empty((0, 4)))
             except Exception as e:
                 LOGGER.warning(f"GMC failed, falling back to identity: {e}")
                 warp = np.eye(2, 3)
-            multi_gmc(strack_pool, warp)
-            multi_gmc(unconfirmed, warp)
+            gmc_fn = getattr(self.track_class, "multi_gmc", multi_gmc)
+            gmc_fn(strack_pool, warp)
+            gmc_fn(unconfirmed, warp)
 
     def _first_association(
         self, strack_pool: list[STrack], detections: list[STrack], activated: list[STrack], refind: list[STrack]
@@ -454,9 +450,14 @@ class BYTETracker:
             self._apply_matches(matches, r_tracked_stracks, detections_second, activated, refind)
         else:
             u_track = list(range(len(r_tracked_stracks)))
+        self._handle_unmatched(r_tracked_stracks, u_track, activated, lost)
 
+    def _handle_unmatched(
+        self, r_tracked: list[STrack], u_track: list[int], activated: list[STrack], lost: list[STrack]
+    ) -> None:
+        """Mark tracks that remained unmatched after second-stage association as lost."""
         for it in u_track:
-            track = r_tracked_stracks[it]
+            track = r_tracked[it]
             track.mark_lost()
             lost.append(track)
 
@@ -515,15 +516,26 @@ class BYTETracker:
         return np.asarray([x.result for x in self.tracked_stracks if x.is_activated], dtype=np.float32)
 
     def get_kalmanfilter(self) -> KalmanFilterXYAH:
-        """Return a Kalman filter object for tracking bounding boxes using KalmanFilterXYAH."""
-        return KalmanFilterXYAH()
+        """Return a Kalman filter matching `self.track_class.shared_kalman`."""
+        return type(self.track_class.shared_kalman)()
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[STrack]:
-        """Initialize object tracking with given detections, scores, and class labels as STrack instances."""
+    def _track_kwargs(self) -> dict[str, Any]:
+        """Return extra keyword arguments forwarded to `self.track_class` in `init_track`."""
+        return {}
+
+    def init_track(self, results: Any, img: np.ndarray | None = None) -> list[STrack]:
+        """Initialize object tracking with given detections, scores, class labels, and optional ReID features."""
         if len(results) == 0:
             return []
         bboxes = parse_bboxes(results)
-        return [self.track_class(xywh, s, c) for (xywh, s, c) in zip(bboxes, results.conf, results.cls)]
+        kw = self._track_kwargs()
+        if getattr(self, "encoder", None) is not None and img is not None:
+            features = self.encoder(img, bboxes)
+            return [
+                self.track_class(xywh, s, c, feat=f, **kw)
+                for xywh, s, c, f in zip(bboxes, results.conf, results.cls, features)
+            ]
+        return [self.track_class(xywh, s, c, **kw) for xywh, s, c in zip(bboxes, results.conf, results.cls)]
 
     def get_dists(self, tracks: list[STrack], detections: list[STrack]) -> np.ndarray:
         """Calculate the distance between tracks and detections using IoU and optionally fuse scores."""
@@ -534,7 +546,7 @@ class BYTETracker:
 
     def multi_predict(self, tracks: list[STrack]):
         """Predict the next states for multiple tracks using Kalman filter."""
-        STrack.multi_predict(tracks)
+        self.track_class.multi_predict(tracks)
 
     def reset_id(self):
         """Restart this tracker's track IDs at 1."""
@@ -545,6 +557,9 @@ class BYTETracker:
         self.tracked_stracks = []
         self.lost_stracks = []
         self.removed_stracks = []
+        self.removed_stracks_frame = []
         self.frame_id = 0
         self.kalman_filter = self.get_kalmanfilter()
         self.reset_id()
+        if hasattr(self, "gmc"):
+            self.gmc.reset_params()

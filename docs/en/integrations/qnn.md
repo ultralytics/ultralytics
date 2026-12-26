@@ -31,7 +31,7 @@ Install the Ultralytics package with the ONNX export dependencies and the QNN Ex
 pip install "ultralytics[export-base]" onnxruntime-qnn
 ```
 
-`onnxruntime-qnn` brings the Qualcomm AI Runtime (QAIRT) libraries and installs next to `onnxruntime`, which it requires. With a plain `pip install ultralytics`, the first export installs `onnx`, `onnxslim`, `onnxruntime`, and `onnxruntime-qnn` itself, logs `Restart runtime or rerun command for updates to take effect`, and still completes in the same run. The export has these version requirements:
+`onnxruntime-qnn` brings the Qualcomm AI Runtime (QAIRT) libraries and installs next to `onnxruntime`, which it requires. With a plain `pip install ultralytics`, the first export installs `onnx`, `onnxruntime`, and `onnxruntime-qnn` itself, logs `Restart runtime or rerun command for updates to take effect`, and still completes in the same run. The export has these version requirements:
 
 | Requirement       | Version                                                                                                                                                                                             |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,7 +125,7 @@ QNN export supports all seven Ultralytics tasks: [detection](../tasks/detect.md)
 | `batch`    | `int`                     | `1`     | Batch size of the exported model, fixed in the input shape. Also the batch size used for calibration.                                                                                                                                                                               |
 | `nms`      | `bool`, optional          | `None`  | Has no effect: every value writes the raw output of `None`, see [Output Format](#output-format).                                                                                                                                                                                    |
 | `opset`    | `int`                     | `None`  | ONNX opset version of the intermediate ONNX graph. When unset, the highest opset of your PyTorch version up to `18`, which is `18` with PyTorch 2.4 or newer. W8A16 calibration raises it to `21` for 16-bit activations.                                                           |
-| `simplify` | `bool`                    | `True`  | Simplifies the intermediate ONNX graph with `onnxslim`.                                                                                                                                                                                                                             |
+| `simplify` | `bool`                    | `True`  | Simplifies the intermediate ONNX graph.                                                                                                                                                                                                                                             |
 | `device`   | `str`                     | `None`  | Device that traces the intermediate ONNX graph, `cpu` by default.                                                                                                                                                                                                                   |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
@@ -150,7 +150,7 @@ The context binary is compiled for one HTP generation, so export with the `name`
 | `iq-8275`      | v75         | Dragonwing IQ-8275                     | `soc_model=82`      | 3.5 MB       |
 | `qcs8275`      | v75         | Dragonwing QCS8275                     | `soc_model=82`      | 3.5 MB       |
 
-For FP16, each generation selects the reference phone SoC in the table. The Snapdragon X Elite shares v73 with the Snapdragon 8 Gen 2. Use `name='sc8380xp'` to target the laptop. Without `name`, the export logs `Qualcomm QNN export requires a missing 'name' arg for the target Hexagon HTP architecture. Using default name='73' (Snapdragon 8 Gen 2).` Any other value fails with `Invalid Qualcomm QNN target '66'. Valid targets are ('68', '69', '73', '75', '79', '81', 'sc8380xp', 'iq-8275', 'qcs8275').`. The Dragonwing IQ-615 (QCS615) has a Hexagon v66 DSP, which has no QNN target in Ultralytics; export a standard [ONNX](onnx.md) model for its CPU or GPU instead.
+For FP16, each generation selects the reference phone SoC in the table. The Snapdragon X Elite shares v73 with the Snapdragon 8 Gen 2. Use `name='sc8380xp'` to target the laptop. Without `name`, the export logs `Qualcomm QNN export requires a missing 'name' arg for the target Hexagon HTP architecture. Using default name='73' (Snapdragon 8 Gen 2).` Any other value fails with `Invalid Qualcomm QNN target '66'. Valid targets are ('68', '69', '73', '75', '79', '81', 'sc8380xp', 'iq-8275', 'qcs8275').` The Dragonwing IQ-615 (QCS615) has a Hexagon v66 DSP, which has no QNN target in Ultralytics; export a standard [ONNX](onnx.md) model for its CPU or GPU instead.
 
 !!! example "Export for Dragonwing IQ-8275"
 
@@ -219,16 +219,11 @@ On the last 500 images of COCO val2017, which the calibration above does not use
 | QNN, calibrated on `coco8.yaml` (4 images)                      | 41.2                    | 56.1                 |
 | QNN, calibrated on `coco.yaml` with `fraction=0.1` (500 images) | 41.4                    | 56.3                 |
 
-Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised both scores by 0.2 point, and the QNN models scored 0.7 to 0.9 point below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 92.2% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
+Calibrating on 500 COCO images instead of the 4 images of `coco8.yaml` raised both scores by 0.2 points, and the QNN models scored 0.7 to 0.9 points below the FP32 ONNX export in mAP<sup>val</sup> 50-95. On the 4 validation images of `depth8.yaml`, which were also its calibration images, the QNN depth model reached a delta1 of 92.2% against 89.7% for an FP32 ONNX export. Validate the exported model on your own data before you deploy it.
 
 ## Output Format
 
-The export writes one file and keeps the intermediate ONNX model next to it:
-
-| File               | Contents                                                                                                                                                                                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yolo26n_qnn.onnx` | An ONNX model with one `EPContext` node that embeds the QNN context binary, and the class names, task, image size, batch size, stride, and export arguments as ONNX metadata, which Ultralytics reads when it loads the model                                                                                 |
-| `yolo26n.onnx`     | The FP32 ONNX graph that was quantized for W8A16 or finalized for FP16, with the same channels-last input. It replaces an earlier `yolo26n.onnx` export of the same checkpoint in that directory. Not needed for deployment: `YOLO()` cannot run it and fails with `Got invalid dimensions for input: images` |
+The export writes one file, `yolo26n_qnn.onnx`: an ONNX model with one `EPContext` node that embeds the QNN context binary, and the class names, task, image size, batch size, stride, and export arguments as ONNX metadata, which Ultralytics reads when it loads the model. The intermediate FP32 ONNX file (`yolo26n.onnx`) is deleted after export, so an existing `yolo26n.onnx` export of the same checkpoint in that directory is overwritten and removed.
 
 The model takes one input named `images` with shape `(batch, height, width, 3)`: RGB, channels last (NHWC), `float32`, scaled to 0-1. This differs from the channels-first input of an [ONNX export](onnx.md#output-format), and matches the layout of camera frames and of the HTP. The outputs have the shapes of a default ONNX export. The shapes below are for the YOLO26n checkpoints at `imgsz=640`, the size of the official mobile models, and `imgsz=224` for classification, with the Cityscapes checkpoint `yolo26n-sem.pt` for semantic segmentation:
 

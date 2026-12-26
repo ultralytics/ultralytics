@@ -95,6 +95,7 @@ The default `optimizer=auto` setting selects the optimizer and learning rate bas
 
 - **10,000 iterations or fewer** (small datasets or few epochs): AdamW with lr=0.01/(4 + number of classes)
 - **More than 10,000 iterations** (large datasets): [MuSGD](../reference/optim/muon.md) (a [hybrid Muon+SGD optimizer](https://www.ultralytics.com/blog/how-ultralytics-yolo26-trains-smarter-with-progloss-stal-and-musgd)) with lr=0.01
+- **Any length with `quantize=8`** ([quantization-aware training](quantization-aware-training.md)): AdamW with lr=0.000001
 
 For most fine-tuning tasks, the default setting works well without any manual tuning. Consider setting the optimizer explicitly when:
 
@@ -181,6 +182,10 @@ This approach is particularly useful when the target domain differs significantl
     # Stage 2: unfreeze all layers (model now holds stage 1's best.pt)
     model.train(data="custom.yaml", epochs=30, optimizer="AdamW", lr0=0.001, name="stage2")
     ```
+
+## Fine-Tuning for INT8 Deployment
+
+If your fine-tuned model loses accuracy when you export it to INT8 with ONNX or TensorRT, add one more short stage with `quantize=8`. This [quantization-aware training](quantization-aware-training.md) starts from your `best.pt`, uses the same dataset, and adapts the weights to INT8. Keep the original `best.pt` for every other export format.
 
 ## Common Pitfalls
 

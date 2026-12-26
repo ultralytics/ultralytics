@@ -49,7 +49,7 @@ During onboarding, you select your data region. The Platform measures latency to
 it live next to each option, and preselects the closest one. This choice determines where your datasets, models, and
 managed training data are stored. Dedicated endpoint regions are selected separately when you deploy a model.
 
-![Ultralytics Platform onboarding screen with the Data region menu open on Americas, Europe, Middle East & Africa, and Asia Pacific, each with its measured latency and the closest marked Recommended](https://cdn.ul.run/i/13ca9d2496b963cf45d35922e1e5a147.avif)<!-- screenshot -->
+![Ultralytics Platform onboarding screen with the Data region menu open on Americas, Europe, Middle East & Africa, and Asia Pacific, each with its measured latency and the closest marked Recommended](https://cdn.ul.run/i/787b7cc1531124400e6057fc08399890.avif)<!-- screenshot -->
 
 {% include "macros/platform-data-regions.md" %}
 
@@ -81,7 +81,7 @@ Onboarding is a single screen, available in the same languages as the Platform (
 
 Select **Get started** to finish signup and claim your welcome credits.
 
-![Ultralytics Platform onboarding screen filled in with display name, username, data region, company, and primary use case above the Get started button](https://cdn.ul.run/i/962b64ae5070067a43ffe6e17b00feb5.avif)<!-- screenshot -->
+![Ultralytics Platform onboarding screen filled in with display name, username, data region, company, and primary use case above the Get started button](https://cdn.ul.run/i/f4b51471a2b7516149e344037b2b641c.avif)<!-- screenshot -->
 
 ??? tip "Update Later"
 

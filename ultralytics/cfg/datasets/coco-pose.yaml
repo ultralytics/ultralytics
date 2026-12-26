@@ -2,7 +2,7 @@
 
 # COCO 2017 Keypoints dataset https://cocodataset.org by Microsoft
 # Documentation: https://docs.ultralytics.com/datasets/pose/coco
-# Example usage: yolo train data=coco-pose.yaml
+# Example usage: yolo pose train data=coco-pose.yaml model=yolo26n-pose.pt
 # parent
 # ├── ultralytics
 # └── datasets

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import operator
 from itertools import islice
 from pathlib import Path
 
 import torch
 
 from ultralytics.utils import LOGGER
-from ultralytics.utils.checks import check_coreai_requirements, check_requirements
+from ultralytics.utils.checks import check_coreai_requirements
 
 
 def _remainder_scalar(x: torch.Tensor, s: float) -> torch.Tensor:
@@ -40,6 +41,98 @@ def _upsample_bilinear2d(
     h, w = x.shape[-2:]
     oh, ow = output_size or (int(h * scale_factors[0]), int(w * scale_factors[1]))
     return weights(h, oh) @ x @ weights(w, ow).T
+
+
+def _quantize(model: torch.nn.Module, im: torch.Tensor, dataset=None) -> torch.fx.GraphModule:
+    """Rewrite a model with INT8 weights and activations in Core AI's compressed ops.
+
+    Args:
+        model (torch.nn.Module): FP32 model to quantize.
+        im (torch.Tensor): FP32 example input.
+        dataset (DataLoader | None): Calibration images for INT8 activations, None to quantize only the weights.
+
+    Returns:
+        (torch.fx.GraphModule): Graph with one INT8 scale per weight output channel and per activation.
+    """
+    import coreai_torch._compression.custom_layers  # noqa: F401 (registers torch.ops.coreai)
+
+    from ultralytics.nn.tasks import BaseModel
+
+    # One INT8 scale over boxes and scores rounds every score to 0, so the head's own decode ops stay float
+    head = f"model.{len(model.model) - 1}" if isinstance(model, BaseModel) else None
+    with torch.no_grad():
+        model = torch.export.export(model, (im,)).module()
+    graph, ops, aten = model.graph, torch.ops.coreai, torch.ops.aten
+    tiny = torch.finfo(torch.float16).tiny  # smallest scale, as scales are cast to FP16
+
+    def buffers(name, **values):
+        """Register tensors on the model and return the nodes that read them."""
+        for k, v in values.items():
+            model.register_buffer(f"{name}_{k}", v)
+        return [graph.get_attr(f"{name}_{k}") for k in values]
+
+    def decodes(node):
+        """Return True for the output and for ops that the head runs itself, not in a submodule."""
+        stack = [*(node.meta.get("nn_module_stack") or {"": ("",)}).values()]
+        return node.op == "output" or stack[-1][0] == head
+
+    ranges = {}  # sums of the smallest and largest value of every activation over the calibration batches
+    if dataset is not None:
+        for node in graph.nodes:
+            users = [u for u in node.users if u.op == "call_function" and not decodes(u)]
+            if (
+                node.op in {"placeholder", "call_function"}
+                and not decodes(node)
+                and isinstance(x := node.meta.get("val"), torch.Tensor)
+                and x.is_floating_point()
+                and any(u.target not in {aten.silu.default, aten.silu_.default, aten.relu_.default} for u in users)
+            ):
+                ranges[node] = torch.zeros(2)
+
+        class Calibrator(torch.fx.Interpreter):
+            def run_node(self, node):
+                """Run a node and add the range of its output."""
+                y = super().run_node(node)
+                if node in ranges:
+                    ranges[node] += torch.stack(y.aminmax()).cpu()
+                return y
+
+        # Past 64 batches a larger dataset only adds export time. A smaller dataset is read again from the start
+        with torch.no_grad():
+            for batch in islice((b for _ in range(64) for b in dataset), 64):
+                Calibrator(model).run(batch["img"].to(im.dtype) / 255)
+
+    for node in [*graph.nodes]:
+        if node.target in {aten.conv2d.default, aten.linear.default} and node.args[1].op == "get_attr":
+            # INT8 ConvTranspose2d weights fail the Neural Engine compile, so they stay FP16
+            weight = operator.attrgetter(node.args[1].target)(model).detach()
+            scale = (weight.abs().flatten(1).amax(1) / 127.5).clamp(min=tiny).view(-1, *[1] * (weight.ndim - 1))
+            with graph.inserting_before(node):
+                data = (weight / scale).round().clamp(-128, 127).to(torch.int8)
+                args = buffers(
+                    f"{node.name}_weight", data=data, scale=scale, zero=torch.zeros_like(scale).to(torch.int8)
+                )
+                node.update_arg(1, graph.call_function(ops.constexpr_blockwise_shift_scale.default, (*args,)))
+        if node in ranges:
+            # SiLU outputs are one-sided, so a symmetric range spends half of the 256 levels on values that never occur
+            low, high = (ranges[node] / 64).tolist()
+            users = [u for u in node.users if not decodes(u)]
+            low, high = min(low, 0.0), max(high, 0.0)
+            scale = max((high - low) / 255, tiny)
+            with graph.inserting_before(node.next):
+                scale, zero = buffers(
+                    f"{node.name}_range",
+                    scale=torch.tensor(scale),
+                    zero=torch.tensor(round(-128 - low / scale), dtype=torch.int8),
+                )
+                q = graph.call_function(ops.quantize.default, (node, scale, torch.int8, zero))
+                y = graph.call_function(ops.dequantize.default, (q, scale, zero))
+            for user in users:
+                user.replace_input_with(node, y)
+    graph.eliminate_dead_code()
+    model.delete_all_unused_submodules()
+    model.recompile()
+    return model
 
 
 def torch2coreai(
@@ -77,33 +170,7 @@ def torch2coreai(
     LOGGER.info(f"\n{prefix} starting export with coreai-torch {coreai_torch.__version__}...")
 
     if quantize in {8, "w8a16"}:
-        check_requirements("coreai-opt>=0.5.0")
-        from coreai_opt.quantization import ModuleQuantizerConfig, QuantizationSpec, Quantizer, QuantizerConfig
-
-        if quantize == 8:
-            from ultralytics.nn.tasks import BaseModel
-
-            # SiLU outputs are one-sided, so a symmetric range spends half of the 256 levels on values that never occur
-            act = QuantizationSpec(dtype=torch.int8, qscheme="asymmetric")
-            config = QuantizerConfig(
-                global_config=ModuleQuantizerConfig(op_input_spec={"*": act}, op_output_spec={"*": act})
-            )
-            if isinstance(model, BaseModel):
-                # One INT8 scale over boxes and scores rounds every score to 0. Keep decode FP16 and convs INT8.
-                config = config.set_module_name(f"model.{len(model.model) - 1}", None)
-        else:
-            # INT8 ConvTranspose2d weights fail the Neural Engine compile, so they stay FP16
-            config = QuantizerConfig.presets.w8().set_module_type(torch.nn.ConvTranspose2d, None)
-        quantizer = Quantizer(model, config)
-        prepared = quantizer.prepare((im,))
-        if quantize == 8:
-            with torch.no_grad(), quantizer.calibration_mode():
-                # The ranges are moving averages that start at the first batch: a few updates leave them too narrow
-                # (4 images cost YOLO26n-pose 5 mAP), and past 64 a larger dataset only adds export time. A smaller
-                # dataset is read again from the start
-                for batch in islice((b for _ in range(64) for b in calibration_dataset), 64):
-                    prepared(batch["img"].to(im.dtype) / 255)
-        model = quantizer.finalize()
+        model = _quantize(model, im, calibration_dataset if quantize == 8 else None)
     if quantize in {16, 8, "w8a16"}:
         model, im = model.half(), im.half()
 

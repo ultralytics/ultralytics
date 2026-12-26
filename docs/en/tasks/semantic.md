@@ -59,6 +59,8 @@ See the [unreleased YOLO27 preview](../models/yolo27.md#performance-metrics) for
 
 [Train](../usage/cfg.md#train-settings) a [YOLO26n-sem](https://platform.ultralytics.com/ultralytics/yolo26/yolo26n-sem) model on the [Cityscapes8](https://platform.ultralytics.com/ultralytics/datasets/cityscapes8) dataset for 100 [epochs](https://www.ultralytics.com/glossary/epoch) at image size 1024. Check the class IDs in the mask against the dataset YAML. Resize class masks with nearest-neighbor interpolation to preserve integer IDs.
 
+Training scales the short side of each image to `imgsz` and then takes random crops, while validation and prediction scale the long side. A Cityscapes image (1024×2048 pixels, height×width) therefore keeps its full resolution with `imgsz=1024` in training and `imgsz=2048` in validation.
+
 !!! example
 
     === "Python"

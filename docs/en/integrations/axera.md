@@ -61,6 +61,7 @@ All seven Ultralytics tasks export with [YOLO26](../models/yolo26.md) models: [d
 | `fraction` | `float`, `int`, or `list` | `1.0`        | Calibration subset: a ratio, an image count, or a `[train, val, test]` list. Pulsar2 calibrates on every image of the subset.                                                   |
 | `opset`    | `int`                     | `None`       | ONNX opset of the intermediate graph.                                                                                                                                           |
 | `simplify` | `bool`                    | `True`       | Simplify the intermediate ONNX graph.                                                                                                                                           |
+| `device`   | `str`                     | `None`       | Device that traces the intermediate ONNX model (`cpu` by default, or `0` for CUDA GPU); Pulsar2 compiles on the CPU.                                                            |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
 

@@ -125,7 +125,7 @@ class RegionCounter(BaseSolution):
 
         for box, cls, track_id, conf in zip(self.boxes, self.clss, self.track_ids, self.confs):
             annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
-        if len(self.track_ids):
+        if self.counting_regions and len(self.track_ids):
             centers = self._box_centers()[: len(self.track_ids)]
             for region, cnt in zip(self.counting_regions, self._count_inside(self.tests, centers)):
                 region["counts"] = cnt

@@ -283,7 +283,7 @@ class AutoBackend(nn.Module):
                 memory_format=torch.channels_last if channels_last and supported else torch.contiguous_format
             )
         elif channels_last:
-            LOGGER.warning(f"'channels_last=True' applies only to native PyTorch models, ignoring format='{format}'.")
+            LOGGER.warning(f"'channels_last=True' applies only to '.pt' and '.pt2' models, ignoring format='{format}'.")
 
         self.nhwc = format in {"coreml", "saved_model", "pb", "rknn", "axera"}
         self.format = format

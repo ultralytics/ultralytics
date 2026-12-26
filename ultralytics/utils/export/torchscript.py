@@ -85,6 +85,6 @@ def torch2exported_program(
         # The head's cached anchors are transposed views, which torch.export.save reports as possibly incomplete weights
         ep.constants.update({k: v.contiguous() for k, v in ep.constants.items() if isinstance(v, torch.Tensor)})
         # AOTInductor needs an example input but reads only its shape, so store one element instead of the full tensor
-        ep.example_inputs = (tuple(t.new_zeros(1).expand(t.shape) for t in inputs), {})
+        ep.example_inputs = (tuple(t.new_zeros(()).expand(t.shape) for t in inputs), {})
         torch.export.save(ep, output_file, extra_files={"config.txt": json.dumps(metadata or {})})
     return ep

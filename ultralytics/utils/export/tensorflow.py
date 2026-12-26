@@ -543,8 +543,8 @@ def onnx2saved_model(
         quantize (int | str | None): Precision scheme, 8 to also write the full-integer INT8 TFLite model that the Edge
             TPU compiler reads.
         images (np.ndarray | None, optional): Calibration images for INT8 quantization in BHWC format, 0-255.
-        cuda (bool, optional): True if exporting on a CUDA device; keeps GPUs visible to TensorFlow, which are
-            otherwise hidden so CPU exports never touch GPU memory. Defaults to False.
+        cuda (bool, optional): True if exporting on a CUDA device; keeps GPUs visible to TensorFlow, which are otherwise
+            hidden so CPU exports never touch GPU memory. Defaults to False.
         prefix (str, optional): Logging prefix. Defaults to "".
 
     Returns:

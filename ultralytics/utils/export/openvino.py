@@ -200,11 +200,10 @@ def torch2openvino(
                     else (fname[9:].split("/", 1)[0] if fname.startswith("__module.") else None)
                 )
                 if (
-                    op_type == "Sigmoid"
                     # Transformer decoders add small offsets to large values, which one INT8 range cannot hold
-                    or (isinstance(head, RTDETRDecoder) and op_type in ELEMENTWISE)
+                    (isinstance(head, RTDETRDecoder) and op_type in ELEMENTWISE)
                     # Unscoped ops stay float: NMSModel's IoU math (quantizing it drops boxes) and stray frontend ops
-                    or (mod is None and op_type not in {"Parameter", "Constant", "Result", "ConvolutionBackpropData"})
+                    or (mod is None and op_type != "ConvolutionBackpropData")
                     or (mod is not None and (mod == name or mod.startswith(f"{name}.dfl")))
                 ):
                     names.append(fname)

@@ -402,11 +402,11 @@ Validation runs like any other model on a segmentation dataset:
     metrics = model.val(data="coco128-seg.yaml")
     ```
 
-`data` can also be an [NDJSON file](../datasets/detect/index.md#ultralytics-ndjson-format) or a Platform [`ul://` dataset URI](../platform/data/datasets.md#dataset-uri); it is converted to YOLO format before the text or visual prompts are built.
+`data` can also be an [NDJSON file](../datasets/detect/index.md#ultralytics-ndjson-format) or a Platform [`ul://` dataset URI](../platform/data/datasets.md#dataset-uri); it is converted to YOLO format before the text or visual prompts are built. A dataset with only boxes needs the detection model, `YOLOE("yoloe-26l.yaml").load("yoloe-26l-seg.pt")`.
 
 Two variants of the same call cover the other prompting modes:
 
-- **Visual prompts** — `model.val(data="coco128-seg.yaml", load_vp=True)` extracts a visual embedding per category from the dataset itself. Add `refer_data="coco.yaml"` to take the embeddings from a different dataset, which must carry exactly the same categories.
+- **Visual prompts** — `model.val(data="coco128-seg.yaml", load_vp=True)` averages one visual embedding per category from the labeled images it evaluates, so prompts and scores come from the same images. Add `refer_data="coco.yaml"` to take the embeddings from a different dataset, which must carry exactly the same categories. Its images are read from the split being evaluated, `val` by default. To prompt with your training images, pass a copy of your dataset YAML whose `val` entry points to them.
 - **Prompt-free** — load a `*-seg-pf.pt` checkpoint and pass `single_cls=True`.
 
 ### Export Usage

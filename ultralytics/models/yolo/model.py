@@ -503,8 +503,7 @@ class YOLOE(Model):
             >>> prompts = {"bboxes": np.array([[10, 20, 100, 200]]), "cls": np.array([0])}
             >>> results = model.predict("path/to/image.jpg", visual_prompts=prompts)
         """
-        visual_prompts = visual_prompts if visual_prompts is not None else {}
-        if len(visual_prompts):
+        if visual_prompts:
             kwargs.setdefault("conf", 0.05)
             assert not self.model.model[-1].is_fused, "Visual prompts need an unfused YOLOE model."
             assert "bboxes" in visual_prompts and "cls" in visual_prompts, (
@@ -532,8 +531,7 @@ class YOLOE(Model):
                 for b, c in pairs
             ), "Expected non-string scalar class indices for each bounding box"
             assert all(len(c) for _, c in pairs), "Expected at least one class per image"
-            overrides = {"verbose": refer_image is None, **self.overrides, **_handle_deprecation(kwargs)}
-            overrides.update(task=self.model.task, mode="predict", save=False, batch=1)
+            overrides = {"verbose": refer_image is None, **self.overrides, **_handle_deprecation(kwargs), "batch": 1}
             predictor = predictor or (
                 yolo.yoloe.YOLOEVPSegPredictor if self.model.task == "segment" else yolo.yoloe.YOLOEVPDetectPredictor
             )
@@ -556,9 +554,11 @@ class YOLOE(Model):
                         pe[i] = pe.get(i, 0) + vpe
                 vp.set_prompts({"cls": list(pe)})  # name the classes of all images
                 pe = torch.stack([pe[i] for i in sorted(pe)])[None]  # from one image, already unit length
-                self.model.set_classes(vp.model.names, torch.nn.functional.normalize(pe, dim=-1) if nested else pe)
+                for model in (self.model, vp.model.model):  # the predictor below takes over the fused copy
+                    model.set_classes(vp.model.names, torch.nn.functional.normalize(pe, dim=-1) if nested else pe)
                 self.task = "segment" if isinstance(vp, yolo.segment.SegmentationPredictor) else "detect"
-                self.predictor = None  # reset predictor
+                self.predictor = self._smart_load("predictor")(overrides=overrides, _callbacks=self.callbacks)
+                self.predictor.model, self.predictor.device, self.predictor.done_warmup = vp.model, vp.device, True
             else:  # Model.predict owns the predictor, rebuilding it only when a setup arg changes
                 kwargs.update(predictor=predictor, prompts=visual_prompts.copy())
         elif isinstance(self.predictor, yolo.yoloe.YOLOEVPDetectPredictor):

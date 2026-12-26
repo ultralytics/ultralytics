@@ -189,6 +189,12 @@ Keep the following in mind if you are facing issues related to model training.
 - Importance: Leveraging pretrained weights can provide a solid starting point for model training, especially when data is limited.
 - Recommendation: As a diagnostic step, consider training your model using the same data but initializing it with [pretrained weights](https://platform.ultralytics.com/ultralytics/yolo26). If this approach yields a well-formed confusion matrix, it could suggest that the 'from scratch' model might require further training or adjustments.
 
+#### Labels Missing in Training Batches
+
+**Issue**: Some labeled objects have no box in the `train_batch*.jpg` images, while the `val_batch*_labels.jpg` images show them all.
+
+**Solution**: Training skips objects that are at most 2 px wide or high at the network input size, even with [augmentation](yolo-data-augmentation.md) turned off, and objects of which augmentation leaves only a small part in the image. Validation keeps them. For thin objects such as cables or scratches, train with a larger `imgsz` or draw the boxes with a small margin.
+
 ### Issues Related to Model Predictions
 
 Common problems encountered during model prediction and their fixes are covered below.

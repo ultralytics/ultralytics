@@ -177,20 +177,8 @@ version = { attr = "ultralytics.__version__" }
 [tool.uv]  # applies to uv in this repository, i.e. CI and Docker builds; pip installs are unaffected
 # Declared by litert-torch and tensorflow, never imported by our exports; an explicit `uv pip install` still installs them
 exclude-dependencies = [
-    "astunparse",
-    "fire",
-    "google-pasta",
-    "grpcio",
-    "huggingface-hub",
-    "jaxtyping",
-    "kagglehub",
-    "lark",
-    "libclang",
-    "litert-lm-builder",
-    "multipledispatch",
-    "sentencepiece",
-    "transformers",
-    "xdsl",
+    "astunparse", "fire", "google-pasta", "grpcio", "huggingface-hub", "jaxtyping", "kagglehub", "lark", "libclang",
+    "litert-lm-builder", "multipledispatch", "sentencepiece", "transformers", "xdsl",
 ]
 # extras pinning incompatible NumPy/Torch stacks, never resolved together
 conflicts = [

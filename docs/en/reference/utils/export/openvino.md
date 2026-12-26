@@ -12,6 +12,10 @@ keywords: Ultralytics, OpenVINO, model export, PyTorch to OpenVINO, INT8 quantiz
 
 <br>
 
+## ::: ultralytics.utils.export.openvino._quantize
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.export.openvino.torch2openvino
 
 <br><br>

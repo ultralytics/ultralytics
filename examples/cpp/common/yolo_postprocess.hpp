@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 #include <opencv2/opencv.hpp>
@@ -25,8 +26,8 @@ inline cv::Mat Preprocess(const cv::Mat& image, int imgsz, bool classify, float&
     if (classify) {
         scale = 1.0f;
         const float r = imgsz / static_cast<float>(std::min(image.cols, image.rows));
-        const int rw = static_cast<int>(std::round(image.cols * r));
-        const int rh = static_cast<int>(std::round(image.rows * r));
+        const int rw = std::max(imgsz, static_cast<int>(std::round(image.cols * r)));
+        const int rh = std::max(imgsz, static_cast<int>(std::round(image.rows * r)));
         cv::Mat resized;
         cv::resize(image, resized, cv::Size(rw, rh), 0, 0, cv::INTER_AREA);
         cv::Mat crop = resized(cv::Rect((rw - imgsz) / 2, (rh - imgsz) / 2, imgsz, imgsz)).clone();
@@ -34,8 +35,8 @@ inline cv::Mat Preprocess(const cv::Mat& image, int imgsz, bool classify, float&
         return crop;
     }
     scale = std::min(imgsz / static_cast<float>(image.cols), imgsz / static_cast<float>(image.rows));
-    const int new_w = static_cast<int>(std::round(image.cols * scale));
-    const int new_h = static_cast<int>(std::round(image.rows * scale));
+    const int new_w = std::clamp(static_cast<int>(std::round(image.cols * scale)), 1, imgsz);
+    const int new_h = std::clamp(static_cast<int>(std::round(image.rows * scale)), 1, imgsz);
     cv::Mat resized;
     cv::resize(image, resized, cv::Size(new_w, new_h));
     cv::Mat out = cv::Mat::zeros(imgsz, imgsz, CV_8UC3);  // top-left letterbox, pad bottom/right
@@ -76,14 +77,14 @@ inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_l
         const int dim1 = static_cast<int>(main[1]);
         const int dim2 = static_cast<int>(main[2]);
         if (dim1 == imgsz && dim2 == imgsz) return Task::Semantic;  // [1, H, W] class map
-        if (dim1 > dim2) {  // end2end [1, 1000, attrs]
+        if (dim2 > 0 && dim1 > dim2) {  // end2end [1, 1000, attrs]
             if (dim2 == 6) return Task::Detect;
             if (dim2 == 7) return Task::Obb;
             return Task::Pose;  // 6 + nkpt*3
         }
         const int c = dim1;  // grid [1, C, 8400]
-        if (c == 4 + num_labels) return Task::Detect;
-        if (c == 5 + num_labels) return Task::Obb;
+        if (num_labels > 0 && c == 4 + num_labels) return Task::Detect;
+        if (num_labels > 0 && c == 5 + num_labels) return Task::Obb;
         if (num_labels == 1 && c >= 10 && (c - 5) % 3 == 0) return Task::Pose;
         return Task::Detect;
     }
@@ -95,18 +96,20 @@ inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_l
 inline std::vector<Result> PostprocessDetect(const float* data, const std::vector<int64_t>& shape,
                                              float scale, float conf_thr, float iou_thr) {
     std::vector<Result> results;
+    if (shape.size() < 3) return results;
     const float inv = 1.0f / scale;
     const int dim1 = static_cast<int>(shape[1]);
     const int dim2 = static_cast<int>(shape[2]);
     const bool end2end = dim1 > dim2;
 
     if (end2end) {  // [1, 1000, 6] = x1,y1,x2,y2,conf,cls (already NMS'd)
+        if (dim2 < 6) return results;
         for (int i = 0; i < dim1; ++i) {
             const float* row = data + i * dim2;
             const float conf = row[4];
             if (conf < conf_thr) continue;
             Result r;
-            r.class_id = static_cast<int>(row[5]);
+            r.class_id = static_cast<int>(std::lround(row[5]));
             r.confidence = conf;
             r.box = cv::Rect(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
                              static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
@@ -118,6 +121,7 @@ inline std::vector<Result> PostprocessDetect(const float* data, const std::vecto
     // Grid [1, 4+nc, 8400]: index the channel-major buffer directly (avoids a full
     // transpose copy and a per-anchor cv::minMaxLoc) and argmax over the class scores.
     const int nc = dim1 - 4;
+    if (nc <= 0) return results;
     const int a = dim2;
     std::vector<cv::Rect> boxes;
     std::vector<float> confidences;
@@ -151,18 +155,20 @@ inline std::vector<Result> PostprocessDetect(const float* data, const std::vecto
 inline std::vector<Result> PostprocessPose(const float* data, const std::vector<int64_t>& shape,
                                            float scale, float conf_thr, float iou_thr) {
     std::vector<Result> results;
+    if (shape.size() < 3) return results;
     const float inv = 1.0f / scale;
     const int dim1 = static_cast<int>(shape[1]);
     const int dim2 = static_cast<int>(shape[2]);
 
     if (dim1 > dim2) {  // end2end [1, 1000, 6 + nkpt*3]
+        if (dim2 < 6) return results;
         const int nkpt = (dim2 - 6) / 3;
         for (int i = 0; i < dim1; ++i) {
             const float* row = data + i * dim2;
             const float conf = row[4];
             if (conf < conf_thr) continue;
             Result r;
-            r.class_id = static_cast<int>(row[5]);
+            r.class_id = static_cast<int>(std::lround(row[5]));
             r.confidence = conf;
             r.box = cv::Rect(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
                              static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
@@ -177,6 +183,7 @@ inline std::vector<Result> PostprocessPose(const float* data, const std::vector<
     }
 
     // Grid [1, 4+1+nkpt*3, 8400]: direct channel-major indexing (no transpose copy).
+    if (dim1 < 5) return results;
     const int nkpt = (dim1 - 5) / 3;
     const int a = dim2;
     std::vector<cv::Rect> boxes;
@@ -216,18 +223,20 @@ inline std::vector<Result> PostprocessPose(const float* data, const std::vector<
 inline std::vector<Result> PostprocessObb(const float* data, const std::vector<int64_t>& shape,
                                           float scale, float conf_thr, float iou_thr) {
     std::vector<Result> results;
+    if (shape.size() < 3) return results;
     const float inv = 1.0f / scale;
     const int dim1 = static_cast<int>(shape[1]);
     const int dim2 = static_cast<int>(shape[2]);
 
     if (dim1 > dim2) {  // end2end [1, 1000, 7] = cx,cy,w,h,conf,cls,angle
+        if (dim2 < 7) return results;
         for (int i = 0; i < dim1; ++i) {
             const float* row = data + i * dim2;
             const float conf = row[4];
             if (conf < conf_thr) continue;
             const float cx = row[0] * inv, cy = row[1] * inv, w = row[2] * inv, h = row[3] * inv;
             Result r;
-            r.class_id = static_cast<int>(row[5]);
+            r.class_id = static_cast<int>(std::lround(row[5]));
             r.confidence = conf;
             r.angle = row[6];
             r.box = cv::Rect(static_cast<int>(cx - 0.5f * w), static_cast<int>(cy - 0.5f * h),
@@ -239,6 +248,7 @@ inline std::vector<Result> PostprocessObb(const float* data, const std::vector<i
 
     // Grid [1, 4+nc+1, 8400]: direct channel-major indexing (no transpose copy).
     const int nc = dim1 - 5;
+    if (nc <= 0) return results;
     const int a = dim2;
     std::vector<cv::Rect> boxes;
     std::vector<float> confidences;
@@ -274,6 +284,7 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
                                               const float* protos, const std::vector<int64_t>& proto_shape,
                                               float scale, float conf_thr, float iou_thr, int imgsz,
                                               const cv::Size& orig) {
+    if (det_shape.size() < 3 || proto_shape.size() < 4) return {};
     const float inv = 1.0f / scale;
     const int dim1 = static_cast<int>(det_shape[1]);
     const int dim2 = static_cast<int>(det_shape[2]);
@@ -281,6 +292,7 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
     const int pc = static_cast<int>(proto_shape[1]);
     const int mh = static_cast<int>(proto_shape[2]);
     const int mw = static_cast<int>(proto_shape[3]);
+    if (pc <= 0 || mh <= 0 || mw <= 0) return {};
     cv::Mat proto_mat(pc, mh * mw, CV_32F, const_cast<float*>(protos));
 
     std::vector<cv::Rect> boxes;
@@ -289,6 +301,7 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
     std::vector<cv::Mat> coeffs;
 
     if (end2end) {  // [1, 1000, 6 + pc]
+        if (dim2 < 6 + pc) return {};
         for (int i = 0; i < dim1; ++i) {
             const float* row = det + i * dim2;
             const float conf = row[4];
@@ -296,11 +309,12 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
             boxes.emplace_back(static_cast<int>(row[0] * inv), static_cast<int>(row[1] * inv),
                                static_cast<int>((row[2] - row[0]) * inv), static_cast<int>((row[3] - row[1]) * inv));
             confidences.push_back(conf);
-            class_ids.push_back(static_cast<int>(row[5]));
+            class_ids.push_back(static_cast<int>(std::lround(row[5])));
             coeffs.push_back(cv::Mat(1, pc, CV_32F, const_cast<float*>(row + 6)).clone());
         }
     } else {  // [1, 4 + nc + pc, 8400]: direct channel-major indexing (no transpose copy).
         const int nc = dim1 - 4 - pc;
+        if (nc <= 0) return {};
         const int a = dim2;
         for (int i = 0; i < a; ++i) {
             int best = 0;
@@ -329,8 +343,8 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
         cv::dnn::NMSBoxesBatched(boxes, confidences, class_ids, conf_thr, iou_thr, keep);
     }
 
-    const int new_w = static_cast<int>(std::round(orig.width * scale));
-    const int new_h = static_cast<int>(std::round(orig.height * scale));
+    const int new_w = std::clamp(static_cast<int>(std::round(orig.width * scale)), 1, imgsz);
+    const int new_h = std::clamp(static_cast<int>(std::round(orig.height * scale)), 1, imgsz);
 
     std::vector<Result> results;
     for (int idx : keep) {
@@ -341,7 +355,7 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
         sig = 1.0 / (1.0 + neg);
         cv::Mat full;
         cv::resize(sig, full, cv::Size(imgsz, imgsz), 0, 0, cv::INTER_LINEAR);
-        cv::Mat valid = full(cv::Rect(0, 0, std::min(new_w, imgsz), std::min(new_h, imgsz)));
+        cv::Mat valid = full(cv::Rect(0, 0, new_w, new_h));
         cv::Mat mask_orig;
         cv::resize(valid, mask_orig, orig, 0, 0, cv::INTER_LINEAR);
         cv::Mat binary = mask_orig > 0.5f;
@@ -361,36 +375,46 @@ inline std::vector<Result> PostprocessSegment(const float* det, const std::vecto
 // Semantic output is a [1, H, W] class map or [1, nc, H, W] logits.
 inline void PostprocessSemantic(const float* data, const std::vector<int64_t>& shape, float scale, int imgsz,
                                 const cv::Size& orig, cv::Mat& out) {
+    if (shape.size() < 3) return;
     const int h = static_cast<int>(shape[shape.size() - 2]);
     const int w = static_cast<int>(shape.back());
+    if (h <= 0 || w <= 0) return;
     cv::Mat class_map;
     if (shape.size() == 3) {
         cv::Mat(h, w, CV_32F, const_cast<float*>(data)).convertTo(class_map, CV_32S);
     } else {
         const int nc = static_cast<int>(shape[1]);
-        const long plane = static_cast<long>(h) * w;
-        class_map.create(h, w, CV_8U);
+        if (nc <= 0) return;
+        const int64_t plane = static_cast<int64_t>(h) * w;
+        class_map.create(h, w, CV_32S);
         for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
+                const int64_t idx = static_cast<int64_t>(y) * w + x;
+                if (nc == 1) {
+                    class_map.at<int>(y, x) = data[idx] > 0.0f ? 1 : 0;
+                    continue;
+                }
                 int best = 0;
-                float best_val = data[y * w + x];
+                float best_val = data[idx];
                 for (int c = 1; c < nc; ++c) {
-                    const float v = data[c * plane + y * w + x];
+                    const float v = data[c * plane + idx];
                     if (v > best_val) { best_val = v; best = c; }
                 }
-                class_map.at<uchar>(y, x) = static_cast<uchar>(best);
+                class_map.at<int>(y, x) = best;
             }
         }
     }
-    const int new_w = static_cast<int>(std::round(orig.width * scale));
-    const int new_h = static_cast<int>(std::round(orig.height * scale));
-    cv::Mat valid = class_map(cv::Rect(0, 0, std::min(new_w, w), std::min(new_h, h)));
+    const int new_w = std::clamp(static_cast<int>(std::round(orig.width * scale)), 1, w);
+    const int new_h = std::clamp(static_cast<int>(std::round(orig.height * scale)), 1, h);
+    cv::Mat valid = class_map(cv::Rect(0, 0, new_w, new_h));
     cv::resize(valid, out, orig, 0, 0, cv::INTER_NEAREST);
     (void)imgsz;
 }
 
 inline std::vector<Result> PostprocessClassify(const float* data, const std::vector<int64_t>& shape, int topk = 5) {
+    if (shape.size() < 2) return {};
     const int n = static_cast<int>(shape[1]);
+    if (n <= 0) return {};
     std::vector<Result> results;
     results.reserve(n);
     for (int i = 0; i < n; ++i) {

@@ -24,7 +24,7 @@ VisionEye fixes a single observation point in the frame and draws a ray from it 
     === "CLI"
 
         ```bash
-        # Monitor objects position with visioneye
+        # Monitor object positions with visioneye
         yolo solutions visioneye show=True
 
         # Pass a source video
@@ -164,7 +164,7 @@ cv2.destroyAllWindows()  # destroy all opened windows
 
 ### Why should I use Ultralytics YOLO26 for object mapping and tracking?
 
-Use [YOLO26](../models/yolo26.md) with VisionEye to see how objects move relative to a fixed point in the image. Compare tracking [accuracy](https://www.ultralytics.com/glossary/accuracy) and frame rate on a clip from your camera. A line’s length is measured in pixels. To estimate distance in meters, you also need a scene scale or [depth estimates](../tasks/depth.md).
+Use [YOLO26](../models/yolo26.md) with VisionEye to see how objects move relative to a fixed point in the image. Compare tracking [accuracy](https://www.ultralytics.com/glossary/accuracy) and frame rate on a clip from your camera. A line's length is measured in pixels. To estimate distance in meters, you also need a scene scale or [depth estimates](../tasks/depth.md).
 
 ### How can I monitor training for the detector I use with VisionEye?
 

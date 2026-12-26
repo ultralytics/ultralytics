@@ -37,7 +37,7 @@ class FastSAMPredictor(SegmentationPredictor):
     default_iou = 0.7  # nested single-class masks, not the YOLO predict default
 
     def finalize_results(self, results: list) -> list:
-        """Adjust source-space masks and select this call's prompts (bboxes, points, labels, texts) after tile merges."""
+        """Adjust source-space boxes and select this call's prompts (bboxes, points, labels, texts) after tile merges."""
         for result in results:
             full_box = torch.tensor(
                 [0, 0, result.orig_shape[1], result.orig_shape[0]], device=result.boxes.data.device, dtype=torch.float32
@@ -57,7 +57,7 @@ class FastSAMPredictor(SegmentationPredictor):
             bboxes (np.ndarray | list, optional): Bounding boxes with shape (N, 4), in XYXY format.
             points (np.ndarray | list, optional): Points indicating object locations with shape (N, 2), in pixels.
             labels (np.ndarray | list, optional): Labels for point prompts, shape (N, ). 1 = foreground, 0 = background.
-            texts (str | list[str], optional): Textual prompts, a list containing string objects.
+            texts (str | list[str], optional): Textual prompts, a string or list of strings.
 
         Returns:
             (list[Results]): Output results filtered and determined by the provided prompts.
@@ -108,7 +108,7 @@ class FastSAMPredictor(SegmentationPredictor):
                 )
                 point_idx &= ~point_masks[:, labels == 0].any(1)
                 idx |= point_idx
-            if texts is not None:
+            if texts is not None and len(texts):
                 if isinstance(texts, str):
                     texts = [texts]
                 crop_ims, keep = [], []
@@ -145,12 +145,13 @@ class FastSAMPredictor(SegmentationPredictor):
 
         if not hasattr(self, "clip"):
             self.clip = MobileCLIPTS(self.device, "clip_b32_datacomp.ts")
-        if self.device.type == "cuda" and NUM_THREADS > 1 and len(images) >= 2 * NUM_THREADS:
+        device = self.clip.device
+        if device.type == "cuda" and NUM_THREADS > 1 and len(images) >= 2 * NUM_THREADS:
             with ThreadPool(NUM_THREADS) as pool:
                 images = pool.map(self.clip.image_preprocess, images)
-            images = torch.stack([image.to(self.device) for image in images])
+            images = torch.stack([image.to(device) for image in images])
         else:
-            images = torch.stack([self.clip.image_preprocess(image).to(self.device) for image in images])
+            images = torch.stack([self.clip.image_preprocess(image).to(device) for image in images])
         image_features = self.clip.encode_image(images)
         text_features = self.clip.encode_text(self.clip.tokenize(texts))
         return text_features @ image_features.T  # (M, N)

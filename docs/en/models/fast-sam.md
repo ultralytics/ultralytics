@@ -198,7 +198,7 @@ Validation of the model on a dataset can be done as follows:
 
 ### Track Usage
 
-To perform object tracking on an image, use the `track` method as shown below:
+To perform object tracking on a video, use the `track` method as shown below:
 
 !!! example
 

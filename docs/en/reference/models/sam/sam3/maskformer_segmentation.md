@@ -12,15 +12,7 @@ keywords: Ultralytics, SAM3, MaskFormer, segmentation head, mask prediction, dee
 
 <br>
 
-## ::: ultralytics.models.sam.sam3.maskformer_segmentation.LinearPresenceHead
-
-<br><br><hr><br>
-
 ## ::: ultralytics.models.sam.sam3.maskformer_segmentation.MaskPredictor
-
-<br><br><hr><br>
-
-## ::: ultralytics.models.sam.sam3.maskformer_segmentation.SegmentationHead
 
 <br><br><hr><br>
 

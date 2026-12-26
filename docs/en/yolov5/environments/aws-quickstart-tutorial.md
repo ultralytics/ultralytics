@@ -33,7 +33,7 @@ Choosing the correct AMI is crucial. This determines the operating system and pr
 
 For demanding tasks like training deep learning models, selecting a GPU-accelerated instance type is highly recommended. [GPUs](https://www.ultralytics.com/glossary/gpu-graphics-processing-unit) can dramatically reduce the time required for model training compared to CPUs. When choosing an instance size, ensure its memory capacity (RAM) is sufficient for your model and dataset.
 
-**Note:** The size of your model and dataset are critical factors. If your ML task requires more memory than the selected instance provides, you'll need to choose a larger instance type to avoid performance issues or errors.
+**Note:** The sizes of your model and dataset are critical factors. If your ML task requires more memory than the selected instance provides, you'll need to choose a larger instance type to avoid performance issues or errors.
 
 Explore the available GPU instance types on the [EC2 Instance Types page](https://aws.amazon.com/ec2/instance-types/), particularly under the **Accelerated Computing** category.
 

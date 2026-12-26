@@ -20,9 +20,9 @@ class GPUInfo:
         pynvml (module | None): The `pynvml` module if successfully imported and initialized, otherwise `None`.
         nvml_available (bool): Indicates if `pynvml` is ready for use. True if `nvmlInit()` succeeded, False otherwise.
         gpu_stats (list[dict[str, Any]]): A list of dictionaries, each holding stats for one GPU, populated on
-        initialization and by `refresh_stats()`. Keys include: 'index', 'name', 'utilization' (%), 'memory_used' (MiB),
-            'memory_total' (MiB), 'memory_free' (MiB), 'temperature' (C), 'power_draw' (W), 'power_limit' (W). Numeric
-            values are -1 when a query fails. Empty if NVML is unavailable or queries fail.
+            initialization and by `refresh_stats()`. Keys include: 'index', 'name', 'utilization' (%), 'memory_used'
+            (MiB), 'memory_total' (MiB), 'memory_free' (MiB), 'temperature' (C), 'power_draw' (W), 'power_limit' (W).
+            Numeric values are -1 when a query fails. Empty if NVML is unavailable or queries fail.
 
     Methods:
         refresh_stats: Refresh the internal gpu_stats list by querying NVML.
@@ -78,10 +78,14 @@ class GPUInfo:
 
         try:
             device_count = self.pynvml.nvmlDeviceGetCount()
-            self.gpu_stats.extend(self._get_device_stats(i) for i in range(device_count))
         except Exception as e:
             LOGGER.warning(f"Error during device query: {e}")
-            self.gpu_stats = []
+            return
+        for i in range(device_count):
+            try:
+                self.gpu_stats.append(self._get_device_stats(i))
+            except Exception as e:
+                LOGGER.warning(f"Error querying GPU {i}: {e}")
 
     def _get_device_stats(self, index: int) -> dict[str, Any]:
         """Get stats for a single GPU device."""
@@ -100,7 +104,7 @@ class GPUInfo:
 
         return {
             "index": index,
-            "name": self.pynvml.nvmlDeviceGetName(handle),
+            "name": name.decode() if isinstance(name := self.pynvml.nvmlDeviceGetName(handle), bytes) else name,
             "utilization": util.gpu if util else -1,
             "memory_used": memory.used >> 20 if memory else -1,  # Convert bytes to MiB
             "memory_total": memory.total >> 20 if memory else -1,
@@ -178,8 +182,10 @@ class GPUInfo:
             gpu
             for gpu in self.gpu_stats
             if (indices is None or gpu["index"] in indices)
-            and gpu.get("memory_free", 0) / gpu.get("memory_total", 1) >= min_memory_fraction
-            and (100 - gpu.get("utilization", 100)) >= min_util_fraction * 100
+            and gpu.get("memory_total", 0) > 0
+            and gpu.get("utilization", -1) >= 0
+            and gpu.get("memory_free", 0) / gpu["memory_total"] >= min_memory_fraction
+            and (100 - gpu["utilization"]) >= min_util_fraction * 100
         ]
         # Random tiebreaker prevents race conditions when multiple processes start simultaneously
         # and all GPUs appear equally idle (same utilization and free memory)

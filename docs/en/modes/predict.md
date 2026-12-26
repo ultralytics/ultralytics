@@ -65,24 +65,26 @@ For [batch inference](https://www.ultralytics.com/blog/using-ultralytics-yolo11-
 
 To test images without writing code, open the [Predict tab in Ultralytics Platform](../platform/deploy/inference.md). Adjust the confidence threshold and compare the boxes with the per-class scores.
 
-[![Ultralytics Platform showing construction equipment detections, per-class confidence and inference time](https://cdn.ul.run/i/453e43098a80567abbd059750bdd7836.avif)](https://platform.ultralytics.com)
+[![Ultralytics Platform showing construction PPE detections, per-class confidence and inference time](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)](https://platform.ultralytics.com)
 
 ## Inference Sources
 
-The table marks continuous or multi-image sources with ✅. Use `stream=True` to iterate over them without retaining every result.
+Predict reads images only from `source`; `data` and `split` choose images for [validation](val.md), not here. To predict on one split of a dataset, pass its image directory, for example `source=path/to/dataset/images/test`. The table marks sources that load step by step with ✅. Use `stream=True` to iterate over them without retaining every result.
 
 | Source                                                | Example                                    | Type            | Notes                                                                                          |
 | ----------------------------------------------------- | ------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
 | image                                                 | `'image.jpg'`                              | `str` or `Path` | Single image file.                                                                             |
-| URL                                                   | `'https://ultralytics.com/images/bus.jpg'` | `str`           | URL to an image.                                                                               |
+| URL                                                   | `'https://ultralytics.com/images/bus.jpg'` | `str`           | URL to an image, PDF, or video file.                                                           |
 | screenshot ✅                                         | `'screen'`                                 | `str`           | Capture the screen continuously until stopped.                                                 |
-| PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels.                                                                  |
+| PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels. Open raw image bytes with `Image.open(io.BytesIO(data))`.        |
 | [OpenCV](https://www.ultralytics.com/glossary/opencv) | `cv2.imread('image.jpg')`                  | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
-| NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
+| NumPy                                                 | `np.zeros((640, 1280, 3), dtype=np.uint8)` | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
 | torch                                                 | `torch.zeros(16,3,320,640)`                | `torch.Tensor`  | BCHW format with RGB channels `float32 (0.0-1.0)`.                                             |
-| CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV file containing paths to images, videos, or directories.                                   |
+| list                                                  | `['image1.jpg', 'image2.jpg']`             | `list`          | Images run as one batch: paths, URLs, PIL, or arrays. PDFs, videos, and directories fail.      |
+| CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV or TXT file with local paths, not links, to images, PDFs, videos, or directories.          |
+| PDF ✅                                                | `'document.pdf'`                           | `str` or `Path` | [PDF file](#documents) from Ultralytics 8.4.253, one result per page.                          |
 | video ✅                                              | `'video.mp4'`                              | `str` or `Path` | Video file in formats like MP4, AVI, etc.                                                      |
-| directory ✅                                          | `'path/'`                                  | `str` or `Path` | Path to a directory containing images or videos.                                               |
+| directory ✅                                          | `'path/'`                                  | `str` or `Path` | Path to a directory containing images or videos. PDFs in it are skipped.                       |
 | glob ✅                                               | `'path/*.jpg'`                             | `str`           | Glob pattern to match multiple files. Use the `*` character as a wildcard.                     |
 | YouTube ✅                                            | `'https://youtu.be/LNwODJXcvt4'`           | `str`           | URL to a YouTube video.                                                                        |
 | stream ✅                                             | `'rtsp://example.com/media.mp4'`           | `str`           | URL for streaming protocols such as RTSP, RTSPS, RTMP, RTMPS, TCP, UDP, RTP, or an IP address. |
@@ -414,6 +416,7 @@ Visualization arguments:
 | Format                                                       | unset              | `cpu`      | `0` or `cuda:0`                       | `mps`     | `xpu`                                   | `npu`                                 |
 | ------------------------------------------------------------ | ------------------ | ---------- | ------------------------------------- | --------- | --------------------------------------- | ------------------------------------- |
 | PyTorch `.pt`, [TorchScript](../integrations/torchscript.md) | CUDA GPU, else CPU | CPU        | NVIDIA GPU                            | Apple GPU | Intel GPU                               | Huawei Ascend NPU                     |
+| [ExportedProgram](../integrations/pt2.md)                    | CUDA GPU, else CPU | CPU        | NVIDIA GPU                            | Apple GPU | Intel GPU                               | Huawei Ascend NPU                     |
 | [ONNX](../integrations/onnx.md)                              | CUDA GPU, else CPU | CPU        | NVIDIA GPU (CUDA), AMD GPU (MIGraphX) | Core ML   | -                                       | -                                     |
 | [TensorRT](../integrations/tensorrt.md)                      | NVIDIA GPU         | NVIDIA GPU | NVIDIA GPU                            | -         | -                                       | -                                     |
 | [OpenVINO](../integrations/openvino.md)                      | OpenVINO AUTO      | Intel CPU  | -                                     | -         | Intel GPU (`xpu:1` is OpenVINO `GPU.1`) | Intel NPU                             |
@@ -449,7 +452,7 @@ The below table contains valid Ultralytics image formats.
 
 !!! note
 
-    HEIC/HEIF formats require `pi-heif`, which is installed automatically on first use. AVIF is supported natively by Pillow.
+    HEIC/HEIF formats require `pillow-heif`, which is installed automatically on first use. AVIF is supported natively by Pillow.
 
 | Image Suffixes | Example Predict Command          | Reference                                                                  |
 | -------------- | -------------------------------- | -------------------------------------------------------------------------- |
@@ -486,6 +489,16 @@ The below table contains valid Ultralytics video formats.
 | `.wmv`         | `yolo predict source=video.wmv`  | [Windows Media Video](https://en.wikipedia.org/wiki/Windows_Media_Video)         |
 | `.webm`        | `yolo predict source=video.webm` | [WebM Project](https://en.wikipedia.org/wiki/WebM)                               |
 
+### Documents
+
+From Ultralytics 8.4.253, every YOLO task accepts a `.pdf` path or URL, for example
+`yolo predict source=document.pdf`. Each page is rendered at 150 dpi and returns one `Results` object, so use
+`stream=True` for long files. The first PDF installs `pypdfium2`.
+
+Pass a PDF by its path, its URL, or a glob such as `'path/*.pdf'`. A directory source skips the PDFs in it, and a
+directory with only PDFs raises `FileNotFoundError`. PDF paths in a Python list are not supported. To extract the text of
+each page, use [YOLO26-OCR](../guides/ocr.md).
+
 ## Working with Results
 
 All Ultralytics `predict()` calls will return a list of `Results` objects:
@@ -521,6 +534,7 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 | `probs`         | `Probs, optional`        | Whole-image [classification](../tasks/classify.md) probabilities.                        |
 | `keypoints`     | `Keypoints, optional`    | Landmarks for each object from [pose estimation](../tasks/pose.md).                      |
 | `obb`           | `OBB, optional`          | [Oriented bounding boxes](../tasks/obb.md), class IDs, and confidence scores.            |
+| `texts`         | `list[dict], optional`   | Text read by [YOLO26-OCR](../guides/ocr.md#ocr-results) models, in reading order.        |
 | `speed`         | `dict`                   | A dictionary of preprocess, inference, and postprocess speeds in milliseconds per image. |
 | `names`         | `dict`                   | A dictionary mapping class indices to class names.                                       |
 | `path`          | `str`                    | The path to the image file.                                                              |
@@ -530,7 +544,7 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 
 Which fields below populate depends on your model's task — [compare detection, segmentation, semantic segmentation, depth estimation, classification, pose, and OBB](../tasks/index.md) if you haven't picked one yet. Each prediction returns one `Results` object per image or frame. The common fields above are always available, while the
 task-specific prediction data is stored in the fields below. YOLO coordinate and confidence tensors are
-`torch.float32`; probability tensors are `torch.float32` unless the model runs in FP16 (`quantize=16` with a PyTorch or TorchScript model off CPU, or an ONNX model with FP16 inputs), then `torch.float16`. After `result.numpy()`, tensors become NumPy arrays with matching NumPy dtypes.
+`torch.float32`; probability tensors are `torch.float32` unless the model runs in FP16 (`quantize=16` with a PyTorch or TorchScript model off CPU, an FP16 ExportedProgram, or an ONNX model with FP16 inputs), then `torch.float16`. After `result.numpy()`, tensors become NumPy arrays with matching NumPy dtypes.
 Instance masks are `torch.uint8` binary tensors, while semantic masks use the smallest practical integer dtype for class
 IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
 
@@ -599,7 +613,7 @@ IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
     | --------------------- | --------------- | --------- | ---------------------------------------- |
     | `result.obb`          | `OBB`           | `(N)`     | Oriented boxes.                          |
     | `result.obb.data`     | `torch.float32` | `(N,7/8)` | Raw rotated boxes with confidence/class. |
-    | `result.obb.xywhr`    | `torch.float32` | `(N,5)`   | `xywhr` rotated boxes.                   |
+    | `result.obb.xywhr`    | `torch.float32` | `(N,5)`   | Center, width, height, and angle (rad).  |
     | `result.obb.xyxyxyxy` | `torch.float32` | `(N,4,2)` | Four corner points.                      |
     | `result.obb.conf`     | `torch.float32` | `(N,)`    | Confidence scores.                       |
 
@@ -835,7 +849,7 @@ Here is a table for the `OBB` class methods and properties, including their name
 | `xyxyxyxy`  | Property (`torch.Tensor`) | Return the rotated boxes in xyxyxyxy format.                          |
 | `xyxyxyxyn` | Property (`torch.Tensor`) | Return the rotated boxes in xyxyxyxy format normalized by image size. |
 
-For more details see the [`OBB` class documentation](../reference/engine/results.md#ultralytics.engine.results.OBB).
+In `xywhr`, the width can be the shorter side, so [convert the boxes](../tasks/obb.md#results-output) before you compare their angles. For more details see the [`OBB` class documentation](../reference/engine/results.md#ultralytics.engine.results.OBB).
 
 ## Plotting Results
 
@@ -874,7 +888,7 @@ The `plot()` method supports various arguments to customize the output:
 | Argument     | Type                         | Description                                                                | Default           |
 | ------------ | ---------------------------- | -------------------------------------------------------------------------- | ----------------- |
 | `conf`       | `bool`                       | Include detection confidence scores.                                       | `True`            |
-| `line_width` | `float`                      | Line width of bounding boxes. Scales with image size if `None`.            | `None`            |
+| `line_width` | `int`                        | Line width of bounding boxes. Scales with image size if `None`.            | `None`            |
 | `font_size`  | `float`                      | Text font size. Scales with image size if `None`.                          | `None`            |
 | `font`       | `str`                        | Font name for text annotations.                                            | `'Arial.ttf'`     |
 | `pil`        | `bool`                       | Return image as a PIL Image object.                                        | `False`           |

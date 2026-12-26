@@ -2,7 +2,7 @@
 
 # Tiger Pose dataset by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/pose/tiger-pose
-# Example usage: yolo train data=tiger-pose.yaml
+# Example usage: yolo pose train data=tiger-pose.yaml model=yolo26n-pose.pt
 # parent
 # ├── ultralytics
 # └── datasets

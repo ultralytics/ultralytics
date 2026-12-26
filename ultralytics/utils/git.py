@@ -24,7 +24,7 @@ class GitRepo:
         branch (str | None): Current branch name when HEAD points to a branch; None for detached HEAD or non-repo.
         commit (str | None): Current commit SHA for HEAD; None if not determinable.
         message (str | None): Current commit subject from a loose object; None if not determinable.
-        origin (str | None): URL of the "origin" remote as read from gitdir/config; None if unset or unavailable.
+        origin (str | None): URL of the "origin" remote as read from refdir/config; None if unset or unavailable.
 
     Examples:
         Initialize from the current working directory and read metadata
@@ -46,7 +46,7 @@ class GitRepo:
             path (Path, optional): File or directory path used as the starting point to locate the repository root.
                 Defaults to the location of this module.
         """
-        self.root = self._find_root(path or Path(__file__).resolve())
+        self.root = self._find_root(Path(path or __file__).resolve())
         self.gitdir = self._gitdir(self.root) if self.root else None
         self.refdir = self._refdir(self.gitdir)
         self.head = self._read(self.gitdir / "HEAD" if self.gitdir else None)

@@ -51,7 +51,7 @@ A parking management system built with [Ultralytics YOLO26](https://github.com/u
 
         Generally, `tkinter` comes pre-packaged with Python. If it is missing, install it with the steps below:
 
-        - **Linux**: (Debian/Ubuntu): `sudo apt install python3-tk`
+        - **Linux** (Debian/Ubuntu): `sudo apt install python3-tk`
         - **Fedora**: `sudo dnf install python3-tkinter`
         - **SLES/openSUSE**: `sudo zypper install python3-tk`
         - **Arch**: `sudo pacman -S tk`

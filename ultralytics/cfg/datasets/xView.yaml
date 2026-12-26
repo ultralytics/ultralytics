@@ -7,7 +7,7 @@
 # parent
 # ├── ultralytics
 # └── datasets
-#     └── xView ← downloads here (20.7 GB)
+#     └── xView ← manual download (20.7 GB)
 
 # Train/val/test sets as 1) dir: path/to/imgs, 2) file: path/to/imgs.txt, or 3) list: [path/to/imgs1, path/to/imgs2, ..]
 path: xView # dataset root dir
@@ -125,7 +125,8 @@ download: |
 
                       # Write YOLO label
                       if image_id not in shapes:
-                          shapes[image_id] = Image.open(image_file).size
+                          with Image.open(image_file) as im:
+                              shapes[image_id] = im.size
                       box = xyxy2xywhn(box[None].astype(float), w=shapes[image_id][0], h=shapes[image_id][1], clip=True)
                       with open((labels / image_id).with_suffix(".txt"), "a", encoding="utf-8") as f:
                           f.write(f"{cls} {' '.join(f'{x:.6f}' for x in box[0])}\n")  # write label.txt

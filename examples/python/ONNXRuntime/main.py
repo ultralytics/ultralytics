@@ -27,6 +27,8 @@ task = args.task or (
 print(f"Model: {args.model} | task: {task} | classes: {len(names)}")
 
 img = cv2.imread(args.source)
+if img is None:
+    raise FileNotFoundError(f"Could not read image '{args.source}'")
 blob, pad = yolo.preprocess(img, imgsz, task, fp16="float16" in inp.type)
 outputs = session.run(None, {inp.name: blob})
 yolo.finish(img, yolo.postprocess(outputs, img, imgsz, task, names, args.conf, args.iou, pad, kpt_dim), args)

@@ -10,4 +10,4 @@
 
 In metric names, `(B)` denotes boxes, `(M)` instance masks, and `(P)` pose keypoints. For example, compare `metrics/mAP50-95(M)` across runs to evaluate masks. [Multi-label classification](../tasks/classify.md#multi-label-classification) logs `metrics/mAP` in place of the accuracy metrics.
 
-YOLO11 and YOLOv8 log `dfl_loss` in place of `l1_loss`. Their pose models omit `rle_loss`. RT-DETR logs `giou_loss`, `cls_loss`, and `l1_loss`.
+YOLO11 and YOLOv8 log `dfl_loss` in place of `l1_loss`. Their pose models omit `rle_loss`. RT-DETR logs `giou_loss`, `cls_loss`, and `l1_loss`. Values of `rle_loss` below zero are normal, because it is a negative log-likelihood.

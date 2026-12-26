@@ -306,12 +306,12 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
 
 @functools.lru_cache
 def check_uv():
-    """Return True if the uv package manager is installed and can run successfully."""
+    """Return the path to a working uv executable, or None if uv is unavailable."""
     uv = shutil.which("uv") or str(Path(sys.executable).with_name("uv.exe" if WINDOWS else "uv"))
     try:
-        return subprocess.run([uv, "-V"], capture_output=True, check=False).returncode == 0
+        return uv if subprocess.run([uv, "-V"], capture_output=True, check=False).returncode == 0 else None
     except OSError:
-        return False
+        return None
 
 
 @functools.lru_cache
@@ -658,12 +658,11 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             pkgs.append(pkg)
 
     @Retry(times=2, delay=1)
-    def attempt_install(packages, commands, use_uv):
+    def attempt_install(packages, commands, uv):
         """Attempt package installation with uv if available, falling back to pip."""
-        if use_uv:
+        if uv:
             # Use --python to explicitly target current interpreter (venv or system)
             # This ensures correct installation when VIRTUAL_ENV env var isn't set
-            uv = shutil.which("uv") or str(Path(sys.executable).with_name("uv.exe" if WINDOWS else "uv"))
             return subprocess.check_output(
                 [
                     uv,
@@ -694,8 +693,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             try:
                 t = time.time()
                 assert is_online(), "AutoUpdate skipped (offline)"
-                use_uv = check_uv()
-                LOGGER.info(attempt_install(packages, cmds, use_uv=use_uv))
+                LOGGER.info(attempt_install(packages, cmds, uv=check_uv()))
                 dt = time.time() - t
                 LOGGER.info(f"{prefix} AutoUpdate success ✅ {dt:.1f}s")
                 LOGGER.warning(

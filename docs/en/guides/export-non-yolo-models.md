@@ -142,7 +142,7 @@ ct_model = torch2coreml(model, inputs, im, classifier_names=None, output_file="r
 
 For [classification](https://www.ultralytics.com/glossary/image-classification) models, pass a list of class names to `classifier_names` to add a classification head to the CoreML model.
 
-Requires `coremltools>=9.0`, `torch>=1.11`, and `numpy<=2.3.5`. Not supported on Windows.
+Requires `coremltools>=9.0` and `torch>=1.11`. Not supported on Windows.
 
 !!! warning "`BlobWriter not loaded` error"
 

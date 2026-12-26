@@ -282,7 +282,9 @@ def onnx2engine(
     if is_trt11 and (use_int8 or (use_fp16 and not fp16_onnx)):
         LOGGER.info(f"{prefix} converting ONNX to FP16...")
         check_requirements([(ONNXRUNTIME_CUDA, *ONNXRUNTIME_BUILDS)])
-        model = onnx_to_fp16(onnx.load(onnx_file), nms=nms, op_block_list=[])  # TensorRT runs every operator in FP16
+        # TensorRT runs every operator in FP16, except these three that ONNX defines with FP32 inputs
+        fp32 = ["NonMaxSuppression", "Range", "Upsample"]
+        model = onnx_to_fp16(onnx.load(onnx_file), nms=nms, op_block_list=fp32)
         onnx_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
         onnx.save(model, onnx_file)
 

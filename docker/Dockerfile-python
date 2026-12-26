@@ -24,6 +24,7 @@ RUN apt-get update --error-on=any && \
     libfribidi0 git zip unzip wget curl htop && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # Create working directory
 WORKDIR /ultralytics
@@ -34,8 +35,7 @@ RUN sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml
 ADD https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt .
 
 # Install pip packages
-RUN pip install uv && \
-    uv pip install --system --no-cache -e . \
+RUN uv pip install --system --no-cache -e . \
     --extra-index-url https://download.pytorch.org/whl/cpu \
     --index-strategy unsafe-best-match && \
     rm -rf tmp ~/.cache /root/.config/Ultralytics/persistent_cache.json \

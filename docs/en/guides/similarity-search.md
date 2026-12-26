@@ -1,13 +1,13 @@
 ---
 title: Semantic Image Search with CLIP
 comments: true
-description: Build a semantic image search engine with OpenAI CLIP, Flask, and the Ultralytics Python package to rank images against natural-language text queries.
-keywords: CLIP, Flask, semantic search, semantic image search, image retrieval, natural language image search, zero-shot search, cosine similarity, embeddings, OpenAI, Ultralytics, VisualAISearch, computer vision, web app
+description: Build a semantic image search engine with OpenAI CLIP and the Ultralytics Python package to rank images against natural-language text queries.
+keywords: CLIP, semantic search, semantic image search, image retrieval, natural language image search, zero-shot search, cosine similarity, embeddings, OpenAI, Ultralytics, VisualAISearch, computer vision, web app
 ---
 
 # How to Build Semantic Image Search with OpenAI CLIP
 
-This guide walks you through building a **[semantic image search](https://www.ultralytics.com/glossary/semantic-search)** engine using [OpenAI CLIP](https://openai.com/index/clip/) and [Flask](https://flask.palletsprojects.com/en/stable/). By combining CLIP's visual-language [embeddings](https://www.ultralytics.com/glossary/embeddings) with fast [cosine similarity](https://www.ultralytics.com/glossary/cosine-similarity) search powered by [NumPy](https://numpy.org/), you can build a web interface that retrieves relevant images from natural language queries, no labels or categories required.
+This guide walks you through building a **[semantic image search](https://www.ultralytics.com/glossary/semantic-search)** engine using [OpenAI CLIP](https://openai.com/index/clip/). By combining CLIP's visual-language [embeddings](https://www.ultralytics.com/glossary/embeddings) with fast [cosine similarity](https://www.ultralytics.com/glossary/cosine-similarity) search powered by [NumPy](https://numpy.org/), you can build a web interface that retrieves relevant images from natural language queries, no labels or categories required.
 
 <p align="center">
   <br>
@@ -20,7 +20,7 @@ This guide walks you through building a **[semantic image search](https://www.ul
   <strong>Watch:</strong> How Similarity Search Works | Visual Search Using OpenAI CLIP and the Ultralytics Package 🎉
 </p>
 
-![Flask webpage with semantic search results overview](https://cdn.ul.run/i/7d8a865264e506cc0aa075e4bf0cf896.avif)
+![Webpage with semantic search results overview](https://cdn.ul.run/i/7d8a865264e506cc0aa075e4bf0cf896.avif)
 
 The Ultralytics Python package wraps this entire pipeline behind two classes, so you can launch a working search app or run queries programmatically in a few lines. This guide covers [why semantic search is useful](#why-use-semantic-image-search), [how it works](#how-semantic-image-search-works), [running the web app](#run-the-semantic-search-web-app), [searching programmatically](#search-images-programmatically), and [configuring parameters](#configure-visualaisearch-parameters).
 
@@ -40,7 +40,7 @@ The pipeline combines three components, each handling one stage of turning image
 
 - **CLIP** uses a vision encoder (e.g., ResNet or [ViT](https://www.ultralytics.com/glossary/vision-transformer-vit)) for images and a text encoder (Transformer-based) for language to project both into the same multimodal embedding space. This allows direct comparison between text and images using cosine similarity.
 - **NumPy** stores the image embeddings as a single array and ranks them against a query embedding with one matrix multiplication, returning the closest vectors by cosine similarity with no extra indexing dependency.
-- **Flask** provides a simple web interface to submit natural language queries and display semantically matched images from the index.
+- **Python's built-in web server** provides a simple web interface to submit natural language queries and display semantically matched images from the index.
 
 ![OpenAI CLIP image retrieval workflow](https://cdn.ul.run/i/875b3fa7610c254e28e14e293593d26b.avif)
 
@@ -48,7 +48,7 @@ Because both images and text land in the same vector space, retrieval is zero-sh
 
 ## Run the Semantic Search Web App
 
-The `SearchApp` class launches the full Flask interface. It downloads sample images to `images/` if `data` is missing, builds the embedding index, and serves a page where you can type a query and view ranked results.
+The `SearchApp` class launches the full web interface at `http://127.0.0.1:5000`. It downloads sample images to `images/` if `data` is missing, builds the embedding index, and serves a page where you can type a query and view ranked results.
 
 === "Python"
 
@@ -60,7 +60,7 @@ The `SearchApp` class launches the full Flask interface. It downloads sample ima
         device="cpu",  # configure the device for processing, e.g., "cpu" or "cuda"
     )
 
-    app.run(debug=False)  # You can also use `debug=True` argument for testing
+    app.run(debug=False)  # use `debug=True` to show error tracebacks in the browser
     ```
 
 ## Search Images Programmatically
@@ -108,7 +108,7 @@ The table below outlines the available parameters for `VisualAISearch`:
 
 ## Conclusion
 
-With CLIP and the Ultralytics Python package, you can stand up a zero-shot semantic image search engine in just a few lines, either as a Flask web app or as a programmatic search backend. From here, point `data` at your own image directory to index it, then explore other [Ultralytics Solutions](../solutions/index.md) to build on top of your computer vision workflows.
+With CLIP and the Ultralytics Python package, you can stand up a zero-shot semantic image search engine in just a few lines, either as a web app or as a programmatic search backend. From here, point `data` at your own image directory to index it, then explore other [Ultralytics Solutions](../solutions/index.md) to build on top of your computer vision workflows.
 
 ## FAQ
 
@@ -150,7 +150,7 @@ This high-level implementation handles:
 
 ### Can I customize the frontend of this app?
 
-Yes. The current setup uses Flask with a basic HTML frontend, but you can replace it with your own HTML or build a more dynamic UI with React, Vue, or another frontend framework. Flask can serve as the backend API for your custom interface.
+Yes. The current setup serves a basic HTML page, but you can replace it with your own HTML or build a more dynamic UI with React, Vue, or another frontend framework. Call `VisualAISearch` from any Python web framework to provide the backend API for your custom interface.
 
 ### Is it possible to search through videos instead of static images?
 

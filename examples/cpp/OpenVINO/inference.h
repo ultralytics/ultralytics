@@ -3,6 +3,7 @@
 #ifndef YOLO_INFERENCE_H_
 #define YOLO_INFERENCE_H_
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -36,10 +37,11 @@ class Predictor {
     std::vector<Result> predict(const cv::Mat& image, cv::Mat& semantic);
 
    private:
-    void load_names(const std::shared_ptr<ov::Model>& model);
+    bool load_names(const std::shared_ptr<ov::Model>& model);
 
     Config config_;
     int imgsz_ = 640;
+    int num_labels_ = 0;  // 0 when class names fall back to COCO (e.g. ONNX models without IR labels)
     Task task_ = Task::Detect;
     std::vector<std::string> names_;
 

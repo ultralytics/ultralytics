@@ -63,7 +63,7 @@ class WorldTrainer(DetectionTrainer):
         """
         if overrides is None:
             overrides = {}
-        assert not overrides.get("compile"), f"Training with 'model={overrides['model']}' requires 'compile=False'"
+        assert not overrides.get("compile"), f"Training with 'model={overrides.get('model')}' requires 'compile=False'"
         super().__init__(cfg, overrides, _callbacks)
         self.text_embeddings = None
 
@@ -128,8 +128,8 @@ class WorldTrainer(DetectionTrainer):
             batch (int | None): Batch size used for processing.
 
         Notes:
-            This method collects category names from datasets that have the 'category_names' attribute,
-            then uses the first dataset's image path to determine where to cache the generated text embeddings.
+            This method iterates over datasets that have the 'category_names' attribute and caches each dataset's text
+            embeddings in the parent directory of its image path.
         """
         text_embeddings = {}
         for dataset in datasets:
@@ -139,12 +139,12 @@ class WorldTrainer(DetectionTrainer):
             text_embeddings.update(self.generate_text_embeddings(list(dataset.category_names), batch, cache_dir=folder))
         self.text_embeddings = text_embeddings
 
-    def generate_text_embeddings(self, texts: list[str], batch: int, cache_dir: Path) -> dict[str, torch.Tensor]:
+    def generate_text_embeddings(self, texts: list[str], batch: int | None, cache_dir: Path) -> dict[str, torch.Tensor]:
         """Generate text embeddings for a list of text samples.
 
         Args:
             texts (list[str]): List of text samples to encode.
-            batch (int): Batch size for processing.
+            batch (int | None): Batch size for processing (defaults to 80 if None).
             cache_dir (Path): Directory to save/load cached embeddings.
 
         Returns:
@@ -154,13 +154,13 @@ class WorldTrainer(DetectionTrainer):
         text_model = model.text_model if isinstance(model, YOLOEModel) else "clip:ViT-B/32"
         cache_path = cache_dir / f"text_embeddings_{text_model.replace(':', '_').replace('/', '_')}.pt"
         if cache_path.exists():
-            LOGGER.info(f"Reading existed cache from '{cache_path}'")
+            LOGGER.info(f"Reading existing cache from '{cache_path}'")
             txt_map = torch_load(cache_path, map_location=self.device, weights_only=True)
             if sorted(txt_map.keys()) == sorted(texts):
                 return txt_map
         assert self.model is not None
         txt_feats = model.get_text_pe(
-            texts, batch, **({"without_reprta": True} if isinstance(model, YOLOEModel) else {})
+            texts, batch or 80, **({"without_reprta": True} if isinstance(model, YOLOEModel) else {})
         )
         txt_map = dict(zip(texts, txt_feats.squeeze(0)))
         if is_dir_writeable(cache_path.parent):

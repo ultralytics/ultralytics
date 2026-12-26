@@ -118,7 +118,7 @@ You can also apply different `track` arguments in the `Heatmap` solution.
 Additionally, the supported visualization arguments are listed below:
 
 {% from "macros/visualization-args.md" import param_table %}
-{{ param_table(["show", "show_conf", "show_labels"]) }}
+{{ param_table(["show"]) }}
 
 ### Heatmap Colormaps
 

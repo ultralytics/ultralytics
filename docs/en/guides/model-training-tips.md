@@ -96,6 +96,10 @@ To implement mixed precision training, you'll need to modify your training scrip
 
 Mixed precision training is straightforward when working with YOLO26: AMP is already on by default (`amp=True`). On a CUDA GPU, YOLO runs a one-time capability check at the start of training and falls back to full FP32 if it fails; on CPU and Apple silicon AMP is skipped entirely. Set `amp=False` to force FP32, or `amp="bf16"` to train in bfloat16 on supported GPUs.
 
+### Quantization-Aware Training
+
+Mixed precision speeds up training, while quantization-aware training (QAT) prepares a model for INT8 deployment. Train as usual first, then fine-tune the result for a few epochs with `quantize=8` so its weights adapt to INT8 rounding. QAT checkpoints export to ONNX and TensorRT only. See [Quantization-Aware Training](quantization-aware-training.md) for the command and COCO results.
+
 ### Pretrained Weights
 
 Using pretrained weights is an effective way to speed up your model's training process. Pretrained weights come from models already trained on large datasets, giving your model a head start. [Transfer learning](https://www.ultralytics.com/glossary/transfer-learning) adapts pretrained models to new, related tasks. Fine-tuning a pretrained model involves starting with these weights and then continuing training on your specific dataset. This method of training results in faster training times and often better performance because the model starts with a solid understanding of basic features.
@@ -167,7 +171,7 @@ Different optimizers have various strengths and weaknesses. Here are a few commo
     - A good choice when you want SGD-like generalization but need smoother convergence than vanilla SGD.
     - Especially relevant for [YOLO26 training recipes](./yolo26-training-recipe.md); if unsure, start with `optimizer=auto` and compare against MuSGD on your dataset.
 
-For YOLO26, the `optimizer` parameter lets you choose from various optimizers, including SGD, MuSGD, Adam, Adamax, AdamW, NAdam, RAdam, and RMSProp, or you can set it to `auto` for automatic selection based on the number of training iterations (AdamW for shorter runs, MuSGD above 10,000 iterations).
+For YOLO26, the `optimizer` parameter lets you choose from various optimizers, including SGD, MuSGD, Adam, Adamax, AdamW, NAdam, RAdam, and RMSProp, or you can set it to `auto` for automatic selection based on the number of training iterations (AdamW for shorter runs and for [quantization-aware training](quantization-aware-training.md), MuSGD above 10,000 iterations).
 
 ```bash
 yolo train model=yolo26n.pt data=coco8.yaml optimizer=MuSGD

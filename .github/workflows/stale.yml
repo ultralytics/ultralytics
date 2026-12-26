@@ -31,9 +31,7 @@ jobs:
             Thank you for your contributions to YOLO 🚀 and Vision AI ⭐
 
           stale-pr-message: |
-            👋 Hello there! We wanted to let you know that we've decided to close this pull request due to inactivity. We appreciate the effort you put into contributing to our project, but unfortunately, not all contributions are suitable or aligned with our product roadmap.
-
-            We hope you understand our decision, and please don't let it discourage you from contributing to open source projects in the future. We value all of our community members and their contributions, and we encourage you to keep exploring new projects and ways to get involved.
+            👋 Hello there! This pull request has been open for 90 days, so it is scheduled to close in 30 days. If you are still working on it, please let us know here. We appreciate the effort you put into contributing to our project.
 
             For additional resources and information, please see the links below:
 

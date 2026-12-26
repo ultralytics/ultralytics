@@ -8,11 +8,11 @@
 nc: 19 # number of classes (Cityscapes default)
 scales: # model compound scaling constants, i.e. 'model=yolo26n-sem.yaml' will call yolo26-sem.yaml with scale 'n'
   # [depth, width, max_channels]
-  n: [0.50, 0.25, 1024] # summary: 260 layers, 2,572,280 parameters, 2,572,280 gradients, 6.1 GFLOPs
-  s: [0.50, 0.50, 1024] # summary: 260 layers, 10,009,784 parameters, 10,009,784 gradients, 22.8 GFLOPs
-  m: [0.50, 1.00, 512] # summary: 280 layers, 21,896,248 parameters, 21,896,248 gradients, 75.4 GFLOPs
-  l: [1.00, 1.00, 512] # summary: 392 layers, 26,299,704 parameters, 26,299,704 gradients, 93.8 GFLOPs
-  x: [1.00, 1.50, 512] # summary: 392 layers, 58,993,368 parameters, 58,993,368 gradients, 209.5 GFLOPs
+  n: [0.50, 0.25, 1024] # summary: 133 layers, 1,632,902 parameters, 1,632,902 gradients, 4.5 GFLOPs
+  s: [0.50, 0.50, 1024] # summary: 133 layers, 6,503,142 parameters, 6,503,142 gradients, 17.5 GFLOPs
+  m: [0.50, 1.00, 512] # summary: 153 layers, 14,317,670 parameters, 14,317,670 gradients, 59.6 GFLOPs
+  l: [1.00, 1.00, 512] # summary: 251 layers, 17,867,110 parameters, 17,867,110 gradients, 75.4 GFLOPs
+  x: [1.00, 1.50, 512] # summary: 251 layers, 40,157,702 parameters, 40,157,702 gradients, 168.7 GFLOPs
 
 # YOLO26n backbone
 backbone:

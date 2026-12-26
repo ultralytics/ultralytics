@@ -159,8 +159,8 @@ class DetectionPredictor(BasePredictor):
         grid += offset
         # Clamp to feature-cell centers for border sampling on all devices, including MPS.
         fh, fw = fmap.shape[-2:]
-        grid[..., 0].clamp_(1 / fw - 1, 1 - 1 / fw)
-        grid[..., 1].clamp_(1 / fh - 1, 1 - 1 / fh)
+        grid[..., 0] = grid[..., 0].clamp(1 / fw - 1, 1 - 1 / fw)  # no clamp_ on a view: wrong on MPS with torch<2.5
+        grid[..., 1] = grid[..., 1].clamp(1 / fh - 1, 1 - 1 / fh)
         if fmap.device.type == "cpu":  # CPU grid_sample requires float32 on older PyTorch versions.
             fmap = fmap.float()
         samples = F.grid_sample(fmap[None], grid[None].to(fmap.dtype), align_corners=False)

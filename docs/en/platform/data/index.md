@@ -26,7 +26,7 @@ keywords: Ultralytics Platform, data management, datasets, annotation, YOLO, com
 The Data section of Ultralytics Platform helps you:
 
 - **Upload** images, videos, and dataset files (ZIP, TAR including `.tar.gz`/`.tgz`, NDJSON)
-- **Import from a URL** by pasting a direct link to an archive or NDJSON export, or from [Roboflow](../integrations/roboflow.md) and hosted [Label Studio](../integrations/label-studio.md)
+- **Import from a URL** by pasting a direct link to an archive or NDJSON export, or from [Roboflow](../integrations/roboflow.md), hosted [Label Studio](../integrations/label-studio.md), and [CVAT](../integrations/cvat.md) Online
 - **Connect** [Google Cloud Storage](../integrations/google-cloud-storage.md), [Amazon S3](../integrations/amazon-s3.md), or [Azure Blob Storage](../integrations/azure-blob-storage.md) and use your data in place without uploading a copy
 - **Keep pixels on premise** with Enterprise [On Premise](../integrations/on-premise.md) CPU/GPU workers
 - **Annotate** with manual drawing tools and Smart annotation with SAM ([SAM 2.1](../../models/sam-2.md), [SAM 3](../../models/sam-3.md), or the default [SAM 3.1](../../models/sam-3.md#sam-31)), YOLO models, or [class-prompted models](https://platform.ultralytics.com/models) on datasets with 1–200 classes: [Ultralytics VLM1](annotation.md#ultralytics-vlm1) by default on detect, segment, and OBB datasets, and other hosted models or provider models on detection datasets
@@ -36,7 +36,7 @@ The Data section of Ultralytics Platform helps you:
 - **Analyze** your data with statistics, visualizations, and clustering based on image [embeddings](https://www.ultralytics.com/glossary/embeddings)
 - **Export** in [NDJSON format](../../datasets/detect/index.md#ultralytics-ndjson-format) for local training
 
-![Ultralytics Platform Data Overview Sidebar Datasets](https://cdn.ul.run/i/a5f5f21a6817b50fff38aa175df2ed92.avif)<!-- screenshot -->
+![Ultralytics Platform Data Overview Sidebar Datasets](https://cdn.ul.run/i/25915d5b35dd95d2b8f3c9188fd283c0.avif)<!-- screenshot -->
 
 ## Workflow
 

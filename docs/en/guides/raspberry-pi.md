@@ -28,19 +28,19 @@ Jump to [setting up Ultralytics](#set-up-ultralytics), [exporting to ExecuTorch 
 
 ## What is Raspberry Pi?
 
-Raspberry Pi is a small, affordable, single-board computer. It has become popular for a wide range of projects and applications, from hobbyist home automation to industrial uses. [Raspberry Pi boards](https://www.ultralytics.com/partners/raspberry-pi) are capable of running a variety of operating systems, and they offer GPIO (General Purpose Input/Output) pins that allow for easy integration with sensors, actuators, and other hardware components. They come in different models with varying specifications, but they all share the same basic design philosophy of being low-cost, compact, and versatile.
+Raspberry Pi is a small, affordable, single-board computer. It has become popular for a wide range of projects and applications, from hobbyist home automation to industrial uses. Raspberry Pi boards are capable of running a variety of operating systems, and they offer GPIO (General Purpose Input/Output) pins that allow for easy integration with sensors, actuators, and other hardware components. They come in different models with varying specifications, but they all share the same basic design philosophy of being low-cost, compact, and versatile.
 
 ## Raspberry Pi Series Comparison
 
-|                   | Raspberry Pi 3                         | Raspberry Pi 4                         | Raspberry Pi 5                         |
-| ----------------- | -------------------------------------- | -------------------------------------- | -------------------------------------- |
-| CPU               | Broadcom BCM2837, Cortex-A53 64Bit SoC | Broadcom BCM2711, Cortex-A72 64Bit SoC | Broadcom BCM2712, Cortex-A76 64Bit SoC |
-| CPU Max Frequency | 1.4GHz                                 | 1.8GHz                                 | 2.4GHz                                 |
-| GPU               | VideoCore IV                           | VideoCore VI                           | VideoCore VII                          |
-| GPU Max Frequency | 400MHz                                 | 500MHz                                 | 800MHz                                 |
-| Memory            | 1GB LPDDR2 SDRAM                       | 1GB, 2GB, 4GB, 8GB LPDDR4-3200 SDRAM   | 2GB, 4GB, 8GB, 16GB LPDDR4X-4267 SDRAM |
-| PCIe              | N/A                                    | N/A                                    | 1xPCIe 2.0 Interface                   |
-| Max Power Draw    | 2.5A@5V                                | 3A@5V                                  | 5A@5V (PD enabled)                     |
+|                   | Raspberry Pi 3                          | Raspberry Pi 4                          | Raspberry Pi 5                          |
+| ----------------- | --------------------------------------- | --------------------------------------- | --------------------------------------- |
+| CPU               | Broadcom BCM2837, Cortex-A53 64-bit SoC | Broadcom BCM2711, Cortex-A72 64-bit SoC | Broadcom BCM2712, Cortex-A76 64-bit SoC |
+| CPU Max Frequency | 1.4GHz                                  | 1.8GHz                                  | 2.4GHz                                  |
+| GPU               | VideoCore IV                            | VideoCore VI                            | VideoCore VII                           |
+| GPU Max Frequency | 400MHz                                  | 500MHz                                  | 800MHz                                  |
+| Memory            | 1GB LPDDR2 SDRAM                        | 1GB, 2GB, 4GB, 8GB LPDDR4-3200 SDRAM    | 2GB, 4GB, 8GB, 16GB LPDDR4X-4267 SDRAM  |
+| PCIe              | N/A                                     | N/A                                     | 1xPCIe 2.0 Interface                    |
+| Max Power Draw    | 2.5A@5V                                 | 3A@5V                                   | 5A@5V (PD enabled)                      |
 
 ## What is Raspberry Pi OS?
 
@@ -61,7 +61,7 @@ You can set up the Ultralytics package on Raspberry Pi in two ways for your next
 
 The fastest way to get started with Ultralytics YOLO26 on Raspberry Pi is to run with a pre-built Docker image for Raspberry Pi.
 
-Run the command below to pull the Docker container and run it on Raspberry Pi. This is based on the official [Python](https://hub.docker.com/_/python) `3.13-slim` image, which runs Python 3.13 on the latest Debian release.
+Run the command below to pull the Docker container and run it on Raspberry Pi. This is based on the official [Python](https://hub.docker.com/_/python) `3.14-slim` image, which runs Python 3.14 on the latest Debian release.
 
 ```bash
 t=ultralytics/ultralytics:latest-arm64
@@ -76,7 +76,7 @@ The Docker image already includes Ultralytics, so you can go straight to [export
 
 Here we will install the Ultralytics package on the Raspberry Pi. Export dependencies for formats such as [NCNN](../integrations/ncnn.md) are installed automatically the first time you export a [PyTorch](https://www.ultralytics.com/glossary/pytorch) model, so only the base package is needed here.
 
-1. Update packages list, install pip and upgrade to latest
+1. Update the package list, install pip, and upgrade to the latest version
 
     ```bash
     sudo apt update
@@ -372,6 +372,7 @@ There are two methods of using the Raspberry Pi Camera to run inference on YOLO2
                         break
 
                 # Release resources and close windows
+                picam2.stop()
                 cv2.destroyAllWindows()
                 ```
 
@@ -393,8 +394,9 @@ There are two methods of using the Raspberry Pi Camera to run inference on YOLO2
                 # Load a YOLO26n PyTorch model
                 model = YOLO("yolo26n.pt")
 
-                # Run inference
-                results = model("tcp://127.0.0.1:8888")
+                # Run inference on the live stream
+                for result in model("tcp://127.0.0.1:8888", stream=True):
+                    boxes = result.boxes  # Boxes object for bounding box outputs
                 ```
 
             === "CLI"
@@ -524,6 +526,7 @@ There are two methods to set up a Raspberry Pi Camera for YOLO26 inference:
         if cv2.waitKey(1) == ord("q"):
             break
 
+    picam2.stop()
     cv2.destroyAllWindows()
     ```
 
@@ -537,7 +540,8 @@ There are two methods to set up a Raspberry Pi Camera for YOLO26 inference:
     from ultralytics import YOLO
 
     model = YOLO("yolo26n.pt")
-    results = model("tcp://127.0.0.1:8888")
+    for result in model("tcp://127.0.0.1:8888", stream=True):
+        boxes = result.boxes
     ```
 
 For detailed setup instructions, visit the [Inference with Camera](#inference-with-camera) section.

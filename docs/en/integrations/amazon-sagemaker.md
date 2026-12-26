@@ -177,14 +177,14 @@ To deploy the Ultralytics YOLO26 model on Amazon SageMaker Endpoints, follow the
     git clone https://github.com/aws-samples/host-yolov8-on-sagemaker-endpoint.git
     cd host-yolov8-on-sagemaker-endpoint/yolov8-pytorch-cdk
     ```
-3. **Set Up the CDK Environment**: Create a Python virtual environment, activate it, install dependencies, and upgrade AWS CDK library.
+3. **Set Up the CDK Environment**: Create a Python virtual environment, activate it, install dependencies, and upgrade the AWS CDK library.
     ```bash
     python3 -m venv .venv
     source .venv/bin/activate
     pip3 install -r requirements.txt
     pip install --upgrade aws-cdk-lib
     ```
-4. **Deploy using AWS CDK**: Synthesize and deploy the CloudFormation stack, bootstrap the environment.
+4. **Deploy using AWS CDK**: Synthesize the CloudFormation stack, bootstrap the environment, and deploy.
     ```bash
     cdk synth
     cdk bootstrap

@@ -27,6 +27,7 @@ RUN apt-get update --error-on=any && \
     libfribidi0 gcc git zip unzip wget curl htop && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # Create working directory
 WORKDIR /ultralytics
@@ -39,12 +40,11 @@ ADD https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt .
 # Install pip packages into the base image's system Python, which already holds ROCm PyTorch but ships only `python3`
 # The MIGraphX EP plugin pulls its migraphx-libs C library; libamdhip64.so.7 comes from the base image
 RUN ln -sf /usr/bin/python3 /usr/local/bin/python && \
-    python -m pip install --no-cache-dir uv && \
     uv pip install --system --no-cache -e "." albumentations faster-coco-eval && \
     uv pip install --system --no-cache "onnxruntime-ep-migraphx==1.0.0+rocm10.2.0" \
       --extra-index-url https://stable.repo.amd.com/rocm/onnxruntime/whl-next/ \
       --extra-index-url https://stable.repo.amd.com/rocm/migraphx/whl-next/ --index-strategy unsafe-best-match && \
-    uv pip install --system --no-cache "onnx>=1.12.0,<2.0.0" "onnxslim>=0.1.82" && \
+    uv pip install --system --no-cache "onnx>=1.13.0,<2.0.0" && \
     rm -rf tmp /root/.config/Ultralytics/persistent_cache.json
 
 # Usage --------------------------------------------------------------------------------------------------------------

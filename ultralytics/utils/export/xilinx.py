@@ -42,7 +42,7 @@ def onnx2xilinx(
         (str): Path to the exported AMD Xilinx model directory.
     """
     # Quark imports onnxruntime but only declares it in its cli extra
-    check_requirements(["amd-quark>=0.13.0,<0.14.0", ONNXRUNTIME_BUILDS])
+    check_requirements(["amd-quark>=0.13.0", ONNXRUNTIME_BUILDS])
     if not shutil.which("c++") and (IS_UBUNTU or IS_DEBIAN):  # Quark JIT-compiles its custom ops with the C++ compiler
         check_apt_requirements(["g++"])
     import onnx
@@ -54,20 +54,20 @@ def onnx2xilinx(
         shutil.rmtree(output_dir)  # the Vitis AI EP would reuse a previous export's compiled model cache
     output_dir.mkdir(parents=True)
     graph = onnx.load(onnx_file).graph
-    head = max(int(m[1]) for n in graph.node if (m := re.match(r"/model\.(\d+)/", n.name)))
+    head = max((int(m[1]) for n in graph.node if (m := re.match(r"/model\.(\d+)/", n.name))), default=-1)
     exclude = [n.name for n in graph.node if n.name.startswith(f"/model.{head}/")]
     del graph
 
     f = output_dir / onnx_file.name
-    LOGGER.info(f"{prefix} quantizing VINT8 with AMD Quark, keeping {len(exclude)} head nodes float...")
+    LOGGER.info(f"\n{prefix} quantizing VINT8 with AMD Quark, keeping {len(exclude)} head nodes float...")
     # Quark JIT-loads its ONNX custom ops with the ninja it installs beside this interpreter, which is missing from PATH
     # when the interpreter is launched by absolute path instead of through an activated environment
     path = os.environ.get("PATH", "")
     os.environ["PATH"] = os.pathsep.join(filter(None, (sysconfig.get_path("scripts"), path)))
+    ranges = output_dir / "tensors_range.json"
     try:
         from quark.onnx import VINT8_QCONFIG, CLEConfig, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
 
-        ranges = output_dir / "tensors_range.json"
         config = QConfig(
             global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),  # VINT8 power-of-two INT8
             exclude=exclude,
@@ -80,10 +80,10 @@ def onnx2xilinx(
             },
         )
         ModelQuantizer(config).quantize_model(str(onnx_file), str(f), onnx_calibration_reader(dataset, transform_fn))
-        ranges.unlink()
     finally:
         os.environ["PATH"] = path
-        onnx_file.unlink()
+        ranges.unlink(missing_ok=True)
+        onnx_file.unlink(missing_ok=True)
 
     vaiml = {"device": name, "keep_outputs": True, "optimize_level": 2, "threshold_gops_percent": 20}
     vitis_config = {

@@ -350,7 +350,7 @@ Ultralytics provides ready-to-use solutions for common computer vision applicati
 
     === "Inference"
 
-        Perform object detection, instance segmentation, or pose estimation in a web browser using Streamlit:
+        Run any YOLO task on a webcam, videos, or images in your web browser:
 
         ```bash
         yolo solutions inference
@@ -393,14 +393,6 @@ Ultralytics provides ready-to-use solutions for common computer vision applicati
         ```bash
         yolo solutions parking source="path/to/video.mp4" json_file="bounding_boxes.json" # requires pre-built JSON
         yolo solutions parking source="path/to/video.mp4" json_file="bounding_boxes.json" model="yolo26n.pt"
-        ```
-
-    === "YOLO-OCR"
-
-        Use [Ultralytics YOLO-OCR](../guides/ocr.md) to save an annotated video. To access the words in code, use [Python](../guides/ocr.md#ocr-results).
-
-        ```bash
-        yolo solutions ocr source="path/to/video.mp4" # specify video file path
         ```
 
     === "Help"

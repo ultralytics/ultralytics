@@ -129,7 +129,7 @@ An AOTInductor package also ends in `.pt2`, but it holds compiled code for one d
 - **FP16 on a CPU**: FP16 files need a GPU to export and to run, and both steps stop with an error on a CPU. Export without `quantize=16` for a CPU.
 - **INT8**: `quantize=8` is not supported. Use [ONNX](onnx.md), [OpenVINO](openvino.md), or [TensorRT](tensorrt.md) for INT8 models.
 - **PyTorch versions**: files exported with PyTorch 2.9 and 2.16 load in both versions, while PyTorch 2.8 cannot read them. With PyTorch 2.9, dynamic classification models need images larger than 32 pixels.
-- **Other compilers**: static files can be lowered further with `program.run_decompositions()`, which many PyTorch compilers call. PyTorch cannot do this for a loaded file that was exported with `dynamic=True`. AOTInductor accepts both.
+- **Other compilers**: many PyTorch compilers call `program.run_decompositions()`, which works only for static files: PyTorch cannot decompose a loaded file that was exported with `dynamic=True`. [Apache TVM](https://tvm.apache.org/), for example, imports a static file with `from_exported_program()` and compiles it into a shared library. AOTInductor accepts both kinds of file.
 - **C++ without compilation**: LibTorch's `torch::jit::load` reads only [TorchScript](torchscript.md) files. Compile the `.pt2` file with AOTInductor for C++ applications.
 
 ## FAQ

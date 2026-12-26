@@ -47,13 +47,7 @@ def skip_rpi_semantic(task):
 
 
 @pytest.mark.parametrize("nms", [None, False])
-@pytest.mark.parametrize(
-    "fmt",
-    [
-        "torchscript",
-        pytest.param("exported_program", marks=pytest.mark.skipif(not TORCH_2_9, reason="requires torch>=2.9")),
-    ],
-)
+@pytest.mark.parametrize("fmt", ["torchscript"] + ["pt2"] * TORCH_2_9)
 def test_export_torchscript(fmt, nms, isolated_model):
     """Test YOLO model export to TorchScript and ExportedProgram formats for compatibility and correctness."""
     file = YOLO(isolated_model).export(format=fmt, imgsz=32, nms=nms)
@@ -322,10 +316,9 @@ def test_export_onnx_semantic_dnn():
     [  # generate all combinations except for exclusion cases
         (fmt, task, dynamic, batch, nms)
         for fmt, task, dynamic, batch, nms in product(
-            ["torchscript", "exported_program"], TASKS, [False, True], [1, 2], [None, True, False]
+            ["torchscript"] + ["pt2"] * TORCH_2_9, TASKS, [False, True], [1, 2], [None, True, False]
         )
-        if not (task == "classify" and nms is True)
-        and not (fmt == "exported_program" and (nms is True or not TORCH_2_9))
+        if not (nms is True and (task == "classify" or fmt == "pt2"))
     ],
 )
 def test_export_torchscript_matrix(fmt, task, dynamic, batch, nms, tmp_path):

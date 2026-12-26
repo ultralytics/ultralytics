@@ -62,7 +62,7 @@ Choose an integration for your runtime, hardware, or development workflow.
 
 - [ExecuTorch](executorch.md): Developed by [Meta](https://about.meta.com/), ExecuTorch is PyTorch's unified solution for deploying Ultralytics YOLO models on edge devices.
 
-- [ExportedProgram](exported-program.md): The `.pt2` file of PyTorch's `torch.export`, which replaces TorchScript. It runs Ultralytics YOLO models in PyTorch without their Python code and compiles ahead of time with AOTInductor.
+- [ExportedProgram](pt2.md): The `.pt2` file of PyTorch's `torch.export`, which replaces TorchScript. It runs Ultralytics YOLO models in PyTorch without their Python code and compiles ahead of time with AOTInductor.
 
 - [Google LiteRT](litert.md): Developed by [Google](https://www.google.com/), LiteRT (formerly TensorFlow Lite) is the on-device runtime for the `.tflite` format, deploying a single model across mobile, embedded, edge, and the browser (via LiteRT.js).
 
@@ -78,7 +78,7 @@ Choose an integration for your runtime, hardware, or development workflow.
 
 - [TF SavedModel](tf-savedmodel.md): Developed by [Google](https://www.google.com/), TF SavedModel is the standard serialization format of [TensorFlow](https://www.ultralytics.com/glossary/tensorflow), a directory that TensorFlow loads in Python and [TensorFlow Serving](https://www.tensorflow.org/tfx/guide/serving) serves on servers. For mobile and edge devices, export [LiteRT](litert.md) instead.
 
-- [TorchScript](torchscript.md): Part of the [PyTorch](https://pytorch.org/) framework, TorchScript runs models from C++ without Python. PyTorch has deprecated it, so Ultralytics keeps it for existing C++ applications; use [ExportedProgram](exported-program.md) for new Python projects and [ExecuTorch](executorch.md) for new mobile and edge deployments.
+- [TorchScript](torchscript.md): Part of the [PyTorch](https://pytorch.org/) framework, TorchScript runs models from C++ without Python. PyTorch has deprecated it, so Ultralytics keeps it for existing C++ applications; use [ExportedProgram](pt2.md) for new Python projects and [ExecuTorch](executorch.md) for new mobile and edge deployments.
 
 The table below lists every export format with its `format` argument:
 

@@ -165,7 +165,7 @@ class AutoBackend(nn.Module):
     _BACKEND_MAP = {
         "pt": PyTorchBackend,
         "torchscript": TorchScriptBackend,
-        "exported_program": TorchScriptBackend,
+        "pt2": TorchScriptBackend,
         "onnx": ONNXBackend,
         "dnn": ONNXBackend,  # Special case: ONNX with DNN
         "openvino": OpenVINOBackend,
@@ -243,7 +243,7 @@ class AutoBackend(nn.Module):
         if (
             isinstance(device, torch.device)
             and device.type == "cuda"
-            and format not in {"pt", "torchscript", "exported_program", "engine", "onnx", "paddle"}
+            and format not in {"pt", "pt2", "torchscript", "engine", "onnx", "paddle"}
             and torch.cuda.is_available()
         ):
             device = torch.device("cpu")
@@ -265,7 +265,7 @@ class AutoBackend(nn.Module):
             backend_kwargs["format"] = format
         self.backend = self._BACKEND_MAP[format](model, **backend_kwargs)
 
-        if format in {"pt", "exported_program"}:
+        if format == "pt":
             device_type = torch.device(self.backend.device).type
             supported = device_type == "cuda" or (
                 TORCH_1_13
@@ -275,15 +275,14 @@ class AutoBackend(nn.Module):
                 and torch.backends.mkldnn.enabled
             )
             if channels_last is None:  # FP32 gains nothing on CUDA
-                cuda = self.backend.fp16 and CUDA_NHWC
-                channels_last = cuda if device_type == "cuda" else supported and (LINUX or WINDOWS)
+                channels_last = fp16 and CUDA_NHWC if device_type == "cuda" else supported and (LINUX or WINDOWS)
             if channels_last and not supported:
                 LOGGER.warning(f"'channels_last=True' is not supported on '{device_type}', ignoring.")
             self.backend.model.to(
                 memory_format=torch.channels_last if channels_last and supported else torch.contiguous_format
             )
         elif channels_last:
-            LOGGER.warning(f"'channels_last=True' applies only to '.pt' and '.pt2' models, ignoring format='{format}'.")
+            LOGGER.warning(f"'channels_last=True' applies only to native PyTorch models, ignoring format='{format}'.")
 
         self.nhwc = format in {"coreml", "saved_model", "pb", "rknn", "axera"}
         self.format = format
@@ -397,8 +396,9 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.utils.nms import non_max_suppression
 
-        gpu_formats = {"pt", "exported_program", "onnx", "engine", "saved_model", "pb"}
-        if self.format in {"triton", "torchscript"} or (self.device.type != "cpu" and self.format in gpu_formats):
+        if self.format in {"pt", "pt2", "torchscript", "onnx", "engine", "saved_model", "pb", "triton"} and (
+            self.device.type != "cpu" or self.format in {"triton", "torchscript"}
+        ):
             im = (
                 im
                 if im is not None

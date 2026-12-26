@@ -6,7 +6,7 @@ Format                  | `format=argument`         | Model
 ---                     | ---                       | ---
 PyTorch                 | -                         | yolo26n.pt
 TorchScript             | `torchscript`             | yolo26n.torchscript
-ExportedProgram         | `exported_program`        | yolo26n.pt2
+ExportedProgram         | `pt2`                     | yolo26n.pt2
 ONNX                    | `onnx`                    | yolo26n.onnx
 OpenVINO                | `openvino`                | yolo26n_openvino_model/
 TensorRT                | `engine`                  | yolo26n.engine
@@ -181,7 +181,7 @@ def export_formats():
             ["batch", "quantize", "nms", "dynamic", "embed"],
             "base",
         ],
-        ["ExportedProgram", "exported_program", ".pt2", True, True, ["batch", "quantize", "dynamic", "embed"], "base"],
+        ["ExportedProgram", "pt2", ".pt2", True, True, ["batch", "quantize", "dynamic", "embed"], "base"],
         [
             "ONNX",
             "onnx",
@@ -519,7 +519,7 @@ EXPORT_ENVS = {
 FP16_FORMATS = frozenset(
     {
         "torchscript",
-        "exported_program",
+        "pt2",
         "onnx",
         "openvino",
         "engine",
@@ -658,7 +658,7 @@ class Exporter:
         __call__: Main export method that handles the export process.
         get_int8_calibration_dataloader: Build dataloader for INT8 calibration.
         export_torchscript: Export model to TorchScript format.
-        export_exported_program: Export model to PyTorch ExportedProgram format.
+        export_pt2: Export model to PyTorch ExportedProgram format.
         export_onnx: Export model to ONNX format.
         export_openvino: Export model to OpenVINO format.
         export_paddle: Export model to PaddlePaddle format.
@@ -728,8 +728,6 @@ class Exporter:
         """
         t = time.time()
         fmt = self.args.format = self.args.format.lower()  # to lowercase
-        if fmt == "pt2":  # 'exported_program' alias
-            fmt = self.args.format = "exported_program"
         if fmt in {"tensorrt", "trt"}:  # 'engine' aliases
             fmt = self.args.format = "engine"
         if fmt in {"mlmodel", "mlpackage", "mlprogram", "apple", "ios"}:  # 'coreml' aliases, legacy 'mlmodel' kept
@@ -751,7 +749,7 @@ class Exporter:
 
             # Get the closest match if format is invalid
             matches = difflib.get_close_matches(fmt, fmts, n=1, cutoff=0.6)  # 60% similarity required to match
-            if not matches:
+            if fmt == "pt" or not matches:  # 'pt' would match 'pt2'
                 msg = "Model is already in PyTorch format." if fmt == "pt" else f"Invalid export format='{fmt}'."
                 raise ValueError(f"{msg} Valid formats are {fmts}")
             LOGGER.warning(f"Invalid export format='{fmt}', updating to format='{matches[0]}'")
@@ -868,8 +866,8 @@ class Exporter:
                 # Static activation quantization collapses the end2end class-index output; export raw and run NMS later
                 model.end2end = False
                 LOGGER.warning("LiteRT INT8 export does not support end2end models, disabling end2end branch.")
-        if self.args.quantize == 16 and fmt == "torchscript" and self.device.type == "cpu":
-            raise ValueError("FP16 TorchScript export is only supported on GPU, i.e. use device=0.")
+        if self.args.quantize == 16 and fmt in {"torchscript", "pt2"} and self.device.type == "cpu":
+            raise ValueError(f"FP16 {fmt} export is only supported on GPU, i.e. use device=0.")
         self.imgsz = check_imgsz(self.args.imgsz, stride=model.stride, min_dim=2)  # check image size
         if fmt == "axelera" and min(self.imgsz) < 64:
             raise ValueError(f"Axelera export requires imgsz>=64, but got imgsz={self.imgsz}.")
@@ -1122,7 +1120,7 @@ class Exporter:
 
         # Dry run on one image: it caches the head anchors, which depend only on imgsz, and gives the output shapes
         y = (NMSModel(model, self.args) if self.args.nms and fmt not in {"coreml", "imx"} else model)(im[:1])
-        if self.args.quantize == 16 and fmt in {"onnx", "torchscript"} and self.device.type != "cpu":
+        if self.args.quantize == 16 and fmt in {"onnx", "torchscript", "pt2"} and self.device.type != "cpu":
             im, model = im.half(), model.half()  # to FP16
 
         # Assign
@@ -1285,15 +1283,14 @@ class Exporter:
         )
 
     @try_export
-    def export_exported_program(self, prefix=colorstr("ExportedProgram:")):  # noqa: B008
+    def export_pt2(self, prefix=colorstr("ExportedProgram:")):  # noqa: B008
         """Export YOLO model to PyTorch ExportedProgram format."""
         assert TORCH_2_9, f"ExportedProgram export requires torch>=2.9.0 but torch=={TORCH_VERSION} is installed"
         from ultralytics.utils.export.torchscript import torch2exported_program
 
         LOGGER.info(f"\n{prefix} starting export with torch {TORCH_VERSION}...")
         f = self.file.with_suffix(".pt2")
-        model, im = (self.model.half(), self.im.half()) if self.args.quantize == 16 else (self.model, self.im)
-        torch2exported_program(model, im, f, self.args.dynamic, self.metadata)
+        torch2exported_program(self.model, self.im, f, self.args.dynamic, self.metadata)
         return str(f)
 
     @try_export

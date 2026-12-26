@@ -9,7 +9,7 @@ keywords: YOLO26, TorchScript, PyTorch TorchScript, TorchScript export, torchscr
 
 !!! warning "PyTorch is retiring TorchScript"
 
-    PyTorch has [deprecated TorchScript](https://docs.pytorch.org/docs/stable/jit.html) and is gradually removing its features. For new Python projects, use the [ExportedProgram export](exported-program.md), and for new mobile and edge deployments, the [ExecuTorch integration](executorch.md). Ultralytics retains regular TorchScript export for legacy C++ compatibility.
+    PyTorch has [deprecated TorchScript](https://docs.pytorch.org/docs/stable/jit.html) and is gradually removing its features. For new Python projects, use the [ExportedProgram export](pt2.md), and for new mobile and edge deployments, the [ExecuTorch integration](executorch.md). Ultralytics retains regular TorchScript export for legacy C++ compatibility.
 
 [TorchScript](https://docs.pytorch.org/docs/stable/jit.html) is the serialized program format of [PyTorch](https://www.ultralytics.com/glossary/pytorch) that runs a model without its Python code, in the LibTorch C++ library or in PyTorch itself. Exporting an [Ultralytics YOLO26](../models/yolo26.md) model with `format="torchscript"` traces it with PyTorch into a single `yolo26n.torchscript` file, in FP32 or FP16, that a C++ application loads with LibTorch and that `YOLO()` runs on CPUs and NVIDIA GPUs.
 
@@ -139,7 +139,7 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 | `quantize`       | Result                                                                                                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | unset or `32`    | FP32 weights. YOLO26n is 10.2 to 10.3 MB                                                                                                                                    |
-| `16` or `'fp16'` | FP16 weights with `device=0` or `device="mps"`; YOLO26n is 5.4 MB. On the CPU, the export fails with `FP16 TorchScript export is only supported on GPU, i.e. use device=0.` |
+| `16` or `'fp16'` | FP16 weights with `device=0` or `device="mps"`; YOLO26n is 5.4 MB. On the CPU, the export fails with `FP16 torchscript export is only supported on GPU, i.e. use device=0.` |
 | `8` or `'int8'`  | Fails with `quantize=8 (INT8) is not supported; format='torchscript' supports quantize=16 (FP16), 32 or None (FP32).`                                                       |
 | `'w8a16'`        | Fails with `quantize='w8a16' is not supported; format='torchscript' supports quantize=16 (FP16), 32 or None (FP32).`                                                        |
 
@@ -384,7 +384,7 @@ Triton serves the model over HTTP at `localhost:8000/v2/models/yolo26n/infer`, w
 
 ## Limitations and Troubleshooting
 
-- **FP16 export on the CPU**: `quantize=16` without a GPU fails with `FP16 TorchScript export is only supported on GPU, i.e. use device=0.` Export on a CUDA GPU with `device=0` or on Apple silicon with `device="mps"`; the FP16 file then also runs on a CPU through `YOLO()`, in FP32.
+- **FP16 export on the CPU**: `quantize=16` without a GPU fails with `FP16 torchscript export is only supported on GPU, i.e. use device=0.` Export on a CUDA GPU with `device=0` or on Apple silicon with `device="mps"`; the FP16 file then also runs on a CPU through `YOLO()`, in FP32.
 - **INT8**: `quantize=8` fails with `quantize=8 (INT8) is not supported; format='torchscript' supports quantize=16 (FP16), 32 or None (FP32).` For INT8 models, export to [ONNX](onnx.md), [OpenVINO](openvino.md), or [TensorRT](tensorrt.md).
 - **Apple GPUs (`device="mps"`)**: `YOLO("yolo26n.torchscript")` loads, but its first prediction with `device="mps"` fails with `TypeError: Cannot convert a MPS Tensor to float64 dtype as the MPS framework doesn't support float64. Please use float32 instead.` This happened with PyTorch 2.14.0 on macOS for YOLO26 and YOLO11 models of every export variant run, exported on the CPU or with `device="mps"`, while a YOLOv8n export ran on `mps`. Run the model on the CPU of the Mac, or export to [Core ML](coreml.md) for the Apple GPU and Neural Engine.
 - **PyTorch 2.16**: PyTorch 2.16.0, like its 2.16.0.dev20261126 pre-release, no longer has `torch.jit.load` and `torch.jit.trace`, and the [Python example](#run-with-libtorch) fails there with `AttributeError: module 'torch.jit' has no attribute 'load'`. The Ultralytics export, `YOLO("yolo26n.torchscript")`, and its prediction ran with both versions.

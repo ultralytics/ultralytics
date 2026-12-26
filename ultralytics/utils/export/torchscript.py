@@ -82,9 +82,8 @@ def torch2exported_program(
         specs.append(dims or None)
     ep = torch.export.export(model, tuple(inputs), dynamic_shapes=tuple(specs) if any(specs) else None)
     if output_file is not None:
-        # The head's cached anchors are transposed views, which torch.export.save reports as possibly incomplete weights
-        ep.constants.update({k: v.contiguous() for k, v in ep.constants.items() if isinstance(v, torch.Tensor)})
-        # AOTInductor needs an example input but reads only its shape, so store one element instead of the full tensor
+        ep.constants.update({k: v.contiguous() for k, v in ep.constants.items()})  # transposed anchors make save() warn
+        # AOTInductor reads only the shape of the example input. One element saves 5 MB at 640 px (10 MB if dynamic)
         ep.example_inputs = (tuple(t.new_zeros(()).expand(t.shape) for t in inputs), {})
         torch.export.save(ep, output_file, extra_files={"config.txt": json.dumps(metadata or {})})
     return ep

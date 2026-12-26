@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
+import cv2
+
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
 from ultralytics.utils.plotting import colors
 
@@ -77,42 +79,67 @@ class ObjectCounter(BaseSolution):
         if prev_position is None or track_id in self.counted_ids:
             return
 
+        xs, ys = zip(*self.region)
+        minx, miny, maxx, maxy = min(xs), min(ys), max(xs), max(ys)
+        cx, cy = current_centroid
+        px, py = prev_position
+        if max(cx, px) < minx or min(cx, px) > maxx or max(cy, py) < miny or min(cy, py) > maxy:
+            return
+        mx, my = cx - px, cy - py
+
         if len(self.region) == 2:  # Linear region (defined as a line segment)
-            if self.r_s.intersects(self.LineString([prev_position, current_centroid])):
-                # Direction is the side of the line the object moves toward: down for wide lines, right for tall lines
-                (x0, y0), (x1, y1) = self.region
-                dx, dy = x1 - x0, y1 - y0
-                moved = (current_centroid[0] - prev_position[0]) * -dy + (current_centroid[1] - prev_position[1]) * dx
-                if moved * (dx if abs(dx) >= abs(dy) else -dy) > 0:  # Moving down or right
-                    self.in_count += 1
-                    self.classwise_count[self.names[cls]]["IN"] += 1
-                else:  # Moving up or left
-                    self.out_count += 1
-                    self.classwise_count[self.names[cls]]["OUT"] += 1
-                self.counted_ids.add(track_id)
+            # Segments with overlapping bounds touch or cross unless one lies entirely on one side of the other
+            (x0, y0), (x1, y1) = self.region
+            dx, dy = x1 - x0, y1 - y0
+            if ((px - x0) * dy - (py - y0) * dx) * ((cx - x0) * dy - (cy - y0) * dx) > 0 or (
+                (x0 - px) * my - (y0 - py) * mx
+            ) * ((x1 - px) * my - (y1 - py) * mx) > 0:
+                return
+            # Direction is the side of the line the object moves toward: down for wide lines, right for tall lines
+            moved = mx * -dy + my * dx
+            is_in = moved * (dx if abs(dx) >= abs(dy) else -dy) > 0  # Moving down or right
 
         # An object fast enough to straddle the region leaves no centroid inside it, so count a crossing segment
         # too, but only from outside: a track already inside has had the containment check since it entered.
-        elif len(self.region) > 2 and (
-            self.r_s.contains(self.Point(current_centroid))
-            or (
-                not self.r_s.contains(self.Point(prev_position))
-                and self.r_s.crosses(self.LineString([prev_position, current_centroid]))
-            )
-        ):
+        elif len(self.region) > 2:
+            if cv2.pointPolygonTest(self.r_s, (cx, cy), False) <= 0:
+                if cv2.pointPolygonTest(self.r_s, (px, py), False) > 0:
+                    return
+                # Cut the segment where it meets the region's edges: it crosses if pieces lie both inside and outside
+                cuts = [0.0, 1.0]
+                for (x0, y0), (x1, y1) in zip(self.region, [*self.region[1:], self.region[0]]):
+                    dx, dy = x1 - x0, y1 - y0
+                    if (det := mx * dy - my * dx) and 0 <= ((x0 - px) * my - (y0 - py) * mx) / det <= 1:
+                        t = ((x0 - px) * dy - (y0 - py) * dx) / det
+                        if 0 < t < 1:
+                            cuts.append(t)
+                cuts.sort()
+                sides = [
+                    cv2.pointPolygonTest(self.r_s, (px + mx * (a + b) / 2, py + my * (a + b) / 2), False)
+                    for a, b in zip(cuts, cuts[1:])
+                    if b - a > 1e-9
+                ]
+                if not max(sides) > 0 > min(sides):
+                    return
             # Direction follows the region's shape like a thick line: tall regions count horizontal motion, wide
             # regions vertical motion, so every object in one lane counts the same way whatever its angle
-            region_width = max(p[0] for p in self.region) - min(p[0] for p in self.region)
-            region_height = max(p[1] for p in self.region) - min(p[1] for p in self.region)
-            if (region_width < region_height and current_centroid[0] > prev_position[0]) or (
-                region_width >= region_height and current_centroid[1] > prev_position[1]
-            ):  # Moving right or downward
-                self.in_count += 1
-                self.classwise_count[self.names[cls]]["IN"] += 1
-            else:  # Moving left or upward
-                self.out_count += 1
-                self.classwise_count[self.names[cls]]["OUT"] += 1
-            self.counted_ids.add(track_id)
+            is_in = (cx > px) if (maxx - minx) < (maxy - miny) else (cy > py)  # Moving right or downward
+        else:
+            return
+
+        if is_in:
+            self.in_count += 1
+            self.classwise_count[self.names[cls]]["IN"] += 1
+        else:
+            self.out_count += 1
+            self.classwise_count[self.names[cls]]["OUT"] += 1
+        self.counted_ids.add(track_id)
+
+    def _update_counts(self, box, track_id: int, cls: int) -> None:
+        """Store the track's new position and count the object if it moved across the region."""
+        self.store_tracking_history(track_id, box)
+        line = self.track_line
+        self.count_objects(line[-1], track_id, line[-2] if len(line) > 1 else None, cls)
 
     def forget_tracks(self, track_ids: list[int]) -> None:
         """Drop retired IDs from `counted_ids` so it doesn't grow across a 24/7 stream (see BaseSolution).
@@ -155,7 +182,7 @@ class ObjectCounter(BaseSolution):
         Returns:
             (SolutionResults): Contains processed image `plot_im`, 'in_count' (int, count of objects entering the
                 region), 'out_count' (int, count of objects exiting the region), 'classwise_count' (dict, per-class
-            {"IN": int, "OUT": int} counts), and 'total_tracks' (int, total number of tracked objects).
+                {"IN": int, "OUT": int} counts), and 'total_tracks' (int, total number of tracked objects).
 
         Examples:
             >>> counter = ObjectCounter()
@@ -177,13 +204,7 @@ class ObjectCounter(BaseSolution):
         for box, track_id, cls, conf in zip(self.boxes, self.track_ids, self.clss, self.confs):
             # Draw bounding box and label
             self.annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(cls, True))
-            self.store_tracking_history(track_id, box)  # Store track history
-
-            # Store previous position of track for object counting
-            prev_position = None
-            if len(self.track_history[track_id]) > 1:
-                prev_position = self.track_history[track_id][-2]
-            self.count_objects(self.track_history[track_id][-1], track_id, prev_position, cls)  # object counting
+            self._update_counts(box, track_id, cls)
 
         plot_im = self.annotator.result()
         self.display_counts(plot_im)  # Display the counts on the frame

@@ -9,7 +9,7 @@ FROM ultralytics/ultralytics:latest-python
 # Install JupyterLab for interactive development
 RUN uv pip install --system --no-cache jupyterlab && \
     # Create persistent data directory structure
-    mkdir -p /data/{datasets,weights,runs} && \
+    mkdir -p /data/datasets /data/weights /data/runs && \
     # Configure YOLO directories
     yolo settings datasets_dir="/data/datasets" weights_dir="/data/weights" runs_dir="/data/runs" && \
     rm -rf tmp /root/.config/Ultralytics/persistent_cache.json

@@ -201,7 +201,7 @@ data_dict = None
 if RANK in {-1, 0}:
     loggers = Loggers(save_dir=save_dir, weights=weights, opt=opt, hyp=hyp, logger=LOGGER)
     if loggers.clearml:
-        loggers.clearml.task.execute_remotely(queue="my_queue")  # <------ ADD THIS LINE
+        loggers.clearml.task.execute_remotely(queue_name="my_queue")  # <------ ADD THIS LINE
     # ...
     # Process custom dataset artifact link
     data_dict = loggers.remote_dataset

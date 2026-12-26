@@ -60,8 +60,7 @@ class DeepXBackend(BaseBackend):
             (np.ndarray | list[np.ndarray]): Model predictions as a single array or list of arrays.
         """
         outputs = []
-        for sample in im.cpu().numpy():
-            sample = np.ascontiguousarray(np.clip(np.transpose(sample, (1, 2, 0)) * 255, 0, 255).astype(np.uint8))
+        for sample in im.mul(255).clamp_(0, 255).to(torch.uint8).permute(0, 2, 3, 1).contiguous().cpu().numpy():
             for i, out in enumerate(map(np.asarray, self.model.run([sample]))):
                 if i == len(outputs):
                     outputs.append([])

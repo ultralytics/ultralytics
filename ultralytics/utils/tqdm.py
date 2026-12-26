@@ -250,11 +250,12 @@ class TQDM:
         else:
             rate = self.last_rate
 
-        # At completion, use overall rate
+        # At completion, use overall rate (exclude resumed `initial` bytes/items)
+        done = self.n - self.initial
         if self.total and self.n >= self.total:
             overall_elapsed = current_time - self.start_t
             if overall_elapsed > 0:
-                rate = self.n / overall_elapsed
+                rate = done / overall_elapsed
 
         # Update counters
         self.last_print_n = self.n
@@ -264,8 +265,9 @@ class TQDM:
         # Remaining time
         remaining_str = ""
         if self.total and 0 < self.n < self.total and elapsed > 0:
-            est_rate = rate or (self.n / elapsed)
-            remaining_str = f"<{self._format_time((self.total - self.n) / est_rate)}"
+            est_rate = rate or (done / elapsed)
+            if est_rate > 0:
+                remaining_str = f"<{self._format_time((self.total - self.n) / est_rate)}"
 
         # Numbers and percent (floor so 100% only shows at true completion)
         if self.total:
@@ -279,7 +281,7 @@ class TQDM:
             n_str, t_str = self._format_num(self.n), "?"
 
         elapsed_str = self._format_time(elapsed)
-        rate_str = self._format_rate(rate) or (self._format_rate(self.n / elapsed) if elapsed > 0 else "")
+        rate_str = self._format_rate(rate) or (self._format_rate(done / elapsed) if elapsed > 0 else "")
 
         bar = self._generate_bar()
 

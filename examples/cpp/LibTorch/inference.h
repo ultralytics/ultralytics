@@ -40,6 +40,7 @@ class Predictor {
     Config config_;
     int imgsz_ = 640;
     Task task_ = Task::Detect;
+    bool input_fp16_ = false;
     std::vector<std::string> names_;
 
     torch::jit::script::Module module_;

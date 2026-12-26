@@ -6,8 +6,8 @@
 # parent
 # ├── ultralytics
 # └── datasets
-#     └── ADEChallengeData2016 ← downloads here (1 GB)
-#         └── images
+#     └── ADEChallengeData2016 ← manual download (~1 GB): http://sceneparsing.csail.mit.edu/
+#         ├── images
 #         └── annotations
 
 # Dataset root directory

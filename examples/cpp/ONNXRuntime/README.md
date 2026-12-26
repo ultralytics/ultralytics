@@ -21,7 +21,7 @@ A single C++ application that runs **every [Ultralytics YOLO](https://docs.ultra
 | [ONNX Runtime](https://onnxruntime.ai/docs/install/) | >=1.14   | Download the pre-built binaries (CPU or GPU).                 |
 | [OpenCV](https://opencv.org/releases/)               | >=4.7    | Image I/O, drawing, and batched NMS.                          |
 | C++ Compiler                                         | C++17    | For `<filesystem>`.                                           |
-| [CMake](https://cmake.org/download/)                 | >=3.5    | Build system (3.25+ on Linux, or pass `-DLINUX=TRUE`).        |
+| [CMake](https://cmake.org/download/)                 | >=3.8    | Build system.                                                 |
 | [CUDA](https://developer.nvidia.com/cuda/toolkit)    | optional | Only for the ONNX Runtime CUDA execution provider (`--cuda`). |
 
 ## 📦 Exporting a Model

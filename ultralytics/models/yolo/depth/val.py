@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import torch
@@ -18,23 +17,15 @@ from ultralytics.utils.torch_utils import interpolate_bilinear
 class DepthValidator(DetectionValidator):
     """Validator for YOLO depth estimation models.
 
-    Computes standard depth metrics: delta1, abs_rel, rmse, silog. Uses validation loss as the primary training signal.
+    Computes standard depth metrics: delta1, abs_rel, rmse, silog.
     """
 
-    def __init__(
-        self,
-        dataloader=None,
-        save_dir: str | Path | None = None,
-        args=None,
-        _callbacks: dict | None = None,
-    ) -> None:
-        """Initialize DepthValidator."""
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.args.task = "depth"
+    task = "depth"
+    metrics_cls = DepthMetrics
 
     def init_metrics(self, model: torch.nn.Module) -> None:
         """Initialize the DepthMetrics accumulator with the dataset's depth range."""
-        self.metrics = DepthMetrics(max_depth=self.data.get("max_depth") or 100.0)
+        self.metrics.max_depth = self.data.get("max_depth") or 100.0
         self.metrics.clear_stats()
 
     def preprocess_targets(self, batch: dict[str, Any]) -> dict[str, Any]:
@@ -108,11 +99,6 @@ class DepthValidator(DetectionValidator):
                 r.get("metrics/silog", 0.0),
             )
         )
-
-    def finalize_metrics(self) -> None:
-        """Set final values for metrics speed."""
-        self.metrics.speed = self.speed
-        self.metrics.save_dir = self.save_dir
 
     def get_desc(self) -> str:
         """Return description for progress bar."""

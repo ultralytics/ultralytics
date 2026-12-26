@@ -4,7 +4,7 @@ comments: true
 creator:
     name: Alex Krizhevsky, Vinod Nair, and Geoffrey Hinton
     type: Person
-    url: https://www.cs.toronto.edu/~kriz/cifar.html
+    url: https://cave.cs.toronto.edu/kriz/cifar.html
 license:
     name: None
 description: Train YOLO image classification models on CIFAR-10, a benchmark of 60,000 32x32 color images in 10 balanced classes with a predefined 50k/10k train/test split.

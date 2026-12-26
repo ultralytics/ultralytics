@@ -60,31 +60,11 @@ keywords: Ultralytics, torch utils, model optimization, device selection, infere
 
 <br><br><hr><br>
 
-## ::: ultralytics.utils.torch_utils.check_modelopt
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.torch_utils.insert_qat
-
-<br><br><hr><br>
-
 ## ::: ultralytics.utils.torch_utils.prepare_qat
 
 <br><br><hr><br>
 
 ## ::: ultralytics.utils.torch_utils.is_qat
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.torch_utils.qat_state
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.torch_utils.strip_qat
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.torch_utils.restore_qat
 
 <br><br><hr><br>
 

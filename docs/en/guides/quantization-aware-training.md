@@ -2,7 +2,7 @@
 title: Quantization-Aware Training (QAT) for YOLO
 comments: true
 description: Fine-tune Ultralytics YOLO models with quantize=8 to keep accuracy in INT8 ONNX and TensorRT exports. Covers when to use QAT, the training recipe, COCO results, and limits.
-keywords: quantization-aware training, QAT, YOLO QAT, INT8 training, quantize=8, YOLO26 INT8, TensorRT INT8, ONNX INT8, post-training quantization, PTQ, fake quantization, NVIDIA ModelOpt, INT8 accuracy loss, edge deployment
+keywords: quantization-aware training, QAT, YOLO QAT, INT8 training, quantize=8, YOLO26 INT8, TensorRT INT8, ONNX INT8, post-training quantization, PTQ, fake quantization, INT8 accuracy loss, edge deployment
 ---
 
 # Quantization-Aware Training (QAT) for INT8 Deployment
@@ -35,7 +35,7 @@ Start from a trained checkpoint, either your own `best.pt` or a pretrained model
         yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8 # or format=onnx
         ```
 
-With `quantize=8`, training picks an optimizer and a learning rate that suit QAT, so no other setting has to change. The export needs no calibration data because the checkpoint carries its INT8 ranges. [NVIDIA ModelOpt](https://github.com/NVIDIA/Model-Optimizer) is installed on first use.
+With `quantize=8`, training picks an optimizer and a learning rate that suit QAT, so no other setting has to change. Training needs no packages beyond PyTorch, and the export needs no calibration data because the checkpoint carries its INT8 ranges.
 
 ## When to Use QAT
 
@@ -72,15 +72,15 @@ Results differ with the dataset, export format, and hardware, so [measure your o
 
 ??? note "Benchmark setup"
 
-    Ultralytics 8.4.260, PyTorch 2.16, NVIDIA ModelOpt 0.49, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA RTX PRO 6000 Blackwell GPUs. Training used batch size 64 (1,849 steps per epoch), and 32 for YOLO26x.
+    Ultralytics 8.4.260, PyTorch 2.16, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA RTX PRO 6000 Blackwell GPUs. Training used batch size 64 (1,849 steps per epoch), and 32 for YOLO26x.
 
 ## How It Works
 
-1. **Calibrate.** Before the first epoch, training runs 8 batches through the model and sets the INT8 range of each quantized activation and weight. An activation range covers 99.995% of the values it sees, so a few extreme peaks do not coarsen all the others.
-2. **Fine-tune.** Every forward pass rounds those values to INT8 steps, a technique called fake quantization. The ranges and the [batch normalization](https://www.ultralytics.com/glossary/batch-normalization) statistics stay fixed while the weights adapt to the rounding error.
-3. **Export.** The ranges are saved in the checkpoint. ONNX and TensorRT exports write them into the graph as quantize and dequantize (Q/DQ) nodes.
+1. **Calibrate.** Before the first epoch, training runs 8 batches through the model and measures the range of the values that enter each convolution. A range covers 99.995% of the values it sees, so a few extreme peaks do not coarsen all the others.
+2. **Fine-tune.** Every forward pass rounds those inputs and the weights to INT8 steps, a technique called fake quantization. The input ranges and the [batch normalization](https://www.ultralytics.com/glossary/batch-normalization) statistics stay fixed while the weights adapt to the rounding error.
+3. **Export.** The input ranges are saved in the checkpoint. ONNX and TensorRT exports write them, with the range of each weight channel, into the graph as quantize and dequantize (Q/DQ) nodes.
 
-The output layers of the head stay in floating point, because rounding them costs the most accuracy.
+Two kinds of layers stay in floating point: the output layers of the head, because rounding them costs the most accuracy, and the linear layers, which few models have outside the head.
 
 ## Recipe Settings
 
@@ -109,16 +109,15 @@ INT8 can shift confidence values, so choose the confidence threshold again on th
 ## Combine with Other Training Features
 
 - **[Knowledge distillation](knowledge-distillation.md):** add `distill_model` to the same run. Only the student is quantized.
-- **[Resume](../modes/train.md#resuming-interrupted-trainings):** an interrupted run continues with `resume=True` and restores its INT8 ranges from the checkpoint.
+- **[Resume](../modes/train.md#resuming-interrupted-trainings):** an interrupted run continues with `resume=True`. It measures the input ranges again first.
 
 ## Limitations and Troubleshooting
 
 - **Other export formats reject the checkpoint.** You see `cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Keep your original checkpoint and export that one to formats such as OpenVINO, LiteRT, or CoreML.
 - **A QAT checkpoint exports in INT8 only.** `quantize=16` and `quantize=32` raise an error. Export the original checkpoint for FP16 or FP32.
-- **`compile` must stay `False`.** ModelOpt's quantized layers do not support `torch.compile`.
-- **Loading the checkpoint needs ModelOpt.** Install `nvidia-modelopt` and `huggingface_hub` on any machine that loads the `.pt` file. The version may differ from the one used in training. The exported ONNX or TensorRT model does not need them.
-- **Loss is NaN from the first batch.** ModelOpt compiles a CUDA extension for the GPU architectures in `TORCH_CUDA_ARCH_LIST`, and a build that does not cover your GPU [can produce NaN losses](https://github.com/ultralytics/ultralytics/issues/26308). Unset that variable, delete `~/.cache/torch_extensions/*/modelopt_cuda_ext`, and train again. If the extension then fails to build, install the CUDA toolkit that matches your PyTorch build.
-- **Errors with older Ultralytics releases.** On PyTorch 2.16, training stops with `module 'torch.jit' has no attribute 'script'`. Loading a checkpoint that another ModelOpt version saved fails with errors such as `validation errors for MaxCalibConfig`. Both are fixed: update with `pip install -U ultralytics`, which also opens checkpoints you already have.
+- **Errors that mention `modelopt`, or NaN losses from the first batch.** Releases before 8.4.260 ran QAT on NVIDIA ModelOpt, which [produced NaN losses on some GPUs](https://github.com/ultralytics/ultralytics/issues/26308) and stopped on PyTorch 2.16 with `module 'torch.jit' has no attribute 'script'`. Update with `pip install -U ultralytics`.
+- **QAT checkpoints from releases before 8.4.260 load as regular models.** Their weights work as before, but their INT8 ranges are ignored. Run one more epoch with `quantize=8` to get a checkpoint that exports with its own ranges.
+- **PyTorch version.** QAT needs PyTorch 1.12 or later.
 
 ## FAQ
 

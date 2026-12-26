@@ -319,7 +319,7 @@ You can also export from the browser without configuring the build environment l
 
 !!! warning "TensorRT engines are device-specific"
 
-    TensorRT profiles and tunes an engine on its build GPU. Match the target's GPU architecture and TensorRT/CUDA runtime, and validate every downloaded engine on the deployment device. Same-architecture Orin SKUs are not an automatic portability guarantee, and [INT8 calibration](https://www.ultralytics.com/glossary/model-quantization) should use the target device for best results. If INT8 loses too much accuracy, fine-tune the checkpoint with [quantization-aware training](quantization-aware-training.md) on your training machine. Exporting that checkpoint needs [NVIDIA ModelOpt](https://github.com/NVIDIA/Model-Optimizer), so check that it supports the Python and PyTorch versions on your Jetson.
+    TensorRT profiles and tunes an engine on its build GPU. Match the target's GPU architecture and TensorRT/CUDA runtime, and validate every downloaded engine on the deployment device. Same-architecture Orin SKUs are not an automatic portability guarantee, and [INT8 calibration](https://www.ultralytics.com/glossary/model-quantization) should use the target device for best results. If INT8 loses too much accuracy, fine-tune the checkpoint with [quantization-aware training](quantization-aware-training.md) on your training machine.
 
 ### Convert Model to TensorRT and Run Inference
 

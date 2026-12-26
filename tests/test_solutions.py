@@ -213,7 +213,7 @@ def test_inference_page():
         original, annotated = np.hsplit(cv2.imdecode(np.frombuffer(b64decode(frame), np.uint8), cv2.IMREAD_COLOR), 2)
         assert (cv2.absdiff(original, annotated) > 50).any(), "no detection drawn"
         with pytest.raises(HTTPError, match="403"):
-            urlopen(Request(request.full_url, data=data, headers={"Origin": "http://example.com"}))
+            urlopen(Request(request.full_url, data=b"", headers={"Origin": "http://example.com"}))
     finally:
         app.server.shutdown()
 

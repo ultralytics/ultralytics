@@ -233,7 +233,7 @@ class SearchApp:
                     return self.send_page()
                 # Only indexed file names are served, so no other path can be reached
                 if path.startswith("/images/") and path[len("/images/") :] in app.searcher.image_paths:
-                    self.path = self.path[len("/images") :]
+                    self.path = quote(path[len("/images") :])
                     return super().send_head()
                 self.send_error(404)
 

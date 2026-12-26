@@ -1156,7 +1156,7 @@ async def _convert_ndjson_to_yolo(
         """Return the complete response body of a URL, raising HTTPError for any error status."""
         with session.get(url, headers=REQUEST_HEADERS, timeout=30, stream=True) as response:
             if response.status_code >= 400:  # raise_for_status() passes non-standard 6xx codes
-                raise requests.HTTPError(response=response)
+                raise requests.HTTPError(f"HTTP {response.status_code}", response=response)
             response.raw.enforce_content_length = True  # urllib3 1.x returns truncated bodies by default
             return response.content
 
@@ -1256,9 +1256,11 @@ async def _convert_ndjson_to_yolo(
     # Keep download concurrency high without creating one live coroutine per record for very large datasets.
     semaphore = asyncio.Semaphore(min(128, len(image_records)))
     with requests.Session() as session, ThreadPoolExecutor(max_workers=100) as executor:
-        # Trust the system certificates on top of the bundle requests loads, directly and through proxies
+        # Trust the system certificates and the requests bundle, loaded once as all threads share this context
         context = ssl.create_default_context()
+        context.load_verify_locations(requests.certs.where())
         adapter = requests.adapters.HTTPAdapter()
+        adapter.cert_verify = lambda *_: None  # would load the bundle again on every connection
         adapter.init_poolmanager(10, 100, ssl_context=context)
         adapter.proxy_manager_for = partial(adapter.proxy_manager_for, ssl_context=context)
         session.mount("https://", adapter)

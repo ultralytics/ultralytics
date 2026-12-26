@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import socket
 import tempfile
 from collections.abc import Iterator
 from contextlib import closing, suppress
@@ -162,10 +163,12 @@ class Handler(BaseHTTPRequestHandler):
             with open(path, "wb") as f:
                 while size and (chunk := self.rfile.read(min(size, 1 << 20))):
                     size -= f.write(chunk)
+            if size:  # closed during the upload
+                return
             with app.lock, closing(app.run(params, str(path))) as messages:
                 for message in messages:
                     self.wfile.write(json.dumps(message).encode() + b"\n")
-        except (ConnectionError, TimeoutError):  # Stop pressed, page closed or client stalled
+        except (ConnectionError, socket.timeout):  # Stop pressed, page closed or client stalled
             pass
         except Exception as e:
             LOGGER.error(f"Live inference: {e}")

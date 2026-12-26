@@ -867,7 +867,8 @@ def test_track_stream(model, tmp_path, solution_assets):
         streams.write_text(f"{video_url}\n{video_url}\n")
         assert model.track(streams, imgsz=160)
 
-        if checks.check_requirements([checks.ONNXRUNTIME_BUILDS], install=False):  # Test the ONNX ReID encoder asset
+        builds = tuple(f"{x}>=1.17" for x in checks.ONNXRUNTIME_BUILDS)  # first with opset 20, which the asset uses
+        if checks.check_requirements([builds], install=False):  # Test the ONNX ReID encoder asset
             default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
             custom_yaml = tmp_path / "botsort-reid-onnx.yaml"
             YAML.save(custom_yaml, {**default_args, "with_reid": True, "model": "yolo26n-reid.onnx"})

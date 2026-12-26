@@ -157,8 +157,8 @@ class BboxLoss(nn.Module):
         return loss_iou, (dist * weight).sum() / target_scores_sum
 
     def _iou_and_dist(self, pred, target, anchors):
-        """Return CIoU and the target distances from each anchor to its box edges."""
-        return bbox_iou(pred, target, xywh=False, CIoU=True), bbox2dist(anchors, target)
+        """Return CIoU (in FP32, as FP16 gives NaN gradients for flat boxes) and the target distances to the box edges."""
+        return bbox_iou(pred.float(), target, xywh=False, CIoU=True), bbox2dist(anchors, target)
 
 
 class RLELoss(nn.Module):

@@ -175,7 +175,7 @@ The DFC [quantizes](https://www.ultralytics.com/glossary/model-quantization) eve
 
 ### Export a Hailo HEF Model
 
-Hailo export is INT8 only and always calibrates. Ultralytics runs the DFC at optimization level 2 with quantization-aware fine-tuning (`model_optimization_flavor(optimization_level=2)` and `post_quantization_optimization(finetune, policy=enabled, dataset_size=...)` in the model script of the export), on the calibration images of `data`. Without `data`, it uses the default calibration dataset of the task:
+Hailo export is INT8 only and always calibrates. Ultralytics compiles with the Hailo Model Zoo recipe: DFC optimization level 4 without compression and AdaRound over the full calibration set (`model_optimization_flavor(optimization_level=4, compression_level=0)` and `post_quantization_optimization(adaround, policy=enabled, batch_size=1, dataset_size=...)` in the model script of the export), on the calibration images of `data`. AdaRound learns rounding from the calibration images, so Hailo recommends at least 1,024 diverse ones. Without `data`, it uses the default calibration dataset of the task:
 
 | Task     | Default `data`                                                                          |
 | -------- | --------------------------------------------------------------------------------------- |
@@ -191,7 +191,7 @@ The export reads the images of the `val` split of `data`, letterboxes them to `i
 
 ```text
 Hailo: collecting INT8 calibration images from 'data=coco128.yaml'
-WARNING ⚠️ Hailo: level-2 optimization will use 128 calibration images. Hailo recommends at least 1,024 representative images for best accuracy. Pass data="path/to/dataset.yaml". See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model
+WARNING ⚠️ Hailo: optimization will use 128 calibration images. Hailo recommends at least 1,024 representative images for best accuracy. Pass data="path/to/dataset.yaml". See https://docs.ultralytics.com/integrations/hailo#export-a-hailo-hef-model
 ```
 
 DFC 3.34.0 then computed its activation statistics on 64 of those images (`Using dataset with 64 entries for calibration`) and fine-tuned on all of them (`Using dataset with 128 entries for finetune`). For detection, the export sets the range of the class score layers itself (`quantization_param(..., force_range_out=...)`), so calibration images without a custom model's classes do not cap its scores. The other layers still take their ranges from these images, so for an Ultralytics YOLO26 model you deploy, pass a dataset of images from the deployment scene:

@@ -7,7 +7,7 @@ creator:
 license:
     name: CC-BY-4.0
     url: https://cocodataset.org/#termsofuse
-description: Explore the COCO-Seg dataset, an extension of COCO with 123,287 segmentation-labeled images across 80 classes. Learn how to train YOLO models with COCO-Seg.
+description: Explore the COCO-Seg dataset, COCO's 123,287 instance segmentation images across 80 classes in YOLO format. Learn how to train YOLO models with COCO-Seg.
 keywords: COCO-Seg, dataset, YOLO models, instance segmentation, object detection, COCO dataset, YOLO26, computer vision, Ultralytics, machine learning
 ---
 
@@ -86,7 +86,7 @@ COCO-Seg contains the same diverse images, object categories, and complex scenes
 
 ## Citations and Acknowledgments
 
-If you use the COCO-Seg dataset in your research or development work, please cite the original COCO paper and acknowledge the extension to COCO-Seg:
+If you use the COCO-Seg dataset in your research or development work, please cite the original COCO paper:
 
 !!! quote "Citation"
 

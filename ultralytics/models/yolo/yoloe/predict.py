@@ -6,6 +6,7 @@ import torch
 from ultralytics.data.augment import LoadVisualPrompt
 from ultralytics.models.yolo.detect import DetectionPredictor
 from ultralytics.models.yolo.segment import SegmentationPredictor
+from ultralytics.utils.ops import letterbox_span
 
 
 class YOLOEVPDetectPredictor(DetectionPredictor):
@@ -88,7 +89,7 @@ class YOLOEVPDetectPredictor(DetectionPredictor):
             visuals = [self._process_single_image(dst_shape, src, category, bboxes, masks) for src in src_shapes]
         else:
             assert len(src_shapes) == len(category) == len(bboxes), (
-                f"Expected same length for all inputs, but got {len(src_shapes)}vs{len(category)}vs{len(bboxes)}!"
+                f"Expected same length for all inputs, but got {len(src_shapes)} vs {len(category)} vs {len(bboxes)}!"
             )
             visuals = [
                 self._process_single_image(dst_shape, src, category[i], bboxes[i]) for i, src in enumerate(src_shapes)
@@ -103,10 +104,11 @@ class YOLOEVPDetectPredictor(DetectionPredictor):
             if bboxes.ndim == 1:
                 bboxes = bboxes[None, :]
             # Calculate scaling factor and adjust bounding boxes
-            gain = min(dst_shape[0] / src_shape[0], dst_shape[1] / src_shape[1])  # gain = old / new
+            gain = min(dst_shape[0] / src_shape[0], dst_shape[1] / src_shape[1])  # gain = new / old
+            top, left, _, _ = letterbox_span(dst_shape, src_shape)
             bboxes *= gain
-            bboxes[..., 0::2] += round((dst_shape[1] - round(src_shape[1] * gain)) / 2 - 0.1)
-            bboxes[..., 1::2] += round((dst_shape[0] - round(src_shape[0] * gain)) / 2 - 0.1)
+            bboxes[..., 0::2] += left
+            bboxes[..., 1::2] += top
         elif masks is not None:
             # Resize and process masks
             resized_masks = super().pre_transform(masks)
@@ -125,7 +127,7 @@ class YOLOEVPDetectPredictor(DetectionPredictor):
     def get_vpe(self, source):
         """Extract visual prompt embeddings from one source image."""
         self.setup_source(source)
-        assert len(self.dataset) == 1, "get_vpe only supports one image!"
+        assert len(self.dataset) == 1, "Expected one reference image, or a list of prompt arrays with one per image"
         for _, im0s, _ in self.dataset:
             im = super().preprocess(im0s)
             visuals = self._prompts_to_tensor(im, im0s)

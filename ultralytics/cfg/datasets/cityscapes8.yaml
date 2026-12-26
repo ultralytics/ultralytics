@@ -7,7 +7,7 @@
 # ├── ultralytics
 # └── datasets
 #     └── cityscapes8 ← downloads here (small subset)
-#         └── images
+#         ├── images
 #         └── masks
 
 # Dataset root directory

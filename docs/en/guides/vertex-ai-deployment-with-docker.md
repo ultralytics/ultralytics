@@ -296,11 +296,11 @@ Open the [Artifact Registry page](https://console.cloud.google.com/artifacts) in
 1. Select Create Repository.
 2. Enter the name of your repository. Select the desired region and use default settings for other options, unless you need to change them specifically.
 
-!!! note
+    !!! note
 
-    Region selection may affect the availability of machines and certain compute limitations for non-Enterprise users. You can find more information in the Vertex AI official documentation: [Vertex AI quotas and limits](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/quotas)
+        Region selection may affect the availability of machines and certain compute limitations for non-Enterprise users. You can find more information in the Vertex AI official documentation: [Vertex AI quotas and limits](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/quotas).
 
-1. Once the repository is created, save your PROJECT_ID, Location (Region), and Repository Name to your secrets vault or `.env` file. You will need them later to tag and push your Docker image to the Artifact Registry.
+3. Once the repository is created, save your PROJECT_ID, Location (Region), and Repository Name to your secrets vault or `.env` file. You will need them later to tag and push your Docker image to the Artifact Registry.
 
 ### Authenticate Docker to Artifact Registry
 
@@ -316,7 +316,7 @@ Tag and push the Docker image to Google Artifact Registry.
 
 !!! note "Use unique tags for your images"
 
-    It is recommended to use unique tags every time you will be updating your image. Most GCP services, including Vertex AI, rely on the image tags for automated versioning and scaling, so it is a good practice to use semantic versioning or date-based tags.
+    It is recommended to use unique tags every time you update your image. Most GCP services, including Vertex AI, rely on the image tags for automated versioning and scaling, so it is a good practice to use semantic versioning or date-based tags.
 
 Tag your image with the Artifact Registry repository URL. Replace the placeholders with the values you saved earlier.
 
@@ -402,7 +402,7 @@ To test remote inference, you can use the provided cURL command or create anothe
 
 !!! note "Expect a short delay on the first request"
 
-    Similarly to the local testing, expect a short delay on the first request, as Ultralytics will need to pull and load the YOLO26 model in the running container.
+    Similar to local testing, expect a short delay on the first request while the model initializes its predictor and warms up on the target hardware.
 
 You have successfully deployed a pretrained YOLO26 model with Ultralytics on Google Cloud Vertex AI.
 
@@ -410,7 +410,7 @@ You have successfully deployed a pretrained YOLO26 model with Ultralytics on Goo
 
 ### Can I use Ultralytics YOLO models on Vertex AI without Docker?
 
-Yes; however, you will first need to [export the model](../modes/export.md) to a format compatible with Vertex AI, such as TensorFlow, scikit-learn, or XGBoost. Google Cloud provides a guide on running `.pt` models on Vertex with a complete overview of the conversion process: [Run PyTorch models on Vertex AI](https://cloud.google.com/blog/topics/developers-practitioners/pytorch-google-cloud-how-deploy-pytorch-models-vertex-ai).
+Yes; however, you will first need to [export the model](../modes/export.md) to a format supported by Vertex AI's prebuilt serving containers, such as [TensorFlow SavedModel](../integrations/tf-savedmodel.md), or package the PyTorch model with a custom handler. Google Cloud provides a guide on running `.pt` models on Vertex with a complete overview of the conversion process: [Run PyTorch models on Vertex AI](https://cloud.google.com/blog/topics/developers-practitioners/pytorch-google-cloud-how-deploy-pytorch-models-vertex-ai).
 
 Please note that the resulting setup will rely only on the Vertex AI standard serving layer and will not support the advanced Ultralytics framework features. Since Vertex AI fully supports containerized models and can scale them automatically according to your deployment configuration, it allows you to leverage the full capabilities of Ultralytics YOLO models without needing to convert them to a different format.
 
@@ -428,4 +428,4 @@ FastAPI also supports SSE (Server-Sent Events), which is useful for streaming in
 
 Google Cloud Platform scopes each service to a region, so you select a region for every service you use. For the task of deploying a containerized model on Vertex AI, your most important region selection is the one for the Model Registry. It will determine the availability of machine types and quotas for your model deployment.
 
-Additionally, if you will be extending the setup and storing prediction data or results in Cloud Storage or BigQuery, you will need to use the same region as for Model Registry to minimize latency and ensure high throughput for data access.
+Additionally, if you extend the setup and store prediction data or results in Cloud Storage or BigQuery, you will need to use the same region as for Model Registry to minimize latency and ensure high throughput for data access.

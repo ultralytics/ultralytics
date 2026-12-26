@@ -387,6 +387,7 @@ def organize_files(directory):
 
 
 if __name__ == "__main__":
+    work_dir = os.getcwd()
     directory = f"{work_dir}/trash_ICRA19/dataset"
     organize_files(directory)
 ```

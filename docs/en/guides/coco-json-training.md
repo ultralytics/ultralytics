@@ -141,6 +141,7 @@ The dataset also resets `fraction` to `1.0`. `BaseDataset` applies that argument
 ```python
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.utils import colorstr
+from ultralytics.utils.torch_utils import unwrap_model
 
 
 class COCOTrainer(DetectionTrainer):
@@ -149,6 +150,7 @@ class COCOTrainer(DetectionTrainer):
     def build_dataset(self, img_path, mode="train", batch=None):
         """Build a COCODataset for the given split using the JSON file from the data config."""
         json_file = self.data["train_json"] if mode == "train" else self.data["val_json"]
+        gs = max(int(unwrap_model(self.model).stride.max()), 32) if hasattr(self, "model") and self.model else 32
         return COCODataset(
             img_path=img_path,
             json_file=json_file,
@@ -159,7 +161,7 @@ class COCOTrainer(DetectionTrainer):
             rect=self.args.rect or mode == "val",
             cache=self.args.cache or None,
             single_cls=self.args.single_cls or False,
-            stride=int(self.model.stride.max()) if hasattr(self, "model") and self.model else 32,
+            stride=gs,
             pad=0.0 if mode == "train" else 0.5,
             prefix=colorstr(f"{mode}: "),
             task=self.args.task,
@@ -237,6 +239,7 @@ from ultralytics.data.dataset import DATASET_CACHE_VERSION, YOLODataset
 from ultralytics.data.utils import get_hash, load_dataset_cache_file, save_dataset_cache_file
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.utils import TQDM, colorstr
+from ultralytics.utils.torch_utils import unwrap_model
 
 
 class COCODataset(YOLODataset):
@@ -323,6 +326,7 @@ class COCOTrainer(DetectionTrainer):
     def build_dataset(self, img_path, mode="train", batch=None):
         """Build a COCODataset for the given split using the JSON file from the data config."""
         json_file = self.data["train_json"] if mode == "train" else self.data["val_json"]
+        gs = max(int(unwrap_model(self.model).stride.max()), 32) if hasattr(self, "model") and self.model else 32
         return COCODataset(
             img_path=img_path,
             json_file=json_file,
@@ -333,7 +337,7 @@ class COCOTrainer(DetectionTrainer):
             rect=self.args.rect or mode == "val",
             cache=self.args.cache or None,
             single_cls=self.args.single_cls or False,
-            stride=int(self.model.stride.max()) if hasattr(self, "model") and self.model else 32,
+            stride=gs,
             pad=0.0 if mode == "train" else 0.5,
             prefix=colorstr(f"{mode}: "),
             task=self.args.task,

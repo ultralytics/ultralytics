@@ -30,7 +30,7 @@ Because code `0` is reserved for invalid pixels, a uint16 PNG provides 65,535 po
 | KITTI                 |         `256` | 3.90625 mm | 255.99609375 m |
 | Virtual KITTI 2       |         `100` |       1 cm |       655.35 m |
 
-These are storage limits, not recommended training caps. A dataset can set a smaller `max_depth` independently for loss calibration or evaluation.
+These are storage limits, not recommended training caps. A dataset can set a smaller `max_depth` independently for scale calibration and evaluation.
 
 The standard layout keeps images and depth maps in parallel folders:
 
@@ -50,15 +50,16 @@ For example, an image at `images/train/scene_001.jpg` is paired with a depth map
 
 [Depth estimation](https://www.ultralytics.com/glossary/depth-estimation) datasets are configured with YAML files. The main fields are:
 
-| Key           | Description                                                    |
-| ------------- | -------------------------------------------------------------- |
-| `path`        | Dataset root directory.                                        |
-| `train`       | Training image path relative to `path`, or an absolute path.   |
-| `val`         | Validation image path relative to `path`, or an absolute path. |
-| `test`        | Optional test image path.                                      |
-| `nc`          | Number of classes — always `1` for depth estimation.           |
-| `names`       | Class name mapping — always `{0: depth}`.                      |
-| `depth_scale` | Optional PNG units per meter; defaults to `1000`.              |
+| Key           | Description                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `path`        | Dataset root directory.                                                                   |
+| `train`       | Training image path relative to `path`, or an absolute path.                              |
+| `val`         | Validation image path relative to `path`, or an absolute path.                            |
+| `test`        | Optional test image path.                                                                 |
+| `nc`          | Number of classes — always `1` for depth estimation.                                      |
+| `names`       | Class name mapping — always `{0: depth}`.                                                 |
+| `depth_scale` | Optional PNG units per meter; defaults to `1000`.                                         |
+| `max_depth`   | Optional maximum valid depth in meters for evaluation and calibration; defaults to `100`. |
 
 !!! example "ultralytics/cfg/datasets/nyu-depth.yaml"
 

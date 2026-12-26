@@ -29,11 +29,11 @@ int main(int argc, char** argv) {
 
     yolo::Predictor predictor(config);
     const std::vector<std::string>& names = predictor.names();
-    std::cout << "Model: " << config.model_path << " | task: " << yolo::TaskName(predictor.task())
-              << " | classes: " << names.size() << std::endl;
 
     cv::Mat semantic;
     std::vector<yolo::Result> results = predictor.predict(image, semantic);
+    std::cout << "Model: " << config.model_path << " | task: " << yolo::TaskName(predictor.task())
+              << " | classes: " << names.size() << std::endl;
 
     cv::Mat canvas = image.clone();
     yolo::RenderAndPrint(canvas, predictor.task(), results, names, semantic);

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -34,21 +33,11 @@ class SemanticSegmentationValidator(DetectionValidator):
         >>> validator()
     """
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks=None):
-        """Initialize SemanticSegmentationValidator.
-
-        Args:
-            dataloader (DataLoader, optional): DataLoader for validation.
-            save_dir (Path, optional): Directory to save results.
-            args (dict, optional): Arguments for the validator.
-            _callbacks (dict, optional): Callback functions.
-        """
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.args.task = "semantic"
-        self.dataset = None
-        self.results_dir = None
-        self.metrics = SemanticMetrics()
-        self._semantic_target_shape = None
+    task = "semantic"
+    metrics_cls = SemanticMetrics
+    dataset = None
+    results_dir = None
+    _semantic_target_shape = None
 
     def init_metrics(self, model):
         """Initialize metrics with model class names.
@@ -64,7 +53,7 @@ class SemanticSegmentationValidator(DetectionValidator):
         self.results_dir = None
         if self.args.save_json:
             self.results_dir = self.save_dir / "results"
-            self.mask_root = os.path.commonpath([Path(f).absolute().parent for f in self.dataset.im_files])
+            self.mask_root = os.path.commonpath([self._driveless(f).parent for f in self.dataset.im_files])
         cm_nc = self.metrics.cm_nc
         if cm_nc == 2 and len(self.names) == 1:  # binary segmentation, expand to include background
             cm_names = {0: "background", 1: next(iter(self.names.values()))}
@@ -105,6 +94,8 @@ class SemanticSegmentationValidator(DetectionValidator):
             return preds.to(torch.int32)
         pred_hw = preds.shape[2:]
         if pred_hw[0] != self._semantic_target_shape[0] or pred_hw[1] != self._semantic_target_shape[1]:
+            # Contiguous: channels_last logits upsample and argmax about 3x slower on CUDA, while CPU keeps its layout
+            preds = preds if preds.device.type == "cpu" else preds.contiguous()
             preds = interpolate_bilinear(preds, self._semantic_target_shape)
         if self.nc > 1:  # CPU argmax over a non-innermost dim runs as a per-output loop; max(dim) streams
             return (preds.max(dim=1).indices if preds.device.type == "cpu" else preds.argmax(dim=1)).to(torch.int32)
@@ -132,6 +123,7 @@ class SemanticSegmentationValidator(DetectionValidator):
         dist.reduce(self.metrics.matrix, dst=0, op=dist.ReduceOp.SUM)
         # Gather nt_per_image across ranks
         if RANK == 0:
+            self.seen = self.num_images
             gathered_nt = [None] * dist.get_world_size()
             dist.gather_object(self.metrics.nt_per_image, gathered_nt, dst=0)
             self.metrics.nt_per_image = np.sum(gathered_nt, axis=0)
@@ -155,7 +147,7 @@ class SemanticSegmentationValidator(DetectionValidator):
             pred = pred[0, 0].byte().cpu().numpy()
             if isinstance(self.dataset, SemanticDataset) and self.dataset.label_mapping:
                 pred = self.dataset.convert_label(pred, inverse=True)
-            save_path = self.results_dir / Path(im_file).absolute().relative_to(self.mask_root).with_suffix(".png")
+            save_path = self.results_dir / self._driveless(im_file).relative_to(self.mask_root).with_suffix(".png")
             save_path.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray(pred).save(save_path)
 

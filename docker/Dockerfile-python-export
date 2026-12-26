@@ -3,7 +3,7 @@
 # Builds ultralytics/ultralytics:latest-python-export image on DockerHub https://hub.docker.com/r/ultralytics/ultralytics
 # Full-featured image with export capabilities for YOLO model conversion
 
-# TensorFlow, CoreML and PaddlePaddle exports require Python 3.13.
+# CoreML and PaddlePaddle exports require Python 3.13.
 FROM ultralytics/ultralytics:latest-python-3.13
 
 # Install export-specific system packages
@@ -16,6 +16,7 @@ RUN apt-get update --error-on=any && \
 
 # Install export dependencies in one resolve; the PaddlePaddle range matches check_paddle() so first use installs nothing
 RUN uv pip install --system --no-cache -e ".[export]" "paddlepaddle>=3.0.0,<3.3.0" x2paddle six \
+    --excludes docker/export-excludes.txt \
     --extra-index-url https://download.pytorch.org/whl/cpu \
     --index-strategy unsafe-best-match && \
     rm -rf tmp ~/.cache /root/.config/Ultralytics/persistent_cache.json

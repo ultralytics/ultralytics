@@ -31,14 +31,14 @@ The [C++ examples](./cpp) support detection, instance segmentation, classificati
 To read text in a photo, [try the YOLO-OCR demo](https://www.ultralytics.com/use-cases/document-processing#inference) or install [Ultralytics YOLO-OCR](https://docs.ultralytics.com/guides/ocr) with `pip install -U ultralytics` and run this example on your own image.
 
 ```python
-from ultralytics import solutions
+from ultralytics import YOLO
 
-ocr = solutions.OCR(show_boxes=False)
-for word in ocr("photo.jpg").texts:
+model = YOLO("yolo26m-ocr.pt")
+for word in model("photo.jpg")[0].texts:
     print(word["line"], word["text"], word["confidence"])
 ```
 
-The [number plate notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb) shows how to replace the default word detector with your own model.
+The [number plate notebook](https://colab.research.google.com/github/ultralytics/notebooks/blob/main/notebooks/how-to-use-ultralytics-yolo-ocr-for-number-plate-recognition.ipynb) shows how to read only the text inside your own detector's boxes.
 
 The [Python examples](./python) for ONNX Runtime and OpenCV DNN share [preprocessing and postprocessing](./python/common) for all [seven YOLO26 tasks](https://docs.ultralytics.com/tasks), including [depth estimation](https://docs.ultralytics.com/tasks/depth).
 

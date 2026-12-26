@@ -7,12 +7,12 @@ from typing import Any
 
 import numpy as np
 
-from ultralytics.utils.metrics import bbox_ioa
+from ultralytics.utils.metrics import _polygon_intersection, bbox_ioa
+from ultralytics.utils.ops import xywhr2xyxyxyxy
 
 from .basetrack import TrackState
 from .byte_tracker import BYTETracker, STrack
 from .utils import matching
-from .utils.stracks import parse_bboxes
 
 
 class FastSTrack(STrack):
@@ -176,24 +176,9 @@ class FASTTracker(BYTETracker):
         # Cap history to the max rollback we'll need + small slack.
         self._history_len = max(self.reset_velocity_offset_occ, self.reset_pos_offset_occ) + 4
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[FastSTrack]:
-        """Build `FastSTrack` instances from a ``Results``-like object.
-
-        Args:
-            results (Any): Object exposing ``xywh`` (or ``xywhr``), ``conf``, and ``cls``.
-            img (np.ndarray | None): Current BGR frame. Unused by FastTracker; accepted for signature parity with other
-                trackers.
-
-        Returns:
-            (list[FastSTrack]): One `FastSTrack` per detection, empty if no detections.
-        """
-        if len(results) == 0:
-            return []
-        bboxes = parse_bboxes(results)
-        return [
-            FastSTrack(xywh, s, c, history_len=self._history_len)
-            for (xywh, s, c) in zip(bboxes, results.conf, results.cls)
-        ]
+    def _track_kwargs(self) -> dict[str, Any]:
+        """Return extra keyword arguments forwarded to `FastSTrack` in `init_track`."""
+        return {"history_len": self._history_len}
 
     def _apply_match(self, track: STrack, det: STrack, activated: list[STrack], refind: list[STrack]) -> None:
         """Update or re-activate a track and clear any occlusion bookkeeping on a successful match."""
@@ -201,25 +186,6 @@ class FASTTracker(BYTETracker):
         track.is_occluded = False
         track.not_matched = 0
         track.occluded_len = 0
-
-    def _second_association(
-        self,
-        strack_pool: list[STrack],
-        u_track: list[int],
-        detections_second: list[STrack],
-        activated: list[STrack],
-        refind: list[STrack],
-        lost: list[STrack],
-    ) -> None:
-        """Second-stage association + occlusion handling (replaces base mark-lost loop)."""
-        r_tracked_stracks = [strack_pool[i] for i in u_track if strack_pool[i].state == TrackState.Tracked]
-        if r_tracked_stracks and detections_second:
-            dists = matching.iou_distance(r_tracked_stracks, detections_second)
-            matches, u_track, _ = matching.linear_assignment(dists, thresh=0.5)
-            self._apply_matches(matches, r_tracked_stracks, detections_second, activated, refind)
-        else:
-            u_track = list(range(len(r_tracked_stracks)))
-        self._handle_occlusions(r_tracked_stracks, u_track, activated, lost)
 
     def _init_new_tracks(
         self,
@@ -229,13 +195,15 @@ class FASTTracker(BYTETracker):
         refind: list[STrack] | None = None,
     ) -> None:
         """Activate new tracks, suppressing detections that heavily overlap already-active tracks."""
-        active_boxes = [t.xyxy for t in activated if t.is_activated]
-        if refind:
-            active_boxes.extend(t.xyxy for t in refind if t.is_activated)
-        active_boxes.extend(t.xyxy for t in self.tracked_stracks if t.state == TrackState.Tracked)
+        if not len(u_detection):
+            return
         suppress_on = self.init_iou_suppress < 1.0
-        active_stack = (
-            np.asarray(active_boxes, dtype=np.float32) if active_boxes else np.empty((0, 4), dtype=np.float32)
+        active_tracks = (
+            [t for t in activated if t.is_activated]
+            + [t for t in (refind or ()) if t.is_activated]
+            + [t for t in self.tracked_stracks if t.state == TrackState.Tracked]
+            if suppress_on
+            else []
         )
         for inew in u_detection:
             det = detections[inew]
@@ -243,13 +211,14 @@ class FASTTracker(BYTETracker):
                 continue
             if (
                 suppress_on
-                and len(active_stack)
-                and bbox_ioa(det.xyxy[None, :], active_stack, iou=True).max() >= self.init_iou_suppress
+                and active_tracks
+                and (1.0 - matching.iou_distance([det], active_tracks)).max() >= self.init_iou_suppress
             ):
                 continue
             det.activate(self.kalman_filter, self.frame_id)
             activated.append(det)
-            active_stack = np.concatenate([active_stack, det.xyxy[None, :]], axis=0)
+            if suppress_on:
+                active_tracks.append(det)
 
     def _remove_stale_lost(self, removed: list[STrack]) -> None:
         """Remove lost tracks, with a grace window for recently-occluded ones."""
@@ -268,7 +237,7 @@ class FASTTracker(BYTETracker):
             dtype=np.float32,
         )
 
-    def _handle_occlusions(self, r_tracked, u_track, activated_stracks, lost_stracks):
+    def _handle_unmatched(self, r_tracked, u_track, activated_stracks, lost_stracks):
         """Flag unmatched tracked tracks as occluded when covered by an active neighbor.
 
         For each unmatched track, computes the fraction of its area covered by any currently-active
@@ -289,28 +258,21 @@ class FASTTracker(BYTETracker):
         if len(u_track) == 0:
             return
 
-        # Build active-track box array once (vectorized cover check).
         active = [t for t in activated_stracks if t.is_activated and not t.is_occluded]
-        if len(active):
-            active_boxes = np.asarray([t.xyxy for t in active], dtype=np.float32)
-            active_ids = np.asarray([t.track_id for t in active])
-        else:
-            active_boxes = np.empty((0, 4), dtype=np.float32)
-            active_ids = np.empty((0,), dtype=np.int64)
-
         unmatched = [r_tracked[i] for i in u_track]
-        unmatched_boxes = (
-            np.asarray([t.xyxy for t in unmatched], dtype=np.float32)
-            if unmatched
-            else np.empty((0, 4), dtype=np.float32)
-        )
-
-        if active_boxes.size and unmatched_boxes.size:
-            cov = bbox_ioa(active_boxes, unmatched_boxes)  # (A, U) = intersection / unmatched-track area
+        if active and unmatched:
+            is_obb = unmatched[0].angle is not None
+            active_boxes = np.asarray([t.xywha if is_obb else t.xyxy for t in active], dtype=np.float32)
+            unmatched_boxes = np.asarray([t.xywha if is_obb else t.xyxy for t in unmatched], dtype=np.float32)
+            if is_obb:
+                inter = _polygon_intersection(xywhr2xyxyxyxy(active_boxes), xywhr2xyxyxyxy(unmatched_boxes))
+                cov = inter / (np.abs(unmatched_boxes[:, 2] * unmatched_boxes[:, 3]) + 1e-7)
+            else:
+                cov = bbox_ioa(active_boxes, unmatched_boxes)  # (A, U) = intersection / unmatched-track area
             # Avoid self-match: zero out entries that correspond to the same track id.
+            active_ids = np.asarray([t.track_id for t in active])
             unm_ids = np.asarray([t.track_id for t in unmatched])
-            same = active_ids[:, None] == unm_ids[None, :]
-            cov[same] = 0.0
+            cov[active_ids[:, None] == unm_ids[None, :]] = 0.0
             max_cov = cov.max(axis=0)  # per unmatched track, max fraction of its area covered by an active track
         else:
             max_cov = np.zeros(len(unmatched), dtype=np.float32)
@@ -326,10 +288,10 @@ class FASTTracker(BYTETracker):
 
                 hist = track.mean_history
                 if track.mean is not None and hist:
-                    if len(hist) >= self.reset_velocity_offset_occ:
+                    if 0 < self.reset_velocity_offset_occ <= len(hist):
                         prev_mean, _ = hist[-self.reset_velocity_offset_occ]
                         track.mean[4:8] = prev_mean[4:8]
-                    if len(hist) >= self.reset_pos_offset_occ:
+                    if 0 < self.reset_pos_offset_occ <= len(hist):
                         prev_mean, prev_cov = hist[-self.reset_pos_offset_occ]
                         track.mean[0:4] = prev_mean[0:4]
                         track.covariance = prev_cov.copy()

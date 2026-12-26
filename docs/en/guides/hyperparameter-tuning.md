@@ -242,8 +242,8 @@ This is a plot displaying fitness against the number of iterations. It helps you
 
 The plot contains:
 
-- **One marker per iteration per dataset**, so a single-dataset run shows one point per iteration, and a multi-dataset run shows one point per dataset per iteration.
-- **A dotted "smoothed mean" line** computed as a Gaussian smoothing (`sigma=3`) over the per-iteration top-level fitness values.
+- **Fitness progress**: one marker per iteration for the top-level fitness, a "Best so far" running-maximum line, and highlighted markers for the initial trial and best trial.
+- **Per-dataset fitness**: when dataset metrics are recorded, a companion panel comparing each dataset's fitness change from the initial trial to the best trial.
 
 #### tune_results.ndjson
 

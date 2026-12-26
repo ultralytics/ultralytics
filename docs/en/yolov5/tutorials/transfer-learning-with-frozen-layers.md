@@ -114,7 +114,7 @@ To illustrate the effects of freezing layers, we trained YOLOv5m on the [Pascal 
 
 ```bash
 # Example command for training with backbone frozen
-python train.py --batch 48 --weights yolov5m.pt --data voc.yaml --epochs 50 --cache --img 512 --hyp data/hyps/hyp.VOC.yaml --freeze 10
+python train.py --batch 48 --weights yolov5m.pt --data VOC.yaml --epochs 50 --cache --img 512 --hyp data/hyps/hyp.VOC.yaml --freeze 10
 ```
 
 ### Accuracy Results
@@ -128,7 +128,8 @@ _mAP<sub>50</sub> comparison during training_
 _mAP<sub>50-95</sub> comparison during training_
 
 <img width="922" alt="YOLOv5 frozen layer training performance" src="https://cdn.ul.run/i/9e30a29b7a35f86ac7d5fa0ba106ce85.avif">
-*Summary table of performance metrics*
+
+_Summary table of performance metrics_
 
 ### Resource Utilization
 
@@ -137,7 +138,7 @@ Freezing more layers substantially reduces [GPU](https://www.ultralytics.com/glo
 ![GPU memory allocated percentage during training](https://cdn.ul.run/i/11dc9df0c7ea7bac0149903d7342844f.avif)
 _GPU Memory Allocated (%)_
 
-![GPU memory utilization percentage during training](https://cdn.ul.run/i/065e66b93432cb7c162721bc8ad61dbd.avif)
+![GPU utilization percentage during training](https://cdn.ul.run/i/065e66b93432cb7c162721bc8ad61dbd.avif)
 _GPU Utilization (%)_
 
 ## When to Use Layer Freezing

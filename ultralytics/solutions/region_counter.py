@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import cv2
 import numpy as np
 
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
@@ -43,7 +44,6 @@ class RegionCounter(BaseSolution):
         self.region_template = {
             "name": "Default Region",
             "polygon": None,
-            "prepared_polygon": None,
             "counts": 0,
             "region_color": (255, 255, 255),
             "text_color": (0, 0, 0),
@@ -79,18 +79,21 @@ class RegionCounter(BaseSolution):
                 f"RegionCounter requires regions with at least 3 points to form a polygon, "
                 f"but got {len(polygon_points)} for '{name}'."
             )
-        polygon = self.Polygon(polygon_points)
+        polygon = np.array(polygon_points, dtype=np.float32)
+        m = cv2.moments(polygon)
+        area = m["m00"] or 1  # collinear points enclose no area
         region = self.region_template.copy()
         region.update(
             {
                 "name": name,
                 "polygon": polygon,
-                "prepared_polygon": self.prep(polygon),
+                "centroid": (int(m["m10"] / area), int(m["m01"] / area)),
                 "region_color": region_color,
                 "text_color": text_color,
             }
         )
         self.counting_regions.append(region)
+        self.tests = self._polygon_tests([region["polygon"] for region in self.counting_regions])
         return region
 
     def initialize_regions(self):
@@ -122,20 +125,18 @@ class RegionCounter(BaseSolution):
 
         for box, cls, track_id, conf in zip(self.boxes, self.clss, self.track_ids, self.confs):
             annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
-            x0, y0, x1, y1 = self.get_enclosing_box(box)
-            center = self.Point(((x0 + x1) / 2, (y0 + y1) / 2))
-            for region in self.counting_regions:
-                if region["prepared_polygon"].contains(center):
-                    region["counts"] += 1
-                    self.region_counts[region["name"]] = region["counts"]
+        if self.counting_regions and len(self.track_ids):
+            centers = self._box_centers()[: len(self.track_ids)]
+            for region, cnt in zip(self.counting_regions, self._count_inside(self.tests, centers)):
+                region["counts"] = cnt
+                self.region_counts[region["name"]] = cnt
 
         # Display region counts
         for region in self.counting_regions:
-            poly = region["polygon"]
-            (x1, y1), (x2, y2) = [(int(poly.centroid.x), int(poly.centroid.y))] * 2
-            annotator.draw_region(poly.exterior.coords, region["region_color"], self.line_width * 2)
+            x1, y1 = region["centroid"]
+            annotator.draw_region(region["polygon"], region["region_color"], self.line_width * 2)
             annotator.adaptive_label(
-                [x1, y1, x2, y2],
+                [x1, y1, x1, y1],
                 label=str(region["counts"]),
                 color=region["region_color"],
                 txt_color=region["text_color"],

@@ -12,10 +12,6 @@ keywords: Ultralytics, matching utils, linear assignment, IoU distance, embeddin
 
 <br>
 
-## ::: ultralytics.trackers.utils.matching._get_lapjv
-
-<br><br><hr><br>
-
 ## ::: ultralytics.trackers.utils.matching.linear_assignment
 
 <br><br><hr><br>

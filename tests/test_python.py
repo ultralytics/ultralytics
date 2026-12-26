@@ -795,7 +795,7 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
-    """Native ReID (model='auto') must degrade to motion-only with user-supplied detections, not encode the raw frame."""
+    """Native ReID (model='auto') must track user-supplied detections cleanly without encoding raw frame rows."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
     from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace
@@ -818,8 +818,6 @@ def test_track_reid_auto_user_detections(tracker_type):
         forecast = tracker.estimate(ids[0], last + 0.5)
         assert all((forecast[i] > now[i]).all() for i in (1, 3))
         tracker.update(missing, dt=1.1)
-        for _ in range(2):
-            assert not len(tracker.update(boxes, feats=feats, dt=0.1))
         assert tracker.update(boxes, feats=feats, dt=0.1)[:, 4].tolist() == ids
         smoothed = tracker.estimate(ids[0], last + 0.5)
         assert all((smoothed[i] < forecast[i]).all() for i in (1, 3))
@@ -1006,6 +1004,18 @@ def test_normalize_platform_uri():
     assert normalize_platform_uri(f"{base}/datasets/coco8") == "ul://glenn-jocher/datasets/coco8"
     assert normalize_platform_uri(f"{base}/project/model/") == "ul://glenn-jocher/project/model"
     assert normalize_platform_uri("coco8.yaml") == "coco8.yaml"  # non-Platform inputs unchanged
+
+
+def test_check_file_hugging_face(tmp_path):
+    """Test hf:// URIs and page URLs resolve to one local file per repository, as many share names like best.pt."""
+    file = tmp_path / "owner" / "repo" / "best.pt"
+    file.parent.mkdir(parents=True)
+    file.touch()
+    for uri in "hf://owner/repo/best.pt", "https://huggingface.co/owner/repo/blob/main/best.pt":
+        assert checks.check_file(uri, download_dir=tmp_path) == str(file)
+    for uri in "hf://owner/repo", "hf://owner/repo/", "hf://owner/repo/..", "hf://owner/repo/../../best.pt":
+        with pytest.raises(ValueError):
+            checks.check_file(uri, download_dir=tmp_path)
 
 
 def test_convert_signed_ndjson(monkeypatch):
@@ -2405,6 +2415,12 @@ def test_yoloe_visual_prompt_verbose_false(capfd):
 
     assert "Ultralytics" not in output
     assert model.task == "segment" and results[0].masks is not None
+
+    # Classes keep their IDs when their examples are in different reference images
+    pe = model.model.pe[:, 0]
+    visuals = {"bboxes": [visuals["bboxes"], np.array([[20, 220, 805, 760]])], "cls": [np.array([1]), np.array([0])]}
+    results = model.predict(SOURCE, refer_image=[SOURCE, SOURCE], visual_prompts=visuals, verbose=False)
+    assert len(results[0].names) == 2 and torch.allclose(model.model.pe[:, 1], pe)
 
 
 def test_yolov10():

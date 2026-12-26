@@ -131,6 +131,10 @@ On Apple silicon, request the GPU explicitly through [Metal Performance Shaders 
 yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=mps
 ```
 
+On MPS, the [MuSGD optimizer](#musgd-optimizer) needs PyTorch 2.4 or newer and [RT-DETR](../models/rtdetr.md) training needs 2.13, because older releases lack operations they use. Train the original [YOLOv8-World](../models/yolo-world.md) models with PyTorch 2.14 or newer, because older releases compute wrong gradients for them. YOLOv8-Worldv2 is not affected.
+
+If training stops with `view size is not compatible with input tensor's size and stride`, run `pip install -U ultralytics`: earlier Ultralytics releases hit this error with PyTorch 2.5.
+
 ### Resuming Interrupted Trainings
 
 If a session ends unexpectedly, resume from the run's `weights/last.pt`. With the default `save=True`, training writes this checkpoint after each completed [epoch](https://www.ultralytics.com/glossary/epoch). If the first epoch never finished, restart the original command.

@@ -138,8 +138,8 @@ class TaskAlignedAssigner(nn.Module):
                 self.bs, self.n_max_boxes = bs, n_max_boxes
             if not self._oom_warned:
                 LOGGER.warning(
-                    f"CUDA out of memory in TaskAlignedAssigner with batch_size={bs} and max_num_obj={n_max_boxes}; "
-                    "retrying assignment one image at a time on GPU. Model forward batch size is unchanged."
+                    f"{mask_gt.device.type.upper()} out of memory in TaskAlignedAssigner with batch_size={bs} and "
+                    f"max_num_obj={n_max_boxes}; retrying one image at a time. Model forward batch size is unchanged."
                 )
                 self._oom_warned = True
 
@@ -341,7 +341,7 @@ class TaskAlignedAssigner(nn.Module):
             stride.masked_fill_(wh.amax(-1, keepdim=True) > 30 * fine, coarse)  # 15 strides to each end
         floor = (stride * 1.001).clamp(min=self.stride_val) * mask_gt  # over one cell, so a center is always inside
         stride *= wh.amin(-1, keepdim=True) < floor
-        wh.copy_(torch.maximum(wh, floor))
+        wh.copy_(torch.maximum(wh, floor))  # no masked_fill_ on this view: wrong on MPS with torch<2.5
         return stride
 
     def select_candidates_in_gts(self, xy_centers, gt_bboxes, mask_gt, eps=1e-9):

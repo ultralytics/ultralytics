@@ -3,24 +3,26 @@
 # Builds ultralytics/ultralytics:latest-conda image on DockerHub https://hub.docker.com/r/ultralytics/ultralytics
 # Image is optimized for Ultralytics Anaconda (https://anaconda.org/conda-forge/ultralytics) installation and usage
 
-# Start FROM miniconda3 image https://hub.docker.com/r/continuumio/miniconda3
-FROM continuumio/miniconda3:latest
+# Start FROM Miniforge3 image https://hub.docker.com/r/condaforge/miniforge3
+FROM condaforge/miniforge3:latest
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_BREAK_SYSTEM_PACKAGES=1
+    PIP_BREAK_SYSTEM_PACKAGES=1 \
+    CONDA_DEFAULT_ENV=ultralytics \
+    PATH="/opt/conda/envs/ultralytics/bin:${PATH}"
 
 # Share fonts across users and config directories
 ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.Unicode.ttf \
     /usr/local/share/fonts/
 
-# Install conda packages
+# Install conda packages in a dedicated env (PyTorch's pybind11-abi conflicts with base's libmambapy)
 # mkl required to fix 'OSError: libmkl_intel_lp64.so.2: cannot open shared object file: No such file or directory'
-RUN conda config --set solver libmamba && \
-    CONDA_OVERRIDE_CUDA=13.0 conda install -y -c conda-forge pytorch-gpu=2.13.0 torchvision=0.28.0 cuda-version=13.0 ultralytics mkl && \
+RUN CONDA_OVERRIDE_CUDA=13.4 conda create -n ultralytics -y pytorch-gpu=2.15.0 torchvision=0.29.2 cuda-version=13.4 ultralytics mkl && \
     conda clean -afy && \
+    sed -i 's/conda activate base/conda activate ultralytics/' /root/.bashrc /etc/skel/.bashrc && \
     # Remove extra build files
     rm -rf /root/.config/Ultralytics/persistent_cache.json
 

@@ -94,7 +94,7 @@ class ClassificationValidator(BaseValidator):
         n5 = min(preds.shape[1], len(self.names), 5)
         pred = preds.float() if self.metrics.multi_label else preds.topk(n5, dim=1).indices.type(torch.int32)
         self.pred.append(pred.cpu())
-        self.targets.append(batch["cls"].type(torch.int32).cpu())
+        self.targets.append(batch["cls"].cpu())
 
     def finalize_metrics(self) -> None:
         """Finalize metrics including confusion matrix and processing speed.
@@ -195,7 +195,8 @@ class ClassificationValidator(BaseValidator):
             >>> preds = torch.rand(16, 10)  # 16 images, 10 classes
             >>> validator.plot_predictions(batch, preds, 0)
         """
-        i, c = (preds > 0.5).nonzero().T if self.metrics.multi_label else (torch.arange(len(preds)), preds.argmax(1))
+        c = preds.argmax(1)
+        i, c = (preds > 0.5).nonzero().T if self.metrics.multi_label else (torch.arange(len(c), device=c.device), c)
         self._plot_images(
             labels={"img": batch["img"], "batch_idx": i, "cls": c, "conf": preds[i, c]},
             fname=self.save_dir / f"val_batch{ni}_pred.jpg",

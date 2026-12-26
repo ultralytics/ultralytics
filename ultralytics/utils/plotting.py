@@ -986,7 +986,7 @@ def plot_images(
                         annotator.box_label(box, label, color=color)
 
             elif len(classes):
-                for j, c in enumerate(classes):  # one line per class
+                for j, c in enumerate(classes[: h // fs or 1]):  # one line per class, as many as fit
                     color = colors(c, True, custom)
                     c = names.get(c, c) if names else c
                     label = f"{c}" if labels else f"{c} {conf[j]:.1f}"

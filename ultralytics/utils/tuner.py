@@ -7,7 +7,7 @@ import os
 from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.engine.tuner import DEFAULT_SPACE
-from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, clean_url, colorstr
+from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
@@ -262,8 +262,10 @@ def run_ray_tune(
 
         results = model_to_train.train(**config)
         if isinstance(config.get("data"), (list, tuple)):
+            runs = [m or {} for m in results.values()]  # None if training on a dataset failed
+            key = "metrics/mAP" if any("metrics/mAP" in m for m in runs) else metric  # multi-label classification
             return {
-                metric: sum((metrics or {}).get(metric, 0.0) for metrics in results.values()) / len(results),
+                key: sum(m.get(key, m.get("fitness", 0.0)) for m in runs) / len(runs),
                 "epoch": config.get("epochs") or DEFAULT_CFG_DICT["epochs"],
             }
         return {**results.results_dict, "epoch": model_to_train.trainer.epoch + 1}
@@ -284,14 +286,13 @@ def run_ray_tune(
     cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
     tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
     restore = tune.Tuner.can_restore(tune_dir)
-    data = data if isinstance(data, (list, tuple)) else [data]
+    metric = TASK2METRIC[task]
     if not restore:
         # download once; trials keep the original data (e.g. ul:// for Platform) and find the converted copy on disk
-        data = [convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split) for d in data]
-        for d in data:
-            (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
-    multi_label = task == "classify" and clean_url(data[0]).lower().endswith((".yaml", ".yml"))
-    metric = "metrics/mAP" if multi_label else TASK2METRIC[task]
+        for d in data if isinstance(data, (list, tuple)) else [data]:
+            d = convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split)
+            info = (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
+            metric = "metrics/mAP" if info.get("multi_label") else metric
 
     resolved_search_alg, tuner_param_space, resolved_search_alg_kind = _resolve_ray_search_alg(
         search_alg, metric, space, iterations

@@ -647,10 +647,9 @@ jobs:
           retry_delay_seconds: 60
           timeout_minutes: 60
           run: |
-            uv pip install -e ".[export]" pytest \
+            uv pip install -e ".[export]" pytest "numpy${{ matrix.numpy }}" \
             "${{ matrix.torch_whl }}" "${{ matrix.torchvision_whl }}" "${{ matrix.onnxruntime_whl }}" \
             --index-strategy unsafe-best-match
-            uv pip install "numpy${{ matrix.numpy }}"
       - name: Check environment
         run: |
           yolo checks

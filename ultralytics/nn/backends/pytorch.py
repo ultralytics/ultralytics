@@ -131,7 +131,7 @@ class TorchScriptBackend(BaseBackend):
             # guards, which also reject batch 1 and 32-pixel sides in dynamic models.
             self.model = move_to_device_pass(torch.export.load(weight), self.device).module(check_guards=False)
             self.fp16 = any(p.dtype == torch.float16 for p in self.model.parameters())  # set by the export
-            assert self.device.type != "cpu" or not self.fp16, "FP16 needs a GPU, export without quantize=16 for a CPU"
+            assert str(self.device) != "cpu" or not self.fp16, "FP16 needs a GPU, export without quantize=16 for a CPU"
         else:
             # torch>=2.16 removes the public torch.jit.load alias (pytorch/pytorch#203621); every torch defines it here
             self.model = torch.jit._serialization.load(weight, map_location=self.device)

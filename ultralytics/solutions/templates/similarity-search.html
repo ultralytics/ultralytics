@@ -126,30 +126,16 @@
 
     <!-- Search box -->
     <form method="POST">
-      <input
-        type="text"
-        name="query"
-        placeholder="Describe the scene (e.g., man walking)"
-        value="{{ request.form.get('query', '') | e }}"
-        required
-      />
+      <input type="text" name="query" placeholder="Describe the scene (e.g., man walking)" value="$query" required />
       <button type="submit">Search</button>
-      {% if results %}
-      <div class="top-k-buttons">
+      <div class="top-k-buttons" $hidden>
         <button type="button" class="topk-btn" onclick="filterResults(5, this)">Top 5</button>
         <button type="button" class="topk-btn active" onclick="filterResults(10, this)">Top 10</button>
         <button type="button" class="topk-btn" onclick="filterResults(30, this)">Top 30</button>
       </div>
-      {% endif %}
     </form>
 
     <!-- Search results grid -->
-    <div class="grid">
-      {% for img in results %}
-      <div class="card">
-        <img src="{{ url_for('static', filename=img) }}" alt="Result Image" />
-      </div>
-      {% endfor %}
-    </div>
+    <div class="grid">$results</div>
   </body>
 </html>

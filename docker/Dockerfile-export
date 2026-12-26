@@ -11,7 +11,7 @@ FROM ultralytics/ultralytics:latest
 # PaddlePaddle range matches check_paddle() so the first Paddle export or inference installs nothing
 # Note tensorrt installed on-demand as depends on runtime environment CUDA version
 RUN printf 'onnxruntime\n' > /tmp/excludes.txt && \
-    uv pip install --system --no-cache -e ".[export]" --excludes /tmp/excludes.txt \
+    uv pip install --system --no-cache -e ".[export]" --excludes /tmp/excludes.txt --excludes docker/export-excludes.txt \
     "onnxruntime-gpu[cuda]" "paddlepaddle>=3.0.0,<3.3.0" x2paddle six && \
     rm -rf tmp ~/.cache /root/.config/Ultralytics/persistent_cache.json /tmp/excludes.txt
 

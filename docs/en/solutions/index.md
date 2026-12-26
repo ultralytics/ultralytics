@@ -50,7 +50,7 @@ Each solution below has a dedicated guide:
 - [Distance Calculation](../guides/distance-calculation.md): Calculate distances between objects using [bounding box](https://www.ultralytics.com/glossary/bounding-box) centroids in YOLO26 for spatial analysis.
 - [Heatmaps](../guides/heatmaps.md): Accumulate YOLO26 detections into a heatmap overlay that shows where objects appear or move most often.
 - [Instance Segmentation with Object Tracking](../guides/instance-segmentation-and-tracking.md): Combine [instance segmentation](https://www.ultralytics.com/glossary/instance-segmentation) and object tracking with YOLO26 to follow object outlines across video frames.
-- [Live Inference with Streamlit](../guides/streamlit-live-inference.md): Run real-time [object detection](https://www.ultralytics.com/glossary/object-detection) with YOLO26 in your web browser through a Streamlit interface.
+- [Live Inference](../guides/streamlit-live-inference.md): Run real-time [object detection](https://www.ultralytics.com/glossary/object-detection) with YOLO26 on a webcam, videos, or images in your web browser.
 - [Object Blurring](../guides/object-blurring.md): Apply object blurring using YOLO26 to protect privacy in image and video processing.
 - [Object Counting](../guides/object-counting.md): Count objects that cross a line or enter a region in videos and live streams with YOLO26.
 - [Object Counting in Regions](../guides/region-counting.md): Count objects inside multiple user-defined regions with YOLO26.

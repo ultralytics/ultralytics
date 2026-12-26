@@ -15,7 +15,7 @@ from ultralytics.utils import LINUX, LOGGER, WINDOWS
 from ultralytics.utils.checks import check_suffix
 from ultralytics.utils.downloads import is_url
 from ultralytics.utils.plotting import Colors
-from ultralytics.utils.torch_utils import TORCH_1_10, TORCH_1_13, select_device, smart_inference_mode
+from ultralytics.utils.torch_utils import CUDA_NHWC, TORCH_1_10, TORCH_1_13, select_device, smart_inference_mode
 
 from .backends import (
     AscendBackend,
@@ -64,7 +64,7 @@ def check_class_names(names: list | dict) -> dict[int, str]:
         n = len(names)
         if not n:
             raise KeyError("0-class dataset, at least one class name is required in your dataset YAML.")
-        if max(names.keys()) >= n:
+        if min(names.keys()) < 0 or max(names.keys()) >= n:
             raise KeyError(
                 f"{n}-class dataset requires class indices 0-{n - 1}, but you have invalid class indices "
                 f"{min(names.keys())}-{max(names.keys())} defined in your dataset YAML."
@@ -109,6 +109,7 @@ class AutoBackend(nn.Module):
             | --------------------- | ---------------------- |
             | PyTorch               | *.pt                   |
             | TorchScript           | *.torchscript          |
+            | ExportedProgram       | *.pt2                  |
             | ONNX Runtime          | *.onnx                 |
             | ONNX OpenCV DNN       | *.onnx (dnn=True)      |
             | OpenVINO              | *_openvino_model/      |
@@ -164,6 +165,7 @@ class AutoBackend(nn.Module):
     _BACKEND_MAP = {
         "pt": PyTorchBackend,
         "torchscript": TorchScriptBackend,
+        "pt2": TorchScriptBackend,
         "onnx": ONNXBackend,
         "dnn": ONNXBackend,  # Special case: ONNX with DNN
         "openvino": OpenVINOBackend,
@@ -172,7 +174,7 @@ class AutoBackend(nn.Module):
         "coreai": CoreAIBackend,
         "saved_model": TensorFlowBackend,
         "pb": TensorFlowBackend,
-        "edgetpu": TensorFlowBackend,
+        "edgetpu": LiteRTBackend,
         "litert": LiteRTBackend,
         "nxp": LiteRTBackend,
         "paddle": PaddleBackend,
@@ -218,7 +220,8 @@ class AutoBackend(nn.Module):
             fp16 (bool): Enable half-precision inference. Supported only on specific backends.
             fuse (bool): Fuse Conv2D + BatchNorm layers for optimization.
             verbose (bool): Enable verbose logging.
-            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 CPUs.
+            channels_last (bool, optional): Use channels-last memory format, or auto-enable it on supported x86 and
+                Linux ARM CPUs and for FP16 on NVIDIA CUDA outside Windows.
             end2end (bool, optional): Select the native detection head before fusion; None preserves its current mode.
         """
         super().__init__()
@@ -234,13 +237,13 @@ class AutoBackend(nn.Module):
             model = deepcopy(model)  # retained backends require normal tensors for fusion and later mutation
 
         # Check if format supports FP16; PyTorch CPU FP16 is slow and breaks some models (e.g. RT-DETR returns no boxes)
-        fp16 &= format in {"onnx", "openvino", "engine"} or (format in {"pt", "torchscript"} and str(device) != "cpu")
+        fp16 &= format in {"pt", "torchscript"} and str(device) != "cpu"
 
         # Set device
         if (
             isinstance(device, torch.device)
             and device.type == "cuda"
-            and format not in {"pt", "torchscript", "engine", "onnx", "paddle"}
+            and format not in {"pt", "pt2", "torchscript", "engine", "onnx", "paddle"}
             and torch.cuda.is_available()
         ):
             device = torch.device("cpu")
@@ -267,12 +270,12 @@ class AutoBackend(nn.Module):
             supported = device_type == "cuda" or (
                 TORCH_1_13
                 and device_type == "cpu"
-                and platform.machine() in {"AMD64", "x86_64"}
+                and platform.machine() in {"AMD64", "x86_64", "aarch64"}
                 and torch.backends.mkldnn.is_available()
                 and torch.backends.mkldnn.enabled
             )
-            if channels_last is None:
-                channels_last = device_type == "cpu" and supported and (LINUX or WINDOWS)
+            if channels_last is None:  # FP32 gains nothing on CUDA
+                channels_last = fp16 and CUDA_NHWC if device_type == "cuda" else supported and (LINUX or WINDOWS)
             if channels_last and not supported:
                 LOGGER.warning(f"'channels_last=True' is not supported on '{device_type}', ignoring.")
             self.backend.model.to(
@@ -281,7 +284,7 @@ class AutoBackend(nn.Module):
         elif channels_last:
             LOGGER.warning(f"'channels_last=True' applies only to native PyTorch models, ignoring format='{format}'.")
 
-        self.nhwc = format in {"coreml", "saved_model", "pb", "edgetpu", "rknn", "axera"}
+        self.nhwc = format in {"coreml", "saved_model", "pb", "rknn", "axera"}
         self.format = format
 
         # Ensure backend has names (fallback to default if not set by metadata)
@@ -393,7 +396,7 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.utils.nms import non_max_suppression
 
-        if self.format in {"pt", "torchscript", "onnx", "engine", "saved_model", "pb", "triton"} and (
+        if self.format in {"pt", "pt2", "torchscript", "onnx", "engine", "saved_model", "pb", "triton"} and (
             self.device.type != "cpu" or self.format in {"triton", "torchscript"}
         ):
             im = (
@@ -408,7 +411,7 @@ class AutoBackend(nn.Module):
                 non_max_suppression(warmup_boxes)  # warmup NMS
 
     @staticmethod
-    def _model_type(p: str | Path = "path/to/model.pt", dnn: bool = False) -> str:
+    def _model_type(p: str | Path = "path/to/model.pt", dnn: bool = False) -> str | None:
         """Take a path to a model file and return the model format string.
 
         Args:
@@ -416,7 +419,7 @@ class AutoBackend(nn.Module):
             dnn (bool): Whether to use OpenCV DNN module for ONNX inference.
 
         Returns:
-            (str): Model format string (e.g., 'pt', 'onnx', 'engine', 'triton').
+            (str | None): Model format string (e.g., 'pt', 'onnx', 'engine', 'triton'), or None if unrecognized.
 
         Examples:
             >>> fmt = AutoBackend._model_type("path/to/model.onnx")
@@ -424,14 +427,14 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.engine.exporter import export_formats
 
-        sf = export_formats()["Suffix"]
+        sf = (*export_formats()["Suffix"], ".mlmodel")
         if not is_url(p) and not isinstance(p, str):
             check_suffix(p, sf)
         name = Path(p).name.lower()
         # The suffix ending last wins, then the longest, i.e. 'best.pt.onnx' -> onnx, 'best_qnn.onnx' -> qnn
         matches = [
             (name.rfind(s) + len(s), len(s), f)
-            for s, f in zip([*sf, ".mlmodel"], [*export_formats()["Argument"], "coreml"])
+            for s, f in zip(sf, [*export_formats()["Argument"], "coreml"])
             if s in name
         ]
         format = max(matches)[2] if matches else None
@@ -442,14 +445,14 @@ class AutoBackend(nn.Module):
         elif format is None:
             from urllib.parse import urlsplit
 
-            url = urlsplit(p)
+            url = urlsplit(str(p))
             if bool(url.netloc) and bool(url.path) and url.scheme in {"http", "grpc"}:
                 format = "triton"
         return format
 
     def eval(self) -> AutoBackend:
         """Set the backend model to evaluation mode if supported."""
-        if hasattr(self.backend, "model") and hasattr(self.backend.model, "eval"):
+        if self.format in {"pt", "torchscript"}:  # exported programs keep their traced mode and raise on eval()
             self.backend.model.eval()
         return super().eval()
 
@@ -467,7 +470,7 @@ class AutoBackend(nn.Module):
             (AutoBackend): The model instance with the function applied and updated attributes.
         """
         super()._apply(fn)
-        if hasattr(self.backend, "model") and isinstance(self.backend.model, nn.Module):
+        if self.format in {"pt", "torchscript"}:
             self.backend.model._apply(fn)
             parameter = next(self.backend.model.parameters())
             self.backend.device = parameter.device

@@ -261,13 +261,16 @@ Training YOLOv5 on a custom dataset involves several key steps:
 
 1.  **Prepare Your Dataset**: Collect images and annotate them. Ensure annotations are in the required [YOLO format](../../datasets/detect/index.md). Organize images and labels into `train/` and `val/` (and optionally `test/`) directories. Consider using models like Google Gemini, SAM2, or YOLO-World to assist with or automate the labeling process (see Section 1.2).
 2.  **Set Up Your Environment**: Clone the YOLOv5 repository and install dependencies using `pip install -r requirements.txt`.
+
     ```bash
     git clone https://github.com/ultralytics/yolov5
     cd yolov5
     pip install -r requirements.txt
     ```
+
 3.  **Create Dataset Configuration**: Define dataset paths, number of classes, and class names in a `dataset.yaml` file.
 4.  **Start Training**: Execute the `train.py` script, providing paths to your `dataset.yaml`, desired pretrained weights (e.g., `yolov5s.pt`), image size, batch size, and the number of epochs.
+
     ```bash
     python train.py --img 640 --batch 16 --epochs 100 --data path/to/your/dataset.yaml --weights yolov5s.pt
     ```

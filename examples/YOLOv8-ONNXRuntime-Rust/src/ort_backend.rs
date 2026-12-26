@@ -78,7 +78,7 @@ impl OrtInputs {
                 let shape = shape.to_vec().clone();
                 shapes.push(shape);
             } else {
-                panic!("不支持的数据格式, {} - {}", file!(), line!());
+                panic!("Unsupported data format, {} - {}", file!(), line!());
             }
             //dtypes.push(i.input_type);
             names.push(i.name.clone());
@@ -139,6 +139,8 @@ impl OrtBackend {
                 inputs.shapes[0][0] as u32, batch.opt, inputs.shapes[0][0] as u32
             );
             batch.opt = inputs.shapes[0][0] as u32;
+            batch.min = batch.opt;
+            batch.max = batch.opt;
             batch
         };
 
@@ -225,7 +227,7 @@ impl OrtBackend {
                 let shape = shape.to_vec().clone();
                 shapes.push(shape);
             } else {
-                panic!("不支持的数据格式, {} - {}", file!(), line!());
+                panic!("Unsupported data format, {} - {}", file!(), line!());
             }
             names.push(i.name.clone());
         }
@@ -427,7 +429,7 @@ impl OrtBackend {
             if let ValueType::Tensor { shape, .. } = &output.output_type {
                 shapes.push(shape.to_vec().clone());
             } else {
-                panic!("not support data format, {} - {}", file!(), line!());
+                panic!("Unsupported data format, {} - {}", file!(), line!());
             }
         }
         shapes
@@ -444,7 +446,7 @@ impl OrtBackend {
             {
                 dtypes.push(ty.clone());
             } else {
-                panic!("not support data format, {} - {}", file!(), line!());
+                panic!("Unsupported data format, {} - {}", file!(), line!());
             }
         }
         dtypes
@@ -503,12 +505,17 @@ impl OrtBackend {
         // String format: `{0: 'person', 1: 'bicycle', 2: 'sports ball', ..., 27: "yellow_lady's_slipper"}`
         match self.fetch_from_metadata("names") {
             Some(names) => {
-                let re = Regex::new(r#"(['"])([-()\w '"]+)(['"])"#).unwrap();
-                let mut names_ = vec![];
-                for (_, [_, name, _]) in re.captures_iter(&names).map(|x| x.extract()) {
-                    names_.push(name.to_string());
+                let re = Regex::new(r#"(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")"#).unwrap();
+                let names_: Vec<String> = re
+                    .captures_iter(&names)
+                    .filter_map(|caps| caps.get(1).or_else(|| caps.get(2)))
+                    .map(|m| m.as_str().replace(r"\'", "'").replace(r#"\""#, "\""))
+                    .collect();
+                if names_.is_empty() {
+                    None
+                } else {
+                    Some(names_)
                 }
-                Some(names_)
             }
             None => None,
         }
@@ -516,14 +523,15 @@ impl OrtBackend {
 
     pub fn nk(&self) -> Option<u32> {
         // num_keypoints, metadata parsing: String `nk` in onnx model: `[17, 3]`
-        match self.fetch_from_metadata("kpt_shape") {
-            None => None,
-            Some(kpt_string) => {
-                let re = Regex::new(r"([0-9]+), ([0-9]+)").unwrap();
-                let caps = re.captures(&kpt_string).unwrap();
-                Some(caps.get(1).unwrap().as_str().parse::<u32>().unwrap())
-            }
-        }
+        self.fetch_from_metadata("kpt_shape")
+            .and_then(|kpt_string| {
+                let re = Regex::new(r"([0-9]+),\s*([0-9]+)").unwrap();
+                re.captures(&kpt_string)?
+                    .get(1)?
+                    .as_str()
+                    .parse::<u32>()
+                    .ok()
+            })
     }
 
     pub fn nc(&self) -> Option<u32> {
@@ -533,7 +541,13 @@ impl OrtBackend {
             Some(names) => Some(names.len() as u32),
             None => match self.task() {
                 // by task calculation
-                YOLOTask::Classify => Some(self.output_shapes()[0][1] as u32),
+                YOLOTask::Classify => {
+                    if self.output_shapes()[0][1] == -1 {
+                        None
+                    } else {
+                        Some(self.output_shapes()[0][1] as u32)
+                    }
+                }
                 YOLOTask::Detect => {
                     if self.output_shapes()[0][1] == -1 {
                         None
@@ -556,11 +570,12 @@ impl OrtBackend {
                     }
                 }
                 YOLOTask::Segment => {
-                    if self.output_shapes()[0][1] == -1 {
+                    let shapes = self.output_shapes();
+                    if shapes.len() < 2 || shapes[0][1] == -1 || shapes[1][1] == -1 {
                         None
                     } else {
                         // cxywhclssnm
-                        Some((self.output_shapes()[0][1] - self.output_shapes()[1][1]) as u32 - 4)
+                        Some((shapes[0][1] - shapes[1][1]) as u32 - 4)
                     }
                 }
             },
@@ -570,7 +585,14 @@ impl OrtBackend {
     pub fn nm(&self) -> Option<u32> {
         // num_masks
         match self.task() {
-            YOLOTask::Segment => Some(self.output_shapes()[1][1] as u32),
+            YOLOTask::Segment => {
+                let shapes = self.output_shapes();
+                if shapes.len() < 2 || shapes[1][1] == -1 {
+                    None
+                } else {
+                    Some(shapes[1][1] as u32)
+                }
+            }
             _ => None,
         }
     }

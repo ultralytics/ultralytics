@@ -33,7 +33,7 @@ python3 -m venv mnn-env && source mnn-env/bin/activate
 pip install ultralytics
 ```
 
-The first export installs the [`MNN`](https://pypi.org/project/MNN/) package and the ONNX packages that the conversion uses: `onnx`, `onnxslim`, `onnxruntime`, and `protobuf`, 8 to 10 packages in the environments used for this page, none of which replaced an installed package. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
+The first export installs the [`MNN`](https://pypi.org/project/MNN/) package and `onnx`, which the conversion uses, with its dependencies such as `protobuf`. None of them replaced an installed package in the environments used for this page. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
 
 To install them before the first export, run `pip install "ultralytics[export-base]" MNN` instead; the export then installs nothing. For an editable repository install, use `pip install -e ".[export-base]" MNN`. The export has these version requirements:
 
@@ -41,7 +41,7 @@ To install them before the first export, run `pip install "ultralytics[export-ba
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Python           | 3.8 or newer, as for the Ultralytics package; `MNN` 3.6.2 has packages for Python 3.8 to 3.14. Exports with FP32, FP16, and INT8 weights ran with every version from 3.9 to 3.14                                                                               |
 | PyTorch          | 1.10 or newer, the version the export checks for, and 1.13 or newer for `nms=True`. Exports for this page ran with PyTorch 2.15.0, 2.14.1 on Python 3.10, and 2.8.0 on Python 3.9                                                                              |
-| `MNN`            | Installed by the first export, which requires 2.9.6 or newer. All exports and inference for this page used 3.6.2, with `protobuf` 5.29.6, below the version 6 limit that the Ultralytics test environment for MNN sets, and with 6.33.6 and 7.36.2             |
+| `MNN`            | Installed by the first export, which requires 2.9.6 or newer. All exports and inference for this page used 3.6.2, with `protobuf` 5.29.6, 6.33.6, and 7.36.2                                                                                                   |
 | Operating system | `MNN` 3.6.2 has packages for Linux x86-64 and ARM64 (manylinux2014), macOS 11 or newer on Apple silicon and Intel, and Windows x86-64. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M4; ARM64 Linux and Windows were not run |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export your model and load the exported file to run inference or validate its accuracy:
@@ -126,7 +126,8 @@ MNN export supports all seven Ultralytics tasks: [detection](../tasks/detect.md)
 | `dynamic`  | `bool`           | `False` | Lets the model take other image sizes and batch sizes at inference. Cannot be combined with `nms=True` for YOLO detection, segmentation, pose, and OBB models.                                                                                                                                                                                                                                                                                              |
 | `nms`      | `bool`, optional | `None`  | `None` writes the raw output, which needs NMS for YOLO detection, segmentation, pose, and OBB models; `True` embeds NMS in YOLO detection and pose models; `False` keeps the NMS-free head of models that have one, such as YOLO26; a model without one, such as YOLO11, logs `This model has no one-to-one head; using one-to-many outputs.` and writes the raw output. See [Output Format](#output-format).                                               |
 | `opset`    | `int`            | `None`  | ONNX opset of the intermediate ONNX model. If not set, the export uses opset 18 (lower with PyTorch older than 2.4), capped at the newest opset that the installed `onnx` supports. The minimum depends on the model, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).                                                                                                                                                              |
-| `simplify` | `bool`           | `True`  | Simplifies the intermediate ONNX model with `onnxslim` before the conversion.                                                                                                                                                                                                                                                                                                                                                                               |
+| `simplify` | `bool`           | `True`  | Simplifies the intermediate ONNX model before the conversion.                                                                                                                                                                                                                                                                                                                                                                                               |
+| `embed`    | `int`            | `None`  | Append the first `n` Detect [feature maps](../modes/export.md#feature-map-outputs) as the last `n` outputs (finest first).                                                                                                                                                                                                                                                                                                                                  |
 | `device`   | `str`            | `None`  | Device that runs the PyTorch model while the export traces it, such as `cpu` or `0` for the first CUDA GPU.                                                                                                                                                                                                                                                                                                                                                 |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
@@ -321,7 +322,6 @@ The following examples run YOLO26 preprocessing, inference, and postprocessing w
         #include <MNN/expr/Module.hpp>
         #include <MNN/expr/Executor.hpp>
         #include <MNN/expr/ExprCreator.hpp>
-        #include <MNN/expr/Executor.hpp>
 
         #include <cv/cv.hpp>
 
@@ -354,7 +354,7 @@ The following examples run YOLO26 preprocessing, inference, and postprocessing w
             sConfig.backendConfig = &bConfig;
             std::shared_ptr<Executor::RuntimeManager> rtmgr = std::shared_ptr<Executor::RuntimeManager>(Executor::RuntimeManager::createRuntimeManager(sConfig));
             if(rtmgr == nullptr) {
-                MNN_ERROR("Empty RuntimeManger\n");
+                MNN_ERROR("Empty RuntimeManager\n");
                 return 0;
             }
             rtmgr->setCache(".cachefile");
@@ -446,10 +446,10 @@ In an Android, iOS, or HarmonyOS application, or on an embedded Linux board, bui
 
 ## Limitations and Troubleshooting
 
-- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['onnx>=1.12.0,<2.0.0', 'onnxruntime', 'onnxslim>=0.1.82'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `No module named 'onnx'`. Install the packages first with `pip install "ultralytics[export-base]" MNN`; the export then needs no installation.
+- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['onnx>=1.13.0,<2.0.0'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `No module named 'onnx'`. Install the packages first with `pip install "ultralytics[export-base]" MNN`; the export then needs no installation.
 - **PyTorch older than 1.10**: the export fails with `MNN export requires torch>=1.10.0 to avoid segmentation faults`.
 - **PyTorch older than 1.13 with `nms=True`**: the Ultralytics code stops the ONNX step of the export with `'nms=True' ONNX export requires torch>=1.13 (found torch==...)`; this was not run.
-- **Embedded NMS for other tasks**: `nms=True` works for YOLO detection and pose models only. Segmentation and OBB models fail with `Alibaba MNN export with 'nms=True' only supports detect and pose models.`, and classification models with `'nms=True' is not valid for classification models.`. For YOLO26 segmentation and OBB models, `nms=False` gives an output that needs no NMS, see [Output Format](#output-format).
+- **Embedded NMS for other tasks**: `nms=True` works for YOLO detection and pose models only. Segmentation and OBB models fail with `Alibaba MNN export with 'nms=True' only supports detect and pose models.`, and classification models with `'nms=True' is not valid for classification models.` For YOLO26 segmentation and OBB models, `nms=False` gives an output that needs no NMS, see [Output Format](#output-format).
 - **`dynamic=True` with `nms=True`**: for YOLO detection, segmentation, pose, and OBB models, the export fails with `Alibaba MNN export does not support combining 'dynamic=True' with 'nms=True'.` Use one of the two.
 - **Intermediate ONNX file**: every export leaves `yolo26n.onnx` next to `yolo26n.mnn`, and replaces an existing `yolo26n.onnx`, such as one from an earlier ONNX export with other settings. The `.mnn` file does not need it, and you can delete it.
 - **Output file**: every export of one checkpoint writes the same `yolo26n.mnn`, whatever its `imgsz`, `batch`, or `quantize`, and replaces an existing file. Rename the file before you export a second variant, and keep `.mnn` at the end of the name, for example `yolo26n_int8.mnn`: a copy named `model.mnn.bak` loaded with the class names `class0`, `class1`, and so on, and one named `detector.bin` failed with `is not a supported model format`.

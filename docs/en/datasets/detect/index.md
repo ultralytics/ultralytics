@@ -156,6 +156,48 @@ An NDJSON dataset file contains:
 
         Format: `[class_id, x1, y1, x2, y2, x3, y3, ...]`
 
+    === "Depth"
+
+        The dataset record declares the PNG scale once:
+
+        ```json
+        { "type": "dataset", "task": "depth", "depth_scale": 1000 }
+        ```
+
+        Each image record adds the URL of its paired uint16 depth PNG:
+
+        ```json
+        {
+            "type": "image",
+            "file": "image1.jpg",
+            "url": "https://www.url.com/path/to/image1.jpg",
+            "width": 640,
+            "height": 480,
+            "split": "train",
+            "depth": { "url": "https://www.url.com/path/to/image1.png" }
+        }
+        ```
+
+        `depth_scale` is optional and defaults to `1000`; see the [depth map format](../depth/index.md#depth-map-format).
+
+    === "Classify"
+
+        ```json
+        {
+            "type": "image",
+            "file": "image1.jpg",
+            "url": "https://www.url.com/path/to/image1.jpg",
+            "width": 640,
+            "height": 480,
+            "split": "train",
+            "annotations": {
+                "classification": [0]
+            }
+        }
+        ```
+
+        Format: `[class_id]`
+
     === "Pose"
 
         ```json
@@ -201,48 +243,6 @@ An NDJSON dataset file contains:
         Format: `[class_id, x1, y1, x2, y2, x3, y3, x4, y4]`
 
         The four corner points define the oriented bounding box in clockwise order starting from the top-left corner. All coordinates are normalized (0-1).
-
-    === "Classify"
-
-        ```json
-        {
-            "type": "image",
-            "file": "image1.jpg",
-            "url": "https://www.url.com/path/to/image1.jpg",
-            "width": 640,
-            "height": 480,
-            "split": "train",
-            "annotations": {
-                "classification": [0]
-            }
-        }
-        ```
-
-        Format: `[class_id]`
-
-    === "Depth"
-
-        The dataset record declares the PNG scale once:
-
-        ```json
-        { "type": "dataset", "task": "depth", "depth_scale": 1000 }
-        ```
-
-        Each image record adds the URL of its paired uint16 depth PNG:
-
-        ```json
-        {
-            "type": "image",
-            "file": "image1.jpg",
-            "url": "https://www.url.com/path/to/image1.jpg",
-            "width": 640,
-            "height": 480,
-            "split": "train",
-            "depth": { "url": "https://www.url.com/path/to/image1.png" }
-        }
-        ```
-
-        `depth_scale` is optional and defaults to `1000`; see the [depth map format](../depth/index.md#depth-map-format).
 
 #### Custom image metadata
 
@@ -312,7 +312,7 @@ Here is a list of the supported datasets and a brief description for each. Most 
 - [COCO32](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco32.zip): A subset of the first 32 images from COCO train2017 (16 train + 16 val), suitable for quick tests.
 - [COCO64](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco64.zip): A subset of the first 64 images from COCO train2017 (32 train + 32 val), suitable for quick tests.
 - [COCO128](coco128.md): A smaller subset of the first 128 images from COCO train2017, suitable for tests.
-- [Construction-PPE](construction-ppe.md): A dataset featuring construction site workers with labeled safety gear such as helmets, vests, gloves, boots, and goggles, including missing-equipment annotations like no_helmet, no_goggle for real-world compliance monitoring.
+- [Construction-PPE](construction-ppe.md): A dataset featuring construction site workers with labeled safety gear such as helmets, vests, gloves, boots, and goggles, including missing-equipment annotations like `no_helmet` and `no_goggle` for real-world compliance monitoring.
 - [Global Wheat 2020](globalwheat2020.md): A dataset containing images of wheat heads for the Global Wheat Challenge 2020.
 - [HomeObjects-3K](homeobjects-3k.md): A dataset of indoor household items including beds, chairs, TVs, and more—ideal for applications in smart home automation, robotics, augmented reality, and room layout analysis.
 - [KITTI](kitti.md): A dataset featuring real-world driving scenes with stereo, LiDAR, and GPS/IMU data, used here for **2D object detection** tasks such as identifying cars, pedestrians, and cyclists in urban, rural, and highway environments.
@@ -327,7 +327,7 @@ Here is a list of the supported datasets and a brief description for each. Most 
 - [TT100K](tt100k.md): The Tsinghua-Tencent 100K (TT100K) traffic sign dataset with 16,817 street-view images across 221 sign categories for detection and classification.
 - [Ultralytics Benchmark](ultralytics-benchmark.md): A first-party benchmark suite of 37 curated detection datasets across medical, aerial, industrial, retail, and other domains, with a fixed protocol for measuring real-world model generalization.
 - [VisDrone](visdrone.md): A dataset containing object detection and multi-object tracking data from drone-captured imagery with over 10K images and video sequences.
-- [VOC](voc.md): The Pascal Visual Object Classes (VOC) dataset for object detection and segmentation with 20 object classes and over 11K images.
+- [VOC](voc.md): The Pascal Visual Object Classes (VOC) dataset for object detection and segmentation with 20 object classes and over 21K images.
 - [xView](xview.md): A dataset for object detection in overhead imagery with 60 object categories and over 1 million annotated objects.
 
 ### Adding your own dataset

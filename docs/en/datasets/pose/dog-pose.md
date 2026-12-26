@@ -94,7 +94,7 @@ The example showcases the variety and complexity of the images in the Dog-Pose d
 
 ## Citations and Acknowledgments
 
-If you use the Dog-Pose dataset in your research or development work, please cite the following paper:
+If you use the Dog-Pose dataset in your research or development work, please cite the following papers:
 
 !!! quote "Citation"
 

@@ -2,7 +2,7 @@
 
 # DOTA8-Multispectral dataset (DOTA8 interpolated across 10 channels in the visual spectrum) by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/obb/dota8
-# Example usage: yolo train model=yolov8n-obb.pt data=dota8-multispectral.yaml
+# Example usage: yolo obb train data=dota8-multispectral.yaml model=yolo26n-obb.pt
 # parent
 # ├── ultralytics
 # └── datasets

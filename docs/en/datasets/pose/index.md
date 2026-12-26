@@ -76,7 +76,7 @@ The `train`, `val`, and `test` fields point to the training, validation, and tes
 
 (Optional) `flip_idx` maps each keypoint to its mirror image, so horizontal-flip augmentation keeps left and right consistent on symmetric skeletons such as a human body or face. For five facial landmarks indexed as [left eye, right eye, nose, left mouth, right mouth] = [0, 1, 2, 3, 4], `flip_idx` is [1, 0, 2, 4, 3]: the left-right pairs 0-1 and 3-4 swap, and the nose keeps its own index.
 
-(Optional) `kpt_oks_sigmas` sets custom per-keypoint [OKS](../../guides/yolo-performance-metrics.md) sigmas used during training and validation, e.g. `[0.26, 0.25, 0.25, ...]`. The list length must equal the number of keypoints `N` from `kpt_shape`, and every value must be positive. When omitted, the COCO 17-keypoint sigmas are used for `kpt_shape: [17, 3]` and a uniform `1/N` otherwise.
+(Optional) `kpt_oks_sigmas` sets custom per-keypoint [OKS](../../guides/yolo-performance-metrics.md) sigmas used during training and validation, e.g. `[0.026, 0.025, 0.025, ...]`. The list length must equal the number of keypoints `N` from `kpt_shape`, and every value must be positive. When omitted, the COCO 17-keypoint sigmas are used for `kpt_shape: [17, 3]` and a uniform `1/N` otherwise.
 
 ## Usage
 
@@ -157,7 +157,7 @@ This section outlines the datasets that are compatible with Ultralytics YOLO for
 
 ### Adding your own dataset
 
-If you have your own dataset and would like to use it for training pose estimation models with Ultralytics YOLO format, ensure that it follows the format specified above under "Ultralytics YOLO format". Convert your annotations to the required format and specify the paths, number of classes, and class names in the YAML configuration file.
+If you have your own dataset and would like to use it for training pose estimation models with Ultralytics YOLO format, ensure that it follows the format specified above under "Ultralytics YOLO format". Convert your annotations to the required format and specify the paths, keypoint shape (`kpt_shape`), and class names in the YAML configuration file.
 
 To skip the conversion step entirely, [Ultralytics Platform](https://platform.ultralytics.com) lets you upload raw images, annotate keypoints in the browser, and train on the resulting dataset directly.
 
@@ -208,7 +208,7 @@ For the dataset details see [COCO-Pose](coco.md), and the [Train](../../modes/tr
 To add your dataset:
 
 1. Convert your annotations to the Ultralytics YOLO format.
-2. Create a YAML configuration file specifying the dataset paths, number of classes, and class names.
+2. Create a YAML configuration file specifying the dataset paths, keypoint shape (`kpt_shape`), and class names.
 3. Use the configuration file to train your model:
 
     ```python

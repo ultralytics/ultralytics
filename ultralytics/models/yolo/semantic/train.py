@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-from copy import copy
-from typing import Any
-
 import numpy as np
-import torch
 
 from ultralytics.data.utils import add_polygon_background
-from ultralytics.models import yolo
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import SemanticSegmentationModel
-from ultralytics.utils import DEFAULT_CFG, LOGGER, RANK
+from ultralytics.utils import LOGGER
 from ultralytics.utils.plots import Plots
+
+from .val import SemanticSegmentationValidator
 
 
 class SemanticSegmentationTrainer(DetectionTrainer):
@@ -29,47 +26,13 @@ class SemanticSegmentationTrainer(DetectionTrainer):
         >>> trainer.train()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides: dict[str, Any] | None = None, _callbacks: dict | None = None):
-        """Initialize SemanticSegmentationTrainer.
-
-        Args:
-            cfg (dict): Configuration dictionary with default training settings.
-            overrides (dict, optional): Dictionary of parameter overrides.
-            _callbacks (dict, optional): Callback functions.
-        """
-        if overrides is None:
-            overrides = {}
-        overrides["task"] = "semantic"
-        super().__init__(cfg, overrides, _callbacks)
+    task = "semantic"
+    model_cls = SemanticSegmentationModel
+    validator_cls = SemanticSegmentationValidator
 
     def get_dataset(self):
         """Parse the dataset YAML and add background metadata for polygon labels when required."""
         return add_polygon_background(super().get_dataset())
-
-    def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
-        """Return a SemanticSegmentationModel with optional pretrained backbone.
-
-        Args:
-            cfg (str | dict, optional): Model configuration file path or dictionary.
-            weights (torch.nn.Module, optional): Pretrained model whose weights are loaded into the new model.
-            verbose (bool): Whether to display model information.
-
-        Returns:
-            (SemanticSegmentationModel): Semantic segmentation model.
-        """
-        model = self.set_model_names_for_load(
-            SemanticSegmentationModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
-        )
-        if weights:
-            model.load(weights)
-
-        return model
-
-    def get_validator(self):
-        """Return a SemanticSegmentationValidator for model evaluation."""
-        return yolo.semantic.SemanticSegmentationValidator(
-            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
 
     def set_class_weights(self):
         """Compute pixel-frequency class weights; skipped for binary (nc==1, unweighted BCE in the loss)."""
@@ -80,7 +43,7 @@ class SemanticSegmentationTrainer(DetectionTrainer):
         """Return per-class pixel counts from training masks, optionally sampled to max_masks."""
         nc = self.data["nc"]
         k = 2 if nc == 1 else nc  # binary masks store the class as 1 and background as 0
-        pixel_counts = np.zeros(k, dtype=np.float32)
+        pixel_counts = np.zeros(k, dtype=np.int64)
         dataset = self.train_loader.dataset
         labels = getattr(dataset, "labels", [])
         indices = np.arange(len(labels))
@@ -93,13 +56,12 @@ class SemanticSegmentationTrainer(DetectionTrainer):
                 mask = dataset.load_mask(idx, image_shape=tuple(shape) if shape is not None else None)
             except Exception:  # noqa: S112
                 continue
-            if include_class is not None:
-                mask[~np.isin(mask, include_class)] = 255
-            valid = (mask >= 0) & (mask < k) & (mask != 255)
-            if valid.any():
-                classes, counts = np.unique(mask[valid], return_counts=True)
-                pixel_counts[classes.astype(int)] += counts
-        return pixel_counts[-nc:]
+            pixel_counts += np.bincount(mask.ravel(), minlength=max(k, 256))[:k]
+        if k > 255:
+            pixel_counts[255] = 0
+        if include_class is not None:
+            pixel_counts[~np.isin(np.arange(k), include_class)] = 0
+        return pixel_counts[-nc:].astype(np.float32)
 
     def compute_class_weights(self, class_counts):
         """Compute ENet inverse-log `(1/ln(1.02 + p))**cls_pw` weights (Paszke et al., 2016, arXiv:1606.02147)."""

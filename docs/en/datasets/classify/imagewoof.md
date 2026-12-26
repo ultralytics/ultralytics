@@ -71,8 +71,8 @@ To [train](../../modes/train.md) a [YOLO26n-cls](https://platform.ultralytics.co
 ImageWoof comes in three sizes to accommodate different research needs and computational budgets:
 
 1. **Full Size (`imagewoof`)**: The original version with full-sized images, ideal for final training and performance benchmarking.
-2. **Medium Size (`imagewoof320`)**: Images resized to a maximum edge length of 320 pixels, suitable for faster training without significantly sacrificing model performance.
-3. **Small Size (`imagewoof160`)**: Images resized to a maximum edge length of 160 pixels, designed for rapid prototyping and experimentation where training speed is a priority.
+2. **Medium Size (`imagewoof320`)**: Images with their shortest side resized to 320 pixels (maintaining aspect ratio), suitable for faster training without significantly sacrificing model performance.
+3. **Small Size (`imagewoof160`)**: Images with their shortest side resized to 160 pixels (maintaining aspect ratio), designed for rapid prototyping and experimentation where training speed is a priority.
 
 To use these variants, simply replace `imagewoof` in the dataset argument with `imagewoof320` or `imagewoof160`. For example:
 
@@ -154,8 +154,8 @@ For more details on available training arguments, refer to the [Training](../../
 The ImageWoof dataset comes in three sizes:
 
 1. **Full Size (`imagewoof`)**: Ideal for final training and benchmarking, containing full-sized images.
-2. **Medium Size (`imagewoof320`)**: Resized images with a maximum edge length of 320 pixels, suited for faster training.
-3. **Small Size (`imagewoof160`)**: Resized images with a maximum edge length of 160 pixels, suited for rapid prototyping.
+2. **Medium Size (`imagewoof320`)**: Resized images with a shortest side of 320 pixels (maintaining aspect ratio), suited for faster training.
+3. **Small Size (`imagewoof160`)**: Resized images with a shortest side of 160 pixels (maintaining aspect ratio), suited for rapid prototyping.
 
 Use these versions by replacing `imagewoof` in the dataset argument accordingly. Note that smaller images may yield lower classification accuracy but are useful for quicker iterations.
 

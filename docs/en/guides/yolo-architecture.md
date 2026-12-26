@@ -133,7 +133,7 @@ The second YAML arg sets `c3k` unless the scale is `m`, `l` or `x`, which force 
 
 At the end of the backbone, a spatial-pyramid-pooling block widens the [receptive field](https://www.ultralytics.com/glossary/receptive-field). YOLOv5 replaced the original multi-kernel `SPP` with **`SPPF`** (Spatial Pyramid Pooling - Fast): a single `MaxPool2d(kernel_size=5, stride=1, padding=2)` applied `n = 3` times in sequence, with the `1x1`-reduced input and all three pooled outputs concatenated and fused by a `1x1` `Conv`. The chained pools are mathematically equivalent to the parallel pools of `SPP(k=(5, 9, 13))` but cheaper, because the chained `5x5` pools cover the larger kernels' receptive fields.
 
-[YOLO26](../models/yolo26.md) passes a shortcut flag (`SPPF, [1024, 5, 3, True]`); since `c1 == c2 == 1024` at the deepest layer, `SPPF` adds a residual connection (`return y + x`).
+[YOLO26](../models/yolo26.md) passes a shortcut flag (`SPPF, [1024, 5, 3, True]`); since `c1 == c2` at the deepest layer (both scaled from 1024 by the variant's width multiple and `max_channels`), `SPPF` adds a residual connection (`return y + x`).
 
 ## Spatial Attention: C2PSA (YOLO11+)
 
@@ -173,7 +173,7 @@ Each anchor point therefore emits `no = nc + 4 * reg_max` outputs. [Removing pre
 
 ### Distribution Focal Loss (DFL)
 
-YOLOv8 and YOLO11 regress each of the 4 box coordinates as a **distribution** over `reg_max = 16` bins rather than a single scalar (the integral form from [Generalized Focal Loss](https://arxiv.org/abs/2006.04388)). The `DFL` module reshapes the `4 * reg_max` box channels to `(4, reg_max)`, applies a softmax over the `reg_max` bins, and takes the expected bin index — each bin index weighted by its softmax probability, then summed — as the predicted coordinate. This is implemented as a fixed `1x1` convolution whose weights are the bin indices `arange(reg_max)`, so the weighted sum is a single dot product.
+YOLOv8 and YOLO11 regress each of the 4 box coordinates as a **distribution** over `reg_max = 16` bins rather than a single scalar (the integral form from [Generalized Focal Loss](https://arxiv.org/abs/2006.04388)). The `DFL` module reshapes the `4 * reg_max` box channels to `(4, reg_max)`, applies a softmax over the `reg_max` bins, and takes the expected bin index — each bin index weighted by its softmax probability, then summed — as the predicted coordinate. This is implemented as a fixed `1x1` convolution whose weights are the bin indices `arange(reg_max)`, so the weighted sum is a single dot product. The largest bin index also limits box size: a side lies at most 15 strides from its anchor point, so the stride-32 level cannot predict boxes wider or taller than 960 px at the network input size. Reduce `imgsz` or add a P6 level for longer objects.
 
 ### YOLO26: NMS-free, DFL-free
 

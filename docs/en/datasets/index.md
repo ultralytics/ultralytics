@@ -61,13 +61,13 @@ Choose the format that matches your labels. Start with a small built-in dataset 
 [Bounding box](https://www.ultralytics.com/glossary/bounding-box) object detection is a [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) technique that involves detecting and localizing objects in an image by drawing a bounding box around each object.
 
 - [African-wildlife](detect/african-wildlife.md): A dataset featuring images of African wildlife, including buffalo, elephants, rhinos, and zebras.
-- [Argoverse](detect/argoverse.md): A dataset containing 3D tracking and motion forecasting data from urban environments with rich annotations.
+- [Argoverse](detect/argoverse.md): A 2D autonomous driving object detection dataset (Argoverse-HD) with 54,446 urban road images across 8 classes.
 - [Brain-tumor](detect/brain-tumor.md): A dataset for detecting brain tumors in brain MRI images, with tumors labeled by bounding boxes in a single class.
 - [COCO](detect/coco.md): Common Objects in Context (COCO) is a large-scale object detection, segmentation, and captioning dataset with 80 object categories.
 - [COCO8](detect/coco8.md): A smaller subset of the first 8 images from COCO train2017, 4 for training and 4 for validation, suitable for quick tests.
 - [COCO8-Grayscale](detect/coco8-grayscale.md): A grayscale version of COCO8 created by converting RGB to grayscale, useful for single-channel model evaluation.
 - [COCO8-Multispectral](detect/coco8-multispectral.md): A 10-channel multispectral version of COCO8 created by interpolating RGB wavelengths, useful for spectral-aware model evaluation.
-- [COCO12-Formats](detect/coco12-formats.md): A 12-image test dataset covering the 12 supported image formats (AVIF, BMP, DNG, HEIC, JP2, JPEG, JPG, MPO, PNG, TIF, TIFF, WebP) for validating image loading pipelines.
+- [COCO12-Formats](detect/coco12-formats.md): A 12-image test dataset covering 12 supported image formats (AVIF, BMP, DNG, HEIC, JP2, JPEG, JPG, MPO, PNG, TIF, TIFF, WebP) for validating image loading pipelines.
 - [COCO128](detect/coco128.md): A smaller subset of the first 128 images from COCO train2017, suitable for tests.
 - [Construction-PPE](detect/construction-ppe.md): A dataset of construction site imagery annotated with key safety gear such as helmets, vests, gloves, boots, and goggles, along with labels for missing equipment, supporting the development of AI models for compliance and worker protection.
 - [Global Wheat 2020](detect/globalwheat2020.md): A dataset containing images of wheat heads for the Global Wheat Challenge 2020.
@@ -133,7 +133,7 @@ Monocular [depth estimation](https://www.ultralytics.com/glossary/depth-estimati
 - [CIFAR-10](classify/cifar10.md): A dataset of 60K 32x32 color images in 10 classes, with 6K images per class.
 - [CIFAR-100](classify/cifar100.md): An extended version of CIFAR-10 with 100 object categories and 600 images per class.
 - [Fashion-MNIST](classify/fashion-mnist.md): A dataset consisting of 70,000 grayscale images of 10 fashion categories for image classification tasks.
-- [ImageNet](classify/imagenet.md): A large-scale dataset for object detection and image classification with over 14 million images and 20,000 categories.
+- [ImageNet](classify/imagenet.md): The ImageNet-1k (ILSVRC-2012) image classification benchmark with 1,000 classes, 1.28 million training images, and 50,000 validation images.
 - [ImageNet-10](classify/imagenet10.md): A smaller subset of ImageNet with 10 categories for faster experimentation and testing.
 - [Imagenette](classify/imagenette.md): A smaller subset of ImageNet that contains 10 easily distinguishable classes for quicker training and testing.
 - [Imagewoof](classify/imagewoof.md): A more challenging subset of ImageNet containing 10 dog breed categories for image classification tasks.
@@ -226,7 +226,7 @@ By following these steps, you can contribute a new dataset that integrates well 
 
 ### Do all YOLO datasets need a YAML file?
 
-For [classification](classify/index.md), pass the dataset directory directly. For [object detection](detect/index.md), instance segmentation, semantic segmentation, depth estimation, pose estimation, and OBB, use the task’s dataset YAML to specify the splits and label format. [Tracking](track/index.md) can run on a video with pretrained weights.
+For [classification](classify/index.md), pass the dataset directory directly, or a detection dataset YAML if images have [several labels](classify/index.md#multi-label-datasets). For [object detection](detect/index.md), instance segmentation, semantic segmentation, depth estimation, pose estimation, and OBB, use the task’s dataset YAML to specify the splits and label format. [Tracking](track/index.md) can run on a video with pretrained weights.
 
 ### What datasets does Ultralytics support for object detection?
 
@@ -234,7 +234,7 @@ Ultralytics supports a wide variety of datasets for [object detection](https://w
 
 - [COCO](detect/coco.md): A large-scale object detection, segmentation, and captioning dataset with 80 object categories.
 - [LVIS](detect/lvis.md): An extensive dataset with 1,203 object categories, designed for more fine-grained object detection and segmentation.
-- [Argoverse](detect/argoverse.md): A dataset containing 3D tracking and motion forecasting data from urban environments with rich annotations.
+- [Argoverse](detect/argoverse.md): A 2D autonomous driving object detection dataset (Argoverse-HD) with 54,446 urban road images across 8 classes.
 - [VisDrone](detect/visdrone.md): A dataset with object detection and multi-object tracking data from drone-captured imagery.
 - [SKU-110K](detect/sku-110k.md): Featuring dense object detection in retail environments with over 11K images.
 

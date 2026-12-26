@@ -1434,24 +1434,25 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
     Attributes:
         top1 (float): The top-1 accuracy.
         top5 (float): The top-5 accuracy.
-        map (float): The mean over classes of each class's average precision, set only for multi-label data.
+        map (float): The mean over classes of each class's average precision, 0 for single-label data.
         multi_label (bool): Whether targets are multi-hot, reported as mAP instead of top-1 and top-5 accuracy.
         speed (dict[str, float]): A dictionary containing the time taken for each step in the pipeline.
 
     Methods:
         process: Process target classes and predicted classes to compute metrics.
-        fitness: Return mean of top-1 and top-5 accuracies as fitness score.
+        fitness: Return mean of top-1 and top-5 accuracies, or mAP for multi-label data, as fitness score.
         results_dict: Return a dictionary with model's performance metrics and fitness score.
         keys: Return a list of keys for the results_dict property.
         curves: Return a list of curves for accessing specific metrics curves.
         curves_results: Provide a list of computed performance metrics and statistics.
-        summary: Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy).
+        summary: Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy, or mAP).
     """
 
     def __init__(self) -> None:
         """Initialize a ClassifyMetrics instance."""
         self.top1 = 0
         self.top5 = 0
+        self.map = 0
         self.multi_label = False
         self.speed = {"preprocess": 0.0, "inference": 0.0, "loss": 0.0, "postprocess": 0.0}
 
@@ -1507,7 +1508,7 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
             decimals (int): Number of decimal places to round the metrics values to.
 
         Returns:
-            (list[dict[str, float]]): A list with one dictionary containing Top-1 and Top-5 classification accuracy.
+            (list[dict[str, float]]): A list with one dictionary containing Top-1 and Top-5 accuracy, or mAP.
 
         Examples:
             >>> from ultralytics import YOLO

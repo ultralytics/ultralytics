@@ -7,7 +7,7 @@ import os
 from ultralytics.cfg import CFG_INT_KEYS, TASK2DATA, TASK2METRIC, get_cfg, get_save_dir
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset, convert_ndjson_to_yolo_if_needed
 from ultralytics.engine.tuner import DEFAULT_SPACE
-from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, colorstr
+from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS, checks, clean_url, colorstr
 
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
@@ -281,7 +281,16 @@ def run_ray_tune(
     space = {**space, "data": data}  # copy so the caller's space dict is not mutated
     if "data" not in train_args:
         LOGGER.warning(f'Data not provided, using default "data={data}".')
-    multi_label = task == "classify" and any(x in str(data).lower() for x in (".yaml", ".yml"))  # path or list of paths
+    cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
+    tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
+    restore = tune.Tuner.can_restore(tune_dir)
+    data = data if isinstance(data, (list, tuple)) else [data]
+    if not restore:
+        # download once; trials keep the original data (e.g. ul:// for Platform) and find the converted copy on disk
+        data = [convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split) for d in data]
+        for d in data:
+            (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
+    multi_label = task == "classify" and clean_url(data[0]).lower().endswith((".yaml", ".yml"))
     metric = "metrics/mAP" if multi_label else TASK2METRIC[task]
 
     resolved_search_alg, tuner_param_space, resolved_search_alg_kind = _resolve_ray_search_alg(
@@ -300,18 +309,12 @@ def run_ray_tune(
         scheduler = ASHAScheduler(grace_period=min(grace_period, max_t), **kwargs)
 
     # Create the Ray Tune hyperparameter search tuner
-    cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
-    tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
     tune_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("RAY_CHDIR_TO_TRIAL_DIR", "0")  # trials resolve relative runs_dir and data as in the caller
-    if tune.Tuner.can_restore(tune_dir):
+    if restore:
         LOGGER.info(f"{colorstr('Tuner: ')} Resuming tuning run {tune_dir}...")
         tuner = tune.Tuner.restore(str(tune_dir), trainable=trainable_with_resources, resume_errored=True)
     else:
-        # download once; trials keep the original data (e.g. ul:// for Platform) and find the converted copy on disk
-        for d in data if isinstance(data, (list, tuple)) else [data]:
-            d = convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split)
-            (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
         tuner = tune.Tuner(
             trainable_with_resources,
             param_space=tuner_param_space,

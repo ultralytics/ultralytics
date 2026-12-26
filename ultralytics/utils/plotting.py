@@ -896,15 +896,15 @@ def plot_images(
     """
     images = np.zeros((0, 3, 640, 640), dtype=np.float32) if images is None else images
     labels = labels.copy()
-    if "cls" in labels and "bboxes" not in labels and labels["cls"].ndim == 2:  # multi-label classification
-        labels["batch_idx"], labels["cls"] = labels["cls"].nonzero().T  # multi-hot vectors to one row per label
     for k in ("cls", "bboxes", "conf", "masks", "keypoints", "batch_idx", "images", "semantic_mask", "depth"):
         if k not in labels:
             continue
-        if k == "cls" and labels[k].ndim == 2:
-            labels[k] = labels[k].squeeze(1)  # squeeze if shape is (n, 1)
         if isinstance(labels[k], torch.Tensor):
             labels[k] = labels[k].cpu().numpy()
+        if k == "cls" and labels[k].dtype == bool:  # multi-hot vectors to one row per label
+            labels["batch_idx"], labels[k] = labels[k].nonzero()
+        elif k == "cls" and labels[k].ndim == 2:
+            labels[k] = labels[k].squeeze(1)  # squeeze if shape is (n, 1)
 
     cls = labels.get("cls", np.zeros(0, dtype=np.int64))
     batch_idx = labels.get("batch_idx", np.zeros(cls.shape, dtype=np.int64))

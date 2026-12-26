@@ -6,14 +6,20 @@ import json
 import re
 import types
 from functools import lru_cache
+from importlib.util import find_spec
 from pathlib import Path
 
-import cv2
-import numpy as np
 import torch
 
-from ultralytics.utils import ASSETS, IS_JETSON, LOGGER, TORCH_VERSION, ThreadingLocked, imread, is_dgx, is_jetson
-from ultralytics.utils.checks import check_requirements, check_tensorrt, check_version
+from ultralytics.utils import IS_JETSON, LOGGER, TORCH_VERSION, ThreadingLocked, is_dgx, is_jetson
+from ultralytics.utils.checks import (
+    ONNXRUNTIME_BUILDS,
+    ONNXRUNTIME_CUDA,
+    check_requirements,
+    check_tensorrt,
+    check_version,
+)
+from ultralytics.utils.export.onnx import onnx_to_fp16
 from ultralytics.utils.torch_utils import TORCH_2_4
 
 
@@ -140,124 +146,19 @@ def head_output_pattern(graph) -> re.Pattern:
     return re.compile(rf".*/model\.{head}/((?!.*/conv/).*/Conv(Transpose)?$|dfl/)")
 
 
-def modelopt_quantize_onnx(
-    onnx_file: str,
-    quantize: int | str | None = None,
-    dataset=None,
-    shape: tuple[int, int, int, int] = (1, 3, 640, 640),
-    dynamic: bool = False,
-    prefix: str = "",
-    nms: bool = False,
-) -> str:
-    """Bake reduced precision into an ONNX model for TensorRT 11 strongly-typed builds using NVIDIA ModelOpt.
+def check_tensorrt_11() -> bool:
+    """Install TensorRT if it is missing or unsupported, and return whether its version is 11 or newer.
 
-    TensorRT 11 is strongly-typed only: it removed the FP16/INT8 builder flags and the ``IInt8Calibrator`` interface, so
-    reduced precision must be expressed in the ONNX graph itself before building. FP16 is applied via ModelOpt AutoCast
-    mixed-precision conversion and INT8 via explicit Q/DQ quantization with calibration.
-
-    Args:
-        onnx_file (str): Path to the FP32 ONNX file to convert.
-        quantize (int | str | None): Precision scheme, 8 for INT8 Q/DQ nodes or 16 for FP16 precision.
-        dataset (ultralytics.data.build.InfiniteDataLoader | None): Dataloader providing INT8 calibration images.
-            Required when ``quantize=8``.
-        shape (tuple[int, int, int, int]): Input shape (batch, channels, height, width) used for INT8 calibration shapes
-            of dynamic models and for the FP16 AutoCast calibration image.
-        dynamic (bool): Whether the ONNX model uses dynamic input shapes.
-        prefix (str): Prefix for log messages.
-        nms (bool): Whether the model embeds NMS, whose `NMS_SCOPE` nodes then stay in FP32.
-
-    Returns:
-        (str): Path to the precision-converted ONNX file.
-
-    Raises:
-        ValueError: If ``quantize=8`` and no calibration dataset is provided.
+    The version comes from the package metadata, because importing TensorRT before the ONNX export can crash it
+    https://github.com/ultralytics/ultralytics/issues/7016
     """
-    if quantize == 8 and dataset is None:
-        raise ValueError("INT8 ModelOpt quantization requires a calibration dataset.")
-
-    # convert_to_f16 takes nodes_to_exclude from modelopt 0.48; pin torch so modelopt's torch>=2.8 can't replace it
-    check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",))
-    import onnx
-
-    graph = onnx.load(onnx_file, load_external_data=False).graph
-    input_name = graph.input[0].name
-    if quantize == 8:
-        from modelopt.onnx.quantization import quantize as modelopt_quantize
-
-        out_file = str(Path(onnx_file).with_suffix(".int8.onnx"))
-        # Collect up to ~500 calibration images (TensorRT recommendation); ModelOpt holds them in memory at once,
-        # so cap the count to bound memory instead of materializing the entire (possibly thousands-image) dataset.
-        images, n = [], 0
-        for batch in dataset:
-            images.append(batch["img"])
-            n += images[-1].shape[0]
-            if n >= 512:
-                break
-        calib = torch.cat(images)
-        del images, batch
-        calib = calib.to(torch.float32).div_(255.0)
-        LOGGER.info(f"{prefix} quantizing ONNX to INT8 with ModelOpt using {calib.shape[0]} calibration images...")
-        kwargs = {"calibration_shapes": f"{input_name}:{'x'.join(str(d) for d in shape)}"} if dynamic else {}
-        # Only on SM 12.1 (GB10, N1X): TensorRT builds RT-DETR's HGBlock squeeze conv broken in INT8, so it stays float
-        sm121 = torch.cuda.get_device_capability() == (12, 1)
-        # On every GPU: RT-DETR's transformer, the AIFI encoder layer and the RTDETRDecoder, stays in float, attention
-        # included: TensorRT 11.3 and 11.4 build it broken in INT8 (rtdetr-l 4.9-5.4 mAP), and it adds ~1-2 mAP on 11.2
-        transformer = {m[1] for n in graph.node if (m := re.match(r"/model\.(\d+)/(ma|decoder)/", n.name))}
-        # YOLO12's area attention stays in float too: its Softmax feeds a MatMul directly, and ONNX Runtime then fixes that
-        # range at 0-1 instead of calibrating it, which costs YOLO12n and YOLO12s 0.2-0.3 mAP
-        area = {n.name.rpartition("/")[0] for n in graph.node if n.op_type == "MatMul" and "/Softmax_" in n.input[0]}
-        modelopt_quantize(
-            onnx_file,
-            quantize_mode="int8",
-            calibration_data={input_name: calib.cpu().numpy()},
-            # Calibrate on CPU. ModelOpt's CUDA EP session can hit an uncatchable cuDNN-ABI segfault (its pinned
-            # onnxruntime-gpu's cuDNN vs the installed torch's) and the TensorRT EP aborts on RTX cards (NvTensorRTRTX);
-            # scales are EP-independent, so the INT8 engine is equivalent and only this one-time step is slower.
-            calibration_eps=["cpu"],
-            # The head's output layers, the bare convolutions outside its `Conv` blocks, and DFL's fixed conv cost most
-            # of the INT8 accuracy for a small share of the runtime, so they stay in float as in QAT. Linears export as
-            # `Gemm` and stay INT8: keeping `Classify.linear` in float measured no accuracy gain
-            # End-to-end heads also keep their whole one-to-one class branch in float: in INT8 it lets duplicate boxes
-            # through, which no NMS removes (YOLO26s nms=False on TensorRT 11.5: 47.7 FP16 -> 39.8 mAP, 46.5 with it)
-            nodes_to_exclude=[head_output_pattern(graph).pattern, r".*/one2one_cv3\."]
-            + [rf"/model\.{i}/" for i in sorted(transformer)]
-            + [rf"{re.escape(i)}/MatMul" for i in sorted(area)]
-            + ([r".*/sc/conv/Conv$"] if sm121 else []),
-            # ModelOpt leaves TopK/Flatten in ORT's QDQ registry; INT8 Q/DQ on them caps end-to-end output scores
-            op_types_to_exclude=["TopK", "Flatten"],
-            output_path=out_file,
-            high_precision_dtype="fp32" if nms else "fp16",  # its FP16 step cannot exclude NMS_SCOPE nodes
-            **kwargs,
-        )
-        if nms:
-            from modelopt.onnx.autocast import convert_to_f16
-
-            onnx.save(convert_to_f16(onnx.load(out_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
-        return out_file
-
-    from modelopt.onnx import autocast
-
-    out_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
-    LOGGER.info(f"{prefix} converting ONNX to FP16 mixed precision with ModelOpt AutoCast...")
-    # AutoCast keeps a node in FP32 when its observed activation range exceeds `data_max`, so calibrate it on a real
-    # image: unstructured noise inflates the early activations and strands the first convolutions of most models.
-    im = cv2.resize(imread(ASSETS / "bus.jpg"), shape[:1:-1])[..., ::-1].transpose(2, 0, 1)  # BGR HWC to RGB CHW
-    im = np.resize(im, shape[1:])  # repeat or drop channels for models that are not 3-channel
-    # Copies of the image add no new ranges, so a dynamic batch gets one: up to `batch` times less time and memory
-    batch = graph.input[0].type.tensor_type.shape.dim[0].dim_value or 1
-    im = np.broadcast_to(im, (batch, *shape[1:])).astype(np.float32, order="C") / 255
-    onnx.save(
-        autocast.convert_to_mixed_precision(
-            onnx_file,
-            low_precision_type="fp16",
-            data_max=float(np.finfo(np.float16).max),  # the 512 default keeps pixel-space box post-processing in FP32
-            keep_io_types=True,
-            calibration_data={input_name: im},
-            nodes_to_exclude=[NMS_SCOPE.pattern] if nms else None,
-        ),
-        out_file,
-    )
-    return out_file
+    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports, <11 on JetPack (unsupported)
+    # https://github.com/ultralytics/ultralytics/issues/22873
+    if is_jetson(jetpack=7) or is_dgx():
+        check_tensorrt("10.15,<11" if IS_JETSON else "10.15")
+    elif not find_spec("tensorrt"):
+        check_tensorrt()
+    return any(check_version(name, ">=11") for name in ("tensorrt", "tensorrt-cu12", "tensorrt-cu13"))
 
 
 def onnx2engine(
@@ -306,24 +207,16 @@ def onnx2engine(
     Notes:
         TensorRT version compatibility is handled for workspace size and engine building. On TensorRT 7-10, INT8
         calibration uses an ``IInt8Calibrator`` over ``dataset``, while FP16/INT8 are enabled with builder flags. On
-        TensorRT 11 these were removed in favor of strongly-typed networks, so reduced precision is baked into the ONNX
-        with NVIDIA ModelOpt before building (FP16 AutoCast, INT8 explicit Q/DQ) by `modelopt_quantize_onnx`. The
-        TensorRT 7-10 path keeps the head Sigmoid layers in FP32 to preserve confidence-score calibration (see #24668)
-        and the head's output layers in FP16 for accuracy. Metadata is serialized and written to the engine file if
-        provided.
+        TensorRT 11 these were removed in favor of strongly-typed networks, so INT8 needs an ONNX graph with Q/DQ nodes,
+        and all other operators are converted to FP16 by `onnx_to_fp16`. The TensorRT 7-10 path keeps the head Sigmoid
+        layers in FP32 to preserve confidence-score calibration (see #24668) and the head's output layers in FP16 for
+        accuracy. Metadata is serialized and written to the engine file if provided.
     """
     import onnx
 
-    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports, <11 on JetPack (unsupported)
-    # https://github.com/ultralytics/ultralytics/issues/22873
-    if is_jetson(jetpack=7) or is_dgx():
-        check_tensorrt("10.15,<11" if IS_JETSON else "10.15")
+    check_tensorrt_11()
+    import tensorrt as trt
 
-    try:
-        import tensorrt as trt
-    except ImportError:
-        check_tensorrt()
-        import tensorrt as trt
     check_version(trt.__version__, ">=7.0.0", hard=True)
     check_version(trt.__version__, "!=10.2.0", msg="https://github.com/ultralytics/ultralytics/pull/24367")
 
@@ -382,10 +275,16 @@ def onnx2engine(
         config.DLA_core = int(dla)
         config.set_flag(trt.BuilderFlag.GPU_FALLBACK)
 
-    # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so reduced
-    # precision must be baked into the ONNX graph with NVIDIA ModelOpt before parsing (FP16 AutoCast, INT8 Q/DQ)
+    # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so the ONNX graph must
+    # carry the precision: Q/DQ nodes for INT8, and FP16 for everything else
     if is_trt11 and (use_int8 or (use_fp16 and not fp16_onnx)):
-        onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix, nms)
+        if use_int8 and not qdq:
+            raise ValueError("TensorRT 11 INT8 needs an ONNX model with Q/DQ nodes, as written by the YOLO exporter.")
+        LOGGER.info(f"{prefix} converting ONNX to FP16...")
+        check_requirements([(ONNXRUNTIME_CUDA, *ONNXRUNTIME_BUILDS)])
+        model = onnx_to_fp16(onnx.load(onnx_file), nms=nms, op_block_list=[])  # TensorRT runs every operator in FP16
+        onnx_file = str(Path(onnx_file).with_suffix(".fp16.onnx"))
+        onnx.save(model, onnx_file)
 
     # Read ONNX file
     parser = trt.OnnxParser(network, logger)
@@ -492,11 +391,11 @@ def onnx2engine(
 
     if (use_fp16 or use_int8 or qdq) and not is_trt11:  # unquantized layers take the fastest precision allowed
         config.set_flag(trt.BuilderFlag.FP16)
-        # Implicit quantization cannot exclude op types like ModelOpt on TRT 11, so keep the head Sigmoid (an
-        # ACTIVATION layer named after its ONNX node) in FP32 via per-layer precision constraints to preserve
-        # confidence-score calibration, mirroring the OpenVINO IgnoredScope
+        # Implicit quantization cannot exclude op types, so keep the head Sigmoid (an ACTIVATION layer named after its
+        # ONNX node) in FP32 via per-layer precision constraints to preserve confidence-score calibration, mirroring the
+        # OpenVINO IgnoredScope
         # https://github.com/ultralytics/ultralytics/issues/24668, and the head's output layers and DFL in FP16 as
-        # `modelopt_quantize_onnx` does. Scope this to the head: every SiLU activation is also a Sigmoid, and
+        # `prepare_qat` does. Scope this to the head: every SiLU activation is also a Sigmoid, and
         # constraining all of them costs INT8 speed across backbone and neck.
         names = [network.get_layer(i).name for i in range(network.num_layers)]
         # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"

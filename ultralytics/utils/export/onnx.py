@@ -1,5 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
+from __future__ import annotations
+
 from ultralytics.utils import LOGGER
 
 
@@ -81,6 +83,43 @@ def onnx_int8_quantize(
         per_channel=per_channel,
     )
     return str(output_file)
+
+
+def onnx_to_fp16(model, nms: bool = False, op_block_list: list | None = None):
+    """Convert an ONNX model to FP16 with FP32 inputs and outputs.
+
+    Args:
+        model (onnx.ModelProto): FP32 ONNX model, with or without INT8 Q/DQ nodes.
+        nms (bool): Whether the model embeds NMS, whose `NMS_SCOPE` nodes then stay in FP32.
+        op_block_list (list | None): Operator types to keep in FP32, or None for those ONNX Runtime recommends.
+
+    Returns:
+        (onnx.ModelProto): Converted ONNX model.
+    """
+    import onnx
+    from onnxruntime.transformers import float16
+
+    from ultralytics.utils.export.engine import NMS_SCOPE
+
+    nodes = [n for n in model.graph.node if nms and NMS_SCOPE.match(n.name)]
+    opset = next(o.version for o in model.opset_import if o.domain in {"", "ai.onnx"})
+    if opset < 19 and any(n.op_type == "QuantizeLinear" for n in model.graph.node):
+        model = onnx.version_converter.convert_version(model, 19)  # first opset with FP16 Q/DQ
+    if nodes:  # without value_info for the outputs of NMS_SCOPE the converter adds no FP16 round trips
+        model = onnx.shape_inference.infer_shapes(model)
+        for v in [v for v in model.graph.value_info if any(v.name in n.output for n in nodes)]:
+            model.graph.value_info.remove(v)
+    model = float16.convert_float_to_float16(
+        model,
+        keep_io_types=True,
+        disable_shape_infer=bool(nodes),
+        op_block_list=op_block_list,
+        node_block_list=[n.name for n in nodes],
+    )
+    unique = {n.SerializeToString(): n for n in model.graph.node}  # onnxruntime 1.30 repeats shared Casts
+    del model.graph.node[:]
+    model.graph.node.extend(unique.values())
+    return model
 
 
 def head_outputs(graph, head):

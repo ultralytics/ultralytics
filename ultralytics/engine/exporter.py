@@ -163,6 +163,7 @@ from ultralytics.utils.torch_utils import (
     TORCH_2_8,
     TORCH_2_9,
     is_qat,
+    prepare_qat,
     select_device,
 )
 
@@ -1311,7 +1312,7 @@ class Exporter:
         check_requirements(requirements)
         import onnx
 
-        from ultralytics.utils.export.engine import NMS_SCOPE, best_onnx_opset, torch2onnx
+        from ultralytics.utils.export.engine import best_onnx_opset, torch2onnx
 
         opset = self.args.opset or best_onnx_opset(onnx)
         # nearest Upsample needs 9, NMS and depth align_corners Resize need 11, RT-DETR GridSample needs 16
@@ -1392,20 +1393,10 @@ class Exporter:
 
         # FP16 conversion for CPU export (GPU exports are already FP16 from model.half() during tracing)
         if fp16:
-            from onnxruntime.transformers import float16
+            from ultralytics.utils.export.onnx import onnx_to_fp16
 
             LOGGER.info(f"{prefix} converting to FP16...")
-            nms = [n for n in model_onnx.graph.node if self.args.nms and NMS_SCOPE.match(n.name)]
-            if nms:  # keep NMS_SCOPE in FP32; without value_info for its outputs the converter adds no FP16 round trips
-                model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
-                for v in [v for v in model_onnx.graph.value_info if any(v.name in n.output for n in nms)]:
-                    model_onnx.graph.value_info.remove(v)
-            model_onnx = float16.convert_float_to_float16(
-                model_onnx, keep_io_types=True, disable_shape_infer=bool(nms), node_block_list=[n.name for n in nms]
-            )
-            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime 1.30 repeats shared Casts
-            del model_onnx.graph.node[:]
-            model_onnx.graph.node.extend(nodes.values())
+            model_onnx = onnx_to_fp16(model_onnx, nms=self.args.nms)
 
         onnx.save(model_onnx, f)
         del model_onnx
@@ -1632,9 +1623,20 @@ class Exporter:
     def export_engine(self, prefix=colorstr("TensorRT:")):  # noqa: B008
         """Export YOLO model to TensorRT format https://developer.nvidia.com/tensorrt."""
         assert self.im.device.type != "cpu", "export running on CPU but must be on GPU, i.e. use 'device=0'"
-        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
-        from ultralytics.utils.export.engine import onnx2engine
+        from ultralytics.utils.export.engine import check_tensorrt_11, onnx2engine
 
+        if self.args.quantize == 8 and not self.qat and check_tensorrt_11():  # no calibrator, so export Q/DQ nodes
+            loader = self.get_int8_calibration_dataloader(prefix)
+            prepare_qat(
+                self.model,
+                loader,
+                lambda batch: batch["img"].to(self.device).float() / 255,
+                batches=max(512 // loader.batch_size, 1),  # NVIDIA recommends at least 500 images
+                # In INT8, `one2one_cv3` lets duplicate boxes through and SM 12.1 GPUs (GB10) break HGBlock's `sc`
+                exclude=(".one2one_cv3.", *[".sc."] * (torch.cuda.get_device_capability(self.device) == (12, 1))),
+            )
+            self.qat = True
+        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
         assert Path(f_onnx).exists(), f"failed to export ONNX file: {f_onnx}"
         f = self.file.with_suffix(".engine")  # TensorRT engine file
         onnx2engine(

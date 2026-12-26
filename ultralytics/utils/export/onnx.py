@@ -83,13 +83,20 @@ def simplify_onnx(model):
         types = {x.name: x.type.tensor_type for x in (*inferred.input, *inferred.value_info)}
         types = {k: t for k, t in types.items() if t.HasField("shape")}
         const, names, nodes = {x.name: x for x in graph.initializer}, {}, []
-        unknown, shapes, seen, reshaped = {}, {}, {}, {}
+        unknown, shapes, seen, reshaped, splits = {}, {}, {}, {}, []
         for node in graph.node:
             node.input[:] = [names.get(x, x) for x in node.input]
             op, x, out = node.op_type, node.input, node.output[0]
             if op in {"Add", "Mul"} and x[0] in const:
                 x[:] = x[::-1]
-            if op == "Reshape":
+            axis = [a.i for a in node.attribute if a.name == "axis"]
+            if op == "Split":
+                splits.append((axis, [*node.output], x[0]))
+            elif op == "Concat":  # join the input of a Split instead of all its outputs
+                for a, parts, whole in splits:
+                    if a == axis and parts[0] in x and x[(i := [*x].index(parts[0])) : i + len(parts)] == parts:
+                        x[i : i + len(parts)] = [whole]
+            elif op == "Reshape":
                 if x[1] in shapes and x[0] in types:
                     shape, old = shapes[x[1]].copy(), dims(x[0])[: len(shapes[x[1]])]
                     if (shape < 0).sum() > 1:  # 0 copies a dimension of the input

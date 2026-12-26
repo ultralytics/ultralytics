@@ -350,7 +350,7 @@ Ultralytics provides ready-to-use solutions for common computer vision applicati
 
     === "Inference"
 
-        Run real-time YOLO inference across detection, instance segmentation, semantic segmentation, depth estimation, classification, pose estimation, and OBB in a web browser using Streamlit:
+        Run any YOLO task on a webcam, videos, or images in your web browser:
 
         ```bash
         yolo solutions inference

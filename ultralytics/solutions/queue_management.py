@@ -40,6 +40,7 @@ class QueueManager(BaseSolution):
         self.counts = 0  # Queue counts information
         self.rect_color = (255, 255, 255)  # Rectangle color for visualization
         self.region_length = len(self.region)  # Store region length for further usage
+        self.tests = self._polygon_tests([self.region])
 
     def process(self, im0) -> SolutionResults:
         """Process queue management for a single frame of video.
@@ -65,8 +66,7 @@ class QueueManager(BaseSolution):
             # Draw bounding box and label
             annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
         if self.region_length >= 3 and len(self.track_ids):
-            centers = self._box_centers()[: len(self.track_ids)]
-            self.counts = int(self._shapely.contains_xy(self.r_s, centers[:, 0], centers[:, 1]).sum())
+            self.counts = self._count_inside(self.tests, self._box_centers()[: len(self.track_ids)])[0]
 
         # Display queue counts
         annotator.queue_counts_display(

@@ -14,7 +14,7 @@ import torch
 from ultralytics import YOLO
 from ultralytics.solutions.config import SolutionConfig
 from ultralytics.utils import ASSETS_URL, LOGGER, ops
-from ultralytics.utils.checks import check_imshow, check_requirements
+from ultralytics.utils.checks import check_imshow
 from ultralytics.utils.plotting import Annotator
 
 
@@ -26,10 +26,6 @@ class BaseSolution:
     object counting, pose estimation, and analytics.
 
     Attributes:
-        LineString: Class for creating line string geometries from shapely.
-        Polygon: Class for creating polygon geometries from shapely.
-        Point: Class for creating point geometries from shapely.
-        prep: Prepared geometry function from shapely for optimized spatial operations.
         CFG (dict[str, Any]): Configuration dictionary loaded from YAML file and updated with kwargs.
         LOGGER: Logger instance for solution-specific logging.
         annotator: Annotator instance for drawing on images.
@@ -41,7 +37,7 @@ class BaseSolution:
         confs (list[float]): Confidence scores from tracking results.
         track_line: Current track line for storing tracking history.
         masks: Segmentation masks from tracking results.
-        r_s: Region or line geometry object for spatial operations.
+        r_s (np.ndarray | None): Region or line points as a float32 contour for OpenCV point-in-polygon tests.
         frame_no (int): Current frame number for logging purposes.
         region (list[tuple[int, int]]): List of coordinate tuples defining region of interest.
         line_width (int): Width of lines used in visualizations.
@@ -86,16 +82,6 @@ class BaseSolution:
         self.CFG = vars(SolutionConfig().update(**kwargs))
         self.LOGGER = LOGGER  # Store logger object to be used in multiple solution classes
 
-        check_requirements("shapely>=2.0.0")
-        import shapely
-        from shapely.geometry import LineString, Point, Polygon
-        from shapely.prepared import prep
-
-        self.LineString = LineString
-        self.Polygon = Polygon
-        self.Point = Point
-        self.prep = prep
-        self._shapely = shapely
         self.annotator = None  # Initialize annotator
         self.tracks = None
         self.track_data = None
@@ -244,17 +230,38 @@ class BaseSolution:
         if not len(self.boxes):
             return np.empty((0, 2))
         if isinstance(self.boxes, torch.Tensor):
-            return self.boxes.reshape(len(self.boxes), -1, 2).float().mean(1).cpu().numpy()
+            boxes = self.boxes.flatten(1).cpu().numpy().T  # rows of 2 or 4 corners
+            half = len(boxes) // 2  # row of the corner opposite the first
+            return (np.add(boxes[:2], boxes[half : half + 2], dtype=np.float64) / 2).T
         return np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in map(self.get_enclosing_box, self.boxes)])
+
+    @staticmethod
+    def _polygon_tests(polygons: list[list[tuple[float, float]]]) -> tuple:
+        """Return `(a, b, corners, rows)` for `_count_inside`: `a @ point > b` tests being right of each edge, `corners`
+        are the heights of the edge ends, and `rows` are the edges of each polygon.
+        """
+        rings = [np.array([*points, points[0]], np.float64) for points in polygons]
+        p = np.concatenate(rings)
+        ends = np.cumsum([len(ring) for ring in rings]) - 1
+        (x, y), (dx, dy) = p[:-1].T, np.diff(p, axis=0).T
+        sign = np.where(dy < 0, -1, 1)
+        sign[ends[:-1]] = 0  # the gap between two polygons is not an edge
+        rows = [slice(end - len(ring) + 1, end) for end, ring in zip(ends.tolist(), rings)]
+        return np.stack([dy * sign, -dx * sign], 1), ((x * dy - y * dx) * sign)[:, None], p[:, 1:], rows
+
+    @staticmethod
+    def _count_inside(tests: tuple, centers: np.ndarray) -> list[int]:
+        """Count the (N, 2) centers inside each polygon, i.e. with an odd number of its edges to their left."""
+        a, b, corners, rows = tests
+        below = centers[:, 1] > corners
+        crossed = (a.dot(centers.T) > b) & (below[1:] != below[:-1])
+        return [int(np.count_nonzero(np.logical_xor.reduce(crossed[r]))) for r in rows]
 
     def initialize_region(self) -> None:
         """Initialize the counting region and line segment based on configuration settings."""
         if self.region is None:
             self.region = [(10, 200), (540, 200), (540, 180), (10, 180)]
-        self.r_s = (
-            self.Polygon(self.region) if len(self.region) >= 3 else self.LineString(self.region)
-        )  # region or line
-        self._shapely.prepare(self.r_s)
+        self.r_s = np.array(self.region, dtype=np.float32)  # region or line
 
     def display_output(self, plot_im: np.ndarray) -> None:
         """Display the processed frame in an OpenCV window when `show=True` and the environment supports it.

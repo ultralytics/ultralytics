@@ -1015,7 +1015,7 @@ def test_check_file_hugging_face(tmp_path):
     file.touch()
     for uri in "hf://owner/repo/best.pt", "https://huggingface.co/owner/repo/blob/main/best.pt":
         assert checks.check_file(uri, download_dir=tmp_path) == str(file)
-    for uri in "hf://owner/repo", "hf://owner/repo/../../best.pt":
+    for uri in "hf://owner/repo", "hf://owner/repo/", "hf://owner/repo/..", "hf://owner/repo/../../best.pt":
         with pytest.raises(ValueError):
             checks.check_file(uri, download_dir=tmp_path)
 

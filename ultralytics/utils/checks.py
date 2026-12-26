@@ -890,8 +890,8 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
         if file.lower().startswith("gs://"):
             url = "https://storage.googleapis.com/" + file[5:]  # convert gs:// to public HTTPS URL
         elif file.lower().startswith("hf://"):  # many repositories use the same file names, so keep one folder for each
-            url = re.sub(r"(?i)^hf://([^/]+/[^/]+)/", r"https://huggingface.co/\1/resolve/main/", file)
-            folder = Path(file[5:]).parent
+            url = re.sub(r"(?i)^hf://([^/]+/[^/]+)/(?=.*[^/.]$)", r"https://huggingface.co/\1/resolve/main/", file)
+            folder = Path(clean_url(file)[5:]).parent
         elif file.lower().startswith("ul://"):  # ul://user/project/model -> user/project/model/filename.pt
             url = resolve_platform_uri(file, hard=hard)  # Convert to signed HTTPS URL
             if url is None:

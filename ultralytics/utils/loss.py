@@ -234,16 +234,16 @@ class RotatedBboxLoss(BboxLoss):
         super().__init__(reg_max)
 
     def _iou_and_dist(self, pred, target, anchors):
-        """Return ProbIoU and the target distances in the frame of the predicted box.
+        """Return ProbIoU and the target distances in the rotated box frame.
 
-        Turning a box by 90 degrees and swapping its sides gives the same rectangle, so the target is first turned to the
-        form nearest the predicted angle. Otherwise the distances would pull against ProbIoU and shorten the box.
+        Turning a box by 90 degrees and swapping its sides gives the same rectangle. DFL pulls hard enough to shorten a
+        box predicted in the other form than its label, so its target takes the form nearest the predicted angle.
         """
         xy, wh, angle = target.split((2, 2, 1), -1)
-        turns = ((pred[..., 4:].detach() - angle) / (math.pi / 2)).round()
-        wh = torch.where(turns % 2 == 0, wh, wh.flip(-1))
-        dist = rbox2dist(torch.cat((xy, wh), -1), anchors, angle + turns * (math.pi / 2))
-        return probiou(pred, target, floor=self.floor), dist
+        if self.dfl_loss:
+            turns = ((pred[..., 4:].detach() - angle) / (math.pi / 2)).round()
+            wh, angle = torch.where(turns % 2 == 0, wh, wh.flip(-1)), angle + turns * (math.pi / 2)
+        return probiou(pred, target, floor=self.floor), rbox2dist(torch.cat((xy, wh), -1), anchors, angle)
 
 
 class MultiChannelDiceLoss(nn.Module):

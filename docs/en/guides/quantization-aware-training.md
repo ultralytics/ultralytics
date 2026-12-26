@@ -58,13 +58,11 @@ mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ expo
 
 | Model     | FP32 | ONNX PTQ | ONNX QAT | TensorRT PTQ | TensorRT QAT |
 | --------- | ---- | -------- | -------- | ------------ | ------------ |
-| `yolo26n` | 40.9 | 39.0     | @n_o@    | 39.9         | @n_t@        |
-| `yolo26s` | 48.5 | 46.5     | @s_o@    | 47.6         | @s_t@        |
-| `yolo26m` | 53.2 | 51.5     | @m_o@    | 52.5         | @m_t@        |
-| `yolo26l` | 54.9 | 53.0     | @l_o@    | 54.2         | @l_t@        |
-| `yolo26x` | 57.5 | 56.1     | @x_o@    | 57.0         | @x_t@        |
+| `yolo26n` | 40.9 | 39.0     | 40.7     | 39.9         | 40.6         |
+| `yolo26s` | 48.5 | 46.5     | 48.2     | 47.6         | 48.2         |
+| `yolo26m` | 53.2 | 51.5     | 52.8     | 52.5         | 52.8         |
 
-@summary@
+QAT recovered 1.3 to 1.7 mAP of what calibration lost on ONNX and 0.4 to 0.7 mAP on TensorRT. The QAT models ended 0.2 to 0.4 mAP below FP32.
 
 TensorRT 10 calibrates INT8 less precisely than TensorRT 11, so QAT recovers more there. On YOLO26s to YOLO26x with TensorRT 10.16, PTQ lost 3.8 to 5.7 mAP, and QAT with an earlier recipe recovered 3.0 to 4.4 of it.
 
@@ -87,7 +85,7 @@ The output layers of the head stay in floating point, because rounding them cost
 QAT adjusts a model that is already trained, so it needs a short run with a small learning rate:
 
 - **Epochs:** 5 epochs suit most datasets, because the weights only need to adapt to INT8. On a dataset as large as COCO, one epoch is enough.
-- **Learning rate:** the default `optimizer=auto` selects AdamW with a learning rate of `1e-6` for QAT. Larger steps move a trained model away from its best weights: @lr@
+- **Learning rate:** the default `optimizer=auto` selects AdamW with a learning rate of `1e-6` for QAT. Larger steps move a trained model away from its best weights. On 20% of COCO for 5 epochs, YOLO26n went from 40.3 mAP after calibration to 40.6 with `1e-6`, but fell to 39.9 with `1.2e-4`, the rate that normal training of this length gets.
 - **Your own optimizer:** if you set `optimizer` and `lr0` yourself, also set `warmup_bias_lr=0`. Its default of `0.1` starts the bias warmup far above a QAT learning rate and [costs accuracy on small datasets](https://github.com/ultralytics/ultralytics/pull/27748).
 
 Lower `batch` if you run out of GPU memory. See [Train settings](../modes/train.md#train-settings) for every argument.

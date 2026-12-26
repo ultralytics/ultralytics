@@ -97,6 +97,18 @@ from ultralytics.utils.export import torch2torchscript
 torch2torchscript(model, im, output_file="resnet18.torchscript")
 ```
 
+### Export to ExportedProgram
+
+No extra dependencies needed. Uses `torch.export` under the hood and requires PyTorch 2.9 or newer.
+
+```python
+from ultralytics.utils.export import torch2exported_program
+
+torch2exported_program(model, im, output_file="resnet18.pt2")
+```
+
+Pass `dynamic=True` to accept any batch and image size that the model itself supports. The function returns the program, so leave out `output_file` to pass it straight to another PyTorch compiler.
+
 ### Export to OpenVINO
 
 ```python

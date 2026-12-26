@@ -130,11 +130,14 @@ class TorchScriptBackend(BaseBackend):
             # Module.to() would leave traced constants on the export device. Input shapes stay validated without the
             # guards, which also reject batch 1 and 32-pixel sides in dynamic models.
             self.model = move_to_device_pass(torch.export.load(weight), self.device).module(check_guards=False)
+            for node in self.model.graph.find_nodes(op="call_function", target=torch.ops.aten.view.default):
+                node.target = torch.ops.aten.reshape.default  # views traced in NCHW fail on channels-last tensors
             if self.device.type == "cpu":  # FP16 is 15x slower there and gives NaN on RT-DETR, so run FP32
                 assertion = torch.ops.aten._assert_tensor_metadata.default  # checks the traced precision
                 for node in self.model.graph.find_nodes(op="call_function", target=assertion):
                     self.model.graph.erase_node(node)
-                self.model.float().recompile()
+                self.model.float()
+            self.model.recompile()
             self.fp16 = any(p.dtype == torch.float16 for p in self.model.parameters())  # else set by the export
         else:
             # torch>=2.16 removes the public torch.jit.load alias (pytorch/pytorch#203621); every torch defines it here

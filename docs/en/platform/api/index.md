@@ -521,7 +521,7 @@ nothing changed since it was generated.
 
 ```json
 {
-    "downloadUrl": "https://storage.googleapis.com/...&signature=...",
+    "downloadUrl": "https://...amazonaws.com/...&X-Amz-Signature=...",
     "cached": true
 }
 ```
@@ -554,7 +554,7 @@ version without preparing an NDJSON download; `downloadUrl` is then omitted. The
 ```json
 {
     "version": 3,
-    "downloadUrl": "https://storage.googleapis.com/...&signature=...",
+    "downloadUrl": "https://...amazonaws.com/...&X-Amz-Signature=...",
     "reused": false
 }
 ```
@@ -851,7 +851,7 @@ GET /v1/datasets/{owner}/{dataset}/images
             "hash": "9f2c1d4b6a8e0f3c5d7b9a1e2f4c6d8b",
             "ext": "jpg",
             "name": "aisle-04",
-            "thumbnailUrl": "https://storage.googleapis.com/...&signature=...",
+            "thumbnailUrl": "https://cdn.ul.run/...&Signature=...",
             "width": 1920,
             "height": 1080,
             "split": "train",
@@ -943,7 +943,7 @@ one source:
 
 | Field            | Type   | Description                                                                                                                                                 |
 | ---------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessionId`      | string | Upload session from `POST /v1/upload/signed-url`; ingest verifies and completes the upload if `POST /v1/upload/complete` was not called                     |
+| `sessionId`      | string | Upload session from `POST /v1/upload/signed-url`; ingest completes a single-`PUT` upload if `POST /v1/upload/complete` was not called                       |
 | `sourceUrl`      | string | Public HTTP or HTTPS URL of a ZIP, TAR, TAR.GZ, TGZ, or NDJSON file (max 4096 chars)                                                                        |
 | `reference`      | object | A connected source: cloud storage (`provider: "cloud"`, `integrationId`, `target`, `prefix`) or On Premise (`provider: "local"`, `keyId`, `root`, `prefix`) |
 | `targetSplit`    | string | `train`, `val`, or `test`; overrides the archive's split structure                                                                                          |
@@ -1017,7 +1017,7 @@ to 1,024 characters, top-level metadata keys to 128 characters, and each metadat
 flowchart TD
     A(["POST /v1/datasets"]) --> B["POST /v1/upload/signed-url"]
     B --> C[PUT archive to signed URL]
-    C -.->|optional| D["POST /v1/upload/complete"]
+    C -.->|optional up to 5 GiB| D["POST /v1/upload/complete"]
     C --> E["POST .../{dataset}/ingest"]
     D -.-> E
     E --> F[Process archive]
@@ -1554,7 +1554,7 @@ Returns short-lived signed URLs for the model's weights, named after the model (
         {
             "name": "my-model.pt",
             "size": 6534127,
-            "downloadUrl": "https://storage.googleapis.com/...&signature=..."
+            "downloadUrl": "https://...amazonaws.com/...&X-Amz-Signature=..."
         }
     ]
 }
@@ -2444,7 +2444,7 @@ The response reports `deletedCount`, plus `cascadedModels` and `survivingDeploym
 
 Upload files directly to cloud storage using signed URLs. Completing a model upload attaches its weights; completing a
 dataset archive upload verifies it, and you then pass the session to [dataset ingest](#ingest-dataset-data), which also
-completes the upload itself if you skip that step. See [Data documentation](../data/index.md).
+completes a single-`PUT` upload itself if you skip that step. See [Data documentation](../data/index.md).
 
 ### Get Signed Upload URL
 
@@ -2480,20 +2480,42 @@ POST /v1/upload/signed-url
     loose images into an archive before uploading. When `assetType` is `models`, `filename` must end in `.pt`; ONNX,
     TorchScript, and other files return `400`.
 
-**Response:**
+**Response (files up to 5 GiB):**
 
 ```json
 {
     "sessionId": "session_abc123",
-    "uploadUrl": "https://storage.googleapis.com/...&signature=...",
+    "uploadUrl": "https://...amazonaws.com/...&X-Amz-Signature=...",
     "expiresAt": "2026-02-22T12:00:00Z",
-    "headers": { "Content-Type": "application/zip", "x-goog-if-generation-match": "0" }
+    "headers": { "Content-Type": "application/zip", "If-None-Match": "*" }
 }
 ```
 
 Upload the file with a `PUT` request to `uploadUrl` with every header returned in `headers`, which include the
-`Content-Type` you declared. Dataset upload URLs are valid for 12 hours and create-only: a second `PUT` to the same URL
-returns `412`, and a `PUT` without the returned headers returns `400`.
+`Content-Type` you declared. The headers are part of the signature, so send them unchanged. Dataset upload URLs are valid
+for 12 hours and create-only: once the file is stored, a second `PUT` to the same URL is rejected.
+
+**Response (files over 5 GiB):** `multipart` replaces `uploadUrl` and `headers`. This example is for a 6 GiB file, with
+the list shortened to 2 of its 12 parts:
+
+```json
+{
+    "sessionId": "session_abc123",
+    "expiresAt": "2026-02-22T12:00:00Z",
+    "multipart": {
+        "uploadId": "<upload id>",
+        "partSize": 536870912,
+        "parts": [
+            { "partNumber": 1, "url": "https://...amazonaws.com/...&X-Amz-Signature=..." },
+            { "partNumber": 2, "url": "https://...amazonaws.com/...&X-Amz-Signature=..." }
+        ]
+    }
+}
+```
+
+Split the file into consecutive chunks of `partSize` bytes, with the remainder in the last part, and `PUT` each chunk to
+the `url` with its `partNumber`. Save the `ETag` response header of every part, then call
+[Complete Upload](#complete-upload) with all of them; ingest can't complete a multipart upload for you.
 
 ### Complete Upload
 
@@ -2509,6 +2531,22 @@ POST /v1/upload/complete
     "md5": "<optional md5 hex>"
 }
 ```
+
+For a multipart upload, send every part's number and `ETag` in `parts`, and omit `md5`. The SDK accepts `parts` from
+`ultralytics-platform>=0.2.23`.
+
+```json
+{
+    "sessionId": "session_abc123",
+    "parts": [
+        { "partNumber": 1, "etag": "<ETag of part 1>" },
+        { "partNumber": 2, "etag": "<ETag of part 2>" }
+    ]
+}
+```
+
+An incomplete or invalid `parts` list returns `400`, as does `md5` on a multipart upload. Leaving out `parts` returns
+`404`, because the file isn't assembled yet.
 
 **Response:** `success` and a `file` object with `size` and `contentType`. For models this attaches the weights; for
 dataset archives, call [ingest](#ingest-dataset-data) next to start processing.

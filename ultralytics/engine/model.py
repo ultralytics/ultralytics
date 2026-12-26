@@ -661,7 +661,7 @@ class Model(torch.nn.Module):
         """Select the depth scale calibration on a small labeled set (depth task only).
 
         Runs a validation pass, then fits the global log-affine ``d' = exp(a·log d + b)`` against
-        ground-truth depth via :func:`fit_calibration_selective` — the same "calibrate only if it
+        ground-truth depth via ``fit_calibration_selective`` — the same "calibrate only if it
         helps" policy as trainer auto-calibration (identity / current / scale-only chosen by held-out δ1) —
         which writes ``(a, b)`` into the head's ``cal_a``/``cal_b`` buffers. No gradient training
         and the decoder weights are untouched, so it cannot degrade the relative depth structure.
@@ -812,10 +812,10 @@ class Model(torch.nn.Module):
         except Exception:
             formats = export_formats()
             export_format = args.get("format", DEFAULT_CFG_DICT["format"])
-            fmt = str(export_format).lower()
-            if fmt != "rdk":
-                format_name = dict(zip(formats["Argument"], formats["Format"])).get(fmt, export_format)
-                LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
+            format_name = dict(zip(formats["Argument"], formats["Format"])).get(
+                str(export_format).lower(), export_format
+            )
+            LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
             raise
 
     def train(

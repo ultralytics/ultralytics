@@ -365,7 +365,7 @@ Some export formats have architecture or task restrictions:
 
 !!! note "Additional Export Rules"
 
-    - Classification, semantic segmentation, and depth exports do not include NMS. CoreML embeds NMS only for detect, segment, and pose, and MNN only for detect and pose.
+    - Semantic segmentation, depth, and classification exports do not include NMS. CoreML embeds NMS only for detect, segment, and pose, and MNN only for detect and pose.
     - TF SavedModel, TF GraphDef, and PaddlePaddle export at FP32 only. For an INT8 `.tflite` model, export LiteRT.
     - ExecuTorch exports at FP32 (default) or FP16. FP16 runs YOLO26 about 2x faster than FP32 on a [Raspberry Pi 5](../../guides/raspberry-pi.md#raspberry-pi-5-yolo26-benchmarks). For INT8, export with Python or the CLI.
     - CoreML exports with batch sizes greater than `1` use `dynamic=true`.

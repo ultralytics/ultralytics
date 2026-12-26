@@ -102,6 +102,7 @@ class BaseSolution:
         self.boxes = []
         self.clss = []
         self.track_ids = []
+        self.confs = []
         self.track_line = None
         self.masks = None
         self.r_s = None
@@ -112,7 +113,7 @@ class BaseSolution:
         self.region = self.CFG["region"]  # Store region data for other classes usage
         self.line_width = self.CFG["line_width"]
 
-        # Load Model and store additional information (classes, show_conf, show_label)
+        # Load Model and store additional information (classes, show_conf, show_labels)
         if self.CFG["model"] is None:
             self.CFG["model"] = "yolo26n.pt"
         self.model = YOLO(self.CFG["model"])
@@ -122,7 +123,7 @@ class BaseSolution:
         self.show_labels = self.CFG["show_labels"]
         self.device = self.CFG["device"]
 
-        self.track_add_args = {  # Tracker additional arguments for advance configuration
+        self.track_add_args = {  # Tracker additional arguments for advanced configuration
             k: self.CFG[k] for k in ("iou", "conf", "device", "max_det", "quantize", "tracker", "imgsz")
         }  # verbose must be passed to track method; setting it False in YOLO still logs the track information.
 
@@ -213,7 +214,7 @@ class BaseSolution:
         """
         # Store tracking history
         self.track_line = self.track_history[track_id]
-        self.track_line.append(tuple(box.reshape(-1, 2).mean(dim=0).tolist()))  # (x, y) center as Python floats
+        self.track_line.append(tuple(box.reshape(-1, 2).float().mean(dim=0).tolist()))  # (x, y) center as Python floats
         if len(self.track_line) > 30:
             self.track_line.pop(0)
 
@@ -318,11 +319,11 @@ class SolutionAnnotator(Annotator):
 
     Attributes:
         im (np.ndarray): The image being annotated.
-        line_width (int): Thickness of lines used in annotations.
-        font_size (int): Size of the font used for text annotations.
-        font (str): Path to the font file used for text rendering.
+        lw (int): Line width for drawing.
+        tf (int): Font thickness for OpenCV text rendering.
+        sf (float): Font scale for OpenCV text rendering.
         pil (bool): Whether to use PIL for text rendering.
-        example (str): Example text used to detect non-ASCII labels for PIL rendering.
+        font (ImageFont.FreeTypeFont | ImageFont.ImageFont): Font used for PIL text annotations.
 
     Methods:
         draw_region: Draw a region using specified points, colors, and thickness.
@@ -355,7 +356,7 @@ class SolutionAnnotator(Annotator):
         """Draw a region or line on the image.
 
         Args:
-            reg_pts (list[tuple[int, int]]): Region points (for line 2 points, for region 4+ points).
+            reg_pts (list[tuple[int, int]]): Region points (for line 2 points, for region 3+ points).
             color (tuple[int, int, int]): BGR color value for the region (OpenCV format).
             thickness (int): Line thickness for drawing the region.
         """
@@ -765,7 +766,7 @@ class SolutionAnnotator(Annotator):
 
         x_center, y_center = int((box[0] + box[2]) / 2), int((box[1] + box[3]) / 2)  # Bounding-box center
         text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, self.sf - 0.15, self.tf)[0]  # Get size of the text
-        text_x, text_y = x_center - text_size[0] // 2, y_center + text_size[1] // 2  # Calculate top-left corner of text
+        text_x, text_y = x_center - text_size[0] // 2, y_center + text_size[1] // 2  # Bottom-left corner of text
 
         if shape == "circle":
             cv2.circle(
@@ -788,7 +789,7 @@ class SolutionAnnotator(Annotator):
         cv2.putText(
             self.im,
             label,
-            (text_x, text_y),  # Calculate top-left corner of the text
+            (text_x, text_y),  # Bottom-left corner of the text
             cv2.FONT_HERSHEY_SIMPLEX,
             self.sf - 0.15,
             self.get_txt_color(color, txt_color),

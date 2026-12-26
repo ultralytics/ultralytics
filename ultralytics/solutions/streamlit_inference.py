@@ -75,8 +75,8 @@ class Inference:
         self.source = None  # Video source selection (webcam or video file)
         self.img_file_names = []  # List of image file names
         self.enable_trk = False  # Flag to toggle object tracking
-        self.conf = conf  # Confidence threshold for detection
-        self.iou = iou  # Intersection-over-Union (IoU) threshold for non-maximum suppression
+        self.conf = float(conf)  # Confidence threshold for detection
+        self.iou = float(iou)  # Intersection-over-Union (IoU) threshold for non-maximum suppression
         self.org_frame = None  # Container for the original frame display
         self.ann_frame = None  # Container for the annotated frame display
         self.vid_file_name = None  # Video file name or webcam index
@@ -90,7 +90,7 @@ class Inference:
 
     def web_ui(self) -> None:
         """Set up the Streamlit web interface with custom HTML elements."""
-        menu_style_cfg = """<style>MainMenu {visibility: hidden;}</style>"""  # Hide main menu style
+        menu_style_cfg = """<style>#MainMenu {visibility: hidden;}</style>"""  # Hide main menu style
 
         # Main title of streamlit application
         main_title_cfg = """<div><h1 style="color:#111F68; text-align:center; font-size:40px; margin-top:-50px;
@@ -154,7 +154,7 @@ class Inference:
         available_models = [
             f"{size}{task}".replace("yolo", "YOLO")
             for size in ("yolo26n", "yolo26s", "yolo26m", "yolo26l", "yolo26x")
-            for task in ("", "-seg", "-sem", "-depth", "-pose", "-obb", "-cls")
+            for task in ("", "-seg", "-sem", "-depth", "-cls", "-pose", "-obb")
             if f"{size}{task}" in GITHUB_ASSETS_STEMS
         ]
         if self.model_path:  # Insert user provided custom model in available_models
@@ -227,9 +227,10 @@ class Inference:
                 while cap.isOpened():
                     success, frame = cap.read()
                     if not success:
-                        self.st.warning(
-                            "Failed to read frame from webcam. Please verify the webcam is connected properly."
-                        )
+                        if self.source == "webcam":
+                            self.st.warning(
+                                "Failed to read frame from webcam. Please verify the webcam is connected properly."
+                            )
                         break
 
                     # Process frame with model

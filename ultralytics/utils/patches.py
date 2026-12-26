@@ -132,7 +132,7 @@ def _imread_pil(filename: str, flags: int = cv2.IMREAD_COLOR) -> np.ndarray | No
         (np.ndarray | None): The read image array in BGR format, or None if reading fails.
     """
     try:
-        with ImageOps.exif_transpose(Image.open(filename)) as img:  # upright, like cv2 JPEG decodes
+        with Image.open(filename) as im, ImageOps.exif_transpose(im) as img:  # upright, like cv2 JPEG decodes
             if flags == cv2.IMREAD_GRAYSCALE:
                 return np.asarray(img.convert("L"))
             return cv2.cvtColor(np.asarray(img.convert("RGB")), cv2.COLOR_RGB2BGR)

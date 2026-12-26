@@ -20,7 +20,7 @@ A C++ application that runs Ultralytics YOLO ONNX models with the [OpenCV DNN mo
 | :------------------------------------------------ | :------- | :---------------------------------------------------------- |
 | [OpenCV](https://opencv.org/)                     | >=4.7.0  | DNN module for inference, plus image I/O, drawing, and NMS. |
 | [C++](https://en.cppreference.com/)               | >=17     | Modern C++ compiler.                                        |
-| [CMake](https://cmake.org/documentation/)         | >=3.5    | Build system.                                               |
+| [CMake](https://cmake.org/documentation/)         | >=3.8    | Build system.                                               |
 | [CUDA](https://developer.nvidia.com/cuda/toolkit) | optional | Only for the OpenCV CUDA DNN backend (`--cuda`).            |
 
 ## 📦 Exporting a Model

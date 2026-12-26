@@ -22,15 +22,21 @@ from .utils import bias_init_with_prob
 
 __all__ = (
     "OBB",
+    "OBB26",
     "Classify",
     "Depth",
     "Detect",
+    "LRPCHead",
     "Pose",
+    "Pose26",
     "RTDETRDecoder",
     "Segment",
+    "Segment26",
     "SemanticSegment",
+    "WorldDetect",
     "YOLOEDetect",
     "YOLOESegment",
+    "YOLOESegment26",
     "v10Detect",
 )
 
@@ -942,7 +948,7 @@ class WorldDetect(Detect):
         self.cv3 = nn.ModuleList(nn.Sequential(Conv(x, c3, 3), Conv(c3, c3, 3), nn.Conv2d(c3, embed, 1)) for x in ch)
         self.cv4 = nn.ModuleList(BNContrastiveHead(embed) if with_bn else ContrastiveHead() for _ in ch)
 
-    def forward(self, x: list[torch.Tensor], text: torch.Tensor) -> dict[str, torch.Tensor] | tuple:
+    def forward(self, x: list[torch.Tensor], text: torch.Tensor) -> dict[str, torch.Tensor] | torch.Tensor | tuple:
         """Concatenate and return predicted bounding boxes and class probabilities.
 
         Args:
@@ -1017,7 +1023,9 @@ class LRPCHead(nn.Module):
         linear.bias.data = conv.bias.data
         return linear
 
-    def forward(self, cls_feat: torch.Tensor, loc_feat: torch.Tensor, conf: float) -> tuple[tuple, torch.Tensor]:
+    def forward(
+        self, cls_feat: torch.Tensor, loc_feat: torch.Tensor, conf: float
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
         """Process classification and localization features to generate detection proposals.
 
         Args:
@@ -1200,7 +1208,7 @@ class YOLOEDetect(Detect):
         assert vpe.ndim == 3  # (B, N, D)
         return vpe
 
-    def forward(self, x: list[torch.Tensor]) -> torch.Tensor | tuple:
+    def forward(self, x: list[torch.Tensor]) -> dict[str, torch.Tensor] | torch.Tensor | tuple:
         """Process features with class prompt embeddings to generate detections.
 
         Args:

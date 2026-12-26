@@ -76,7 +76,7 @@ The `SpeedEstimator` solution tracks each object across frames and converts its 
         speedestimator = solutions.SpeedEstimator(
             show=True,  # display the output
             model="yolo26n.pt",  # path to the YOLO26 model file.
-            fps=fps,  # adjust speed based on frame per second
+            fps=fps,  # adjust speed based on frames per second
             # max_speed=120,  # cap speed to a max value (km/h) to avoid outliers
             # max_hist=5,  # minimum frames object tracked before computing speed
             # meter_per_pixel=0.05,  # highly depends on the camera configuration

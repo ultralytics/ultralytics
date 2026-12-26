@@ -44,7 +44,8 @@ Or create a `.comet.config` file in your working directory and set your credenti
 ```ini
 [comet]
 api_key=YOUR_API_KEY
-project_name=YOUR_COMET_PROJECT_NAME # This will default to 'yolov5'
+# Defaults to 'yolov5'
+project_name=YOUR_COMET_PROJECT_NAME
 ```
 
 ### Run the Training Script
@@ -165,7 +166,7 @@ env COMET_LOG_PER_CLASS_METRICS=true python train.py \
 
 ## Uploading a Dataset to Comet Artifacts
 
-If you would like to store your data using [Comet Artifacts](https://www.comet.com/docs/v2/guides/data-management/using-artifacts/#learn-more?utm_source=yolov5&utm_medium=partner&utm_campaign=partner_yolov5_2022&utm_content=github), you can do so using the `upload_dataset` flag.
+If you would like to store your data using [Comet Artifacts](https://www.comet.com/docs/v2/guides/data-management/using-artifacts/?utm_source=yolov5&utm_medium=partner&utm_campaign=partner_yolov5_2022&utm_content=github#learn-more), you can do so using the `upload_dataset` flag.
 
 The dataset should be organized as described in the [Train Custom Data tutorial](./train-custom-data.md). The dataset config `yaml` file must follow the same format as that of the `coco128.yaml` file.
 

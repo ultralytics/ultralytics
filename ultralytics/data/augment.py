@@ -576,7 +576,7 @@ class Mosaic(BaseMixTransform):
                 elif i == 8:  # top left
                     c = s - w, s + h0 - hp - h, s, s + h0 - hp
                 padw, padh = c[:2]
-                x1, y1, x2, y2 = (max(x, 0) for x in c)
+                x1, y1, x2, y2 = (min(max(x, 0), s * 3) for x in c)
                 layout.append(
                     {
                         "labels_patch": labels_patch,
@@ -936,7 +936,7 @@ class CutMix(BaseMixTransform):
         labels2 = labels["mix_labels"][0]
         area = cut_areas[np.random.choice(idx)]  # randomly select one
         ioa2 = bbox_ioa(area[None], labels2["instances"].bboxes).squeeze(0)
-        indexes2 = np.nonzero(ioa2 >= (0.01 if len(labels["instances"].segments) else 0.1))[0]
+        indexes2 = np.nonzero(ioa2 >= (0.01 if len(labels2["instances"].segments) else 0.1))[0]
         if len(indexes2) == 0 and labels.get("semantic_mask") is None:  # semantic masks need no source instance
             params["skip"] = True
             return params
@@ -1800,7 +1800,7 @@ class LetterBox(BaseTransform):
             img = pad_img
 
         labels["img"] = img
-        labels["resized_shape"] = params["new_shape"]
+        labels["resized_shape"] = img.shape[:2]
         return labels
 
     def apply_semantic(self, labels: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -2174,10 +2174,10 @@ class Albumentations(BaseTransform):
         Examples:
             >>> transform = Albumentations(p=0.5)
             >>> labels = {
-            ...     "img": np.random.rand(640, 640, 3),
+            ...     "img": np.random.randint(0, 255, (640, 640, 3), dtype=np.uint8),
             ...     "cls": np.array([0, 1]),
             ...     "instances": Instances(
-            ...         bboxes=np.array([[0, 0, 1, 1], [0.5, 0.5, 0.8, 0.8]]), segments=np.zeros((0, 1000, 2))
+            ...         bboxes=np.array([[0.5, 0.5, 0.4, 0.4], [0.5, 0.5, 0.8, 0.8]]), segments=np.zeros((0, 1000, 2))
             ...     ),
             ... }
             >>> augmented = transform(labels)
@@ -2249,7 +2249,9 @@ class Albumentations(BaseTransform):
                     xy = moved[n:annotation_points].reshape(*keypoints.shape[:2], 2)[i]
                     out = ((xy < 0) | (xy > (w, h))).any(-1, keepdims=True)
                     gone = lost[n:annotation_points].reshape(*keypoints.shape[:2], 1)[i] | out
-                    keypoints = np.concatenate((xy.clip(0, (w, h)), np.where(gone, 0, keypoints[i][..., 2:])), -1)
+                    keypoints = np.concatenate(
+                        (xy.clip(0, (w, h)), np.where(gone, 0, keypoints[i][..., 2:])), -1, dtype=np.float32
+                    )
                     anchors = moved[annotation_points:]
                     a, b = anchors[1] - anchors[0], anchors[2] - anchors[0]
                     reflected = not lost[annotation_points:].any() and a[0] * b[1] - a[1] * b[0] < 0
@@ -2419,7 +2421,7 @@ class Format(BaseTransform):
                     sem_masks = cls_tensor[masks[0].long() - 1]  # (H, W) from (1, H, W) instance indices
                 else:
                     # Create sem_masks consistent with mask_overlap=True: the smallest covering instance wins
-                    weights = masks.sum(axis=(1, 2))
+                    weights = masks.sum(dim=(1, 2))
                     key = torch.where(masks.bool(), weights[:, None, None], weights.max() + 1)  # (N, H, W)
                     sem_masks = cls_tensor[key.min(0).indices] * masks.any(0)  # (H, W), 0 where uncovered
             else:
@@ -2645,12 +2647,12 @@ class LoadVisualPrompt(BaseTransform):
         if bboxes is not None:
             if isinstance(bboxes, np.ndarray):
                 bboxes = torch.from_numpy(bboxes)
-            bboxes *= self.scale_factor
+            bboxes = bboxes * self.scale_factor
             masks = self.make_mask(bboxes, *masksz).float()
         elif masks is not None:
             if isinstance(masks, np.ndarray):
                 masks = torch.from_numpy(masks)  # (N, H, W)
-            masks = F.interpolate(masks.unsqueeze(1), masksz, mode="nearest").squeeze(1).float()
+            masks = F.interpolate(masks.unsqueeze(1).float(), masksz, mode="nearest").squeeze(1)
         else:
             raise ValueError("LoadVisualPrompt must have bboxes or masks in the label")
         if not isinstance(category, torch.Tensor):
@@ -2819,7 +2821,7 @@ def v8_transforms(dataset, imgsz: int, hyp: IterableSimpleNamespace) -> Compose:
         ...     }
         ... )
         >>> transforms = v8_transforms(dataset, imgsz=640, hyp=hyp)
-        >>> augmented_data = transforms(dataset[0])
+        >>> augmented_data = transforms(dataset.get_image_and_label(0))
 
         >>> # With custom albumentations
         >>> import albumentations as A
@@ -2992,7 +2994,7 @@ def classify_augmentations(
     if auto_augment:
         assert isinstance(auto_augment, str), f"Provided argument should be string, but got type {type(auto_augment)}"
         # color jitter is typically disabled if AA/RA on,
-        # this allows override without breaking old hparm cfgs
+        # this allows override without breaking old hparam cfgs
         disable_color_jitter = not force_color_jitter
 
         if auto_augment == "randaugment":

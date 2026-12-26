@@ -122,7 +122,7 @@ class WorldTrainerFromScratch(WorldTrainer):
                 f"Expected 'data' to map '{split}' to a dict like {{'yolo_data': ['coco8.yaml']}}, "
                 f"but got {split}={data_yaml.get(split)!r}"
             )
-        data = {k: [check_det_dataset(d) for d in v.get("yolo_data", [])] for k, v in data_yaml.items()}
+        data = {s: [check_det_dataset(d) for d in data_yaml[s].get("yolo_data") or []] for s in ("train", "val")}
         assert len(data["val"]) == 1, f"Only support validating on 1 dataset for now, but got {len(data['val'])}."
         val_data = data["val"][0]
         val_path = val_data["val"]

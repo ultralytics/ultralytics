@@ -180,7 +180,7 @@ For example, users can load a model, train it, evaluate its performance on a val
             result.probs  # cls prob, (num_class, )
 
         # Each result is composed of torch.Tensor by default,
-        # in which you can easily use following functionality:
+        # in which you can easily use the following functionality:
         result = result.cuda()
         result = result.cpu()
         result = result.to("cpu")

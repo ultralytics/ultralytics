@@ -126,6 +126,7 @@ from ultralytics.utils import (
     PREDICT_MAX_DET,
     QNN_HTP_TARGETS,
     RKNN_CHIPS,
+    RKNN_INT8_CHIPS,
     SETTINGS,
     TORCH_VERSION,
     WINDOWS,
@@ -810,8 +811,8 @@ class Exporter:
             if task26:
                 raise ValueError(f"Hailo export does not currently support YOLO26 {task26} models.")
             if (
-                model.task not in {"detect", "segment", "pose", "obb", "classify", "semantic", "depth"}
-                or type(model.model[-1]) not in {Detect, Segment, Pose, OBB, Classify, SemanticSegment, Depth}
+                model.task not in {"detect", "segment", "semantic", "depth", "classify", "pose", "obb"}
+                or type(model.model[-1]) not in {Detect, Segment, SemanticSegment, Depth, Classify, Pose, OBB}
                 or not family.startswith(("yolov8", "yolo11", "yolo26"))
             ):
                 raise ValueError(
@@ -824,14 +825,14 @@ class Exporter:
         if fmt == "imx":
             if model.task == "depth":
                 raise ValueError("IMX export is not supported for depth models.")
-            if not self.args.nms and model.task in {"detect", "pose", "segment"}:
+            if not self.args.nms and model.task in {"detect", "segment", "pose"}:
                 if self.args.nms is False:  # only an explicit nms=False is overridden, unset nms just defaults to True
                     LOGGER.warning("IMX export requires nms=True, setting nms=True.")
                 self.args.nms = True
             self.args.max_det = min(self.args.max_det, 500)  # IMX500 converter limit for NMS output detections
-            if model.task not in {"detect", "pose", "classify", "segment"}:
+            if model.task not in {"detect", "segment", "classify", "pose"}:
                 raise ValueError(
-                    "IMX export only supported for detection, pose estimation, classification, and segmentation models."
+                    "IMX export only supported for detection, segmentation, classification, and pose estimation models."
                 )
         memo = {}
         if isinstance(model, WorldModel):
@@ -878,7 +879,7 @@ class Exporter:
             assert self.args.name in RKNN_CHIPS, (
                 f"Invalid processor name '{self.args.name}' for Rockchip RKNN export. Valid names are {RKNN_CHIPS}."
             )
-            if self.args.name in {"rv1103", "rv1106", "rv1103b", "rv1106b"} and self.args.quantize != 8:
+            if self.args.name in RKNN_INT8_CHIPS and self.args.quantize != 8:
                 if self.args.quantize not in {None, 8}:
                     raise ValueError(
                         f"Rockchip target '{self.args.name}' only supports INT8, but got quantize={self.args.quantize}. "
@@ -1411,7 +1412,9 @@ class Exporter:
         from ultralytics.utils.export.openvino import torch2openvino
 
         # OpenVINO <= 2025.1.0 error on macOS 15.4+: https://github.com/openvinotoolkit/openvino/issues/30023
-        check_requirements("openvino>=2025.2.0" if MACOS and MACOS_VERSION >= "15.4" else "openvino>=2024.0.0")
+        check_requirements(
+            "openvino>=2025.2.0" if MACOS and check_version(MACOS_VERSION, "15.4") else "openvino>=2024.0.0"
+        )
         import openvino as ov
 
         assert TORCH_2_1, f"OpenVINO export requires torch>=2.1 but torch=={TORCH_VERSION} is installed"
@@ -1445,7 +1448,7 @@ class Exporter:
         )
 
         suffix = f"_{'int8_' if self.args.quantize == 8 else ''}openvino_model{os.sep}"
-        f = str(self.file).replace(self.file.suffix, suffix)
+        f = f"{self.file.with_suffix('')}{suffix}"
         f_ov = str(Path(f) / self.file.with_suffix(".xml").name)
 
         serialize(ov_model, f_ov)
@@ -1459,7 +1462,7 @@ class Exporter:
         return torch2paddle(
             model=self.model,
             im=self.im,
-            output_dir=str(self.file).replace(self.file.suffix, f"_paddle_model{os.sep}"),
+            output_dir=f"{self.file.with_suffix('')}_paddle_model{os.sep}",
             metadata=self.metadata,
             prefix=prefix,
         )
@@ -1517,7 +1520,7 @@ class Exporter:
         return torch2ncnn(
             model=self.model,
             im=self.im,
-            output_dir=str(self.file).replace(self.file.suffix, "_ncnn_model/"),
+            output_dir=f"{self.file.with_suffix('')}_ncnn_model/",
             quantize=self.args.quantize,
             metadata=self.metadata,
             device=self.device,
@@ -1648,7 +1651,7 @@ class Exporter:
 
         cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow is CUDA-only
         check_tf_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
-        f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
+        f = self.file.with_name(f"{self.file.stem}_saved_model")
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder
 
@@ -1711,7 +1714,7 @@ class Exporter:
         return torch2executorch(
             model=self.model,
             im=self.im,
-            output_dir=str(self.file).replace(self.file.suffix, "_executorch_model/"),
+            output_dir=f"{self.file.with_suffix('')}_executorch_model/",
             metadata=self.metadata,
             prefix=prefix,
             calibration_dataset=self.get_int8_calibration_dataloader(prefix) if self.args.quantize == 8 else None,
@@ -1721,7 +1724,7 @@ class Exporter:
     @try_export
     def export_coreai(self, prefix=colorstr("Core AI:")):  # noqa: B008
         """Export YOLO model to Apple Core AI *.aimodel format."""
-        assert (MACOS and ARM64 and MACOS_VERSION >= "26.0") or (LINUX and not ARM64), (
+        assert (MACOS and ARM64 and check_version(MACOS_VERSION, "26.0")) or (LINUX and not ARM64), (
             "Core AI export requires macOS>=26 on Apple silicon or x86_64 Linux, the platforms coreai-core publishes."
         )
         assert TORCH_2_8, f"Core AI export requires torch>=2.8.0 but torch=={TORCH_VERSION} is installed"
@@ -1763,7 +1766,7 @@ class Exporter:
         self.im = self.im[:1]  # RKNN Toolkit expands the batch after calibrating the batch-1 ONNX model
         check_rknn_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
         f_onnx = self.export_onnx()
-        output_dir = Path(str(self.file).replace(self.file.suffix, f"_rknn_model{os.sep}"))
+        output_dir = self.file.with_name(f"{self.file.stem}_rknn_model")
         rknn_dataset = None
         with tempfile.TemporaryDirectory() as tmp:
             if self.args.quantize == 8:
@@ -1852,7 +1855,7 @@ class Exporter:
 
         return torch2imx(
             model=self.model,
-            output_dir=str(self.file).replace(self.file.suffix, "_imx_model/"),
+            output_dir=f"{self.file.with_suffix('')}_imx_model/",
             conf=self.args.conf,
             iou=self.args.iou,
             max_det=self.args.max_det,
@@ -2239,7 +2242,7 @@ class NMSModel(torch.nn.Module):
             nmsbox = box.float()
             # `8.0` is the minimum value for correct obb NMS; a float so OpenVINO on ARM CPUs adds the offset in float
             multiplier = 8.0 if self.obb else 1 / max(len(self.model.names), 1)
-            # Normalize boxes for NMS since large values for class offset causes issue with int8 quantization
+            # Normalize boxes for NMS since large values for class offset cause issues with INT8 quantization
             nmsbox = multiplier * (nmsbox / torch._shape_as_tensor(x)[2:].max().to(nmsbox.dtype))
             if not self.args.agnostic_nms:  # class-wise NMS
                 end = 2 if self.obb else 4

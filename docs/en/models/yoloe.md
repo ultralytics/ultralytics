@@ -92,7 +92,7 @@ To skip the text-encoder download at inference time entirely, bake the prompts i
 ## Architecture Overview
 
 <p align="center">
-  <img src="https://github.com/THU-MIG/yoloe/raw/main/figures/pipeline.svg" alt="YOLOE architecture with RepRTA, SAVPE, and LRPC modules" width=90%>
+  <img src="https://github.com/THU-MIG/yoloe/raw/main/figures/pipeline.svg" alt="YOLOE architecture with RepRTA, SAVPE, and LRPC modules" width="90%">
 </p>
 
 YOLOE keeps the standard YOLO structure — a convolutional **backbone** for feature extraction, a **neck** for multi-scale fusion, and an **anchor-free, decoupled head** predicting classes and boxes — and adds three modules, one per prompting mode:

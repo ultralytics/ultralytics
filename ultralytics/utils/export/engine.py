@@ -129,7 +129,7 @@ def torch2onnx(
     torch.onnx.export(
         model,
         im,
-        output_file,
+        str(output_file),
         opset_version=opset,
         input_names=input_names,
         output_names=output_names,
@@ -219,8 +219,14 @@ def onnx2engine(
     check_tensorrt_11()
     import tensorrt as trt
 
-    check_version(trt.__version__, ">=7.0.0", hard=True)
-    check_version(trt.__version__, "!=10.2.0", msg="https://github.com/ultralytics/ultralytics/pull/24367")
+    check_version(trt.__version__, ">=7.0.0", name="tensorrt", hard=True)
+    check_version(
+        trt.__version__,
+        "!=10.2.0",
+        name="tensorrt",
+        verbose=True,
+        msg="https://github.com/ultralytics/ultralytics/pull/24367",
+    )
 
     LOGGER.info(f"\n{prefix} starting export with TensorRT {trt.__version__}...")
     output_file = output_file or Path(onnx_file).with_suffix(".engine")

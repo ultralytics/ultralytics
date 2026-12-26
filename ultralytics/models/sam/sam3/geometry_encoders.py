@@ -52,7 +52,7 @@ def concat_padded_sequences(seq1, mask1, seq2, mask2):
     concatenated_sequence = torch.zeros((max_length, batch_size, hidden_size), device=seq2.device, dtype=seq2.dtype)
     concatenated_sequence[:seq1_length, :, :] = seq1
 
-    # At this point, the element of seq1 are in the right place
+    # At this point, the elements of seq1 are in the right place
     # We just need to shift the elements of seq2
 
     index = torch.arange(seq2_length, device=seq2.device)[:, None].repeat(1, batch_size)

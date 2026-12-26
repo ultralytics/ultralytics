@@ -91,7 +91,7 @@ def _resume_or_create_experiment(args: SimpleNamespace) -> None:
         os.environ["COMET_START_ONLINE"] = "1" if comet_mode != "offline" else "0"
 
     try:
-        _project_name = os.getenv("COMET_PROJECT_NAME", args.project)
+        _project_name = str(p) if (p := os.getenv("COMET_PROJECT_NAME") or args.project) else None
         experiment = comet_ml.start(project_name=_project_name)
         experiment.log_parameters(vars(args))
         experiment.log_others(

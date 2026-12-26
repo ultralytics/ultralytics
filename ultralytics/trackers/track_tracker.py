@@ -17,7 +17,7 @@ from .bot_sort import BOTrack
 from .utils import matching
 from .utils.gmc import GMC
 from .utils.kalman_filter import KalmanFilterXYWH
-from .utils.reid import smooth_feature
+from .utils.reid import build_encoder, smooth_feature
 from .utils.stracks import joint_stracks, merge_track_pools, multi_gmc, parse_bboxes
 
 # Corner index arrays (LT, LB, RT, RB of an (x1,y1,x2,y2) box) for angle-distance vectorization.
@@ -137,7 +137,7 @@ def _track_aware_nms(
     return allow.tolist()
 
 
-def attach_raw_preds_hook(predictor) -> None:
+def attach_raw_preds_hook(predictor: Any) -> None:
     """Attach loose-NMS alternatives to their results so source-level recovery can follow tile merging."""
     if hasattr(predictor, "_orig_postprocess"):
         return
@@ -159,9 +159,9 @@ def attach_raw_preds_hook(predictor) -> None:
     predictor.postprocess = _wrapped
 
 
-def compute_dets_del(predictor) -> list | None:
+def compute_dets_del(predictor: Any) -> list | None:
     """Return per-batch `(xywh, conf, cls)` tuples (`xywhr` for OBB) for detections tight NMS dropped, or None."""
-    if not hasattr(predictor.results[0], "_loose"):
+    if not predictor.results or not hasattr(predictor.results[0], "_loose"):
         return None
     from ultralytics.utils import ops
     from ultralytics.utils.metrics import box_iou
@@ -280,7 +280,7 @@ class TTSTrack(BOTrack):
             self.state = TrackState.New
         self.is_activated = frame_id == 1 or self.state == TrackState.Tracked
 
-    def re_activate(self, new_track, frame_id: int, new_id: bool = False) -> None:
+    def re_activate(self, new_track: TTSTrack, frame_id: int, new_id: bool = False) -> None:
         """Rebind a lost track to a fresh detection via NSA-Kalman."""
         self.prev_score = self.score
         self._update_from_detection(new_track, frame_id, confidence=new_track.score)
@@ -293,7 +293,7 @@ class TTSTrack(BOTrack):
         if new_id:
             self.track_id = self.next_id()
 
-    def update(self, new_track, frame_id: int) -> None:
+    def update(self, new_track: TTSTrack, frame_id: int) -> None:
         """Update a matched track with a new detection; promote to Tracked after min_track_len."""
         self.tracklet_len += 1
         self.prev_score = self.score
@@ -365,6 +365,7 @@ class TRACKTRACK:
         self.tracked_stracks: list[TTSTrack] = []
         self.lost_stracks: list[TTSTrack] = []
         self.removed_stracks: list[TTSTrack] = []
+        self.removed_stracks_frame: list[TTSTrack] = []
         self.frame_id = 0
         self.args = args
         self.max_time_lost = args.track_buffer
@@ -385,15 +386,12 @@ class TRACKTRACK:
         self.min_track_len = getattr(args, "min_track_len", 3)
 
         self.gmc = GMC(method=getattr(args, "gmc_method", "sparseOptFlow"))
-
-        from .utils.reid import build_encoder
-
         self.encoder = build_encoder(
             getattr(args, "with_reid", False), getattr(args, "model", "auto"), getattr(args, "device", None)
         )
 
     @classmethod
-    def setup_predictor(cls, predictor):
+    def setup_predictor(cls, predictor: Any) -> None:
         """Attach the raw-predictions hook for Track-Aware Initialization (detect/obb only).
 
         Recovered (loose-NMS) detections are box-only and have no row in the post-NMS Results, so on segment/pose
@@ -410,7 +408,7 @@ class TRACKTRACK:
             attach_raw_preds_hook(predictor)
 
     @classmethod
-    def compute_frame_extras(cls, predictor):
+    def compute_frame_extras(cls, predictor: Any) -> list | None:
         """Return per-batch ``(xywh, conf, cls)`` tuples (``xywhr`` for OBB) for detections dropped by tight NMS."""
         return compute_dets_del(predictor)
 
@@ -588,6 +586,7 @@ class TRACKTRACK:
         self.tracked_stracks = []
         self.lost_stracks = []
         self.removed_stracks = []
+        self.removed_stracks_frame = []
         self.frame_id = 0
         self.kalman_filter = KalmanFilterXYWH()
         self._ids = iter(range(1, sys.maxsize))

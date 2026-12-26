@@ -166,6 +166,7 @@ To run YOLO26 on AzureML for training, create a compute instance, set up a Conda
     ```
 
 3. **Run YOLO26 Tasks**: Use the Ultralytics CLI to train your model:
+
     ```bash
     yolo train data=coco8.yaml model=yolo26n.pt epochs=10
     ```

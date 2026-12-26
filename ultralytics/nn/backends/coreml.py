@@ -38,11 +38,11 @@ class CoreMLBackend(BaseBackend):
         meta = self.read_metadata(weight)
         default_unit = ct.ComputeUnit.ALL if meta.get("head") == "RTDETRDecoder" else ct.ComputeUnit.CPU_AND_NE
         try:
-            self.model = ct.models.MLModel(weight, compute_units=default_unit)
+            self.model = ct.models.MLModel(str(weight), compute_units=default_unit)
             # Enable prefetch when Core ML is allowed to use an accelerator
             self.prefetch = True
         except Exception:
-            self.model = ct.models.MLModel(weight, compute_units=ct.ComputeUnit.CPU_ONLY)
+            self.model = ct.models.MLModel(str(weight), compute_units=ct.ComputeUnit.CPU_ONLY)
         spec = self.model.get_spec()
         self.input_name = spec.description.input[0].name
         self.output_names = [x.name for x in spec.description.output]  # export order; predict() dicts are unordered

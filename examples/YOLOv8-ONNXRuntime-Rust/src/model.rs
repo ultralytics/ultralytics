@@ -68,18 +68,18 @@ impl YOLOv8 {
             engine.width(),
             engine.task(),
         );
-        let nc = engine.nc().or(config.nc).unwrap_or_else(|| {
+        let nc = config.nc.or_else(|| engine.nc()).unwrap_or_else(|| {
             panic!("Failed to get num_classes, make it explicit with `--nc`");
         });
         let (nk, nm) = match task {
             YOLOTask::Pose => {
-                let nk = engine.nk().or(config.nk).unwrap_or_else(|| {
+                let nk = config.nk.or_else(|| engine.nk()).unwrap_or_else(|| {
                     panic!("Failed to get num_keypoints, make it explicit with `--nk`");
                 });
                 (nk, 0)
             }
             YOLOTask::Segment => {
-                let nm = engine.nm().or(config.nm).unwrap_or_else(|| {
+                let nm = config.nm.or_else(|| engine.nm()).unwrap_or_else(|| {
                     panic!("Failed to get num_masks, make it explicit with `--nm`");
                 });
                 (0, nm)
@@ -88,7 +88,10 @@ impl YOLOv8 {
         };
 
         // class names
-        let names = engine.names().unwrap_or(vec!["Unknown".to_string()]);
+        let mut names = engine.names().unwrap_or_default();
+        while names.len() < nc as usize {
+            names.push(format!("class_{}", names.len()));
+        }
 
         // color palette
         let mut rng = thread_rng();
@@ -124,7 +127,11 @@ impl YOLOv8 {
 
     pub fn scale_wh(&self, w0: f32, h0: f32, w1: f32, h1: f32) -> (f32, f32, f32) {
         let r = (w1 / w0).min(h1 / h0);
-        (r, (w0 * r).round(), (h0 * r).round())
+        (
+            r,
+            (w0 * r).round().clamp(1.0, w1),
+            (h0 * r).round().clamp(1.0, h1),
+        )
     }
 
     pub fn preprocess(&mut self, xs: &Vec<DynamicImage>) -> Result<Array<f32, IxDyn>> {
@@ -264,7 +271,7 @@ impl YOLOv8 {
                         .unwrap(); // definitely will not panic!
 
                     // confidence filter
-                    if confidence < self.conf {
+                    if !(confidence >= self.conf) {
                         continue;
                     }
 
@@ -273,16 +280,11 @@ impl YOLOv8 {
                     let cy = bbox[1] / ratio;
                     let w = bbox[2] / ratio;
                     let h = bbox[3] / ratio;
-                    let x = cx - w / 2.;
-                    let y = cy - h / 2.;
-                    let y_bbox = Bbox::new(
-                        x.max(0.0f32).min(width_original),
-                        y.max(0.0f32).min(height_original),
-                        w,
-                        h,
-                        id,
-                        confidence,
-                    );
+                    let x1 = (cx - w / 2.).clamp(0.0, width_original);
+                    let y1 = (cy - h / 2.).clamp(0.0, height_original);
+                    let x2 = (cx + w / 2.).clamp(0.0, width_original);
+                    let y2 = (cy + h / 2.).clamp(0.0, height_original);
+                    let y_bbox = Bbox::new(x1, y1, x2 - x1, y2 - y1, id, confidence);
 
                     // kpts
                     let y_kpts = {
@@ -335,7 +337,7 @@ impl YOLOv8 {
 
                         let proto = proto.to_owned();
                         let proto = proto.to_shape((nm, nh * nw))?; // (nm, nh*nw)
-                        let mask = coefs.dot(&proto); // (nh, nw, n)
+                        let mask = coefs.dot(&proto).mapv(|x| 1.0 / (1.0 + (-x).exp())); // sigmoid -> [0, 1]
                         let mask = mask.to_shape((nh, nw, 1))?;
 
                         // build image from ndarray
@@ -348,36 +350,31 @@ impl YOLOv8 {
                                 Some(image) => image,
                                 None => panic!("can not create image from ndarray"),
                             };
-                        let mut mask_im = image::DynamicImage::from(mask_im); // -> dyn
+                        let mask_im = image::DynamicImage::from(mask_im); // -> dyn
 
                         // rescale masks
                         let (_, w_mask, h_mask) =
                             self.scale_wh(width_original, height_original, nw as f32, nh as f32);
-                        let mask_cropped = mask_im.crop(0, 0, w_mask as u32, h_mask as u32);
+                        let mask_cropped = mask_im.crop_imm(0, 0, w_mask as u32, h_mask as u32);
                         let mask_original = mask_cropped.resize_exact(
-                            // resize_to_fill
                             width_original as u32,
                             height_original as u32,
-                            match self.task() {
-                                YOLOTask::Segment => image::imageops::FilterType::CatmullRom,
-                                _ => image::imageops::FilterType::Triangle,
-                            },
+                            image::imageops::FilterType::Triangle,
                         );
 
-                        // crop-mask with bbox
+                        // threshold (> 0.5) and crop mask with bbox
                         let mut mask_original_cropped = mask_original.into_luma8();
+                        let xmin = elem.0.xmin() as usize;
+                        let xmax = elem.0.xmax() as usize;
+                        let ymin = elem.0.ymin() as usize;
+                        let ymax = elem.0.ymax() as usize;
                         for y in 0..height_original as usize {
                             for x in 0..width_original as usize {
-                                if x < elem.0.xmin() as usize
-                                    || x > elem.0.xmax() as usize
-                                    || y < elem.0.ymin() as usize
-                                    || y > elem.0.ymax() as usize
-                                {
-                                    mask_original_cropped.put_pixel(
-                                        x as u32,
-                                        y as u32,
-                                        image::Luma([0u8]),
-                                    );
+                                let p = mask_original_cropped.get_pixel_mut(x as u32, y as u32);
+                                if x < xmin || x > xmax || y < ymin || y > ymax || p.0[0] <= 127 {
+                                    p.0[0] = 0;
+                                } else {
+                                    p.0[0] = 255;
                                 }
                             }
                         }
@@ -426,9 +423,14 @@ impl YOLOv8 {
             // draw for classifier
             if let Some(probs) = y.probs() {
                 for (i, k) in probs.topk(5).iter().enumerate() {
-                    let legend = format!("{} {:.2}%", self.names[k.0], k.1);
+                    let name = self
+                        .names
+                        .get(k.0)
+                        .map(String::as_str)
+                        .unwrap_or("Unknown");
+                    let legend = format!("{} {:.2}%", name, k.1 * 100.0);
                     let scale = 32;
-                    let legend_size = img.width().max(img.height()) / scale;
+                    let legend_size = (img.width().max(img.height()) / scale).max(1);
                     let x = img.width() / 20;
                     let y = img.height() / 20 + i as u32 * legend_size;
 
@@ -447,23 +449,31 @@ impl YOLOv8 {
             // draw bboxes & keypoints
             if let Some(bboxes) = y.bboxes() {
                 for (_idx, bbox) in bboxes.iter().enumerate() {
+                    let color = image::Rgb(
+                        self.color_palette[bbox.id() % self.color_palette.len()].into(),
+                    );
                     // rect
                     imageproc::drawing::draw_hollow_rect_mut(
                         &mut img,
                         imageproc::rect::Rect::at(bbox.xmin() as i32, bbox.ymin() as i32)
-                            .of_size(bbox.width() as u32, bbox.height() as u32),
-                        image::Rgb(self.color_palette[bbox.id()].into()),
+                            .of_size((bbox.width() as u32).max(1), (bbox.height() as u32).max(1)),
+                        color,
                     );
 
                     // text
-                    let legend = format!("{} {:.2}%", self.names[bbox.id()], bbox.confidence());
+                    let name = self
+                        .names
+                        .get(bbox.id())
+                        .map(String::as_str)
+                        .unwrap_or("Unknown");
+                    let legend = format!("{} {:.2}%", name, bbox.confidence() * 100.0);
                     let scale = 40;
-                    let legend_size = img.width().max(img.height()) / scale;
+                    let legend_size = (img.width().max(img.height()) / scale).max(1);
                     imageproc::drawing::draw_text_mut(
                         &mut img,
-                        image::Rgb(self.color_palette[bbox.id()].into()),
+                        color,
                         bbox.xmin() as i32,
-                        (bbox.ymin() - legend_size as f32) as i32,
+                        (bbox.ymin() - legend_size as f32).max(0.0) as i32,
                         legend_size as f32,
                         &font,
                         &legend,
@@ -492,6 +502,9 @@ impl YOLOv8 {
                     // draw skeleton if has
                     if let Some(skeletons) = skeletons {
                         for &(idx1, idx2) in skeletons.iter() {
+                            if idx1 >= kpts.len() || idx2 >= kpts.len() {
+                                continue;
+                            }
                             let kpt1 = &kpts[idx1];
                             let kpt2 = &kpts[idx2];
                             if kpt1.confidence() < self.kconf || kpt2.confidence() < self.kconf {
@@ -526,7 +539,7 @@ impl YOLOv8 {
                                 // img_p.0[1] = self.color_palette[bbox.id()].1 / 2;
                                 // img_p.0[0] = self.color_palette[bbox.id()].0 / 2;
                                 img_p.0[2] /= 2;
-                                img_p.0[1] = 255 - (255 - img_p.0[2]) / 2;
+                                img_p.0[1] = 255 - (255 - img_p.0[1]) / 2;
                                 img_p.0[0] /= 2;
                                 imageproc::drawing::Canvas::draw_pixel(&mut img, _x, _y, img_p)
                             }

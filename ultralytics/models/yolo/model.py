@@ -97,12 +97,6 @@ class YOLO(Model):
     def task_map(self) -> dict[str, dict[str, Any]]:
         """Map head to model, trainer, validator, and predictor classes."""
         return {
-            "classify": {
-                "model": ClassificationModel,
-                "trainer": yolo.classify.ClassificationTrainer,
-                "validator": yolo.classify.ClassificationValidator,
-                "predictor": yolo.classify.ClassificationPredictor,
-            },
             "detect": {
                 "model": DetectionModel,
                 "trainer": yolo.detect.DetectionTrainer,
@@ -115,6 +109,24 @@ class YOLO(Model):
                 "validator": yolo.segment.SegmentationValidator,
                 "predictor": yolo.segment.SegmentationPredictor,
             },
+            "semantic": {
+                "model": SemanticSegmentationModel,
+                "trainer": yolo.semantic.SemanticSegmentationTrainer,
+                "validator": yolo.semantic.SemanticSegmentationValidator,
+                "predictor": yolo.semantic.SemanticSegmentationPredictor,
+            },
+            "depth": {
+                "model": DepthModel,
+                "trainer": yolo.depth.DepthTrainer,
+                "validator": yolo.depth.DepthValidator,
+                "predictor": yolo.depth.DepthPredictor,
+            },
+            "classify": {
+                "model": ClassificationModel,
+                "trainer": yolo.classify.ClassificationTrainer,
+                "validator": yolo.classify.ClassificationValidator,
+                "predictor": yolo.classify.ClassificationPredictor,
+            },
             "pose": {
                 "model": PoseModel,
                 "trainer": yolo.pose.PoseTrainer,
@@ -126,18 +138,6 @@ class YOLO(Model):
                 "trainer": yolo.obb.OBBTrainer,
                 "validator": yolo.obb.OBBValidator,
                 "predictor": yolo.obb.OBBPredictor,
-            },
-            "depth": {
-                "model": DepthModel,
-                "trainer": yolo.depth.DepthTrainer,
-                "validator": yolo.depth.DepthValidator,
-                "predictor": yolo.depth.DepthPredictor,
-            },
-            "semantic": {
-                "model": SemanticSegmentationModel,
-                "trainer": yolo.semantic.SemanticSegmentationTrainer,
-                "validator": yolo.semantic.SemanticSegmentationValidator,
-                "predictor": yolo.semantic.SemanticSegmentationPredictor,
             },
             "ocr": {
                 "model": yolo.ocr.OCRModel,
@@ -396,12 +396,13 @@ class YOLOE(Model):
         file = Path(file)
         if file.suffix.lower() != ".npz":
             raise ValueError(f"Prompt embedding file must have an '.npz' suffix, not '{file.suffix}'.")
-        np.savez_compressed(
-            file,
-            embeddings=embeddings.detach().cpu().float().numpy(),
-            names=np.asarray(names, dtype=np.str_),
-            model=np.asarray(self._prompt_embedding_model(), dtype=np.str_),
-        )
+        with open(file, "wb") as f:  # pass file handle so NumPy does not append '.npz' to uppercase '.NPZ' paths
+            np.savez_compressed(
+                f,
+                embeddings=embeddings.detach().cpu().float().numpy(),
+                names=np.asarray(names, dtype=np.str_),
+                model=np.asarray(self._prompt_embedding_model(), dtype=np.str_),
+            )
         return file
 
     def load_prompt_embeddings(self, file: str | Path) -> None:

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.8)
 
 set(PROJECT_NAME yolo_onnxruntime)
 project(${PROJECT_NAME} VERSION 0.0.1 LANGUAGES CXX)
@@ -38,7 +38,7 @@ if (NOT DEFINED ONNXRUNTIME_ROOT OR ONNXRUNTIME_ROOT STREQUAL "")
         else ()
             set(ONNXRUNTIME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/onnxruntime-win-x64-${ONNXRUNTIME_VERSION}")
         endif ()
-    elseif (LINUX)
+    elseif (UNIX AND NOT APPLE)
         if (USE_CUDA)
             set(ONNXRUNTIME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/onnxruntime-linux-x64-gpu-${ONNXRUNTIME_VERSION}")
         else ()
@@ -51,12 +51,9 @@ if (NOT DEFINED ONNXRUNTIME_ROOT OR ONNXRUNTIME_ROOT STREQUAL "")
         # Apple Universal binary
         # set(ONNXRUNTIME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/onnxruntime-osx-universal2-${ONNXRUNTIME_VERSION}")
     else ()
-        message(SEND_ERROR "Variable ONNXRUNTIME_ROOT is not set properly. Please check if your cmake project \
-        is not compiled with `-D WIN32=TRUE`, `-D LINUX=TRUE`, or `-D APPLE=TRUE`!")
+        message(SEND_ERROR "Variable ONNXRUNTIME_ROOT is not set properly. Pass -DONNXRUNTIME_ROOT=/path/to/onnxruntime.")
     endif ()
 endif()
-
-include_directories(${PROJECT_NAME} ${ONNXRUNTIME_ROOT}/include)
 
 set(PROJECT_SOURCES
         main.cpp
@@ -67,14 +64,17 @@ set(PROJECT_SOURCES
 add_executable(${PROJECT_NAME} ${PROJECT_SOURCES})
 
 # Shared header-only helpers (types, post-processing, annotator, COCO names) under examples/cpp/common
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common)
+target_include_directories(${PROJECT_NAME} PRIVATE
+        ${ONNXRUNTIME_ROOT}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common
+)
 
 if (WIN32)
     target_link_libraries(${PROJECT_NAME} ${OpenCV_LIBS} ${ONNXRUNTIME_ROOT}/lib/onnxruntime.lib)
     if (USE_CUDA)
         target_link_libraries(${PROJECT_NAME} ${CUDA_LIBRARIES})
     endif ()
-elseif (LINUX)
+elseif (UNIX AND NOT APPLE)
     target_link_libraries(${PROJECT_NAME} ${OpenCV_LIBS} ${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so)
     if (USE_CUDA)
         target_link_libraries(${PROJECT_NAME} ${CUDA_LIBRARIES})

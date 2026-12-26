@@ -332,7 +332,7 @@ class _DriveInfo:
                 continue
             if mount == cwd or mount in cwd.parents:  # Path.is_relative_to() needs Python>=3.9
                 matches.append(partition.mountpoint)
-        return max(matches, key=len, default=Path.cwd().anchor or "/")
+        return max(matches, key=len, default=cwd.anchor or "/")
 
     @staticmethod
     def _macos_mounts(partitions):
@@ -678,8 +678,8 @@ class SystemLogger:
         import amdsmi
 
         gpus = {}
-        try:
-            for i, handle in self.amd_gpus.items():
+        for i, handle in self.amd_gpus.items():
+            try:  # per GPU: one failing or reporting "N/A" must not hide the GPUs after it
                 vram = amdsmi.amdsmi_get_gpu_vram_usage(handle)  # MB
                 power = amdsmi.amdsmi_get_power_info(handle)  # W, "N/A" where unsupported
                 avg = power["average_socket_power"]
@@ -694,8 +694,8 @@ class SystemLogger:
                     "temp": int(temp),
                     "power": int(power["current_socket_power"] if avg == "N/A" else avg),  # as torch.cuda.power_draw
                 }
-        except Exception:
-            pass
+            except Exception:
+                pass
         return gpus
 
 

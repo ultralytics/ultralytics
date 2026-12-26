@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from ultralytics.data.utils import get_split_fraction
 from ultralytics.engine.trainer import BaseTrainer
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import RTDETRDetectionModel
-from ultralytics.utils import colorstr
 
-from .val import RTDETRDataset, RTDETRValidator
+from .val import RTDETRValidator
 
 
 class RTDETRTrainer(DetectionTrainer):
@@ -21,7 +19,7 @@ class RTDETRTrainer(DetectionTrainer):
     Attributes:
         loss_names (tuple): Names of the loss components, derived from the loss dict returned by the criterion.
         data (dict): Dataset configuration containing class count and other parameters.
-        args (dict): Training arguments and hyperparameters.
+        args (SimpleNamespace): Training arguments and hyperparameters.
         save_dir (Path): Directory to save training results.
         test_loader (DataLoader): DataLoader for validation/testing data.
 
@@ -51,25 +49,9 @@ class RTDETRTrainer(DetectionTrainer):
         Args:
             img_path (str): Path to the folder containing images.
             mode (str): Dataset mode, either 'train' or 'val'.
-            batch (int, optional): Batch size for rectangle training.
+            batch (int, optional): Batch size.
 
         Returns:
             (RTDETRDataset): Dataset object for the specific mode.
         """
-        return RTDETRDataset(
-            img_path=img_path,
-            imgsz=self.args.imgsz,
-            batch_size=batch,
-            augment=mode == "train",
-            hyp=self.args,
-            tile=self.args.tile,
-            rect=False,
-            cache=self.args.cache or None,
-            single_cls=self.args.single_cls or False,
-            prefix=colorstr(f"{mode}: "),
-            classes=self.args.classes,
-            data=self.data,
-            fraction=1.0
-            if self.data.get("complete")
-            else get_split_fraction(self.args.fraction, "train" if mode == "train" else self.args.split),
-        )
+        return RTDETRValidator.build_dataset(self, img_path, mode=mode, batch=batch)

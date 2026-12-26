@@ -1170,7 +1170,7 @@ def attempt_compile(
         t1 = time.perf_counter()
         with torch.inference_mode():
             if use_autocast and device.type in {"cuda", "mps"}:
-                with torch.autocast(device.type):
+                with autocast(True, device.type):
                     _ = model(dummy)
             else:
                 _ = model(dummy)

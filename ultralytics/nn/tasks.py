@@ -425,7 +425,7 @@ class BaseModel(torch.nn.Module):
 
         Args:
             csd (dict): Pretrained checkpoint state_dict (will be mutated).
-            src_model (torch.nn.Module): Pretrained module, used to read `.names` and `.nc`.
+            src_model (torch.nn.Module): Pretrained module, used to read `.names`.
             verbose (bool): Log mapping summary.
 
         Returns:
@@ -770,7 +770,7 @@ class SemanticSegmentationModel(BaseModel):
         if isinstance(m, SemanticSegment):
             s = 256
             self.model.eval()
-            m.training = True  # get training output (stride-4)
+            m.training = True  # get training output (stride-8)
             min_h = [s]
 
             def _record(_m, _inp, out, _h=min_h):
@@ -936,7 +936,8 @@ class ClassificationModel(BaseModel):
             model (torch.nn.Module): Model to update.
             nc (int): New number of classes.
         """
-        name, m = list((model.model if hasattr(model, "model") else model).named_children())[-1]  # last module
+        model = model.model if hasattr(model, "model") else model
+        name, m = list(model.named_children())[-1]  # last module
         if isinstance(m, Classify):  # YOLO Classify() head
             if m.linear.out_features != nc:
                 m.linear = torch.nn.Linear(m.linear.in_features, nc)
@@ -1003,7 +1004,7 @@ class RTDETRDetectionModel(DetectionModel):
         """Initialize the loss criterion for the RTDETRDetectionModel."""
         from ultralytics.models.utils.loss import RTDETRDetectionLoss
 
-        return RTDETRDetectionLoss(nc=self.nc, use_vfl=True)
+        return RTDETRDetectionLoss(nc=getattr(self, "nc", self.model[-1].nc), use_vfl=True)
 
     def loss(self, batch, preds=None):
         """Compute the loss for the given batch of data.
@@ -1129,17 +1130,7 @@ class WorldModel(DetectionModel):
         Returns:
             (torch.Tensor): Text prompt embeddings.
         """
-        from ultralytics.nn.text_model import build_text_model
-
-        device = next(self.model.parameters()).device
-        if not getattr(self, "clip_model", None) and cache_clip_model:
-            # For backwards compatibility of models lacking clip_model attribute
-            self.clip_model = build_text_model("clip:ViT-B/32", device=device)
-        model = self.clip_model if cache_clip_model else build_text_model("clip:ViT-B/32", device=device)
-        text_token = model.tokenize(text)
-        txt_feats = [model.encode_text(token).detach() for token in text_token.split(batch)]
-        txt_feats = txt_feats[0] if len(txt_feats) == 1 else torch.cat(txt_feats, dim=0)
-        return txt_feats.reshape(-1, len(text), txt_feats.shape[-1])
+        return _encode_text_pe(self, text, "clip:ViT-B/32", batch=batch, cache_clip_model=cache_clip_model)
 
     def predict(self, x, profile=False, txt_feats=None, augment=False, embed=None):
         """Perform a forward pass through the model.
@@ -1247,24 +1238,10 @@ class YOLOEModel(DetectionModel):
         Returns:
             (torch.Tensor): Text prompt embeddings in the model's parameter dtype.
         """
-        from ultralytics.nn.text_model import build_text_model
-
         assert len(text), f"Expected at least one class name, but got {text}"
-        param = next(self.model.parameters())
-        device = param.device
-        if not getattr(self, "clip_model", None) and cache_clip_model:
-            # For backwards compatibility of models lacking clip_model attribute
-            self.clip_model = build_text_model(getattr(self, "text_model", "mobileclip:blt"), device=device)
-
-        model = (
-            self.clip_model
-            if cache_clip_model
-            else build_text_model(getattr(self, "text_model", "mobileclip:blt"), device=device)
-        )
-        text_token = model.tokenize(text)
-        txt_feats = [model.encode_text(token).detach() for token in text_token.split(batch)]
-        txt_feats = txt_feats[0] if len(txt_feats) == 1 else torch.cat(txt_feats, dim=0)
-        txt_feats = txt_feats.reshape(-1, len(text), txt_feats.shape[-1]).to(param.dtype)  # CLIP always emits float32
+        txt_feats = _encode_text_pe(
+            self, text, getattr(self, "text_model", "mobileclip:blt"), batch=batch, cache_clip_model=cache_clip_model
+        ).to(next(self.model.parameters()).dtype)  # CLIP always emits float32
         if without_reprta:
             return txt_feats
 
@@ -1530,6 +1507,21 @@ class Ensemble(torch.nn.ModuleList):
 # Functions ------------------------------------------------------------------------------------------------------------
 
 
+def _encode_text_pe(model, text, variant, batch=80, cache_clip_model=False):
+    """Encode class-name prompts into batched text embeddings, optionally caching the text encoder on `model`."""
+    from ultralytics.nn.text_model import build_text_model
+
+    device = next(model.model.parameters()).device
+    if not getattr(model, "clip_model", None) and cache_clip_model:
+        # For backwards compatibility of models lacking clip_model attribute
+        model.clip_model = build_text_model(variant, device=device)
+    text_model = model.clip_model if cache_clip_model else build_text_model(variant, device=device)
+    text_token = text_model.tokenize(text)
+    txt_feats = [text_model.encode_text(token).detach() for token in text_token.split(batch)]
+    txt_feats = txt_feats[0] if len(txt_feats) == 1 else torch.cat(txt_feats, dim=0)
+    return txt_feats.reshape(-1, len(text), txt_feats.shape[-1])
+
+
 _temporary_modules_lock = threading.RLock()
 
 
@@ -1588,7 +1580,7 @@ def temporary_modules(modules=None, attributes=None):
                     sys.modules.pop(old, None)
                 else:
                     sys.modules[old] = value
-            for module, attr, value in previous:
+            for module, attr, value in reversed(previous):
                 if value is missing:
                     delattr(module, attr)
                 else:
@@ -2075,7 +2067,7 @@ def parse_model(d, ch, verbose=True):
                 raise TypeError(emojis(f"ERROR ❌️ module '{m}' is not a permitted model layer."))
             for j, a in enumerate(args):
                 if isinstance(a, str):
-                    with contextlib.suppress(ValueError):
+                    with contextlib.suppress(ValueError, SyntaxError):
                         args[j] = locals()[a] if a in locals() else ast.literal_eval(a)
             n = n_ = max(round(n * depth), 1) if n > 1 else n  # depth gain
             if m in base_modules:

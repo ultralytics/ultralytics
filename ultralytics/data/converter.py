@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import math
 import os
 import random
 import shutil
@@ -20,7 +19,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from ultralytics.data.utils import get_split_fraction, read_mask
+from ultralytics.data.utils import DEPTH_PNG_SCALE, check_depth_scale, get_split_fraction, read_mask
 from ultralytics.utils import (
     ASSETS_URL,
     LOGGER,
@@ -548,7 +547,7 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
         orig_label_path = orig_label_dir / f"{image_name}.txt"
         save_path = save_dir / f"{image_name}.txt"
 
-        with orig_label_path.open("r") as f, save_path.open("w") as g:
+        with orig_label_path.open("r", encoding="utf-8") as f, save_path.open("w", encoding="utf-8") as g:
             lines = f.readlines()
             for line in lines:
                 parts = line.strip().split()
@@ -579,7 +578,7 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
             if len(hdr) == 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
                 w, h = int.from_bytes(hdr[16:20], "big"), int.from_bytes(hdr[20:24], "big")
             else:
-                h, w = cv2.imread(str(image_path)).shape[:2]
+                h, w = imread(image_path).shape[:2]
             convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
 
 
@@ -987,14 +986,9 @@ async def _convert_ndjson_to_yolo(
     task = dataset_record.get("task", "detect")
     is_classification = task == "classify"
     is_depth = task == "depth"
-    depth_scale = dataset_record.get("depth_scale", 1000)
-    if is_depth and (
-        not isinstance(depth_scale, (int, float))
-        or isinstance(depth_scale, bool)
-        or not math.isfinite(depth_scale)
-        or depth_scale <= 0
-    ):
-        raise ValueError("Depth datasets require a positive finite depth_scale")
+    depth_scale = dataset_record.get("depth_scale", DEPTH_PNG_SCALE)
+    if is_depth:
+        check_depth_scale(depth_scale)
     class_names = {int(k): v for k, v in dataset_record.get("class_names", {}).items()}
     if is_classification:
         image_records = [r for r in image_records if r.get("annotations", {}).get("classification")]
@@ -1028,7 +1022,7 @@ async def _convert_ndjson_to_yolo(
                 r["url"] = (ndjson_path.parent / local_path / "images" / split / source_name).resolve()
             # Preserve safe content hashes already present in the filename or URL while indexes prevent collisions.
             # Depth targets use the same stem, so image and target URLs follow the same output mechanics.
-            suffix = source_name.rsplit(".", 1)[-1]
+            suffix = Path(source_name).suffix[1:]
             stems = (Path(clean_url(r.get("url") or "")).stem, Path(source_name).stem)
             content_hash = next(
                 (s.lower() for s in stems if len(s) == 32 and all(c in "0123456789abcdef" for c in s)), None

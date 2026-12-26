@@ -84,7 +84,7 @@ In [Ultralytics Platform](../platform/train/models.md#export-model), open a mode
 
 ## Where Exported Models Are Saved
 
-Export saves the model next to the weights it starts from, under the same name, with the file or folder shown in the **Model** column above; some formats add a precision suffix or a subfolder. For example, `runs/detect/train/weights/best.pt` exports to `runs/detect/train/weights/best.onnx` or `best_openvino_model/` in the same folder. A bare name such as `yolo26n.pt` usually resolves to the current working directory, where it is downloaded if missing (see [how bare model names are found](../usage/settings.md#settings-reference)), so its exports land there too. A model built from a YAML file such as `yolo26n.yaml` also exports to the current working directory. The export log prints the exact path (`saved as '...'`), and `model.export()` returns it.
+Export saves the model next to the weights it starts from, under the same name, with the file or folder shown in the **Example output** column above; some formats add a precision suffix or a subfolder. For example, `runs/detect/train/weights/best.pt` exports to `runs/detect/train/weights/best.onnx` or `best_openvino_model/` in the same folder. A bare name such as `yolo26n.pt` usually resolves to the current working directory, where it is downloaded if missing (see [how bare model names are found](../usage/settings.md#settings-reference)), so its exports land there too. A model built from a YAML file such as `yolo26n.yaml` also exports to the current working directory. The export log prints the exact path (`saved as '...'`), and `model.export()` returns it.
 
 Export has no argument for an output folder. To save elsewhere, move the exported file after export, or copy the weights into the target folder and export from there:
 
@@ -133,7 +133,7 @@ Set `embed=n` to add the first `n` Detect feature maps, finest first, as the las
         ```
 
 - **Output order:** the maps follow the head outputs by position, after `output0` on detect, pose and OBB models and after `output0` and `output1` on segment models. The `embed` value is stored in the export metadata under `args`.
-- **Formats:** see the `embed` entries of the [export formats table](#export-formats). `embed` needs a Detect head, so classification, semantic segmentation, depth and RT-DETR models do not take it, and CoreML does not combine it with `nms=True`.
+- **Formats:** see the `embed` entries of the [export formats table](#export-formats). `embed` needs a Detect head, so semantic segmentation, depth, classification, and RT-DETR models do not take it, and CoreML does not combine it with `nms=True`.
 - **Tracking:** `model.track()` with the [Ultralytics Tracker](track.md#ultralytics-tracker) ([paper](https://arxiv.org/abs/2612.14102)) samples the first map of an exported model for appearance matching, as it does on a PyTorch model. Exports without `embed` still use image color appearance when `with_reid` is enabled, or motion only when `with_reid: False`.
 
 ## Quantization Options
@@ -183,7 +183,7 @@ Not every export format supports every precision. Explicit `quantize` requests e
 | ST Edge AI      | ✅                | ❌                | ✅         | ❌                | INT8 quantizes the whole graph in the ONNX Runtime QDQ format; box and keypoint outputs are normalized to `[0, 1]` so the head quantizes too.                                                                                                           |
 | AXERA           | ❌                | ✅ AX8860 (BF16)  | ✅ auto    | ❌                | INT8 by default; `quantize=16` builds BF16 weights and activations, on the AX8860 only.                                                                                                                                                                 |
 
-For INT8 and W8A16 exports that quantize activations, provide representative calibration data with `data`, such as `data="coco8.yaml"`, unless the target integration documents a default or auto-enabled behavior. Core ML INT8, Core ML and Core AI W8A16, and LiteRT `"w8a32"` (dynamic INT8) need no calibration data.
+For INT8 and W8A16 exports that quantize activations, provide representative calibration data with `data`, such as `data="coco8.yaml"`, unless the target integration documents a default or auto-enabled behavior. Core ML and MNN INT8, Core ML and Core AI W8A16, and LiteRT `"w8a32"` (dynamic INT8) need no calibration data.
 
 ### Quantization-Aware Training
 

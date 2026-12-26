@@ -42,13 +42,13 @@ class NAS(Model):
         YOLO-NAS models only support pre-trained models. Do not provide YAML configuration files.
     """
 
-    def __init__(self, model: str = "yolo_nas_s.pt") -> None:
+    def __init__(self, model: str | Path = "yolo_nas_s.pt") -> None:
         """Initialize the NAS model with the provided or default model.
 
         Args:
-            model (str): Path to a pre-trained NAS model file (.pt) or a YOLO-NAS model name (e.g. "yolo_nas_s").
+            model (str | Path): Path to a pre-trained NAS model file (.pt) or a YOLO-NAS model name (e.g. "yolo_nas_s").
         """
-        assert Path(model).suffix not in {".yaml", ".yml"}, "YOLO-NAS models only support pre-trained models."
+        assert Path(model).suffix.lower() not in {".yaml", ".yml"}, "YOLO-NAS models only support pre-trained models."
         super().__init__(model, task="detect")
 
     def _load(self, weights: str, task=None) -> None:
@@ -58,7 +58,8 @@ class NAS(Model):
             weights (str): Path to the model weights file or model name.
             task (str, optional): Task type for the model.
         """
-        self.model = torch_load(attempt_download_asset(check_model_file_from_stem(weights)), weights_only=SAFE_LOAD)
+        weights = attempt_download_asset(check_model_file_from_stem(weights))
+        self.model = torch_load(weights, weights_only=SAFE_LOAD)
 
         def forward(m, x):
             """Return predictions in the Ultralytics detect layout (B, 4 + nc, N) with xywh boxes."""
@@ -73,13 +74,13 @@ class NAS(Model):
         self.model.names = dict(enumerate(self.model._class_names))
         self.model.is_fused = lambda: False  # for info()
         self.model.yaml = {}  # for info()
-        self.model.pt_path = str(weights)  # for export()
+        self.model.pt_path = weights  # for export()
         self.model.task = "detect"  # for export()
         self.model.args = {**DEFAULT_CFG_DICT, **self.overrides}  # for export()
         self.model.eval()
         self.model_name = weights
 
-    def info(self, detailed: bool = False, verbose: bool = True, imgsz: int | list[int] = 640) -> tuple:
+    def info(self, detailed: bool = False, verbose: bool = True, imgsz: int | list[int] = 640) -> tuple | None:
         """Log model information.
 
         Args:
@@ -88,7 +89,8 @@ class NAS(Model):
             imgsz (int | list[int]): Input image size used for FLOPs calculation.
 
         Returns:
-            (tuple): Model information as a tuple of (layers, parameters, gradients, GFLOPs).
+            (tuple | None): Model information as a tuple of (layers, parameters, gradients, GFLOPs) if `verbose=True`,
+                otherwise None.
         """
         return model_info(self.model, detailed=detailed, verbose=verbose, imgsz=imgsz)
 

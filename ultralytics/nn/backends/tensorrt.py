@@ -41,8 +41,14 @@ class TensorRTBackend(BaseBackend):
             check_tensorrt()
             import tensorrt as trt
 
-        check_version(trt.__version__, ">=7.0.0", hard=True)
-        check_version(trt.__version__, "!=10.2.0", msg="https://github.com/ultralytics/ultralytics/pull/24367")
+        check_version(trt.__version__, ">=7.0.0", name="tensorrt", hard=True)
+        check_version(
+            trt.__version__,
+            "!=10.2.0",
+            name="tensorrt",
+            verbose=True,
+            msg="https://github.com/ultralytics/ultralytics/pull/24367",
+        )
 
         if self.device.type == "cpu":
             self.device = torch.device("cuda:0")
@@ -88,13 +94,11 @@ class TensorRTBackend(BaseBackend):
                 dtype = trt.nptype(engine.get_tensor_dtype(name))
                 is_input = engine.get_tensor_mode(name) == trt.TensorIOMode.INPUT
                 shape = tuple(engine.get_tensor_shape(name))
-                profile_shape = tuple(engine.get_tensor_profile_shape(name, 0)[1]) if is_input else None
             else:
                 name = engine.get_binding_name(i)
                 dtype = trt.nptype(engine.get_binding_dtype(i))
                 is_input = engine.binding_is_input(i)
                 shape = tuple(engine.get_binding_shape(i))
-                profile_shape = tuple(engine.get_profile_shape(0, i)[1]) if is_input else None
 
             if is_input:
                 self.input_names.append(name)
@@ -102,9 +106,9 @@ class TensorRTBackend(BaseBackend):
                 if -1 in shape:
                     self.dynamic = True
                     if self.is_trt10:
-                        self.context.set_input_shape(name, profile_shape)
+                        self.context.set_input_shape(name, tuple(engine.get_tensor_profile_shape(name, 0)[1]))
                     else:
-                        self.context.set_binding_shape(i, profile_shape)
+                        self.context.set_binding_shape(i, tuple(engine.get_profile_shape(0, i)[1]))
                 if dtype == np.float16:
                     self.fp16 = True
             else:

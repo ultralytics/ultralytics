@@ -405,8 +405,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
 
     This function validates the types and values of configuration arguments, ensuring correctness and converting them if
     necessary. It checks for specific key types defined in global variables such as `CFG_FLOAT_KEYS`,
-    `CFG_FRACTION_KEYS`, `CFG_INT_KEYS`, `CFG_BOOL_KEYS`, and `CFG_STR_KEYS`, plus the `scale`, `compile`, `amp`, and
-    `quantize` arguments.
+    `CFG_FRACTION_KEYS`, `CFG_INT_KEYS`, `CFG_BOOL_KEYS`, and `CFG_STR_KEYS`, plus the `scale`, `tile`, `compile`,
+    `amp`, and `quantize` arguments.
 
     Args:
         cfg (dict): Configuration dictionary to validate.
@@ -455,13 +455,11 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                 cfg[k] = float(v)
             elif k == "scale":
                 if isinstance(v, (list, tuple)):
-                    if len(v) != 2 or not all(isinstance(x, (int, float)) for x in v):
-                        if hard:
-                            raise TypeError(
-                                f"'{k}={v}' is of invalid type {type(v).__name__}. "
-                                f"Valid '{k}' types are int, float, or a tuple/list of two floats (i.e. '{k}=(0.5, 2.0)')"
-                            )
-                        continue
+                    if hard and (len(v) != 2 or not all(isinstance(x, FLOAT_OR_INT) for x in v)):
+                        raise TypeError(
+                            f"'{k}={v}' is of invalid type {type(v).__name__}. "
+                            f"Valid '{k}' types are int, float, or a tuple/list of two floats (i.e. '{k}=(0.5, 2.0)')"
+                        )
                     continue
                 elif not isinstance(v, FLOAT_OR_INT):
                     if hard:

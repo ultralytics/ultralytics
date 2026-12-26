@@ -15,11 +15,10 @@ from ultralytics.utils.checks import check_requirements
 
 
 @pytest.mark.slow
-def test_tensorboard():
+def test_tensorboard(monkeypatch):
     """Test training with TensorBoard logging enabled."""
-    SETTINGS["tensorboard"] = True
+    monkeypatch.setitem(SETTINGS, "tensorboard", True)
     YOLO("yolo26n-cls.yaml").train(data="imagenet10", imgsz=32, epochs=3, plots=False, device="cpu")
-    SETTINGS["tensorboard"] = False
 
 
 @pytest.mark.skipif(not check_requirements("ray", install=False), reason="ray[tune] not installed")
@@ -98,33 +97,28 @@ def test_triton(tmp_path, isolated_model):
     tag = "nvcr.io/nvidia/tritonserver:23.09-py3"  # 6.4 GB
 
     # Pull the image
-    subprocess.call(f"docker pull {tag}", shell=True)
+    subprocess.call(["docker", "pull", tag])
 
     # Run the Triton server and capture the container ID
-    container_id = (
-        subprocess.check_output(
-            f"docker run -d --rm -v {triton_repo}:/models -p 8000:8000 {tag} tritonserver --model-repository=/models",
-            shell=True,
-        )
-        .decode("utf-8")
-        .strip()
-    )
+    cmd = ["docker", "run", "-d", "--rm", "-v", f"{triton_repo}:/models", "-p", "8000:8000", tag]
+    container_id = subprocess.check_output([*cmd, "tritonserver", "--model-repository=/models"]).decode("utf-8").strip()
 
-    # Wait for the Triton server to start
-    triton_client = InferenceServerClient(url="localhost:8000", verbose=False, ssl=False)
+    try:
+        # Wait for the Triton server to start
+        triton_client = InferenceServerClient(url="localhost:8000", verbose=False, ssl=False)
 
-    # Wait until model is ready
-    for _ in range(10):
-        with contextlib.suppress(Exception):
-            assert triton_client.is_model_ready(model_name)
-            break
-        time.sleep(1)
+        # Wait until model is ready
+        for _ in range(10):
+            with contextlib.suppress(Exception):
+                assert triton_client.is_model_ready(model_name)
+                break
+            time.sleep(1)
 
-    # Check Triton inference
-    YOLO(f"http://localhost:8000/{model_name}", "detect")(SOURCE)  # exported model inference
-
-    # Kill and remove the container at the end of the test
-    subprocess.call(f"docker kill {container_id}", shell=True)
+        # Check Triton inference
+        YOLO(f"http://localhost:8000/{model_name}", "detect")(SOURCE)  # exported model inference
+    finally:
+        # Kill and remove the container at the end of the test
+        subprocess.call(["docker", "kill", container_id])
 
 
 @pytest.mark.skipif(not check_requirements("faster-coco-eval", install=False), reason="faster-coco-eval not installed")

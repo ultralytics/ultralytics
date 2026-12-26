@@ -322,7 +322,6 @@ The following examples run YOLO26 preprocessing, inference, and postprocessing w
         #include <MNN/expr/Module.hpp>
         #include <MNN/expr/Executor.hpp>
         #include <MNN/expr/ExprCreator.hpp>
-        #include <MNN/expr/Executor.hpp>
 
         #include <cv/cv.hpp>
 
@@ -355,7 +354,7 @@ The following examples run YOLO26 preprocessing, inference, and postprocessing w
             sConfig.backendConfig = &bConfig;
             std::shared_ptr<Executor::RuntimeManager> rtmgr = std::shared_ptr<Executor::RuntimeManager>(Executor::RuntimeManager::createRuntimeManager(sConfig));
             if(rtmgr == nullptr) {
-                MNN_ERROR("Empty RuntimeManger\n");
+                MNN_ERROR("Empty RuntimeManager\n");
                 return 0;
             }
             rtmgr->setCache(".cachefile");
@@ -450,7 +449,7 @@ In an Android, iOS, or HarmonyOS application, or on an embedded Linux board, bui
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['onnx>=1.13.0,<2.0.0'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` and fails with `No module named 'onnx'`. Install the packages first with `pip install "ultralytics[export-base]" MNN`; the export then needs no installation.
 - **PyTorch older than 1.10**: the export fails with `MNN export requires torch>=1.10.0 to avoid segmentation faults`.
 - **PyTorch older than 1.13 with `nms=True`**: the Ultralytics code stops the ONNX step of the export with `'nms=True' ONNX export requires torch>=1.13 (found torch==...)`; this was not run.
-- **Embedded NMS for other tasks**: `nms=True` works for YOLO detection and pose models only. Segmentation and OBB models fail with `Alibaba MNN export with 'nms=True' only supports detect and pose models.`, and classification models with `'nms=True' is not valid for classification models.`. For YOLO26 segmentation and OBB models, `nms=False` gives an output that needs no NMS, see [Output Format](#output-format).
+- **Embedded NMS for other tasks**: `nms=True` works for YOLO detection and pose models only. Segmentation and OBB models fail with `Alibaba MNN export with 'nms=True' only supports detect and pose models.`, and classification models with `'nms=True' is not valid for classification models.` For YOLO26 segmentation and OBB models, `nms=False` gives an output that needs no NMS, see [Output Format](#output-format).
 - **`dynamic=True` with `nms=True`**: for YOLO detection, segmentation, pose, and OBB models, the export fails with `Alibaba MNN export does not support combining 'dynamic=True' with 'nms=True'.` Use one of the two.
 - **Intermediate ONNX file**: every export leaves `yolo26n.onnx` next to `yolo26n.mnn`, and replaces an existing `yolo26n.onnx`, such as one from an earlier ONNX export with other settings. The `.mnn` file does not need it, and you can delete it.
 - **Output file**: every export of one checkpoint writes the same `yolo26n.mnn`, whatever its `imgsz`, `batch`, or `quantize`, and replaces an existing file. Rename the file before you export a second variant, and keep `.mnn` at the end of the name, for example `yolo26n_int8.mnn`: a copy named `model.mnn.bak` loaded with the class names `class0`, `class1`, and so on, and one named `detector.bin` failed with `is not a supported model format`.

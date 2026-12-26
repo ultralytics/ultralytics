@@ -22,6 +22,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from ultralytics import __version__
+from ultralytics.cfg import QUANTIZE_ALIASES
 from ultralytics.data.augment import LetterBox
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
@@ -258,7 +259,7 @@ class OCRModel(nn.Module):
         format: str = "openvino",
         output: str | Path | None = None,
         imgsz: int | list[int] | tuple[int, int] | None = None,
-        workspace: float = 4.0,
+        workspace: float | None = 4.0,
         device: str | int | None = None,
         **kwargs: Any,
     ) -> Path:
@@ -269,7 +270,7 @@ class OCRModel(nn.Module):
             for k, v in kwargs.items()
             if k != "model"
             and not (k == "mode" and v == "export")
-            and not (k == "quantize" and v in {None, 16})
+            and not (k == "quantize" and QUANTIZE_ALIASES.get(str(v).lower(), v) in {None, 16})
             and not (k == "optimize" and isinstance(v, bool) and fmt in {"engine", "tensorrt"})
             and (k not in DEFAULT_CFG_DICT or v != DEFAULT_CFG_DICT[k])
         }:
@@ -412,6 +413,12 @@ class _OCRRuntime(BaseBackend):
         self.names, self.task, self.dynamic = {0: "text"}, "ocr", True
 
     def load_model(self, weight: OCRModel | str | Path) -> None:
+        if isinstance(weight, (str, Path)) and Path(weight).suffix.lower() == ".pt":
+            from ultralytics.nn.tasks import load_checkpoint
+
+            loaded = load_checkpoint(weight)[0]
+            if isinstance(loaded, OCRModel):
+                weight = loaded
         if isinstance(weight, OCRModel):
             self.format = "pt"
             self.device = select_device(self._dev_arg, verbose=False)

@@ -196,7 +196,7 @@ class STrack(BaseTrack):
         if self.angle is None:
             LOGGER.warning("`angle` attr not found, returning `xywh` instead.")
             return self.xywh
-        return np.concatenate([self.xywh, self.angle[None]])
+        return np.append(self.xywh, self.angle)
 
     @property
     def result(self) -> list[float]:
@@ -259,6 +259,7 @@ class BYTETracker:
         self.tracked_stracks: list[STrack] = []
         self.lost_stracks: list[STrack] = []
         self.removed_stracks: list[STrack] = []
+        self.removed_stracks_frame: list[STrack] = []
 
         self.frame_id = 0
         self.args = args
@@ -326,8 +327,8 @@ class BYTETracker:
             (tuple[Any, Any, np.ndarray, np.ndarray]): High-confidence results, low-confidence results, high mask, and
                 low mask.
         """
-        scores = results.conf
-        wh = (results.xywhr if hasattr(results, "xywhr") else results.xywh)[:, 2:4]
+        scores = np.asarray(results.conf)  # keep masks numpy; numpy coerces a 1-element torch bool mask via __index__
+        wh = np.asarray((results.xywhr if hasattr(results, "xywhr") else results.xywh)[:, 2:4])
         valid = (wh[:, 0] > 0) & (wh[:, 1] > 0)  # tlwh_to_xyah divides by height, so h=0 would give an inf Kalman mean
         remain_inds = valid & (scores >= self.args.track_high_thresh)
         inds_low = valid & (scores > self.args.track_low_thresh) & (scores < self.args.track_high_thresh)
@@ -449,9 +450,14 @@ class BYTETracker:
             self._apply_matches(matches, r_tracked_stracks, detections_second, activated, refind)
         else:
             u_track = list(range(len(r_tracked_stracks)))
+        self._handle_unmatched(r_tracked_stracks, u_track, activated, lost)
 
+    def _handle_unmatched(
+        self, r_tracked: list[STrack], u_track: list[int], activated: list[STrack], lost: list[STrack]
+    ) -> None:
+        """Mark tracks that remained unmatched after second-stage association as lost."""
         for it in u_track:
-            track = r_tracked_stracks[it]
+            track = r_tracked[it]
             track.mark_lost()
             lost.append(track)
 
@@ -517,7 +523,7 @@ class BYTETracker:
         """Return extra keyword arguments forwarded to `self.track_class` in `init_track`."""
         return {}
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[STrack]:
+    def init_track(self, results: Any, img: np.ndarray | None = None) -> list[STrack]:
         """Initialize object tracking with given detections, scores, class labels, and optional ReID features."""
         if len(results) == 0:
             return []
@@ -551,6 +557,7 @@ class BYTETracker:
         self.tracked_stracks = []
         self.lost_stracks = []
         self.removed_stracks = []
+        self.removed_stracks_frame = []
         self.frame_id = 0
         self.kalman_filter = self.get_kalmanfilter()
         self.reset_id()

@@ -97,8 +97,8 @@ On your own deployment's `Predict` tab, the webcam runs inference continuously i
 
 ### View Results
 
-Inference results display the output appropriate to the model task: boxes, masks, keypoints, oriented boxes,
-classification scores, semantic coverage, or a depth map. Object results use the dataset class colors when available.
+Inference results display the output appropriate to the model task: boxes, masks, semantic coverage, a depth map,
+classification scores, keypoints, or oriented boxes. Object results use the dataset class colors when available.
 The panel also shows preprocess, inference, postprocess, and network timing.
 
 ![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
@@ -191,7 +191,7 @@ On the `Predict` tab of a deployment you own, select **Webcam** or **IP camera**
 | **Webcam**    | The browser sends frames to the endpoint one at a time and draws each result over the live feed                                                    |
 | **IP camera** | Enter an `rtsp://` or `rtsps://` URL, including any credentials, and click **Connect**; the endpoint reads the camera and streams each result back |
 
-Live inference uses the endpoint's bound API key, which only the workspace owner can load; for other team members the
+Live inference uses the endpoint's bound API key, which only a workspace owner can load; for other team members the
 webcam captures single frames and **IP camera** is unavailable, as on a model's `Predict` tab. The IP camera must be
 reachable from the internet: the endpoint refuses local network addresses such as `192.168.x.x`. Each result is for the
 newest frame, so frames are skipped when inference falls behind. Slider changes apply to the next webcam frame and
@@ -478,6 +478,19 @@ Response format varies by task:
     meters = pixels * depth["max"] / (255.0 if depth["bits"] == 8 else 65535.0)  # 0 = no depth
     ```
 
+=== "Classification"
+
+    ```json
+    {
+        "results": [
+            { "class": 0, "name": "cat", "confidence": 0.95 },
+            { "class": 1, "name": "dog", "confidence": 0.03 }
+        ]
+    }
+    ```
+
+    [Classification](../../tasks/classify.md) returns the top 5 classes by confidence, without boxes.
+
 === "Pose"
 
     ```json
@@ -495,19 +508,6 @@ Response format varies by task:
     ```
 
     The `visible` array contains per-keypoint confidence scores (0-1 floats), not COCO-style 0-2 visibility flags.
-
-=== "Classification"
-
-    ```json
-    {
-        "results": [
-            { "class": 0, "name": "cat", "confidence": 0.95 },
-            { "class": 1, "name": "dog", "confidence": 0.03 }
-        ]
-    }
-    ```
-
-    [Classification](../../tasks/classify.md) returns the top 5 classes by confidence, without boxes.
 
 === "OBB"
 

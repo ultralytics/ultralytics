@@ -90,11 +90,10 @@ class SpeedEstimator(BaseSolution):
         for box, track_id in zip(self.boxes, self.track_ids):
             self.store_tracking_history(track_id, box)
 
-            if track_id not in self.trk_hist:  # Initialize history if new track found
-                self.trk_hist[track_id] = deque(maxlen=self.max_hist)
-                self.trk_frame_ids[track_id] = self.frame_count
-
             if track_id not in self.locked_ids:  # Update history until speed is locked
+                if track_id not in self.trk_hist:  # Initialize history if new track found
+                    self.trk_hist[track_id] = deque(maxlen=self.max_hist)
+                    self.trk_frame_ids[track_id] = self.frame_count
                 trk_hist = self.trk_hist[track_id]
                 trk_hist.append(self.track_line[-1])
 

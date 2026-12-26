@@ -28,35 +28,37 @@ def _read_proto_map(file: Path, path: tuple[int, ...]) -> dict:
     """
     import mmap
 
-    def fields(buf):
-        """Yield ``(number, payload)`` for each length-delimited field of a message, stepping over varint fields."""
-        i = 0
+    with open(file, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as buf:
 
-        def varint():
-            """Decode the base-128 varint at the current offset."""
-            nonlocal i
-            v = shift = 0
-            while buf[i] & 0x80:
-                v, i, shift = v | (buf[i] & 0x7F) << shift, i + 1, shift + 7
-            v, i = v | buf[i] << shift, i + 1
-            return v
+        def fields(start: int, end: int):
+            """Yield ``(number, (start, end))`` for each length-delimited field, stepping over varint fields."""
+            i = start
 
-        while i < len(buf):
-            tag = varint()
-            if tag & 7 == 0:  # varint field, i.e. ONNX ir_version
-                varint()
-            elif tag & 7 == 2:  # length-delimited field, i.e. a nested message, string or weights blob
-                n = varint()
-                yield tag >> 3, buf[i : i + n]  # a memoryview slice, so a large payload is never copied
-                i += n
-            else:
-                return  # these protos carry no fixed-width fields
+            def varint():
+                """Decode the base-128 varint at the current offset."""
+                nonlocal i
+                v = shift = 0
+                while buf[i] & 0x80:
+                    v, i, shift = v | (buf[i] & 0x7F) << shift, i + 1, shift + 7
+                v, i = v | buf[i] << shift, i + 1
+                return v
 
-    with open(file, "rb") as f:
-        messages = [memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ))]
-    for number in path:
-        messages = [payload for m in messages for n, payload in fields(m) if n == number]
-    return {bytes(e[1]).decode(): bytes(e.get(2, b"")).decode() for e in map(dict, map(fields, messages))}
+            while i < end:
+                tag = varint()
+                if tag & 7 == 0:  # varint field, i.e. ONNX ir_version
+                    varint()
+                elif tag & 7 == 2:  # length-delimited field, i.e. a nested message, string or weights blob
+                    n = varint()
+                    yield tag >> 3, (i, min(i + n, end))  # offset slice, so a large payload is never copied
+                    i += n
+                else:
+                    return  # these protos carry no fixed-width fields
+
+        spans = [(0, len(buf))]
+        for number in path:
+            spans = [span for s, e in spans for n, span in fields(s, e) if n == number]
+        entries = (dict(fields(*s)) for s in spans)
+        return {buf[slice(*e[1])].decode(): buf[slice(*e.get(2, (0, 0)))].decode() for e in entries}
 
 
 class BaseBackend(ABC):
@@ -154,8 +156,8 @@ class BaseBackend(ABC):
         """Read Ultralytics metadata from an export without loading it or importing its framework.
 
         Single-file formats embed metadata in a length-prefixed JSON header (``.engine``), a zip entry
-        (``.torchscript``, ``.tflite``) or protobuf string map entries (``.onnx``, ``.mlpackage``), and every other
-        format writes a ``metadata.yaml`` sidecar beside or inside the export. Core AI has its own
+        (``.torchscript``, ``.pt2``, ``.tflite``) or protobuf string map entries (``.onnx``, ``.mlpackage``), and every
+        other format writes a ``metadata.yaml`` sidecar beside or inside the export. Core AI has its own
         ``metadata.json`` inside the ``.aimodel`` asset and MNN its flatbuffer ``bizCode`` string. Triton serves it over
         HTTP, so it is not read here.
 
@@ -172,13 +174,14 @@ class BaseBackend(ABC):
         try:
             if suffix == ".engine":  # 4-byte little-endian length then that many bytes of JSON
                 return BaseBackend.engine_header(p)[1]
-            if suffix in {".tflite", ".torchscript"}:  # metadata appended to or saved inside the model zip
+            if suffix in {".tflite", ".torchscript", ".pt2"}:  # metadata appended to or saved inside the model zip
                 with zipfile.ZipFile(p) as z:
                     names = z.namelist()
                     if "metadata.json" in names:  # litert-torch and single-file tflite exports
                         return json.loads(z.read("metadata.json"))
-                    name = next((n for n in names if n.endswith("extra/config.txt")), None)  # torch.jit extra file
-                    return json.loads(z.read(name)) if name else ast.literal_eval(z.read(names[0]).decode())
+                    if suffix == ".tflite":
+                        return ast.literal_eval(z.read(names[0]).decode())
+                    return json.loads(z.read(next(n for n in names if n.endswith("extra/config.txt"))))
             if suffix == ".onnx" or p.name.lower().endswith(
                 ("_imx_model", "_xilinx_model")
             ):  # ONNX packaged in a directory
@@ -195,7 +198,7 @@ class BaseBackend(ABC):
                     s = field + struct.unpack_from("<I", b, field)[0]
                     return json.loads(b[s + 4 : s + 4 + struct.unpack_from("<I", b, s)[0]])
             if suffix == ".aimodel":  # Core AI keeps it in the asset's own metadata.json
-                return json.loads((p / "metadata.json").read_text()).get("creatorDefinedMetadata", {})
+                return json.loads((p / "metadata.json").read_bytes()).get("creatorDefinedMetadata", {})
             sidecar = (p if p.is_dir() else p.parent) / "metadata.yaml"  # openvino, ncnn, paddle, saved_model, ...
             if suffix == ".pb":  # a frozen graph keeps its metadata in the sibling saved_model directory
                 sidecar = min(p.resolve().parent.glob(f"{p.stem}_saved_model*/metadata.yaml"), default=sidecar)
@@ -228,10 +231,14 @@ class BaseBackend(ABC):
         if not self.tail:
             return y
         feeds = [
-            {t.name: v[i : i + 1].astype(np.float32) for t, v in zip(self.tail.get_inputs(), y)}
+            {t.name: v[i : i + 1].astype(np.float32, copy=False) for t, v in zip(self.tail.get_inputs(), y)}
             for i in range(len(y[0]))
         ]
-        return [np.concatenate(x) for x in zip(*(self.tail.run(None, f) for f in feeds))]
+        return (
+            self.tail.run(None, feeds[0])
+            if len(feeds) == 1
+            else [np.concatenate(x) for x in zip(*(self.tail.run(None, f) for f in feeds))]
+        )
 
     def apply_metadata(self, metadata: dict | None) -> None:
         """Process and apply model metadata to backend attributes.

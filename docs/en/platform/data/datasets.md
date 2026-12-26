@@ -156,54 +156,6 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
 
     COCO annotations are automatically converted during upload. Detection (`bbox`), segmentation (`segmentation` polygons), and pose (`keypoints`) tasks are supported, and an object stored as several polygons is joined into one polygon. Classes are matched across annotation files by category name, so split files that number their categories differently keep each label on the class its own file names, and category IDs are remapped to a dense 0-indexed sequence. For converting between formats, see [format conversion tools](../../datasets/detect/index.md#port-or-convert-label-formats).
 
-=== "Classification Layouts"
-
-    Classification uploads are auto-detected from common folder layouts:
-
-    ```text
-    split/class/image.jpg
-    class/split/image.jpg
-    class/image.jpg
-    ```
-
-    Example:
-
-    ```text
-    my-classify-dataset/
-    ├── train/
-    │   ├── cats/
-    │   └── dogs/
-    └── val/
-        ├── cats/
-        └── dogs/
-    ```
-
-    Each image takes its split from a folder above its class folder whose name starts with `train`, `val` or `test` (so `train2017/` counts as `train`), or, in the `class/split/image.jpg` layout, from the split folder inside the class folder. A class folder is never read as a split, so classes such as `valve`, `test_tube` or `train_station` stay in the split their parent folder names. A flat `class/image.jpg` archive puts every image in `train` and creates no `val` split, so before training move some images with [bulk move-to-split](#bulk-move-to-split) or [split redistribution](#split-redistribution).
-
-=== "Depth"
-
-    Depth archives keep RGB images and paired targets in parallel `images/` and `depth/` folders. Targets may be
-    floating-point NPY arrays in meters or plain uint16 grayscale PNGs. PNG values are divided by `depth_scale`, which
-    defaults to `1000` (millimeters); no PNG metadata is required.
-
-    ```text
-    my-depth-dataset/
-    ├── data.yaml
-    ├── images/{train,val}/scene.jpg
-    └── depth/{train,val}/scene.png  # or scene.npy
-    ```
-
-    ```yaml
-    train: images/train
-    val: images/val
-    nc: 1
-    names: { 0: depth }
-    depth_scale: 1000 # PNG value 1000 = 1 meter
-    ```
-
-    Files pair by stem. Depth maps may use a smaller resolution than their RGB images when the aspect ratio matches.
-    See the [depth dataset format](../../datasets/depth/index.md#depth-map-format).
-
 === "Semantic Masks"
 
     Semantic archives keep images and grayscale PNG masks in parallel `images/` and `masks/` folders, where each mask
@@ -231,6 +183,54 @@ The Platform supports [Ultralytics YOLO](../../datasets/detect/index.md#ultralyt
     precedence in a semantic dataset; when a new dataset's archive also carries YOLO `.txt` or COCO labels for another
     task, those labels set the task and the masks are ignored. Connected cloud storage does not accept this layout. See
     the [PNG mask format](../../datasets/semantic/index.md#png-mask-format).
+
+=== "Depth"
+
+    Depth archives keep RGB images and paired targets in parallel `images/` and `depth/` folders. Targets may be
+    floating-point NPY arrays in meters or plain uint16 grayscale PNGs. PNG values are divided by `depth_scale`, which
+    defaults to `1000` (millimeters); no PNG metadata is required.
+
+    ```text
+    my-depth-dataset/
+    ├── data.yaml
+    ├── images/{train,val}/scene.jpg
+    └── depth/{train,val}/scene.png  # or scene.npy
+    ```
+
+    ```yaml
+    train: images/train
+    val: images/val
+    nc: 1
+    names: { 0: depth }
+    depth_scale: 1000 # PNG value 1000 = 1 meter
+    ```
+
+    Files pair by stem. Depth maps may use a smaller resolution than their RGB images when the aspect ratio matches.
+    See the [depth dataset format](../../datasets/depth/index.md#depth-map-format).
+
+=== "Classification Layouts"
+
+    Classification uploads are auto-detected from common folder layouts:
+
+    ```text
+    split/class/image.jpg
+    class/split/image.jpg
+    class/image.jpg
+    ```
+
+    Example:
+
+    ```text
+    my-classify-dataset/
+    ├── train/
+    │   ├── cats/
+    │   └── dogs/
+    └── val/
+        ├── cats/
+        └── dogs/
+    ```
+
+    Each image takes its split from a folder above its class folder whose name starts with `train`, `val` or `test` (so `train2017/` counts as `train`), or, in the `class/split/image.jpg` layout, from the split folder inside the class folder. A class folder is never read as a split, so classes such as `valve`, `test_tube` or `train_station` stay in the split their parent folder names. A flat `class/image.jpg` archive puts every image in `train` and creates no `val` split, so before training move some images with [bulk move-to-split](#bulk-move-to-split) or [split redistribution](#split-redistribution).
 
 === "NDJSON"
 
@@ -405,7 +405,7 @@ Click any image to open the fullscreen viewer with:
 - **Custom metadata**: Owners and editors can add or replace a JSON object, including nested values up to 500,000 serialized characters and top-level keys up to 128 characters
 - **Annotations**: Toggle annotation overlay visibility
 - **Class Breakdown**: Per-class label counts with color indicators
-- **Annotate**: When you have edit access, annotation controls are active immediately when the fullscreen viewer opens on desktop
+- **Annotate**: When you can edit or annotate the dataset, annotation controls are active immediately when the fullscreen viewer opens on desktop
 - **Blur faces**: Right-click the image or an annotation to [preview and apply face blurring](#blur-faces) to the image when available
 - **Rotate**: With edit access, press `R` or use the rotate button to turn the image and its annotations 90° clockwise. Platform keeps the image as first stored and renders each turn from it, so repeated turns do not degrade the image and turning back to upright restores the original. Rotation is not available for depth datasets, multispectral datasets, images stored as TIFF, or cloud storage and On Premise datasets
 - **Download**: Download the full-size image file, turned as displayed if you rotated it
@@ -525,7 +525,7 @@ The default view showing the image gallery with annotation overlays. Supports gr
 
 This tab appears when the dataset has images and its task has classes.
 
-Manage annotation classes for your dataset (view-only on phone-sized screens):
+On phone-sized screens this tab is view-only, but [Ask AI](../train/autotrain.md) can add or rename a class for you. On larger screens, manage annotation classes for your dataset:
 
 - **Class histogram**: Bar chart showing annotation count per class, sorted by frequency, with a linear/log scale toggle
 - **Class table**: Sortable, searchable table with index, name, annotation count, and image count
@@ -863,7 +863,7 @@ Copy or move images from one dataset you can edit into another, including a data
 1. In the source dataset, right-click an image in **Grid** or **Compact** view and choose **Copy** or **Cut**, or select images in **Table** view and press `Cmd/Ctrl+C` or `Cmd/Ctrl+X`. `Esc` clears the clipboard.
 2. Open the destination dataset, right-click an image and choose **Paste**, or press `Cmd/Ctrl+V`.
 
-Pasted images keep their labels, splits, and filenames, and an image identical to one the destination already holds in the same split is skipped. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
+Pasted images keep their labels, splits, and filenames, and an image identical to one the destination already holds in the same split is skipped, and its labels are not added to the image already there. **Cut** removes the pasted images from the source dataset; **Copy** leaves it unchanged. The source and destination must have the same task and compatible image channels, pose keypoint settings, and depth scale, even when the copied images have no labels. An empty destination can inherit unset image-channel and pose settings. Images cannot be pasted into a [connected dataset](#what-is-not-available-for-connected-datasets).
 
 Classes are matched by name, ignoring case except for one- and two-character names, and a destination without classes takes the source's class list. When a pasted image uses a class the destination does not have, the **Map classes** dialog asks you to map each such class to a dataset class or a new class, or to clear its **Include** checkbox to drop that class's labels; the images are pasted either way.
 
@@ -1146,9 +1146,9 @@ Ultralytics Platform supports YOLO labels, COCO JSON, [LabelMe](../integrations/
     | Detect   | `class cx cy w h`                | `0 0.5 0.5 0.2 0.3`                 |
     | Segment  | `class x1 y1 x2 y2 ...`          | `0 0.1 0.1 0.9 0.1 0.9 0.9`         |
     | Semantic | `class x1 y1 x2 y2 ...`          | `0 0.1 0.1 0.9 0.1 0.9 0.9`         |
+    | Classify | Directory structure              | `train/cats/`, `train/dogs/`        |
     | Pose     | `class cx cy w h kx1 ky1 v1 ...` | `0 0.5 0.5 0.2 0.3 0.6 0.7 2`       |
     | OBB      | `class x1 y1 x2 y2 x3 y3 x4 y4`  | `0 0.1 0.1 0.9 0.1 0.9 0.9 0.1 0.9` |
-    | Classify | Directory structure              | `train/cats/`, `train/dogs/`        |
 
     Pose visibility flags: 0=not labeled, 1=labeled but occluded, 2=labeled and visible. Semantic datasets also accept
     PNG masks instead of polygon files (see [Semantic Masks](#preparing-your-dataset)).

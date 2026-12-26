@@ -63,9 +63,9 @@ Choose where the training process runs. The [Platform walkthrough](https://www.u
 
 !!! tip "Automatic GPU Routing"
 
-    When you select a GPU cheaper than the RTX PRO 6000 and Ultralytics-managed capacity is free, the Platform runs
-    your job on an RTX PRO 6000 while still billing your selected GPU's hourly rate. Runs can finish sooner and cost
-    less than they would have on the selected GPU — the upgrade never adds time or cost.
+    When you select a GPU that costs at least $1 per hour but less than the RTX PRO 6000, and Ultralytics-managed
+    capacity is free, the Platform runs your job on an RTX PRO 6000 while still billing your selected GPU's hourly rate.
+    Runs can finish sooner and cost less than they would have on the selected GPU — the upgrade never adds time or cost.
 
 ## GPU Options
 
@@ -158,7 +158,7 @@ If training fails:
 
 1. The model is marked failed and the compute instance is terminated
 2. The model page shows an error banner with the captured error, a link to the console output, and **Diagnose with
-   AI** and a **Retry Training** action (Editor role or higher) that reopens the training dialog with the same
+   AI** and a **Retry Training** action (Editor role or higher, or an add-on that allows training) that reopens the training dialog with the same
    configuration
 3. A run that stops reporting activity for 4 hours is automatically marked failed and its compute released
 4. If cloud compute had started, elapsed GPU time is charged; failures before compute starts have no GPU usage charge

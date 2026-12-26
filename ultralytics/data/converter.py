@@ -5,27 +5,30 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import math
 import os
 import random
 import shutil
+import ssl
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import AsyncExitStack
+from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
 import cv2
 import numpy as np
 from PIL import Image
 
-from ultralytics.data.utils import get_split_fraction, read_mask
+from ultralytics.data.utils import DEPTH_PNG_SCALE, check_depth_scale, get_split_fraction, read_mask
 from ultralytics.utils import (
     ASSETS_URL,
     LOGGER,
     NUM_THREADS,
     PLATFORM_URL,
+    REQUEST_HEADERS,
     SETTINGS,
     TQDM,
     WINDOWS,
@@ -244,6 +247,38 @@ def coco80_to_coco91_class() -> list[int]:
     ]
 
 
+def _convert_coco_polygon_to_yolo(
+    seg, box: list[float], w: int, h: int, dtype=np.float64
+) -> tuple[list[float], bool, bool]:
+    """Convert a COCO polygon list to normalized YOLO segment coordinates, falling back to a box polygon.
+
+    Returns:
+        coords (list[float]): Normalized [x1, y1, ...] polygon coordinates.
+        fell_back (bool): True if `seg` had no valid polygon and fell back to `box`.
+        partial (bool): True if `seg` was not a list or any entry was dropped.
+    """
+    polygons = (
+        [
+            p
+            for p in seg
+            if isinstance(p, list) and len(p) >= 6 and not len(p) % 2 and all(isinstance(c, (int, float)) for c in p)
+        ]
+        if isinstance(seg, list)
+        else []
+    )
+    if not polygons:
+        cx, cy, bw, bh = box[1:]
+        x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
+        return [x1, y1, x2, y1, x2, y2, x1, y2], True, True
+    scale = np.array([w, h], dtype=dtype)
+    pts = (
+        np.concatenate(merge_multi_segment(polygons), axis=0)
+        if len(polygons) > 1
+        else np.array(polygons[0], dtype=dtype).reshape(-1, 2)
+    )
+    return (pts / scale).reshape(-1).tolist(), False, len(polygons) < len(seg)
+
+
 def convert_coco(
     labels_dir: str = "../coco/annotations/",
     save_dir: str = "coco_converted/",
@@ -294,87 +329,64 @@ def convert_coco(
             data = json.load(f)
 
         # Create image dict
-        images = {f"{x['id']:d}": x for x in data["images"]}
+        images = {x["id"]: x for x in data["images"]}
         # Create image-annotations dict
         annotations = defaultdict(list)
         for ann in data["annotations"]:
             annotations[ann["image_id"]].append(ann)
-        if use_segments and any(
-            isinstance(a.get("segmentation"), dict) and not a.get("iscrowd") for a in data["annotations"]
+        if (
+            use_segments
+            and not use_keypoints
+            and any(isinstance(a.get("segmentation"), dict) and not a.get("iscrowd") for a in data["annotations"])
         ):
             check_requirements("faster-coco-eval>=1.6.7")  # decodes RLE masks
             from faster_coco_eval.core.mask import decode, segmToRle
 
         dropped = False
+        created_dirs = set()
         # Write labels file
         for img_id, anns in TQDM(annotations.items(), desc=f"Annotations {json_file}"):
-            img = images[f"{img_id:d}"]
+            img = images[img_id]
             h, w = img["height"], img["width"]
             f = Path(img["coco_url"]).relative_to("http://images.cocodataset.org") if lvis else Path(img["file_name"])
 
-            bboxes = []
-            segments = []
-            keypoints = []
+            rows = []
             for ann in anns:
                 if ann.get("iscrowd", False):
                     continue
                 # The COCO box format is [top left x, top left y, width, height]
-                box = np.array(ann["bbox"], dtype=np.float64)
-                box[:2] += box[2:] / 2  # xy top-left corner to center
-                box[0:4:2] /= w  # normalize x
-                box[1:4:2] /= h  # normalize y
-                if box[2] <= 0 or box[3] <= 0:  # if w <= 0 or h <= 0
+                bx, by, bw, bh = ann["bbox"]
+                if bw <= 0 or bh <= 0:  # if w <= 0 or h <= 0
                     continue
 
                 cls = coco80[ann["category_id"] - 1] if cls91to80 else ann["category_id"] - 1  # class
-                box = [cls, *box.tolist()]
+                box = [cls, (bx + bw / 2) / w, (by + bh / 2) / h, bw / w, bh / h]
                 if use_keypoints:
-                    if not any((ann.get("keypoints") or [])[2::3]):  # no labeled keypoints, ignored by COCO eval
+                    k = ann.get("keypoints") or []
+                    if not any(k[2::3]):  # no labeled keypoints, ignored by COCO eval
                         continue
-                    keypoints.append(
-                        box + (np.array(ann["keypoints"]).reshape(-1, 3) / np.array([w, h, 1])).reshape(-1).tolist()
-                    )
-                bboxes.append(box)
-                if use_segments:
+                    rows.append(box + [v for i in range(0, len(k), 3) for v in (k[i] / w, k[i + 1] / h, k[i + 2])])
+                elif use_segments:
                     seg = ann.get("segmentation")
                     if isinstance(seg, dict) and seg.get("size") == [h, w]:  # RLE mask, decode its outer contours
                         mask = decode(segmToRle(seg, w, h))
                         contours = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
                         seg = [c.ravel().tolist() for c in contours]
-                    polygons = (
-                        [
-                            p
-                            for p in seg or []
-                            if isinstance(p, list)
-                            and len(p) >= 6
-                            and not len(p) % 2
-                            and all(isinstance(c, (int, float)) for c in p)
-                        ]
-                        if isinstance(seg, list)
-                        else []
-                    )
-                    if not polygons:
-                        dropped = True
-                        cx, cy, bw, bh = box[1:]
-                        x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
-                        segments.append([cls, x1, y1, x2, y1, x2, y2, x1, y2])
-                    elif len(polygons) > 1:
-                        s = merge_multi_segment(polygons)
-                        s = (np.concatenate(s, axis=0) / np.array([w, h])).reshape(-1).tolist()
-                        segments.append([cls, *s])
-                    else:
-                        s = [j for i in polygons for j in i]  # all segments concatenated
-                        s = (np.array(s).reshape(-1, 2) / np.array([w, h])).reshape(-1).tolist()
-                        segments.append([cls, *s])
+                    s, fell_back, _ = _convert_coco_polygon_to_yolo(seg, box, w, h)
+                    dropped |= fell_back
+                    rows.append([cls, *s])
+                else:
+                    rows.append(box)
 
             # Write inside fn, absolute and '..' file_names (e.g. Label Studio upload paths) keep only the file name
             label_file = (fn / (f.name if f.anchor or ".." in f.parts else f)).with_suffix(".txt")
-            label_file.parent.mkdir(parents=True, exist_ok=True)  # file_name may include subfolders
+            if (parent := label_file.parent) not in created_dirs:
+                parent.mkdir(parents=True, exist_ok=True)  # file_name may include subfolders
+                created_dirs.add(parent)
             with open(label_file, "a" if lvis else "x", encoding="utf-8") as file:  # "x" rejects images sharing a label
-                rows = keypoints if use_keypoints else segments if use_segments else bboxes
                 file.writelines(("%g " * len(line)).rstrip() % line + "\n" for line in dict.fromkeys(map(tuple, rows)))
 
-        if dropped and not use_keypoints:  # segments are unused when keypoints own the output
+        if dropped:
             LOGGER.warning(
                 f"{json_file}: annotations without a usable polygon, because the segmentation is missing, "
                 "empty, or not a point list or RLE mask, use a segment shaped like their bounding box."
@@ -538,7 +550,7 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
         orig_label_path = orig_label_dir / f"{image_name}.txt"
         save_path = save_dir / f"{image_name}.txt"
 
-        with orig_label_path.open("r") as f, save_path.open("w") as g:
+        with orig_label_path.open("r", encoding="utf-8") as f, save_path.open("w", encoding="utf-8") as g:
             lines = f.readlines()
             for line in lines:
                 parts = line.strip().split()
@@ -564,8 +576,12 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
         for image_path in TQDM(image_paths, desc=f"Processing {phase} images"):
             if image_path.suffix != ".png" or not (orig_label_dir / f"{image_path.stem}.txt").is_file():
                 continue  # skip non-PNG files and unlabeled background images
-            img = cv2.imread(str(image_path))
-            h, w = img.shape[:2]
+            with open(image_path, "rb") as f:
+                hdr = f.read(24)
+            if len(hdr) == 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+                w, h = int.from_bytes(hdr[16:20], "big"), int.from_bytes(hdr[20:24], "big")
+            else:
+                h, w = imread(image_path).shape[:2]
             convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
 
 
@@ -580,7 +596,8 @@ def min_index(arr1: np.ndarray, arr2: np.ndarray):
         (tuple[int, int]): A tuple (idx1, idx2) where idx1 is the index in arr1 and idx2 is the index in arr2 of the
             pair with the shortest distance.
     """
-    dis = ((arr1[:, None, :] - arr2[None, :, :]) ** 2).sum(-1)
+    # Keep coordinate differences in C-order (2, N, M) planes for contiguous axis-0 reduction
+    dis = (np.subtract(arr1.T[:, :, None], arr2.T[:, None, :], order="C") ** 2).sum(0)
     return np.unravel_index(np.argmin(dis, axis=None), dis.shape)
 
 
@@ -681,7 +698,8 @@ def yolo_bbox2segment(
         boxes[:, 0:4:2] *= w
         boxes[:, 1:4:2] *= h
         res = sam_model(label["im_file"], bboxes=xywh2xyxy(boxes), verbose=False, save=False, device=device)[0]
-        label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]  # kept masks
+        if res.masks is not None:
+            label["segments"], label["cls"] = res.masks.xyn, label["cls"][res.boxes.cls.int().cpu().numpy()]
 
     save_dir = Path(save_dir) if save_dir else Path(im_dir).parent / "labels-segment"
     for label in dataset.labels:
@@ -972,14 +990,9 @@ async def _convert_ndjson_to_yolo(
     task = dataset_record.get("task", "detect")
     is_classification = task == "classify"
     is_depth = task == "depth"
-    depth_scale = dataset_record.get("depth_scale", 1000)
-    if is_depth and (
-        not isinstance(depth_scale, (int, float))
-        or isinstance(depth_scale, bool)
-        or not math.isfinite(depth_scale)
-        or depth_scale <= 0
-    ):
-        raise ValueError("Depth datasets require a positive finite depth_scale")
+    depth_scale = dataset_record.get("depth_scale", DEPTH_PNG_SCALE)
+    if is_depth:
+        check_depth_scale(depth_scale)
     class_names = {int(k): v for k, v in dataset_record.get("class_names", {}).items()}
     if is_classification:
         image_records = [r for r in image_records if r.get("annotations", {}).get("classification")]
@@ -1013,7 +1026,7 @@ async def _convert_ndjson_to_yolo(
                 r["url"] = (ndjson_path.parent / local_path / "images" / split / source_name).resolve()
             # Preserve safe content hashes already present in the filename or URL while indexes prevent collisions.
             # Depth targets use the same stem, so image and target URLs follow the same output mechanics.
-            suffix = source_name.rsplit(".", 1)[-1]
+            suffix = Path(source_name).suffix[1:]
             stems = (Path(clean_url(r.get("url") or "")).stem, Path(source_name).stem)
             content_hash = next(
                 (s.lower() for s in stems if len(s) == 32 and all(c in "0123456789abcdef" for c in s)), None
@@ -1135,6 +1148,51 @@ async def _convert_ndjson_to_yolo(
             return None
         return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
+    @lru_cache(maxsize=1024)
+    def route(origin):
+        """Return the connections and headers for a scheme and host, with proxies and credentials from the environment."""
+        proxy = requests.utils.select_proxy(origin, requests.utils.get_environ_proxies(origin))
+        if proxy:
+            proxy = requests.utils.prepend_scheme_if_needed(proxy, "http")
+        request = requests.Request("GET", origin, headers=REQUEST_HEADERS)
+        return (
+            adapter.proxy_manager_for(proxy, ssl_context=context) if proxy else adapter.poolmanager,
+            dict(requests.Session().prepare_request(request).headers),
+        )
+
+    def fetch(url, path, pooled):
+        """Download a URL to a path and link it into the pool, or return the error response."""
+        for _ in range(11):  # up to 10 redirects
+            connections, headers = route("{0.scheme}://{0.netloc}".format(urlsplit(url)))
+            response = connections.request(
+                "GET",
+                requests.utils.urldefragauth(url),  # logins are sent in the headers only
+                headers=headers,
+                timeout=30,
+                retries=False,
+                redirect=False,
+                enforce_content_length=True,
+            )
+            location = response.get_redirect_location()
+            if not location:
+                break
+            url = urljoin(url, location)
+        if response.status >= 300:  # also redirects without or beyond a valid location
+            return response
+        # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
+        tmp = path.with_name(f".{path.name}.{uuid4().hex}")
+        try:
+            tmp.write_bytes(response.data)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+        if pooled:  # an existing entry wins, and a failed link just skips pooling
+            try:
+                pool.mkdir(parents=True, exist_ok=True)
+                os.link(path, pooled)
+            except OSError:
+                pass
+
     async def ensure_file(path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
         if path.exists():
@@ -1155,45 +1213,27 @@ async def _convert_ndjson_to_yolo(
             except OSError:
                 pass  # not pooled yet, or links unsupported here: download it
         for attempt in range(3):
-            error = None
             delay = 2**attempt
             try:
-                async with session.get(url) as response:
-                    response.raise_for_status()
-                    data = await response.read()
-                # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
-                tmp = path.with_name(f".{path.name}.{uuid4().hex}")
-                try:
-                    tmp.write_bytes(data)
-                    os.replace(tmp, path)
-                finally:
-                    tmp.unlink(missing_ok=True)
-                if pooled:  # an existing entry wins, and a failed link just skips pooling
-                    try:
-                        pool.mkdir(parents=True, exist_ok=True)
-                        os.link(path, pooled)
-                    except OSError:
-                        pass
-                return True
-            except aiohttp.ClientResponseError as e:
-                error = e
-                retry_after = (e.headers or {}).get("Retry-After", "")
+                response = await asyncio.get_running_loop().run_in_executor(executor, fetch, url, path, pooled)
+                if not response:
+                    return True
+                error = f"HTTP {response.status}"
+                retry_after = response.headers.get("Retry-After", "")
                 if retry_after.isdecimal():
                     delay = max(delay, min(60, int(retry_after)))
-                if e.status not in {408, 429} and e.status < 500:
-                    LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")
+                if response.status not in {408, 429} and response.status < 500:
+                    LOGGER.warning(f"Failed to download {clean_url(url)}: {error}")
                     return False
-            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-                error = e
+            except HTTPError as e:
+                error = type(e).__name__
             except Exception as e:  # OSError, disk full, permissions — not transient, don't retry
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
             if attempt < 2:
                 await asyncio.sleep(delay)
             else:
-                LOGGER.warning(
-                    f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"
-                )
+                LOGGER.warning(f"Failed to download {clean_url(url)} after 3 attempts: {error}")
         return False
 
     async def process_record(record):
@@ -1228,25 +1268,17 @@ async def _convert_ndjson_to_yolo(
             pbar.update(1)
             return ok
 
+    import requests  # scoped as slow import
+    from urllib3.exceptions import HTTPError
+
     # Keep download concurrency high without creating one live coroutine per record for very large datasets.
     semaphore = asyncio.Semaphore(min(128, len(image_records)))
-    async with AsyncExitStack() as stack:
-        if not local_path:  # local manifests with a path copy all images from disk
-            check_requirements("aiohttp")
-            import ssl
-
-            import aiohttp
-            import certifi
-
-            context = ssl.create_default_context()
-            context.load_verify_locations(certifi.where())  # python.org macOS builds ship without root certificates
-            session = await stack.enter_async_context(
-                aiohttp.ClientSession(
-                    trust_env=True,
-                    timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30),
-                    connector=aiohttp.TCPConnector(ssl=context),
-                )
-            )
+    # Trust the system certificates and the bundle of requests, whose adapter provides the connection pools and proxies.
+    # Its own sessions are slower than urllib3 and store cookies, which threads cannot share.
+    context = ssl.create_default_context()
+    context.load_verify_locations(requests.certs.where())
+    with closing(requests.adapters.HTTPAdapter()) as adapter, ThreadPoolExecutor(max_workers=100) as executor:
+        adapter.init_poolmanager(100, 100, ssl_context=context)  # hosts, connections per host
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "

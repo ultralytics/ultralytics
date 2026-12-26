@@ -149,7 +149,7 @@ class ONNXBackend(BaseBackend):
 
     Loads and runs inference with ONNX models (.onnx files) using either Microsoft ONNX Runtime with CUDA,
     ROCm/MIGraphX, CoreML, or Windows ML execution providers, or OpenCV DNN for lightweight CPU inference. Supports IO
-    binding for optimized GPU inference with static input shapes.
+    binding for optimized GPU inference with static output shapes.
     """
 
     def __init__(
@@ -182,7 +182,7 @@ class ONNXBackend(BaseBackend):
         """
         if not isinstance(self.device, torch.device):  # 'tpu' or 'vulkan' device strings run on CPU
             self.device = torch.device("cpu")
-        cuda = torch.cuda.is_available() and self.device.type != "cpu"
+        cuda = torch.cuda.is_available() and self.device.type == "cuda"
 
         self.apply_metadata(self.read_metadata(weight))
         w = Path(weight)
@@ -194,7 +194,7 @@ class ONNXBackend(BaseBackend):
             LOGGER.info(f"Loading {weight} for ONNX OpenCV DNN inference...")
             import cv2
 
-            self.net = cv2.dnn.readNetFromONNX(weight)
+            self.net = cv2.dnn.readNetFromONNX(str(weight))
         else:
             # ONNX Runtime
             LOGGER.info(f"Loading {weight} for ONNX Runtime inference...")
@@ -229,16 +229,16 @@ class ONNXBackend(BaseBackend):
                 if self.session_options is None:
                     self.session_options = onnxruntime.SessionOptions()
                     if not os.getenv("ORT_INTRA_OP_NUM_THREADS"):  # ORT default pool sizes to host cores
-                        import psutil  # scoped as slow import
-
-                        n = psutil.cpu_count(logical=False) or os.cpu_count()  # physical cores
-                        self.session_options.intra_op_num_threads = min(8, cpu_threads(n))
+                        self.session_options.intra_op_num_threads = cpu_threads()
                 if cuda and LINUX and hasattr(onnxruntime, "preload_dlls"):
                     onnxruntime.preload_dlls()  # load pip-installed CUDA libraries that torch does not load itself
                 # Select execution provider
                 available = onnxruntime.get_available_providers()
                 if cuda and "CUDAExecutionProvider" in available:
-                    providers = [("CUDAExecutionProvider", {"device_id": self.device.index}), "CPUExecutionProvider"]
+                    providers = [
+                        ("CUDAExecutionProvider", {"device_id": self.device.index or 0}),
+                        "CPUExecutionProvider",
+                    ]
                 elif self.device.type == "mps" and "CoreMLExecutionProvider" in available:
                     # Dynamic-shape nodes run on CPU: the default NeuralNetwork format returns wrong outputs for them
                     flags = "COREML_FLAG_ONLY_ALLOW_STATIC_INPUT_SHAPES"
@@ -279,7 +279,7 @@ class ONNXBackend(BaseBackend):
             self.output_names = [x.name for x in self.session.get_outputs()]
 
             # Check if dynamic shapes
-            self.dynamic = isinstance(self.session.get_outputs()[0].shape[0], str)
+            self.dynamic = any(not isinstance(d, int) for d in self.session.get_inputs()[0].shape)
             self.fp16 = "float16" in self.session.get_inputs()[0].type
 
             # Setup IO binding for CUDA and MIGraphX
@@ -289,14 +289,14 @@ class ONNXBackend(BaseBackend):
                 self.bindings = []
                 for output in self.session.get_outputs():
                     torch_dtype, np_dtype = _ORT_DTYPES.get(output.type, (torch.float32, np.float32))
-                    y_tensor = torch.empty(output.shape, dtype=torch_dtype).to(self.device)
+                    y_tensor = torch.empty(output.shape, dtype=torch_dtype, device=self.device)
                     if rocm:  # the MIGraphX plugin EP binds GPU tensors through DLPack
                         self.io.bind_ortvalue_output(output.name, onnxruntime.OrtValue.from_dlpack(y_tensor))
                     else:
                         self.io.bind_output(
                             name=output.name,
                             device_type=self.device.type,
-                            device_id=self.device.index if cuda else 0,
+                            device_id=self.device.index or 0,
                             element_type=np_dtype,
                             shape=tuple(y_tensor.shape),
                             buffer_ptr=y_tensor.data_ptr(),
@@ -337,7 +337,7 @@ class ONNXBackend(BaseBackend):
                 self.io.bind_input(
                     name=self.session.get_inputs()[0].name,
                     device_type=im.device.type,
-                    device_id=im.device.index if im.device.type == "cuda" else 0,
+                    device_id=im.device.index or 0 if im.device.type == "cuda" else 0,
                     element_type=np.float16 if self.fp16 else np.float32,
                     shape=tuple(im.shape),
                     buffer_ptr=im.data_ptr(),
@@ -406,7 +406,7 @@ class ONNXIMXBackend(ONNXBackend):
         self.apply_metadata(self.read_metadata(w))
 
     def forward(self, im: torch.Tensor) -> np.ndarray | list[np.ndarray] | tuple[np.ndarray, ...]:
-        """Run IMX inference with task-specific output concatenation for detect, pose, and segment tasks.
+        """Run IMX inference with task-specific output concatenation for detect, segment, and pose tasks.
 
         Args:
             im (torch.Tensor): Input image tensor in BCHW format, normalized to [0, 1].
@@ -418,7 +418,7 @@ class ONNXIMXBackend(ONNXBackend):
 
         if self.task == "detect":
             # boxes, conf, cls
-            return np.concatenate([y[0], y[1][:, :, None], y[2][:, :, None]], axis=-1)
+            return np.concatenate([y[0], y[1][:, :, None], y[2][:, :, None]], axis=-1, dtype=y[0].dtype)
         elif self.task == "pose":
             # boxes, conf, cls, kpts
             return np.concatenate([y[0], y[1][:, :, None], y[2][:, :, None], y[3]], axis=-1, dtype=y[0].dtype)

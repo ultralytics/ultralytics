@@ -381,7 +381,6 @@ class Model(torch.nn.Module):
         from datetime import datetime
 
         from ultralytics import __version__
-        from ultralytics.utils.torch_utils import qat_state, strip_qat
 
         updates = {
             "date": datetime.now().astimezone().isoformat(),
@@ -401,15 +400,12 @@ class Model(torch.nn.Module):
             )
             return
 
-        state = qat_state(self.model) if isinstance(self.model, torch.nn.Module) else None
         model = (
             deepcopy(self.model).half().to(memory_format=torch.contiguous_format)
             if isinstance(self.model, torch.nn.Module)
             else self.model
         )
-        if isinstance(model, torch.nn.Module):
-            strip_qat(model)
-        updates = {"ema": None, "model": model, "modelopt": state, **updates}
+        updates = {"ema": None, "model": model, **updates}
         torch.save({**self.ckpt, **updates}, filename)
 
     def info(self, detailed: bool = False, verbose: bool = True, imgsz: int | list[int] = 640):
@@ -665,7 +661,7 @@ class Model(torch.nn.Module):
         """Select the depth scale calibration on a small labeled set (depth task only).
 
         Runs a validation pass, then fits the global log-affine ``d' = exp(a·log d + b)`` against
-        ground-truth depth via :func:`fit_calibration_selective` — the same "calibrate only if it
+        ground-truth depth via ``fit_calibration_selective`` — the same "calibrate only if it
         helps" policy as trainer auto-calibration (identity / current / scale-only chosen by held-out δ1) —
         which writes ``(a, b)`` into the head's ``cal_a``/``cal_b`` buffers. No gradient training
         and the decoder weights are untouched, so it cannot degrade the relative depth structure.
@@ -780,7 +776,8 @@ class Model(torch.nn.Module):
                 - format (str): Export format (e.g., 'onnx', 'engine', 'coreml').
                 - quantize (int | str): Precision, e.g. 16 (FP16) or 8 (INT8); 32/None is FP32.
                 - device (str): Device to run the export on.
-                - workspace (int): Maximum memory workspace size for TensorRT engines.
+                - workspace (float | None): Maximum memory workspace size in GiB for TensorRT engines.
+                - optimize (bool): Higher compiler optimization for DEEPX and TensorRT (slower build, faster inference).
                 - nms (bool | None): None for raw output, True to embed NMS, or False for the NMS-free head where available.
                 - simplify (bool): Simplify ONNX model.
 
@@ -815,10 +812,10 @@ class Model(torch.nn.Module):
         except Exception:
             formats = export_formats()
             export_format = args.get("format", DEFAULT_CFG_DICT["format"])
-            fmt = str(export_format).lower()
-            if fmt != "rdk":
-                format_name = dict(zip(formats["Argument"], formats["Format"])).get(fmt, export_format)
-                LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
+            format_name = dict(zip(formats["Argument"], formats["Format"])).get(
+                str(export_format).lower(), export_format
+            )
+            LOGGER.info(f"Export to {format_name} in the cloud with Ultralytics Platform: {PLATFORM_URL}")
             raise
 
     def train(
@@ -882,7 +879,11 @@ class Model(torch.nn.Module):
         if isinstance(args.get("data"), (list, tuple)):  # fine-tune a single base model across multiple datasets
             from ultralytics.engine.trainer import MultiTrainer
 
-            use_python_trainer = trainer is not None or self.callbacks != callbacks.get_default_callbacks()
+            use_python_trainer = (
+                trainer is not None
+                or bool(args.get("augmentations"))
+                or self.callbacks != callbacks.get_default_callbacks()
+            )
             self.trainer = MultiTrainer(
                 (trainer or self._smart_load("trainer")) if use_python_trainer else None,
                 args,

@@ -14,8 +14,8 @@ import torch
 from ultralytics import YOLO
 from ultralytics.solutions.config import SolutionConfig
 from ultralytics.utils import ASSETS_URL, LOGGER, ops
-from ultralytics.utils.checks import check_imshow, check_requirements
-from ultralytics.utils.plotting import FONT, Annotator
+from ultralytics.utils.checks import check_imshow
+from ultralytics.utils.plotting import Annotator
 
 
 class BaseSolution:
@@ -26,10 +26,6 @@ class BaseSolution:
     object counting, pose estimation, and analytics.
 
     Attributes:
-        LineString: Class for creating line string geometries from shapely.
-        Polygon: Class for creating polygon geometries from shapely.
-        Point: Class for creating point geometries from shapely.
-        prep: Prepared geometry function from shapely for optimized spatial operations.
         CFG (dict[str, Any]): Configuration dictionary loaded from YAML file and updated with kwargs.
         LOGGER: Logger instance for solution-specific logging.
         annotator: Annotator instance for drawing on images.
@@ -41,7 +37,7 @@ class BaseSolution:
         confs (list[float]): Confidence scores from tracking results.
         track_line: Current track line for storing tracking history.
         masks: Segmentation masks from tracking results.
-        r_s: Region or line geometry object for spatial operations.
+        r_s (np.ndarray | None): Region or line points as a float32 contour for OpenCV point-in-polygon tests.
         frame_no (int): Current frame number for logging purposes.
         region (list[tuple[int, int]]): List of coordinate tuples defining region of interest.
         line_width (int): Width of lines used in visualizations.
@@ -86,20 +82,13 @@ class BaseSolution:
         self.CFG = vars(SolutionConfig().update(**kwargs))
         self.LOGGER = LOGGER  # Store logger object to be used in multiple solution classes
 
-        check_requirements("shapely>=2.0.0")
-        from shapely.geometry import LineString, Point, Polygon
-        from shapely.prepared import prep
-
-        self.LineString = LineString
-        self.Polygon = Polygon
-        self.Point = Point
-        self.prep = prep
         self.annotator = None  # Initialize annotator
         self.tracks = None
         self.track_data = None
         self.boxes = []
         self.clss = []
         self.track_ids = []
+        self.confs = []
         self.track_line = None
         self.masks = None
         self.r_s = None
@@ -110,7 +99,7 @@ class BaseSolution:
         self.region = self.CFG["region"]  # Store region data for other classes usage
         self.line_width = self.CFG["line_width"]
 
-        # Load Model and store additional information (classes, show_conf, show_label)
+        # Load Model and store additional information (classes, show_conf, show_labels)
         if self.CFG["model"] is None:
             self.CFG["model"] = "yolo26n.pt"
         self.model = YOLO(self.CFG["model"])
@@ -120,7 +109,7 @@ class BaseSolution:
         self.show_labels = self.CFG["show_labels"]
         self.device = self.CFG["device"]
 
-        self.track_add_args = {  # Tracker additional arguments for advance configuration
+        self.track_add_args = {  # Tracker additional arguments for advanced configuration
             k: self.CFG[k] for k in ("iou", "conf", "device", "max_det", "quantize", "tracker", "imgsz")
         }  # verbose must be passed to track method; setting it False in YOLO still logs the track information.
 
@@ -211,7 +200,7 @@ class BaseSolution:
         """
         # Store tracking history
         self.track_line = self.track_history[track_id]
-        self.track_line.append(tuple(box.reshape(-1, 2).mean(dim=0).tolist()))  # (x, y) center as Python floats
+        self.track_line.append(tuple(box.reshape(-1, 2).float().mean(dim=0).tolist()))  # (x, y) center as Python floats
         if len(self.track_line) > 30:
             self.track_line.pop(0)
 
@@ -236,13 +225,43 @@ class BaseSolution:
         """
         return torch.cat([box.amin(0), box.amax(0)]) if isinstance(box, torch.Tensor) and box.numel() > 4 else box
 
+    def _box_centers(self) -> np.ndarray:
+        """Return (N, 2) float center coordinates for `self.boxes` (xyxy or OBB corners)."""
+        if not len(self.boxes):
+            return np.empty((0, 2))
+        if isinstance(self.boxes, torch.Tensor):
+            boxes = self.boxes.flatten(1).cpu().numpy().T  # rows of 2 or 4 corners
+            half = len(boxes) // 2  # row of the corner opposite the first
+            return (np.add(boxes[:2], boxes[half : half + 2], dtype=np.float64) / 2).T
+        return np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in map(self.get_enclosing_box, self.boxes)])
+
+    @staticmethod
+    def _polygon_tests(polygons: list[list[tuple[float, float]]]) -> tuple:
+        """Return `(a, b, corners, rows)` for `_count_inside`: `a @ point > b` tests being right of each edge, `corners`
+        are the heights of the edge ends, and `rows` are the edges of each polygon.
+        """
+        rings = [np.array([*points, points[0]], np.float64) for points in polygons]
+        p = np.concatenate(rings)
+        ends = np.cumsum([len(ring) for ring in rings]) - 1
+        (x, y), (dx, dy) = p[:-1].T, np.diff(p, axis=0).T
+        sign = np.where(dy < 0, -1, 1)
+        sign[ends[:-1]] = 0  # the gap between two polygons is not an edge
+        rows = [slice(end - len(ring) + 1, end) for end, ring in zip(ends.tolist(), rings)]
+        return np.stack([dy * sign, -dx * sign], 1), ((x * dy - y * dx) * sign)[:, None], p[:, 1:], rows
+
+    @staticmethod
+    def _count_inside(tests: tuple, centers: np.ndarray) -> list[int]:
+        """Count the (N, 2) centers inside each polygon, i.e. with an odd number of its edges to their left."""
+        a, b, corners, rows = tests
+        below = centers[:, 1] > corners
+        crossed = (a.dot(centers.T) > b) & (below[1:] != below[:-1])
+        return [int(np.count_nonzero(np.logical_xor.reduce(crossed[r]))) for r in rows]
+
     def initialize_region(self) -> None:
         """Initialize the counting region and line segment based on configuration settings."""
         if self.region is None:
             self.region = [(10, 200), (540, 200), (540, 180), (10, 180)]
-        self.r_s = (
-            self.Polygon(self.region) if len(self.region) >= 3 else self.LineString(self.region)
-        )  # region or line
+        self.r_s = np.array(self.region, dtype=np.float32)  # region or line
 
     def display_output(self, plot_im: np.ndarray) -> None:
         """Display the processed frame in an OpenCV window when `show=True` and the environment supports it.
@@ -307,11 +326,11 @@ class SolutionAnnotator(Annotator):
 
     Attributes:
         im (np.ndarray): The image being annotated.
-        line_width (int): Thickness of lines used in annotations.
-        font_size (int): Size of the font used for text annotations.
-        font (str): Path to the font file used for text rendering.
+        lw (int): Line width for drawing.
+        tf (int): Font thickness for OpenCV text rendering.
+        sf (float): Font scale for OpenCV text rendering.
         pil (bool): Whether to use PIL for text rendering.
-        example (str): Example text used to detect non-ASCII labels for PIL rendering.
+        font (ImageFont.FreeTypeFont | ImageFont.ImageFont): Font used for PIL text annotations.
 
     Methods:
         draw_region: Draw a region using specified points, colors, and thickness.
@@ -335,27 +354,6 @@ class SolutionAnnotator(Annotator):
         ... )
     """
 
-    def __init__(
-        self,
-        im: np.ndarray,
-        line_width: int | None = None,
-        font_size: int | None = None,
-        font: str = FONT,
-        pil: bool = False,
-        example: str = "abc",
-    ):
-        """Initialize the SolutionAnnotator class with an image for annotation.
-
-        Args:
-            im (np.ndarray): The image to be annotated.
-            line_width (int, optional): Line thickness for drawing on the image.
-            font_size (int, optional): Font size for text annotations.
-            font (str): Path to the font file.
-            pil (bool): Indicates whether to use PIL for rendering text.
-            example (str): Example text used to detect non-ASCII labels for PIL rendering.
-        """
-        super().__init__(im, line_width, font_size, font, pil, example)
-
     def draw_region(
         self,
         reg_pts: list[tuple[int, int]],
@@ -365,7 +363,7 @@ class SolutionAnnotator(Annotator):
         """Draw a region or line on the image.
 
         Args:
-            reg_pts (list[tuple[int, int]]): Region points (for line 2 points, for region 4+ points).
+            reg_pts (list[tuple[int, int]]): Region points (for line 2 points, for region 3+ points).
             color (tuple[int, int, int]): BGR color value for the region (OpenCV format).
             thickness (int): Line thickness for drawing the region.
         """
@@ -775,7 +773,7 @@ class SolutionAnnotator(Annotator):
 
         x_center, y_center = int((box[0] + box[2]) / 2), int((box[1] + box[3]) / 2)  # Bounding-box center
         text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, self.sf - 0.15, self.tf)[0]  # Get size of the text
-        text_x, text_y = x_center - text_size[0] // 2, y_center + text_size[1] // 2  # Calculate top-left corner of text
+        text_x, text_y = x_center - text_size[0] // 2, y_center + text_size[1] // 2  # Bottom-left corner of text
 
         if shape == "circle":
             cv2.circle(
@@ -798,7 +796,7 @@ class SolutionAnnotator(Annotator):
         cv2.putText(
             self.im,
             label,
-            (text_x, text_y),  # Calculate top-left corner of the text
+            (text_x, text_y),  # Bottom-left corner of the text
             cv2.FONT_HERSHEY_SIMPLEX,
             self.sf - 0.15,
             self.get_txt_color(color, txt_color),

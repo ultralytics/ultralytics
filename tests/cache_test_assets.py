@@ -13,11 +13,11 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tests import MODEL, SOLUTION_ASSETS, coco_eval_image
+from tests import MODEL, SOLUTION_ASSETS, coco_eval_image, solution_asset
 from ultralytics.cfg import TASK2CALIBRATIONDATA, TASK2DATA, TASK2MODEL
 from ultralytics.data.utils import check_cls_dataset, check_det_dataset
-from ultralytics.utils import ARM64, ASSETS_URL, IS_RASPBERRYPI, LINUX, LOGGER, WEIGHTS_DIR, checks
-from ultralytics.utils.downloads import attempt_download_asset, safe_download
+from ultralytics.utils import ARM64, IS_RASPBERRYPI, LINUX, LOGGER, WEIGHTS_DIR, checks
+from ultralytics.utils.downloads import attempt_download_asset
 
 WEIGHTS = [
     *TASK2MODEL.values(),
@@ -27,7 +27,6 @@ WEIGHTS = [
     "FastSAM-s.pt",
     "mobile_sam.pt",
     "sam2.1_t.pt",
-    "yolo26n-reid.onnx",
     "yolo26n-ocr.pt",
     "mobileclip2_b.ts",
     "clip_b32_datacomp.ts",
@@ -36,13 +35,17 @@ WEIGHTS = [
     "yolo26s.pt",
 ]
 
-DATASETS = [
-    *TASK2DATA.values(),
-    *TASK2CALIBRATIONDATA.values(),
-    "coco8-grayscale.yaml",
-    "coco8-multispectral.yaml",
-    "coco12-formats.yaml",
-]
+DATASETS = list(
+    dict.fromkeys(
+        [
+            *TASK2DATA.values(),
+            *TASK2CALIBRATIONDATA.values(),
+            "coco8-grayscale.yaml",
+            "coco8-multispectral.yaml",
+            "coco12-formats.yaml",
+        ]
+    )
+)
 
 
 def cache_weights() -> None:
@@ -71,12 +74,8 @@ def cache_datasets() -> None:
 def cache_solution_assets() -> None:
     """Download solution test assets (videos, parking json, etc.)."""
     LOGGER.info("[cache] Downloading solution assets ...")
-    cache_dir = WEIGHTS_DIR / "solution_assets"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    for asset in SOLUTION_ASSETS.values():
-        dst = cache_dir / asset
-        if not dst.exists():
-            safe_download(url=f"{ASSETS_URL}/{asset}", dir=cache_dir)
+    for name in SOLUTION_ASSETS:
+        solution_asset(name)
     LOGGER.info("[cache] Solution assets done.")
 
 

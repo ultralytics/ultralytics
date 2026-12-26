@@ -12,20 +12,9 @@ import pytest
 @pytest.fixture(scope="session")
 def solution_assets():
     """Return cached solution asset paths by name."""
-    from tests import SOLUTION_ASSETS
-    from ultralytics.utils import ASSETS_URL, WEIGHTS_DIR
-    from ultralytics.utils.downloads import safe_download
+    from tests import solution_asset
 
-    cache_dir = WEIGHTS_DIR / "solution_assets"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    def get_asset(name):
-        asset_path = cache_dir / SOLUTION_ASSETS[name]
-        if not asset_path.exists():
-            safe_download(url=f"{ASSETS_URL}/{asset_path.name}", dir=cache_dir)
-        return asset_path
-
-    return get_asset
+    return solution_asset
 
 
 def pytest_addoption(parser):
@@ -55,11 +44,11 @@ def _export_format_from_item(item, formats):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Modify the list of test items to exclude tests marked as slow if the --slow option is not specified.
+    """Filter collected tests by the `--slow` and `--export-env` command-line options.
 
     Args:
         config: The pytest configuration object that provides access to command-line options.
-        items (list): The list of collected pytest item objects to be modified based on the presence of --slow option.
+        items (list): The list of collected pytest item objects to filter or mark based on CLI options.
     """
     if not config.getoption("--slow"):
         # Remove the item entirely from the list of test items if it's marked as 'slow'
@@ -89,14 +78,22 @@ def pytest_runtest_logreport(report):
     print(f"::error file={report.location[0]},title={title}::{message}", file=sys.stderr, flush=True)
 
 
+def skip_rpi_semantic(target: str = "semantic"):
+    """Skip semantic segmentation tests on Raspberry Pi due to memory constraints."""
+    from ultralytics.utils import IS_RASPBERRYPI
+
+    if IS_RASPBERRYPI and target in {"semantic", "yolo26n-sem.pt"}:
+        pytest.skip("Semantic segmentation tests are skipped on Raspberry Pi due to memory constraints.")
+
+
 def isolated_model_path(tmp_path, model):
     """Copy a model to a per-test path to prevent export file races under pytest-xdist."""
     model = Path(model)
     if not model.exists():
+        from ultralytics.utils import WEIGHTS_DIR
         from ultralytics.utils.downloads import attempt_download_asset
 
-        model.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(attempt_download_asset(model.name), model)
+        model = Path(attempt_download_asset(WEIGHTS_DIR / model.name))
 
     dst = tmp_path / model.name
     shutil.copy(model, dst)
@@ -143,7 +140,7 @@ def pytest_sessionfinish(session, exitstatus):
 
     from ultralytics.utils import WEIGHTS_DIR
 
-    # Remove files
+    # Remove exported model files
     models = [path for x in ("*.onnx", "*.torchscript") for path in WEIGHTS_DIR.rglob(x)]
     for file in ["bus.jpg", "yolo26n.onnx", "yolo26n.torchscript", *models]:
         Path(file).unlink(missing_ok=True)

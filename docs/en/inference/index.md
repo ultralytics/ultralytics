@@ -29,7 +29,7 @@ Run [YOLO models](https://www.ultralytics.com/yolo) in [Ultralytics Inference](h
 
 !!! tip "Looking for the Python package?"
 
-    This page covers the standalone Rust crate. For the Python workflow (training, validation, export, and prediction) see the main [Quickstart](../quickstart.md) and [Predict mode](../modes/predict.md). Export any Ultralytics model to ONNX with the [ONNX integration](../integrations/onnx.md), then run it here.
+    This page covers the standalone Rust crate. For the Python workflow (training, validation, prediction, and export) see the main [Quickstart](../quickstart.md) and [Predict mode](../modes/predict.md). Export any Ultralytics model to ONNX with the [ONNX integration](../integrations/onnx.md), then run it here.
 
 ## Installation
 

@@ -22,15 +22,21 @@ from .utils import bias_init_with_prob
 
 __all__ = (
     "OBB",
+    "OBB26",
     "Classify",
     "Depth",
     "Detect",
+    "LRPCHead",
     "Pose",
+    "Pose26",
     "RTDETRDecoder",
     "Segment",
+    "Segment26",
     "SemanticSegment",
+    "WorldDetect",
     "YOLOEDetect",
     "YOLOESegment",
+    "YOLOESegment26",
     "v10Detect",
 )
 
@@ -166,15 +172,23 @@ class Detect(nn.Module):
             LOGGER.warning("The one-to-many head was removed by fusion; using the remaining one-to-one head.")
         self._end2end = value
 
+    def _cat_levels(self, head: nn.ModuleList, x: list[torch.Tensor], c: int, *args: torch.Tensor) -> torch.Tensor:
+        """Apply a head branch to each feature level and concatenate its outputs to shape (B, c, num_anchors)."""
+        bs = x[0].shape[0]  # batch size
+        outputs = [m(xi, *args) for m, xi in zip(head, x)]
+        for y in outputs:
+            if self.training and y.device.type == "mps" and y.requires_grad:  # strided grads slow or crash MPS convs
+                y.register_hook(torch.Tensor.contiguous)
+        return torch.cat([y.view(bs, c, -1) for y in outputs], dim=-1)
+
     def forward_head(
         self, x: list[torch.Tensor], box_head: nn.Module | None = None, cls_head: nn.Module | None = None
     ) -> dict[str, torch.Tensor]:
         """Concatenate and return predicted bounding boxes and class probabilities."""
         if box_head is None or cls_head is None:  # for fused inference
             return {}
-        bs = x[0].shape[0]  # batch size
-        boxes = torch.cat([box_head[i](x[i]).view(bs, 4 * self.reg_max, -1) for i in range(self.nl)], dim=-1)
-        scores = torch.cat([cls_head[i](x[i]).view(bs, self.nc, -1) for i in range(self.nl)], dim=-1)
+        boxes = self._cat_levels(box_head, x, 4 * self.reg_max)
+        scores = self._cat_levels(cls_head, x, self.nc)
         return {"boxes": boxes, "scores": scores, "feats": x}
 
     def forward(
@@ -218,7 +232,7 @@ class Detect(nn.Module):
 
     def _get_decode_boxes(self, x: dict[str, torch.Tensor]) -> torch.Tensor:
         """Get decoded boxes based on anchors and strides."""
-        shape = x["feats"][0].shape[2 if self.export else 0 :]  # export keys by HW: a 1-image dry run serves any batch
+        shape = x["feats"][0].shape[2:]  # HW
         if self.dynamic or self.shape != shape:
             self.anchors, self.strides = (a.transpose(0, 1) for a in make_anchors(x["feats"], self.stride, 0.5))
             self.shape = shape
@@ -228,14 +242,11 @@ class Detect(nn.Module):
 
     def bias_init(self):
         """Initialize Detect() biases, WARNING: requires stride availability."""
-        for i, (a, b) in enumerate(zip(self.one2many["box_head"], self.one2many["cls_head"])):  # from
-            a[-1].bias.data[:] = 2.0  # box
-            b[-1].bias.data[: self.nc] = math.log(
-                5 / self.nc / (640 / self.stride[i]) ** 2
-            )  # cls (.01 objects, 80 classes, 640 img)
-        if getattr(self, "one2one_cv2", None) is not None:
-            for i, (a, b) in enumerate(zip(self.one2one["box_head"], self.one2one["cls_head"])):  # from
+        heads = [self.one2many] + ([self.one2one] if getattr(self, "one2one_cv2", None) is not None else [])
+        for head in heads:
+            for i, (a, b) in enumerate(zip(head["box_head"], head["cls_head"])):  # from
                 a[-1].bias.data[:] = 2.0  # box
+                a[-1].bias.data.view(4, -1)[:, 16:] = -8.0  # start at the box size of 16 bins
                 b[-1].bias.data[: self.nc] = math.log(
                     5 / self.nc / (640 / self.stride[i]) ** 2
                 )  # cls (.01 objects, 80 classes, 640 img)
@@ -288,11 +299,13 @@ class Detect(nn.Module):
         return scores[..., None], (index % nc)[..., None].float(), self._gather(ori_index, index // nc)
 
     def fuse(self) -> None:
-        """Remove the unused detection branch for inference."""
+        """Remove the unused detection branch and training-only prototype layers for inference."""
         end2end = self.end2end
         for name in tuple(self._modules):
             if name.startswith("one2one_"):
                 setattr(self, name[8:] if end2end else name, None)
+        if hasattr(getattr(self, "proto", None), "fuse"):
+            self.proto.fuse()
 
 
 class Segment(Detect):
@@ -355,19 +368,28 @@ class Segment(Detect):
         """Return the one-to-one head components."""
         return {"box_head": self.one2one_cv2, "cls_head": self.one2one_cv3, "mask_head": self.one2one_cv4}
 
-    def forward(self, x: list[torch.Tensor]) -> tuple | list[torch.Tensor] | dict[str, torch.Tensor]:
+    def _forward_proto(self, x: list[torch.Tensor]):
+        """Compute mask prototypes from backbone feature maps."""
+        return self.proto(x[0])
+
+    def forward(self, x: list[torch.Tensor]) -> tuple | dict[str, torch.Tensor]:
         """Return predictions with mask prototypes.
 
         Returns raw predictions with prototypes attached in training, `(outputs, proto)` in export mode, and
         `((outputs, proto), raw predictions)` otherwise.
         """
-        outputs = super().forward(x)
+        return self._attach_proto(super().forward(x), x)
+
+    def _attach_proto(self, outputs, x: list[torch.Tensor]) -> tuple | dict[str, torch.Tensor]:
+        """Attach mask prototypes computed from the feature maps x to the detection outputs."""
         preds = outputs[1] if isinstance(outputs, tuple) else outputs
-        proto = self.proto(x[0])  # mask protos
+        proto = self._forward_proto(x)  # mask protos
         if isinstance(preds, dict):  # training and validating during training
             if "one2one" in preds:
                 preds["one2many"]["proto"] = proto
-                preds["one2one"]["proto"] = proto.detach()
+                preds["one2one"]["proto"] = (
+                    tuple(p.detach() for p in proto) if isinstance(proto, tuple) else proto.detach()
+                )
             else:
                 preds["proto"] = proto
         if self.training:
@@ -385,8 +407,7 @@ class Segment(Detect):
         """Concatenate and return predicted bounding boxes, class probabilities, and mask coefficients."""
         preds = super().forward_head(x, box_head, cls_head)
         if mask_head is not None:
-            bs = x[0].shape[0]  # batch size
-            preds["mask_coefficient"] = torch.cat([mask_head[i](x[i]).view(bs, self.nm, -1) for i in range(self.nl)], 2)
+            preds["mask_coefficient"] = self._cat_levels(mask_head, x, self.nm)
         return preds
 
 
@@ -433,32 +454,9 @@ class Segment26(Segment):
         super().__init__(nc, nm, npr, reg_max, end2end, ch)
         self.proto = Proto26(ch, self.npr, self.nm, nc)  # protos
 
-    def forward(self, x: list[torch.Tensor]) -> tuple | list[torch.Tensor] | dict[str, torch.Tensor]:
-        """Return predictions with mask prototypes.
-
-        Returns raw predictions with prototypes attached in training, `(outputs, proto)` in export mode, and
-        `((outputs, proto), raw predictions)` otherwise.
-        """
-        outputs = Detect.forward(self, x)
-        preds = outputs[1] if isinstance(outputs, tuple) else outputs
-        proto = self.proto(x)  # mask protos
-        if isinstance(preds, dict):  # training and validating during training
-            if "one2one" in preds:
-                preds["one2many"]["proto"] = proto
-                preds["one2one"]["proto"] = (
-                    tuple(p.detach() for p in proto) if isinstance(proto, tuple) else proto.detach()
-                )
-            else:
-                preds["proto"] = proto
-        if self.training:
-            return preds
-        return (outputs, proto) if self.export else ((outputs[0], proto), preds)
-
-    def fuse(self) -> None:
-        """Remove the unused detection branch and training-only prototype layers for inference."""
-        super().fuse()
-        if hasattr(self.proto, "fuse"):
-            self.proto.fuse()
+    def _forward_proto(self, x: list[torch.Tensor]):
+        """Compute multi-scale mask prototypes from backbone feature maps."""
+        return self.proto(x)
 
 
 class OBB(Detect):
@@ -480,6 +478,8 @@ class OBB(Detect):
         >>> x = [torch.randn(1, 256, 80, 80), torch.randn(1, 512, 40, 40), torch.randn(1, 1024, 20, 20)]
         >>> outputs = obb(x)
     """
+
+    _squash_angle = True
 
     def __init__(
         self, nc: int = 80, ne: int = 1, reg_max: int = 16, end2end: bool = False, ch: list[int] | tuple[int, ...] = ()
@@ -522,12 +522,8 @@ class OBB(Detect):
         """Concatenate and return predicted bounding boxes, class probabilities, and angles."""
         preds = super().forward_head(x, box_head, cls_head)
         if angle_head is not None:
-            bs = x[0].shape[0]  # batch size
-            angle = torch.cat(
-                [angle_head[i](x[i]).view(bs, self.ne, -1) for i in range(self.nl)], 2
-            )  # OBB theta logits
-            angle = (angle.sigmoid() - 0.25) * math.pi  # [-pi/4, 3pi/4]
-            preds["angle"] = angle
+            angle = self._cat_levels(angle_head, x, self.ne)  # OBB theta logits
+            preds["angle"] = (angle.sigmoid() - 0.25) * math.pi if self._squash_angle else angle
         return preds
 
     def decode_bboxes(self, bboxes: torch.Tensor, anchors: torch.Tensor, angle: torch.Tensor) -> torch.Tensor:
@@ -545,9 +541,6 @@ class OBB26(OBB):
         ne (int): Number of extra parameters.
         cv4 (nn.ModuleList): Convolution layers for angle prediction.
 
-    Methods:
-        forward_head: Concatenate and return predicted bounding boxes, class probabilities, and raw angles.
-
     Examples:
         Create an OBB26 detection head
         >>> obb26 = OBB26(nc=80, ne=1, ch=(256, 512, 1024))
@@ -555,18 +548,7 @@ class OBB26(OBB):
         >>> outputs = obb26(x)
     """
 
-    def forward_head(
-        self, x: list[torch.Tensor], box_head: torch.nn.Module, cls_head: torch.nn.Module, angle_head: torch.nn.Module
-    ) -> dict[str, torch.Tensor]:
-        """Concatenate and return predicted bounding boxes, class probabilities, and raw angles."""
-        preds = Detect.forward_head(self, x, box_head, cls_head)
-        if angle_head is not None:
-            bs = x[0].shape[0]  # batch size
-            angle = torch.cat(
-                [angle_head[i](x[i]).view(bs, self.ne, -1) for i in range(self.nl)], 2
-            )  # OBB theta logits (raw output without sigmoid transformation)
-            preds["angle"] = angle
-        return preds
+    _squash_angle = False
 
 
 class Pose(Detect):
@@ -589,6 +571,8 @@ class Pose(Detect):
         >>> x = [torch.randn(1, 256, 80, 80), torch.randn(1, 512, 40, 40), torch.randn(1, 1024, 20, 20)]
         >>> outputs = pose(x)
     """
+
+    _kpt_anchor_offset = True
 
     def __init__(
         self,
@@ -637,27 +621,18 @@ class Pose(Detect):
         """Concatenate and return predicted bounding boxes, class probabilities, and keypoints."""
         preds = super().forward_head(x, box_head, cls_head)
         if pose_head is not None:
-            bs = x[0].shape[0]  # batch size
-            preds["kpts"] = torch.cat([pose_head[i](x[i]).view(bs, self.nk, -1) for i in range(self.nl)], 2)
+            preds["kpts"] = self._cat_levels(pose_head, x, self.nk)
         return preds
 
     def kpts_decode(self, kpts: torch.Tensor) -> torch.Tensor:
         """Decode keypoints from predictions."""
-        ndim = self.kpt_shape[1]
         bs = kpts.shape[0]
-        if self.export:
-            y = kpts.view(bs, *self.kpt_shape, -1)
-            a = (y[:, :, :2] * 2.0 + (self.anchors - 0.5)) * self.strides
-            if ndim == 3:
-                a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
-            return a.view(bs, self.nk, -1)
-        else:
-            y = kpts.clone()
-            if ndim == 3:
-                y[:, 2::ndim] = y[:, 2::ndim].sigmoid()
-            y[:, 0::ndim] = (y[:, 0::ndim] * 2.0 + (self.anchors[0] - 0.5)) * self.strides
-            y[:, 1::ndim] = (y[:, 1::ndim] * 2.0 + (self.anchors[1] - 0.5)) * self.strides
-            return y
+        y = kpts.view(bs, *self.kpt_shape, -1)
+        xy = y[:, :, :2] * 2.0 + (self.anchors - 0.5) if self._kpt_anchor_offset else y[:, :, :2] + self.anchors
+        a = xy * self.strides
+        if self.kpt_shape[1] == 3:
+            a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
+        return a.view(bs, self.nk, -1)
 
 
 class Pose26(Pose):
@@ -672,7 +647,6 @@ class Pose26(Pose):
 
     Methods:
         forward: Perform forward pass through YOLO model and return predictions.
-        kpts_decode: Decode keypoints from predictions.
 
     Examples:
         Create a pose detection head
@@ -680,6 +654,8 @@ class Pose26(Pose):
         >>> x = [torch.randn(1, 256, 80, 80), torch.randn(1, 512, 40, 40), torch.randn(1, 1024, 20, 20)]
         >>> outputs = pose(x)
     """
+
+    _kpt_anchor_offset = False
 
     def __init__(
         self,
@@ -747,13 +723,10 @@ class Pose26(Pose):
         """Concatenate and return predicted bounding boxes, class probabilities, and keypoints."""
         preds = Detect.forward_head(self, x, box_head, cls_head)
         if pose_head is not None:
-            bs = x[0].shape[0]  # batch size
             features = [pose_head[i](x[i]) for i in range(self.nl)]
-            preds["kpts"] = torch.cat([kpts_head[i](features[i]).view(bs, self.nk, -1) for i in range(self.nl)], 2)
+            preds["kpts"] = self._cat_levels(kpts_head, features, self.nk)
             if self.training:
-                preds["kpts_sigma"] = torch.cat(
-                    [kpts_sigma_head[i](features[i]).view(bs, self.nk_sigma, -1) for i in range(self.nl)], 2
-                )
+                preds["kpts_sigma"] = self._cat_levels(kpts_sigma_head, features, self.nk_sigma)
         return preds
 
     def fuse(self) -> None:
@@ -761,25 +734,6 @@ class Pose26(Pose):
         super().fuse()
         self.flow_model = None
         setattr(self, "one2one_cv4_sigma" if self.end2end else "cv4_sigma", None)
-
-    def kpts_decode(self, kpts: torch.Tensor) -> torch.Tensor:
-        """Decode keypoints from predictions."""
-        ndim = self.kpt_shape[1]
-        bs = kpts.shape[0]
-        if self.export:
-            y = kpts.view(bs, *self.kpt_shape, -1)
-            # NCNN fix
-            a = (y[:, :, :2] + self.anchors) * self.strides
-            if ndim == 3:
-                a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
-            return a.view(bs, self.nk, -1)
-        else:
-            y = kpts.clone()
-            if ndim == 3:
-                y[:, 2::ndim] = y[:, 2::ndim].sigmoid()
-            y[:, 0::ndim] = (y[:, 0::ndim] + self.anchors[0]) * self.strides
-            y[:, 1::ndim] = (y[:, 1::ndim] + self.anchors[1]) * self.strides
-            return y
 
 
 class Depth(nn.Module):
@@ -851,7 +805,11 @@ class Depth(nn.Module):
         for i in range(self.nl - 2, -1, -1):
             # align_corners=True is baked into the released depth weights. Constant scale (consecutive pyramid
             # levels) keeps the upsample static for dynamic-shape CoreML export; output size is identical.
-            out = interpolate_bilinear(out, scale_factor=2, align_corners=True)
+            out = (
+                F.interpolate(out, scale_factor=2, mode="bilinear", align_corners=True)
+                if self.export
+                else interpolate_bilinear(out, scale_factor=2, align_corners=True)
+            )
             out = out + feats[i]
             out = self.refine[i](out)
 
@@ -887,6 +845,7 @@ class Classify(nn.Module):
 
     Attributes:
         export (bool): Export mode flag.
+        multi_label (bool): Return independent sigmoid scores per class instead of softmax probabilities.
         conv (Conv): Convolutional layer for feature transformation.
         pool (nn.AdaptiveAvgPool2d): Global average pooling layer.
         drop (nn.Dropout): Dropout layer for regularization.
@@ -903,6 +862,7 @@ class Classify(nn.Module):
     """
 
     export = False  # export mode
+    multi_label = False  # set by training on multi-label data, saved with the model
 
     def __init__(self, c1: int, c2: int, k: int = 1, s: int = 1, p: int | None = None, g: int = 1):
         """Initialize YOLO classification head to transform input tensor from (b,c1,20,20) to (b,c2) shape.
@@ -930,15 +890,15 @@ class Classify(nn.Module):
                 channel dimension.
 
         Returns:
-            (torch.Tensor | tuple): Logits of shape (B, c2) in training; softmax probabilities in export mode; otherwise
-                a (probabilities, logits) tuple.
+            (torch.Tensor | tuple): Logits of shape (B, c2) in training; softmax probabilities (sigmoid scores if
+                multi_label) in export mode; otherwise a (probabilities, logits) tuple.
         """
         if isinstance(x, list):
             x = torch.cat(x, 1)
         x = self.linear(self.drop(self.pool(self.conv(x)).flatten(1)))
         if self.training:
             return x
-        y = x.softmax(1)  # get final output
+        y = x.sigmoid() if self.multi_label else x.softmax(1)  # get final output
         return y if self.export else (y, x)
 
 
@@ -988,7 +948,7 @@ class WorldDetect(Detect):
         self.cv3 = nn.ModuleList(nn.Sequential(Conv(x, c3, 3), Conv(c3, c3, 3), nn.Conv2d(c3, embed, 1)) for x in ch)
         self.cv4 = nn.ModuleList(BNContrastiveHead(embed) if with_bn else ContrastiveHead() for _ in ch)
 
-    def forward(self, x: list[torch.Tensor], text: torch.Tensor) -> dict[str, torch.Tensor] | tuple:
+    def forward(self, x: list[torch.Tensor], text: torch.Tensor) -> dict[str, torch.Tensor] | torch.Tensor | tuple:
         """Concatenate and return predicted bounding boxes and class probabilities.
 
         Args:
@@ -999,14 +959,11 @@ class WorldDetect(Detect):
             (dict[str, torch.Tensor] | torch.Tensor | tuple): Raw prediction dict in training, decoded predictions of
                 shape (B, 4 + nc, num_anchors) in export mode, otherwise a (predictions, raw prediction dict) tuple.
         """
-        feats = list(x)  # snapshot references for anchor generation; the loop below reassigns x[i], never mutates
-        for i in range(self.nl):
-            x[i] = torch.cat((self.cv2[i](x[i]), self.cv4[i](self.cv3[i](x[i]), text)), 1)
-        self.no = self.nc + self.reg_max * 4  # self.nc could be changed when inference with different texts
-        bs = x[0].shape[0]
-        x_cat = torch.cat([xi.view(bs, self.no, -1) for xi in x], 2)
-        boxes, scores = x_cat.split((self.reg_max * 4, self.nc), 1)
-        preds = {"boxes": boxes, "scores": scores, "feats": feats}
+        self.nc = int(text.shape[1])  # self.nc could be changed when inference with different texts
+        self.no = self.nc + self.reg_max * 4
+        boxes = self._cat_levels(self.cv2, x, 4 * self.reg_max)
+        scores = self._cat_levels(self.cv4, [self.cv3[i](x[i]) for i in range(self.nl)], self.nc, text)
+        preds = {"boxes": boxes, "scores": scores, "feats": x}
         if self.training:
             return preds
         y = self._inference(preds)
@@ -1066,7 +1023,9 @@ class LRPCHead(nn.Module):
         linear.bias.data = conv.bias.data
         return linear
 
-    def forward(self, cls_feat: torch.Tensor, loc_feat: torch.Tensor, conf: float) -> tuple[tuple, torch.Tensor]:
+    def forward(
+        self, cls_feat: torch.Tensor, loc_feat: torch.Tensor, conf: float
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
         """Process classification and localization features to generate detection proposals.
 
         Args:
@@ -1249,7 +1208,7 @@ class YOLOEDetect(Detect):
         assert vpe.ndim == 3  # (B, N, D)
         return vpe
 
-    def forward(self, x: list[torch.Tensor]) -> torch.Tensor | tuple:
+    def forward(self, x: list[torch.Tensor]) -> dict[str, torch.Tensor] | torch.Tensor | tuple:
         """Process features with class prompt embeddings to generate detections.
 
         Args:
@@ -1318,30 +1277,20 @@ class YOLOEDetect(Detect):
         assert len(x) == 4, f"Expected 4 features including 3 feature maps and 1 text embeddings, but got {len(x)}."
         if box_head is None or cls_head is None:  # for fused inference
             return {}
-        bs = x[0].shape[0]  # batch size
-        boxes = torch.cat([box_head[i](x[i]).view(bs, 4 * self.reg_max, -1) for i in range(self.nl)], dim=-1)
+        boxes = self._cat_levels(box_head, x, 4 * self.reg_max)
         self.nc = int(x[-1].shape[1])
-        scores = torch.cat(
-            [contrastive_head[i](cls_head[i](x[i]), x[-1]).reshape(bs, self.nc, -1) for i in range(self.nl)], dim=-1
-        )
+        scores = self._cat_levels(contrastive_head, [cls_head[i](x[i]) for i in range(self.nl)], self.nc, x[-1])
         self.no = self.nc + self.reg_max * 4  # self.nc could be changed when inference with different texts
         return {"boxes": boxes, "scores": scores, "feats": x[:3]}
 
     def bias_init(self):
         """Initialize Detect() biases, WARNING: requires stride availability."""
+        super().bias_init()
         if self.is_fused:  # text embeddings are fused into cls_head, which then initializes like Detect
-            return super().bias_init()
-        for i, (a, b, c) in enumerate(
-            zip(self.one2many["box_head"], self.one2many["cls_head"], self.one2many["contrastive_head"])
-        ):
-            a[-1].bias.data[:] = 2.0  # box
-            b[-1].bias.data[:] = 0.0
-            c.bias.data[:] = math.log(5 / self.nc / (640 / self.stride[i]) ** 2)
-        if getattr(self, "one2one_cv2", None) is not None:
-            for i, (a, b, c) in enumerate(
-                zip(self.one2one["box_head"], self.one2one["cls_head"], self.one2one["contrastive_head"])
-            ):
-                a[-1].bias.data[:] = 2.0  # box
+            return
+        heads = [self.one2many] + ([self.one2one] if getattr(self, "one2one_cv2", None) is not None else [])
+        for head in heads:
+            for i, (b, c) in enumerate(zip(head["cls_head"], head["contrastive_head"])):
                 b[-1].bias.data[:] = 0.0
                 c.bias.data[:] = math.log(5 / self.nc / (640 / self.stride[i]) ** 2)
 
@@ -1368,6 +1317,9 @@ class YOLOESegment(YOLOEDetect):
         >>> text = torch.randn(1, 80, 512)
         >>> outputs = yoloe_segment([*x, text])
     """
+
+    _forward_proto = Segment._forward_proto
+    _attach_proto = Segment._attach_proto
 
     def __init__(
         self,
@@ -1420,27 +1372,12 @@ class YOLOESegment(YOLOEDetect):
     def forward_mask(self, x: list[torch.Tensor], index: torch.Tensor | None) -> dict[str, torch.Tensor]:
         """Return the prompt-free mask coefficients of the anchors the proposal filter kept."""
         cv5 = self.one2one_cv5 if self.end2end else self.cv5
-        mc = torch.cat([cv5[i](x[i]).view(x[0].shape[0], self.nm, -1) for i in range(self.nl)], 2)
+        mc = self._cat_levels(cv5, x, self.nm)
         return {"mask_coefficient": mc if index is None else mc[..., index]}
 
-    def forward(self, x: list[torch.Tensor]) -> tuple | list[torch.Tensor] | dict[str, torch.Tensor]:
-        """Return predictions with mask prototypes.
-
-        Returns raw predictions with prototypes attached in training, `(outputs, proto)` in export mode, and
-        `((outputs, proto), raw predictions)` otherwise.
-        """
-        outputs = super().forward(x)
-        preds = outputs[1] if isinstance(outputs, tuple) else outputs
-        proto = self.proto(x[0])  # mask protos
-        if isinstance(preds, dict):  # training and validating during training
-            if "one2one" in preds:
-                preds["one2many"]["proto"] = proto
-                preds["one2one"]["proto"] = proto.detach()
-            else:
-                preds["proto"] = proto
-        if self.training:
-            return preds
-        return (outputs, proto) if self.export else ((outputs[0], proto), preds)
+    def forward(self, x: list[torch.Tensor]) -> tuple | dict[str, torch.Tensor]:
+        """Return predictions with mask prototypes in the same formats as Segment."""
+        return self._attach_proto(super().forward(x), x)
 
     def _inference(self, x: dict[str, torch.Tensor]) -> torch.Tensor:
         """Decode predicted bounding boxes and class probabilities, concatenated with mask coefficients."""
@@ -1458,15 +1395,8 @@ class YOLOESegment(YOLOEDetect):
         """Concatenate and return predicted bounding boxes, class probabilities, and mask coefficients."""
         preds = super().forward_head(x, box_head, cls_head, contrastive_head)
         if mask_head is not None:
-            bs = x[0].shape[0]  # batch size
-            preds["mask_coefficient"] = torch.cat([mask_head[i](x[i]).view(bs, self.nm, -1) for i in range(self.nl)], 2)
+            preds["mask_coefficient"] = self._cat_levels(mask_head, x, self.nm)
         return preds
-
-    def fuse(self, txt_feats: torch.Tensor | None = None):
-        """Fuse text features with model weights for efficient inference."""
-        super().fuse(txt_feats)
-        if txt_feats is None and hasattr(self.proto, "fuse"):  # remove training-only prototype layers
-            self.proto.fuse()
 
 
 class YOLOESegment26(YOLOESegment):
@@ -1505,35 +1435,12 @@ class YOLOESegment26(YOLOESegment):
         ch: list[int] | tuple[int, ...] = (),
     ):
         """Initialize YOLOESegment26 with class count, mask parameters, and embedding dimensions."""
-        YOLOEDetect.__init__(self, nc, embed, with_bn, reg_max, end2end, ch)
-        self.nm = nm
-        self.npr = npr
+        super().__init__(nc, nm, npr, embed, with_bn, reg_max, end2end, ch)
         self.proto = Proto26(ch, self.npr, self.nm, nc)  # protos
 
-        c5 = max(ch[0] // 4, self.nm)
-        self.cv5 = nn.ModuleList(nn.Sequential(Conv(x, c5, 3), Conv(c5, c5, 3), nn.Conv2d(c5, self.nm, 1)) for x in ch)
-        if end2end:
-            self.one2one_cv5 = copy.deepcopy(self.cv5)
-
-    def forward(self, x: list[torch.Tensor]) -> tuple | list[torch.Tensor] | dict[str, torch.Tensor]:
-        """Return predictions with mask prototypes.
-
-        Returns raw predictions with prototypes attached in training, `(outputs, proto)` in export mode, and
-        `((outputs, proto), raw predictions)` otherwise.
-        """
-        outputs = YOLOEDetect.forward(self, x)
-        preds = outputs[1] if isinstance(outputs, tuple) else outputs
-        proto = self.proto([xi.detach() for xi in x], return_semantic=False)  # mask protos
-
-        if isinstance(preds, dict):  # training and validating during training
-            if "one2one" in preds:  # dual-head outputs, not prompt-free
-                preds["one2many"]["proto"] = proto
-                preds["one2one"]["proto"] = proto.detach()
-            else:
-                preds["proto"] = proto
-        if self.training:
-            return preds
-        return (outputs, proto) if self.export else ((outputs[0], proto), preds)
+    def _forward_proto(self, x: list[torch.Tensor]):
+        """Compute multi-scale mask prototypes from detached backbone feature maps."""
+        return self.proto([xi.detach() for xi in x], return_semantic=False)
 
 
 class RTDETRDecoder(nn.Module):
@@ -1840,7 +1747,8 @@ class RTDETRDecoder(nn.Module):
         )
         topk_ind = Detect._grouped_topk(enc_outputs_scores.max(-1).values, k, groups)[1].view(-1)
         # (bs*num_queries,)
-        batch_ind = torch.arange(end=bs, dtype=topk_ind.dtype).unsqueeze(-1).repeat(1, k).view(-1)
+        device = None if torch.jit.is_tracing() else topk_ind.device  # avoid CPU to GPU copies outside of traces
+        batch_ind = torch.arange(end=bs, dtype=topk_ind.dtype, device=device).unsqueeze(-1).repeat(1, k).view(-1)
 
         # (bs, num_queries, 256)
         top_k_features = features[batch_ind, topk_ind].view(bs, k, -1)

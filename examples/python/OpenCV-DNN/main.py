@@ -13,9 +13,13 @@ net = cv2.dnn.readNetFromONNX(args.model)  # OpenCV DNN reads no model metadata,
 imgsz = (args.imgsz, args.imgsz)
 
 img = cv2.imread(args.source)
+if img is None:
+    raise FileNotFoundError(f"Could not read image '{args.source}'")
 blob, pad = yolo.preprocess(img, imgsz, args.task or "detect")
 net.setInput(blob)
 outputs = net.forward(net.getUnconnectedOutLayersNames())
+if len(outputs) == 2 and outputs[0].ndim == 4:  # ensure (detections, protos) order
+    outputs = [outputs[1], outputs[0]]
 out = outputs[0]
 task = args.task
 grid = out.ndim == 3 and out.shape[1] < out.shape[2]  # [1, channels, anchors], else end-to-end [1, 1000, attrs]

@@ -33,21 +33,11 @@ class SemanticSegmentationValidator(DetectionValidator):
         >>> validator()
     """
 
-    def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks=None):
-        """Initialize SemanticSegmentationValidator.
-
-        Args:
-            dataloader (DataLoader, optional): DataLoader for validation.
-            save_dir (Path, optional): Directory to save results.
-            args (dict, optional): Arguments for the validator.
-            _callbacks (dict, optional): Callback functions.
-        """
-        super().__init__(dataloader, save_dir, args, _callbacks)
-        self.args.task = "semantic"
-        self.dataset = None
-        self.results_dir = None
-        self.metrics = SemanticMetrics()
-        self._semantic_target_shape = None
+    task = "semantic"
+    metrics_cls = SemanticMetrics
+    dataset = None
+    results_dir = None
+    _semantic_target_shape = None
 
     def init_metrics(self, model):
         """Initialize metrics with model class names.
@@ -133,6 +123,7 @@ class SemanticSegmentationValidator(DetectionValidator):
         dist.reduce(self.metrics.matrix, dst=0, op=dist.ReduceOp.SUM)
         # Gather nt_per_image across ranks
         if RANK == 0:
+            self.seen = self.num_images
             gathered_nt = [None] * dist.get_world_size()
             dist.gather_object(self.metrics.nt_per_image, gathered_nt, dst=0)
             self.metrics.nt_per_image = np.sum(gathered_nt, axis=0)

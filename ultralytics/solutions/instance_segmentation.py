@@ -2,7 +2,6 @@
 
 from typing import Any
 
-from ultralytics.engine.results import Results
 from ultralytics.solutions.solutions import BaseSolution, SolutionResults
 
 
@@ -18,7 +17,8 @@ class InstanceSegmentation(BaseSolution):
         names (dict[int, str]): Dictionary mapping class indices to class names.
         clss (list[int]): List of detected class indices.
         track_ids (list[int]): List of track IDs for detected instances.
-        masks (list[np.ndarray]): List of segmentation masks for detected instances.
+        masks (ultralytics.engine.results.Masks | None): Segmentation masks for detected instances, or None if
+            unavailable.
         show_conf (bool): Whether to display confidence scores.
         show_labels (bool): Whether to display class labels.
         show_boxes (bool): Whether to display bounding boxes.
@@ -41,7 +41,7 @@ class InstanceSegmentation(BaseSolution):
             **kwargs (Any): Keyword arguments passed to the BaseSolution parent class including:
                 - model (str): Model name or path, defaults to "yolo26n-seg.pt".
         """
-        kwargs["model"] = kwargs.get("model", "yolo26n-seg.pt")
+        kwargs["model"] = kwargs.get("model") or "yolo26n-seg.pt"
         super().__init__(**kwargs)
 
         self.show_conf = self.CFG.get("show_conf", True)
@@ -66,22 +66,21 @@ class InstanceSegmentation(BaseSolution):
         self.extract_tracks(im0)  # Extract tracks (bounding boxes, classes, and masks)
         self.masks = getattr(self.tracks, "masks", None)
 
-        # Iterate over detected classes, track IDs, and segmentation masks
         if self.masks is None:
             self.LOGGER.warning("No masks detected! Ensure you're using a supported Ultralytics segmentation model.")
             plot_im = im0
-        else:
-            masks = getattr(self.masks, "local", None) or self.masks.data  # box-local masks stay box-local
-            results = Results(im0, path=None, names=self.names, boxes=self.track_data.data, masks=masks)
-            plot_im = results.plot(
+        elif len(self.boxes):
+            plot_im = self.tracks.plot(
                 line_width=self.line_width,
                 boxes=self.show_boxes,
                 conf=self.show_conf,
                 labels=self.show_labels,
                 color_mode="instance",
             )
+        else:
+            plot_im = im0
 
         self.display_output(plot_im)  # Display the annotated output using the base class function
 
         # Return SolutionResults
-        return SolutionResults(plot_im=plot_im, total_tracks=len(self.track_ids))
+        return SolutionResults(plot_im=plot_im, total_tracks=len(self.boxes))

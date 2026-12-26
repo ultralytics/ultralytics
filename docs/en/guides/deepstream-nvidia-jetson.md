@@ -15,7 +15,7 @@ keywords: Ultralytics, YOLO26, NVIDIA Jetson, JetPack, AI deployment, embedded s
     allowfullscreen>
   </iframe>
   <br>
-  <strong>Watch:</strong> How to use Ultralytics YOLO26 models with NVIDIA Deepstream on Jetson Orin NX 🚀
+  <strong>Watch:</strong> How to use Ultralytics YOLO26 models with NVIDIA DeepStream on Jetson Orin NX 🚀
 </p>
 
 This guide walks through deploying Ultralytics YOLO26 on [NVIDIA Jetson](https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/) devices using DeepStream SDK and TensorRT. Here we use [TensorRT](../integrations/tensorrt.md) to maximize the inference performance on the Jetson platform.
@@ -55,7 +55,7 @@ Here we are using [marcoslucianops/DeepStream-Yolo](https://github.com/marcosluc
 1.  Install Ultralytics with necessary dependencies
 
     ```bash
-    pip install ultralytics onnx onnxslim
+    pip install ultralytics onnx
     ```
 
 2.  Clone the DeepStream-Yolo repository
@@ -155,7 +155,7 @@ Here we are using [marcoslucianops/DeepStream-Yolo](https://github.com/marcosluc
         ...
         ```
 
-9.  Edit the `deepstream_app_config` file
+9.  Edit the `deepstream_app_config.txt` file
 
     ```bash
     ...
@@ -164,7 +164,7 @@ Here we are using [marcoslucianops/DeepStream-Yolo](https://github.com/marcosluc
     config-file=config_infer_primary_yolo26.txt
     ```
 
-10. You can also change the video source in `deepstream_app_config` file. Here, a default video file is loaded
+10. You can also change the video source in the `deepstream_app_config.txt` file. Here, a default video file is loaded
 
     ```bash
     ...
@@ -183,7 +183,7 @@ deepstream-app -c deepstream_app_config.txt
 
     Generating the TensorRT engine file can take a long time before inference starts.
 
-<div align=center><img width=1000 src="https://cdn.ul.run/i/42c8bde3499593b9dea44594eacfccda.avif" alt="YOLO26 object detection running in NVIDIA DeepStream on Jetson"></div>
+<div align="center"><img width="1000" src="https://cdn.ul.run/i/42c8bde3499593b9dea44594eacfccda.avif" alt="YOLO26 object detection running in NVIDIA DeepStream on Jetson"></div>
 
 !!! tip
 
@@ -337,7 +337,7 @@ Run the same command to launch all streams in the tiled display:
 deepstream-app -c deepstream_app_config.txt
 ```
 
-<div align=center><img width=1000 src="https://cdn.ul.run/i/05593b559056db5d9d9320800650c67e.avif" alt="DeepStream multi-camera streaming configuration"></div>
+<div align="center"><img width="1000" src="https://cdn.ul.run/i/05593b559056db5d9d9320800650c67e.avif" alt="DeepStream multi-camera streaming configuration"></div>
 
 ## Run Without a Display
 

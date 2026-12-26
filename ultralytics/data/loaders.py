@@ -339,6 +339,10 @@ class LoadScreenshots:
         self.frame += 1
         return [str(self.screen)], [im0], [s]  # screen, img, string
 
+    def close(self) -> None:
+        """Release the underlying mss screen capture resources."""
+        self.sct.close()
+
 
 class LoadImagesAndVideos:
     """A class for loading and processing images and videos for YOLO object detection.
@@ -619,7 +623,7 @@ class LoadPilAndNumpy:
         """Initialize a loader for PIL and Numpy images, converting inputs to a standardized format.
 
         Args:
-            im0 (PIL.Image.Image | np.ndarray | list): A PIL image, NumPy array, or list including local TIFF paths.
+            im0 (PIL.Image.Image | np.ndarray | list): A PIL image, NumPy array, or list including local image paths.
             channels (int): Number of image channels expected by the model.
         """
         if not isinstance(im0, list):
@@ -627,7 +631,7 @@ class LoadPilAndNumpy:
         if not im0:  # an empty batch otherwise fails unnamed inside np.stack in Predictor.preprocess
             raise FileNotFoundError("No images found in source, predict requires at least one image.")
         self.paths = [
-            str(im) if isinstance(im, Path) else getattr(im, "filename", "") or f"image{i}.jpg"
+            str(im) if isinstance(im, (str, Path)) else getattr(im, "filename", "") or f"image{i}.jpg"
             for i, im in enumerate(im0)
         ]
         self.im0 = [self._single_check(im, channels) for im in im0]
@@ -645,8 +649,11 @@ class LoadPilAndNumpy:
         """
         if isinstance(im, (str, Path)):
             if (bands := imread(im, IMREAD_FLAGS.get(channels, cv2.IMREAD_UNCHANGED))) is None:
-                raise FileNotFoundError(f"Image Not Found {im}")
-            return bands
+                if not Path(im).is_file():
+                    raise FileNotFoundError(f"Image Not Found {im}")
+                with Image.open(im) as pil_im:
+                    return LoadPilAndNumpy._single_check(pil_im, channels)
+            im = bands
         if not isinstance(im, (Image.Image, np.ndarray)):
             raise TypeError(f"Expected PIL/np.ndarray image type, but got {type(im)}")
         pil = isinstance(im, Image.Image)
@@ -662,7 +669,7 @@ class LoadPilAndNumpy:
             im = (im >> 8).astype(np.uint8)
         elif im.dtype.kind == "f":  # 0-255 floats as uint8: cv2, PIL (classify) and MPS reject some float dtypes
             im = im.astype(np.uint8)
-        im = np.atleast_3d(im)
+        im = im[..., None] if im.ndim == 2 else im
         # Both routes validate here: a zero dimension divides by zero in LetterBox, and a batched array reads
         # shape[2] as a channel count it is not. Raised rather than asserted so `python -O` keeps the check, and
         # ahead of the cvtColor calls, which assert on an empty input instead of raising this message.
@@ -695,8 +702,8 @@ class LoadPilAndNumpy:
         if self.count >= len(self.im0):
             raise StopIteration
         i = self.count
-        self.count = self.frame = i + self.bs
-        return self.paths[i : self.count], self.im0[i : self.count], [""] * self.bs
+        self.count = self.frame = min(i + self.bs, len(self.im0))
+        return self.paths[i : self.count], self.im0[i : self.count], [""] * (self.count - i)
 
     def __iter__(self):
         """Iterate through PIL/numpy images, yielding paths, raw images, and metadata for processing."""
@@ -786,7 +793,7 @@ def autocast_list(source: list[Any], channels: int = 3) -> list[Image.Image | np
         channels (int): Number of image channels expected by the model.
 
     Returns:
-        (list[PIL.Image.Image | np.ndarray | Path]): PIL images, NumPy arrays, or local multispectral TIFF paths.
+        (list[PIL.Image.Image | np.ndarray | Path]): PIL images, NumPy arrays, or local image paths.
 
     Raises:
         TypeError: If an element is not a supported source type.
@@ -797,14 +804,9 @@ def autocast_list(source: list[Any], channels: int = 3) -> list[Image.Image | np
             if str(im).lower().startswith(("https://", "http://")):  # requests: urllib pre-3.11 lacks 308 redirects
                 import requests  # scoped as slow import
 
-                im = BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content)
-            elif channels > 3 and Path(im).suffix.lower() in {".tif", ".tiff"}:
-                files.append(Path(im))
-                continue
-            im = Image.open(im)
-            filename = im.filename
-            im = ImageOps.exif_transpose(im)
-            im.filename = filename
+                im = Image.open(BytesIO(requests.get(im, headers=REQUEST_HEADERS, timeout=30).content))
+            else:  # local paths decode faster via imread in LoadPilAndNumpy (falling back to PIL if needed)
+                im = Path(im)
             files.append(im)
         elif isinstance(im, (Image.Image, np.ndarray)):  # PIL or np Image
             files.append(im)

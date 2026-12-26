@@ -2,17 +2,11 @@
 
 from __future__ import annotations
 
-from copy import copy
-
-import torch
-
-from ultralytics.data.utils import get_split_fraction
 from ultralytics.engine.trainer import BaseTrainer
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.nn.tasks import RTDETRDetectionModel
-from ultralytics.utils import RANK, colorstr
 
-from .val import RTDETRDataset, RTDETRValidator
+from .val import RTDETRValidator
 
 
 class RTDETRTrainer(DetectionTrainer):
@@ -25,7 +19,7 @@ class RTDETRTrainer(DetectionTrainer):
     Attributes:
         loss_names (tuple): Names of the loss components, derived from the loss dict returned by the criterion.
         data (dict): Dataset configuration containing class count and other parameters.
-        args (dict): Training arguments and hyperparameters.
+        args (SimpleNamespace): Training arguments and hyperparameters.
         save_dir (Path): Directory to save training results.
         test_loader (DataLoader): DataLoader for validation/testing data.
 
@@ -45,25 +39,9 @@ class RTDETRTrainer(DetectionTrainer):
         - AMP training can lead to NaN outputs and may produce errors during bipartite graph matching.
     """
 
+    model_cls = RTDETRDetectionModel
+    validator_cls = RTDETRValidator
     get_class_counts = BaseTrainer.get_class_counts  # RTDETRDetectionLoss does not consume class weights
-
-    def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
-        """Initialize and return an RT-DETR model for object detection tasks.
-
-        Args:
-            cfg (str | dict, optional): Model configuration file path or dictionary.
-            weights (torch.nn.Module, optional): Pretrained model whose weights are loaded into the new model.
-            verbose (bool): Verbose logging if True.
-
-        Returns:
-            (RTDETRDetectionModel): Initialized model.
-        """
-        model = self.set_model_names_for_load(
-            RTDETRDetectionModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
-        )
-        if weights:
-            model.load(weights)
-        return model
 
     def build_dataset(self, img_path: str, mode: str = "train", batch: int | None = None):
         """Build and return an RT-DETR dataset for training or validation.
@@ -71,31 +49,9 @@ class RTDETRTrainer(DetectionTrainer):
         Args:
             img_path (str): Path to the folder containing images.
             mode (str): Dataset mode, either 'train' or 'val'.
-            batch (int, optional): Batch size for rectangle training.
+            batch (int, optional): Batch size.
 
         Returns:
             (RTDETRDataset): Dataset object for the specific mode.
         """
-        return RTDETRDataset(
-            img_path=img_path,
-            imgsz=self.args.imgsz,
-            batch_size=batch,
-            augment=mode == "train",
-            hyp=self.args,
-            tile=self.args.tile,
-            rect=False,
-            cache=self.args.cache or None,
-            single_cls=self.args.single_cls or False,
-            prefix=colorstr(f"{mode}: "),
-            classes=self.args.classes,
-            data=self.data,
-            fraction=1.0
-            if self.data.get("complete")
-            else get_split_fraction(self.args.fraction, "train" if mode == "train" else self.args.split),
-        )
-
-    def get_validator(self):
-        """Return an RTDETRValidator suitable for RT-DETR model validation."""
-        return RTDETRValidator(
-            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
-        )
+        return RTDETRValidator.build_dataset(self, img_path, mode=mode, batch=batch)

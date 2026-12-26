@@ -100,6 +100,8 @@ class DistillationModel(nn.Module):
         student_model.train()
         teacher_output = [self._teacher_feats[i] for i in range(len(self.feats_idx))]
         student_output = [self._student_feats[i] for i in range(len(self.feats_idx))]
+        self._teacher_feats.clear()
+        self._student_feats.clear()
 
         copy_attr(self, student_model)
         self.dis = self.student_model.args.dis
@@ -262,21 +264,23 @@ class DistillationModel(nn.Module):
 
         regular_loss, loss_items = self.student_model.loss(batch, preds)
         n = len(self.feats_idx) - 1  # neck levels; level n is the Detect head
-        teacher_head_feat = self._teacher_feats[n]
+        head_out = self.decouple_outputs(self._teacher_feats[n], branch="")
+        branches = [head_out[k]["scores"] for k in ("one2many", "one2one") if "scores" in head_out.get(k, {})]
         teacher_scores = (
-            self.decouple_outputs(teacher_head_feat, branch="one2many")["scores"]
-            + self.decouple_outputs(teacher_head_feat, branch="one2one")["scores"]
-        ) / 2
+            (branches[0] + branches[1]) / 2 if len(branches) == 2 else (branches[0] if branches else head_out["scores"])
+        )
         # neck feature sizes vary per batch (e.g. multi_scale), so split scores by the live teacher feats
         neck_feats = [self._teacher_feats[i] for i in range(n)]
         parts = torch.split(teacher_scores, [f.shape[-2] * f.shape[-1] for f in neck_feats], dim=-1)
-        teacher_scores = tuple(p.sigmoid().max(dim=1, keepdim=True).values for p in parts)
+        teacher_scores = tuple(p.sigmoid().amax(dim=1, keepdim=True) for p in parts)
         for i in range(n):
             teacher_feat = self.decouple_outputs(self._teacher_feats[i])
             student_feat = self.projector[i](self.decouple_outputs(self._student_feats[i]))
             loss_distill += (
                 self.loss_sl2(student_feat, teacher_feat, feat_idx=i, teacher_scores=teacher_scores) * self.dis
             )
+        self._teacher_feats.clear()
+        self._student_feats.clear()
 
         loss_items["dis_loss"] = loss_distill.detach()
         loss_distill = loss_distill * batch["img"].shape[0]

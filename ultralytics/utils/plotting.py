@@ -680,7 +680,9 @@ class Annotator:
         im = self.result(pil=True)
         if IS_JUPYTER:
             try:
-                display(im)  # noqa - display() function only available in ipython environments
+                from IPython.display import display
+
+                display(im)
             except ImportError as e:
                 LOGGER.warning(f"Unable to display image in Jupyter notebooks: {e}")
         else:
@@ -899,10 +901,12 @@ def plot_images(
     for k in ("cls", "bboxes", "conf", "masks", "keypoints", "batch_idx", "images", "semantic_mask", "depth"):
         if k not in labels:
             continue
-        if k == "cls" and labels[k].ndim == 2:
-            labels[k] = labels[k].squeeze(1)  # squeeze if shape is (n, 1)
         if isinstance(labels[k], torch.Tensor):
             labels[k] = labels[k].cpu().numpy()
+        if k == "cls" and labels[k].dtype == bool:  # multi-hot vectors to one row per label
+            labels["batch_idx"], labels[k] = labels[k].nonzero()
+        elif k == "cls" and labels[k].ndim == 2:
+            labels[k] = labels[k].squeeze(1)  # squeeze if shape is (n, 1)
 
     cls = labels.get("cls", np.zeros(0, dtype=np.int64))
     batch_idx = labels.get("batch_idx", np.zeros(cls.shape, dtype=np.int64))
@@ -984,17 +988,17 @@ def plot_images(
                         annotator.box_label(box, label, color=color)
 
             elif len(classes):
-                for c in classes:
+                for j, c in enumerate(classes[: h // fs or 1]):  # one line per class, as many as fit
                     color = colors(c, True, custom)
                     c = names.get(c, c) if names else c
-                    label = f"{c}" if labels else f"{c} {conf[0]:.1f}"
-                    annotator.text([x, y], label, txt_color=color, box_color=(64, 64, 64, 128))
+                    label = f"{c}" if labels else f"{c} {conf[j]:.1f}"
+                    annotator.text([x, y + j * fs], label, txt_color=color, box_color=(64, 64, 64, 128))
 
             # Plot keypoints
             if len(kpts):
                 kpts_ = kpts[idx].copy()
                 if len(kpts_):
-                    if kpts_[..., 0].max() <= 1.01 or kpts_[..., 1].max() <= 1.01:  # if normalized with tolerance .01
+                    if kpts_[..., :2].max() <= 1.01:  # if normalized with tolerance .01
                         kpts_[..., 0] *= w  # scale to pixels
                         kpts_[..., 1] *= h
                     elif scale < 1:  # absolute coords need scale if image scales
@@ -1147,7 +1151,7 @@ def plot_multitrain_results(scores: dict, key: str = "fitness", save_dir=Path())
 
     Args:
         scores (dict): Mapping of dataset name to its scalar metric value.
-        key (str): Name of the plotted metric, used as the y-axis label.
+        key (str): Name of the plotted metric, used in the chart title.
         save_dir (str | Path): Directory to save the 'multitrain_results.svg' figure.
 
     Returns:
@@ -1185,34 +1189,22 @@ def plot_depth_panels(
         titles (list, optional): List of column labels, drawn in a 24 px header strip. None keeps the strip-free layout.
         max_images (int): Maximum number of rows.
     """
-    preds = [p.unsqueeze(1) if p.ndim == 3 else p for p in preds]
     h, w = imgs.shape[-2:]
     rows = []
     for i in range(min(imgs.shape[0], max_images)):
         rgb = (imgs[i].detach().float().cpu().clamp(0, 1).numpy() * 255).astype(np.uint8).transpose(1, 2, 0)
         panels = [cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)]
 
-        if gt is not None:
-            g = gt[i, 0] if gt.ndim == 4 else gt[i]
-            gv = g[g > 0]
-            vmin = float(gv.min()) if gv.numel() else 0.0
-            vmax = float(gv.max()) if gv.numel() else 1.0
-            d = g.detach().float().cpu().numpy() if isinstance(g, torch.Tensor) else np.asarray(g, np.float32)
+        vmin = vmax = None
+        for j, src in enumerate([gt, *preds] if gt is not None else preds):
+            d = src[i, 0] if src.ndim == 4 else src[i]
+            d = d.detach().float().cpu().numpy() if isinstance(d, torch.Tensor) else np.asarray(d, np.float32)
+            if gt is not None and j == 0:
+                dv = d[d > 0]
+                vmin, vmax = (float(dv.min()), float(dv.max())) if dv.size else (0.0, 1.0)
             panels.append(
                 cv2.resize(colorize_depth(d, vmin, vmax, mode="metric"), (w, h), interpolation=cv2.INTER_NEAREST)
             )
-        else:
-            # No GT: scale each prediction by its own valid range.
-            vmin = vmax = None
-
-        for p in preds:
-            d = p[i, 0] if p.ndim == 4 else p[i]
-            d = d.detach().float().cpu().numpy() if isinstance(d, torch.Tensor) else np.asarray(d, np.float32)
-            lo, hi = vmin, vmax
-            if lo is None or hi is None:
-                dv = d[d > 0]
-                lo, hi = (float(dv.min()), float(dv.max())) if dv.size else (0.0, 1.0)
-            panels.append(cv2.resize(colorize_depth(d, lo, hi, mode="metric"), (w, h), interpolation=cv2.INTER_NEAREST))
 
         rows.append(np.hstack(panels))
     grid = np.vstack(rows)

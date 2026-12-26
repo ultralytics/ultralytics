@@ -17,7 +17,6 @@ import warnings
 from contextlib import nullcontext
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
-from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -68,11 +67,8 @@ from ultralytics.utils.torch_utils import (
     one_cycle,
     parse_device,
     prepare_qat,
-    qat_state,
-    restore_qat,
     select_device,
     strip_optimizer,
-    strip_qat,
     torch_distributed_zero_first,
     unset_deterministic,
     unwrap_model,
@@ -133,6 +129,9 @@ class BaseTrainer:
         >>> trainer.train()
     """
 
+    task: str | None = None
+    validator_cls: type | None = None
+
     def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
         """Initialize the BaseTrainer class.
 
@@ -141,6 +140,8 @@ class BaseTrainer:
             overrides (dict, optional): Configuration overrides.
             _callbacks (dict, optional): Dictionary of callback functions.
         """
+        if self.task:
+            overrides = {**(overrides or {}), "task": self.task}
         self.args = get_cfg(cfg, overrides)
         source_data = vars(self.args).pop("_ddp_source_data", None)
         self.check_resume(overrides or {})
@@ -367,16 +368,13 @@ class BaseTrainer:
 
         # Prepare the final module structure before compile, DDP, and EMA wrap it.
         if self.args.quantize == 8:
-            if self.resume and ckpt.get("modelopt"):
-                restore_qat(self.model, ckpt["modelopt"])
-            else:
-                batch = self.batch_size // max(self.world_size, 1) if self.batch_size >= 1 else 16
-                with torch_distributed_zero_first(LOCAL_RANK), override_configs(self.args, {"cache": False}):
-                    calibration_loader = self.get_dataloader(
-                        self.data["train"], batch_size=batch, rank=-1, mode="train"
-                    )
-                self.model = prepare_qat(self.model, calibration_loader, self.preprocess_batch)
-                del calibration_loader
+            batch = self.batch_size // max(self.world_size, 1) if self.batch_size >= 1 else 16
+            with torch_distributed_zero_first(LOCAL_RANK), override_configs(self.args, {"cache": False}):
+                calibration_loader = self.get_dataloader(self.data["train"], batch_size=batch, rank=-1, mode="train")
+            prepare_qat(self.model, calibration_loader, self.preprocess_batch)
+            del calibration_loader
+            for buffer in self.model.buffers() if self.world_size > 1 else ():  # all GPUs use the ranges of rank 0
+                dist.broadcast(buffer, src=0)
 
         # Compile model (knowledge distillation runs the wrapped model eagerly and relies on
         # find_unused_parameters under DDP for the frozen teacher, so disable compilation when distilling)
@@ -627,17 +625,22 @@ class BaseTrainer:
 
                 # Log
                 if RANK in {-1, 0}:
-                    loss_length = len(self.tloss)
-                    pbar.set_description(
-                        ("%11s" * 2 + "%11.4g" * (2 + loss_length))
-                        % (
-                            f"{epoch + 1}/{self.epochs}",
-                            f"{self._get_memory():.3g}G",  # (GB) GPU memory util
-                            *self.tloss.values(),  # losses
-                            batch.get("cls", batch["img"]).shape[0],  # no. of instances
-                            batch["img"].shape[-1],  # imgsz, i.e 640
+                    if not pbar.disable and (
+                        i == 0 or i == nb - 1 or pbar._should_update(time.time() - pbar.last_print_t)
+                    ):
+                        loss_vals = (
+                            torch.stack([v.reshape(()) for v in self.tloss.values()]).tolist() if self.tloss else ()
                         )
-                    )
+                        pbar.set_description(
+                            ("%11s" * 2 + "%11.4g" * (2 + len(loss_vals)))
+                            % (
+                                f"{epoch + 1}/{self.epochs}",
+                                f"{self._get_memory():.3g}G",  # (GB) GPU memory util
+                                *loss_vals,  # losses
+                                batch.get("cls", batch["img"]).shape[0],  # no. of instances
+                                batch["img"].shape[-1],  # imgsz, i.e 640
+                            )
+                        )
                     if self.args.plots and ni in self.plot_idx:
                         self.plot_training_samples(batch, ni)
 
@@ -684,7 +687,7 @@ class BaseTrainer:
                     self.stop |= (time.time() - self.train_time_start) > (self.args.time * 3600)
 
                 # Save model
-                if (self.args.save or final_epoch) and self.save_model():
+                if (self.args.save or self.stop) and self.save_model():
                     self.run_callbacks("on_model_save")
 
             # Scheduler
@@ -693,7 +696,7 @@ class BaseTrainer:
             self.epoch_time_start = t
             if self.args.time:
                 mean_epoch_time = (t - self.train_time_start) / (epoch - self.start_epoch + 1)
-                self.epochs = self.args.epochs = math.ceil(self.args.time * 3600 / mean_epoch_time)
+                self.epochs = self.args.epochs = self.start_epoch + math.ceil(self.args.time * 3600 / mean_epoch_time)
                 nw = self._get_warmup_iterations(nb)
                 self._setup_scheduler()
                 self.scheduler.last_epoch = self.epoch  # do not move
@@ -782,7 +785,8 @@ class BaseTrainer:
         self.model.train()
         # Freeze BN stat
         for n, m in self.model.named_modules():
-            if any(filter(lambda f: f in n, self.freeze_layer_names)) and isinstance(m, nn.BatchNorm2d):
+            frozen = self.args.quantize == 8 or any(f in n for f in self.freeze_layer_names)  # QAT needs fixed stats
+            if frozen and isinstance(m, nn.BatchNorm2d):
                 m.eval()
 
     def save_model(self):
@@ -805,7 +809,6 @@ class BaseTrainer:
                     v.copy_(model_sd[k])
         # Serialize NCHW regardless of channels_last training: released versions fuse with .view(), which crashes on
         # NHWC-strided checkpoint weights, and trainer/predictor re-apply channels_last at setup anyway.
-        modelopt = qat_state(ema)
         ema = deepcopy(ema).half().to(memory_format=torch.contiguous_format)
         if hasattr(ema, "criterion"):
             ema.criterion = None  # strip training-only state from the serialization snapshot
@@ -815,7 +818,6 @@ class BaseTrainer:
                 torch.nan_to_num_(v)
 
         # Serialize ckpt to a byte buffer once (faster than repeated torch.save() calls)
-        strip_qat(ema)
         buffer = io.BytesIO()
         torch.save(
             {
@@ -825,7 +827,6 @@ class BaseTrainer:
                 "model": None,  # resume and final checkpoints derive from EMA
                 "ema": ema,
                 "updates": self.ema.updates,
-                "modelopt": modelopt,  # quantization state of a QAT model, restored by load_checkpoint()
                 "optimizer": convert_optimizer_state_dict_to_fp16(deepcopy(self.optimizer.state_dict())),
                 "scaler": self.scaler.state_dict(),
                 "train_args": vars(self.args),  # save as dict
@@ -965,8 +966,12 @@ class BaseTrainer:
         raise NotImplementedError("This task trainer doesn't support loading cfg files")
 
     def get_validator(self):
-        """Raise NotImplementedError (must be implemented by subclasses)."""
-        raise NotImplementedError("get_validator function not implemented in trainer")
+        """Return a validator instance for model evaluation."""
+        if self.validator_cls is None:
+            raise NotImplementedError("get_validator function not implemented in trainer")
+        return self.validator_cls(
+            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
+        )
 
     def get_dataloader(self, dataset_path, batch_size=16, rank=0, mode="train"):
         """Raise NotImplementedError (must return a `torch.utils.data.DataLoader` in subclasses)."""
@@ -1018,8 +1023,14 @@ class BaseTrainer:
         LOGGER.info(f"Class weights: {model.class_weights.cpu().numpy().round(3)}")
 
     def progress_string(self):
-        """Return a string describing training progress."""
-        return ""
+        """Return a formatted string of training progress with epoch, GPU memory, loss, instances and size."""
+        return ("\n" + "%11s" * (4 + len(self.loss_names))) % (
+            "Epoch",
+            "GPU_mem",
+            *self.loss_names,
+            "Instances",
+            "Size",
+        )
 
     # TODO: may need to put these following functions into callback
     def plot_training_samples(self, batch, ni):
@@ -1119,12 +1130,12 @@ class BaseTrainer:
             for saved, group in zip(ckpt["optimizer"]["param_groups"], self.optimizer.param_groups):
                 saved["fused"] = group.get("fused")  # runtime device, not the checkpoint, picks the kernel
             self.optimizer.load_state_dict(ckpt["optimizer"])
+            for p, state in self.optimizer.state.items():  # fused Adam needs its averages in the weights' memory layout
+                state.update({k: torch.empty_like(p).copy_(v) for k, v in state.items() if k.startswith("exp_avg")})
         if ckpt.get("scaler"):
             self.scaler.load_state_dict(ckpt["scaler"])
         if self.ema and ckpt.get("ema"):
             self.ema = ModelEMA(self.model)  # validation with EMA creates inference tensors that can't be updated
-            # A QAT checkpoint serializes its EMA without quantizers, but load_checkpoint() re-applied them in place
-            # to this very module, so the strict load below still matches the QAT-structured EMA built above.
             self.ema.ema.load_state_dict(ckpt["ema"].float().state_dict())
             self.ema.updates = ckpt["updates"]
         self.best_fitness = ckpt.get("best_fitness")
@@ -1143,7 +1154,7 @@ class BaseTrainer:
         if not corrupted:
             return False
         if epoch == self.start_epoch:
-            LOGGER.warning(f"{reason} detected but can not recover from last.pt...")
+            LOGGER.warning(f"{reason} detected but cannot recover from last.pt...")
             return False  # Cannot recover on first epoch, let training continue
         if not self.last.exists():
             raise RuntimeError(f"{reason} detected but no valid last.pt is available for recovery")
@@ -1203,7 +1214,7 @@ class BaseTrainer:
         Args:
             model (torch.nn.Module): The model for which to build an optimizer.
             name (str, optional): The name of the optimizer to use. If 'auto', the optimizer is selected based on the
-                number of iterations.
+                number of iterations, and is always AdamW for quantization-aware training.
             lr (float, optional): The learning rate for the optimizer.
             momentum (float, optional): The momentum factor for the optimizer.
             decay (float, optional): The weight decay for the optimizer.
@@ -1227,6 +1238,8 @@ class BaseTrainer:
             nc = self.data.get("nc", 10)  # number of classes
             lr_fit = round(0.002 * 5 / (4 + nc), 6)  # lr0 fit equation to 6 decimal places
             name, lr, momentum = ("MuSGD", 0.01, 0.9) if iterations > 10000 else ("AdamW", lr_fit, 0.9)
+            if self.args.quantize == 8:  # QAT only adapts trained weights to INT8, larger steps lose accuracy
+                name, lr = "AdamW", 0.000001
             self.args.optimizer, self.args.lr0 = name, lr  # resume rebuilds this choice from train_args
             self.args.warmup_bias_lr = 0.0  # start bias warmup at zero
 
@@ -1247,11 +1260,11 @@ class BaseTrainer:
             g = [x.values() for x in g[:3]]  # convert to list of params
 
         if name in {"Adam", "Adamax", "AdamW", "NAdam", "RAdam"}:
-            optim_args = {"lr": lr, "betas": (momentum, 0.999), "weight_decay": 0.0}
+            optim_args = {"lr": lr, "betas": (float(momentum), 0.999), "weight_decay": 0.0}
         elif name == "RMSprop":
             optim_args = {"lr": lr, "momentum": momentum}
         elif name == "SGD" or name == "MuSGD":
-            optim_args = {"lr": lr, "momentum": momentum, "nesterov": True}
+            optim_args = {"lr": lr, "momentum": momentum, "nesterov": momentum > 0}
         else:
             raise NotImplementedError(
                 f"Optimizer '{name}' not found in list of available optimizers {optimizers}. "
@@ -1259,13 +1272,13 @@ class BaseTrainer:
             )
 
         num_params = [len(g[0]), len(g[1]), len(g[2])]  # number of param groups
-        g[2] = {"params": g[2], **optim_args, "param_group": "bias"}
-        g[0] = {"params": g[0], **optim_args, "weight_decay": decay, "param_group": "weight"}
-        g[1] = {"params": g[1], **optim_args, "weight_decay": 0.0, "param_group": "bn"}
-        muon, sgd = (0.2, 1.0)
+        g[2] = {"params": g[2], "param_group": "bias"}
+        g[0] = {"params": g[0], "weight_decay": decay, "param_group": "weight"}
+        g[1] = {"params": g[1], "weight_decay": 0.0, "param_group": "bn"}
         if use_muon:
             num_params[0] = len(g[3])  # update number of params
-            g[3] = {"params": g[3], **optim_args, "weight_decay": decay, "use_muon": True, "param_group": "muon"}
+            optim_args.update(muon=0.2, sgd=1.0)
+            g[3] = {"params": g[3], "weight_decay": decay, "use_muon": True, "param_group": "muon"}
             # higher lr for certain parameters in MuSGD when finetuning
             target = unwrap_model(model)
             head = getattr(target, "student_model", target).model[-1]
@@ -1283,7 +1296,7 @@ class BaseTrainer:
         # GradScaler pass found_inf to the kernel instead of reading it back on the host. torch<2.5 fused kernels reject
         # grads whose strides differ from the param on size-1 dims, e.g. channels_last (C, 1, k, k) conv weights
         fused = {"fused": True} if name in {"Adam", "AdamW"} and TORCH_2_5 and next(model.parameters()).is_cuda else {}
-        optimizer = (partial(MuSGD, muon=muon, sgd=sgd) if use_muon else getattr(optim, name))(params=g, **fused)
+        optimizer = (MuSGD if use_muon else getattr(optim, name))(params=g, **optim_args, **fused)
 
         LOGGER.info(
             f"{colorstr('optimizer:')} {type(optimizer).__name__}(lr={lr}, momentum={momentum}) with parameter groups "
@@ -1357,10 +1370,8 @@ class MultiTrainer:
         model_name = Path(str(self.args.get("model") or "multitrain_base")).stem
         base_model = self.save_dir / f"{model_name}.pt" if self.trainer is None else None
         if base_model:
-            state = qat_state(self.model)
             model = deepcopy(self.model).half()
-            strip_qat(model)
-            torch_save({"model": model, "modelopt": state, "train_args": getattr(self.model, "args", {})}, base_model)
+            torch_save({"model": model, "train_args": getattr(self.model, "args", {})}, base_model)
         try:
             for i, data in enumerate(datasets):
                 LOGGER.info(
@@ -1397,7 +1408,7 @@ class MultiTrainer:
                             [
                                 *_YOLO_CLI_COMMAND,
                                 "train",
-                                *(f"{k}={v}" for k, v in overrides.items()),
+                                *(f"{k}={v}" for k, v in overrides.items() if v != ""),
                             ],
                             check=True,
                         )
@@ -1451,9 +1462,10 @@ class MultiTrainer:
         from ultralytics.utils.plotting import plot_multitrain_results
 
         key = TASK2METRIC.get(self.args.get("task"))
-        scores = {run: float(m.get(key, m.get("fitness", 0.0))) for run, m in self.metrics.items() if m}
+        key = key if all(key in m for m in self.metrics.values() if m) else "fitness"  # multi-label has no accuracy
+        scores = {run: float(m.get(key, 0.0)) for run, m in self.metrics.items() if m}
         if not scores:
             return None
-        fname = plot_multitrain_results(scores, key=key or "fitness", save_dir=self.save_dir)
+        fname = plot_multitrain_results(scores, key=key, save_dir=self.save_dir)
         LOGGER.info(f"MultiTrainer results saved to {colorstr('bold', fname)}")
         return fname

@@ -14,7 +14,7 @@ class RTDETRPredictor(BasePredictor):
     supports key features like efficient hybrid encoding and IoU-aware query selection.
 
     Attributes:
-        imgsz (int): Image size for inference (must be square and scale-filled).
+        imgsz (list[int]): Checked inference image size (height, width).
         args (SimpleNamespace): Configuration arguments for the predictor.
         model (torch.nn.Module): The loaded RT-DETR model.
         batch (list): Current batch of processed inputs.

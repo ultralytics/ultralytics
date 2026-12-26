@@ -96,7 +96,7 @@ import cv2
 from ultralytics import YOLO
 from ultralytics.utils.plotting import Annotator
 
-model = YOLO("yolo26n.pt")  # Load pretrain or fine-tune model
+model = YOLO("yolo26n.pt")  # Load pretrained or fine-tuned model
 
 # Process the image
 source = cv2.imread("path/to/image.jpg")
@@ -485,11 +485,10 @@ Also see the [`Annotator` Reference Page](../reference/utils/plotting.md#ultraly
     w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
     video_writer = cv2.VideoWriter("ultralytics.avi", cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
 
-    masks = None  # Initialize variable to store masks data
     f = 0  # Initialize frame count variable for enabling mouse event.
     line_x = w  # Store width of line.
     dragging = False  # Initialize bool variable for line dragging.
-    classes = model.names  # Store model classes names for plotting.
+    classes = model.names  # Store model class names for plotting.
     window_name = "Ultralytics Sweep Annotator"
 
 
@@ -516,8 +515,7 @@ Also see the [`Annotator` Reference Page](../reference/utils/plotting.md#ultraly
         annotator = SolutionAnnotator(im0)
 
         if results.boxes.is_track:
-            if results.masks is not None:
-                masks = [np.array(m, dtype=np.int32) for m in results.masks.xy]
+            masks = [np.array(m, dtype=np.int32) for m in results.masks.xy] if results.masks is not None else None
 
             boxes = results.boxes.xyxy.tolist()
             track_ids = results.boxes.id.int().cpu().tolist()

@@ -114,7 +114,7 @@ def torch2axelera(
                 for artifact in [f"{model_name}.axm", "compiler_config_final.toml"]:
                     for artifact_path in [compile_dir / artifact, Path(artifact)]:
                         if artifact_path.exists():
-                            artifact_path.replace(output_dir / artifact_path.name)
+                            shutil.move(str(artifact_path), output_dir / artifact_path.name)
                             break
 
                 if metadata is not None:

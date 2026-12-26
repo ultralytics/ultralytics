@@ -60,7 +60,7 @@ Ultralytics YOLO models can perform a variety of computer vision tasks, includin
 - **Segment**: [Instance segmentation](../tasks/segment.md) divides an image or video into regions corresponding to different objects or classes.
 - **Semantic segmentation (`semantic`)**: [Semantic segmentation](../tasks/semantic.md) assigns a class label to every pixel in an image for dense scene understanding.
 - **Depth (`depth`)**: [Monocular depth estimation](../tasks/depth.md) predicts a per-pixel depth map in meters from a single RGB image.
-- **Classify**: [Image classification](../tasks/classify.md) predicts the class label of an input image.
+- **Classify**: [Image classification](../tasks/classify.md) predicts the class label of an input image, or [several labels](../tasks/classify.md#multi-label-classification).
 - **Pose**: [Pose estimation](../tasks/pose.md) identifies objects and estimates their keypoints in an image or video.
 - **OBB**: [Oriented Bounding Boxes](../tasks/obb.md) uses rotated bounding boxes, suitable for aerial or satellite imagery.
 
@@ -185,6 +185,16 @@ Load a saved YAML to reuse a full set of arguments without passing them inline. 
 | Argument | Default | Description                                                                                                                                                            |
 | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cfg`    | `None`  | Path to a YAML file whose values replace `default.yaml` entries. See [Overriding Default Config File](cli.md#overriding-default-config-file) for a worked CLI example. |
+
+## Tracker Settings
+
+Select the [multi-object tracker](../modes/track.md#supported-trackers) configuration used by `track` mode and tracking-enabled solutions:
+
+| Argument  | Default                      | Description                                                                                                                                                                    |
+| --------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tracker` | `'ultralytics-tracker.yaml'` | Path or name of the tracker YAML file: `ultralytics-tracker.yaml`, `botsort.yaml`, `bytetrack.yaml`, `ocsort.yaml`, `deepocsort.yaml`, `fasttrack.yaml`, or `tracktrack.yaml`. |
+
+[Track Guide](../modes/track.md){ .md-button }
 
 ## FAQ
 

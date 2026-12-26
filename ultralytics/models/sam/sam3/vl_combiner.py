@@ -6,8 +6,6 @@
 
 from __future__ import annotations
 
-from copy import copy
-
 import torch
 from torch import nn
 from torch.nn.attention import SDPBackend, sdpa_kernel
@@ -18,147 +16,48 @@ from .necks import Sam3DualViTDetNeck
 class SAM3VLBackbone(nn.Module):
     """Vision-language backbone that combines a vision backbone and a language backbone without fusion.
 
-    As such it is more of a convenience wrapper to handle the two backbones together. It adds support for activation
-    checkpointing and compilation.
+    As such it is more of a convenience wrapper to handle the two backbones together.
     """
 
-    def __init__(
-        self,
-        visual: Sam3DualViTDetNeck,
-        text,
-        compile_visual: bool = False,
-        act_ckpt_whole_vision_backbone: bool = False,
-        act_ckpt_whole_language_backbone: bool = False,
-        scalp=0,
-    ):
+    def __init__(self, visual: Sam3DualViTDetNeck, text, scalp=0):
         """Initialize the backbone combiner.
 
         Args:
             visual (Sam3DualViTDetNeck): The vision backbone to use.
             text (nn.Module): The text encoder to use.
-            compile_visual (bool): Whether to `torch.compile` the vision backbone.
-            act_ckpt_whole_vision_backbone (bool): Whether to checkpoint activations for the whole vision backbone.
-            act_ckpt_whole_language_backbone (bool): Whether to checkpoint activations for the whole language backbone.
             scalp (int): Number of trailing (lowest-resolution) feature levels to drop from the backbone output.
         """
         super().__init__()
-        self.vision_backbone: Sam3DualViTDetNeck = torch.compile(visual) if compile_visual else visual
+        self.vision_backbone = visual
         self.language_backbone = text
         self.scalp = scalp
-        # allow running activation checkpointing on the entire vision and language backbones
-        self.act_ckpt_whole_vision_backbone = act_ckpt_whole_vision_backbone
-        self.act_ckpt_whole_language_backbone = act_ckpt_whole_language_backbone
 
-    def forward(
-        self,
-        samples: torch.Tensor,
-        captions: list[str],
-        input_boxes: torch.Tensor | None = None,
-        additional_text: list[str] | None = None,
-    ):
-        """Forward pass of the backbone combiner.
+    def _forward_neck(self, x: torch.Tensor, convs: nn.ModuleList) -> dict[str, torch.Tensor | list[torch.Tensor]]:
+        """Run one neck on the trunk output, skipping its `scalp` lowest-resolution levels."""
+        features, pos = self.vision_backbone.sam_forward_feature_levels(x, list(convs)[: len(convs) - self.scalp])
+        return {"vision_features": features[-1], "vision_pos_enc": pos, "backbone_fpn": features}
 
-        Args:
-            samples (torch.Tensor): The input images.
-            captions (list[str]): The input captions.
-            input_boxes (torch.Tensor, optional): When the text contains box place-holders, the tensor containing their
-                spatial features.
-            additional_text (list[str], optional): Extra text (different from the captions) to encode in the same
-                backbone forward pass.
-
-        Returns:
-            (dict): Output dictionary with the following keys: `vision_features` (the lowest-resolution SAM3 feature map
-                kept after scalp), `vision_pos_enc` and `backbone_fpn` (SAM3 positional encodings and multi-level
-                features), `sam2_backbone_out` (the SAM2 neck outputs, or None), `language_features` (the output of the
-                language backbone), `language_mask` (the attention mask of the language backbone), `language_embeds`
-                (the text token embeddings) and, when `additional_text` is provided, `additional_text_features` and
-                `additional_text_mask` (the language backbone output and attention mask for the additional text).
-        """
-        output = self.forward_image(samples)
-        output.update(self.forward_text(captions, input_boxes, additional_text))
+    def forward_image(self, samples: torch.Tensor, sam2: bool = False):
+        """Forward pass of the vision backbone to get SAM3 features, plus "sam2_backbone_out" features if sam2=True."""
+        x = self.vision_backbone.trunk(samples)[-1]  # simpleFPN
+        output = self._forward_neck(x, self.vision_backbone.convs)
+        if sam2:
+            output["sam2_backbone_out"] = self._forward_neck(x, self.vision_backbone.sam2_convs)
         return output
-
-    def forward_image(self, samples: torch.Tensor):
-        """Forward pass of the vision backbone and get both SAM3 and SAM2 features."""
-        # Forward through backbone
-        sam3_features, sam3_pos, sam2_features, sam2_pos = self.vision_backbone.forward(samples)
-        if self.scalp > 0:
-            # Discard the lowest resolution features
-            sam3_features, sam3_pos = (
-                sam3_features[: -self.scalp],
-                sam3_pos[: -self.scalp],
-            )
-            if sam2_features is not None and sam2_pos is not None:
-                sam2_features, sam2_pos = (
-                    sam2_features[: -self.scalp],
-                    sam2_pos[: -self.scalp],
-                )
-
-        sam2_output = None
-
-        if sam2_features is not None and sam2_pos is not None:
-            sam2_src = sam2_features[-1]
-            sam2_output = {
-                "vision_features": sam2_src,
-                "vision_pos_enc": sam2_pos,
-                "backbone_fpn": sam2_features,
-            }
-
-        sam3_src = sam3_features[-1]
-        return {
-            "vision_features": sam3_src,
-            "vision_pos_enc": sam3_pos,
-            "backbone_fpn": sam3_features,
-            "sam2_backbone_out": sam2_output,
-        }
 
     def forward_image_sam2(self, samples: torch.Tensor):
         """Forward pass of the vision backbone to get SAM2 features only."""
-        xs = self.vision_backbone.trunk(samples)
-        x = xs[-1]  # simpleFPN
+        return self._forward_neck(self.vision_backbone.trunk(samples)[-1], self.vision_backbone.sam2_convs)
 
-        assert self.vision_backbone.sam2_convs is not None, "SAM2 neck is not available."
-        sam2_features, sam2_pos = self.vision_backbone.sam_forward_feature_levels(x, self.vision_backbone.sam2_convs)
-
-        if self.scalp > 0:
-            # Discard the lowest resolution features
-            sam2_features, sam2_pos = (
-                sam2_features[: -self.scalp],
-                sam2_pos[: -self.scalp],
-            )
-
-        return {
-            "vision_features": sam2_features[-1],
-            "vision_pos_enc": sam2_pos,
-            "backbone_fpn": sam2_features,
-        }
-
-    def forward_text(self, captions, input_boxes=None, additional_text=None):
-        """Encode captions (and optional additional text) into language features, masks, and token embeddings."""
-        output = {}
-
-        # Forward through text_encoder
-        text_to_encode = copy(captions)
-        if additional_text is not None:
-            # if there are additional_text, we piggy-back them into this forward.
-            # They'll be used later for output alignment
-            text_to_encode += additional_text
-
+    def forward_text(self, captions: list[str]) -> dict[str, torch.Tensor]:
+        """Encode captions into language features, masks, and token embeddings."""
         with sdpa_kernel([SDPBackend.MATH, SDPBackend.EFFICIENT_ATTENTION, SDPBackend.FLASH_ATTENTION]):
-            text_attention_mask, text_memory, text_embeds = self.language_backbone(text_to_encode, input_boxes)
-
-        if additional_text is not None:
-            output["additional_text_features"] = text_memory[:, -len(additional_text) :]
-            output["additional_text_mask"] = text_attention_mask[-len(additional_text) :]
-
-        text_memory = text_memory[:, : len(captions)]
-        text_attention_mask = text_attention_mask[: len(captions)]
-        text_embeds = text_embeds[:, : len(captions)]
-        output["language_features"] = text_memory
-        output["language_mask"] = text_attention_mask
-        output["language_embeds"] = text_embeds  # Text embeddings before forward to the encoder
-
-        return output
+            text_attention_mask, text_memory, text_embeds = self.language_backbone(captions)
+        return {
+            "language_features": text_memory,
+            "language_mask": text_attention_mask,
+            "language_embeds": text_embeds,  # Text embeddings before forward to the encoder
+        }
 
     def set_imgsz(self, imgsz: list[int] | None = None):
         """Set the image size for the vision backbone."""

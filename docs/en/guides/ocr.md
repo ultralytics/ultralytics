@@ -138,6 +138,10 @@ To print lines and save high-confidence words as JSON, filter by recognition con
 import json
 from itertools import groupby
 
+from ultralytics import YOLO
+
+model = YOLO("yolo26m-ocr.pt")
+
 # Keep the words read with a confidence of at least 80%
 result = model("page.jpg")[0]
 words = [text for text in result.texts if text["confidence"] >= 0.8]
@@ -229,9 +233,10 @@ Check `len(result.obb)` after reading a page. It includes detections with empty 
 
 1. **Single-backbone feature extraction**: A fused stride-1 detail stem captures high-resolution `P0` features alongside
    the YOLO26 OBB backbone's `P2` features and word polygon detections in one pass.
-2. **Page rotation & orientation**: Elongated word polygons estimate page rotation (mod 180°). Up to 8 widest words are
-   read directly from aligned `(P0, P2)` features; when confidence is below 0.84, the opposite 180° orientation is tested
-   and the more confident direction wins before reading the remaining words once.
+2. **Page rotation & orientation**: Elongated word polygons estimate page rotation (mod 180°). All detected words are
+   read in one bucketed pass directly from aligned `(P0, P2)` features; only when mean confidence across up to 8 widest
+   words falls below 0.84 is the opposite 180° orientation tested, and if more confident, the page is flipped and all
+   words are re-read.
 3. **Reading order & RTL support**: Words are grouped by baseline, split at gaps wider than 1.25 text heights, and
    Arabic lines automatically restore logical bidirectional reading order.
 
@@ -283,6 +288,9 @@ indicates that a baseline's default single checkpoint omits that script):
 | RapidOCR (PP-OCRv4 ONNX) |    —     |       ~20 |      93.09 / 65.31       |              219.4 |          2,284.5 |        1.6 / 0.8        |
 | docTR (Mindee)           |    —     |      ~120 |      86.78 / 60.69       |               95.2 |          4,633.7 |       0.0 / 12.1        |
 | EasyOCR                  |    —     |      ~150 |      85.23 / 58.27       |            1,167.6 |         23,675.4 |       4.7 / 12.2        |
+
+For the test conditions, the cases where other systems score higher, and a script to compare the five sizes on your own
+pages, read the [YOLO26-OCR benchmark article](https://www.ultralytics.com/blog/ocr-benchmark).
 
 ### Runtime Speedups (`yolo26m-ocr.pt`)
 

@@ -54,7 +54,7 @@ If FP16 is fast enough on your hardware, use `quantize=16` instead. It keeps nea
 
 ## Results on COCO
 
-mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ exports were calibrated with `data=coco.yaml fraction=0.1`, and the QAT checkpoints were fine-tuned with `quantize=8 epochs=1` and otherwise default settings:
+mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ exports were calibrated with `data=coco.yaml fraction=0.1`, and the QAT checkpoints were fine-tuned with `quantize=8 epochs=1 batch=64` and otherwise default settings:
 
 | Model     | FP32 | ONNX PTQ | ONNX QAT | TensorRT PTQ | TensorRT QAT |
 | --------- | ---- | -------- | -------- | ------------ | ------------ |
@@ -72,7 +72,7 @@ Results differ with the dataset, export format, and hardware, so [measure your o
 
 ??? note "Benchmark setup"
 
-    PyTorch 2.16, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA Blackwell GPUs. Training used batch size 64 (1,849 steps per epoch), and 32 for YOLO26x.
+    PyTorch 2.16, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA Blackwell GPUs. One epoch has 1,849 steps at batch size 64. YOLO26x was trained with batch size 32.
 
 ## How It Works
 

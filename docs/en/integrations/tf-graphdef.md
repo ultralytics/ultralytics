@@ -43,13 +43,13 @@ pip install "ultralytics[export-base,export-tensorflow]"
 
 With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13, and the exported model predicted in the same environment. On Linux ARM64 with Python 3.10, such as NVIDIA Jetson, the extras leave out ONNX Runtime, so also install the ONNX Runtime build for the device. The export has these version requirements:
 
-| Requirement      | Version                                                                                                                                                                                                               |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python           | 3.8 to 3.14: the first export in a new environment ran with each of these versions on Linux, and exports ran with 3.12 and 3.13 on macOS                                                                              |
-| `tensorflow`     | 2.0.0 or newer; the export installs the newest version for your Python. Exports for this page used 2.13.1 on Python 3.8, 2.19.0 on 3.9 to 3.12, and 2.22.0 on 3.13 and 3.14                                           |
-| ONNX packages    | `onnx` 1.13.0 or newer and below 2.0.0, `onnxslim` 0.1.82 or newer, and `onnxruntime`                                                                                                                                 |
-| `protobuf`       | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.21.0 and newer                                                                                              |
-| Operating system | Linux and macOS. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M5 Pro; Windows and ARM64 Linux were not run, see [Limitations and Troubleshooting](#limitations-and-troubleshooting) |
+| Requirement      | Version                                                                                                                                                                                                                             |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python           | 3.8 to 3.14: the first export in a new environment ran with each of these versions on Linux, and exports ran with 3.12 and 3.13 on macOS                                                                                            |
+| `tensorflow`     | 2.0.0 or newer; the export installs the newest version for your Python, or 2.19.0 or older on macOS with Python 3.12 and older. Exports for this page used 2.13.1 on Python 3.8, 2.19.0 on 3.9 to 3.12, and 2.22.0 on 3.13 and 3.14 |
+| ONNX packages    | `onnx` 1.13.0 or newer and below 2.0.0, `onnxslim` 0.1.82 or newer, and `onnxruntime`                                                                                                                                               |
+| `protobuf`       | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.21.0 and newer                                                                                                            |
+| Operating system | Linux and macOS. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M5 Pro; Windows and ARM64 Linux were not run, see [Limitations and Troubleshooting](#limitations-and-troubleshooting)               |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export an Ultralytics YOLO26 model and load the exported `.pb` file to [run inference](../modes/predict.md) or [validate](../modes/val.md) its accuracy:
 

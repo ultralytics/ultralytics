@@ -107,7 +107,10 @@ export-legacy-torch = [
     "nncf<3.0.0; python_version >= '3.9'",  # nncf>=3 reads torch.uint16, added in torch 2.3
 ]
 export-tensorflow = [
-    "tensorflow>=2.0.0",
+    # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle
+    "tensorflow>=2.0.0,<=2.19.0; platform_system == 'Darwin' and python_version < '3.13'",
+    "numpy<2.0.0; platform_system == 'Darwin' and python_version < '3.13'", # for that TensorFlow
+    "tensorflow>=2.0.0; platform_system != 'Darwin' or python_version >= '3.13'",
     "h5py!=3.11.0; platform_machine == 'aarch64'", # fix h5py build issues due to missing aarch64 wheels in 3.11 release
 ]
 export-coreai = [

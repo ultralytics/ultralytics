@@ -162,8 +162,11 @@ def benchmark(
             if export_format == "paddle":
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 Paddle exports not supported yet"
                 assert (LINUX and not IS_JETSON) or MACOS, "Windows and Jetson Paddle exports not supported yet"
+                # PaddlePaddle and MNN abort in a macOS process that loaded TensorFlow 2.20 or newer
+                assert not (MACOS and IS_PYTHON_MINIMUM_3_13), "PaddlePaddle not benchmarked on macOS Python>=3.13"
             if export_format == "mnn":
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 MNN exports not supported yet"
+                assert not (MACOS and IS_PYTHON_MINIMUM_3_13), "MNN not benchmarked on macOS Python>=3.13"
             if export_format == "ncnn":
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 NCNN exports not supported yet"
             if export_format == "imx":

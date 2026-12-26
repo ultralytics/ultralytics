@@ -43,14 +43,14 @@ pip install "ultralytics[export-base,export-tensorflow]"
 
 With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13. On Linux ARM64 with Python 3.10, such as NVIDIA Jetson, the extras leave out ONNX Runtime, so also install the ONNX Runtime build for the device. The export has these version requirements:
 
-| Requirement      | Version                                                                                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python           | 3.8 to 3.14. In new environments on Linux, the first export installed its packages and ran with every version from 3.8 to 3.14                                                                                 |
-| PyTorch          | 1.13 or newer for `nms=True`, which the export checks for. Exports for this page ran with PyTorch 2.16.0, and in the new environments with 2.14.1 on Python 3.10, 2.8.0 on Python 3.9, and 2.4.1 on Python 3.8 |
-| `tensorflow`     | 2.0.0 or newer; the export installs the newest version for your Python. Exports for this page used 2.19.0, 2.13.1 on Python 3.8, and 2.22.0 on Python 3.13 and 3.14                                            |
-| `onnx`           | 1.13.0 or newer and below 2.0.0. Exports for this page used 1.22.0, and in the new environments 1.17.0 on Python 3.8, 1.19.1 on Python 3.9, and 1.24.0 on Python 3.13 and 3.14                                 |
-| `protobuf`       | The version TensorFlow requires: below 5.0.0 for TensorFlow 2.13.1, below 6.0.0 for 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.22.0                                                                         |
-| Operating system | Linux and macOS. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M5 Pro; Windows and ARM64 Linux were not run                                                                   |
+| Requirement      | Version                                                                                                                                                                                                                     |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python           | 3.8 to 3.14. In new environments on Linux, the first export installed its packages and ran with every version from 3.8 to 3.14                                                                                              |
+| PyTorch          | 1.13 or newer for `nms=True`, which the export checks for. Exports for this page ran with PyTorch 2.16.0, and in the new environments with 2.14.1 on Python 3.10, 2.8.0 on Python 3.9, and 2.4.1 on Python 3.8              |
+| `tensorflow`     | 2.0.0 or newer; the export installs the newest version for your Python, or 2.19.0 or older on macOS with Python 3.12 and older. Exports for this page used 2.19.0, 2.13.1 on Python 3.8, and 2.22.0 on Python 3.13 and 3.14 |
+| `onnx`           | 1.13.0 or newer and below 2.0.0. Exports for this page used 1.22.0, and in the new environments 1.17.0 on Python 3.8, 1.19.1 on Python 3.9, and 1.24.0 on Python 3.13 and 3.14                                              |
+| `protobuf`       | The version TensorFlow requires: below 5.0.0 for TensorFlow 2.13.1, below 6.0.0 for 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.22.0                                                                                      |
+| Operating system | Linux and macOS. Exports for this page ran on Ubuntu 24.04 x86-64 and on macOS 27 with an Apple M5 Pro; Windows and ARM64 Linux were not run                                                                                |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export an Ultralytics YOLO26 model and load the exported directory to [run inference](../modes/predict.md) or [validate](../modes/val.md) its accuracy:
 

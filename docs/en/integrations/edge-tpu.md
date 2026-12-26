@@ -45,14 +45,14 @@ curl -sSL https://github.com/ultralytics/assets/releases/download/v0.0.0/edgetpu
 
 With these, an export with `YOLO_AUTOINSTALL=false` installed nothing on Python 3.12 and 3.13. If you set `YOLO_CONFIG_DIR` or `XDG_CONFIG_HOME`, unpack the compiler into the `Ultralytics/edgetpu-compiler` folder under that directory. If the home directory is not writable, Ultralytics falls back to a folder in `/tmp` and logs its path; set `YOLO_CONFIG_DIR` to a writable directory instead and unpack the compiler there. The export has these version requirements:
 
-| Requirement       | Version                                                                                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python            | 3.8 to 3.14. The first export completed on each of these versions                                                                                                         |
-| `tensorflow`      | 2.0.0 or newer; the export installs the newest version for your Python. Exports for this page used 2.19.0, 2.13.1 on Python 3.8, and 2.22.0 on Python 3.13 and 3.14       |
-| `onnx`            | 1.13.0 or newer and below 2.0.0, with `onnxslim` 0.1.82 or newer and `onnxruntime`. Exports for this page used `onnx` 1.22.0, `onnxslim` 0.1.101, and ONNX Runtime 1.32.0 |
-| `protobuf`        | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.22.0                                                            |
-| Edge TPU compiler | Downloaded by the first export unless an `edgetpu_compiler` is on the `PATH`. All exports for this page used 16.0.384591198, the version in the download                  |
-| Operating system  | Linux x86-64, the platform of the Edge TPU compiler. Exports for this page ran on Ubuntu 24.04                                                                            |
+| Requirement       | Version                                                                                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python            | 3.8 to 3.14. The first export completed on each of these versions                                                                                                                                                           |
+| `tensorflow`      | 2.0.0 or newer; the export installs the newest version for your Python, or 2.19.0 or older on macOS with Python 3.12 and older. Exports for this page used 2.19.0, 2.13.1 on Python 3.8, and 2.22.0 on Python 3.13 and 3.14 |
+| `onnx`            | 1.13.0 or newer and below 2.0.0, with `onnxslim` 0.1.82 or newer and `onnxruntime`. Exports for this page used `onnx` 1.22.0, `onnxslim` 0.1.101, and ONNX Runtime 1.32.0                                                   |
+| `protobuf`        | The version TensorFlow requires: below 6.0.0 for TensorFlow 2.19.0, 6.31.1 or newer and below 8.0.0 for 2.22.0                                                                                                              |
+| Edge TPU compiler | Downloaded by the first export unless an `edgetpu_compiler` is on the `PATH`. All exports for this page used 16.0.384591198, the version in the download                                                                    |
+| Operating system  | Linux x86-64, the platform of the Edge TPU compiler. Exports for this page ran on Ubuntu 24.04                                                                                                                              |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export an Ultralytics YOLO26 model:
 

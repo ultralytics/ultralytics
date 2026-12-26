@@ -1368,7 +1368,7 @@ def test_data_utils(tmp_path):
 
     # polygons2masks_overlap must not overflow uint8 on the transient `masks + mask` sum (reaches 2 * i + 1):
     # with more than 128 overlapping instances every instance must keep a distinct index in the overlap mask
-    from ultralytics.data.utils import polygons2masks_overlap
+    from ultralytics.data.utils import polygon2mask, polygons2masks_overlap
 
     segments = [
         np.array([[150 - s, 150 - s], [150 + s, 150 - s], [150 + s, 150 + s], [150 - s, 150 + s]], dtype=np.float32)
@@ -1376,6 +1376,12 @@ def test_data_utils(tmp_path):
     ]
     overlap, _ = polygons2masks_overlap((300, 300), segments)
     assert len(np.unique(overlap)) == len(segments) + 1  # background + 130 instances, no uint8 wraparound
+
+    # Off-grid edges and clipped polygons must sample the same pixels as resizing the full mask.
+    for shape in ((32, 48), (31, 47)):
+        seg = np.array([[5, 7], [53, 11], [18, 23]], dtype=np.float32)
+        overlap, _ = polygons2masks_overlap(shape, [seg], downsample_ratio=4)
+        assert np.array_equal(overlap, polygon2mask(shape, [seg], downsample_ratio=4))
 
 
 def test_safe_download_unzips_local_path_archive(tmp_path):

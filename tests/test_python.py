@@ -1052,7 +1052,7 @@ def test_train_scratch():
 def test_train_ndjson():
     """Test training the YOLO model using NDJSON format dataset."""
     model = YOLO(WEIGHTS_DIR / "yolo26n.pt")
-    model.train(data=f"{ASSETS_URL}/coco8-ndjson.ndjson", epochs=1, imgsz=32)
+    model.train(data=f"{ASSETS_URL}/coco8-ndjson.ndjson", epochs=1, imgsz=32, quantize=8 if TORCH_1_13 else None)
 
 
 @pytest.mark.skipif(IS_RASPBERRYPI, reason="Edge devices not intended for training")

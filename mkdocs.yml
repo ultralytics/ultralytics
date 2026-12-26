@@ -498,6 +498,7 @@ nav:
           - YOLO26 Training Recipe: guides/yolo26-training-recipe.md
           - Hyperparameter Tuning: guides/hyperparameter-tuning.md
           - Knowledge Distillation 🚀: guides/knowledge-distillation.md
+          - Quantization-Aware Training 🚀: guides/quantization-aware-training.md
           - K-Fold Cross Validation: guides/kfold-cross-validation.md
           - Customizing Trainer: guides/custom-trainer.md
           - Model YAML Configuration Guide: guides/model-yaml-config.md
@@ -546,6 +547,7 @@ nav:
           - Apple Core ML: integrations/coreml.md
           - Baidu PaddlePaddle: integrations/paddlepaddle.md
           - ExecuTorch: integrations/executorch.md
+          - ExportedProgram: integrations/pt2.md
           - Google LiteRT: integrations/litert.md
           - Intel OpenVINO: integrations/openvino.md
           - NVIDIA TensorRT: integrations/tensorrt.md

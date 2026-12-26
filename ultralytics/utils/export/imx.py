@@ -269,10 +269,9 @@ def torch2imx(
 
     check_requirements(
         (
-            "model-compression-toolkit>=2.4.1",
+            "model-compression-toolkit>=2.4.4",
             "edge-mdt-cl>=1.1.0",
             "edge-mdt-tpc>=1.2.0",
-            "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
             "pulp<4",  # MCT 2.5.1 fails with PuLP 4, fixed in SonySemiconductorSolutions/mct-model-optimization#1696
         )

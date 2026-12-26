@@ -2,7 +2,7 @@
 title: "Train YOLO Models on Custom Data with Python or CLI"
 comments: true
 description: "Fine-tune a YOLO model, choose training settings, use multiple GPUs, resume interrupted runs, and find your best.pt and last.pt checkpoints."
-keywords: Ultralytics, YOLO26, model training, deep learning, object detection, GPU training, AMD ROCm, Huawei Ascend NPU, data augmentation, hyperparameter tuning, model performance, Apple silicon training, resume training, early stopping, patience, best.pt, last.pt, results.csv, runs directory, save directory
+keywords: Ultralytics, YOLO26, model training, deep learning, object detection, GPU training, AMD ROCm, Huawei Ascend NPU, data augmentation, hyperparameter tuning, model performance, Apple silicon training, quantization-aware training, QAT, INT8, resume training, early stopping, patience, best.pt, last.pt, results.csv, runs directory, save directory
 ---
 
 # Model Training with Ultralytics YOLO
@@ -135,6 +135,16 @@ On MPS, the [MuSGD optimizer](#musgd-optimizer) needs PyTorch 2.4 or newer and [
 
 If training stops with `view size is not compatible with input tensor's size and stride`, run `pip install -U ultralytics`: earlier Ultralytics releases hit this error with PyTorch 2.5.
 
+### Quantization-Aware Training
+
+If you will deploy in INT8 with ONNX or TensorRT and the exported model loses accuracy, fine-tune your trained checkpoint with `quantize=8`. The weights adapt to INT8 rounding, and the export needs no calibration data:
+
+```bash
+yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5
+```
+
+See the [Quantization-Aware Training guide](../guides/quantization-aware-training.md) for the full recipe, COCO results, and supported export formats.
+
 ### Resuming Interrupted Trainings
 
 If a session ends unexpectedly, resume from the run's `weights/last.pt`. With the default `save=True`, training writes this checkpoint after each completed [epoch](https://www.ultralytics.com/glossary/epoch). If the first epoch never finished, restart the original command.
@@ -245,7 +255,7 @@ In YOLO26, **MuSGD** is a [hybrid optimizer](https://www.ultralytics.com/blog/ho
 
 Linear weights (2D) and convolutional filters (4D, reshaped to 2D) receive both updates. Other parameters, including biases and batch normalization weights, use SGD.
 
-[`BaseTrainer.build_optimizer`](../reference/engine/trainer.md#ultralytics.engine.trainer.BaseTrainer.build_optimizer) with `optimizer=auto` selects MuSGD above 10,000 estimated iterations and AdamW otherwise. To use MuSGD on a short run, set `optimizer=MuSGD`.
+[`BaseTrainer.build_optimizer`](../reference/engine/trainer.md#ultralytics.engine.trainer.BaseTrainer.build_optimizer) with `optimizer=auto` selects MuSGD above 10,000 estimated iterations and AdamW otherwise. For [quantization-aware training](../guides/quantization-aware-training.md), `optimizer=auto` always selects AdamW. To use MuSGD on a short run, set `optimizer=MuSGD`.
 
 Since Ultralytics 8.4.251, MuSGD replays its orthogonalized update as a CUDA graph when it trains on a CUDA GPU with PyTorch 2.14 or newer. On an NVIDIA RTX PRO 6000 Blackwell with PyTorch 2.16 and CUDA 13.2, this cut the median warm optimizer step from 7.15 ms to 2.12 ms, at the cost of about 12 ms of setup on the first step and 50 MiB more reserved CUDA memory. Only the optimizer step gets faster, not the forward and backward passes.
 

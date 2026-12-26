@@ -174,12 +174,6 @@ On JetPack 7.2, install `onnxruntime-gpu` from PyPI. Its ARM64 CUDA 13 wheels in
 pip install onnxruntime-gpu
 ```
 
-The first [INT8 TensorRT export](../integrations/tensorrt.md#exporting-tensorrt-with-int8-quantization) on JetPack 7 installs NVIDIA ModelOpt, which replaces `onnxruntime-gpu` with a CPU-only `onnxruntime`. To run ONNX models on the GPU again, reinstall it:
-
-```bash
-pip install --force-reinstall --no-deps onnxruntime-gpu
-```
-
 !!! warning
 
     The `onnxruntime_gpu-1.24.0-cp312-cp312-linux_aarch64.whl` wheel previously listed here only contains kernels for `sm_90` and newer GPUs, so on Orin every CUDA kernel fails with `cudaErrorNoKernelImageForDevice: no kernel image is available for execution on the device`. Replace it with `pip install -U onnxruntime-gpu`.
@@ -241,16 +235,16 @@ Use an ONNX Runtime GPU wheel matched to your JetPack, Python, and CUDA versions
 
 You can find all available `onnxruntime-gpu` packages—organized by JetPack version, Python version, and other compatibility details—in the [Jetson Zoo ONNX Runtime compatibility matrix](https://elinux.org/Jetson_Zoo#ONNX_Runtime).
 
-For **JetPack 6** with `Python 3.10` support, you can install `onnxruntime-gpu 1.23.0`:
+For **JetPack 6** with `Python 3.10` support, you can install `onnxruntime-gpu 1.23.0`. Its wheel was built for NumPy 1. Install `onnx` in the same command, because installing it later replaces NumPy 1 with NumPy 2:
 
 ```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.23.0-cp310-cp310-linux_aarch64.whl
+pip install "numpy<2" onnx https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.23.0-cp310-cp310-linux_aarch64.whl
 ```
 
 Alternatively, for `onnxruntime-gpu 1.20.0`:
 
 ```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.20.0-cp310-cp310-linux_aarch64.whl
+pip install "numpy<2" onnx https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.20.0-cp310-cp310-linux_aarch64.whl
 ```
 
 ### Run on JetPack 5.1.2
@@ -325,7 +319,7 @@ You can also export from the browser without configuring the build environment l
 
 !!! warning "TensorRT engines are device-specific"
 
-    TensorRT profiles and tunes an engine on its build GPU. Match the target's GPU architecture and TensorRT/CUDA runtime, and validate every downloaded engine on the deployment device. Same-architecture Orin SKUs are not an automatic portability guarantee, and [INT8 calibration](https://www.ultralytics.com/glossary/model-quantization) should use the target device for best results.
+    TensorRT profiles and tunes an engine on its build GPU. Match the target's GPU architecture and TensorRT/CUDA runtime, and validate every downloaded engine on the deployment device. Same-architecture Orin SKUs are not an automatic portability guarantee, and [INT8 calibration](https://www.ultralytics.com/glossary/model-quantization) should use the target device for best results. If INT8 loses too much accuracy, fine-tune the checkpoint with [quantization-aware training](quantization-aware-training.md) on your training machine.
 
 ### Convert Model to TensorRT and Run Inference
 

@@ -312,6 +312,7 @@ YOLO26 improves deployment efficiency with:
 - Fused-model export that removes training-only auxiliary components
 - 37% lower CPU latency for YOLO26n than YOLO11n on AMD EPYC 9655
 - Flexible export formats including TensorRT, ONNX, CoreML, LiteRT, and OpenVINO
+- [Quantization-aware training](../guides/quantization-aware-training.md) with `quantize=8` to preserve accuracy in INT8 ONNX and TensorRT exports
 
 ### How do I get started with YOLO26?
 

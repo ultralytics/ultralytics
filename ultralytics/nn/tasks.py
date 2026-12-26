@@ -116,7 +116,6 @@ from ultralytics.utils.torch_utils import (
     intersect_dicts,
     is_qat,
     model_info,
-    restore_qat,
     scale_img,
     smart_inference_mode,
     time_sync,
@@ -254,9 +253,8 @@ class BaseModel(torch.nn.Module):
         Returns:
             (BaseModel): The fused model.
         """
-        # BN folds into a QAT conv exactly, its per-channel weight range scales along; merged branches and transposed
-        # convs have no such rescale for their ranges, so they stay as trained
-        skip = (Conv2, ConvTranspose, RepConv, RepVGGDW) if is_qat(self) else ()
+        # QAT rounds the weights of each branch separately, so its branches stay as trained instead of being merged
+        skip = (Conv2, RepConv, RepVGGDW) if is_qat(self) else ()
         if not self.is_fused():
             for m in self.model.modules():
                 if isinstance(m, skip):
@@ -345,6 +343,10 @@ class BaseModel(torch.nn.Module):
         """
         model = (weights.get("ema") or weights["model"]) if isinstance(weights, dict) else weights  # ema first
         csd = model.float().state_dict()  # checkpoint state_dict as FP32
+        for k in csd.keys() - self.state_dict().keys():  # YOLO12 weights have biases that BatchNorm can absorb
+            bn = k.replace("conv.bias", "bn.running_mean")
+            if bn != k and bn in csd:
+                csd[bn] = csd[bn] - csd[k]
         # Detect cls branch width (c3) depends on nc, so rebuild it at the source width to transfer its hidden layers,
         # but only when the head input widths match, since a branch from another model scale cannot run on this neck
         head, src_head = self.model[-1], getattr(model, "model", [None])[-1]
@@ -358,6 +360,9 @@ class BaseModel(torch.nn.Module):
                 dst, src = getattr(head, attr, None), getattr(src_head, attr, None)
                 if dst is not None and src is not None and dst[0][-1].in_channels != src[0][-1].in_channels:
                     src = deepcopy(src)
+                    for m in src.modules():
+                        if type(m).__name__ == "QuantConv2d":  # from a QAT checkpoint, a new run starts in float
+                            m.__class__ = nn.Conv2d
                     for s, d in zip(src, dst):
                         if s[-1].out_channels != d[-1].out_channels:  # new class count
                             s[-1] = nn.Conv2d(s[-1].in_channels, d[-1].out_channels, 1)
@@ -1939,8 +1944,6 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
         candidate._remove_feature_hooks()
         candidate = candidate.student_model
     model = candidate.float()  # FP32 model
-    if ckpt.get("modelopt"):  # QAT checkpoint: re-apply the fake-quantization it learned
-        restore_qat(model, ckpt["modelopt"])
 
     # Model compatibility updates
     model.args = args  # attach args to model

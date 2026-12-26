@@ -24,6 +24,7 @@ __all__ = (
     "GhostConv",
     "Index",
     "LightConv",
+    "QuantConv2d",
     "RepConv",
     "SpatialAttention",
 )
@@ -518,6 +519,20 @@ class RepConv(nn.Module):
             self.__delattr__("bn")
         if hasattr(self, "id_tensor"):
             self.__delattr__("id_tensor")
+
+
+class QuantConv2d(nn.Conv2d):
+    """Conv2d that rounds its input and weight to INT8 in every pass, for quantization-aware training."""
+
+    def forward(self, x):
+        """Convolve the input, rounded within its calibrated range, with the weight, rounded per channel."""
+        scale = self.weight.detach().abs().flatten(1).amax(1).float().clamp(min=1e-6) / 127  # valid for zeros too
+        if torch.jit.is_tracing():  # constants in the ONNX graph, as TensorRT needs
+            scale = torch.tensor(scale.tolist(), device=x.device)
+        zero = torch.zeros_like(scale, dtype=torch.int32)
+        x = torch.fake_quantize_per_tensor_affine(x, self.amax.float() / 127, zero[0], -128, 127)
+        weight = torch.fake_quantize_per_channel_affine(self.weight, scale, zero, 0, -128, 127)
+        return self._conv_forward(x, weight, self.bias)
 
 
 class ChannelAttention(nn.Module):

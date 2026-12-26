@@ -38,7 +38,7 @@ pip install ultralytics "tritonclient[http,grpc]"
 | Triton container                                                                                          | ran `nvcr.io/nvidia/tritonserver:26.11-py3` (Triton 2.75.0) with NVIDIA driver 595.84                                                            |
 | `ultralytics`                                                                                             | ran 8.4.231                                                                                                                                      |
 | `tritonclient[http,grpc]`                                                                                 | Python >= 3.9; ran 2.75.0 on Python 3.12                                                                                                         |
-| `onnx`, `onnxruntime`, `onnxslim`                                                                         | installed by Ultralytics on the first ONNX export unless `YOLO_AUTOINSTALL=false`; ran 1.23.2, 1.32.0, 0.1.99                                    |
+| `onnx`, `onnxruntime`                                                                                     | installed by Ultralytics when first needed unless `YOLO_AUTOINSTALL=false`; ran 1.23.2, 1.32.0                                                   |
 
 Run this setup block to export Ultralytics YOLO26 to ONNX, build the Triton model repository, and start Triton Inference Server. Set `runtime` to `"docker"` or `"podman"`:
 

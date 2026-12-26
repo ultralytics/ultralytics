@@ -708,6 +708,7 @@ def classify(trial, rc, stderr):
         # Intentional unsupported-choice errors are expected; abstract "not implemented" gaps keep their signatures
         (exc == "NotImplementedError" and re.search(r"not supported|(?:doesn't|does not) support", stderr))
         or (exc == "NotImplementedError" and "not found in list of available optimizers" in stderr)
+        or (exc == "ValueError" and "momentum" in trial["mutated"] and "Invalid beta parameter" in stderr)
         or (exc == "ValueError" and "Expected `mode` to be `flip` or `mixup`" in stderr)
         or (
             exc == "ValueError"

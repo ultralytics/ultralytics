@@ -416,6 +416,7 @@ Visualization arguments:
 | Format                                                       | unset              | `cpu`      | `0` or `cuda:0`                       | `mps`     | `xpu`                                   | `npu`                                 |
 | ------------------------------------------------------------ | ------------------ | ---------- | ------------------------------------- | --------- | --------------------------------------- | ------------------------------------- |
 | PyTorch `.pt`, [TorchScript](../integrations/torchscript.md) | CUDA GPU, else CPU | CPU        | NVIDIA GPU                            | Apple GPU | Intel GPU                               | Huawei Ascend NPU                     |
+| [ExportedProgram](../integrations/pt2.md)                    | CUDA GPU, else CPU | CPU        | NVIDIA GPU                            | Apple GPU | Intel GPU                               | Huawei Ascend NPU                     |
 | [ONNX](../integrations/onnx.md)                              | CUDA GPU, else CPU | CPU        | NVIDIA GPU (CUDA), AMD GPU (MIGraphX) | Core ML   | -                                       | -                                     |
 | [TensorRT](../integrations/tensorrt.md)                      | NVIDIA GPU         | NVIDIA GPU | NVIDIA GPU                            | -         | -                                       | -                                     |
 | [OpenVINO](../integrations/openvino.md)                      | OpenVINO AUTO      | Intel CPU  | -                                     | -         | Intel GPU (`xpu:1` is OpenVINO `GPU.1`) | Intel NPU                             |
@@ -543,7 +544,7 @@ All Ultralytics `predict()` calls will return a list of `Results` objects:
 
 Which fields below populate depends on your model's task — [compare detection, segmentation, semantic segmentation, depth estimation, classification, pose, and OBB](../tasks/index.md) if you haven't picked one yet. Each prediction returns one `Results` object per image or frame. The common fields above are always available, while the
 task-specific prediction data is stored in the fields below. YOLO coordinate and confidence tensors are
-`torch.float32`; probability tensors are `torch.float32` unless the model runs in FP16 (`quantize=16` with a PyTorch or TorchScript model off CPU, or an ONNX model with FP16 inputs), then `torch.float16`. After `result.numpy()`, tensors become NumPy arrays with matching NumPy dtypes.
+`torch.float32`; probability tensors are `torch.float32` unless the model runs in FP16 (`quantize=16` with a PyTorch or TorchScript model off CPU, an FP16 ExportedProgram, or an ONNX model with FP16 inputs), then `torch.float16`. After `result.numpy()`, tensors become NumPy arrays with matching NumPy dtypes.
 Instance masks are `torch.uint8` binary tensors, while semantic masks use the smallest practical integer dtype for class
 IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
 

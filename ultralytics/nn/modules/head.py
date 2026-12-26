@@ -240,6 +240,7 @@ class Detect(nn.Module):
         for head in heads:
             for i, (a, b) in enumerate(zip(head["box_head"], head["cls_head"])):  # from
                 a[-1].bias.data[:] = 2.0  # box
+                a[-1].bias.data.view(4, -1)[:, 16:] = -8.0  # start at the box size of 16 bins
                 b[-1].bias.data[: self.nc] = math.log(
                     5 / self.nc / (640 / self.stride[i]) ** 2
                 )  # cls (.01 objects, 80 classes, 640 img)
@@ -1276,12 +1277,12 @@ class YOLOEDetect(Detect):
 
     def bias_init(self):
         """Initialize Detect() biases, WARNING: requires stride availability."""
+        super().bias_init()
         if self.is_fused:  # text embeddings are fused into cls_head, which then initializes like Detect
-            return super().bias_init()
+            return
         heads = [self.one2many] + ([self.one2one] if getattr(self, "one2one_cv2", None) is not None else [])
         for head in heads:
-            for i, (a, b, c) in enumerate(zip(head["box_head"], head["cls_head"], head["contrastive_head"])):
-                a[-1].bias.data[:] = 2.0  # box
+            for i, (b, c) in enumerate(zip(head["cls_head"], head["contrastive_head"])):
                 b[-1].bias.data[:] = 0.0
                 c.bias.data[:] = math.log(5 / self.nc / (640 / self.stride[i]) ** 2)
 

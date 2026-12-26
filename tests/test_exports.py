@@ -29,7 +29,7 @@ from ultralytics.utils import (
     WINDOWS,
     checks,
 )
-from ultralytics.utils.export.engine import modelopt_quantize_onnx, torch2onnx
+from ultralytics.utils.export.engine import torch2onnx
 from ultralytics.utils.torch_utils import (
     TORCH_1_10,
     TORCH_1_11,
@@ -47,9 +47,10 @@ def skip_rpi_semantic(task):
 
 
 @pytest.mark.parametrize("nms", [None, False])
-def test_export_torchscript(nms, isolated_model):
-    """Test YOLO model export to TorchScript format for compatibility and correctness."""
-    file = YOLO(isolated_model).export(format="torchscript", imgsz=32, nms=nms)
+@pytest.mark.parametrize("fmt", ["torchscript"] + ["pt2"] * TORCH_2_9)
+def test_export_torchscript(fmt, nms, isolated_model):
+    """Test YOLO model export to TorchScript and ExportedProgram formats for compatibility and correctness."""
+    file = YOLO(isolated_model).export(format=fmt, imgsz=32, nms=nms)
     model = YOLO(file)
     model(SOURCE, imgsz=32)  # exported model inference
     model(SOURCE, imgsz=64)  # predictor reuse must keep the fixed export imgsz
@@ -167,12 +168,6 @@ def test_qnn_quantize_precisions():
     validate_args("qnn", SimpleNamespace(quantize="w8a16"), valid_args)
     with pytest.raises(AssertionError, match=r"quantize=8 \(INT8\) is not supported"):
         validate_args("qnn", SimpleNamespace(quantize=8), valid_args)
-
-
-def test_modelopt_quantize_onnx_requires_int8_dataset():
-    """Check INT8 ModelOpt quantization fails early without calibration data."""
-    with pytest.raises(ValueError, match="requires a calibration dataset"):
-        modelopt_quantize_onnx("model.onnx", quantize=8)
 
 
 def test_int8_calibration_validates_split():
@@ -311,18 +306,20 @@ def test_export_onnx_semantic_dnn():
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    "task, dynamic, batch, nms",
+    "fmt, task, dynamic, batch, nms",
     [  # generate all combinations except for exclusion cases
-        (task, dynamic, batch, nms)
-        for task, dynamic, batch, nms in product(TASKS, [False, True], [1, 2], [None, True, False])
-        if not (task == "classify" and nms is True)
+        (fmt, task, dynamic, batch, nms)
+        for fmt, task, dynamic, batch, nms in product(
+            ["torchscript"] + ["pt2"] * TORCH_2_9, TASKS, [False, True], [1, 2], [None, True, False]
+        )
+        if not (nms is True and (task == "classify" or fmt == "pt2"))
     ],
 )
-def test_export_torchscript_matrix(task, dynamic, batch, nms, tmp_path):
-    """Test YOLO model export to TorchScript format under varied configurations."""
+def test_export_torchscript_matrix(fmt, task, dynamic, batch, nms, tmp_path):
+    """Test YOLO model export to TorchScript and ExportedProgram formats under varied configurations."""
     skip_rpi_semantic(task)
     file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])).export(
-        format="torchscript", imgsz=32, dynamic=dynamic, batch=batch, nms=nms
+        format=fmt, imgsz=32, dynamic=dynamic, batch=batch, nms=nms
     )
     YOLO(file)([SOURCE] * batch, imgsz=64 if dynamic else 32)  # exported model inference
     Path(file).unlink()  # cleanup
@@ -439,10 +436,6 @@ def test_export_paddle(isolated_model):
 
 
 @pytest.mark.skipif(not TORCH_1_10, reason="MNN export requires torch>=1.10")
-@pytest.mark.skipif(
-    LINUX and checks.IS_PYTHON_MINIMUM_3_13,
-    reason="MNN ONNX-parser protobuf conflicts with TensorFlow protobuf>=6.31.1 loaded earlier in the shared Python 3.13 test process",
-)
 def test_export_mnn(isolated_model):
     """Test YOLO export to MNN format (WARNING: MNN test must precede NCNN test or CI error on Windows)."""
     file = YOLO(isolated_model).export(format="mnn", imgsz=32)

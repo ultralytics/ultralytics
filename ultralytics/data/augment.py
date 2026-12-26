@@ -1045,7 +1045,7 @@ class RandomPerspective(BaseTransform):
         apply_bboxes: Transform bounding boxes using the affine matrix.
         apply_segments: Transform segments and generate new bounding boxes.
         apply_keypoints: Transform keypoints using the affine matrix.
-        box_candidates: Filter transformed bounding boxes based on size and aspect ratio.
+        box_candidates: Filter transformed bounding boxes based on size.
 
     Examples:
         >>> transform = RandomPerspective(degrees=10, translate=0.1, scale=0.1, shear=10)
@@ -1177,7 +1177,7 @@ class RandomPerspective(BaseTransform):
         return labels
 
     def apply_instances(self, labels: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Apply the affine transformation to object instances and filter out overly distorted ones.
+        """Apply the affine transformation to object instances and filter out those that become too small.
 
         Args:
             labels (dict[str, Any]): Dictionary containing 'instances' and 'cls'.
@@ -1359,15 +1359,14 @@ class RandomPerspective(BaseTransform):
         box1: np.ndarray,
         box2: np.ndarray,
         wh_thr: int = 2,
-        ar_thr: int = 100,
         area_thr: float = 0.1,
         eps: float = 1e-16,
     ) -> np.ndarray:
-        """Compute candidate boxes for further processing based on size and aspect ratio criteria.
+        """Compute candidate boxes for further processing based on size criteria.
 
         This method compares boxes before and after augmentation to determine if they meet specified thresholds for
-        width, height, aspect ratio, and area. It's used to filter out boxes that have been overly distorted or reduced
-        by the augmentation process.
+        width, height, and area. It's used to filter out boxes that have been overly reduced by the augmentation
+        process.
 
         Args:
             box1 (np.ndarray): Original boxes before augmentation, shape (4, N) where N is the number of boxes. Format
@@ -1376,7 +1375,6 @@ class RandomPerspective(BaseTransform):
                 absolute coordinates.
             wh_thr (int): Width and height threshold in pixels. Boxes smaller than this in either dimension are
                 rejected.
-            ar_thr (int): Aspect ratio threshold. Boxes with an aspect ratio greater than this value are rejected.
             area_thr (float): Area ratio threshold. Boxes with an area ratio (new/old) less than this value are
                 rejected.
             eps (float): Small epsilon value to prevent division by zero.
@@ -1395,8 +1393,7 @@ class RandomPerspective(BaseTransform):
         """
         w1, h1 = box1[2] - box1[0], box1[3] - box1[1]
         w2, h2 = box2[2] - box2[0], box2[3] - box2[1]
-        ar = np.maximum(w2 / (h2 + eps), h2 / (w2 + eps))  # aspect ratio
-        return (w2 > wh_thr) & (h2 > wh_thr) & (w2 * h2 / (w1 * h1 + eps) > area_thr) & (ar < ar_thr)  # candidates
+        return (w2 > wh_thr) & (h2 > wh_thr) & (w2 * h2 / (w1 * h1 + eps) > area_thr)  # candidates
 
 
 class RandomHSV(BaseTransform):

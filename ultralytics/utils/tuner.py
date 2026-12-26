@@ -12,7 +12,7 @@ from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
     "ax": "ax-platform<1.3",  # Ray Tune reads Objective.metric, removed in ax-platform 1.3
-    "bayesopt": "bayesian-optimization==1.4.3",
+    "bayesopt": "bayesian-optimization<2",
     "bohb": ["hpbandster", "ConfigSpace"],
     "hyperopt": "hyperopt",
     "nevergrad": "nevergrad",
@@ -225,7 +225,7 @@ def run_ray_tune(
         raise ValueError(f"Ray Tune trains each trial on one GPU, not device={train_args['device']}")
     LOGGER.info("💡 Learn about RayTune at https://docs.ultralytics.com/integrations/ray-tune")
     try:
-        checks.check_requirements(["ray>=2.41.0", "ray[tune]"], constrain=["pydantic>=2.0,<2.12"])
+        checks.check_requirements(["ray>=2.41.0", "ray[tune]", "pydantic>=2.0"])
 
         import ray
         from ray import tune

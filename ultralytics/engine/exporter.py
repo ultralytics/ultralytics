@@ -6,6 +6,7 @@ Format                  | `format=argument`         | Model
 ---                     | ---                       | ---
 PyTorch                 | -                         | yolo26n.pt
 TorchScript             | `torchscript`             | yolo26n.torchscript
+ExportedProgram         | `pt2`                     | yolo26n.pt2
 ONNX                    | `onnx`                    | yolo26n.onnx
 OpenVINO                | `openvino`                | yolo26n_openvino_model/
 TensorRT                | `engine`                  | yolo26n.engine
@@ -48,6 +49,7 @@ CLI:
 Inference:
     $ yolo predict model=yolo26n.pt                 # PyTorch
                          yolo26n.torchscript        # TorchScript
+                         yolo26n.pt2                # ExportedProgram
                          yolo26n.onnx               # ONNX Runtime or OpenCV DNN with dnn=True
                          yolo26n_openvino_model     # OpenVINO
                          yolo26n.engine             # TensorRT
@@ -157,10 +159,10 @@ from ultralytics.utils.torch_utils import (
     TORCH_1_11,
     TORCH_1_13,
     TORCH_2_1,
-    TORCH_2_3,
     TORCH_2_8,
     TORCH_2_9,
     is_qat,
+    prepare_qat,
     select_device,
 )
 
@@ -179,6 +181,7 @@ def export_formats():
             ["batch", "quantize", "nms", "dynamic", "embed"],
             "base",
         ],
+        ["ExportedProgram", "pt2", ".pt2", True, True, ["batch", "quantize", "dynamic", "embed"], "base"],
         [
             "ONNX",
             "onnx",
@@ -388,7 +391,7 @@ EXPORT_ENVS = {
         "python": "3.14",
         "extras": ["export-base"],
         "torch": None,
-        "requirements": ["MNN>=2.9.6", "aliyun-log-python-sdk", "protobuf<6.0.0,>=3.20.3"],
+        "requirements": ["MNN>=2.9.6"],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=mnn model=yolo26n.pt imgsz=32"],
@@ -406,7 +409,7 @@ EXPORT_ENVS = {
         "python": "3.14",
         "extras": ["export-base"],
         "torch": None,
-        "requirements": ["ncnn", "pnnx==20260526"],
+        "requirements": ["ncnn", "pnnx!=20260704"],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=ncnn model=yolo26n.pt imgsz=32"],
@@ -414,7 +417,7 @@ EXPORT_ENVS = {
     "executorch": {
         "python": "3.14",
         "extras": ["export-base", "export-executorch"],
-        "torch": ">=2.12",
+        "torch": None,
         "requirements": [],
         "indexes": [],
         "env": {},
@@ -423,12 +426,11 @@ EXPORT_ENVS = {
     "isolated-imx": {
         "python": "3.11",
         "extras": ["export-base"],
-        "torch": ">=2.9,<2.12",
+        "torch": None,
         "requirements": [
-            "model-compression-toolkit>=2.4.1",
+            "model-compression-toolkit>=2.4.4",
             "edge-mdt-cl>=1.1.0",
             "edge-mdt-tpc>=1.2.0",
-            "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
             "pulp<4",
         ],
@@ -439,7 +441,7 @@ EXPORT_ENVS = {
     "isolated-rknn": {
         "python": "3.11",
         "extras": ["export-base"],
-        "torch": "==2.4",
+        "torch": None,
         "requirements": ["rknn-toolkit2>=2.3.2,<2.5", "onnx>=1.16.1,<1.19.0", "setuptools<82"],
         "indexes": [],
         "env": {},
@@ -448,13 +450,10 @@ EXPORT_ENVS = {
     "isolated-axelera": {
         "python": "3.13",
         "extras": ["export-base"],
-        # Axelera export requires 2.8.0 <= torch < 2.16.0.
-        "torch": ">=2.8,<2.16",
+        "torch": None,
         "requirements": [
             f"axelera-devkit=={AXELERA_SDK}",
             f"axelera-rt=={AXELERA_SDK}",
-            "onnx>=1.12.0,<2.0.0",
-            "onnxslim>=0.1.71",
         ],
         "indexes": [
             ("--extra-index-url", "https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple"),
@@ -466,7 +465,7 @@ EXPORT_ENVS = {
     "isolated-deepx": {
         "python": "3.14",
         "extras": ["export-base", "export-deepx"],
-        "torch": ">=2.8,<2.12",
+        "torch": None,
         "requirements": [],
         "indexes": [],
         # DeepX export is only supported on non-aarch64 Linux.
@@ -516,6 +515,7 @@ EXPORT_ENVS = {
 FP16_FORMATS = frozenset(
     {
         "torchscript",
+        "pt2",
         "onnx",
         "openvino",
         "engine",
@@ -654,6 +654,7 @@ class Exporter:
         __call__: Main export method that handles the export process.
         get_int8_calibration_dataloader: Build dataloader for INT8 calibration.
         export_torchscript: Export model to TorchScript format.
+        export_pt2: Export model to PyTorch ExportedProgram format.
         export_onnx: Export model to ONNX format.
         export_openvino: Export model to OpenVINO format.
         export_paddle: Export model to PaddlePaddle format.
@@ -744,7 +745,7 @@ class Exporter:
 
             # Get the closest match if format is invalid
             matches = difflib.get_close_matches(fmt, fmts, n=1, cutoff=0.6)  # 60% similarity required to match
-            if not matches:
+            if fmt.startswith("pt") or not matches:  # 'pt', 'pth' and 'pte' are not misspellings of 'pt2'
                 msg = "Model is already in PyTorch format." if fmt == "pt" else f"Invalid export format='{fmt}'."
                 raise ValueError(f"{msg} Valid formats are {fmts}")
             LOGGER.warning(f"Invalid export format='{fmt}', updating to format='{matches[0]}'")
@@ -861,8 +862,8 @@ class Exporter:
                 # Static activation quantization collapses the end2end class-index output; export raw and run NMS later
                 model.end2end = False
                 LOGGER.warning("LiteRT INT8 export does not support end2end models, disabling end2end branch.")
-        if self.args.quantize == 16 and fmt == "torchscript" and self.device.type == "cpu":
-            raise ValueError("FP16 TorchScript export is only supported on GPU, i.e. use device=0.")
+        if self.args.quantize == 16 and fmt in {"torchscript", "pt2"} and self.device.type == "cpu":
+            raise ValueError(f"FP16 {fmt} export is only supported on GPU, i.e. use device=0.")
         self.imgsz = check_imgsz(self.args.imgsz, stride=model.stride, min_dim=2)  # check image size
         if fmt == "axelera" and min(self.imgsz) < 64:
             raise ValueError(f"Axelera export requires imgsz>=64, but got imgsz={self.imgsz}.")
@@ -1115,7 +1116,7 @@ class Exporter:
 
         # Dry run on one image: it caches the head anchors, which depend only on imgsz, and gives the output shapes
         y = (NMSModel(model, self.args) if self.args.nms and fmt not in {"coreml", "imx"} else model)(im[:1])
-        if self.args.quantize == 16 and fmt in {"onnx", "torchscript"} and self.device.type != "cpu":
+        if self.args.quantize == 16 and fmt in {"onnx", "torchscript", "pt2"} and self.device.type != "cpu":
             im, model = im.half(), model.half()  # to FP16
 
         # Assign
@@ -1278,25 +1279,33 @@ class Exporter:
         )
 
     @try_export
+    def export_pt2(self, prefix=colorstr("ExportedProgram:")):  # noqa: B008
+        """Export YOLO model to PyTorch ExportedProgram format."""
+        from ultralytics.utils.export.torchscript import torch2exported_program
+
+        LOGGER.info(f"\n{prefix} starting export with torch {TORCH_VERSION}...")
+        f = self.file.with_suffix(".pt2")
+        torch2exported_program(self.model, self.im, f, self.args.dynamic, self.metadata)
+        return str(f)
+
+    @try_export
     def export_onnx(self, prefix=colorstr("ONNX:")):  # noqa: B008
         """Export YOLO model to ONNX format."""
         int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
         fp16 = self.args.quantize == 16 and self.args.format == "onnx" and self.device.type == "cpu"
         # Pulsar2 reads TensorProto.FLOAT8E8M0 (ONNX 1.19), ONNX Runtime INT8 quantization reads INT4 (1.16).
-        onnx_min = "1.19.0" if self.args.format == "axera" else "1.16.0" if int8 else "1.12.0"
+        onnx_min = "1.19.0" if self.args.format == "axera" else "1.16.0" if int8 else "1.13.0"
         requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else f"onnx>={onnx_min},<2.0.0"]
-        if self.args.simplify or int8 or fp16:
+        if int8 or fp16:
             # Pass onnxruntime variants as interchangeable candidates so AutoUpdate keeps an installed build
             # (e.g. onnxruntime-qnn for QNN export) instead of reinstalling stable onnxruntime and breaking its ABI.
             # ROCm gets stock onnxruntime, the base the MIGraphX EP plugin installs onto at inference.
             ort = ONNXRUNTIME_CUDA if "cuda" in self.device.type and not rocm_is_available() else "onnxruntime"
             requirements += [(ort, *ONNXRUNTIME_BUILDS)]
-        if self.args.simplify:
-            requirements += ["onnxslim>=0.1.82"]
         check_requirements(requirements)
         import onnx
 
-        from ultralytics.utils.export.engine import NMS_SCOPE, best_onnx_opset, torch2onnx
+        from ultralytics.utils.export.engine import best_onnx_opset, torch2onnx
 
         opset = self.args.opset or best_onnx_opset(onnx)
         # nearest Upsample needs 9, NMS and depth align_corners Resize need 11, RT-DETR GridSample needs 16
@@ -1331,8 +1340,8 @@ class Exporter:
         model = NMSModel(self.model, self.args) if self.args.nms else self.model
         with arange_patch(dynamic=bool(dynamic), quantize=self.args.quantize, fmt=self.args.format):
             torch2onnx(
-                model.cpu() if self.qat else model,
-                self.im.cpu() if self.qat else self.im,
+                model,
+                self.im,
                 f,
                 opset=opset,
                 input_names=["images"],
@@ -1345,14 +1354,11 @@ class Exporter:
 
         # Simplify
         if self.args.simplify:
-            try:
-                import onnxslim
+            from ultralytics.utils.export.onnx import simplify_onnx
 
-                LOGGER.info(f"{prefix} slimming with onnxslim {onnxslim.__version__}...")
-                model_onnx = onnxslim.slim(model_onnx)
-
-            except Exception as e:
-                LOGGER.warning(f"{prefix} simplifier failure: {e}")
+            n = len(model_onnx.graph.node)
+            model_onnx = simplify_onnx(model_onnx)
+            LOGGER.info(f"{prefix} simplified graph from {n} to {len(model_onnx.graph.node)} nodes")
 
         # CANN requires the optional score-threshold input on ONNX NonMaxSuppression nodes. Scores were already
         # filtered by args.conf in NMSModel, so zero preserves the graph's semantics.
@@ -1377,20 +1383,10 @@ class Exporter:
 
         # FP16 conversion for CPU export (GPU exports are already FP16 from model.half() during tracing)
         if fp16:
-            from onnxruntime.transformers import float16
+            from ultralytics.utils.export.onnx import onnx_to_fp16
 
             LOGGER.info(f"{prefix} converting to FP16...")
-            nms = [n for n in model_onnx.graph.node if self.args.nms and NMS_SCOPE.match(n.name)]
-            if nms:  # keep NMS_SCOPE in FP32; without value_info for its outputs the converter adds no FP16 round trips
-                model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
-                for v in [v for v in model_onnx.graph.value_info if any(v.name in n.output for n in nms)]:
-                    model_onnx.graph.value_info.remove(v)
-            model_onnx = float16.convert_float_to_float16(
-                model_onnx, keep_io_types=True, disable_shape_infer=bool(nms), node_block_list=[n.name for n in nms]
-            )
-            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime 1.30 repeats shared Casts
-            del model_onnx.graph.node[:]
-            model_onnx.graph.node.extend(nodes.values())
+            model_onnx = onnx_to_fp16(model_onnx, nms=self.args.nms)
 
         onnx.save(model_onnx, f)
         del model_onnx
@@ -1436,11 +1432,7 @@ class Exporter:
 
         calibration_dataset = None
         if self.args.quantize == 8:
-            check_requirements("packaging>=23.2")  # must be installed first to build nncf wheel
-            check_requirements("nncf>=2.14.0,<3.0.0" if not TORCH_2_3 else "nncf>=2.14.0")
-            import nncf
-
-            calibration_dataset = nncf.Dataset(self.get_int8_calibration_dataloader(prefix), self._transform_fn)
+            calibration_dataset = map(self._transform_fn, self.get_int8_calibration_dataloader(prefix))
 
         ov_model = torch2openvino(
             model=NMSModel(self.model, self.args) if self.args.nms else self.model,
@@ -1543,8 +1535,7 @@ class Exporter:
         mlmodel = self.args.format == "mlmodel"  # legacy *.mlmodel export format requested
         from ultralytics.utils.export.coreml import IOSDetectModel, pipeline_coreml, torch2coreml
 
-        # numpy 2.4.x breaks coremltools CoreML export https://github.com/apple/coremltools/issues/2633
-        check_requirements(["coremltools>=9.0", "numpy>=1.14.5,<=2.3.5"])
+        check_requirements("coremltools>=9.0")
         import coremltools as ct
 
         assert not WINDOWS, "CoreML export is not supported on Windows, please run on macOS or Linux."
@@ -1617,9 +1608,20 @@ class Exporter:
     def export_engine(self, prefix=colorstr("TensorRT:")):  # noqa: B008
         """Export YOLO model to TensorRT format https://developer.nvidia.com/tensorrt."""
         assert self.im.device.type != "cpu", "export running on CPU but must be on GPU, i.e. use 'device=0'"
-        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
-        from ultralytics.utils.export.engine import onnx2engine
+        from ultralytics.utils.export.engine import check_tensorrt_11, onnx2engine
 
+        if self.args.quantize == 8 and not self.qat and check_tensorrt_11():  # no calibrator, so export Q/DQ nodes
+            loader = self.get_int8_calibration_dataloader(prefix)
+            prepare_qat(
+                self.model,
+                loader,
+                lambda batch: batch["img"].to(self.device).float() / 255,
+                batches=max(512 // loader.batch_size, 1),  # NVIDIA recommends at least 500 images
+                # In INT8, `one2one_cv3` lets duplicate boxes through and SM 12.1 GPUs (GB10) break HGBlock's `sc`
+                exclude=(".one2one_cv3.", *[".sc."] * (torch.cuda.get_device_capability(self.device) == (12, 1))),
+            )
+            self.qat = True
+        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
         assert Path(f_onnx).exists(), f"failed to export ONNX file: {f_onnx}"
         f = self.file.with_suffix(".engine")  # TensorRT engine file
         onnx2engine(
@@ -1644,8 +1646,8 @@ class Exporter:
         """Export YOLO model to TensorFlow SavedModel format."""
         from ultralytics.utils.export.tensorflow import check_tf_requirements, onnx2saved_model
 
-        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow and onnxruntime-gpu are CUDA-only
-        check_tf_requirements(cuda)  # before the ONNX export imports onnx, so protobuf is installed only once
+        cuda = self.device.type == "cuda" and not rocm_is_available()  # TensorFlow is CUDA-only
+        check_tf_requirements()  # before the ONNX export imports onnx, so protobuf is installed only once
         f = Path(str(self.file).replace(self.file.suffix, "_saved_model"))
         if f.is_dir():
             shutil.rmtree(f)  # delete output folder
@@ -1912,7 +1914,7 @@ class Exporter:
     def export_xilinx(self, prefix=colorstr("AMD Xilinx:")):  # noqa: B008
         """Export YOLO model to AMD Xilinx Vitis AI format for Versal AI Edge Series Gen 2 NPUs."""
         assert LINUX, "AMD Xilinx export is only supported on Linux."
-        check_python(">=3.11,<3.14")  # AMD Quark wheels, checked before the ONNX trace
+        check_python(">=3.11,<3.15")  # AMD Quark wheels, checked before the ONNX trace
         from ultralytics.utils.export.xilinx import onnx2xilinx
 
         self.args.opset = self.args.opset or 17  # opset validated by AMD for YOLO on Vitis AI
@@ -2229,6 +2231,10 @@ class NMSModel(torch.nn.Module):
                 # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
                 mask, score = torch.logical_or(mask, top), score * mask
+            mask = mask.nonzero()[:, 0]  # one shared index, as TensorRT fails on four separate boolean selections
+            if self.obb and self.args.format == "engine":  # TensorRT sorts at most 3840 boxes
+                top = score.topk(torch._shape_as_tensor(score)[0].clamp(max=3840)).indices
+                mask = top[score[top] > self.args.conf]
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
             nmsbox = box.float()
             # `8.0` is the minimum value for correct obb NMS; a float so OpenVINO on ARM CPUs adds the offset in float
@@ -2257,11 +2263,16 @@ class NMSModel(torch.nn.Module):
                 self.args.iou,
             )[: self.args.max_det]
             dets = torch.cat(
-                [box[keep], score[keep].view(-1, 1), cls[keep].view(-1, 1).to(out.dtype), extra[keep]], dim=-1
+                [
+                    box[keep],
+                    score[keep].view(-1, 1),
+                    cls[keep].view(-1, 1).to(out.dtype),
+                    *([extra[keep]] if extra_shape else []),  # Detect has none
+                ],
+                dim=-1,
             )
-            # Zero-pad to max_det size to avoid reshape error. Padded on a flattened 1D view (rather than
-            # dim 0 of the 2D tensor) since CoreML's MIL conversion only supports dynamic padding on rank-1 tensors.
+            # Append zeros and cut to max_det rows to avoid reshape error, with fewer nodes than computing a pad size
             c = dets.shape[-1]
-            pad = (0, (self.args.max_det - dets.shape[0]) * c)
-            out[i] = torch.nn.functional.pad(dets.reshape(-1), pad).reshape(self.args.max_det, c)
+            n = self.args.max_det * c
+            out[i] = torch.cat([dets.reshape(-1), dets.new_zeros(n)])[:n].reshape(self.args.max_det, c)
         return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

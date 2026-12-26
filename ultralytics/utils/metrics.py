@@ -175,6 +175,7 @@ def bbox_iou(
     Returns:
         (torch.Tensor): IoU, GIoU, DIoU, or CIoU values depending on the specified flags.
     """
+    box1, box2 = box1.float(), box2.float()  # FP16 gives NaN gradients for a box without height
     # Get the coordinates of bounding boxes
     if xywh:  # transform from xywh to xyxy
         (x1, y1, w1, h1), (x2, y2, w2, h2) = box1.chunk(4, -1), box2.chunk(4, -1)
@@ -362,10 +363,10 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     obb2 = torch.from_numpy(obb2) if isinstance(obb2, np.ndarray) else obb2
 
     x1, y1 = obb1[..., :2].split(1, dim=-1)
-    x2, y2 = (x.squeeze(-1)[None] for x in obb2[..., :2].split(1, dim=-1))
+    x2, y2 = (x[None, :, 0] for x in obb2[..., :2].split(1, dim=-1))  # squeeze(-1) exports to an ONNX If node
     cov1 = _get_covariance_matrix(obb1)
     a1, b1, c1 = cov1
-    a2, b2, c2 = (x.squeeze(-1)[None] for x in (cov1 if obb2 is obb1 else _get_covariance_matrix(obb2)))
+    a2, b2, c2 = (x[None, :, 0] for x in (cov1 if obb2 is obb1 else _get_covariance_matrix(obb2)))
 
     # (N, M) sums and determinant shared by t1, t2 and t3: computed once and updated in place to bound peak memory
     a, b, c = a1 + a2, b1 + b2, c1 + c2

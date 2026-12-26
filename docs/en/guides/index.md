@@ -69,6 +69,7 @@ Guides are grouped by project stage — from environment setup and data preparat
 - [YOLO26 Training Recipe](yolo26-training-recipe.md): Full documentation of the hyperparameters, augmentation pipelines, and optimizer settings used to train the official YOLO26 base checkpoints on COCO, with practical fine-tuning guidance.
 - [Hyperparameter Tuning](hyperparameter-tuning.md): Discover how to optimize your YOLO models by fine-tuning hyperparameters using the Tuner class and genetic evolution algorithms.
 - [Knowledge Distillation](knowledge-distillation.md): Learn how to improve model performance by transferring knowledge from a larger teacher model to a smaller student model using feature-based distillation.
+- [Quantization-Aware Training](quantization-aware-training.md): Fine-tune YOLO models with `quantize=8` to keep more accuracy in INT8 ONNX and TensorRT exports, with the training recipe and COCO results.
 - [K-Fold Cross Validation](kfold-cross-validation.md): Learn how to estimate how well a model generalizes using the K-Fold [cross-validation](https://www.ultralytics.com/glossary/cross-validation) technique.
 - [Customizing Trainer](custom-trainer.md): Learn how to subclass the YOLO trainer to log custom metrics, set class weights, customize model saving, unfreeze the backbone, set per-layer learning rates, sync BatchNorm, and clip gradients.
 - [Model YAML Configuration Guide](model-yaml-config.md): A deep dive into Ultralytics model architecture definitions. Explore the YAML format, understand the module resolution system, and learn how to integrate custom modules.
@@ -85,7 +86,7 @@ Guides are grouped by project stage — from environment setup and data preparat
 
 - [Model Deployment Options](model-deployment-options.md): Overview of YOLO [model deployment](https://www.ultralytics.com/glossary/model-deployment) formats like ONNX, OpenVINO, and TensorRT, with pros and cons for each to inform your deployment strategy.
 - [Best Practices for Model Deployment](model-deployment-practices.md): Walk through tips and best practices for efficiently deploying models in computer vision projects, with a focus on optimization, troubleshooting, and security.
-- [Export Non-YOLO Models](export-non-yolo-models.md): Use Ultralytics standalone export utilities to convert any `torch.nn.Module` (timm, torchvision, custom) to TorchScript, ONNX, OpenVINO, CoreML, Core AI, TensorFlow SavedModel, PaddlePaddle, MNN, NCNN, and ExecuTorch.
+- [Export Non-YOLO Models](export-non-yolo-models.md): Use Ultralytics standalone export utilities to convert any `torch.nn.Module` (timm, torchvision, custom) to TorchScript, ExportedProgram, ONNX, OpenVINO, CoreML, Core AI, TensorFlow SavedModel, PaddlePaddle, MNN, NCNN, and ExecuTorch.
 - [End-to-End Detection](end2end-detection.md): Choose NMS or NMS-free inference and understand output formats and export compatibility.
 - [YOLO Thread-Safe Inference](yolo-thread-safe-inference.md): Guidelines for performing inference with YOLO models in a thread-safe manner. Learn the importance of thread safety and best practices to prevent race conditions and ensure consistent predictions.
 - [OpenVINO Latency vs Throughput Modes](optimizing-openvino-latency-vs-throughput-modes.md): Learn latency and throughput optimization techniques for peak YOLO inference performance.

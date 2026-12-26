@@ -11,11 +11,9 @@ import numpy as np
 import torch
 
 from ultralytics.nn.modules import Detect, Pose, Pose26, Segment, YOLOESegment
-from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, USER_CONFIG_DIR
+from ultralytics.utils import ARM64, AUTOINSTALL, LINUX, LOGGER, MACOS, USER_CONFIG_DIR
 from ultralytics.utils.checks import (
     IS_PYTHON_MINIMUM_3_13,
-    ONNXRUNTIME_BUILDS,
-    ONNXRUNTIME_CUDA,
     check_requirements,
     check_version,
     parse_requirements,
@@ -79,27 +77,21 @@ def _tf_kpts_decode(self, kpts: torch.Tensor, is_pose26: bool = False) -> torch.
     return a.view(bs, self.nk, -1)
 
 
-def check_tf_requirements(cuda: bool = False):
-    """Install the TensorFlow export requirements in one step, before an ONNX export imports onnx and protobuf.
-
-    Args:
-        cuda (bool, optional): True to require GPU onnxruntime. Defaults to False.
-    """
+def check_tf_requirements():
+    """Install the TensorFlow export requirements in one step, before an ONNX export imports onnx and protobuf."""
     # Any installed TensorFlow build is accepted
     builds = [
         d.metadata["Name"] for d in metadata.distributions() if "tensorflow\n" in (d.read_text("top_level.txt") or "")
     ]
-    onnx = "onnx>=1.13.0,<2.0.0"
+    onnx = "onnx>=1.13.0,<2.0.0" + ",!=1.18.*,!=1.19.*,!=1.20.*,!=1.21.*" * MACOS  # these hang TensorFlow 2.19
     requirements = [
         onnx,
-        "onnxslim>=0.1.82",
-        # Interchangeable candidates so an installed variant is never dual-installed over
-        (ONNXRUNTIME_CUDA if cuda else "onnxruntime", *ONNXRUNTIME_BUILDS),
         # protobuf as an installed TensorFlow requires it, so an environment out of step with it is repaired
         *(f"protobuf{r.specifier}" for b in builds for r in parse_requirements(package=b) if r.name == "protobuf"),
     ]
     if not builds:
-        requirements.insert(0, "tensorflow>2.19.0" if IS_PYTHON_MINIMUM_3_13 else "tensorflow>=2.0.0,<=2.19.0")
+        # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle
+        requirements.insert(0, f"tensorflow>=2.0.0{',<=2.19.0' * (MACOS and not IS_PYTHON_MINIMUM_3_13)}")
     # One install that re-resolves onnx against TensorFlow's protobuf pin, with any installed TensorFlow pinned into it
     check_requirements(requirements, constrain=[onnx, *(f"{b}=={metadata.version(b)}" for b in builds)])
 
@@ -552,14 +544,14 @@ def onnx2saved_model(
         quantize (int | str | None): Precision scheme, 8 to also write the full-integer INT8 TFLite model that the Edge
             TPU compiler reads.
         images (np.ndarray | None, optional): Calibration images for INT8 quantization in BHWC format, 0-255.
-        cuda (bool, optional): True if exporting on a CUDA device; selects GPU onnxruntime and keeps GPUs visible to
-            TensorFlow, which are otherwise hidden so CPU exports never touch GPU memory. Defaults to False.
+        cuda (bool, optional): True if exporting on a CUDA device; keeps GPUs visible to TensorFlow, which are otherwise
+            hidden so CPU exports never touch GPU memory. Defaults to False.
         prefix (str, optional): Logging prefix. Defaults to "".
 
     Returns:
         (tf.types.experimental.ConcreteFunction): Converted TensorFlow function with NHWC input.
     """
-    check_tf_requirements(cuda)
+    check_tf_requirements()
     import torchvision  # noqa (import before TensorFlow, whose LLVM options clash with triton's)
     import tensorflow as tf
 

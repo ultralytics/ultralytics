@@ -243,7 +243,7 @@ class TorchNMS:
             i = torch.ones_like(sorted_idx).cumsum(0)
             ious = ious * (i.view(-1, 1) < i.view(1, -1))
         # NOTE: no if-else on len(boxes), keeping this path exportable
-        pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0).squeeze_(-1)
+        pick = torch.nonzero((ious > iou_threshold).sum(0) <= 0)[:, 0]
         return sorted_idx[pick]
 
     @staticmethod

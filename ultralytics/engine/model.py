@@ -381,7 +381,6 @@ class Model(torch.nn.Module):
         from datetime import datetime
 
         from ultralytics import __version__
-        from ultralytics.utils.torch_utils import qat_state, strip_qat
 
         updates = {
             "date": datetime.now().astimezone().isoformat(),
@@ -401,15 +400,12 @@ class Model(torch.nn.Module):
             )
             return
 
-        state = qat_state(self.model) if isinstance(self.model, torch.nn.Module) else None
         model = (
             deepcopy(self.model).half().to(memory_format=torch.contiguous_format)
             if isinstance(self.model, torch.nn.Module)
             else self.model
         )
-        if isinstance(model, torch.nn.Module):
-            strip_qat(model)
-        updates = {"ema": None, "model": model, "modelopt": state, **updates}
+        updates = {"ema": None, "model": model, **updates}
         torch.save({**self.ckpt, **updates}, filename)
 
     def info(self, detailed: bool = False, verbose: bool = True, imgsz: int | list[int] = 640):

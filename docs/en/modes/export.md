@@ -152,90 +152,48 @@ The legacy `half=True` and `int8=True` flags are still accepted with deprecation
 
 Not every export format supports every precision. Explicit `quantize` requests either produce that precision or fail before export:
 
-| Format        | FP32 (`32`/unset) | FP16 (`16`)       | INT8 (`8`) | W8A16 (`"w8a16"`) | Notes                                                                                                                                                                                                                                                   |
-| ------------- | ----------------- | ----------------- | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PyTorch       | ✅                | N/A               | N/A        | N/A               | Native training/checkpoint format.                                                                                                                                                                                                                      |
-| TorchScript   | ✅                | ✅ GPU only       | ❌         | ❌                | FP16 TorchScript export requires `device=0` or `device=mps`; CPU export is FP32.                                                                                                                                                                        |
-| ONNX          | ✅                | ✅                | ✅         | ❌                | INT8 uses ONNX Runtime static quantization and calibration data.                                                                                                                                                                                        |
-| OpenVINO      | ✅                | ✅                | ✅         | ❌                | INT8 uses NNCF post-training quantization.                                                                                                                                                                                                              |
-| TensorRT      | ✅                | ✅                | ✅         | ❌                | INT8 needs representative calibration data.                                                                                                                                                                                                             |
-| CoreML        | ✅¹               | ✅                | ✅         | ✅                | CoreML INT8 is weight quantization; W8A16 uses INT8 weights with FP16 activations. ¹Unset NMS ML Programs default to FP16, and segment/pose `nms=True` exports are always FP16.                                                                         |
-| Core AI       | ✅                | ✅                | ✅         | ✅                | INT8 (`8`) quantizes weights and activations with Apple's `coreai-opt` and calibration data, keeping the head's decode in FP16; `"w8a16"` quantizes only the weights and needs no calibration.                                                          |
-| TF SavedModel | ✅                | ❌                | ❌         | ❌                | No export-time precision conversion; use LiteRT for INT8.                                                                                                                                                                                               |
-| TF GraphDef   | ✅                | ❌                | ❌         | ❌                | No export-time precision conversion.                                                                                                                                                                                                                    |
-| Edge TPU      | ❌                | ❌                | ✅ auto    | ❌                | Edge TPU requires INT8; it is auto-enabled when unset.                                                                                                                                                                                                  |
-| LiteRT        | ✅                | ❌                | ✅         | ✅                | Static INT8 (`8`) and `"w8a16"` (int8 weights + **int16** activations) use calibration data; also supports `"w8a32"` dynamic INT8 (no calibration). `quantize=16` is not a separate export; an FP32 model runs in FP16 at runtime via the GPU delegate. |
-| NXP           | ❌                | ❌                | ✅ auto    | ❌                | NXP i.MX95 export requires INT8 with Neutron SDK 3.3.0; it is auto-enabled when unset.                                                                                                                                                                  |
-| PaddlePaddle  | ✅                | ❌                | ❌         | ❌                | No export-time precision conversion.                                                                                                                                                                                                                    |
-| MNN           | ✅                | ✅                | ✅         | ❌                | INT8 is weight quantization through MNN conversion.                                                                                                                                                                                                     |
-| NCNN          | ✅                | ✅                | ❌         | ❌                | Mobile/embedded runtime format.                                                                                                                                                                                                                         |
-| IMX500        | ❌                | ❌                | ✅ auto    | ❌                | IMX500 requires quantization; INT8 is auto-enabled when unset.                                                                                                                                                                                          |
-| RKNN          | ❌                | ✅ chip-dependent | ✅         | ❌                | RK3588/RK3576/RK3566/RK3568/RK3562/RK2118/RV1126B support FP16 or INT8; RV1103/RV1106 variants are INT8-only.                                                                                                                                           |
-| RDK           | ❌                | ❌                | ✅ auto    | ❌                | RDK X5 export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                             |
-| ExecuTorch    | ✅                | ✅                | ✅         | ❌                | Static INT8 (`8`) uses calibration data and keeps the detect, segment, pose, and OBB head in FP32. FP16 (`16`) and INT8 need `executorch>=1.6.0`.                                                                                                       |
-| Axelera       | ❌                | ❌                | ✅ auto    | ❌                | Axelera export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                            |
-| DEEPX         | ❌                | ❌                | ✅ auto    | ❌                | DEEPX export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                              |
-| Qualcomm QNN  | ❌                | ✅                | ❌         | ✅ auto           | FP16 (`16`) keeps the float graph and the HTP runs it at FP16 precision; unset auto-enables the default W8A16 export (INT8 weights, 16-bit activations).                                                                                                |
-| Hailo         | ❌                | ❌                | ✅ auto    | ❌                | Hailo export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                              |
-| Huawei Ascend | ❌                | ✅ auto           | ❌         | ❌                | Ascend AI Core convolutions accept only FP16/INT8 inputs, so ATC compiles FP16; it is auto-enabled when unset.                                                                                                                                          |
-| AMD Xilinx    | ❌                | ❌                | ✅ auto    | ❌                | AMD Xilinx export requires Vitis AI INT8 (`VINT8`); it is auto-enabled when unset.                                                                                                                                                                      |
-| ST Edge AI    | ✅                | ❌                | ✅         | ❌                | INT8 quantizes the whole graph in the ONNX Runtime QDQ format; box and keypoint outputs are normalized to `[0, 1]` so the head quantizes too.                                                                                                           |
-| AXERA         | ❌                | ✅ AX8860 (BF16)  | ✅ auto    | ❌                | INT8 by default; `quantize=16` builds BF16 weights and activations, on the AX8860 only.                                                                                                                                                                 |
+| Format          | FP32 (`32`/unset) | FP16 (`16`)       | INT8 (`8`) | W8A16 (`"w8a16"`) | Notes                                                                                                                                                                                                                                                   |
+| --------------- | ----------------- | ----------------- | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PyTorch         | ✅                | N/A               | N/A        | N/A               | Native training/checkpoint format.                                                                                                                                                                                                                      |
+| TorchScript     | ✅                | ✅ GPU only       | ❌         | ❌                | FP16 TorchScript export requires `device=0` or `device=mps`; CPU export is FP32.                                                                                                                                                                        |
+| ExportedProgram | ✅                | ✅ GPU only       | ❌         | ❌                | FP16 export requires `device=0` or `device=mps`; the FP16 file also runs on a CPU, but much slower than FP32.                                                                                                                                           |
+| ONNX            | ✅                | ✅                | ✅         | ❌                | INT8 uses ONNX Runtime static quantization and calibration data.                                                                                                                                                                                        |
+| OpenVINO        | ✅                | ✅                | ✅         | ❌                | INT8 uses post-training quantization and calibration data.                                                                                                                                                                                              |
+| TensorRT        | ✅                | ✅                | ✅         | ❌                | INT8 needs representative calibration data.                                                                                                                                                                                                             |
+| CoreML          | ✅¹               | ✅                | ✅         | ✅                | CoreML INT8 is weight quantization; W8A16 uses INT8 weights with FP16 activations. ¹Unset NMS ML Programs default to FP16, and segment/pose `nms=True` exports are always FP16.                                                                         |
+| Core AI         | ✅                | ✅                | ✅         | ✅                | INT8 (`8`) quantizes weights and activations with calibration data, keeping the head's decode in FP16; `"w8a16"` quantizes only the weights and needs no calibration.                                                                                   |
+| TF SavedModel   | ✅                | ❌                | ❌         | ❌                | No export-time precision conversion; use LiteRT for INT8.                                                                                                                                                                                               |
+| TF GraphDef     | ✅                | ❌                | ❌         | ❌                | No export-time precision conversion.                                                                                                                                                                                                                    |
+| Edge TPU        | ❌                | ❌                | ✅ auto    | ❌                | Edge TPU requires INT8; it is auto-enabled when unset.                                                                                                                                                                                                  |
+| LiteRT          | ✅                | ❌                | ✅         | ✅                | Static INT8 (`8`) and `"w8a16"` (int8 weights + **int16** activations) use calibration data; also supports `"w8a32"` dynamic INT8 (no calibration). `quantize=16` is not a separate export; an FP32 model runs in FP16 at runtime via the GPU delegate. |
+| NXP             | ❌                | ❌                | ✅ auto    | ❌                | NXP i.MX95 export requires INT8 with Neutron SDK 3.3.0; it is auto-enabled when unset.                                                                                                                                                                  |
+| PaddlePaddle    | ✅                | ❌                | ❌         | ❌                | No export-time precision conversion.                                                                                                                                                                                                                    |
+| MNN             | ✅                | ✅                | ✅         | ❌                | INT8 is weight quantization through MNN conversion.                                                                                                                                                                                                     |
+| NCNN            | ✅                | ✅                | ❌         | ❌                | Mobile/embedded runtime format.                                                                                                                                                                                                                         |
+| IMX500          | ❌                | ❌                | ✅ auto    | ❌                | IMX500 requires quantization; INT8 is auto-enabled when unset.                                                                                                                                                                                          |
+| RKNN            | ❌                | ✅ chip-dependent | ✅         | ❌                | RK3588/RK3576/RK3566/RK3568/RK3562/RK2118/RV1126B support FP16 or INT8; RV1103/RV1106 variants are INT8-only.                                                                                                                                           |
+| RDK             | ❌                | ❌                | ✅ auto    | ❌                | RDK X5 export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                             |
+| ExecuTorch      | ✅                | ✅                | ✅         | ❌                | Static INT8 (`8`) uses calibration data and keeps the detect, segment, pose, and OBB head in FP32. FP16 (`16`) and INT8 need `executorch>=1.6.0`.                                                                                                       |
+| Axelera         | ❌                | ❌                | ✅ auto    | ❌                | Axelera export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                            |
+| DEEPX           | ❌                | ❌                | ✅ auto    | ❌                | DEEPX export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                              |
+| Qualcomm QNN    | ❌                | ✅                | ❌         | ✅ auto           | FP16 (`16`) keeps the float graph and the HTP runs it at FP16 precision; unset auto-enables the default W8A16 export (INT8 weights, 16-bit activations).                                                                                                |
+| Hailo           | ❌                | ❌                | ✅ auto    | ❌                | Hailo export requires INT8; it is auto-enabled when unset.                                                                                                                                                                                              |
+| Huawei Ascend   | ❌                | ✅ auto           | ❌         | ❌                | Ascend AI Core convolutions accept only FP16/INT8 inputs, so ATC compiles FP16; it is auto-enabled when unset.                                                                                                                                          |
+| AMD Xilinx      | ❌                | ❌                | ✅ auto    | ❌                | AMD Xilinx export requires Vitis AI INT8 (`VINT8`); it is auto-enabled when unset.                                                                                                                                                                      |
+| ST Edge AI      | ✅                | ❌                | ✅         | ❌                | INT8 quantizes the whole graph in the ONNX Runtime QDQ format; box and keypoint outputs are normalized to `[0, 1]` so the head quantizes too.                                                                                                           |
+| AXERA           | ❌                | ✅ AX8860 (BF16)  | ✅ auto    | ❌                | INT8 by default; `quantize=16` builds BF16 weights and activations, on the AX8860 only.                                                                                                                                                                 |
 
 For INT8 and W8A16 exports that quantize activations, provide representative calibration data with `data`, such as `data="coco8.yaml"`, unless the target integration documents a default or auto-enabled behavior. Core ML INT8, Core ML and Core AI W8A16, and LiteRT `"w8a32"` (dynamic INT8) need no calibration data.
 
 ### Quantization-Aware Training
 
-The calibrated INT8 exports above are [post-training quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ): ranges are observed in a single calibration pass over `data`. [Quantization-aware training (QAT)](https://www.ultralytics.com/glossary/quantization-aware-training-qat) instead learns weights that tolerate INT8 by fine-tuning with fake-quantization in the loop, which recovers accuracy that calibration alone loses. Pass `quantize=8` to `train` to fine-tune a pretrained checkpoint, then export it as usual:
+The calibrated INT8 exports above use [post-training quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ), which leaves the weights unchanged. [Quantization-aware training](https://www.ultralytics.com/glossary/quantization-aware-training-qat) (QAT) fine-tunes the weights to tolerate INT8, which can recover accuracy that calibration alone loses. Pass `quantize=8` to `train`, then export the resulting checkpoint:
 
-!!! example
+```bash
+yolo export model=path/to/qat/best.pt format=engine quantize=8 # or format=onnx
+```
 
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-        model.train(
-            data="coco.yaml",
-            quantize=8,
-            epochs=5,
-            batch=64,
-            optimizer="AdamW",
-            lr0=0.00001,
-            lrf=0.1,
-            warmup_epochs=0.5,
-            warmup_bias_lr=0.0,
-            cos_lr=True,
-            mosaic=0.0,
-        )
-        model.export(format="engine", quantize=8)  # ranges travel with the checkpoint, no calibration data needed
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo train model=yolo26n.pt data=coco.yaml quantize=8 epochs=5 batch=64 optimizer=AdamW lr0=0.00001 lrf=0.1 warmup_epochs=0.5 warmup_bias_lr=0.0 cos_lr=True mosaic=0
-        yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8
-        ```
-
-Use a small learning rate when fine-tuning a pretrained checkpoint. QAT can initially reduce accuracy, and its benefit over post-training quantization depends on the model, dataset, and training budget. Validate the exported model against both the original checkpoint and a post-training quantized export; fake-quantization scores during training do not establish deployment accuracy.
-
-How much QAT is worth depends on how well the export backend's own calibration handles the model. The values below are mAP<sub>50-95</sub> on COCO val2017, measured with TensorRT 10.16 engines at `imgsz=640` and batch 1, where each QAT checkpoint was trained with `epochs=20 patience=3` and the default `warmup_bias_lr=0.1`:
-
-| Model     | FP32 engine | PTQ INT8 engine | QAT INT8 engine |
-| --------- | ----------- | --------------- | --------------- |
-| `yolo26n` | 0.4032      | 0.3934          | 0.3935          |
-| `yolo26s` | 0.4794      | 0.4412          | 0.4711          |
-| `yolo26m` | 0.5269      | 0.4696          | 0.5137          |
-| `yolo26l` | 0.5440      | 0.4889          | 0.5307          |
-| `yolo26x` | 0.5701      | 0.5138          | 0.5527          |
-
-QAT costs 0.008 to 0.017 mAP<sub>50-95</sub> against FP32 across the range, while post-training quantization costs 0.010 on `yolo26n` and 0.038 to 0.057 on the larger models. So QAT buys almost nothing on the smallest model, where calibration already works well, and 0.030 to 0.044 on the rest. Expect different figures on another dataset, export format, or TensorRT version, and measure your own.
-
-QAT models require `compile=False`; ModelOpt's quantized modules do not support `torch.compile`.
-
-The head's output layers, the bare convolutions and linears outside its `Conv` blocks, are deliberately left in float to limit INT8 accuracy loss; TensorRT enables FP16 mixed precision for its unquantized layers. QAT runs through [NVIDIA TensorRT Model Optimizer](https://github.com/NVIDIA/TensorRT-Model-Optimizer), installed automatically on first use, and the resulting checkpoint needs it installed to load. Those ranges travel with the checkpoint and `onnx` and `engine` exports emit them as Q/DQ nodes; other formats read calibration instead and reject a QAT checkpoint.
+The checkpoint carries its INT8 ranges, so the export needs no calibration data. Only `format=onnx` and `format=engine` (TensorRT) accept a QAT checkpoint, so keep the original checkpoint for other formats. The [Quantization-Aware Training guide](../guides/quantization-aware-training.md) has the training recipe, COCO results, and troubleshooting.
 
 ## What's Next
 
@@ -272,7 +230,7 @@ INT8 quantization compresses the model and speeds up inference, especially on ed
         yolo export model=yolo26n.pt format=onnx quantize=8 data=coco8.yaml # export ONNX model with INT8 quantization
         ```
 
-INT8 quantization can be applied to formats such as [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [OpenVINO](../integrations/openvino.md), [CoreML](../integrations/coreml.md), [Rockchip RKNN](../integrations/rockchip-rknn.md), [D-Robotics RDK](../integrations/rdk.md), and [AMD Xilinx](../integrations/xilinx.md). For optimal quantization results, provide a representative [dataset](../datasets/index.md) using the `data` parameter. See [Quantization Options](#quantization-options) for accepted `quantize` values and supported formats.
+INT8 quantization can be applied to formats such as [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [OpenVINO](../integrations/openvino.md), [CoreML](../integrations/coreml.md), [Rockchip RKNN](../integrations/rockchip-rknn.md), [D-Robotics RDK](../integrations/rdk.md), and [AMD Xilinx](../integrations/xilinx.md). For optimal quantization results, provide a representative [dataset](../datasets/index.md) using the `data` parameter. If an ONNX or TensorRT export still loses too much accuracy, fine-tune with [quantization-aware training](../guides/quantization-aware-training.md). See [Quantization Options](#quantization-options) for accepted `quantize` values and supported formats.
 
 ### Why is dynamic input size important when exporting models?
 
@@ -312,7 +270,7 @@ These export arguments have the most impact on model performance:
 - **`quantize:`** Quantization precision, such as `8`/`"int8"`, `16`/`"fp16"`, `32`/`"fp32"`, or the mixed weight/activation schemes `"w8a16"` and `"w8a32"` (LiteRT dynamic INT8) on supported formats. See [Quantization Options](#quantization-options).
 - **`dynamic:`** Accepts variable input sizes on formats that support dynamic shapes, such as ONNX, OpenVINO, and TensorRT.
 - **`nms:`** Selects raw outputs for external NMS (`None`; YOLO26 keeps its NMS-free head on Axelera), embedded NMS (`True`), or the NMS-free head (`False`).
-- **`device:`** Device used to trace the model during export, such as `cpu` or `0` for the first CUDA GPU; FP16 TorchScript requires a GPU.
+- **`device:`** Device used to trace the model during export, such as `cpu` or `0` for the first CUDA GPU; FP16 TorchScript and ExportedProgram exports require a GPU.
 
 For deployment on specific hardware platforms, consider using specialized export formats like [TensorRT](../integrations/tensorrt.md) for NVIDIA GPUs, [CoreML](../integrations/coreml.md) for Apple devices, or [Edge TPU](../integrations/edge-tpu.md) for Google Coral devices.
 

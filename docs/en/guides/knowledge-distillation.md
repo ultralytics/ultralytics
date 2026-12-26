@@ -219,6 +219,10 @@ Distillation training supports resuming from checkpoints. The teacher model is r
         yolo detect train resume model=runs/detect/train/weights/last.pt
         ```
 
+### Distilling for INT8 Deployment
+
+Distillation also works with [quantization-aware training](quantization-aware-training.md). Add `quantize=8` to a distillation run to prepare the student for INT8 export to ONNX or TensorRT. Only the student is quantized; the teacher stays in floating point.
+
 ### Distill on Ultralytics Platform Cloud Training
 
 [Cloud Training](../platform/train/cloud-training.md) on Ultralytics Platform has no distillation field, but the **Advanced Settings** YAML editor in the training dialog also passes `distill_model` and `dis` to the job. Add `distill_model`, and optionally `dis`, below the listed parameters:

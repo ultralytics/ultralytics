@@ -25,6 +25,7 @@ class TaskAlignedAssigner(nn.Module):
         beta (float): The beta parameter for the localization component of the task-aligned metric.
         stride (list): List of stride values for different feature levels.
         stride_val (int): Minimum ground-truth box side in select_candidates_in_gts; smaller sides are enlarged to it.
+        reg_max (int): Number of DFL bins of the head, 1 without DFL.
         eps (float): A small value to prevent division by zero.
     """
 
@@ -37,6 +38,7 @@ class TaskAlignedAssigner(nn.Module):
         stride: list | None = None,
         eps: float = 1e-9,
         topk2: int | None = None,
+        reg_max: int = 16,
     ):
         """Initialize a TaskAlignedAssigner object with customizable hyperparameters.
 
@@ -48,6 +50,7 @@ class TaskAlignedAssigner(nn.Module):
             stride (list, optional): List of stride values for different feature levels.
             eps (float, optional): A small value to prevent division by zero.
             topk2 (int, optional): Secondary topk value for additional filtering. If None, topk is used.
+            reg_max (int, optional): Number of DFL bins of the head, 1 without DFL.
         """
         super().__init__()
         self.topk = topk
@@ -57,6 +60,7 @@ class TaskAlignedAssigner(nn.Module):
         self.beta = beta
         self.stride = stride if stride is not None else [8, 16, 32]
         self.stride_val = self.stride[1] if len(self.stride) > 1 else self.stride[0]
+        self.reg_max = reg_max
         self.eps = eps
         self._oom_warned = False
 
@@ -326,8 +330,10 @@ class TaskAlignedAssigner(nn.Module):
     def widen_thin_boxes(self, wh, mask_gt):
         """Widen thin ground truth boxes in place and return the finest stride that may predict each one.
 
-        An anchor reaches about 15 strides to each side (the DFL range), so a long box needs a coarse level. The centers
-        of that level can all miss a thin box, which finer levels would then cut short.
+        An anchor reaches reg_max - 1 strides to each side (the DFL range), so a long box needs a coarse level. The
+        centers of that level can all miss a thin box, which finer levels would then cut short. A DFL box also has to
+        contain its center, so boxes under a third of a cell thick stay on finer levels: the coarse one could more than
+        double them.
 
         Args:
             wh (torch.Tensor): Ground truth box sides in pixels, shape (b, n_boxes, 2), modified in place.
@@ -336,11 +342,13 @@ class TaskAlignedAssigner(nn.Module):
         Returns:
             (torch.Tensor): Finest stride open to each box, shape (b, n_boxes, 1), or 0 for boxes that were not widened.
         """
-        stride = torch.full_like(wh[..., :1], self.stride[0])
+        short, long = wh.amin(-1, keepdim=True), wh.amax(-1, keepdim=True)
+        stride = torch.full_like(short, self.stride[0])
+        reach = 2 * (self.reg_max - 1) or 30  # strides per box, heads without DFL also cut long boxes on fine levels
         for fine, coarse in zip(self.stride, self.stride[1:]):
-            stride.masked_fill_(wh.amax(-1, keepdim=True) > 30 * fine, coarse)  # 15 strides to each end
+            stride.masked_fill_((long > reach * fine) & (short > coarse / 3), coarse)
         floor = (stride * 1.001).clamp(min=self.stride_val) * mask_gt  # over one cell, so a center is always inside
-        stride *= wh.amin(-1, keepdim=True) < floor
+        stride *= short < floor
         wh.copy_(torch.maximum(wh, floor))  # no masked_fill_ on this view: wrong on MPS with torch<2.5
         return stride
 
@@ -414,15 +422,11 @@ class PoseTaskAlignedAssigner(TaskAlignedAssigner):
     so the score ranks detections by pose quality. OKS carries no scale prior, so each ground truth is only a candidate
     for anchors whose stride s satisfies ``lo * s <= sqrt(box area) <= hi * s`` (the finest and coarsest levels stay
     open below and above). Call it with ``pd_kpts`` (b, h*w, K, 2) and ``gt_kpts`` (b, max_num_obj, K, 3) in pixels and
-    ``anc_strides`` (h*w,); ground truths without visible keypoints keep the box IoU.
+    ``anc_strides`` (h*w,), and with the per-keypoint OKS ``sigmas`` (K,) set as an attribute; ground truths without
+    visible keypoints keep the box IoU.
     """
 
     level_range = (2.0, 12.0)  # (lo, hi) ground-truth size range per stride, in strides
-
-    def __init__(self, sigmas: torch.Tensor, **kwargs):
-        """Initialize with the per-keypoint OKS sigmas (K,) and the TaskAlignedAssigner arguments."""
-        super().__init__(**kwargs)
-        self.sigmas = sigmas
 
     def select_candidates_in_gts(self, xy_centers, gt_bboxes, mask_gt, eps=1e-9):
         """Select anchors inside each ground-truth box on the pyramid levels that fit its size.

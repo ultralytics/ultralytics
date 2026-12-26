@@ -594,7 +594,10 @@ def min_index(arr1: np.ndarray, arr2: np.ndarray):
         (tuple[int, int]): A tuple (idx1, idx2) where idx1 is the index in arr1 and idx2 is the index in arr2 of the
             pair with the shortest distance.
     """
-    dis = ((arr1[:, None, :] - arr2[None, :, :]) ** 2).sum(-1)
+    # Keep x and y in contiguous planes so the reduction adds whole rows instead of pairs of scalars.
+    delta = np.subtract(arr1.T[:, :, None], arr2.T[:, None, :], order="C")
+    np.square(delta, out=delta)
+    dis = delta.sum(axis=0)
     return np.unravel_index(np.argmin(dis, axis=None), dis.shape)
 
 

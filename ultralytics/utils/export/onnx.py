@@ -6,7 +6,7 @@ from ultralytics.utils import LOGGER
 
 
 def simplify_onnx(model):
-    """Fold constants and drop Identity and unused nodes in an ONNX model.
+    """Fold constants and shape math, and drop nodes without effect and unused nodes in an ONNX model.
 
     Args:
         model (onnx.ModelProto): Model to simplify in place.
@@ -22,39 +22,96 @@ def simplify_onnx(model):
         """Return the names that the If, Loop, and Scan subgraphs of a node read."""
         return {x for a in node.attribute for g in (a.g, *a.graphs) for n in g.node for x in (*n.input, *captured(n))}
 
+    def dims(x):
+        """Return the shape of a tensor, with one large negative number per unknown dimension."""
+        shape = [
+            d.dim_value
+            if d.HasField("dim_value")
+            else unknown.setdefault(d.dim_param or (x, i), -(2**40) - len(unknown))
+            for i, d in enumerate(types[x].shape.dim)
+        ]
+        return np.array(shape, np.int64)
+
+    def unchanged(op, x, out):
+        """Return True if a node outputs its first input as is."""
+        if x[0] not in types or out not in types or types[x[0]].elem_type != types[out].elem_type:
+            return False
+        if op in neutral or (op == "Slice" and len(x) > 4):  # neutral operand, or steps of 1
+            last = x[1 if op in neutral else 4]
+            if last not in const or (to_array(const[last]) != neutral.get(op, 1)).any():
+                return False
+        elif op not in {"Cast", "Concat", "Expand", "Reshape", "Slice"}:
+            return False
+        old, new = dims(x[0]), dims(out)
+        return op == "Cast" or np.array_equal(old, new) or (op == "Reshape" and len(old) == len(new) == 1)
+
+    def evaluate(node, x):
+        """Return the outputs of a node if they follow from constants and known shapes, else None."""
+        if node.op_type == "Shape" and x[0] in types and not node.attribute:
+            return [dims(x[0])]
+        merges = node.op_type in {"Concat", "Where"}
+        moves = merges or node.op_type in {"Cast", "Gather", "Slice", "Squeeze", "Unsqueeze"}
+        # Unknown dimensions never equal a negative number
+        moves |= node.op_type == "Equal" and x[1] in const and (to_array(const[x[1]]) < 0).all()
+        if not all(not i or i in const or (moves and i in shapes and (merges or not k)) for k, i in enumerate(x)):
+            return None
+        feeds = {i: shapes[i] if i in shapes else to_array(const[i]) for i in x if i}
+        # A graph, because the evaluator ignores opsets for a bare node
+        io = [[onnx.ValueInfoProto(name=i) for i in v] for v in (feeds, node.output)]
+        evaluator = ReferenceEvaluator(onnx.GraphProto(node=[node], input=io[0], output=io[1]), opsets=opsets)
+        results = [np.asarray(v) for v in evaluator.run(None, feeds)]
+        return None if shapes.keys() & feeds and results[0].dtype not in (np.int64, bool) else results
+
+    def store(name, value, symbolic=False):
+        """Store a constant or a shape with unknown dimensions, and return False if an equal one replaces it."""
+        table, known = (shapes, seen) if symbolic else (const, values)
+        same = known.setdefault((value.dtype, value.shape, value.tobytes()), name)
+        if same in table:
+            names[name] = same
+            return False
+        table[name] = value if symbolic else from_array(value, name)
+        return True
+
     graph, count = model.graph, None
     opsets = {o.domain: o.version for o in model.opset_import}
     outputs = {x.name for x in graph.output}.union(*map(captured, graph.node))
     # Calibrated ranges, random values, and values that no initializer can store
     fixed = "Quantize", "Dequantize", "Random", "Bernoulli", "Multinomial", "Sequence", "Optional"
+    neutral, values = {"Mul": 1, "Div": 1, "Add": 0, "Sub": 0}, {}
     while count != (count := len(graph.node)):  # folded shapes let the next pass infer and fold more
         inferred = onnx.shape_inference.infer_shapes(model, data_prop=True).graph
         types = {x.name: x.type.tensor_type for x in (*inferred.input, *inferred.value_info)}
-        shapes = {
-            k: np.array([d.dim_value for d in t.shape.dim], np.int64)
-            for k, t in types.items()
-            if t.HasField("shape") and all(d.HasField("dim_value") for d in t.shape.dim)
-        }
+        types = {k: t for k, t in types.items() if t.HasField("shape")}
         const, names, nodes = {x.name: x for x in graph.initializer}, {}, []
+        unknown, shapes, seen, reshaped = {}, {}, {}, {}
         for node in graph.node:
             node.input[:] = [names.get(x, x) for x in node.input]
             op, x, out = node.op_type, node.input, node.output[0]
-            keep = node.domain or any(k in op for k in fixed) or captured(node)
-            if keep or not outputs.isdisjoint(node.output):
+            if op in {"Add", "Mul"} and x[0] in const:
+                x[:] = x[::-1]
+            if op == "Reshape":
+                if x[1] in shapes and x[0] in types:
+                    shape, old = shapes[x[1]].copy(), dims(x[0])[: len(shapes[x[1]])]
+                    if (shape < 0).sum() > 1:  # 0 copies a dimension of the input
+                        shape[: len(old)][(shape[: len(old)] == old) & (old < 0)] = 0
+                    if (shape < 0).sum() <= 1:
+                        store(f"{out}_shape", np.maximum(shape, -1))
+                        x[1] = names.get(f"{out}_shape", f"{out}_shape")
+                if x[0] in reshaped and x[1] in const and to_array(const[x[1]]).all():
+                    x[0] = reshaped[x[0]]
+                reshaped[out] = x[0]
+            if node.domain or any(k in op for k in fixed) or captured(node) or not outputs.isdisjoint(node.output):
                 nodes.append(node)
-            elif op == "Identity":
+            elif op == "Identity" or (x and unchanged(op, x, out)):
                 names[out] = x[0]
-            elif op == "Shape" and x[0] in shapes and not node.attribute:
-                const[out] = from_array(shapes[x[0]], out)
-            elif all(not i or i in const for i in x):
-                feeds = {i: to_array(const[i]) for i in x if i}
-                # A graph, because the evaluator ignores opsets for a bare node
-                io = [[onnx.ValueInfoProto(name=i) for i in v] for v in (feeds, node.output)]
-                evaluator = ReferenceEvaluator(onnx.GraphProto(node=[node], input=io[0], output=io[1]), opsets=opsets)
-                for name, value in zip(node.output, evaluator.run(None, feeds)):
-                    const[name] = from_array(np.asarray(value), name)
-            else:
+            elif (results := evaluate(node, x)) is None:
                 nodes.append(node)
+            elif np.isin(results[0], [*unknown.values()]).any() and (op == "Shape" or shapes.keys() & set(x)):
+                if store(out, results[0], symbolic=True):
+                    nodes.append(node)
+            else:
+                for name, value in zip(node.output, results):
+                    store(name, value)
         used, live = set(outputs), []
         for node in reversed(nodes):
             if not used.isdisjoint(node.output):
@@ -65,6 +122,7 @@ def simplify_onnx(model):
         for field in ("node", "initializer", "value_info", "input"):
             graph.ClearField(field)
         graph.MergeFrom(new)
+    model.ir_version = max(model.ir_version, 4)  # the first that allows initializers outside the graph inputs
     return onnx.shape_inference.infer_shapes(model)
 
 

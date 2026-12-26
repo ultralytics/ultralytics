@@ -2261,7 +2261,13 @@ class NMSModel(torch.nn.Module):
                 self.args.iou,
             )[: self.args.max_det]
             dets = torch.cat(
-                [box[keep], score[keep].view(-1, 1), cls[keep].view(-1, 1).to(out.dtype), extra[keep]], dim=-1
+                [
+                    box[keep],
+                    score[keep].view(-1, 1),
+                    cls[keep].view(-1, 1).to(out.dtype),
+                    *([extra[keep]] if extra_shape else []),  # Detect has none
+                ],
+                dim=-1,
             )
             # Zero-pad to max_det size to avoid reshape error. Padded on a flattened 1D view (rather than
             # dim 0 of the 2D tensor) since CoreML's MIL conversion only supports dynamic padding on rank-1 tensors.

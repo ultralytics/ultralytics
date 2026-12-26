@@ -307,10 +307,10 @@ def onnx2engine(
         TensorRT version compatibility is handled for workspace size and engine building. On TensorRT 7-10, INT8
         calibration uses an ``IInt8Calibrator`` over ``dataset``, while FP16/INT8 are enabled with builder flags. On
         TensorRT 11 these were removed in favor of strongly-typed networks, so reduced precision is baked into the ONNX
-        with NVIDIA ModelOpt before building (FP16 AutoCast, INT8 explicit Q/DQ) by `modelopt_quantize_onnx`. The
-        TensorRT 7-10 path keeps the head Sigmoid layers in FP32 to preserve confidence-score calibration (see #24668)
-        and the head's output layers in FP16 for accuracy. Metadata is serialized and written to the engine file if
-        provided.
+        with NVIDIA ModelOpt before building (FP16 AutoCast, INT8 explicit Q/DQ) by `modelopt_quantize_onnx`. JetPack 7
+        uses the same INT8 graph on TensorRT 10. The TensorRT 7-10 calibrator path keeps the head Sigmoid layers in FP32
+        to preserve confidence-score calibration (see #24668) and the head's output layers in FP16 for accuracy.
+        Metadata is serialized and written to the engine file if provided.
     """
     import onnx
 
@@ -383,9 +383,11 @@ def onnx2engine(
         config.set_flag(trt.BuilderFlag.GPU_FALLBACK)
 
     # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so reduced
-    # precision must be baked into the ONNX graph with NVIDIA ModelOpt before parsing (FP16 AutoCast, INT8 Q/DQ)
-    if is_trt11 and (use_int8 or (use_fp16 and not fp16_onnx)):
+    # precision must be baked into the ONNX graph with NVIDIA ModelOpt before parsing (FP16 AutoCast, INT8 Q/DQ).
+    # JetPack 7 stays on TensorRT 10 but builds the same INT8 graph, which keeps more accuracy than its calibrator
+    if (is_trt11 and (use_int8 or (use_fp16 and not fp16_onnx))) or (calibrate and is_jetson(jetpack=7)):
         onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix, nms)
+        calibrate = False  # the graph now carries its ranges
 
     # Read ONNX file
     parser = trt.OnnxParser(network, logger)

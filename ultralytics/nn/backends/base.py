@@ -177,8 +177,9 @@ class BaseBackend(ABC):
                     names = z.namelist()
                     if "metadata.json" in names:  # litert-torch and single-file tflite exports
                         return json.loads(z.read("metadata.json"))
-                    name = next((n for n in names if n.endswith("extra/config.txt")), None)  # torch extra file
-                    return json.loads(z.read(name)) if name else ast.literal_eval(z.read(names[0]).decode())
+                    if suffix == ".tflite":
+                        return ast.literal_eval(z.read(names[0]).decode())
+                    return json.loads(z.read(next(n for n in names if n.endswith("extra/config.txt"))))
             if suffix == ".onnx" or p.name.lower().endswith(
                 ("_imx_model", "_xilinx_model")
             ):  # ONNX packaged in a directory

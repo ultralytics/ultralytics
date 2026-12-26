@@ -470,7 +470,7 @@ class AutoBackend(nn.Module):
             (AutoBackend): The model instance with the function applied and updated attributes.
         """
         super()._apply(fn)
-        if hasattr(self.backend, "model") and isinstance(self.backend.model, nn.Module):
+        if self.format in {"pt", "torchscript"}:
             self.backend.model._apply(fn)
             parameter = next(self.backend.model.parameters())
             self.backend.device = parameter.device

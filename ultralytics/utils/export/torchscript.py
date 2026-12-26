@@ -8,6 +8,7 @@ from pathlib import Path
 import torch
 
 from ultralytics.utils import LOGGER, TORCH_VERSION
+from ultralytics.utils.torch_utils import TORCH_2_9
 
 
 def torch2torchscript(
@@ -58,6 +59,7 @@ def torch2exported_program(
     Returns:
         (torch.export.ExportedProgram): The traced program.
     """
+    assert TORCH_2_9, f"ExportedProgram export requires torch>=2.9.0 but torch=={TORCH_VERSION} is installed"
     Dim = torch.export.Dim
     inputs = list(im) if isinstance(im, (list, tuple)) else [im]
     stride = int(torch.as_tensor(getattr(model, "stride", 1)).max()) if dynamic is True else 1

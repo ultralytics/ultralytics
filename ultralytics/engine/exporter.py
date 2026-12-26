@@ -1285,7 +1285,6 @@ class Exporter:
     @try_export
     def export_pt2(self, prefix=colorstr("ExportedProgram:")):  # noqa: B008
         """Export YOLO model to PyTorch ExportedProgram format."""
-        assert TORCH_2_9, f"ExportedProgram export requires torch>=2.9.0 but torch=={TORCH_VERSION} is installed"
         from ultralytics.utils.export.torchscript import torch2exported_program
 
         LOGGER.info(f"\n{prefix} starting export with torch {TORCH_VERSION}...")

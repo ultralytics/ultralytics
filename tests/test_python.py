@@ -1381,7 +1381,13 @@ def test_data_utils(tmp_path):
     for shape in ((32, 48), (31, 47)):
         seg = np.array([[5, 7], [53, 11], [18, 23]], dtype=np.float32)
         overlap, _ = polygons2masks_overlap(shape, [seg], downsample_ratio=4)
-        assert np.array_equal(overlap, polygon2mask(shape, [seg], downsample_ratio=4))
+        full = polygon2mask(shape, [seg], downsample_ratio=4)
+        assert np.array_equal(overlap, full)
+        # Reusing the canvas must not leak the first polygon into the second.
+        small = np.array([[17, 5], [25, 5], [25, 13], [17, 13]], dtype=np.float32)
+        overlap, order = polygons2masks_overlap(shape, [seg, small], downsample_ratio=4)
+        assert order.tolist() == [0, 1]
+        assert np.array_equal(overlap, np.where(polygon2mask(shape, [small], downsample_ratio=4), 2, full))
 
 
 def test_safe_download_unzips_local_path_archive(tmp_path):

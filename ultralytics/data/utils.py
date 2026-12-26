@@ -618,9 +618,11 @@ def polygons2masks_overlap(
     areas = np.zeros(len(segments), dtype=np.int64)
     ms = []
     aligned = h % r == 0 and w % r == 0
+    if aligned and r != 1:
+        canvas = np.zeros(imgsz, dtype=np.uint8)
+        resized = np.empty((nh, nw), dtype=np.uint8)
     for k, seg in enumerate(segments):
         if aligned:
-            # Crop in output coordinates so local resizing samples the same pixels as a full-image resize.
             pts = np.ascontiguousarray(seg, dtype=np.int32).reshape(-1, 2)
             x, y, bw, bh = cv2.boundingRect(pts)
             x0, y0 = max(0, x // r), max(0, y // r)
@@ -628,13 +630,15 @@ def polygons2masks_overlap(
             if x0 >= x1 or y0 >= y1:
                 ms.append(None)
                 continue
-            # Keep the full row width for resize: SIMD and scalar tails can round differently on ARM.
-            if r != 1:
-                x0, x1 = 0, nw
-            sub = np.zeros(((y1 - y0) * r, (x1 - x0) * r), dtype=np.uint8)
-            cv2.fillPoly(sub, [pts], color=1, offset=(-x0 * r, -y0 * r))
-            if r != 1:
-                sub = cv2.resize(sub, (x1 - x0, y1 - y0))
+            if r == 1:
+                sub = np.zeros((y1 - y0, x1 - x0), dtype=np.uint8)
+                cv2.fillPoly(sub, [pts], color=1, offset=(-x0, -y0))
+            else:
+                # Preserve full-frame resize rounding across platforms, but retain and clear only the affected cells.
+                cv2.fillPoly(canvas, [pts], color=1)
+                cv2.resize(canvas, (nw, nh), dst=resized)
+                sub = resized[y0:y1, x0:x1].copy()
+                canvas[y0 * r : y1 * r, x0 * r : x1 * r] = 0
         else:
             x0, y0, x1, y1 = 0, 0, nw, nh
             sub = polygon2mask(imgsz, [seg.reshape(-1)], downsample_ratio=r, color=1)

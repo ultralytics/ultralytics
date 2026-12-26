@@ -2238,6 +2238,7 @@ class NMSModel(torch.nn.Module):
                 # empty reduce. argmax, not score.max(): zero-padded batch rows tie on every anchor and would keep all
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
                 mask, score = torch.logical_or(mask, top), score * mask
+            mask = mask.nonzero()[:, 0]  # one shared index, as TensorRT fails on four separate boolean selections
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
             nmsbox = box.float()
             # `8.0` is the minimum value for correct obb NMS; a float so OpenVINO on ARM CPUs adds the offset in float

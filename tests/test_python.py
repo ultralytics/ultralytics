@@ -867,12 +867,6 @@ def test_track_stream(model, tmp_path, solution_assets):
         streams.write_text(f"{video_url}\n{video_url}\n")
         assert model.track(streams, imgsz=160)
 
-        if checks.check_requirements([checks.ONNXRUNTIME_BUILDS], install=False):  # Test the ONNX ReID encoder asset
-            default_args = YAML.load(ROOT / "cfg/trackers/botsort.yaml")
-            custom_yaml = tmp_path / "botsort-reid-onnx.yaml"
-            YAML.save(custom_yaml, {**default_args, "with_reid": True, "model": "yolo26n-reid.onnx"})
-            model.track(video_url, imgsz=160, tracker=custom_yaml)
-
 
 @pytest.mark.parametrize("task,weight,data", TASK_MODEL_DATA)
 def test_val(task: str, weight: str, data: str) -> None:

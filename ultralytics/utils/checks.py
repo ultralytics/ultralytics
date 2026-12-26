@@ -59,7 +59,7 @@ from ultralytics.utils import (
 )
 from ultralytics.utils.files import missing_path_hint
 
-REMOTE_FILE_PREFIXES = ("https://", "http://", "rtsp://", "rtmp://", "tcp://", "ul://", "gs://")
+REMOTE_FILE_PREFIXES = ("https://", "http://", "rtsp://", "rtmp://", "tcp://", "ul://", "gs://", "hf://")
 
 
 def normalize_platform_uri(uri):
@@ -858,7 +858,8 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
     """Search/download file (if necessary), check suffix (if provided), and return path.
 
     Args:
-        file (str | Path): File name or path, URL, Ultralytics Platform URI (ul://) or web URL, or GCS path (gs://).
+        file (str | Path): File name or path, URL, Ultralytics Platform URI (ul://) or web URL, GCS path (gs://), or
+            Hugging Face URI (hf://owner/repo/file) or web URL.
         suffix (str | tuple): Acceptable suffix or tuple of suffixes to validate against the file.
         download (bool): Whether to download the file if it doesn't exist locally.
         download_dir (str | Path): Directory to download the file to.
@@ -869,7 +870,7 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
 
     Raises:
         FileNotFoundError: If the file is not found or multiple files match, and hard=True.
-        ValueError: If an Ultralytics Platform URI contains an unsafe path.
+        ValueError: If an Ultralytics Platform or Hugging Face URI is incomplete or contains an unsafe path.
     """
     file = normalize_platform_uri(file)  # accept Platform web URLs (rewritten to ul://)
     check_suffix(file, suffix)  # optional
@@ -882,26 +883,23 @@ def check_file(file, suffix="", download=True, download_dir=".", hard=True):
         or file.lower().startswith("grpc://")
     ):  # file exists or gRPC Triton images
         return file
-    elif download and file.lower().startswith("ul://"):  # Ultralytics Platform URI
-        url = resolve_platform_uri(file, hard=hard)  # Convert to signed HTTPS URL
-        if url is None:
-            return []  # Not found, soft fail (consistent with file search behavior)
-        # Use URI path for unique directory structure: ul://user/project/model -> user/project/model/filename.pt
-        uri_path = Path(file[5:])  # Remove "ul://"
-        if uri_path.is_absolute() or ".." in uri_path.parts:
-            raise ValueError(f"Unsafe Ultralytics Platform URI path: {file}")
-        local_file = Path(download_dir) / uri_path / url2file(url)
-        if local_file.exists():
-            LOGGER.info(f"Found {clean_url(url)} locally at {local_file}")
-        else:
-            local_file.parent.mkdir(parents=True, exist_ok=True)
-            downloads.safe_download(url=url, file=local_file, unzip=False)
-        return str(local_file)
     elif download and file.lower().startswith(REMOTE_FILE_PREFIXES):  # download
+        # Hugging Face page or download URL -> hf://owner/repo/file
+        file = re.sub(r"(?i)^https://(?:huggingface|hf)\.co/([^/]+/[^/]+)/(?:blob|resolve)/main/", r"hf://\1/", file)
+        url, folder = file, Path()  # warning: Pathlib turns :// -> :/
         if file.lower().startswith("gs://"):
-            file = "https://storage.googleapis.com/" + file[5:]  # convert gs:// to public HTTPS URL
-        url = file  # warning: Pathlib turns :// -> :/
-        file = Path(download_dir) / url2file(file)  # '%2F' to '/', split authentication query strings
+            url = "https://storage.googleapis.com/" + file[5:]  # convert gs:// to public HTTPS URL
+        elif file.lower().startswith("hf://"):  # many repositories use the same file names, so keep one folder for each
+            url = re.sub(r"(?i)^hf://([^/]+/[^/]+)/", r"https://huggingface.co/\1/resolve/main/", file)
+            folder = Path(file[5:]).parent
+        elif file.lower().startswith("ul://"):  # ul://user/project/model -> user/project/model/filename.pt
+            url = resolve_platform_uri(file, hard=hard)  # Convert to signed HTTPS URL
+            if url is None:
+                return []  # Not found, soft fail (consistent with file search behavior)
+            folder = Path(file[5:])
+        if url.lower().startswith("hf://") or folder.is_absolute() or ".." in folder.parts:
+            raise ValueError(f"Invalid URI: {file}. Use ul://user/project/model or hf://owner/repo/file.pt")
+        file = Path(download_dir) / folder / url2file(url)  # '%2F' to '/', split authentication query strings
         if file.exists():
             LOGGER.info(f"Found {clean_url(url)} locally at {file}")  # file already exists
         else:

@@ -590,6 +590,7 @@ nav:
           - ClearML: integrations/clearml.md
           - Comet: integrations/comet.md
           - DVC: integrations/dvc.md
+          - Hugging Face: integrations/hugging-face.md
           - MLflow: integrations/mlflow.md
           - Ray Tune: integrations/ray-tune.md
           - Roboflow: integrations/roboflow.md

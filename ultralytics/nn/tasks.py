@@ -116,7 +116,6 @@ from ultralytics.utils.torch_utils import (
     intersect_dicts,
     is_qat,
     model_info,
-    restore_qat,
     scale_img,
     smart_inference_mode,
     time_sync,
@@ -254,9 +253,8 @@ class BaseModel(torch.nn.Module):
         Returns:
             (BaseModel): The fused model.
         """
-        # BN folds into a QAT conv exactly, its per-channel weight range scales along; merged branches and transposed
-        # convs have no such rescale for their ranges, so they stay as trained
-        skip = (Conv2, ConvTranspose, RepConv, RepVGGDW) if is_qat(self) else ()
+        # QAT rounds the weights of each branch separately, so its branches stay as trained instead of being merged
+        skip = (Conv2, RepConv, RepVGGDW) if is_qat(self) else ()
         if not self.is_fused():
             for m in self.model.modules():
                 if isinstance(m, skip):
@@ -1939,8 +1937,6 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
         candidate._remove_feature_hooks()
         candidate = candidate.student_model
     model = candidate.float()  # FP32 model
-    if ckpt.get("modelopt"):  # QAT checkpoint: re-apply the fake-quantization it learned
-        restore_qat(model, ckpt["modelopt"])
 
     # Model compatibility updates
     model.args = args  # attach args to model

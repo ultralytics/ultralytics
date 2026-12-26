@@ -1331,8 +1331,8 @@ class Exporter:
         model = NMSModel(self.model, self.args) if self.args.nms else self.model
         with arange_patch(dynamic=bool(dynamic), quantize=self.args.quantize, fmt=self.args.format):
             torch2onnx(
-                model.cpu() if self.qat else model,
-                self.im.cpu() if self.qat else self.im,
+                model,
+                self.im,
                 f,
                 opset=opset,
                 input_names=["images"],

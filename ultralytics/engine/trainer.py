@@ -68,11 +68,8 @@ from ultralytics.utils.torch_utils import (
     one_cycle,
     parse_device,
     prepare_qat,
-    qat_state,
-    restore_qat,
     select_device,
     strip_optimizer,
-    strip_qat,
     torch_distributed_zero_first,
     unset_deterministic,
     unwrap_model,
@@ -372,16 +369,11 @@ class BaseTrainer:
 
         # Prepare the final module structure before compile, DDP, and EMA wrap it.
         if self.args.quantize == 8:
-            if self.resume and ckpt.get("modelopt"):
-                restore_qat(self.model, ckpt["modelopt"])
-            else:
-                batch = self.batch_size // max(self.world_size, 1) if self.batch_size >= 1 else 16
-                with torch_distributed_zero_first(LOCAL_RANK), override_configs(self.args, {"cache": False}):
-                    calibration_loader = self.get_dataloader(
-                        self.data["train"], batch_size=batch, rank=-1, mode="train"
-                    )
-                self.model = prepare_qat(self.model, calibration_loader, self.preprocess_batch)
-                del calibration_loader
+            batch = self.batch_size // max(self.world_size, 1) if self.batch_size >= 1 else 16
+            with torch_distributed_zero_first(LOCAL_RANK), override_configs(self.args, {"cache": False}):
+                calibration_loader = self.get_dataloader(self.data["train"], batch_size=batch, rank=-1, mode="train")
+            prepare_qat(self.model, calibration_loader, self.preprocess_batch)
+            del calibration_loader
 
         # Compile model (knowledge distillation runs the wrapped model eagerly and relies on
         # find_unused_parameters under DDP for the frozen teacher, so disable compilation when distilling)
@@ -790,10 +782,10 @@ class BaseTrainer:
     def _model_train(self):
         """Set model in training mode."""
         self.model.train()
-        # Freeze BN stats, in every layer for QAT, where updating them loses accuracy
-        frozen = [""] if self.args.quantize == 8 else self.freeze_layer_names
+        # Freeze BN stat
         for n, m in self.model.named_modules():
-            if any(f in n for f in frozen) and isinstance(m, nn.BatchNorm2d):
+            frozen = self.args.quantize == 8 or any(f in n for f in self.freeze_layer_names)  # QAT needs fixed stats
+            if frozen and isinstance(m, nn.BatchNorm2d):
                 m.eval()
 
     def save_model(self):
@@ -816,7 +808,6 @@ class BaseTrainer:
                     v.copy_(model_sd[k])
         # Serialize NCHW regardless of channels_last training: released versions fuse with .view(), which crashes on
         # NHWC-strided checkpoint weights, and trainer/predictor re-apply channels_last at setup anyway.
-        modelopt = qat_state(ema)
         ema = deepcopy(ema).half().to(memory_format=torch.contiguous_format)
         if hasattr(ema, "criterion"):
             ema.criterion = None  # strip training-only state from the serialization snapshot
@@ -826,7 +817,6 @@ class BaseTrainer:
                 torch.nan_to_num_(v)
 
         # Serialize ckpt to a byte buffer once (faster than repeated torch.save() calls)
-        strip_qat(ema)
         buffer = io.BytesIO()
         torch.save(
             {
@@ -836,7 +826,6 @@ class BaseTrainer:
                 "model": None,  # resume and final checkpoints derive from EMA
                 "ema": ema,
                 "updates": self.ema.updates,
-                "modelopt": modelopt,  # quantization state of a QAT model, restored by load_checkpoint()
                 "optimizer": convert_optimizer_state_dict_to_fp16(deepcopy(self.optimizer.state_dict())),
                 "scaler": self.scaler.state_dict(),
                 "train_args": vars(self.args),  # save as dict
@@ -1146,8 +1135,6 @@ class BaseTrainer:
             self.scaler.load_state_dict(ckpt["scaler"])
         if self.ema and ckpt.get("ema"):
             self.ema = ModelEMA(self.model)  # validation with EMA creates inference tensors that can't be updated
-            # A QAT checkpoint serializes its EMA without quantizers, but load_checkpoint() re-applied them in place
-            # to this very module, so the strict load below still matches the QAT-structured EMA built above.
             self.ema.ema.load_state_dict(ckpt["ema"].float().state_dict())
             self.ema.updates = ckpt["updates"]
         self.best_fitness = ckpt.get("best_fitness")
@@ -1382,10 +1369,8 @@ class MultiTrainer:
         model_name = Path(str(self.args.get("model") or "multitrain_base")).stem
         base_model = self.save_dir / f"{model_name}.pt" if self.trainer is None else None
         if base_model:
-            state = qat_state(self.model)
             model = deepcopy(self.model).half()
-            strip_qat(model)
-            torch_save({"model": model, "modelopt": state, "train_args": getattr(self.model, "args", {})}, base_model)
+            torch_save({"model": model, "train_args": getattr(self.model, "args", {})}, base_model)
         try:
             for i, data in enumerate(datasets):
                 LOGGER.info(

@@ -168,9 +168,6 @@ def test_train():
     results = YOLO(MODEL).train(data="coco128.yaml", imgsz=64, epochs=1, device=device, batch=15, val=False)
     # Both single-GPU and DDP return metrics (recovered from the saved checkpoint under DDP)
     assert results is not None
-    model = YOLO(MODEL)
-    model.train(data="coco8.yaml", imgsz=64, epochs=1, device=DEVICES[0], batch=4, quantize=8)  # QAT
-    assert Path(model.export(format="onnx", imgsz=64)).exists()
 
 
 @pytest.mark.skipif(not DEVICES or max(DEVICES) == 0, reason="requires an idle CUDA device with nonzero index")

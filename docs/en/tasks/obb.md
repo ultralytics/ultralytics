@@ -179,7 +179,7 @@ which contains rotated boxes, class IDs, and confidence scores for each detected
 | --------------------- | --------------- | --------- | ---------------------------------------- |
 | `result.obb`          | `OBB`           | `(N)`     | Oriented boxes.                          |
 | `result.obb.data`     | `torch.float32` | `(N,7/8)` | Raw rotated boxes with confidence/class. |
-| `result.obb.xywhr`    | `torch.float32` | `(N,5)`   | `xywhr` rotated boxes.                   |
+| `result.obb.xywhr`    | `torch.float32` | `(N,5)`   | Center, width, height, and angle (rad).  |
 | `result.obb.xyxyxyxy` | `torch.float32` | `(N,4,2)` | Four corner points.                      |
 | `result.obb.conf`     | `torch.float32` | `(N,)`    | Confidence scores.                       |
 

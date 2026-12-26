@@ -61,9 +61,7 @@ class TaskAlignedAssigner(nn.Module):
         self._oom_warned = False
 
     @torch.no_grad()
-    def forward(
-        self, pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, anc_strides=float("inf"), **extra
-    ):
+    def forward(self, pd_scores, pd_bboxes, anc_points, gt_labels, gt_bboxes, mask_gt, anc_strides, **extra):
         """Compute the task-aligned assignment.
 
         Args:
@@ -73,8 +71,7 @@ class TaskAlignedAssigner(nn.Module):
             gt_labels (torch.Tensor): Ground truth labels with shape (bs, n_max_boxes, 1).
             gt_bboxes (torch.Tensor): Ground truth boxes with shape (bs, n_max_boxes, 4).
             mask_gt (torch.Tensor): Mask for valid ground truth boxes with shape (bs, n_max_boxes, 1).
-            anc_strides (torch.Tensor, optional): Stride of each anchor with shape (num_total_anchors,). Without it
-                every pyramid level stays open to every box.
+            anc_strides (torch.Tensor): Stride of each anchor with shape (num_total_anchors,).
             **extra (torch.Tensor): Batch-first tensors passed through to `pair_overlaps`.
 
         Returns:
@@ -342,7 +339,7 @@ class TaskAlignedAssigner(nn.Module):
         stride = torch.full_like(wh[..., :1], self.stride[0])
         for fine, coarse in zip(self.stride, self.stride[1:]):
             stride.masked_fill_(wh.amax(-1, keepdim=True) > 30 * fine, coarse)  # 15 strides to each end
-        floor = stride.clamp(min=self.stride_val) * mask_gt
+        floor = (stride * 1.001).clamp(min=self.stride_val) * mask_gt  # over one cell, so a center is always inside
         stride *= wh.amin(-1, keepdim=True) < floor
         wh.copy_(torch.maximum(wh, floor))
         return stride

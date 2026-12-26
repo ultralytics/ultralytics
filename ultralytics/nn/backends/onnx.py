@@ -229,10 +229,7 @@ class ONNXBackend(BaseBackend):
                 if self.session_options is None:
                     self.session_options = onnxruntime.SessionOptions()
                     if not os.getenv("ORT_INTRA_OP_NUM_THREADS"):  # ORT default pool sizes to host cores
-                        import psutil  # scoped as slow import
-
-                        n = psutil.cpu_count(logical=False) or os.cpu_count()  # physical cores
-                        self.session_options.intra_op_num_threads = min(8, cpu_threads(n))
+                        self.session_options.intra_op_num_threads = cpu_threads()
                 if cuda and LINUX and hasattr(onnxruntime, "preload_dlls"):
                     onnxruntime.preload_dlls()  # load pip-installed CUDA libraries that torch does not load itself
                 # Select execution provider

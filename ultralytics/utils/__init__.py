@@ -975,7 +975,7 @@ def read_device_model() -> str:
     return platform.release().lower()
 
 
-def cpu_threads(n: int) -> int:
+def cpu_threads(n: int | None = None) -> int:
     """Cap an inference runtime's CPU thread count, on Linux, at the CPUs the process may use.
 
     Runtimes such as ONNX Runtime and NCNN size their default pools to the host's cores, ignoring the affinity mask
@@ -983,11 +983,15 @@ def cpu_threads(n: int) -> int:
     `CPUQuota`) on the process cgroup or any of its ancestors.
 
     Args:
-        n (int): Thread count the runtime would use.
+        n (int, optional): Thread count the runtime would use, by default the physical cores, at most 8.
 
     Returns:
         (int): Thread count, at least 1.
     """
+    if n is None:
+        import psutil  # scoped as slow import
+
+        n = min(8, psutil.cpu_count(logical=False) or os.cpu_count())
     if LINUX:
         n = min(n, len(os.sched_getaffinity(0)))
         proc = Path("/proc/self/cgroup")

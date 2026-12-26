@@ -31,7 +31,6 @@ from ultralytics.utils import (
     LINUX,
     LOGGER,
     MACOS,
-    NUM_THREADS,
     PYTHON_VERSION,
     TORCH_VERSION,
     TORCHVISION_VERSION,
@@ -281,7 +280,7 @@ def select_device(device="", newline=False, verbose=True):
     if device == "cpu" or mps or (not device and not torch.cuda.is_available()):
         device_type = "mps" if mps and TORCH_2_0 and torch.backends.mps.is_available() else "cpu"
         # Reset OMP_NUM_THREADS for CPU training. torch<1.9 returns wrong batch-1 outputs at 8+ threads.
-        torch.set_num_threads(cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7)))
+        torch.set_num_threads(cpu_threads() if TORCH_1_9 else min(cpu_threads(), 7))
         if device_type == "cpu" and MACOS and ARM64 and TORCH_2_3:
             torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower on Apple silicon
         # By default glibc returns freed activations to the system after each image and page-faults them in again

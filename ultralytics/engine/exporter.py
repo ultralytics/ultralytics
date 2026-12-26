@@ -410,7 +410,7 @@ EXPORT_ENVS = {
         "python": "3.14",
         "extras": ["export-base"],
         "torch": None,
-        "requirements": ["ncnn", "pnnx==20260526"],
+        "requirements": ["ncnn", "pnnx!=20260704"],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=ncnn model=yolo26n.pt imgsz=32"],
@@ -418,7 +418,7 @@ EXPORT_ENVS = {
     "executorch": {
         "python": "3.14",
         "extras": ["export-base", "export-executorch"],
-        "torch": ">=2.12",
+        "torch": None,
         "requirements": [],
         "indexes": [],
         "env": {},
@@ -427,12 +427,11 @@ EXPORT_ENVS = {
     "isolated-imx": {
         "python": "3.11",
         "extras": ["export-base"],
-        "torch": ">=2.9,<2.12",
+        "torch": None,
         "requirements": [
-            "model-compression-toolkit>=2.4.1",
+            "model-compression-toolkit>=2.4.4",
             "edge-mdt-cl>=1.1.0",
             "edge-mdt-tpc>=1.2.0",
-            "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
             "pulp<4",
         ],
@@ -443,7 +442,7 @@ EXPORT_ENVS = {
     "isolated-rknn": {
         "python": "3.11",
         "extras": ["export-base"],
-        "torch": "==2.4",
+        "torch": None,
         "requirements": ["rknn-toolkit2>=2.3.2,<2.5", "onnx>=1.16.1,<1.19.0", "setuptools<82"],
         "indexes": [],
         "env": {},
@@ -452,12 +451,10 @@ EXPORT_ENVS = {
     "isolated-axelera": {
         "python": "3.13",
         "extras": ["export-base"],
-        # Axelera export requires 2.8.0 <= torch < 2.16.0.
-        "torch": ">=2.8,<2.16",
+        "torch": None,
         "requirements": [
             f"axelera-devkit=={AXELERA_SDK}",
             f"axelera-rt=={AXELERA_SDK}",
-            "onnx>=1.12.0,<2.0.0",
             "onnxslim>=0.1.71",
         ],
         "indexes": [
@@ -470,7 +467,7 @@ EXPORT_ENVS = {
     "isolated-deepx": {
         "python": "3.14",
         "extras": ["export-base", "export-deepx"],
-        "torch": ">=2.8,<2.12",
+        "torch": None,
         "requirements": [],
         "indexes": [],
         # DeepX export is only supported on non-aarch64 Linux.
@@ -1928,7 +1925,7 @@ class Exporter:
     def export_xilinx(self, prefix=colorstr("AMD Xilinx:")):  # noqa: B008
         """Export YOLO model to AMD Xilinx Vitis AI format for Versal AI Edge Series Gen 2 NPUs."""
         assert LINUX, "AMD Xilinx export is only supported on Linux."
-        check_python(">=3.11,<3.14")  # AMD Quark wheels, checked before the ONNX trace
+        check_python(">=3.11,<3.15")  # AMD Quark wheels, checked before the ONNX trace
         from ultralytics.utils.export.xilinx import onnx2xilinx
 
         self.args.opset = self.args.opset or 17  # opset validated by AMD for YOLO on Vitis AI

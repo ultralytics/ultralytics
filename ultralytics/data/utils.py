@@ -628,6 +628,9 @@ def polygons2masks_overlap(
             if x0 >= x1 or y0 >= y1:
                 ms.append(None)
                 continue
+            # Keep the full row width for resize: SIMD and scalar tails can round differently on ARM.
+            if r != 1:
+                x0, x1 = 0, nw
             sub = np.zeros(((y1 - y0) * r, (x1 - x0) * r), dtype=np.uint8)
             cv2.fillPoly(sub, [pts], color=1, offset=(-x0 * r, -y0 * r))
             if r != 1:

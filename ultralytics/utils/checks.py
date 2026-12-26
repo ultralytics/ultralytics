@@ -345,6 +345,10 @@ def check_version(
 
         Check if current version is between 20.04 and 22.04 (both exclusive)
         >>> check_version(current="21.10", required=">20.04,<22.04")
+
+    Notes:
+        Never cache this function, e.g. with `functools.lru_cache`. Packages can be installed or updated while Python
+        runs, such as from a notebook, and a cached result would keep reporting the old state.
     """
     if not current:  # if current is '' or None
         LOGGER.warning(f"invalid check_version({current}, {required}) requested, please check values.")

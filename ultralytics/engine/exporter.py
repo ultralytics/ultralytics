@@ -159,7 +159,6 @@ from ultralytics.utils.torch_utils import (
     TORCH_1_11,
     TORCH_1_13,
     TORCH_2_1,
-    TORCH_2_3,
     TORCH_2_8,
     TORCH_2_9,
     is_qat,
@@ -1451,11 +1450,7 @@ class Exporter:
 
         calibration_dataset = None
         if self.args.quantize == 8:
-            check_requirements("packaging>=23.2")  # must be installed first to build nncf wheel
-            check_requirements("nncf>=2.14.0,<3.0.0" if not TORCH_2_3 else "nncf>=2.14.0")
-            import nncf
-
-            calibration_dataset = nncf.Dataset(self.get_int8_calibration_dataloader(prefix), self._transform_fn)
+            calibration_dataset = map(self._transform_fn, self.get_int8_calibration_dataloader(prefix))
 
         ov_model = torch2openvino(
             model=NMSModel(self.model, self.args) if self.args.nms else self.model,

@@ -99,14 +99,11 @@ export-base = [
     "onnxruntime>=1.20.0; python_version >= '3.11'",
 ]
 export-openvino = [
-    "nncf>=2.14.0; python_version >= '3.9'",  # OpenVINO INT8 export
     "openvino>=2024.0.0",  # OpenVINO export
-    "packaging>=26.0; platform_machine == 'aarch64' and platform_system == 'Linux' and python_version >= '3.9'", # NNCF on Linux ARM64
 ]
 export-legacy-torch = [
     "numpy<2; python_version < '3.13'",  # legacy torch wheels break with NumPy 2 and stop at Python 3.12
     "setuptools<81.0.0; python_version >= '3.9'",  # legacy torch's torch_version imports pkg_resources, removed in setuptools>=81
-    "nncf<3.0.0; python_version >= '3.9'",  # nncf>=3 reads torch.uint16, added in torch 2.3
 ]
 export-tensorflow = [
     # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle; 2.19 needs NumPy 1 and protobuf 5
@@ -195,7 +192,6 @@ version = { attr = "ultralytics.__version__" }
 conflicts = [
     [{ extra = "export" }, { extra = "export-executorch" }, { extra = "export-legacy-torch" }],
     [{ extra = "export-deepx" }, { extra = "export-executorch" }, { extra = "export-tensorflow" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export-openvino" }],
     [{ extra = "export-legacy-torch" }, { extra = "export-tensorflow" }],
     [{ extra = "export-xilinx" }, { extra = "export" }, { extra = "export-legacy-torch" }],
     [{ extra = "export-xilinx" }, { extra = "export-tensorflow" }, { extra = "export-deepx" }],

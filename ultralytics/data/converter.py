@@ -1284,7 +1284,7 @@ async def _convert_ndjson_to_yolo(
     context = ssl.create_default_context()
     context.load_verify_locations(requests.certs.where())
     with closing(requests.adapters.HTTPAdapter()) as adapter, ThreadPoolExecutor(max_workers=100) as executor:
-        adapter.init_poolmanager(10, 100, ssl_context=context)
+        adapter.init_poolmanager(100, 100, ssl_context=context)  # hosts, connections per host
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "

@@ -229,8 +229,9 @@ class BaseSolution:
         if not len(self.boxes):
             return np.empty((0, 2))
         if isinstance(self.boxes, torch.Tensor):
-            boxes = self.boxes.float().cpu().numpy()
-            return boxes.mean(1) if boxes.ndim == 3 else (boxes[:, :2] + boxes[:, 2:]) / 2
+            boxes = self.boxes.reshape(len(self.boxes), -1, 2).cpu().numpy()  # 2 or 4 corners
+            # Midpoint of opposite corners, as float64 like the region tests to spare them a conversion each
+            return np.add(boxes[:, 0], boxes[:, boxes.shape[1] // 2], dtype=np.float64) / 2
         return np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in map(self.get_enclosing_box, self.boxes)])
 
     @staticmethod

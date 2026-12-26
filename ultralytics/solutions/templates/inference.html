@@ -31,7 +31,7 @@
     </main>
     <script>
       const config = { config }; // replaced by the server
-      const [settings, tracking, results] = document.querySelectorAll("[id]");
+      const [settings, tracking, results] = document.querySelectorAll("#settings, #tracking, #results");
       const { source, file, conf, iou, model, track, all, classes, stop } = document.forms[0].elements;
       let controller, tracks;
 

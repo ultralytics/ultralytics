@@ -161,18 +161,24 @@ class Handler(BaseHTTPRequestHandler):
         suffix = params.get("name", "").rpartition(".")[2].lower()  # selects the image decoder
         path = Path(app.uploads.name) / f"{uuid4().hex}.{suffix if suffix in IMG_FORMATS | VID_FORMATS else 'bin'}"
         try:
-            with open(path, "wb") as f:
+            with suppress(ConnectionError, socket.timeout), open(path, "wb") as f:
                 while size and (chunk := self.rfile.read(min(size, 1 << 20))):
                     size -= f.write(chunk)
-            if size:  # closed during the upload
+            if size:  # client stalled or gone during the upload
                 return
             with app.lock, closing(app.run(params, str(path))) as messages:
                 for message in messages:
-                    self.wfile.write(json.dumps(message).encode() + b"\n")
-        except (ConnectionError, socket.timeout):  # Stop pressed, page closed or client stalled
-            pass
+                    if not self.reply(message):  # Stop pressed or page closed
+                        return
         except Exception as e:
             LOGGER.error(f"Live inference: {e}")
-            self.wfile.write(json.dumps({"error": str(e)}).encode() + b"\n")
+            self.reply({"error": str(e)})
         finally:
-            path.unlink()
+            path.unlink(missing_ok=True)
+
+    def reply(self, message: dict) -> bool:
+        """Send one message to the page and return whether the client received it."""
+        with suppress(ConnectionError, socket.timeout):
+            self.wfile.write(json.dumps(message).encode() + b"\n")
+            return True
+        return False

@@ -1158,6 +1158,8 @@ async def _convert_ndjson_to_yolo(
     def route(origin):
         """Return the connections and headers for a scheme and host, with proxies and credentials from the environment."""
         proxy = requests.utils.select_proxy(origin, requests.utils.get_environ_proxies(origin))
+        if proxy:
+            proxy = requests.utils.prepend_scheme_if_needed(proxy, "http")
         request = requests.Request("GET", origin, headers=REQUEST_HEADERS)
         return (
             adapter.proxy_manager_for(proxy, ssl_context=context) if proxy else adapter.poolmanager,
@@ -1169,7 +1171,13 @@ async def _convert_ndjson_to_yolo(
         for _ in range(11):  # up to 10 redirects
             connections, headers = route("{0.scheme}://{0.netloc}".format(urlsplit(url)))
             response = connections.request(
-                "GET", url, headers=headers, timeout=30, retries=False, redirect=False, enforce_content_length=True
+                "GET",
+                requests.utils.urldefragauth(url),  # logins are sent in the headers only
+                headers=headers,
+                timeout=30,
+                retries=False,
+                redirect=False,
+                enforce_content_length=True,
             )
             location = response.get_redirect_location()
             if not location:

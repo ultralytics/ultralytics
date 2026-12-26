@@ -557,8 +557,8 @@ class YOLOE(Model):
                 for model in (self.model, vp.model.model):  # the predictor below takes over the fused copy
                     model.set_classes(vp.model.names, torch.nn.functional.normalize(pe, dim=-1) if nested else pe)
                 self.task = "segment" if isinstance(vp, yolo.segment.SegmentationPredictor) else "detect"
-                self.predictor = self._smart_load("predictor")(overrides=overrides, _callbacks=self.callbacks)
-                self.predictor.model, self.predictor.device, self.predictor.done_warmup = vp.model, vp.device, True
+                current = self._smart_load("predictor")(overrides=overrides, _callbacks=self.callbacks)
+                current.model, current.device, self.predictor = vp.model, vp.device, current  # publish when ready
             else:  # Model.predict owns the predictor, rebuilding it only when a setup arg changes
                 kwargs.update(predictor=predictor, prompts=visual_prompts.copy())
         elif isinstance(self.predictor, yolo.yoloe.YOLOEVPDetectPredictor):

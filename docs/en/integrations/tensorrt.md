@@ -137,15 +137,15 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 The `quantize` and `data` arguments are the same on every TensorRT version, but the export of a checkpoint not trained with `quantize=8` works differently underneath:
 
-|                                  | TensorRT 7-10                                                | TensorRT 11                                                                                                                |
-| -------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| INT8 method                      | Implicit quantization with the `IInt8Calibrator` interface   | Explicit quantization: [NVIDIA ModelOpt](https://github.com/NVIDIA/Model-Optimizer) inserts Q/DQ nodes into the ONNX graph |
-| Calibration algorithm            | `MINMAX_CALIBRATION` on GPU, `ENTROPY_CALIBRATION_2` for DLA | ModelOpt `entropy`, run on the CPU                                                                                         |
-| Calibration images used          | Every full batch of the split                                | About 512 images in shuffled order, or every full batch of a smaller split                                                 |
-| `dynamic=True` with `quantize=8` | Not covered by tests; export without `dynamic=True`          | Supported                                                                                                                  |
-| FP16 (`quantize=16`)             | TensorRT builder flag                                        | ModelOpt AutoCast [mixed-precision](https://www.ultralytics.com/glossary/mixed-precision) conversion                       |
+|                                  | TensorRT 7-10                                                | TensorRT 11                                                                                          |
+| -------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| INT8 method                      | Implicit quantization with the `IInt8Calibrator` interface   | Explicit quantization: the exporter writes Q/DQ nodes into the ONNX graph                            |
+| Calibration algorithm            | `MINMAX_CALIBRATION` on GPU, `ENTROPY_CALIBRATION_2` for DLA | 99.995% range of each convolution's input, measured with PyTorch on the GPU                          |
+| Calibration images used          | Every full batch of the split                                | About 512 images in shuffled order, or every full batch of a smaller split                           |
+| `dynamic=True` with `quantize=8` | Not covered by tests; export without `dynamic=True`          | Supported                                                                                            |
+| FP16 (`quantize=16`)             | TensorRT builder flag                                        | [Mixed-precision](https://www.ultralytics.com/glossary/mixed-precision) conversion with ONNX Runtime |
 
-ModelOpt is installed on first use. Ultralytics does not reuse a calibration cache, so every export calibrates again. For details on both methods, see [Working with Quantized Types](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-quantized-types.html) in the TensorRT documentation.
+Since Ultralytics 8.4.261, TensorRT 11 exports no longer need NVIDIA ModelOpt. Ultralytics does not reuse a calibration cache, so every export calibrates again. For details on both methods, see [Working with Quantized Types](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-quantized-types.html) in the TensorRT documentation.
 
 For a checkpoint not trained with `quantize=8`, pass calibration images with `data`, for example `data="my_dataset.yaml"`. Calibration uses the `val` split of that dataset unless you set `split`, and `fraction` limits the number of images. NVIDIA recommends at least 500 images that represent your deployment data, and the export logs a warning below 300. Without `data`, the export logs a warning and uses the [small example dataset for the model task](../datasets/index.md), such as `coco8.yaml` for detection. Its validation split has 4 images, which is enough to test the export but not to calibrate a model for deployment.
 
@@ -197,7 +197,7 @@ with open("yolo26n.engine", "rb") as f:
     engine = trt.Runtime(trt.Logger(trt.Logger.WARNING)).deserialize_cuda_engine(f.read())
 ```
 
-When another tool expects a plain TensorRT engine file, write the bytes after the header to a new file, or build the engine in that tool from the `yolo26n.onnx` file that the export leaves next to the engine. On TensorRT 11, FP16 and calibrated INT8 exports also leave `yolo26n.fp16.onnx` and `yolo26n.int8.onnx`; build an INT8 engine in another tool from the `.int8.onnx` file. For a checkpoint trained with `quantize=8`, `yolo26n.onnx` already holds the Q/DQ nodes, and no `.int8.onnx` file is written; on TensorRT 11 that export leaves `yolo26n.fp16.onnx`, the same Q/DQ graph with its other layers in FP16.
+When another tool expects a plain TensorRT engine file, write the bytes after the header to a new file, or build the engine in that tool from the `yolo26n.onnx` file that the export leaves next to the engine. On TensorRT 11, FP16 and INT8 exports also leave `yolo26n.fp16.onnx`; build a reduced-precision engine in another tool from that file. For INT8 it holds the Q/DQ nodes, with all other layers in FP16.
 
 ## Deploy
 
@@ -243,7 +243,7 @@ The [YOLO26 model page](../models/yolo26.md) reports TensorRT 11.5 FP16 latency 
 
 ### FP32, FP16, and INT8 Compared
 
-The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines of every YOLO26 detection model, and of the YOLO26n model for five other tasks. All values were measured on one **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU. The INT8 accuracy values and the YOLO26n-obb accuracy row were measured later, with Ultralytics 8.4.258 and TensorRT 11.5, because Ultralytics 8.4.217 made INT8 calibration more accurate and 8.4.227 changed [how OBB validation is scored](../tasks/obb.md#val).
+The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines of every YOLO26 detection model, and of the YOLO26n model for five other tasks. All values were measured on one **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU. The INT8 accuracy values and the YOLO26n-obb accuracy row were measured later, with Ultralytics 8.4.258 and TensorRT 11.5, because Ultralytics 8.4.217 made INT8 calibration more accurate and 8.4.227 changed [how OBB validation is scored](../tasks/obb.md#val). Ultralytics 8.4.261 changed INT8 calibration again, so newer INT8 engines score slightly differently.
 
 === "Latency"
 

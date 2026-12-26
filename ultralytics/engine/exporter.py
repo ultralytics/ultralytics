@@ -162,6 +162,7 @@ from ultralytics.utils.torch_utils import (
     TORCH_2_8,
     TORCH_2_9,
     is_qat,
+    prepare_qat,
     select_device,
 )
 
@@ -408,7 +409,7 @@ EXPORT_ENVS = {
         "python": "3.14",
         "extras": ["export-base"],
         "torch": None,
-        "requirements": ["ncnn", "pnnx==20260526"],
+        "requirements": ["ncnn", "pnnx!=20260704"],
         "indexes": [],
         "env": {},
         "smoke": ["yolo export format=ncnn model=yolo26n.pt imgsz=32"],
@@ -416,7 +417,7 @@ EXPORT_ENVS = {
     "executorch": {
         "python": "3.14",
         "extras": ["export-base", "export-executorch"],
-        "torch": ">=2.12",
+        "torch": None,
         "requirements": [],
         "indexes": [],
         "env": {},
@@ -425,12 +426,11 @@ EXPORT_ENVS = {
     "isolated-imx": {
         "python": "3.11",
         "extras": ["export-base"],
-        "torch": ">=2.9,<2.12",
+        "torch": None,
         "requirements": [
-            "model-compression-toolkit>=2.4.1",
+            "model-compression-toolkit>=2.4.4",
             "edge-mdt-cl>=1.1.0",
             "edge-mdt-tpc>=1.2.0",
-            "pydantic<2.12",
             "imx500-converter[pt]>=3.18.2",
             "pulp<4",
         ],
@@ -441,7 +441,7 @@ EXPORT_ENVS = {
     "isolated-rknn": {
         "python": "3.11",
         "extras": ["export-base"],
-        "torch": "==2.4",
+        "torch": None,
         "requirements": ["rknn-toolkit2>=2.3.2,<2.5", "onnx>=1.16.1,<1.19.0", "setuptools<82"],
         "indexes": [],
         "env": {},
@@ -450,12 +450,10 @@ EXPORT_ENVS = {
     "isolated-axelera": {
         "python": "3.13",
         "extras": ["export-base"],
-        # Axelera export requires 2.8.0 <= torch < 2.16.0.
-        "torch": ">=2.8,<2.16",
+        "torch": None,
         "requirements": [
             f"axelera-devkit=={AXELERA_SDK}",
             f"axelera-rt=={AXELERA_SDK}",
-            "onnx>=1.13.0,<2.0.0",
         ],
         "indexes": [
             ("--extra-index-url", "https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple"),
@@ -467,7 +465,7 @@ EXPORT_ENVS = {
     "isolated-deepx": {
         "python": "3.14",
         "extras": ["export-base", "export-deepx"],
-        "torch": ">=2.8,<2.12",
+        "torch": None,
         "requirements": [],
         "indexes": [],
         # DeepX export is only supported on non-aarch64 Linux.
@@ -1307,7 +1305,7 @@ class Exporter:
         check_requirements(requirements)
         import onnx
 
-        from ultralytics.utils.export.engine import NMS_SCOPE, best_onnx_opset, torch2onnx
+        from ultralytics.utils.export.engine import best_onnx_opset, torch2onnx
 
         opset = self.args.opset or best_onnx_opset(onnx)
         # nearest Upsample needs 9, NMS and depth align_corners Resize need 11, RT-DETR GridSample needs 16
@@ -1385,20 +1383,10 @@ class Exporter:
 
         # FP16 conversion for CPU export (GPU exports are already FP16 from model.half() during tracing)
         if fp16:
-            from onnxruntime.transformers import float16
+            from ultralytics.utils.export.onnx import onnx_to_fp16
 
             LOGGER.info(f"{prefix} converting to FP16...")
-            nms = [n for n in model_onnx.graph.node if self.args.nms and NMS_SCOPE.match(n.name)]
-            if nms:  # keep NMS_SCOPE in FP32; without value_info for its outputs the converter adds no FP16 round trips
-                model_onnx = onnx.shape_inference.infer_shapes(model_onnx)
-                for v in [v for v in model_onnx.graph.value_info if any(v.name in n.output for n in nms)]:
-                    model_onnx.graph.value_info.remove(v)
-            model_onnx = float16.convert_float_to_float16(
-                model_onnx, keep_io_types=True, disable_shape_infer=bool(nms), node_block_list=[n.name for n in nms]
-            )
-            nodes = {n.SerializeToString(): n for n in model_onnx.graph.node}  # onnxruntime 1.30 repeats shared Casts
-            del model_onnx.graph.node[:]
-            model_onnx.graph.node.extend(nodes.values())
+            model_onnx = onnx_to_fp16(model_onnx, nms=self.args.nms)
 
         onnx.save(model_onnx, f)
         del model_onnx
@@ -1620,9 +1608,20 @@ class Exporter:
     def export_engine(self, prefix=colorstr("TensorRT:")):  # noqa: B008
         """Export YOLO model to TensorRT format https://developer.nvidia.com/tensorrt."""
         assert self.im.device.type != "cpu", "export running on CPU but must be on GPU, i.e. use 'device=0'"
-        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
-        from ultralytics.utils.export.engine import onnx2engine
+        from ultralytics.utils.export.engine import check_tensorrt_11, onnx2engine
 
+        if self.args.quantize == 8 and not self.qat and check_tensorrt_11():  # no calibrator, so export Q/DQ nodes
+            loader = self.get_int8_calibration_dataloader(prefix)
+            prepare_qat(
+                self.model,
+                loader,
+                lambda batch: batch["img"].to(self.device).float() / 255,
+                batches=max(512 // loader.batch_size, 1),  # NVIDIA recommends at least 500 images
+                # In INT8, `one2one_cv3` lets duplicate boxes through and SM 12.1 GPUs (GB10) break HGBlock's `sc`
+                exclude=(".one2one_cv3.", *[".sc."] * (torch.cuda.get_device_capability(self.device) == (12, 1))),
+            )
+            self.qat = True
+        f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
         assert Path(f_onnx).exists(), f"failed to export ONNX file: {f_onnx}"
         f = self.file.with_suffix(".engine")  # TensorRT engine file
         onnx2engine(
@@ -1915,7 +1914,7 @@ class Exporter:
     def export_xilinx(self, prefix=colorstr("AMD Xilinx:")):  # noqa: B008
         """Export YOLO model to AMD Xilinx Vitis AI format for Versal AI Edge Series Gen 2 NPUs."""
         assert LINUX, "AMD Xilinx export is only supported on Linux."
-        check_python(">=3.11,<3.14")  # AMD Quark wheels, checked before the ONNX trace
+        check_python(">=3.11,<3.15")  # AMD Quark wheels, checked before the ONNX trace
         from ultralytics.utils.export.xilinx import onnx2xilinx
 
         self.args.opset = self.args.opset or 17  # opset validated by AMD for YOLO on Vitis AI
@@ -2233,6 +2232,9 @@ class NMSModel(torch.nn.Module):
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
                 mask, score = torch.logical_or(mask, top), score * mask
             mask = mask.nonzero()[:, 0]  # one shared index, as TensorRT fails on four separate boolean selections
+            if self.obb and self.args.format == "engine":  # TensorRT sorts at most 3840 boxes
+                top = score.topk(torch._shape_as_tensor(score)[0].clamp(max=3840)).indices
+                mask = top[score[top] > self.args.conf]
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
             nmsbox = box.float()
             # `8.0` is the minimum value for correct obb NMS; a float so OpenVINO on ARM CPUs adds the offset in float

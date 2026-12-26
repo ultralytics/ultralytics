@@ -34,7 +34,7 @@ pip install ultralytics
 
 The first export installs the [`executorch`](https://pypi.org/project/executorch/) package and the packages it requires, such as `torchao`: 23 to 43 packages in the environments used for this page, none of which replaced an installed package. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
 
-To install `executorch` before the first export, run `pip install "ultralytics[export-executorch]"` instead, which also limits `numpy` to 2.3.5 or older; the export then installs nothing. For an editable repository install, use `pip install -e ".[export-base,export-executorch]"`. The export has these version requirements:
+To install `executorch` before the first export, run `pip install "ultralytics[export-executorch]"` instead; the export then installs nothing. For an editable repository install, use `pip install -e ".[export-base,export-executorch]"`. The export has these version requirements:
 
 | Requirement      | Version                                                                                                                                                                                                                                                                                |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

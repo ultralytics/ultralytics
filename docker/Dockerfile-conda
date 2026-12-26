@@ -20,7 +20,7 @@ ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/
 
 # Install conda packages in a dedicated env (PyTorch's pybind11-abi conflicts with base's libmambapy)
 # mkl required to fix 'OSError: libmkl_intel_lp64.so.2: cannot open shared object file: No such file or directory'
-RUN CONDA_OVERRIDE_CUDA=13.4 conda create -n ultralytics -y pytorch-gpu=2.15.0 torchvision=0.29.2 cuda-version=13.4 ultralytics mkl && \
+RUN CONDA_OVERRIDE_CUDA=13.4 conda create -n ultralytics -y pytorch-gpu torchvision ultralytics mkl && \
     conda clean -afy && \
     sed -i 's/conda activate base/conda activate ultralytics/' /root/.bashrc /etc/skel/.bashrc && \
     # Remove extra build files

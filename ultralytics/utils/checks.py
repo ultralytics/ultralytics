@@ -30,7 +30,6 @@ from ultralytics.utils import (
     AUTOINSTALL,
     GIT,
     IS_COLAB,
-    IS_DOCKER,
     IS_JUPYTER,
     IS_PIP_PACKAGE,
     LINUX,
@@ -314,7 +313,6 @@ def check_uv():
         return None
 
 
-@functools.lru_cache
 def check_version(
     current: str = "0.0.0",
     required: str = "0.0.0",
@@ -348,6 +346,10 @@ def check_version(
 
         Check if current version is between 20.04 and 22.04 (both exclusive)
         >>> check_version(current="21.10", required=">20.04,<22.04")
+
+    Notes:
+        Never cache this function, e.g. with `functools.lru_cache`. Packages can be installed or updated while Python
+        runs, such as from a notebook, and a cached result would keep reporting the old state.
     """
     if not current:  # if current is '' or None
         LOGGER.warning(f"invalid check_version({current}, {required}) requested, please check values.")
@@ -716,11 +718,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
 
 
 def check_executorch_requirements():
-    """Check and install ExecuTorch requirements including platform-specific dependencies."""
-    # BUG executorch build on arm64 Docker requires packaging>=22.0 https://github.com/pypa/setuptools/issues/4483
-    if LINUX and ARM64 and IS_DOCKER:
-        check_requirements("packaging>=22.0")
-
+    """Check and install ExecuTorch requirements."""
     # executorch>=1.5 no longer declares its torch floor and its runtime fails below torch 2.13 with "tensor does not
     # have a device", so cap it where pip can no longer pair the two itself
     executorch = "executorch" if check_version(TORCH_VERSION, "2.13.0") else "executorch<1.5"

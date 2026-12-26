@@ -112,7 +112,7 @@ def test_export_engine_matrix(task, dynamic, quantize, batch):
 
     is_trt11 = int(trt.__version__.split(".", 1)[0]) >= 11
     if not is_trt11 and quantize == 8 and dynamic:
-        # TensorRT 7-10 calibrator path cannot quantize dynamic-shape models; TensorRT 11 uses ModelOpt explicit Q/DQ
+        # TensorRT 7-10 calibrator path cannot quantize dynamic-shape models; TensorRT 11 uses explicit Q/DQ
         pytest.skip("INT8 + dynamic export requires explicit quantization, available on TensorRT 11+")
 
     file = YOLO(TASK2MODEL[task]).export(
@@ -130,10 +130,7 @@ def test_export_engine_matrix(task, dynamic, quantize, batch):
     model([SOURCE] * batch, imgsz=64 if dynamic else 32, device=DEVICES[0])  # exported model inference
     model.val(data=TASK2DATA[task], imgsz=32, device=DEVICES[0], batch=batch)  # exported model validation
     Path(file).unlink()  # cleanup
-    if quantize == 8:
-        Path(file).with_suffix(".int8.onnx").unlink(missing_ok=True)  # cleanup TensorRT 11 ModelOpt INT8 ONNX
-    if quantize == 16:
-        Path(file).with_suffix(".fp16.onnx").unlink(missing_ok=True)  # cleanup TensorRT 11 ModelOpt FP16 ONNX
+    Path(file).with_suffix(".fp16.onnx").unlink(missing_ok=True)  # cleanup TensorRT 11 FP16 ONNX
 
 
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")

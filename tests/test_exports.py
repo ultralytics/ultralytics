@@ -29,7 +29,7 @@ from ultralytics.utils import (
     WINDOWS,
     checks,
 )
-from ultralytics.utils.export.engine import modelopt_quantize_onnx, torch2onnx
+from ultralytics.utils.export.engine import torch2onnx
 from ultralytics.utils.torch_utils import (
     TORCH_1_10,
     TORCH_1_11,
@@ -168,12 +168,6 @@ def test_qnn_quantize_precisions():
     validate_args("qnn", SimpleNamespace(quantize="w8a16"), valid_args)
     with pytest.raises(AssertionError, match=r"quantize=8 \(INT8\) is not supported"):
         validate_args("qnn", SimpleNamespace(quantize=8), valid_args)
-
-
-def test_modelopt_quantize_onnx_requires_int8_dataset():
-    """Check INT8 ModelOpt quantization fails early without calibration data."""
-    with pytest.raises(ValueError, match="requires a calibration dataset"):
-        modelopt_quantize_onnx("model.onnx", quantize=8)
 
 
 def test_int8_calibration_validates_split():

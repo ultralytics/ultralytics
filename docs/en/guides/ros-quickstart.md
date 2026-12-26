@@ -212,7 +212,7 @@ Install the runtime packages that Ultralytics needs for ONNX and OpenVINO yourse
     yolo export model=yolo26n.pt format=onnx # or format=openvino
     ```
 
-Without them, Ultralytics installs the missing packages itself on the first export or when it loads an ONNX model. On Jazzy, pip then upgraded NumPy to 2.x in the environment, and the next `cv_bridge` call crashed with `Segmentation fault (core dumped)`. With the pins, ONNX and OpenVINO exports ran and predicted in all four environments. For [TensorRT](../integrations/tensorrt.md) on an NVIDIA GPU, add `tensorrt-cu13` and `"nvidia-modelopt[onnx]>=0.48"` to the same `pip install`; an FP16 engine (`quantize=16`) exported and ran this way in the Jazzy environment. The format pages own the export arguments and precision options; inside the ROS environment, only the package installation differs.
+Without them, Ultralytics installs the missing packages itself on the first export or when it loads an ONNX model. On Jazzy, pip then upgraded NumPy to 2.x in the environment, and the next `cv_bridge` call crashed with `Segmentation fault (core dumped)`. With the pins, ONNX and OpenVINO exports ran and predicted in all four environments. For [TensorRT](../integrations/tensorrt.md) on an NVIDIA GPU, add `tensorrt-cu13` to the same `pip install`; an FP16 engine (`quantize=16`) exported and ran this way in the Jazzy environment. The format pages own the export arguments and precision options; inside the ROS environment, only the package installation differs.
 
 ## Use Ultralytics with ROS `sensor_msgs/Image`
 

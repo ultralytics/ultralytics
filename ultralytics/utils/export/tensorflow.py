@@ -83,7 +83,7 @@ def check_tf_requirements():
     builds = [
         d.metadata["Name"] for d in metadata.distributions() if "tensorflow\n" in (d.read_text("top_level.txt") or "")
     ]
-    onnx = "onnx>=1.13.0,<2.0.0"
+    onnx = "onnx>=1.13.0,<2.0.0" + ",!=1.18.*,!=1.19.*,!=1.20.*,!=1.21.*" * MACOS  # these hang TensorFlow 2.19
     requirements = [
         onnx,
         # protobuf as an installed TensorFlow requires it, so an environment out of step with it is repaired

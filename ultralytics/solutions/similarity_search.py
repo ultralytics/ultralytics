@@ -208,7 +208,7 @@ class SearchApp:
         Args:
             debug (bool): Show the traceback in the browser when a search fails.
         """
-        app = self
+        app, images = self, frozenset(self.searcher.image_paths)
 
         class Handler(SimpleHTTPRequestHandler):
             """Serve the search page and the indexed images."""
@@ -232,7 +232,7 @@ class SearchApp:
                 if path == "/":
                     return self.send_page()
                 # Only indexed file names are served, so no other path can be reached
-                if path.startswith("/images/") and path[len("/images/") :] in app.searcher.image_paths:
+                if path.startswith("/images/") and path[len("/images/") :] in images:
                     self.path = quote(path[len("/images") :])
                     return super().send_head()
                 self.send_error(404)

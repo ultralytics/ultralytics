@@ -12,10 +12,11 @@ import shutil
 import ssl
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from functools import partial
-from http.cookiejar import DefaultCookiePolicy
+from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
 import cv2
@@ -1153,13 +1154,42 @@ async def _convert_ndjson_to_yolo(
             return None
         return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
-    def fetch(url):
-        """Return the complete response body of a URL, raising HTTPError for any error status."""
-        with session.get(url, headers=REQUEST_HEADERS, timeout=30, stream=True) as response:
-            if response.status_code >= 400:  # raise_for_status() passes non-standard 6xx codes
-                raise requests.HTTPError(f"HTTP {response.status_code}", response=response)
-            response.raw.enforce_content_length = True  # urllib3 1.x returns truncated bodies by default
-            return response.content
+    @lru_cache(maxsize=1024)
+    def route(origin):
+        """Return the connections and headers for a scheme and host, with proxies and credentials from the environment."""
+        proxy = requests.utils.select_proxy(origin, requests.utils.get_environ_proxies(origin))
+        request = requests.Request("GET", origin, headers=REQUEST_HEADERS)
+        return (
+            adapter.proxy_manager_for(proxy, ssl_context=context) if proxy else adapter.poolmanager,
+            dict(requests.Session().prepare_request(request).headers),
+        )
+
+    def fetch(url, path, pooled):
+        """Download a URL to a path and link it into the pool, or return the error response."""
+        for _ in range(11):  # up to 10 redirects
+            connections, headers = route("{0.scheme}://{0.netloc}".format(urlsplit(url)))
+            response = connections.request(
+                "GET", url, headers=headers, timeout=30, retries=False, redirect=False, enforce_content_length=True
+            )
+            location = response.get_redirect_location()
+            if not location:
+                break
+            url = urljoin(url, location)
+        if location or response.status >= 400:
+            return response
+        # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
+        tmp = path.with_name(f".{path.name}.{uuid4().hex}")
+        try:
+            tmp.write_bytes(response.data)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+        if pooled:  # an existing entry wins, and a failed link just skips pooling
+            try:
+                pool.mkdir(parents=True, exist_ok=True)
+                os.link(path, pooled)
+            except OSError:
+                pass
 
     async def ensure_file(path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
@@ -1181,43 +1211,27 @@ async def _convert_ndjson_to_yolo(
             except OSError:
                 pass  # not pooled yet, or links unsupported here: download it
         for attempt in range(3):
-            error = None
             delay = 2**attempt
             try:
-                data = await asyncio.get_running_loop().run_in_executor(executor, fetch, url)
-                # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
-                tmp = path.with_name(f".{path.name}.{uuid4().hex}")
-                try:
-                    tmp.write_bytes(data)
-                    os.replace(tmp, path)
-                finally:
-                    tmp.unlink(missing_ok=True)
-                if pooled:  # an existing entry wins, and a failed link just skips pooling
-                    try:
-                        pool.mkdir(parents=True, exist_ok=True)
-                        os.link(path, pooled)
-                    except OSError:
-                        pass
-                return True
-            except requests.RequestException as e:
-                error = e
-                if e.response is not None:
-                    status = e.response.status_code
-                    retry_after = e.response.headers.get("Retry-After", "")
-                    if retry_after.isdecimal():
-                        delay = max(delay, min(60, int(retry_after)))
-                    if status not in {408, 429} and status < 500:
-                        LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {status}")
-                        return False
+                response = await asyncio.get_running_loop().run_in_executor(executor, fetch, url, path, pooled)
+                if not response:
+                    return True
+                error = f"HTTP {response.status}"
+                retry_after = response.headers.get("Retry-After", "")
+                if retry_after.isdecimal():
+                    delay = max(delay, min(60, int(retry_after)))
+                if response.status not in {408, 429} and response.status < 500:
+                    LOGGER.warning(f"Failed to download {clean_url(url)}: {error}")
+                    return False
+            except HTTPError as e:
+                error = type(e).__name__
             except Exception as e:  # OSError, disk full, permissions — not transient, don't retry
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
             if attempt < 2:
                 await asyncio.sleep(delay)
             else:
-                LOGGER.warning(
-                    f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"
-                )
+                LOGGER.warning(f"Failed to download {clean_url(url)} after 3 attempts: {error}")
         return False
 
     async def process_record(record):
@@ -1253,20 +1267,16 @@ async def _convert_ndjson_to_yolo(
             return ok
 
     import requests  # scoped as slow import
+    from urllib3.exceptions import HTTPError
 
     # Keep download concurrency high without creating one live coroutine per record for very large datasets.
     semaphore = asyncio.Semaphore(min(128, len(image_records)))
-    with requests.Session() as session, ThreadPoolExecutor(max_workers=100) as executor:
-        # Trust the system certificates and the requests bundle, loaded once as all threads share this context
-        context = ssl.create_default_context()
-        context.load_verify_locations(requests.certs.where())
-        adapter = requests.adapters.HTTPAdapter()
-        adapter.cert_verify = lambda *_: None  # would load the bundle again on every connection
+    # Trust the system certificates and the bundle of requests, whose adapter provides the connection pools and proxies.
+    # Its own sessions are slower than urllib3 and store cookies, which threads cannot share.
+    context = ssl.create_default_context()
+    context.load_verify_locations(requests.certs.where())
+    with closing(requests.adapters.HTTPAdapter()) as adapter, ThreadPoolExecutor(max_workers=100) as executor:
         adapter.init_poolmanager(10, 100, ssl_context=context)
-        adapter.proxy_manager_for = partial(adapter.proxy_manager_for, ssl_context=context)
-        session.mount("https://", adapter)
-        session.mount("http://", adapter)
-        session.cookies.set_policy(DefaultCookiePolicy(allowed_domains=[]))  # threads cannot share a cookie jar
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "

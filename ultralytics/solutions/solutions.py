@@ -229,8 +229,26 @@ class BaseSolution:
         if not len(self.boxes):
             return np.empty((0, 2))
         if isinstance(self.boxes, torch.Tensor):
-            return self.boxes.reshape(len(self.boxes), -1, 2).float().mean(1).cpu().numpy()
+            boxes = self.boxes.float().cpu().numpy()
+            return boxes.mean(1) if boxes.ndim == 3 else (boxes[:, :2] + boxes[:, 2:]) / 2
         return np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in map(self.get_enclosing_box, self.boxes)])
+
+    @staticmethod
+    def _polygon_tests(points: list[tuple[float, float]]) -> tuple[np.ndarray, np.ndarray]:
+        """Return `(a, b)` for `_count_inside`: `a @ point > b` tests being right of each edge, then below each corner."""
+        p = np.array([*points, points[0]], np.float64)
+        (x, y), (dx, dy) = p[:-1].T, np.diff(p, axis=0).T
+        sign = np.where(dy < 0, -1, 1)
+        a = np.concatenate([np.stack([dy * sign, -dx * sign], 1), np.tile((0.0, 1.0), (len(p), 1))])
+        return a, np.concatenate([(x * dy - y * dx) * sign, p[:, 1]])[:, None]
+
+    @staticmethod
+    def _count_inside(tests: tuple[np.ndarray, np.ndarray], centers: np.ndarray) -> int:
+        """Count the (N, 2) centers inside a polygon, i.e. with an odd number of its edges to their left."""
+        passed = tests[0].dot(centers.T) > tests[1]
+        edges = len(passed) // 2
+        right, below = passed[:edges], passed[edges:]
+        return int(np.count_nonzero(np.logical_xor.reduce(right & (below[1:] != below[:-1]))))
 
     def initialize_region(self) -> None:
         """Initialize the counting region and line segment based on configuration settings."""

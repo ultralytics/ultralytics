@@ -87,6 +87,7 @@ class RegionCounter(BaseSolution):
             {
                 "name": name,
                 "polygon": polygon,
+                "tests": self._polygon_tests(polygon_points),
                 "centroid": (int(m["m10"] / area), int(m["m01"] / area)),
                 "region_color": region_color,
                 "text_color": text_color,
@@ -125,9 +126,9 @@ class RegionCounter(BaseSolution):
         for box, cls, track_id, conf in zip(self.boxes, self.clss, self.track_ids, self.confs):
             annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
         if len(self.track_ids):
-            centers = self._box_centers()[: len(self.track_ids)].tolist()
+            centers = self._box_centers()[: len(self.track_ids)]
             for region in self.counting_regions:
-                cnt = sum(cv2.pointPolygonTest(region["polygon"], c, False) > 0 for c in centers)
+                cnt = self._count_inside(region["tests"], centers)
                 region["counts"] = cnt
                 self.region_counts[region["name"]] = cnt
 

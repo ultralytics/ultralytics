@@ -90,7 +90,9 @@ dev = [
     "minijinja>=2.0.0", # render docs macros without mkdocs-macros-plugin
 ]
 export-base = [
-    "onnx>=1.12.0", # ONNX export
+    "onnx>=1.12.0; platform_system != 'Darwin'", # ONNX export
+    "onnx>=1.12.0,<1.18.0; platform_system == 'Darwin' and python_version < '3.13'",  # TF inference hanging on MacOS (tested up to onnx==1.20.0)
+    "onnx>=1.20.0; platform_system == 'Darwin' and python_version >= '3.13'",
     "onnxslim>=0.1.82",
     # ONNX export validation and inference. Jetson jobs provide custom aarch64 onnxruntime-gpu wheels.
     "onnxruntime<1.20.0; python_version < '3.11' and (platform_machine != 'aarch64' or platform_system != 'Linux')",
@@ -107,10 +109,11 @@ export-legacy-torch = [
     "nncf<3.0.0; python_version >= '3.9'",  # nncf>=3 reads torch.uint16, added in torch 2.3
 ]
 export-tensorflow = [
-    # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle
-    "tensorflow>=2.0.0,<=2.19.0; platform_system == 'Darwin' and python_version < '3.13'",
-    "numpy<2.0.0; platform_system == 'Darwin' and python_version < '3.13'", # for that TensorFlow
     "tensorflow>=2.0.0; platform_system != 'Darwin' or python_version >= '3.13'",
+    # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle; 2.19 needs NumPy 1 and protobuf 5
+    "tensorflow>=2.0.0,<=2.19.0; platform_system == 'Darwin' and python_version < '3.13'",
+    "numpy<2.0.0; platform_system == 'Darwin' and python_version < '3.13'",
+    "googleapis-common-protos<1.74.0; platform_system == 'Darwin' and python_version < '3.13'",
     "h5py!=3.11.0; platform_machine == 'aarch64'", # fix h5py build issues due to missing aarch64 wheels in 3.11 release
 ]
 export-coreai = [

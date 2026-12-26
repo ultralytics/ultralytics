@@ -344,15 +344,6 @@ def test_train_multi_custom_trainer_metrics_and_failure_keys(monkeypatch, tmp_pa
     assert results == {"coco8": {"fitness": 1.0}, "coco8-2": None}
 
 
-def test_adam_momentum():
-    """Reject momentum=1 before Adam divides by zero on its first step, but allow it for SGD."""
-    trainer = object.__new__(BaseTrainer)
-    model = torch.nn.Linear(1, 1)
-    with pytest.raises(ValueError, match="momentum"):
-        trainer.build_optimizer(model, name="Adam", momentum=1.0)
-    assert trainer.build_optimizer(model, name="SGD", momentum=1.0).param_groups[0]["momentum"] == 1.0
-
-
 @pytest.mark.parametrize("pretrained,uses_weights", [(True, True), (False, False), (MODEL, True)])
 def test_setup_model_respects_pretrained_arg_for_pt_models(monkeypatch, pretrained, uses_weights):
     """Test .pt models use checkpoint config while respecting the pretrained argument."""

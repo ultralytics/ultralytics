@@ -17,6 +17,7 @@ Usage - sources:
 Usage - formats:
     $ yolo predict model=yolo26n.pt                 # PyTorch
                          yolo26n.torchscript        # TorchScript
+                         yolo26n.pt2                # ExportedProgram
                          yolo26n.onnx               # ONNX Runtime or OpenCV DNN with dnn=True
                          yolo26n_openvino_model     # OpenVINO
                          yolo26n.engine             # TensorRT
@@ -133,7 +134,9 @@ class BasePredictor:
         txt_path (Path): Path to save text results.
         _lock (threading.Lock): Lock for thread-safe inference.
         scale_fill (bool): Whether pre_transform stretches images to imgsz instead of letterboxing them.
+        default_conf (float): Confidence threshold used when the `conf` argument is unset.
         default_iou (float): NMS IoU threshold used when the `iou` argument is unset.
+        default_max_det (int): Maximum detections per image used when the `max_det` argument is unset.
 
     Methods:
         preprocess: Prepare input image before inference.
@@ -150,8 +153,11 @@ class BasePredictor:
         add_callback: Register a new callback function.
     """
 
+    task: str | None = None
     scale_fill = False
+    default_conf = 0.25
     default_iou = PREDICT_IOU
+    default_max_det = PREDICT_MAX_DET
 
     def __init__(
         self,
@@ -167,10 +173,12 @@ class BasePredictor:
             _callbacks (dict, optional): Dictionary of callback functions.
         """
         self.args = get_cfg(cfg, overrides)
+        if self.task:
+            self.args.task = self.task
         self.args.mode = "track" if self.args.mode == "track" else "predict"  # keep track mode so tracker callbacks run
         self.save_dir = get_save_dir(self.args)
         if self.args.conf is None:
-            self.args.conf = 0.25  # default conf=0.25
+            self.args.conf = self.default_conf
         if self.args.iou is None:
             self.args.iou = self.default_iou
         self.done_warmup = False
@@ -203,7 +211,7 @@ class BasePredictor:
         """Convert a BHWC uint8 batch to the normalized BCHW RGB batch the model expects, on its device."""
         im = im.to(self.device).permute(0, 3, 1, 2)  # transfer as uint8, then reorder on device, (n, 3, h, w)
         dtype = torch.half if self.model.fp16 else torch.float
-        if self.device.type == "cuda":  # flip the strided view, then one kernel writes the dense fp16/32 batch
+        if self.device.type in {"cuda", "mps"}:  # flip the strided view, then one kernel writes the dense fp16/32 batch
             im = im.flip(1) if im.shape[1] == 3 else im  # BGR to RGB
             return torch.div(im, 255, out=torch.empty(im.shape, dtype=dtype, device=self.device))
         im = im.contiguous()  # dense first for a faster flip on CPU
@@ -253,7 +261,7 @@ class BasePredictor:
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
         """Run inference on a given image using the specified model and arguments."""
-        embed = self.args.embed or getattr(self, "_embed", None)  # a tracker asks for Detect feature maps itself
+        embed = self.args.embed or (getattr(self, "_embed", None) if self.args.mode == "track" else None)
         skip = self.source_type.tensor or self.args.augment or self.args.embed  # unsupported with activation maps
         if self.args.visualize and getattr(self.model, "base_model", True) and not skip:
             return class_activation_map(
@@ -415,13 +423,15 @@ class BasePredictor:
                 self.args = cfg
             if self.args.verbose:
                 LOGGER.info("")
+            if self.args.conf is None:
+                self.args.conf = self.default_conf
             if self.args.iou is None:  # Model.predict resets a reused predictor's args to the defaults
                 self.args.iou = self.default_iou
             if self.model is None:
                 self.setup_model(model)
             if self.args.max_det is None:
                 saved = getattr(self.model.model, "ckpt_max_det", None) if self.model.format == "pt" else None
-                self.args.max_det = max(PREDICT_MAX_DET, saved or 0)
+                self.args.max_det = max(self.default_max_det, saved or 0)
             if not getattr(self.model, "base_model", True) and (
                 unsupported := [k for k in ("augment", "embed", "visualize") if getattr(self.args, k)]
             ):
@@ -452,12 +462,15 @@ class BasePredictor:
             if (  # overlap loading with inference; each batch carries a snapshot of the loader's mode, frame and fps
                 (self.device.type == "cuda" or getattr(self.model, "prefetch", False))
                 and isinstance(dataset, LoadImagesAndVideos)
+                and not any(getattr(dataset, "pdf_flag", ()))  # PDFium requires serial calls on the calling thread
                 and (dataset.nf > dataset.ni or len(dataset) > 1)
             ):
                 batches = _prefetch((batch, copy(dataset)) for batch in dataset)
             try:
-                if self.args.tile and (self.source_type.tensor or self.args.embed or self.args.visualize):
-                    raise ValueError("tile requires image/video sources without embed or visualize.")
+                if self.args.tile and (
+                    self.source_type.tensor or self.args.embed or self.args.visualize or self.args.task == "ocr"
+                ):
+                    raise ValueError("tile requires image/video sources without embed, visualize, or task='ocr'.")
                 self.run_callbacks("on_predict_start")
                 tile_results, tile_windows = [], []
                 for batch, snapshot, tile_context in self._batches(batches):

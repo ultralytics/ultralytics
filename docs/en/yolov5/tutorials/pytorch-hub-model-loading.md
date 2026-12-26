@@ -194,8 +194,8 @@ model0 = torch.hub.load("ultralytics/yolov5", "yolov5s", device=0)
 model1 = torch.hub.load("ultralytics/yolov5", "yolov5s", device=1)
 
 # Inference
-threading.Thread(target=run, args=[model0, "https://ultralytics.com/images/zidane.jpg"], daemon=True).start()
-threading.Thread(target=run, args=[model1, "https://ultralytics.com/images/bus.jpg"], daemon=True).start()
+threading.Thread(target=run, args=[model0, "https://ultralytics.com/images/zidane.jpg"]).start()
+threading.Thread(target=run, args=[model1, "https://ultralytics.com/images/bus.jpg"]).start()
 ```
 
 ### Training
@@ -264,7 +264,7 @@ print(results.pandas().xyxy[0])
 
 ### Sorted Results
 
-To read a whole plate, pass a plate detector to [Ultralytics YOLO-OCR](../../guides/ocr.md#read-text-inside-your-own-detections). If your YOLOv5 model detects individual digits, sort the detections from left to right by column:
+To read text directly from an image or PDF, use [Ultralytics YOLO26-OCR](../../guides/ocr.md). If your YOLOv5 model detects individual digits, sort the detections from left to right by column:
 
 ```python
 results = model(im)  # inference

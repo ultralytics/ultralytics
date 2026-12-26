@@ -57,7 +57,7 @@ class SAM(Model):
         Raises:
             NotImplementedError: If the model file extension is not .pt or .pth.
         """
-        if model and Path(model).suffix not in {".pt", ".pth"}:
+        if model and Path(model).suffix.lower() not in {".pt", ".pth"}:
             raise NotImplementedError("SAM prediction requires pre-trained *.pt or *.pth model.")
         self.is_sam2 = "sam2" in Path(model).stem
         self.is_sam3 = "sam3" in Path(model).stem
@@ -72,7 +72,7 @@ class SAM(Model):
 
         Examples:
             >>> sam = SAM("sam_b.pt")
-            >>> sam._load("path/to/custom_weights.pt")
+            >>> sam._load("path/to/sam_b.pt")
         """
         if self.is_sam3:
             from .build_sam3 import build_interactive_sam3

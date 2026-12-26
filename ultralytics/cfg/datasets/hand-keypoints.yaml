@@ -2,7 +2,7 @@
 
 # Hand Keypoints dataset by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/pose/hand-keypoints
-# Example usage: yolo train data=hand-keypoints.yaml
+# Example usage: yolo pose train data=hand-keypoints.yaml model=yolo26n-pose.pt
 # parent
 # ├── ultralytics
 # └── datasets

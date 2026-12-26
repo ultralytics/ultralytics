@@ -102,7 +102,7 @@ The TI Edge AI format supports the [Export](../modes/export.md), [Predict](../mo
 | `data`     | `str`            | `None`     | Dataset configuration file used for INT8 calibration, e.g. `'coco8.yaml'`. Defaults to the task's default dataset if not specified.        |
 | `fraction` | `float`          | `1.0`      | Fraction of the calibration dataset to use for INT8 quantization. Lower values speed up export for large datasets.                         |
 | `opset`    | `int`            | `None`     | ONNX opset for the intermediate graph. Defaults to the latest version supported by the installed ONNX.                                     |
-| `simplify` | `bool`           | `True`     | Simplifies the intermediate ONNX graph with `onnxslim`.                                                                                    |
+| `simplify` | `bool`           | `True`     | Simplifies the intermediate ONNX graph by folding constants and removing unused nodes.                                                      |
 | `device`   | `str`            | `None`     | Device for the intermediate ONNX export step, CPU by default (`device=cpu`). TIDL compilation does not use it.                             |
 
 For more details about the export process, visit the [Ultralytics documentation page on exporting](../modes/export.md).

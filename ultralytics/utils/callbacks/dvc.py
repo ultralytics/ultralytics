@@ -65,7 +65,7 @@ def _log_plots(plots: dict, prefix: str = "") -> None:
         plots (dict): Dictionary mapping plot image paths to plot information with a 'timestamp' key.
         prefix (str, optional): Optional prefix to add to the logged image paths.
     """
-    for name, params in plots.items():
+    for name, params in plots.copy().items():  # shallow copy to prevent plots dict changing during iteration
         timestamp = params["timestamp"]
         if name.suffix != ".svg" and _processed_plots.get(name) != timestamp:
             _log_images(name, prefix)
@@ -97,8 +97,10 @@ def _log_confusion_matrix(validator) -> None:
 
 def on_pretrain_routine_start(trainer) -> None:
     """Initialize DVCLive logger for training metadata during pre-training routine."""
+    global live, _training_epoch
+    live, _training_epoch = None, False
+    _processed_plots.clear()
     try:
-        global live
         live = dvclive.Live(save_dvc_exp=True, cache_images=True, resume=trainer.resume)
         LOGGER.info("DVCLive is detected and auto logging is enabled (run 'yolo settings dvc=False' to disable).")
     except Exception as e:
@@ -184,7 +186,15 @@ def on_train_end(trainer) -> None:
         if trainer.best.exists():
             live.log_artifact(trainer.best, copy=True, type="model")
 
-        live.end()
+        _teardown(trainer)
+
+
+def _teardown(trainer) -> None:
+    """End any active DVCLive run on teardown if training exited before on_train_end."""
+    global live
+    if live:
+        run, live = live, None
+        run.end()
 
 
 callbacks = (
@@ -196,6 +206,7 @@ callbacks = (
         "on_fit_epoch_end": on_fit_epoch_end,
         "on_plot_figure": on_plot_figure,
         "on_train_end": on_train_end,
+        "teardown": _teardown,
     }
     if dvclive
     else {}

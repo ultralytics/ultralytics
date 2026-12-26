@@ -175,6 +175,7 @@ def bbox_iou(
     Returns:
         (torch.Tensor): IoU, GIoU, DIoU, or CIoU values depending on the specified flags.
     """
+    box1, box2 = box1.float(), box2.float()  # FP16 gives NaN gradients for a box without height
     # Get the coordinates of bounding boxes
     if xywh:  # transform from xywh to xyxy
         (x1, y1, w1, h1), (x2, y2, w2, h2) = box1.chunk(4, -1), box2.chunk(4, -1)
@@ -325,14 +326,11 @@ def probiou(
     a1, b1, c1 = _get_covariance_matrix(obb1, floor)
     a2, b2, c2 = _get_covariance_matrix(obb2, floor)
 
-    t1 = (
-        ((a1 + a2) * (y1 - y2).pow(2) + (b1 + b2) * (x1 - x2).pow(2)) / ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2) + eps)
-    ) * 0.25
-    t2 = (((c1 + c2) * (x2 - x1) * (y1 - y2)) / ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2) + eps)) * 0.5
+    det = ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2)).clamp(0)
+    t1 = (((a1 + a2) * (y1 - y2).pow(2) + (b1 + b2) * (x1 - x2).pow(2)) / (det + eps)) * 0.25
+    t2 = (((c1 + c2) * (x2 - x1) * (y1 - y2)) / (det + eps)) * 0.5
     t3 = (
-        ((a1 + a2) * (b1 + b2) - (c1 + c2).pow(2))
-        / (4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
-        + eps
+        det / (4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps) + eps
     ).log() * 0.5
     bd = (t1 + t2 + t3).clamp(eps, 100.0)
     hd = (1.0 - (-bd).exp() + eps).sqrt()
@@ -365,22 +363,25 @@ def batch_probiou(obb1: torch.Tensor | np.ndarray, obb2: torch.Tensor | np.ndarr
     obb2 = torch.from_numpy(obb2) if isinstance(obb2, np.ndarray) else obb2
 
     x1, y1 = obb1[..., :2].split(1, dim=-1)
-    x2, y2 = (x.squeeze(-1)[None] for x in obb2[..., :2].split(1, dim=-1))
+    x2, y2 = (x[None, :, 0] for x in obb2[..., :2].split(1, dim=-1))  # squeeze(-1) exports to an ONNX If node
     cov1 = _get_covariance_matrix(obb1)
     a1, b1, c1 = cov1
-    a2, b2, c2 = (x.squeeze(-1)[None] for x in (cov1 if obb2 is obb1 else _get_covariance_matrix(obb2)))
+    a2, b2, c2 = (x[None, :, 0] for x in (cov1 if obb2 is obb1 else _get_covariance_matrix(obb2)))
 
     # (N, M) sums and determinant shared by t1, t2 and t3: computed once and updated in place to bound peak memory
     a, b, c = a1 + a2, b1 + b2, c1 + c2
-    det = a * b - c.pow(2)
+    det = (a * b - c.pow(2)).clamp_(0)
+    det_eps = det + eps
+    dx, dy = x1 - x2, y1 - y2
     if torch.is_grad_enabled() and (obb1.requires_grad or obb2.requires_grad):
         a, b, c = a.clone(), b.clone(), c.clone()  # autograd saved a, b, c for det; update copies instead
-    t1 = a.mul_((y1 - y2).pow(2)).add_(b.mul_((x1 - x2).pow(2))).div_(det + eps).mul_(0.25)
+    t1 = a.mul_(dy.pow(2)).add_(b.mul_(dx.pow(2))).div_(det_eps).mul_(0.25)
     del b
-    t2 = c.mul_(x2 - x1).mul_(y1 - y2).div_(det + eps).mul_(0.5)
-    t3 = det.div_(4 * ((a1 * b1 - c1.pow(2)).clamp_(0) * (a2 * b2 - c2.pow(2)).clamp_(0)).sqrt() + eps)
-    t3 = t3.add_(eps).log_().mul_(0.5)
-    bd = (t1 + t2 + t3).clamp(eps, 80.0)  # exp(-100) is subnormal in float32 and slow on CPU, hd is 1 either way
+    t2 = c.mul_(dx).mul_(dy).div_(det_eps).mul_(-0.5)
+    s1 = (a1 * b1 - c1.pow(2)).clamp_(0).sqrt()
+    s2 = s1.T if obb2 is obb1 else (a2 * b2 - c2.pow(2)).clamp_(0).sqrt()
+    t3 = det.div_(4 * (s1 * s2) + eps).add_(eps).log_().mul_(0.5)
+    bd = t1.add_(t2).add_(t3).clamp_(eps, 80.0)  # exp(-100) is subnormal in float32 and slow on CPU, hd is 1 either way
     hd = (1.0 - (-bd).exp() + eps).sqrt()
     return 1 - hd
 
@@ -443,19 +444,17 @@ class ConfusionMatrix(DataExportMixin):
             batch (dict[str, Any]): Batch data containing detection results with keys like 'bboxes', 'cls', 'conf',
                 'keypoints', 'masks'.
             idx (int): Index of the specific detection to append from the batch.
-
-        Notes:
-            For masks, handles both overlap and non-overlap cases. When masks.max() > 1.0, it indicates
-            overlap_mask=True with shape (1, H, W), otherwise uses direct indexing.
         """
         if self.matches is None:
             return
         for k, v in batch.items():
             if k in {"bboxes", "cls", "conf", "keypoints"}:
-                self.matches[mtype][k] += v[[idx]]
+                x = v[[idx]]
+                if k == "keypoints" and x.shape[-1] == 2:
+                    x = torch.cat((x, (x != 0).any(-1, keepdim=True).to(x.dtype)), -1)
+                self.matches[mtype][k] += x
             elif k == "masks":
-                # NOTE: masks.max() > 1.0 means overlap_mask=True with (1, H, W) shape
-                self.matches[mtype][k] += [v[0] == idx + 1] if v.max() > 1.0 else [v[idx]]
+                self.matches[mtype][k] += [v[idx]]
 
     def process_cls_preds(self, preds: list[torch.Tensor], targets: list[torch.Tensor]) -> None:
         """Update confusion matrix for classification task.
@@ -465,9 +464,7 @@ class ConfusionMatrix(DataExportMixin):
                 top-1 column is used.
             targets (list[torch.Tensor]): Ground truth class indices, each of shape (N,).
         """
-        preds, targets = torch.cat(preds)[:, 0], torch.cat(targets)
-        for p, t in zip(preds.cpu().numpy(), targets.cpu().numpy()):
-            self.matrix[p][t] += 1
+        np.add.at(self.matrix, (torch.cat(preds)[:, 0].cpu().numpy(), torch.cat(targets).cpu().numpy()), 1)
 
     def process_batch(
         self,
@@ -578,7 +575,7 @@ class ConfusionMatrix(DataExportMixin):
         for i, mtype in enumerate(["GT", "FP", "TP", "FN"]):
             mbatch = self.matches[mtype]
             if "conf" not in mbatch:
-                mbatch["conf"] = torch.tensor([1.0] * len(mbatch["bboxes"]), device=img.device)
+                mbatch["conf"] = [torch.ones_like(c) for c in mbatch["cls"]]
             mbatch["batch_idx"] = torch.ones(len(mbatch["bboxes"]), device=img.device) * i
             for k in mbatch:
                 labels[k] += mbatch[k]
@@ -731,7 +728,7 @@ class ConfusionMatrix(DataExportMixin):
 
 def smooth(y: np.ndarray, f: float = 0.05) -> np.ndarray:
     """Smooth a 1D array with a box filter whose width is fraction f of its length."""
-    nf = round(len(y) * f * 2) // 2 + 1  # number of filter elements (must be odd)
+    nf = round(len(y) * f) | 1  # number of filter elements (must be odd)
     p = np.ones(nf // 2)  # ones padding
     yp = np.concatenate((p * y[0], y, p * y[-1]), 0)  # y padded
     return np.convolve(yp, np.ones(nf) / nf, mode="valid")  # y-smoothed
@@ -1425,55 +1422,66 @@ class PoseMetrics(DetMetrics):
 
 
 class ClassifyMetrics(SimpleClass, DataExportMixin):
-    """Class for computing classification metrics including top-1 and top-5 accuracy.
+    """Class for computing classification metrics including top-1 and top-5 accuracy, or mAP for multi-label data.
 
     Attributes:
         top1 (float): The top-1 accuracy.
         top5 (float): The top-5 accuracy.
+        map (float): The mean over classes of each class's average precision, 0 for single-label data.
+        multi_label (bool): Whether targets are multi-hot, reported as mAP instead of top-1 and top-5 accuracy.
         speed (dict[str, float]): A dictionary containing the time taken for each step in the pipeline.
 
     Methods:
         process: Process target classes and predicted classes to compute metrics.
-        fitness: Return mean of top-1 and top-5 accuracies as fitness score.
+        fitness: Return mean of top-1 and top-5 accuracies, or mAP for multi-label data, as fitness score.
         results_dict: Return a dictionary with model's performance metrics and fitness score.
         keys: Return a list of keys for the results_dict property.
         curves: Return a list of curves for accessing specific metrics curves.
         curves_results: Provide a list of computed performance metrics and statistics.
-        summary: Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy).
+        summary: Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy, or mAP).
     """
 
     def __init__(self) -> None:
         """Initialize a ClassifyMetrics instance."""
         self.top1 = 0
         self.top5 = 0
+        self.map = 0
+        self.multi_label = False
         self.speed = {"preprocess": 0.0, "inference": 0.0, "loss": 0.0, "postprocess": 0.0}
 
     def process(self, targets: list[torch.Tensor], pred: list[torch.Tensor]):
         """Process target classes and predicted classes to compute metrics.
 
         Args:
-            targets (list[torch.Tensor]): Target classes, each of shape (N,).
-            pred (list[torch.Tensor]): Top-k predicted classes sorted by confidence, each of shape (N, k).
+            targets (list[torch.Tensor]): Target classes, each of shape (N,), or multi-hot labels of shape (N, nc).
+            pred (list[torch.Tensor]): Top-k predicted classes sorted by confidence, each of shape (N, k), or all class
+                scores of shape (N, nc) for multi-hot labels.
         """
         pred, targets = torch.cat(pred), torch.cat(targets)
+        if self.multi_label:  # rank the images by each class's score, as detection ranks boxes
+            cls = torch.arange(targets.shape[1]).repeat(len(targets)).numpy()
+            tp = targets.flatten().numpy() > 0
+            self.map = float(ap_per_class(tp[:, None], pred.flatten().numpy(), cls, cls[tp])[5].mean())
+            return
         correct = (targets[:, None] == pred).float()
         acc = torch.stack((correct[:, 0], correct.max(1).values), dim=1)  # (top1, top5) accuracy
         self.top1, self.top5 = acc.mean(0).tolist()
 
     @property
     def fitness(self) -> float:
-        """Return mean of top-1 and top-5 accuracies as fitness score."""
-        return (self.top1 + self.top5) / 2
+        """Return mean of top-1 and top-5 accuracies, or mAP for multi-label data, as fitness score."""
+        return self.map if self.multi_label else (self.top1 + self.top5) / 2
 
     @property
     def results_dict(self) -> dict[str, float]:
         """Return a dictionary with model's performance metrics and fitness score."""
-        return dict(zip([*self.keys, "fitness"], [self.top1, self.top5, self.fitness]))
+        values = [self.map] if self.multi_label else [self.top1, self.top5]
+        return dict(zip([*self.keys, "fitness"], [*values, self.fitness]))
 
     @property
     def keys(self) -> list[str]:
         """Return a list of keys for the results_dict property."""
-        return ["metrics/accuracy_top1", "metrics/accuracy_top5"]
+        return ["metrics/mAP"] if self.multi_label else ["metrics/accuracy_top1", "metrics/accuracy_top5"]
 
     @property
     def curves(self) -> list:
@@ -1486,14 +1494,14 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
         return []
 
     def summary(self, normalize: bool = True, decimals: int = 5) -> list[dict[str, float]]:
-        """Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy).
+        """Generate a single-row summary of classification metrics (Top-1 and Top-5 accuracy, or mAP if multi-label).
 
         Args:
             normalize (bool): For Classify metrics, everything is normalized by default [0-1].
             decimals (int): Number of decimal places to round the metrics values to.
 
         Returns:
-            (list[dict[str, float]]): A list with one dictionary containing Top-1 and Top-5 classification accuracy.
+            (list[dict[str, float]]): A list with one dictionary containing Top-1 and Top-5 accuracy, or mAP.
 
         Examples:
             >>> from ultralytics import YOLO
@@ -1502,7 +1510,8 @@ class ClassifyMetrics(SimpleClass, DataExportMixin):
             >>> classify_summary = results.summary(decimals=4)
             >>> print(classify_summary)
         """
-        return [{"top1_acc": round(self.top1, decimals), "top5_acc": round(self.top5, decimals)}]
+        row = {"mAP": self.map} if self.multi_label else {"top1_acc": self.top1, "top5_acc": self.top5}
+        return [{k: round(v, decimals) for k, v in row.items()}]
 
 
 class OBBMetrics(DetMetrics):
@@ -1517,14 +1526,6 @@ class OBBMetrics(DetMetrics):
         nt_per_class (np.ndarray): Number of targets per class.
         nt_per_image (np.ndarray): Number of images containing each class.
     """
-
-    def __init__(self, names: dict[int, str] | None = None) -> None:
-        """Initialize an OBBMetrics instance with class names.
-
-        Args:
-            names (dict[int, str], optional): Dictionary of class names.
-        """
-        DetMetrics.__init__(self, names)
 
 
 class SemanticMetrics(SimpleClass, DataExportMixin):
@@ -1593,7 +1594,7 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
 
         Args:
             save_dir (Path): Directory to save plots. Defaults to Path('.').
-            plot (bool): Whether to plot IoU bars and confusion matrix. Defaults to False.
+            plot (bool): Whether to plot the per-class IoU bar chart. Defaults to False.
             on_plot (callable, optional): Function to call after plots are generated. Defaults to None.
         """
         if self.matrix is None:
@@ -1775,39 +1776,51 @@ class DepthMetrics(SimpleClass, DataExportMixin):
         g = targets.squeeze(1) if targets.ndim == 4 else targets
         if p.ndim == 2:  # single image (H,W) -> (1,H,W) so alignment is always per-image
             p, g = p[None], g[None]
-        for pi, gi in zip(p, g):
-            # Eigen protocol: score only pixels with gt inside (min_depth, max_depth)
-            mask = (gi > self.min_depth) & (gi < self.max_depth)
-            if int(mask.sum()) < 10:  # Depth Anything V2 floor: aligning the median of a few pixels is meaningless
+        # Eigen protocol: score only pixels with gt inside (min_depth, max_depth)
+        mask = (g > self.min_depth) & (g < self.max_depth)
+        counts = mask.sum((1, 2)).tolist()
+        if not any(c >= 10 for c in counts):  # Depth Anything V2 floor: aligning a few pixels is meaningless
+            return
+        if sum(counts) == mask.numel():
+            p_flat, g_flat = p.reshape(-1).float(), g.reshape(-1).float()
+        else:
+            idx = mask.flatten(1).nonzero(as_tuple=True)
+            p_flat, g_flat = p.flatten(1)[idx].float(), g.flatten(1)[idx].float()
+        all_finite = True if self.align != "median" else bool(torch.isfinite(p_flat).all())
+        batch_metrics = []
+        for pv, gv, c in zip(p_flat.split(counts), g_flat.split(counts), counts):
+            if c < 10:
                 continue
-            pv = pi[mask].float()
-            gv = gi[mask].float()
             if self.align == "median":
-                finite = torch.isfinite(pv)
-                if finite.any():
-                    scale = torch.median(gv[finite]) / torch.median(pv[finite].clamp_min(self.min_depth))
-                    pv = pv * scale
+                if all_finite:
+                    pv = pv * (torch.median(gv) / torch.median(pv.clamp_min(self.min_depth)))
+                else:
+                    finite = torch.isfinite(pv)
+                    if finite.any():
+                        pv = pv * (torch.median(gv[finite]) / torch.median(pv[finite].clamp_min(self.min_depth)))
             pv = torch.nan_to_num(pv, nan=self.max_depth, posinf=self.max_depth, neginf=self.min_depth).clamp(
                 self.min_depth, self.max_depth
             )
             thresh = torch.maximum(pv / gv, gv / pv)
             log_diff = torch.log(pv) - torch.log(gv)
-            # λ=1 variance form (ZoeDepth/KITTI), finalized per image so silog also averages per-sample
-            silog = (log_diff.pow(2).mean() - log_diff.mean().pow(2)).clamp_min(0.0).sqrt() * 100
-            image_metrics = torch.stack(
-                [
-                    (thresh < 1.25).float().mean(),
-                    (thresh < 1.25**2).float().mean(),
-                    (thresh < 1.25**3).float().mean(),
-                    (torch.abs(pv - gv) / gv).mean(),
-                    ((pv - gv) ** 2).mean().sqrt(),
-                    silog,
-                ]
+            # λ=1 variance form (ZoeDepth/KITTI), centered to avoid float32 cancellation
+            silog = (log_diff - log_diff.mean()).pow(2).mean().sqrt() * 100
+            batch_metrics.append(
+                torch.stack(
+                    [
+                        (thresh < 1.25).float().mean(),
+                        (thresh < 1.25**2).float().mean(),
+                        (thresh < 1.25**3).float().mean(),
+                        (torch.abs(pv - gv) / gv).mean(),
+                        ((pv - gv) ** 2).mean().sqrt(),
+                        silog,
+                    ]
+                )
             )
-            if self._totals is None:
-                self._totals = torch.zeros(6, dtype=torch.float64)
-            self._totals += image_metrics.cpu().double()  # float64 on CPU; MPS tensors cannot be float64
-            self._count += 1.0
+        if self._totals is None:
+            self._totals = torch.zeros(6, dtype=torch.float64)
+        self._totals += torch.stack(batch_metrics).cpu().double().sum(0)  # float64 on CPU; MPS lacks float64
+        self._count += len(batch_metrics)
 
     def process(self, *args, **kwargs) -> None:
         """Finalize metrics by averaging the accumulated per-image results.

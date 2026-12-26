@@ -13,7 +13,10 @@ add_executable(yolo_openvino
 )
 
 # Shared header-only helpers (types, post-processing, annotator, COCO names) under examples/cpp/common
-target_include_directories(yolo_openvino PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common)
+target_include_directories(yolo_openvino PRIVATE
+	${OpenCV_INCLUDE_DIRS}
+	${CMAKE_CURRENT_SOURCE_DIR}/../common
+)
 
 target_link_libraries(yolo_openvino
 	${OpenCV_LIBS}

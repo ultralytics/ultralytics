@@ -8,6 +8,7 @@ Usage:
 Usage - formats:
     $ yolo val model=yolo26n.pt                 # PyTorch
                      yolo26n.torchscript        # TorchScript
+                     yolo26n.pt2                # ExportedProgram
                      yolo26n.onnx               # ONNX Runtime or OpenCV DNN with dnn=True
                      yolo26n_openvino_model     # OpenVINO
                      yolo26n.engine             # TensorRT
@@ -117,6 +118,9 @@ class BaseValidator:
         eval_json: Evaluate and return JSON format of prediction statistics.
     """
 
+    task: str | None = None
+    metrics_cls: type | None = None
+
     def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None):
         """Initialize a BaseValidator instance.
 
@@ -129,6 +133,8 @@ class BaseValidator:
         import torchvision  # noqa (import here so torchvision import time not recorded in postprocess time)
 
         self.args = get_cfg({**DEFAULT_CFG_DICT, "mode": "val"}, args)
+        if self.task:
+            self.args.task = self.task
         self.dataloader = dataloader
         self.stride = None
         self.data = None
@@ -142,6 +148,7 @@ class BaseValidator:
         self.nc = None
         self.iouv = None
         self.jdict = None
+        self.metrics = self.metrics_cls() if self.metrics_cls else None
         self.speed = {"preprocess": 0.0, "inference": 0.0, "loss": 0.0, "postprocess": 0.0}
 
         self.save_dir = save_dir or get_save_dir(self.args)
@@ -255,7 +262,7 @@ class BaseValidator:
             self.args.plots = False  # final_eval plots best.pt into the same files once training ends
             model.eval()
         else:
-            if str(self.args.model).endswith(".yaml") and model is None:
+            if str(self.args.model).lower().endswith((".yaml", ".yml")) and model is None:
                 LOGGER.warning("validating an untrained model YAML will result in 0 mAP.")
             callbacks.add_integration_callbacks(self)
             device_type = str(self.args.device).split(":", 1)[0]
@@ -283,9 +290,10 @@ class BaseValidator:
             if fmt != "pt" and hasattr(model, "imgsz") and not getattr(model, "dynamic", False):
                 self.args.imgsz = imgsz = model.imgsz  # reuse the full input shape from export metadata
             if fmt not in {"pt", "torchscript", "imx"} and not getattr(model, "dynamic", False):
-                self.args.batch = model.metadata.get("batch", 1)  # export.py models default to batch-size 1
+                self.args.batch = model.metadata.get("batch", 1)  # exported models default to batch-size 1
                 LOGGER.info(
-                    f"Setting batch={self.args.batch} input of shape ({self.args.batch}, 3, {imgsz[0]}, {imgsz[1]})"
+                    f"Setting batch={self.args.batch} input of shape "
+                    f"({self.args.batch}, {getattr(model, 'channels', 3)}, {imgsz[0]}, {imgsz[1]})"
                 )
 
             self.data = (check_cls_dataset if self.args.task == "classify" else check_det_dataset)(
@@ -407,7 +415,7 @@ class BaseValidator:
             (torch.Tensor): Boolean correct tensor of shape (N, T) for T IoU thresholds (10 by default).
         """
         # LxD matrix where L - labels (rows), D - detections (columns)
-        iou = (iou * (true_classes[:, None] == pred_classes)).cpu().numpy()
+        iou = (iou.to(pred_classes.device) * (true_classes[:, None] == pred_classes)).cpu().numpy()
         thresholds = self.iouv.cpu().numpy()
         if not use_scipy:
             return torch.from_numpy(_match_iou(iou, thresholds))
@@ -471,7 +479,14 @@ class BaseValidator:
         """Update metrics based on predictions and batch."""
 
     def finalize_metrics(self):
-        """Finalize and return all metrics."""
+        """Set final values for metrics speed, save directory, and confusion matrix."""
+        if self.confusion_matrix is not None and self.args.plots:
+            self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
+        if self.metrics is not None:
+            self.metrics.speed = self.speed
+            self.metrics.save_dir = self.save_dir
+            if self.confusion_matrix is not None:
+                self.metrics.confusion_matrix = self.confusion_matrix
 
     def get_stats(self):
         """Return statistics about the model's performance."""

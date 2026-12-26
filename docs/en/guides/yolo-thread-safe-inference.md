@@ -50,7 +50,7 @@ shared_model = YOLO("yolo26n.pt")
 
 
 def predict(image_path):
-    """Predicts objects in an image using a preloaded YOLO model, take path string to image as argument."""
+    """Predicts objects in an image using a preloaded YOLO model, taking an image path string as an argument."""
     results = shared_model.predict(image_path)
     # Process results
 

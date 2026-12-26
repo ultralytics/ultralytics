@@ -80,7 +80,7 @@ def torch2litert(
     Args:
         model (torch.nn.Module): The PyTorch model to export.
         im (torch.Tensor): Example input tensor for tracing.
-        file (Path | str): Source model file path used to derive output directory.
+        file (Path | str): Source model file path used to derive the output ``.tflite`` path.
         quantize (int | str | None): Quantization scheme: ``8`` (static INT8), ``'w8a16'`` (static int8 weights + int16
             activations), ``'w8a32'`` (dynamic INT8), or ``None``/``32`` (FP32).
         calibration_dataset (DataLoader | None): Calibration dataloader for static quantization, as returned by

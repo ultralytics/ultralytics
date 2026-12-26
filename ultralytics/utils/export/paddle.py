@@ -53,7 +53,7 @@ def torch2paddle(
             graph.del_layer(key)
     graph.build()
     GraphOptimizer(source_frame="pytorch").optimize(graph)
-    graph.gen_model(output_dir, jit_type="trace")
+    graph.gen_model(str(output_dir), jit_type="trace")
     if metadata:
         YAML.save(Path(output_dir) / "metadata.yaml", metadata)  # add metadata.yaml
     return str(output_dir)

@@ -67,7 +67,7 @@ For quick edits to pages that don't use `{% include %}` macros, you can use `zen
 zensical serve
 ```
 
-Note that `zensical serve` does **not** render Jinja macros, generate API reference pages, or include comparison pages, so some pages (train, predict, val, export, tasks, and others) will display raw `{% include %}` tags instead of their actual content. Use the full build above to verify these pages.
+Note that `zensical serve` does **not** render Jinja macros, generate API reference pages, or include comparison pages, so some pages (train, val, predict, export, tasks, and others) will display raw `{% include %}` tags instead of their actual content. Use the full build above to verify these pages.
 
 ### Formatting
 

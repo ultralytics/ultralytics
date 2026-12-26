@@ -163,7 +163,7 @@ These scenes highlight detection challenges specific to aerial imagery. DOTA-v2.
 
 ## Citations and Acknowledgments
 
-If you use DOTA in your work, please cite the relevant research papers:
+If you use DOTA in your work, please cite the relevant research paper:
 
 !!! quote "Citation"
 

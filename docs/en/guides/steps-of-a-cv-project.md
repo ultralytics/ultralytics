@@ -89,7 +89,7 @@ Some libraries, like Ultralytics, provide [built-in support for various datasets
 
 However, if you choose to collect images or take your own pictures, you'll need to annotate your data. [Data annotation](https://www.ultralytics.com/glossary/data-annotation) is the process of labeling your data to impart knowledge to your model. The type of data annotation you'll work with depends on your specific computer vision technique. Here are some examples:
 
-- **Image Classification:** You'll label the entire image as a single class.
+- **Image Classification:** You'll label the entire image with one class, or with [several](../tasks/classify.md#multi-label-classification).
 - **[Object Detection](https://www.ultralytics.com/glossary/object-detection):** You'll draw bounding boxes around each object in the image and label each box.
 - **[Image Segmentation](https://www.ultralytics.com/glossary/image-segmentation):** You'll label each pixel in the image according to the object it belongs to, creating detailed object boundaries.
 
@@ -202,7 +202,7 @@ Choosing the right computer vision task depends on your project's end goal. For 
 
 Data annotation is vital for teaching your model to recognize patterns. The type of annotation varies with the task:
 
-- **Image Classification**: Entire image labeled as a single class.
+- **Image Classification**: Entire image labeled with one class or [several](../tasks/classify.md#multi-label-classification).
 - **Object Detection**: Bounding boxes drawn around objects.
 - **Image Segmentation**: Each pixel labeled according to the object it belongs to.
 

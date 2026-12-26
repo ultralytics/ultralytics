@@ -287,12 +287,7 @@ class Instances:
         """
         if not self.normalized:
             return
-        self._bboxes.mul(scale=(w, h, w, h))
-        self.segments[..., 0] *= w
-        self.segments[..., 1] *= h
-        if self.keypoints is not None:
-            self.keypoints[..., 0] *= w
-            self.keypoints[..., 1] *= h
+        self.scale(w, h)
         self.normalized = False
 
     def normalize(self, w: int, h: int) -> None:
@@ -304,12 +299,7 @@ class Instances:
         """
         if self.normalized:
             return
-        self._bboxes.mul(scale=(1 / w, 1 / h, 1 / w, 1 / h))
-        self.segments[..., 0] /= w
-        self.segments[..., 1] /= h
-        if self.keypoints is not None:
-            self.keypoints[..., 0] /= w
-            self.keypoints[..., 1] /= h
+        self.scale(1 / w, 1 / h)
         self.normalized = True
 
     def add_padding(self, padw: int, padh: int) -> None:
@@ -320,7 +310,7 @@ class Instances:
             padh (int): Vertical padding added to y coordinates.
         """
         assert not self.normalized, "you should add padding with absolute coordinates."
-        self._bboxes.add(offset=(padw, padh, padw, padh))
+        self._bboxes.add(offset=(padw, padh, padw, padh) if self._bboxes.format == "xyxy" else (padw, padh, 0, 0))
         self.segments[..., 0] += padw
         self.segments[..., 1] += padh
         if self.keypoints is not None:
@@ -349,24 +339,26 @@ class Instances:
             normalized=self.normalized,
         )
 
+    def _flip(self, axis: int, size: int) -> None:
+        """Flip coordinates along `axis` (0 for horizontal/width, 1 for vertical/height)."""
+        if self._bboxes.format == "xyxy":
+            a, b = self.bboxes[:, axis].copy(), self.bboxes[:, axis + 2].copy()
+            self.bboxes[:, axis], self.bboxes[:, axis + 2] = size - b, size - a
+        elif self._bboxes.format == "ltwh":
+            self.bboxes[:, axis] = size - self.bboxes[:, axis] - self.bboxes[:, axis + 2]
+        else:
+            self.bboxes[:, axis] = size - self.bboxes[:, axis]
+        self.segments[..., axis] = size - self.segments[..., axis]
+        if self.keypoints is not None:
+            self.keypoints[..., axis] = size - self.keypoints[..., axis]
+
     def flipud(self, h: int) -> None:
         """Flip coordinates vertically.
 
         Args:
             h (int): Image height.
         """
-        if self._bboxes.format == "xyxy":
-            y1 = self.bboxes[:, 1].copy()
-            y2 = self.bboxes[:, 3].copy()
-            self.bboxes[:, 1] = h - y2
-            self.bboxes[:, 3] = h - y1
-        elif self._bboxes.format == "ltwh":
-            self.bboxes[:, 1] = h - self.bboxes[:, 1] - self.bboxes[:, 3]
-        else:
-            self.bboxes[:, 1] = h - self.bboxes[:, 1]
-        self.segments[..., 1] = h - self.segments[..., 1]
-        if self.keypoints is not None:
-            self.keypoints[..., 1] = h - self.keypoints[..., 1]
+        self._flip(1, h)
 
     def fliplr(self, w: int) -> None:
         """Flip coordinates horizontally.
@@ -374,23 +366,14 @@ class Instances:
         Args:
             w (int): Image width.
         """
-        if self._bboxes.format == "xyxy":
-            x1 = self.bboxes[:, 0].copy()
-            x2 = self.bboxes[:, 2].copy()
-            self.bboxes[:, 0] = w - x2
-            self.bboxes[:, 2] = w - x1
-        elif self._bboxes.format == "ltwh":
-            self.bboxes[:, 0] = w - self.bboxes[:, 0] - self.bboxes[:, 2]
-        else:
-            self.bboxes[:, 0] = w - self.bboxes[:, 0]
-        self.segments[..., 0] = w - self.segments[..., 0]
-        if self.keypoints is not None:
-            self.keypoints[..., 0] = w - self.keypoints[..., 0]
+        self._flip(0, w)
 
     def clip(self, w: int, h: int, preserve_obb: bool = False) -> None:
         """Clip coordinates to stay within image boundaries.
 
         Keypoints outside the image get zero visibility before being clipped.
+
+        Boxes of segments extending outside the image are recomputed from the visible part of the segment.
 
         Args:
             w (int): Image width.
@@ -405,35 +388,52 @@ class Instances:
             segment_mins, segment_maxs = self.segments.min(1), self.segments.max(1)
             inside = ((segment_mins >= 0) & (segment_maxs <= (w, h))).all(1)
             if not inside.all():
-                canvas = np.array(((0, 0), (w, 0), (w, h), (0, h)), dtype=np.float32)
-                bboxes, segments = self.bboxes.copy(), self.segments.copy()
+                bboxes, segments = self.bboxes, self.segments
+                clipped, clipped_idx = [], []
                 for i in np.flatnonzero(~inside):
-                    segment = self.segments[i]
-                    visible_area, visible = cv2.intersectConvexConvex(
-                        cv2.convexHull(segment.astype(np.float32)), canvas
-                    )
-                    if visible is None or visible_area <= 0:
+                    mn, mx = segment_mins[i].tolist(), segment_maxs[i].tolist()
+                    hull = cv2.convexHull(segments[i].astype(np.float32))
+                    pts = hull.reshape(-1, 2).tolist()
+                    # Clip with Sutherland-Hodgman; cv2.intersectConvexConvex degenerates near canvas edges.
+                    for axis, bound, sign in ((0, 0.0, 1.0), (0, float(w), -1.0), (1, 0.0, 1.0), (1, float(h), -1.0)):
+                        if not pts or (mn[axis] >= bound if sign > 0 else mx[axis] <= bound):
+                            continue
+                        out, prev = [], pts[-1]
+                        prev_d = sign * (prev[axis] - bound)
+                        for curr in pts:
+                            curr_d = sign * (curr[axis] - bound)
+                            if (prev_d >= 0.0) != (curr_d >= 0.0):
+                                val = prev[1 - axis] + (prev_d / (prev_d - curr_d)) * (curr[1 - axis] - prev[1 - axis])
+                                out.append((val, bound) if axis else (bound, val))
+                            if curr_d >= 0.0:
+                                out.append(curr)
+                            prev, prev_d = curr, curr_d
+                        pts = out
+                    if len(pts) < 3 or not (cv2.contourArea(visible := np.asarray(pts, dtype=np.float32)) > 0):
                         bboxes[i], segments[i] = 0, 0
                         continue
-                    visible = visible.reshape(-1, 2)
-                    bboxes[i] = np.array((*visible.min(0), *visible.max(0)), dtype=segment.dtype)
+                    bboxes[i] = (*visible.min(0), *visible.max(0))
 
                     # Fit the visible polygon in the full box's coordinates so edge crops cannot change its angle.
-                    (_, _), (box_w, box_h), angle = cv2.minAreaRect(segment.astype(np.float32))
-                    if box_w < box_h:
-                        angle += 90
-                    angle = np.deg2rad(angle)
+                    (_, _), (box_w, box_h), angle = cv2.minAreaRect(hull)
+                    angle = np.deg2rad(angle + (90 if box_w < box_h else 0))
                     cos, sin = np.cos(angle), np.sin(angle)
                     basis = np.array(((cos, -sin), (sin, cos)), dtype=np.float32)
                     aligned = visible @ basis
                     (u1, v1), (u2, v2) = aligned.min(0), aligned.max(0)
-                    corners = np.array(((u2, v2), (u2, v1), (u1, v1), (u1, v2)), dtype=np.float32)
-                    segments[i] = resample_segments([corners @ basis.T], n=len(segment))[0]
-                self.update(bboxes, segments)
+                    clipped.append(np.array(((u2, v2), (u2, v1), (u1, v1), (u1, v2)), dtype=np.float32) @ basis.T)
+                    clipped_idx.append(i)
+                if clipped:
+                    segments[clipped_idx] = resample_segments(clipped, n=segments.shape[1])
         else:
+            if len(self.segments):
+                x, y = self.segments[..., 0], self.segments[..., 1]
+                outside = (x.min(1) < 0) | (y.min(1) < 0) | (x.max(1) > w) | (y.max(1) > h)
+                for i in np.flatnonzero(outside):
+                    self.bboxes[i] = box = segment2box(self.segments[i], w, h)
+                    x[i].clip(box[0], box[2], out=x[i])
+                    y[i].clip(box[1], box[3], out=y[i])
             clip_boxes(self.bboxes, (h, w))
-            self.segments[..., 0] = self.segments[..., 0].clip(0, w)
-            self.segments[..., 1] = self.segments[..., 1].clip(0, h)
         if ori_format != "xyxy":
             self.convert_bbox(format=ori_format)
         if self.keypoints is not None:
@@ -454,11 +454,6 @@ class Instances:
         areas = self.bbox_areas.copy()
         self.convert_bbox("xyxy")
         self.add_padding(-x1, -y1)
-        if len(self.segments) and not preserve_obb:
-            outside = ((self.segments < 0) | (self.segments > (w, h))).any((1, 2))
-            for i in np.flatnonzero(outside):
-                self.bboxes[i] = box = segment2box(self.segments[i], w, h)
-                self.segments[i] = self.segments[i].clip(box[:2], box[2:])
         self.clip(w, h, preserve_obb=preserve_obb)
         return (self.bbox_areas > 0) & (self.bbox_areas >= areas * 0.1)
 

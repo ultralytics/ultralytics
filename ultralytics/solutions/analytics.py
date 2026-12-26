@@ -26,7 +26,7 @@ class Analytics(BaseSolution):
         title (str): Chart title.
         size (tuple[int, int]): Output frame width and height in pixels.
         max_points (int): Maximum number of samples in a line or area chart.
-        total_counts (int): Detections accumulated since the last line chart update (used for line charts).
+        total_counts (int): Total number of detections in the current frame (used for line charts).
         clswise_count (dict[str, int]): Dictionary for class-wise object counts in the current frame.
         update_every (int): Chart refresh interval in frames.
         last_plot_im (np.ndarray | None): Cached image of the most recently rendered chart.
@@ -116,7 +116,7 @@ class Analytics(BaseSolution):
         Args:
             frame_number (int): The current frame number.
             count_dict (dict[str, int], optional): Dictionary with class names as keys and counts as values for multiple
-                classes. If None, updates a single line graph.
+                classes. Ignored when `plot='line'`; defaults to an empty dictionary otherwise.
             plot (str): Type of the plot. Options are 'line', 'bar', 'pie', or 'area'.
 
         Returns:

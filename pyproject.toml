@@ -95,8 +95,7 @@ export-base = [
     "onnx>=1.20.0; platform_system == 'Darwin' and python_version >= '3.13'",
     "onnxslim>=0.1.82",
     # ONNX export validation and inference. Jetson jobs provide custom aarch64 onnxruntime-gpu wheels.
-    "onnxruntime<1.20.0; python_version < '3.11' and (platform_machine != 'aarch64' or platform_system != 'Linux')",
-    "onnxruntime>=1.20.0; python_version >= '3.11'",
+    "onnxruntime>=1.19.0; python_version >= '3.11' or platform_machine != 'aarch64' or platform_system != 'Linux'",
 ]
 export-openvino = [
     "nncf>=2.14.0; python_version >= '3.9'",  # OpenVINO INT8 export

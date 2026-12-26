@@ -106,6 +106,7 @@ class Inference:
             success, frame = cap.read()
             if not success:
                 raise ValueError(f"Could not open the {source}.")
+            self.load.cache_clear()  # hold one model in memory
             model = YOLO(weights)  # new instance, so tracks never carry over from an earlier run
             predict = partial(model.track, persist=True) if params.get("track") == "true" else model
             while success:

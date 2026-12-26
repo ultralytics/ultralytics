@@ -12,7 +12,6 @@ from torch import nn
 
 from ultralytics.nn.modules import Detect
 from ultralytics.utils import LOGGER, PREDICT_IOU
-from ultralytics.utils.checks import check_requirements
 
 
 class IOSDetectModel(nn.Module):
@@ -179,6 +178,51 @@ def _coreml_gather(self, x: torch.Tensor, index: torch.Tensor) -> torch.Tensor:
     return x[torch.arange(x.shape[0])[..., None], index]
 
 
+def _coreml_cast(context, node, dtype: type, dtype_name: str):
+    """Convert a scalar or one-element tensor to a Python number, which coremltools 9.0 cannot do with NumPy>=2.4."""
+    from coremltools.converters.mil import Builder
+    from coremltools.converters.mil.frontend.torch import ops
+
+    x = ops._get_inputs(context, node, expected=1)[0]
+    if x.can_be_folded_to_const():
+        y = Builder.const(val=dtype(np.asarray(x.val).item()), name=node.name)
+    else:
+        y = Builder.cast(x=Builder.squeeze(x=x) if x.shape else x, dtype=dtype_name, name=node.name)
+    context.add(y, node.name)
+
+
+def kmeans_lut(weight: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Group the values of a weight into 256 clusters with 1D k-means.
+
+    Args:
+        weight (np.ndarray): Weight to palettize.
+
+    Returns:
+        lut (np.ndarray): The 256 cluster centers.
+        indices (np.ndarray): Flat uint8 index of the center of every weight value.
+    """
+    # FP16 leaves at most 65,536 distinct values, so iterations run on their cumulative sums, not on the weight itself
+    x, inverse, n = np.unique(weight.astype(np.float16), return_inverse=True, return_counts=True)
+    x, lut = x.astype(np.float64), np.zeros(256)
+    if len(x) <= 256:
+        lut[: len(x)] = x
+        index = np.arange(len(x))
+    else:
+        width = np.gradient(x)
+        density = np.cumsum(np.cbrt(n / width) * width)  # the optimal center density is the cube root of the values'
+        lut = np.interp((np.arange(256) + 0.5) / 256 * density[-1], density, x)
+        count, total = (np.concatenate([[0], np.cumsum(v)]) for v in (n, n * x))
+        for _ in range(300):
+            edges = np.concatenate([[0], np.searchsorted(x, (lut[1:] + lut[:-1]) / 2), [len(x)]])
+            size = np.diff(count[edges])
+            new = np.where(size > 0, np.diff(total[edges]) / np.maximum(size, 1), lut)
+            if np.array_equal(new, lut):
+                break
+            lut = new
+        index = np.searchsorted((lut[1:] + lut[:-1]) / 2, x)
+    return lut.astype(weight.dtype), index[inverse.ravel()].astype(np.uint8)
+
+
 def torch2coreml(
     model: nn.Module,
     inputs: list,
@@ -208,7 +252,9 @@ def torch2coreml(
         (ct.models.MLModel): The converted CoreML model.
     """
     import coremltools as ct
+    from coremltools.converters.mil.frontend.torch import ops
 
+    ops._cast = _coreml_cast  # https://github.com/apple/coremltools/issues/2633
     LOGGER.info(f"\n{prefix} starting export with coremltools {ct.__version__}...")
     for m in model.modules():  # MIL types int64 gather indices as fp32 and then rejects them
         if isinstance(m, Detect):
@@ -254,10 +300,9 @@ def torch2coreml(
         if mlmodel:
             ct_model = ct.models.neural_network.quantization_utils.quantize_weights(ct_model, bits, "linear")
         elif bits == 8:  # mlprogram already quantized to FP16
-            check_requirements("scikit-learn")  # scikit-learn package required for k-means quantization
             import coremltools.optimize.coreml as cto
 
-            op_config = cto.OpPalettizerConfig(mode="kmeans", nbits=bits, weight_threshold=512)
+            op_config = cto.OpPalettizerConfig(mode="custom", lut_function=kmeans_lut, weight_threshold=512)
             # k-means rejects non-finite weights such as RT-DETR's inf-masked anchors, so leave those unpalettized
             consts = ct_model._mil_program.find_ops(op_type="const")
             skip = {op.name: None for op in consts if np.size(op.val.val) > 512 and not np.isfinite(op.val.val).all()}

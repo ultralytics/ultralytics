@@ -1558,8 +1558,7 @@ class Exporter:
         mlmodel = self.args.format == "mlmodel"  # legacy *.mlmodel export format requested
         from ultralytics.utils.export.coreml import IOSDetectModel, pipeline_coreml, torch2coreml
 
-        # numpy 2.4.x breaks coremltools CoreML export https://github.com/apple/coremltools/issues/2633
-        check_requirements(["coremltools>=9.0", "numpy>=1.14.5,<=2.3.5"])
+        check_requirements("coremltools>=9.0")
         import coremltools as ct
 
         assert not WINDOWS, "CoreML export is not supported on Windows, please run on macOS or Linux."

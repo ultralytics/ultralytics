@@ -35,15 +35,13 @@ Install the Ultralytics package with the Core ML export dependencies, on macOS o
 pip install "ultralytics[export-coreml]"
 ```
 
-This installs [`coremltools`](https://apple.github.io/coremltools/docs-guides/), `scikit-learn`, and a `numpy` version that `coremltools` works with. With a plain `pip install ultralytics`, the first export installs `coremltools`, and when it also has to replace a newer `numpy`, that export [fails](#limitations-and-troubleshooting); the next one passes. The export has these version requirements:
+This installs [`coremltools`](https://apple.github.io/coremltools/docs-guides/). With a plain `pip install ultralytics`, the first export installs it and continues in the same run. The export has these version requirements:
 
-| Package        | Required version                                                                                                                    |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Python         | 3.13 or older, the newest version that `coremltools` 9.0 has prebuilt packages for                                                  |
-| `coremltools`  | 9.0 or newer                                                                                                                        |
-| `numpy`        | 2.3.5 or older. The export installs 2.3.5 over a newer version                                                                      |
-| `torch`        | 1.11 or newer                                                                                                                       |
-| `scikit-learn` | For `quantize=8` and `'w8a16'` only. The `export-coreml` extra installs 1.3.2 or newer, and the export installs it if it is missing |
+| Package       | Required version                                                                   |
+| ------------- | ---------------------------------------------------------------------------------- |
+| Python        | 3.13 or older, the newest version that `coremltools` 9.0 has prebuilt packages for |
+| `coremltools` | 9.0 or newer                                                                       |
+| `torch`       | 1.11 or newer                                                                      |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export your model and load the exported package to run inference or validate its accuracy.
 
@@ -264,9 +262,8 @@ The SDK runs Core ML models through Vision's `VNCoreMLRequest`, which scales eac
 ## Limitations and Troubleshooting
 
 - **Deprecation warning**: every Core ML export logs `CoreML: Core AI (format='coreai') is Apple's newer framework for iOS 27 and macOS 27, with faster INT8 models; Ultralytics will deprecate CoreML export in a future release. See https://docs.ultralytics.com/integrations/coreai` and still writes the model. Apps that must run on earlier Apple operating systems can keep using Core ML; to choose between the two formats, see [Core AI or Core ML](coreai.md#core-ai-or-core-ml).
-- **First export after a plain install**: when the first export has to replace `numpy` (versions above 2.3.5 [break the conversion](https://github.com/apple/coremltools/issues/2633)), Ultralytics logs `Restart runtime or rerun command for updates to take effect` and that export fails with `TypeError: only 0-dimensional arrays can be converted to Python scalars`. Run the export again in a new process, which means a kernel restart in a notebook, or install `"ultralytics[export-coreml]"` before the first export as in the [Quickstart](#quickstart).
 - **Export host**: the export runs on macOS and on x86-64 Linux. It is not supported on Windows or on ARM64 Linux, such as a Raspberry Pi: `coremltools` 9.0 publishes prebuilt packages for macOS and x86-64 Linux only.
-- **Python version**: `coremltools` 9.0 has prebuilt packages for Python 3.13 and older. On Python 3.14, `pip install "ultralytics[export-coreml]"` installs none of the Core ML packages, so the export builds `coremltools` from source. The first export then fails as after a plain install, and the next one with `RuntimeError: BlobWriter not loaded`. Create the environment with Python 3.13 or older.
+- **Python version**: `coremltools` 9.0 has prebuilt packages for Python 3.13 and older. On Python 3.14, `pip install "ultralytics[export-coreml]"` installs none of the Core ML packages, so the export builds `coremltools` from source and fails with `RuntimeError: BlobWriter not loaded`. Create the environment with Python 3.13 or older.
 - **Inference needs macOS**: on Linux, predicting or validating with `YOLO("yolo26n.mlpackage")` fails with `Model prediction is only supported on macOS version 10.13 or later.` Validate the PyTorch checkpoint there, or copy the package to a Mac.
 - **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false`, the export fails with `No module named 'coremltools'` in an environment without the package.
 - **Checkpoints trained with `quantize=8`**: a checkpoint fine-tuned with [quantization-aware training](../modes/export.md#quantization-aware-training) fails with `format='coreml' cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Export the checkpoint you started the fine-tuning from with `quantize=8` instead, or export the fine-tuned checkpoint to [ONNX](onnx.md) or [TensorRT](tensorrt.md).
@@ -280,7 +277,7 @@ The SDK runs Core ML models through Vision's `VNCoreMLRequest`, which scales eac
 - **Semantic segmentation on the Neural Engine**: on an Apple M4, a YOLO26n-sem model took longer with `CPU_AND_NE` than with `CPU_ONLY`, with `coremltools` alone on one test image: 59 to 64 ms against 22 ms for the FP16 export at `imgsz=1024`, and about 15 ms against 9 ms for the INT8 export at `imgsz=640`. The FP16 models of the other six tasks, and their INT8 models at `imgsz=640` (224 for classification), ran faster with `CPU_AND_NE`, and on the [iPhone 17 Pro](#iphone-17-pro) the INT8 semantic model was faster with the Neural Engine too. `YOLO()` always uses `CPU_AND_NE` for these models, so measure a semantic model with both settings in your own code.
 - **`.cpuOnly` on iOS 27 and macOS 27**: on an iPhone 17 Pro with iOS 27.0.1 and 27.3, and on an Apple M5 Pro with macOS 27.3, `.cpuOnly` inference of the YOLO26l and YOLO26x depth, pose, and OBB models crashed inside Core ML's CPU kernels (`EXC_BAD_ACCESS` in `libBNNS`). They run with `.cpuAndNeuralEngine`, which the iOS SDK requests.
 - **Package name**: every export of one checkpoint writes the same `yolo26n.mlpackage`, whatever its `quantize`, `imgsz`, `nms`, or `dynamic`, so the later export replaces the earlier one. Rename the package to keep both, and keep the `.mlpackage` suffix, for example `yolo26n_fp16.mlpackage`, because Ultralytics recognizes the format by it. A package without the suffix fails with `is not a supported model format`.
-- **PyTorch version warning**: with a recent PyTorch, `coremltools` logs `Torch version 2.15.0 has not been tested with coremltools. You may run into unexpected errors.` when it loads, and with a recent `scikit-learn` it logs `scikit-learn version 1.9.1 is not supported.` The exports and Mac results on this page were made with these versions.
+- **PyTorch version warning**: with a recent PyTorch, `coremltools` logs `Torch version 2.15.0 has not been tested with coremltools. You may run into unexpected errors.` when it loads. The exports and Mac results on this page were made with these versions.
 - **Legacy `.mlmodel` files**: `format="mlmodel"` exports the earlier Core ML neural network format as a single `yolo26n.mlmodel` file for apps that cannot load an ML Program. There, `quantize=8` and `'w8a16'` apply linear 8-bit weight quantization. Use the default `.mlpackage` for new projects.
 
 For other errors, see the [Common Issues guide](../guides/yolo-common-issues.md).

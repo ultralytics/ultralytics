@@ -206,7 +206,6 @@ warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit") 
 warnings.filterwarnings("ignore", category=UserWarning, message=".*prim::Constant.*")  # ONNX shape warning
 warnings.filterwarnings("ignore", category=DeprecationWarning, module="coremltools")  # CoreML np.bool deprecation
 warnings.filterwarnings("ignore", category=UserWarning, message="Output, .* has been renamed")  # CoreML output names
-warnings.filterwarnings("ignore", message="Number of distinct clusters")  # CoreML INT8 k-means palettization
 warnings.filterwarnings("ignore", category=UserWarning, message="No ccache found")  # PaddlePaddle import
 warnings.filterwarnings("ignore", category=UserWarning, message="Warning: Enabling `experimental")  # LiteRT calibration
 logging.getLogger("coremltools").setLevel(logging.ERROR)  # Suppress native binary load failures on non-macOS

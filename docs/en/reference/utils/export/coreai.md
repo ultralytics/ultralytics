@@ -20,6 +20,10 @@ keywords: Ultralytics, ultralytics.utils.export.coreai, API reference, YOLO, Pyt
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.export.coreai._quantize
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.export.coreai.torch2coreai
 
 <br><br>

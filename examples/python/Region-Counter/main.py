@@ -9,8 +9,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-from shapely.geometry import Polygon
-from shapely.geometry.point import Point
 
 from ultralytics import YOLO
 from ultralytics.utils.files import increment_path
@@ -22,7 +20,7 @@ current_region = None
 counting_regions = [
     {
         "name": "Ultralytics YOLO Polygon Region",
-        "polygon": Polygon([(50, 80), (250, 20), (450, 80), (400, 350), (100, 350)]),  # Polygon points
+        "polygon": np.array([(50, 80), (250, 20), (450, 80), (400, 350), (100, 350)], np.int32),  # Polygon points
         "counts": 0,
         "dragging": False,
         "region_color": (255, 42, 4),  # BGR Value
@@ -30,7 +28,7 @@ counting_regions = [
     },
     {
         "name": "Ultralytics YOLO Rectangle Region",
-        "polygon": Polygon([(200, 250), (440, 250), (440, 550), (200, 550)]),  # Polygon points
+        "polygon": np.array([(200, 250), (440, 250), (440, 550), (200, 550)], np.int32),  # Polygon points
         "counts": 0,
         "dragging": False,
         "region_color": (37, 255, 225),  # BGR Value
@@ -61,20 +59,19 @@ def mouse_callback(event: int, x: int, y: int, flags: int, param: Any) -> None:
     # Mouse left button down event
     if event == cv2.EVENT_LBUTTONDOWN:
         for region in counting_regions:
-            if region["polygon"].contains(Point((x, y))):
+            if cv2.pointPolygonTest(region["polygon"], (x, y), False) > 0:
                 current_region = region
                 current_region["dragging"] = True
                 current_region["offset_x"] = x
                 current_region["offset_y"] = y
+                break
 
     # Mouse move event
     elif event == cv2.EVENT_MOUSEMOVE:
         if current_region is not None and current_region["dragging"]:
             dx = x - current_region["offset_x"]
             dy = y - current_region["offset_y"]
-            current_region["polygon"] = Polygon(
-                [(p[0] + dx, p[1] + dy) for p in current_region["polygon"].exterior.coords]
-            )
+            current_region["polygon"] = current_region["polygon"] + np.array((dx, dy), np.int32)
             current_region["offset_x"] = x
             current_region["offset_y"] = y
 
@@ -93,7 +90,7 @@ def run(
     classes: list[int] | None = None,
     line_thickness: int = 2,
     track_thickness: int = 2,
-    region_thickness: int = 2,
+    region_thickness: int = 4,
 ) -> None:
     """Run object detection and counting within specified regions using YOLO and ByteTrack.
 
@@ -123,7 +120,7 @@ def run(
     vid_frame_count = 0
 
     # Check source path
-    if not Path(source).exists():
+    if not source or not Path(source).exists():
         raise FileNotFoundError(f"Source path '{source}' does not exist.")
 
     # Setup Model
@@ -137,13 +134,17 @@ def run(
     videocapture = cv2.VideoCapture(source)
     frame_width = int(videocapture.get(3))
     frame_height = int(videocapture.get(4))
-    fps = int(videocapture.get(5))
+    fps = int(videocapture.get(5)) or 30
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
 
     # Output setup
-    save_dir = increment_path(Path("ultralytics_rc_output") / "exp", exist_ok)
-    save_dir.mkdir(parents=True, exist_ok=True)
-    video_writer = cv2.VideoWriter(str(save_dir / f"{Path(source).stem}.avi"), fourcc, fps, (frame_width, frame_height))
+    video_writer = None
+    if save_img:
+        save_dir = increment_path(Path("ultralytics_rc_output") / "exp", exist_ok)
+        save_dir.mkdir(parents=True, exist_ok=True)
+        video_writer = cv2.VideoWriter(
+            str(save_dir / f"{Path(source).stem}.avi"), fourcc, fps, (frame_width, frame_height)
+        )
 
     # Iterate over video frames
     while videocapture.isOpened():
@@ -171,12 +172,16 @@ def run(
                 if len(track) > 30:
                     track.pop(0)
                 points = np.hstack(track).astype(np.int32).reshape((-1, 1, 2))
-                cv2.polylines(frame, [points], isClosed=False, color=colors(cls, True), thickness=track_thickness)
+                cv2.polylines(
+                    annotator.im, [points], isClosed=False, color=colors(cls, True), thickness=track_thickness
+                )
 
                 # Check if detection inside region
                 for region in counting_regions:
-                    if region["polygon"].contains(Point((bbox_center[0], bbox_center[1]))):
+                    if cv2.pointPolygonTest(region["polygon"], track[-1], False) > 0:
                         region["counts"] += 1
+
+            frame = annotator.result()
 
         # Draw regions (Polygons/Rectangles)
         for region in counting_regions:
@@ -184,8 +189,9 @@ def run(
             region_color = region["region_color"]
             region_text_color = region["text_color"]
 
-            polygon_coordinates = np.array(region["polygon"].exterior.coords, dtype=np.int32)
-            centroid_x, centroid_y = int(region["polygon"].centroid.x), int(region["polygon"].centroid.y)
+            polygon_coordinates = region["polygon"]
+            m = cv2.moments(polygon_coordinates)
+            centroid_x, centroid_y = int(m["m10"] / m["m00"]), int(m["m01"] / m["m00"])
 
             text_size, _ = cv2.getTextSize(
                 region_label, cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.7, thickness=line_thickness
@@ -210,19 +216,21 @@ def run(
                 cv2.setMouseCallback("Ultralytics YOLO Region Counter Movable", mouse_callback)
             cv2.imshow("Ultralytics YOLO Region Counter Movable", frame)
 
-        if save_img:
+        if save_img and video_writer is not None:
             video_writer.write(frame)
 
         for region in counting_regions:  # Reinitialize count for each region
             region["counts"] = 0
 
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        if view_img and cv2.waitKey(1) & 0xFF == ord("q"):
             break
 
     del vid_frame_count
-    video_writer.release()
+    if video_writer is not None:
+        video_writer.release()
     videocapture.release()
-    cv2.destroyAllWindows()
+    if view_img:
+        cv2.destroyAllWindows()
 
 
 def parse_opt() -> argparse.Namespace:

@@ -36,7 +36,7 @@ Ultralytics stores persistent, per-machine settings in a JSON file in the user c
 | ------------------ | --------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `settings_version` | `'0.0.8'`             | `str`     | Settings schema version, distinct from the `ultralytics` package version                                                                     |
 | `datasets_dir`     | `'/path/to/datasets'` | `str`     | Directory where datasets are stored                                                                                                          |
-| `weights_dir`      | `'/path/to/weights'`  | `str`     | Download directory for URL and Platform (`ul://`) model weights, and fallback lookup for bare model names                                    |
+| `weights_dir`      | `'/path/to/weights'`  | `str`     | Download directory for URL, Hugging Face (`hf://`), and Platform (`ul://`) model weights, and fallback lookup for bare model names           |
 | `runs_dir`         | `'/path/to/runs'`     | `str`     | Directory where experiment runs are stored                                                                                                   |
 | `uuid`             | `'a1b2c3d4'`          | `str`     | Anonymized machine identifier (SHA-256 hash) used for analytics                                                                              |
 | `sync`             | `True`                | `bool`    | Send anonymized analytics and crash reports to Ultralytics, see [Privacy](../help/privacy.md)                                                |

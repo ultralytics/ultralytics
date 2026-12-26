@@ -17,7 +17,7 @@ A C++ application that runs every [Ultralytics YOLO](https://docs.ultralytics.co
 | [MNN](https://mnn-docs.readthedocs.io/en/latest/) | >=2.0.0  | The core inference engine from Alibaba. |
 | [OpenCV](https://opencv.org/)                     | >=4.7.0  | Image I/O, drawing, and NMS.            |
 | [C++](https://en.cppreference.com/)               | >=17     | Modern C++ compiler.                    |
-| [CMake](https://cmake.org/documentation/)         | >=3.12.0 | Build system.                           |
+| [CMake](https://cmake.org/documentation/)         | >=3.13.0 | Build system.                           |
 
 ## 📦 Exporting a Model
 
@@ -70,7 +70,7 @@ Run from the build directory. Place the exported models there or set `--model` t
 export LD_LIBRARY_PATH=/path/to/MNN/build:$LD_LIBRARY_PATH
 
 image=../../../../ultralytics/assets/bus.jpg
-# Defaults: --model yolo26n.mnn --source bus.jpg --conf 0.25 --iou 0.5 --out result.jpg
+# Defaults: --model yolo26n.mnn --source bus.jpg --conf 0.25 --iou 0.5 --threads 4 --out result.jpg
 ./yolo_mnn --model yolo26n.mnn --source "$image"
 ./yolo_mnn --model yolo26n-pose.mnn --source "$image" --out pose.jpg --show
 ```

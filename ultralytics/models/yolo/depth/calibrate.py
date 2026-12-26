@@ -7,7 +7,7 @@ buffers. This module fits ``(a, b)`` by closed-form least squares against ground
 over a small set of images — no gradient training, decoder weights untouched. It powers both
 the trainer's automatic post-training calibration and the ``Model.calibrate()`` API.
 
-Auto-calibration uses a "calibrate only if it helps" policy (:func:`select_calibration_cv`):
+Auto-calibration uses a "calibrate only if it helps" policy (`select_calibration_cv`):
 the raw output, the model's existing calibration and a scale-only refit are scored on held-out
 images, and a calibration is applied only when it beats the un-calibrated output, so the
 absolute scale is fixed for cross-domain models without harming in-domain ones or discarding an
@@ -24,12 +24,12 @@ import torch
 import torch.nn.functional as F
 
 from ultralytics.utils import LOGGER
-from ultralytics.utils.torch_utils import smart_inference_mode
+from ultralytics.utils.torch_utils import smart_inference_mode, unwrap_model
 
 
 def _depth_head(model: torch.nn.Module) -> torch.nn.Module | None:
     """Return the Depth head module that carries ``cal_a``/``cal_b`` buffers, or None."""
-    m = model.module if hasattr(model, "module") else model  # unwrap DDP
+    m = unwrap_model(model)
     seq = getattr(m, "model", None)
     if seq is not None and not isinstance(seq, torch.nn.Sequential):
         seq = getattr(seq, "model", None)
@@ -71,7 +71,7 @@ def select_calibration(
 ) -> dict[str, Any]:
     """Pick the calibration that best improves *held-out* raw-scale δ1 — "calibrate only if it helps".
 
-    Three candidates are scored on the independent ``*_score`` log-pixel arrays under :func:`_delta1_none`:
+    Three candidates are scored on the independent ``*_score`` log-pixel arrays under `_delta1_none`:
     - ``identity`` (a=1, b=0): no calibration,
     - ``current`` (a, b = ``current``): the calibration the model already carries,
     - ``scale-only`` (a=1, b=mean(log_gt - log_pred)): a global scale fit on the ``*_fit`` arrays.
@@ -111,11 +111,11 @@ def select_calibration_cv(
     """Cross-validated "calibrate only if it helps": choose a candidate by K-fold held-out δ1.
 
     ``pairs`` is a list of per-image ``(log_pred, log_gt)`` arrays. Each candidate type is scored on every fold while
-    held out (scale-only fit on the rest) via :func:`select_calibration`, and the per-type held-out δ1 is averaged
-    across folds — so every image contributes to scoring exactly once and a candidate that only wins on one noisy split
-    cannot be selected. ``current`` and ``scale-only`` are eligible only when their mean held-out δ1 beats identity's by
-    more than ``margin``; the highest-scoring eligible type wins (identity when neither is eligible, current on a tie).
-    A selected scale-only is then refit on all pairs, while identity and current keep their fixed ``(a, b)``.
+    held out (scale-only fit on the rest) via `select_calibration`, and the per-type held-out δ1 is averaged across
+    folds — so every image contributes to scoring exactly once and a candidate that only wins on one noisy split cannot
+    be selected. ``current`` and ``scale-only`` are eligible only when their mean held-out δ1 beats identity's by more
+    than ``margin``; the highest-scoring eligible type wins (identity when neither is eligible, current on a tie). A
+    selected scale-only is then refit on all pairs, while identity and current keep their fixed ``(a, b)``.
 
     Args:
         pairs (list[tuple[np.ndarray, np.ndarray]]): Per-image ``(log_pred, log_gt)`` arrays.
@@ -213,7 +213,7 @@ def fit_calibration_selective(
     margin: float = 0.002,
     max_depth: float = 100.0,
 ) -> dict[str, Any] | None:
-    """Select and apply calibration via "calibrate only if it helps" (see :func:`select_calibration_cv`).
+    """Select and apply calibration via "calibrate only if it helps" (see `select_calibration_cv`).
 
     Collects per-image ``(log_pred, log_gt)`` over the loader, splits images into independent fit/score folds (no
     leakage), chooses identity / current / scale-only by cross-validated raw-scale δ1, and writes the winner into the
@@ -228,8 +228,8 @@ def fit_calibration_selective(
         max_depth (float): Maximum valid GT depth in meters; pixels beyond it are excluded.
 
     Returns:
-        (dict | None): The :func:`select_calibration_cv` result dict plus ``images`` (number of images used), or None if
-            no Depth head / too few images.
+        (dict | None): The `select_calibration_cv` result dict plus ``images`` (number of images used), or None if no
+            Depth head / too few images.
     """
     head = _depth_head(model)
     if head is None:
@@ -312,16 +312,16 @@ def calibrate_checkpoint(
 ) -> dict | None:
     """Fit calibration for a saved checkpoint in place (used by automatic post-training calibration).
 
-    Loads the checkpoint, selects calibration with the "calibrate only if it helps" policy
-    (:func:`fit_calibration_selective`) on ``dataloader`` using a float copy on ``device``, writes the chosen buffers
-    into the stored model, and re-saves — preserving the rest of the checkpoint.
+    Loads the checkpoint, selects calibration with the "calibrate only if it helps" policy (`fit_calibration_selective`)
+    on ``dataloader`` using a float copy on ``device``, writes the chosen buffers into the stored model, and re-saves —
+    preserving the rest of the checkpoint.
 
     Args:
         ckpt_path (str | Path): Path to the ``.pt`` checkpoint file to calibrate in place.
         dataloader (object): Yields batches with ``img`` (uint8, Bx3xHxW) and ``depth`` (BxHxW meters).
         device (str | torch.device): Torch device to run inference on.
-        plot_dir (str | Path, optional): If set, also write ``val_batch{ni}_calibrated.jpg`` comparison panels (RGB | GT
-            | raw | calibrated) for the first val batches into this directory.
+        plot_dir (str | Path, optional): If set, also write ``val_batch{ni}_calibrated.jpg`` comparison panels (RGB, GT,
+            raw, calibrated) for the first val batches into this directory.
         dataset_hash (str, optional): Immutable dataset manifest identity used for calibration.
         validation_split (str, optional): Dataset-root-relative split used to collect calibration images.
         max_depth (float): Maximum valid GT depth in meters; pixels beyond it are excluded from the fit and the held-out

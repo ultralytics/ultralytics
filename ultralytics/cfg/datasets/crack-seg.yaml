@@ -2,7 +2,7 @@
 
 # Crack-seg dataset by Ultralytics
 # Documentation: https://docs.ultralytics.com/datasets/segment/crack-seg
-# Example usage: yolo train data=crack-seg.yaml
+# Example usage: yolo segment train data=crack-seg.yaml model=yolo26n-seg.pt
 # parent
 # ├── ultralytics
 # └── datasets

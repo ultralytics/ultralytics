@@ -1,49 +1,24 @@
 ---
-title: YOLO26 Live Inference with Streamlit
+title: YOLO26 Live Inference in Your Browser
 comments: true
-description: Build a live inference web app with Streamlit and Ultralytics YOLO26 to run real-time object detection on webcam, video, or image input in your browser.
-keywords: Streamlit, YOLO26, Real-time Object Detection, Streamlit Application, YOLO26 Streamlit Tutorial, Webcam Object Detection
+description: Run Ultralytics YOLO26 live inference in your browser on webcam, video, or image input, with one command and no extra packages to install.
+keywords: YOLO26, live inference, real-time object detection, web app, browser, webcam object detection, video inference, Ultralytics Solutions
 ---
 
-# Live Inference with Streamlit Application using Ultralytics YOLO26
+# Live Inference in Your Browser using Ultralytics YOLO26
 
 ## Introduction
 
-[Streamlit](https://streamlit.io/) makes it simple to build and deploy interactive web applications. [Combining it with Ultralytics YOLO26](https://www.ultralytics.com/blog/run-an-interactive-ai-app-with-streamlit-and-ultralytics-yolo11) allows for real-time [object detection](https://www.ultralytics.com/glossary/object-detection) and analysis directly in your browser. YOLO26's speed and accuracy make it suitable for live video streams in applications such as security and retail.
-
-<p align="center">
-  <br>
-  <iframe loading="lazy" width="720" height="405" src="https://www.youtube.com/embed/Fm72tfuQG70"
-    title="YouTube video player" frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
-  <br>
-  <strong>Watch:</strong> How to Build a Live Inference App with Ultralytics YOLO26 & Streamlit | Detection & Segmentation 🚀
-</p>
+Ultralytics ships a small web page for trying [YOLO26](../models/yolo26.md) models on your webcam, videos, and images. One command starts it, it runs on your own machine, and it needs no packages beyond `ultralytics`. Every task is supported, from [object detection](https://www.ultralytics.com/glossary/object-detection) and segmentation to depth estimation, classification, pose, and oriented bounding boxes.
 
 |                                              Aquaculture                                               |                                             Animal Husbandry                                              |
 | :----------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------: |
 | ![Fish Detection using Ultralytics YOLO26](https://cdn.ul.run/i/bc7f3d6a3540c0b6e4b7fbd559d4cd54.avif) | ![Animals Detection using Ultralytics YOLO26](https://cdn.ul.run/i/88f6470efef82fd4195c3a0507e2d739.avif) |
 |                                Fish Detection using Ultralytics YOLO26                                 |                                Animals Detection using Ultralytics YOLO26                                 |
 
-## Advantages of Live Inference
+## Start the Live Inference App
 
-- **Real-Time Object Detection**: Streamlit combined with YOLO26 enables real-time object detection directly from your webcam feed. This allows for immediate analysis and insights, making it ideal for [applications requiring instant feedback](../modes/predict.md).
-- **User-Friendly Deployment**: Streamlit's interactive interface makes it easy to deploy and use the application without extensive technical knowledge. Users can start live inference with a simple click, enhancing accessibility and usability.
-- **Efficient Resource Utilization**: YOLO26's optimized algorithms ensure high-speed processing with minimal computational resources. This efficiency allows for smooth and reliable webcam inference even on standard hardware, making advanced [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) accessible to a wider audience.
-
-## Streamlit Application Code
-
-!!! tip "Ultralytics Installation"
-
-    Before you start building the application, ensure you have the Ultralytics Python package installed.
-
-    ```bash
-    pip install ultralytics
-    ```
-
-!!! example "Inference using Streamlit with Ultralytics YOLO"
+!!! example "Live inference with Ultralytics YOLO"
 
     === "CLI"
 
@@ -55,8 +30,6 @@ keywords: Streamlit, YOLO26, Real-time Object Detection, Streamlit Application, 
         yolo solutions help # list the available solution commands and arguments
         ```
 
-        These commands launch the default Streamlit interface that ships with Ultralytics.
-
     === "Python"
 
         ```python
@@ -67,89 +40,51 @@ keywords: Streamlit, YOLO26, Real-time Object Detection, Streamlit Application, 
         )
 
         inf.inference()
-
-        # Make sure to run the file using command `streamlit run path/to/file.py`
         ```
 
-This will launch the Streamlit application in your default web browser. You will see the main title, subtitle, and the sidebar with configuration options. Select your desired YOLO26 model, set the confidence and [NMS thresholds](https://www.ultralytics.com/glossary/non-maximum-suppression-nms), and click the "Start" button to begin the real-time object detection.
+Open the address printed in the terminal, `http://127.0.0.1:8501` by default, in your browser. Another port is used if 8501 is taken. Press `CTRL+C` in the terminal to quit.
 
-## How It Works
+### Arguments
 
-Under the hood, the Streamlit application uses the [Ultralytics solutions module](../reference/solutions/streamlit_inference.md) to create an interactive interface. When you start the inference, the application:
+| Argument | Type    | Default       | Description                                                                                    |
+| -------- | ------- | ------------- | ---------------------------------------------------------------------------------------------- |
+| `model`  | `str`   | `None`        | Path to your own model, offered first in the model list next to the YOLO26 models.             |
+| `imgsz`  | `int`   | `640`         | Inference image size.                                                                          |
+| `conf`   | `float` | `0.25`        | Initial confidence threshold.                                                                  |
+| `iou`    | `float` | `0.5`         | Initial [NMS](https://www.ultralytics.com/glossary/non-maximum-suppression-nms) IoU threshold. |
+| `host`   | `str`   | `'127.0.0.1'` | Address to listen on, Python only.                                                             |
+| `port`   | `int`   | `8501`        | Port to listen on, Python only.                                                                |
 
-1. Captures frames from your webcam, an uploaded video file, or uploaded images
-2. Processes each frame through the YOLO26 model
-3. Applies object detection with your specified confidence and IoU thresholds
-4. Displays both the original and annotated frames in real time
-5. Optionally enables object tracking for webcam and video sources with detect, segment, pose and OBB models
+## Use the Page
 
-The application provides a clean, user-friendly interface with controls to adjust model parameters and start/stop inference at any time.
+1. **Source**: choose `webcam`, `video`, or `image`. Upload one video or several images, up to 200 MB per file. The webcam is the first camera of the machine that runs the command.
+2. **Thresholds**: set the confidence and IoU thresholds.
+3. **Model**: choose a YOLO26 model or your own. Weights download on first use.
+4. **Tracking**: turn [object tracking](../modes/track.md) on or off for webcam and video sources with detect, segment, pose, and OBB models.
+5. **Classes**: the first three classes are selected at first. Tick **all**, or hold `CTRL` (`CMD` on macOS) to select several.
+6. Press **Start**. The original appears on the left and the prediction on the right. Press **Stop** to end a video or webcam run and change the settings.
 
-## Conclusion
+## Access and Privacy
 
-By following this guide, you have created a real-time object detection application using Streamlit and Ultralytics YOLO26. The application runs YOLO26 on your webcam, video, or image input through a simple interface, and you can stop the stream at any time.
+The page only accepts connections from your own machine by default, and rejects requests sent by other websites. Uploaded files are deleted as soon as they are processed.
 
-For further enhancements, you can explore adding more features such as recording the video stream, saving the annotated frames, or integrating with other [computer vision libraries](https://www.ultralytics.com/blog/exploring-vision-ai-frameworks-tensorflow-pytorch-and-opencv).
+To open the page from another machine, such as when running in a container or on a server, pass `host="0.0.0.0"` in Python. The page has no login, so anyone who can reach the port can then use your models and webcam. An SSH tunnel such as `ssh -L 8501:127.0.0.1:8501 user@server` avoids this.
 
 ## FAQ
 
-### How can I set up a real-time object detection application using Streamlit and Ultralytics YOLO26?
+### How can I run real-time object detection in my browser with Ultralytics YOLO26?
 
-Setting up a real-time object detection application with Streamlit and Ultralytics YOLO26 is straightforward. First, ensure you have the Ultralytics Python package installed using:
+Install the package with `pip install ultralytics`, run `yolo solutions inference`, and open the printed address. Choose a source and a model, then press **Start**. See [Start the Live Inference App](#start-the-live-inference-app).
 
-```bash
-pip install ultralytics
-```
+### Can I use my own trained model?
 
-Then, you can create a basic Streamlit application to run live inference:
+Yes. Pass it with `yolo solutions inference model="path/to/model.pt"` and it is offered first in the model list. For safety, the page only loads that model and the listed YOLO26 models.
 
-!!! example "Streamlit Application"
+### Do I still need Streamlit?
 
-    === "Python"
+No. Earlier versions of this app used Streamlit. It now runs on the Python standard library, so there is no `streamlit run` command and nothing extra to install.
 
-        ```python
-        from ultralytics import solutions
-
-        inf = solutions.Inference(
-            model="yolo26n.pt",  # you can use any model that Ultralytics supports, e.g., YOLO26, or a custom-trained model
-        )
-
-        inf.inference()
-
-        # Make sure to run the file using command `streamlit run path/to/file.py`
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo solutions inference
-        ```
-
-For more details on the practical setup, refer to the [Streamlit Application Code section](#streamlit-application-code) of the documentation.
-
-### What are the main advantages of using Ultralytics YOLO26 with Streamlit for real-time object detection?
-
-Using Ultralytics YOLO26 with Streamlit for real-time object detection offers several advantages:
-
-- **Real-Time Detection**: Achieve high-[accuracy](https://www.ultralytics.com/glossary/accuracy), real-time object detection directly from webcam feeds.
-- **User-Friendly Interface**: Streamlit's intuitive interface allows easy use and deployment without extensive technical knowledge.
-- **Resource Efficiency**: YOLO26's optimized algorithms ensure high-speed processing with minimal computational resources.
-
-Learn more about these benefits in the [Advantages of Live Inference section](#advantages-of-live-inference).
-
-### How do I deploy a Streamlit object detection application in my web browser?
-
-After coding your Streamlit application integrating Ultralytics YOLO26, you can deploy it by running:
-
-```bash
-streamlit run path/to/file.py
-```
-
-This command will launch the application in your default web browser, enabling you to select YOLO26 models, set confidence and IoU thresholds, and start real-time object detection with a simple click.
-
-### What are some use cases for real-time object detection using Streamlit and Ultralytics YOLO26?
-
-Real-time object detection using Streamlit and Ultralytics YOLO26 can be applied in various sectors:
+### What are some use cases for live inference?
 
 - **Security**: Real-time monitoring for unauthorized access and [security alarm systems](security-alarm-system.md).
 - **Retail**: Customer counting, shelf management, and [inventory tracking](https://www.ultralytics.com/blog/from-shelves-to-sales-exploring-yolov8s-impact-on-inventory-management).

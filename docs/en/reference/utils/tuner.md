@@ -16,34 +16,6 @@ keywords: Ultralytics, tuner, hyperparameter tuning, Ray Tune, YOLO, machine lea
 
 <br><br><hr><br>
 
-## ::: ultralytics.utils.tuner._validate_ax_search_space
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.tuner._create_ax_search
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.tuner._convert_bohb_search_space
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.tuner._create_bohb_search
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.tuner._create_nevergrad_search
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.tuner._convert_zoopt_search_space
-
-<br><br><hr><br>
-
-## ::: ultralytics.utils.tuner._create_zoopt_search
-
-<br><br><hr><br>
-
 ## ::: ultralytics.utils.tuner._resolve_ray_search_alg
 
 <br><br><hr><br>

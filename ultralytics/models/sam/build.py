@@ -226,10 +226,10 @@ def _build_sam(
 
 
 def _build_sam2(
-    encoder_embed_dim=1280,
+    encoder_embed_dim=144,
     encoder_stages=(2, 6, 36, 4),
     encoder_num_heads=2,
-    encoder_global_att_blocks=(7, 15, 23, 31),
+    encoder_global_att_blocks=(23, 33, 43),
     encoder_backbone_channel_list=(1152, 576, 288, 144),
     encoder_window_spatial_size=(7, 7),
     encoder_window_spec=(8, 4, 16, 8),
@@ -239,20 +239,25 @@ def _build_sam2(
 
     Args:
         encoder_embed_dim (int, optional): Embedding dimension for the encoder.
-        encoder_stages (list[int], optional): Number of blocks in each stage of the encoder.
+        encoder_stages (tuple[int, ...] | list[int], optional): Number of blocks in each stage of the encoder.
         encoder_num_heads (int, optional): Number of attention heads in the encoder.
-        encoder_global_att_blocks (list[int], optional): Indices of global attention blocks in the encoder.
-        encoder_backbone_channel_list (list[int], optional): Channel dimensions for each level of the encoder backbone.
-        encoder_window_spatial_size (list[int], optional): Spatial size of the window for position embeddings.
-        encoder_window_spec (list[int], optional): Window specifications for each stage of the encoder.
-        checkpoint (str | None, optional): Path to the checkpoint file for loading pre-trained weights.
+        encoder_global_att_blocks (tuple[int, ...] | list[int], optional): Indices of global attention blocks in the
+            encoder.
+        encoder_backbone_channel_list (tuple[int, ...] | list[int], optional): Channel dimensions for each level of the
+            encoder backbone.
+        encoder_window_spatial_size (tuple[int, int] | list[int], optional): Spatial size of the window for position
+            embeddings.
+        encoder_window_spec (tuple[int, ...] | list[int], optional): Window specifications for each stage of the
+            encoder.
+        checkpoint (str | Path | None, optional): Path to the checkpoint file for loading pre-trained weights.
 
     Returns:
         (SAM2Model): A configured and initialized SAM2 model.
 
     Examples:
-        >>> sam2_model = _build_sam2(encoder_embed_dim=96, encoder_stages=[1, 2, 7, 2])
-        >>> sam2_model.eval()
+        >>> sam2_model = _build_sam2(
+        ...     encoder_embed_dim=96, encoder_stages=[1, 2, 7, 2], encoder_backbone_channel_list=[768, 384, 192, 96]
+        ... )
     """
     image_encoder = ImageEncoder(
         trunk=Hiera(
@@ -274,7 +279,7 @@ def _build_sam2(
     memory_attention = MemoryAttention(d_model=256, pos_enc_at_input=True, num_layers=4, layer=MemoryAttentionLayer())
     memory_encoder = MemoryEncoder(out_dim=64)
 
-    is_sam2_1 = checkpoint is not None and "sam2.1" in checkpoint
+    is_sam2_1 = checkpoint is not None and "sam2.1" in str(checkpoint)
     sam2 = SAM2Model(
         image_encoder=image_encoder,
         memory_attention=memory_attention,
@@ -346,7 +351,7 @@ def build_sam(ckpt="sam_b.pt"):
 
     Examples:
         >>> sam_model = build_sam("sam_b.pt")
-        >>> sam_model = build_sam("path/to/custom_checkpoint.pt")
+        >>> sam_model = build_sam("path/to/sam_b.pt")
 
     Notes:
         Supported pre-defined models include:

@@ -65,7 +65,7 @@ On a CPU, the FP32 export of the YOLO26n model of each task returned the same me
 | ---------- | ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format`   | `str`            | `'pt2'` | Target format for the exported model, defining compatibility with various deployment environments.                                                                    |
 | `imgsz`    | `int` or `tuple` | `640`   | Image size of the model input: an integer for square images or a tuple `(height, width)`. Fixed in the file unless `dynamic=True`.                                    |
-| `quantize` | `int` or `str`   | `None`  | `16` (FP16) or `32`/unset (FP32). FP16 needs `device=0` or `device="mps"` for the export and at inference. The file sets the precision at inference.                  |
+| `quantize` | `int` or `str`   | `None`  | `16` (FP16) or `32`/unset (FP32). FP16 needs `device=0` or `device="mps"` for the export. The file sets the precision at inference.                                   |
 | `dynamic`  | `bool`           | `False` | Accept any batch size and any image size that is a multiple of the model stride.                                                                                      |
 | `batch`    | `int`            | `1`     | Batch size of the model input. Fixed in the file unless `dynamic=True`.                                                                                               |
 | `embed`    | `int`            | `None`  | Append the first `n` Detect [feature maps](../modes/export.md#feature-map-outputs) as the last `n` outputs, for appearance matching in [tracking](../modes/track.md). |
@@ -134,7 +134,7 @@ An AOTInductor package also ends in `.pt2`, but it holds compiled code for one d
 ## Limitations
 
 - **No training or further export**: a `.pt2` file holds only the inference graph. Keep the `.pt` checkpoint to train, fine-tune, or export to another format.
-- **FP16 on a CPU**: FP16 files need a GPU to export and to run, and both steps stop with an error on a CPU. Export without `quantize=16` for a CPU.
+- **FP16 on a CPU**: the FP16 export needs a GPU. The file also runs on a CPU, but there YOLO26n takes about 18 times as long as in FP32. Export without `quantize=16` for a CPU.
 - **INT8**: `quantize=8` is not supported. Use [ONNX](onnx.md), [OpenVINO](openvino.md), or [TensorRT](tensorrt.md) for INT8 models.
 - **PyTorch versions**: files exported with PyTorch 2.9 and 2.16 load in both versions, while PyTorch 2.8 cannot read them. With PyTorch 2.9, dynamic classification models need images larger than 32 pixels.
 - **Other compilers**: many PyTorch compilers call `program.run_decompositions()`, which works only for static files: PyTorch cannot decompose a loaded file that was exported with `dynamic=True`. [Apache TVM](https://tvm.apache.org/), for example, imports a static file with `from_exported_program()` and compiles it into a shared library. AOTInductor accepts both kinds of file.
@@ -152,4 +152,4 @@ Use ExportedProgram for new Python projects and for models that you compile with
 
 ### How do I run an Ultralytics `.pt2` model in FP16?
 
-Export it with `quantize=16` on a GPU, and run it on a GPU: pass `device=0` or `device="mps"` both times. The precision is part of the file, so `quantize` has no effect at inference. An FP16 file does not run on a CPU, so export a second file without `quantize=16` for that.
+Export it with `quantize=16` on a GPU, and run it on a GPU: pass `device=0` or `device="mps"` both times. The precision is part of the file, so `quantize` has no effect at inference. An FP16 file is very slow on a CPU, so export a second file without `quantize=16` for that.

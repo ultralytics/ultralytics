@@ -420,6 +420,7 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> N
         preprocess (Callable): Task trainer preprocessing applied to each calibration batch.
         batches (int): Number of calibration batches.
     """
+    assert TORCH_1_13, f"QAT requires torch>=1.13 but torch=={TORCH_VERSION} is installed"
     from ultralytics.nn.modules.conv import QuantConv2d
 
     model = getattr(model, "student_model", model)  # a resumed distillation run comes with its teacher
@@ -445,8 +446,10 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> N
     for h in hooks:
         h.remove()
     for m, values in ranges.items():
-        m.register_buffer("amax", torch.stack(values).mean())
+        # not persistent, so that a resumed run and its EMA share the new ranges. The minimum keeps the scale valid
+        m.register_buffer("amax", torch.stack(values).mean().clamp(min=1e-6), persistent=False)
         m.__class__ = QuantConv2d
+    model.criterion = None  # built above, before the trainer sets the class weights
     model.train(training)
 
 

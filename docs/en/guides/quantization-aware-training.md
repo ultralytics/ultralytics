@@ -58,13 +58,13 @@ mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ expo
 
 | Model     | FP32 | ONNX PTQ | ONNX QAT | TensorRT PTQ | TensorRT QAT |
 | --------- | ---- | -------- | -------- | ------------ | ------------ |
-| `yolo26n` | 40.9 | 39.0     | 40.7     | 39.9         | 40.6         |
-| `yolo26s` | 48.5 | 46.5     | 48.2     | 47.6         | 48.2         |
-| `yolo26m` | 53.2 | 51.5     | 52.8     | 52.5         | 52.8         |
-| `yolo26l` | 54.9 | 53.0     | 54.6     | 54.2         | 54.6         |
-| `yolo26x` | 57.5 | 56.1     | 57.2     | 57.0         | 57.1         |
+| `yolo26n` | 40.9 | 39.0     | 40.7     | 39.9         | 40.7         |
+| `yolo26s` | 48.5 | 46.5     | 48.2     | 47.6         | 48.1         |
+| `yolo26m` | 53.2 | 51.5     | 52.9     | 52.5         | 52.8         |
+| `yolo26l` | 54.9 | 53.0     | 54.7     | 54.2         | 54.6         |
+| `yolo26x` | 57.5 | 56.1     | 57.2     | 57.0         | 57.2         |
 
-QAT recovered 1.1 to 1.7 mAP of what calibration lost on ONNX and 0.1 to 0.7 mAP on TensorRT. The QAT models ended 0.2 to 0.4 mAP below FP32.
+QAT recovered 1.1 to 1.8 mAP of what calibration lost on ONNX and 0.2 to 0.8 mAP on TensorRT. The QAT models ended 0.2 to 0.4 mAP below FP32.
 
 TensorRT 10 calibrates INT8 less precisely than TensorRT 11, so QAT recovers more there. On YOLO26s to YOLO26x with TensorRT 10.16, PTQ lost 3.8 to 5.7 mAP, and QAT with an earlier recipe recovered 3.0 to 4.4 of it.
 
@@ -72,7 +72,7 @@ Results differ with the dataset, export format, and hardware, so [measure your o
 
 ??? note "Benchmark setup"
 
-    Ultralytics 8.4.260, PyTorch 2.16, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA RTX PRO 6000 Blackwell GPUs. Training used batch size 64 (1,849 steps per epoch), and 32 for YOLO26x.
+    PyTorch 2.16, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA Blackwell GPUs. Training used batch size 64 (1,849 steps per epoch), and 32 for YOLO26x.
 
 ## How It Works
 
@@ -80,7 +80,7 @@ Results differ with the dataset, export format, and hardware, so [measure your o
 2. **Fine-tune.** Every forward pass rounds those inputs and the weights to INT8 steps, a technique called fake quantization. The input ranges and the [batch normalization](https://www.ultralytics.com/glossary/batch-normalization) statistics stay fixed while the weights adapt to the rounding error.
 3. **Export.** The input ranges are saved in the checkpoint. ONNX and TensorRT exports write them, with the range of each weight channel, into the graph as quantize and dequantize (Q/DQ) nodes.
 
-Two kinds of layers stay in floating point: the output layers of the head, because rounding them costs the most accuracy, and the linear layers, which few models have outside the head.
+The output layers of the head stay in floating point, because rounding them costs the most accuracy. So do linear and transposed convolution layers, which few models have outside the head.
 
 ## Recipe Settings
 
@@ -115,9 +115,9 @@ INT8 can shift confidence values, so choose the confidence threshold again on th
 
 - **Other export formats reject the checkpoint.** You see `cannot export a QAT model: its Q/DQ ranges are only read by the 'onnx' and 'engine' backends`. Keep your original checkpoint and export that one to formats such as OpenVINO, LiteRT, or CoreML.
 - **A QAT checkpoint exports in INT8 only.** `quantize=16` and `quantize=32` raise an error. Export the original checkpoint for FP16 or FP32.
-- **Errors that mention `modelopt`, or NaN losses from the first batch.** Releases before 8.4.260 ran QAT on NVIDIA ModelOpt, which [produced NaN losses on some GPUs](https://github.com/ultralytics/ultralytics/issues/26308) and stopped on PyTorch 2.16 with `module 'torch.jit' has no attribute 'script'`. Update with `pip install -U ultralytics`.
-- **QAT checkpoints from releases before 8.4.260 load as regular models.** Their weights work as before, but their INT8 ranges are ignored. Run one more epoch with `quantize=8` to get a checkpoint that exports with its own ranges.
-- **PyTorch version.** QAT needs PyTorch 1.12 or later.
+- **Errors that mention `modelopt`, or NaN losses from the first batch.** Ultralytics 8.4.260 and earlier ran QAT on NVIDIA ModelOpt, which [produced NaN losses on some GPUs](https://github.com/ultralytics/ultralytics/issues/26308) and stopped on PyTorch 2.16 with `module 'torch.jit' has no attribute 'script'`. Update with `pip install -U ultralytics`.
+- **QAT checkpoints from Ultralytics 8.4.260 and earlier load as regular models.** Their weights work as before, but their INT8 ranges are ignored. Run one more epoch with `quantize=8` to get a checkpoint that exports with its own ranges.
+- **PyTorch version.** QAT needs PyTorch 1.13 or later.
 
 ## FAQ
 

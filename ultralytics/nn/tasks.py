@@ -343,6 +343,10 @@ class BaseModel(torch.nn.Module):
         """
         model = (weights.get("ema") or weights["model"]) if isinstance(weights, dict) else weights  # ema first
         csd = model.float().state_dict()  # checkpoint state_dict as FP32
+        for k in csd.keys() - self.state_dict().keys():  # YOLO12 weights have biases that BatchNorm can absorb
+            bn = k.replace("conv.bias", "bn.running_mean")
+            if bn != k and bn in csd:
+                csd[bn] = csd[bn] - csd[k]
         # Detect cls branch width (c3) depends on nc, so rebuild it at the source width to transfer its hidden layers,
         # but only when the head input widths match, since a branch from another model scale cannot run on this neck
         head, src_head = self.model[-1], getattr(model, "model", [None])[-1]
@@ -356,6 +360,9 @@ class BaseModel(torch.nn.Module):
                 dst, src = getattr(head, attr, None), getattr(src_head, attr, None)
                 if dst is not None and src is not None and dst[0][-1].in_channels != src[0][-1].in_channels:
                     src = deepcopy(src)
+                    for m in src.modules():
+                        if type(m).__name__ == "QuantConv2d":  # from a QAT checkpoint, a new run starts in float
+                            m.__class__ = nn.Conv2d
                     for s, d in zip(src, dst):
                         if s[-1].out_channels != d[-1].out_channels:  # new class count
                             s[-1] = nn.Conv2d(s[-1].in_channels, d[-1].out_channels, 1)

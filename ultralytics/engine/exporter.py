@@ -1610,17 +1610,23 @@ class Exporter:
         assert self.im.device.type != "cpu", "export running on CPU but must be on GPU, i.e. use 'device=0'"
         from ultralytics.utils.export.engine import check_tensorrt_11, onnx2engine
 
-        if self.args.quantize == 8 and not self.qat and check_tensorrt_11():  # no calibrator, so export Q/DQ nodes
+        sm = torch.cuda.get_device_capability(self.device)
+        # Export Q/DQ nodes on TensorRT 11, which has no calibrator, and on Thor (SM 11.0), where they are more accurate
+        if self.args.quantize == 8 and not self.qat and (check_tensorrt_11() or sm == (11, 0)):
             loader = self.get_int8_calibration_dataloader(prefix)
             prepare_qat(
                 self.model,
                 loader,
                 lambda batch: batch["img"].to(self.device).float() / 255,
                 batches=max(512 // loader.batch_size, 1),  # NVIDIA recommends at least 500 images
-                # In INT8, `one2one_cv3` lets duplicate boxes through and SM 12.1 GPUs (GB10) break HGBlock's `sc`
-                exclude=(".one2one_cv3.", *[".sc."] * (torch.cuda.get_device_capability(self.device) == (12, 1))),
+                exclude=(".one2one_cv3.",),  # in INT8 it lets duplicate boxes through
             )
             self.qat = True
+        # In INT8, TensorRT miscomputes HGBlock's `sc` on GB10 (SM 12.1) and C3k2's Bottleneck before attention on Thor
+        if wrong := {(12, 1): ".sc.", (11, 0): ".m.0.0.cv"}.get(sm):
+            for n, m in self.model.named_modules():
+                if wrong in n and type(m).__name__ == "QuantConv2d":
+                    m.__class__ = torch.nn.Conv2d
         f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
         assert Path(f_onnx).exists(), f"failed to export ONNX file: {f_onnx}"
         f = self.file.with_suffix(".engine")  # TensorRT engine file

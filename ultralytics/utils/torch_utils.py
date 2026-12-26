@@ -407,7 +407,7 @@ def fuse_deconv_and_bn(deconv, bn):
 
 
 def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8, exclude: tuple[str, ...] = ()) -> None:
-    """Prepare a model in place for INT8 quantization-aware training (QAT) or TensorRT 11 export.
+    """Prepare a model in place for INT8 quantization-aware training (QAT) or TensorRT export.
 
     Measures the input range of each convolution on a few batches and makes it round its input and weight to INT8, so
     that training adapts the weights to the rounding and export writes it as Q/DQ nodes. The input ranges then stay

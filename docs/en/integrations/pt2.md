@@ -95,6 +95,14 @@ print(output.shape)  # torch.Size([1, 84, 8400])
 
 For a file exported with `dynamic=True`, use `program.module(check_guards=False)`: the default checks reject a batch of one image.
 
+The program runs on the device that exported it. To run it on another one, move the program before you call `module()`. Calling `.to()` on the module is not enough, because it leaves some tensors behind:
+
+```python
+from torch.export.passes import move_to_device_pass
+
+model = move_to_device_pass(program, "cuda").module()  # or "mps"
+```
+
 ## Compile for Faster Inference
 
 In FP32 on a GPU, a `.pt2` file runs at the speed of the `.pt` model. It is slower on x86 CPUs and in FP16 on NVIDIA GPUs, where `.pt` models use the faster channels-last memory layout. Compile the file to run faster than `.pt`:

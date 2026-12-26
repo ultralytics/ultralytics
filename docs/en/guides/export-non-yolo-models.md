@@ -195,9 +195,7 @@ Pass `quantize=8` with `images`, a `(N, H, W, 3)` array of calibration images wi
 Requirements, all in the `export-base` and `export-tensorflow` extras:
 
 - `tensorflow>=2.0.0` (`<=2.19.0` on macOS with Python 3.12 or older)
-- `onnxslim>=0.1.82`
 - `onnx>=1.13.0,<2.0.0`
-- `onnxruntime`, or another ONNX Runtime build; the extras leave it out on Linux ARM64 with Python 3.10, such as NVIDIA Jetson, where the build for the device is installed separately
 
 ### Export to TensorFlow Frozen Graph
 

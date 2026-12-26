@@ -170,8 +170,8 @@ def benchmark(
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 NCNN exports not supported yet"
             if export_format == "imx":
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 IMX exports not supported"
-                assert model.task in {"detect", "classify", "pose", "segment"}, (
-                    "IMX export is only supported for detection, classification, pose estimation and segmentation tasks"
+                assert model.task in {"detect", "segment", "classify", "pose"}, (
+                    "IMX export is only supported for detection, segmentation, classification, and pose estimation tasks"
                 )
                 assert "C2f" in model.__str__(), "IMX only supported for YOLOv8n and YOLO11n"
             if export_format == "rknn":

@@ -320,8 +320,8 @@ def calibrate_checkpoint(
         ckpt_path (str | Path): Path to the ``.pt`` checkpoint file to calibrate in place.
         dataloader (object): Yields batches with ``img`` (uint8, Bx3xHxW) and ``depth`` (BxHxW meters).
         device (str | torch.device): Torch device to run inference on.
-        plot_dir (str | Path, optional): If set, also write ``val_batch{ni}_calibrated.jpg`` comparison panels (RGB | GT
-            | raw | calibrated) for the first val batches into this directory.
+        plot_dir (str | Path, optional): If set, also write ``val_batch{ni}_calibrated.jpg`` comparison panels (RGB, GT,
+            raw, calibrated) for the first val batches into this directory.
         dataset_hash (str, optional): Immutable dataset manifest identity used for calibration.
         validation_split (str, optional): Dataset-root-relative split used to collect calibration images.
         max_depth (float): Maximum valid GT depth in meters; pixels beyond it are excluded from the fit and the held-out

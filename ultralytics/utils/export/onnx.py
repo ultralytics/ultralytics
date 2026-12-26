@@ -52,7 +52,7 @@ def simplify_onnx(model):
         if node.op_type == "Shape" and x[0] in types and not node.attribute:
             return [dims(x[0])]
         merges = node.op_type in {"Concat", "Where"}
-        moves = merges or node.op_type in {"Cast", "Gather", "Slice", "Squeeze", "Unsqueeze"}
+        moves = merges or node.op_type in {"Gather", "Slice", "Squeeze", "Unsqueeze"}
         # Unknown dimensions never equal a negative number
         moves |= node.op_type == "Equal" and x[1] in const and (to_array(const[x[1]]) < 0).all()
         if not all(not i or i in const or (moves and i in shapes and (merges or not k)) for k, i in enumerate(x)):
@@ -61,8 +61,7 @@ def simplify_onnx(model):
         # A graph, because the evaluator ignores opsets for a bare node
         io = [[onnx.ValueInfoProto(name=i) for i in v] for v in (feeds, node.output)]
         evaluator = ReferenceEvaluator(onnx.GraphProto(node=[node], input=io[0], output=io[1]), opsets=opsets)
-        results = [np.asarray(v) for v in evaluator.run(None, feeds)]
-        return None if shapes.keys() & feeds and results[0].dtype not in (np.int64, bool) else results
+        return [np.asarray(v) for v in evaluator.run(None, feeds)]
 
     def store(name, value, symbolic=False):
         """Store a constant or a shape with unknown dimensions, and return False if an equal one replaces it."""
@@ -100,9 +99,9 @@ def simplify_onnx(model):
                         x[i : i + len(parts)] = [whole]
             elif op == "Reshape":
                 if x[1] in shapes and x[0] in types:
-                    shape, old = shapes[x[1]].copy(), dims(x[0])[: len(shapes[x[1]])]
-                    if (shape < 0).sum() > 1:  # 0 copies a dimension of the input
-                        shape[: len(old)][(shape[: len(old)] == old) & (old < 0)] = 0
+                    shape = shapes[x[1]].copy()
+                    if (shape < 0).sum() > 1 and shape[0] == dims(x[0])[0]:
+                        shape[0] = 0  # copies the batch size of the input
                     if (shape < 0).sum() <= 1:
                         store(f"{out}_shape", np.maximum(shape, -1))
                         x[1] = names.get(f"{out}_shape", f"{out}_shape")

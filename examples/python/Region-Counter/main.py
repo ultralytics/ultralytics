@@ -9,8 +9,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-from shapely.geometry import Polygon
-from shapely.geometry.point import Point
 
 from ultralytics import YOLO
 from ultralytics.utils.files import increment_path
@@ -22,7 +20,7 @@ current_region = None
 counting_regions = [
     {
         "name": "Ultralytics YOLO Polygon Region",
-        "polygon": Polygon([(50, 80), (250, 20), (450, 80), (400, 350), (100, 350)]),  # Polygon points
+        "polygon": np.array([(50, 80), (250, 20), (450, 80), (400, 350), (100, 350)], np.int32),  # Polygon points
         "counts": 0,
         "dragging": False,
         "region_color": (255, 42, 4),  # BGR Value
@@ -30,7 +28,7 @@ counting_regions = [
     },
     {
         "name": "Ultralytics YOLO Rectangle Region",
-        "polygon": Polygon([(200, 250), (440, 250), (440, 550), (200, 550)]),  # Polygon points
+        "polygon": np.array([(200, 250), (440, 250), (440, 550), (200, 550)], np.int32),  # Polygon points
         "counts": 0,
         "dragging": False,
         "region_color": (37, 255, 225),  # BGR Value
@@ -61,7 +59,7 @@ def mouse_callback(event: int, x: int, y: int, flags: int, param: Any) -> None:
     # Mouse left button down event
     if event == cv2.EVENT_LBUTTONDOWN:
         for region in counting_regions:
-            if region["polygon"].contains(Point((x, y))):
+            if cv2.pointPolygonTest(region["polygon"], (x, y), False) > 0:
                 current_region = region
                 current_region["dragging"] = True
                 current_region["offset_x"] = x
@@ -72,9 +70,7 @@ def mouse_callback(event: int, x: int, y: int, flags: int, param: Any) -> None:
         if current_region is not None and current_region["dragging"]:
             dx = x - current_region["offset_x"]
             dy = y - current_region["offset_y"]
-            current_region["polygon"] = Polygon(
-                [(p[0] + dx, p[1] + dy) for p in current_region["polygon"].exterior.coords]
-            )
+            current_region["polygon"] = current_region["polygon"] + np.array((dx, dy), np.int32)
             current_region["offset_x"] = x
             current_region["offset_y"] = y
 
@@ -175,7 +171,7 @@ def run(
 
                 # Check if detection inside region
                 for region in counting_regions:
-                    if region["polygon"].contains(Point((bbox_center[0], bbox_center[1]))):
+                    if cv2.pointPolygonTest(region["polygon"], track[-1], False) > 0:
                         region["counts"] += 1
 
         # Draw regions (Polygons/Rectangles)
@@ -184,8 +180,9 @@ def run(
             region_color = region["region_color"]
             region_text_color = region["text_color"]
 
-            polygon_coordinates = np.array(region["polygon"].exterior.coords, dtype=np.int32)
-            centroid_x, centroid_y = int(region["polygon"].centroid.x), int(region["polygon"].centroid.y)
+            polygon_coordinates = region["polygon"]
+            m = cv2.moments(polygon_coordinates)
+            centroid_x, centroid_y = int(m["m10"] / m["m00"]), int(m["m01"] / m["m00"])
 
             text_size, _ = cv2.getTextSize(
                 region_label, cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.7, thickness=line_thickness

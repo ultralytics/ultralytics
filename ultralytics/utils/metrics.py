@@ -444,10 +444,6 @@ class ConfusionMatrix(DataExportMixin):
             batch (dict[str, Any]): Batch data containing detection results with keys like 'bboxes', 'cls', 'conf',
                 'keypoints', 'masks'.
             idx (int): Index of the specific detection to append from the batch.
-
-        Notes:
-            For masks, handles both overlap and non-overlap cases. When masks.max() > 1.0, it indicates
-            overlap_mask=True with shape (1, H, W), otherwise uses direct indexing.
         """
         if self.matches is None:
             return
@@ -458,9 +454,7 @@ class ConfusionMatrix(DataExportMixin):
                     x = torch.cat((x, (x != 0).any(-1, keepdim=True).to(x.dtype)), -1)
                 self.matches[mtype][k] += x
             elif k == "masks":
-                # NOTE: overlap_mask=True has (1, H, W) shape with instance IDs 1..N
-                overlap = v.shape[0] == 1 and (len(batch["cls"]) > 1 or v.max() > 1.0)
-                self.matches[mtype][k] += [v[0] == idx + 1] if overlap else [v[idx]]
+                self.matches[mtype][k] += [v[idx]]
 
     def process_cls_preds(self, preds: list[torch.Tensor], targets: list[torch.Tensor]) -> None:
         """Update confusion matrix for classification task.

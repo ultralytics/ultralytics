@@ -776,13 +776,13 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
     # raises. `nc` stays membership so a valueless `nc:` still reaches its "must be an integer" error.
     if data.get("names") is None and "nc" not in data:
         raise SyntaxError(emojis(f"{dataset} key missing ❌.\n either 'names' or 'nc' are required in all data YAMLs."))
-    if "nc" in data and (isinstance(data["nc"], bool) or not isinstance(data["nc"], int)):
+    if "nc" in data and not isinstance(data["nc"], int):
         try:
-            nc = float("nan") if isinstance(data["nc"], bool) else float(data["nc"])  # accept '10'/10.0, reject bools
+            nc = float(data["nc"])  # accept integer-like values, e.g. '10' or 10.0, but not 1.9 or placeholders
             if nc != int(nc):
                 raise ValueError
             data["nc"] = int(nc)
-        except (TypeError, ValueError, OverflowError):
+        except (TypeError, ValueError):
             raise SyntaxError(emojis(f"{dataset} 'nc: {data['nc']}' must be an integer ❌."))
     if data.get("names") is not None and data.get("nc") is not None and len(data["names"]) != data["nc"]:
         raise SyntaxError(emojis(f"{dataset} 'names' length {len(data['names'])} and 'nc: {data['nc']}' must match."))

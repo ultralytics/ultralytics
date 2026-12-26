@@ -83,8 +83,8 @@ inline Task InferTask(const std::vector<std::vector<int64_t>>& shapes, int num_l
             return Task::Pose;  // 6 + nkpt*3
         }
         const int c = dim1;  // grid [1, C, 8400]
-        if (c == 4 + num_labels) return Task::Detect;
-        if (c == 5 + num_labels) return Task::Obb;
+        if (num_labels > 0 && c == 4 + num_labels) return Task::Detect;
+        if (num_labels > 0 && c == 5 + num_labels) return Task::Obb;
         if (num_labels == 1 && c >= 10 && (c - 5) % 3 == 0) return Task::Pose;
         return Task::Detect;
     }

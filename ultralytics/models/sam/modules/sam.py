@@ -1044,9 +1044,6 @@ class SAM2Model(torch.nn.Module):
         self.sam_image_embedding_size = self.image_size // self.backbone_stride  # update image embedding size
 
 
-SAMModel._apply_non_overlapping_constraints = staticmethod(SAM2Model._apply_non_overlapping_constraints)
-
-
 class SAM3Model(SAM2Model):
     """SAM3Model class for Segment Anything Model 3 with memory-based video object segmentation capabilities."""
 

@@ -158,7 +158,9 @@ def check_tensorrt_11() -> bool:
         check_tensorrt("10.15,<11" if IS_JETSON else "10.15")
     elif not find_spec("tensorrt"):
         check_tensorrt()
-    return any(check_version(name, ">=11") for name in ("tensorrt", "tensorrt-cu12", "tensorrt-cu13"))
+    # NVIDIA containers still list their own `tensorrt` after check_tensorrt installs another version over it
+    names = "tensorrt-cu13", "tensorrt-cu12", "tensorrt"
+    return next((check_version(name, ">=11") for name in names if check_version(name, "")), False)
 
 
 def onnx2engine(

@@ -312,7 +312,6 @@ def check_uv():
         return False
 
 
-@functools.lru_cache
 def check_version(
     current: str = "0.0.0",
     required: str = "0.0.0",

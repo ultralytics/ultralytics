@@ -450,7 +450,7 @@ The tables below compare PyTorch, the ONNX export, and TorchScript exports of ev
     | YOLO26l | 53.2    | 99.6      | 100.2            | **50.5**         |
     | YOLO26x | 118.7   | 223.3     | 223.8            | **112.3**        |
 
-- **TorchScript FP32** reproduced the accuracy of PyTorch for all five YOLO26 detection models. On the CPU, it took 1.3 to 1.7 times as long as PyTorch, which Ultralytics runs in the channels-last memory format on x86 and Linux ARM64 CPUs, and 1.0 to 1.1 times as long as PyTorch with `channels_last=False`; against ONNX, it took 1.0 to 1.4 times as long.
+- **TorchScript FP32** reproduced the accuracy of PyTorch for all five YOLO26 detection models. On the CPU, it took 1.3 to 1.7 times as long as PyTorch, which Ultralytics runs in the channels-last memory format on Linux/Windows x86 and Linux ARM64 CPUs, and 1.0 to 1.1 times as long as PyTorch with `channels_last=False`; against ONNX, it took 1.0 to 1.4 times as long.
 - **FP16 on the GPU**: the FP16 TorchScript export took 0.60 to 0.95 times the time of the FP32 export for YOLO26s, YOLO26m, YOLO26l, and YOLO26x, and 1.11 times for YOLO26n; against PyTorch FP16, it took 0.7 to 0.9 times as long. Its file is half the size of FP32, and the accuracy changed by 0.0 to 0.1 mAP.
 - **All CPUs**: without `taskset`, on all 384 logical CPUs, YOLO26n took 27.9 ms in TorchScript FP32, against 13.9 ms in PyTorch and 12.5 ms in ONNX, with the same 8 threads, as the mean of two runs.
 
@@ -480,4 +480,4 @@ An Ultralytics TorchScript export with `nms=True` drops every box below the `con
 
 ### Why is an Ultralytics TorchScript model slower than the PyTorch model on a CPU?
 
-On the x86 server CPU used for this page, an Ultralytics TorchScript export of YOLO26 took 1.3 to 1.7 times as long as the PyTorch model through `YOLO()`, see [Benchmarks](#benchmarks). Part of the gap is the memory format: Ultralytics runs PyTorch models in channels-last format on x86 and Linux ARM64 CPUs, which it does not apply to TorchScript files, and with `channels_last=False`, TorchScript took 1.0 to 1.1 times as long as PyTorch. For CPU inference, [ONNX](onnx.md) and [OpenVINO](openvino.md) exports are usually the faster choice; on NVIDIA GPUs, see [TensorRT](tensorrt.md).
+On the x86 server CPU used for this page, an Ultralytics TorchScript export of YOLO26 took 1.3 to 1.7 times as long as the PyTorch model through `YOLO()`, see [Benchmarks](#benchmarks). Part of the gap is the memory format: Ultralytics runs PyTorch models in channels-last format on Linux/Windows x86 and Linux ARM64 CPUs, which it does not apply to TorchScript files, and with `channels_last=False`, TorchScript took 1.0 to 1.1 times as long as PyTorch. For CPU inference, [ONNX](onnx.md) and [OpenVINO](openvino.md) exports are usually the faster choice; on NVIDIA GPUs, see [TensorRT](tensorrt.md).

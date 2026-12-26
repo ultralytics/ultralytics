@@ -158,7 +158,7 @@ The pretrained [YOLO26 OBB](../tasks/obb.md) models, trained at `imgsz=1024`, we
 - **`tile=1024`** was the most accurate setting for four of the five models and within 0.3 mAP of the best for YOLO26n-obb. Against `imgsz=4096` it scored 2.7 to 3.6 mAP higher, ran 1.3 to 1.5 times faster, and used 1.5 to 4.2 times less GPU memory.
 - **`imgsz=4096`** took 4.0 to 4.9 times longer than `imgsz=2048` and scored higher only on YOLO26n-obb.
 - **`tile=2048`** with `imgsz=1024` scored 0.3 to 0.9 mAP higher than `imgsz=2048` and ran 1.1 to 1.3 times slower.
-- **`tile=768`**, a window smaller than the training size, scored 0.3 mAP higher than `tile=1024` on YOLO26n-obb and 0.4 to 0.7 lower on the other four models, and took 1.9 to 2.3 times longer.
+- **`tile=768`**, a window smaller than the training size, scored 0.3 mAP higher than `tile=1024` on YOLO26n-obb and 0.3 to 0.7 lower on the other four models, and took 1.9 to 2.3 times longer.
 
 ### Drone Images
 

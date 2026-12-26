@@ -303,11 +303,11 @@ The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines
 
 For NVIDIA Jetson and DGX Spark, see the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) and the [DGX Spark guide](../guides/nvidia-dgx-spark.md).
 
-Measured with `ultralytics` 8.4.211, TensorRT 11.4.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing.
+Except for the INT8 accuracy and the YOLO26n-obb accuracy, measured with `ultralytics` 8.4.211, TensorRT 11.4.0, PyTorch 2.15.0, and CUDA 13.2 at `batch=1`. Latency is the inference stage that `val` reports and does not include preprocessing or postprocessing.
 
 ### YOLO26s INT8 Accuracy on TensorRT 11.5
 
-Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **1.80 points**. Both engines used TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the one-to-one classification branch in floating point; the TensorRT 11.4 INT8 results in the benchmark tables above were measured with `ultralytics` 8.4.211, before the change.
+Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **1.80 points**. Both engines used TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the one-to-one classification branch in floating point.
 
 | One-to-one classification layers kept in floating point | mAP50-95 | mAP50 |
 | ------------------------------------------------------- | -------- | ----- |
@@ -330,7 +330,7 @@ Only on a GPU of the same model with the same TensorRT version. An engine is bui
 
 ### Should I export a TensorRT engine in FP16 or INT8?
 
-Start with FP16 (`quantize=16`). It needs no calibration data and keeps FP32 accuracy. In the [benchmarks](#fp32-fp16-and-int8-compared) on an NVIDIA RTX PRO 6000 Blackwell with TensorRT 11.4, FP16 reduced YOLO26s latency from 1.15 ms to 0.61 ms per image at the same 48.5 mAP<sup>val</sup> 50-95. INT8 (`quantize=8`) ran at 0.66 ms and 47.6 mAP<sup>val</sup> 50-95, so it was not faster than FP16 on that GPU, and it needs representative [calibration data](#exporting-tensorrt-with-int8-quantization) unless the checkpoint was trained with `quantize=8`. That [quantization-aware training](../guides/quantization-aware-training.md) recovered 0.4 to 0.7 mAP<sup>val</sup> 50-95 over calibrated INT8 with TensorRT 11.5. INT8 can pay off on other hardware: the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) list FP16 and INT8 results for embedded devices. Measure both precisions on your deployment device before you choose INT8.
+Start with FP16 (`quantize=16`). It needs no calibration data and keeps FP32 accuracy. In the [benchmarks](#fp32-fp16-and-int8-compared) on an NVIDIA RTX PRO 6000 Blackwell with TensorRT 11.4, FP16 reduced YOLO26s latency from 1.15 ms to 0.61 ms per image at the same 48.5 mAP<sup>val</sup> 50-95. INT8 (`quantize=8`) ran at 0.66 ms and scored 47.6 mAP<sup>val</sup> 50-95 with TensorRT 11.5, so it was not faster than FP16 on that GPU, and it needs representative [calibration data](#exporting-tensorrt-with-int8-quantization) unless the checkpoint was trained with `quantize=8`. That [quantization-aware training](../guides/quantization-aware-training.md) recovered 0.1 to 0.7 mAP<sup>val</sup> 50-95 over calibrated INT8. INT8 can pay off on other hardware: the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) list FP16 and INT8 results for embedded devices. Measure both precisions on your deployment device before you choose INT8.
 
 ### How do I run batches or different image sizes with a TensorRT engine?
 

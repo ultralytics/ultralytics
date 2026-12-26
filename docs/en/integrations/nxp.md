@@ -351,7 +351,7 @@ Sizes of the YOLO26 detection exports at `imgsz=640`, in MB (10^6 bytes). The ex
 | YOLO26l | 53.2    | 26.4           | 25.3          |
 | YOLO26x | 118.7   | 57.8           | 57.2          |
 
-Measured with `ultralytics` 8.4.224, `eiq-neutron-sdk` 3.3.0, `litert-torch` 0.10.0, `ai-edge-litert` 2.3.0, `ai-edge-quantizer` 0.10.1, and PyTorch 2.14.1, on Python 3.13. The INT8 models ran at `batch=1`, the size they were exported with. PyTorch ran with `rect=False`, at the same input size as the exported model. On COCO, the dataset YAML set `val: val2017.txt` with the COCO `annotations` folder beside it, so the Ultralytics validator scored against the COCO JSON annotations and ignored crowd regions, as the COCO API does. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints measured with other settings.
+Measured with `ultralytics` 8.4.224 (8.4.258 for OBB, because 8.4.227 changed [how OBB validation is scored](../tasks/obb.md#val)), `eiq-neutron-sdk` 3.3.0, `litert-torch` 0.10.0, `ai-edge-litert` 2.3.0, `ai-edge-quantizer` 0.10.1, and PyTorch 2.14.1, on Python 3.13. The INT8 models ran at `batch=1`, the size they were exported with. PyTorch ran with `rect=False`, at the same input size as the exported model. On COCO, the dataset YAML set `val: val2017.txt` with the COCO `annotations` folder beside it, so the Ultralytics validator scored against the COCO JSON annotations and ignored crowd regions, as the COCO API does. The [YOLO26 model page](../models/yolo26.md) lists the accuracy of the PyTorch checkpoints measured with other settings.
 
 ## About NXP eIQ Neutron
 

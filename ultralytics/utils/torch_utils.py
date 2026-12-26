@@ -32,6 +32,7 @@ from ultralytics.utils import (
     MACOS,
     NUM_THREADS,
     PYTHON_VERSION,
+    SAFE_LOAD,
     TORCH_VERSION,
     TORCHVISION_VERSION,
     WINDOWS,
@@ -410,9 +411,12 @@ def fuse_deconv_and_bn(deconv, bn):
     return deconv.requires_grad_(False)
 
 
-def check_modelopt(requirements=("nvidia-modelopt>=0.44", "huggingface_hub")) -> None:  # QAT needs its [hf] import
-    """Install ModelOpt if needed, pinning torch so that ModelOpt can't replace it, and let it import on torch>=2.16."""
-    check_requirements(requirements, constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",))
+def check_modelopt(requirements=("nvidia-modelopt>=0.44", "huggingface_hub"), install=True) -> None:
+    """Install ModelOpt if needed, pinning torch so that ModelOpt can't replace it, and let it import on torch>=2.16.
+
+    ModelOpt's QAT code imports huggingface_hub, which it only declares under its heavy [hf] extra.
+    """
+    check_requirements(requirements, install=install, constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",))
     torch.jit.script = torch.jit._script.script  # ModelOpt imports this alias, removed in torch 2.16
 
 
@@ -520,7 +524,7 @@ def strip_qat(model: nn.Module) -> None:
 def restore_qat(model: nn.Module, state: dict[str, Any]) -> None:
     """Re-apply the fake-quantization captured by `qat_state` to a model, in place."""
     model = getattr(model, "student_model", model)  # distillation checkpoints quantize only the student
-    check_modelopt()
+    check_modelopt(install=not SAFE_LOAD)  # restricted loading never installs packages
     insert_qat(model)  # not ModelOpt's own saved state, which only the ModelOpt version that wrote it can open
     for name, amax in state["ranges"].items():
         model.get_submodule(name.rpartition(".")[0]).amax = amax

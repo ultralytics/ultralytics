@@ -402,7 +402,7 @@ class BaseTrainer:
         freeze_layer_names = [f"model.{x}." for x in freeze_list] + always_freeze_names
         if isinstance(unwrap_model(self.model), DistillationModel):
             freeze_layer_names.append("teacher_model.")
-        self.freeze_layer_names = ["model."] if self.args.quantize == 8 else freeze_layer_names  # QAT fixes BN stats
+        self.freeze_layer_names = freeze_layer_names
         for k, v in self.model.named_parameters():
             # v.register_hook(lambda x: torch.nan_to_num(x))  # NaN to 0 (commented for erratic training results)
             if any(x in k for x in freeze_layer_names):
@@ -790,9 +790,10 @@ class BaseTrainer:
     def _model_train(self):
         """Set model in training mode."""
         self.model.train()
-        # Freeze BN stat
+        # Freeze BN stats, in every layer for QAT, where updating them loses accuracy
+        frozen = [""] if self.args.quantize == 8 else self.freeze_layer_names
         for n, m in self.model.named_modules():
-            if any(filter(lambda f: f in n, self.freeze_layer_names)) and isinstance(m, nn.BatchNorm2d):
+            if any(f in n for f in frozen) and isinstance(m, nn.BatchNorm2d):
                 m.eval()
 
     def save_model(self):
@@ -1225,7 +1226,7 @@ class BaseTrainer:
         Args:
             model (torch.nn.Module): The model for which to build an optimizer.
             name (str, optional): The name of the optimizer to use. If 'auto', the optimizer is selected based on the
-                number of iterations.
+                number of iterations, and is always AdamW for quantization-aware training.
             lr (float, optional): The learning rate for the optimizer.
             momentum (float, optional): The momentum factor for the optimizer.
             decay (float, optional): The weight decay for the optimizer.

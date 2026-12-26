@@ -233,9 +233,6 @@ def modelopt_quantize_onnx(
             from modelopt.onnx.autocast import convert_to_f16
 
             onnx.save(convert_to_f16(onnx.load(out_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
-        # ModelOpt patches ONNX Runtime's quantizer in place, which breaks later INT8 exports, so unload both
-        for m in [m for m in sys.modules if m.startswith(("onnxruntime.quantization", "modelopt.onnx.quantization"))]:
-            del sys.modules[m]
         return out_file
 
     from modelopt.onnx import autocast
@@ -388,7 +385,11 @@ def onnx2engine(
     # TensorRT 11 is strongly-typed and removed the FP16/INT8 builder flags and INT8 calibrator, so reduced
     # precision must be baked into the ONNX graph with NVIDIA ModelOpt before parsing (FP16 AutoCast, INT8 Q/DQ)
     if is_trt11 and (use_int8 or (use_fp16 and not fp16_onnx)):
-        onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix, nms)
+        try:
+            onnx_file = modelopt_quantize_onnx(onnx_file, 16 if qdq else quantize, dataset, shape, dynamic, prefix, nms)
+        finally:  # ModelOpt patches ONNX Runtime's quantizer in place, which breaks later INT8 exports, so unload both
+            for m in [m for m in sys.modules if re.match(r"(onnxruntime|modelopt\.onnx)\.quantization", m)]:
+                del sys.modules[m]
 
     # Read ONNX file
     parser = trt.OnnxParser(network, logger)

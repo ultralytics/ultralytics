@@ -1248,6 +1248,8 @@ class BaseTrainer:
             nc = self.data.get("nc", 10)  # number of classes
             lr_fit = round(0.002 * 5 / (4 + nc), 6)  # lr0 fit equation to 6 decimal places
             name, lr, momentum = ("MuSGD", 0.01, 0.9) if iterations > 10000 else ("AdamW", lr_fit, 0.9)
+            if self.args.quantize == 8:  # QAT only adapts trained weights to INT8, larger steps lose accuracy
+                name, lr = "AdamW", 0.000001
             self.args.optimizer, self.args.lr0 = name, lr  # resume rebuilds this choice from train_args
             self.args.warmup_bias_lr = 0.0  # start bias warmup at zero
 

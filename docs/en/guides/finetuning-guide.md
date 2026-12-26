@@ -95,6 +95,7 @@ The default `optimizer=auto` setting selects the optimizer and learning rate bas
 
 - **10,000 iterations or fewer** (small datasets or few epochs): AdamW with lr=0.01/(4 + number of classes)
 - **More than 10,000 iterations** (large datasets): [MuSGD](../reference/optim/muon.md) (a [hybrid Muon+SGD optimizer](https://www.ultralytics.com/blog/how-ultralytics-yolo26-trains-smarter-with-progloss-stal-and-musgd)) with lr=0.01
+- **Any length with `quantize=8`** ([quantization-aware training](quantization-aware-training.md)): AdamW with lr=0.000001
 
 For most fine-tuning tasks, the default setting works well without any manual tuning. Consider setting the optimizer explicitly when:
 

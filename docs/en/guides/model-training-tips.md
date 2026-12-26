@@ -98,7 +98,7 @@ Mixed precision training is straightforward when working with YOLO26: AMP is alr
 
 ### Quantization-Aware Training
 
-Mixed precision speeds up training, while quantization-aware training (QAT) prepares a model for INT8 deployment. Train as usual first, then fine-tune the result for a few epochs with `quantize=8` and a small learning rate so its weights adapt to INT8 rounding. QAT checkpoints export to ONNX and TensorRT only. See [Quantization-Aware Training](quantization-aware-training.md) for the settings.
+Mixed precision speeds up training, while quantization-aware training (QAT) prepares a model for INT8 deployment. Train as usual first, then fine-tune the result for a few epochs with `quantize=8` so its weights adapt to INT8 rounding. QAT checkpoints export to ONNX and TensorRT only. See [Quantization-Aware Training](quantization-aware-training.md) for the command and COCO results.
 
 ### Pretrained Weights
 

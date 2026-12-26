@@ -22,29 +22,20 @@ Start from a trained checkpoint, either your own `best.pt` or a pretrained model
 
         if __name__ == "__main__":
             model = YOLO("path/to/best.pt")  # your trained checkpoint
-            model.train(
-                data="path/to/data.yaml",
-                quantize=8,
-                epochs=5,
-                batch=64,
-                optimizer="AdamW",
-                lr0=0.000001,
-                warmup_epochs=0,
-                mosaic=0.0,
-            )
+            model.train(data="path/to/data.yaml", quantize=8, epochs=5)
             model.export(format="engine", quantize=8)  # or format="onnx"
         ```
 
     === "CLI"
 
         ```bash
-        yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 batch=64 optimizer=AdamW lr0=0.000001 warmup_epochs=0 mosaic=0.0
+        yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5
 
         # Use the best.pt path that the training run prints
         yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8 # or format=onnx
         ```
 
-The export needs no calibration data because the checkpoint carries its INT8 ranges. [NVIDIA ModelOpt](https://github.com/NVIDIA/Model-Optimizer) is installed on first use.
+With `quantize=8`, training picks an optimizer and a learning rate that suit QAT, so no other setting has to change. The export needs no calibration data because the checkpoint carries its INT8 ranges. [NVIDIA ModelOpt](https://github.com/NVIDIA/Model-Optimizer) is installed on first use.
 
 ## When to Use QAT
 
@@ -63,7 +54,7 @@ If FP16 is fast enough on your hardware, use `quantize=16` instead. It keeps nea
 
 ## Results on COCO
 
-mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ exports were calibrated with `data=coco.yaml fraction=0.1`, and the QAT checkpoints were fine-tuned with the recipe above for one epoch:
+mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ exports were calibrated with `data=coco.yaml fraction=0.1`, and the QAT checkpoints were fine-tuned with `quantize=8 epochs=1` and otherwise default settings:
 
 | Model     | FP32 | ONNX PTQ | ONNX QAT | TensorRT PTQ | TensorRT QAT |
 | --------- | ---- | -------- | -------- | ------------ | ------------ |
@@ -81,28 +72,23 @@ Results differ with the dataset, export format, and hardware, so [measure your o
 
 ??? note "Benchmark setup"
 
-    Ultralytics 8.4.259, PyTorch 2.16, NVIDIA ModelOpt 0.49, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA RTX PRO 6000 Blackwell GPUs. Batch size 64, and 32 for YOLO26x. One epoch is 1,849 steps at batch size 64.
+    Ultralytics 8.4.260, PyTorch 2.16, NVIDIA ModelOpt 0.49, ONNX Runtime 1.30, and TensorRT 11.5 on NVIDIA RTX PRO 6000 Blackwell GPUs. Training used batch size 64 (1,849 steps per epoch), and 32 for YOLO26x.
 
 ## How It Works
 
 1. **Calibrate.** Before the first epoch, training runs 8 batches through the model and sets the INT8 range of each quantized activation and weight. An activation range covers 99.995% of the values it sees, so a few extreme peaks do not coarsen all the others.
-2. **Fine-tune.** Every forward pass rounds those values to INT8 steps, a technique called fake quantization. The ranges stay fixed while the weights adapt to the rounding error.
+2. **Fine-tune.** Every forward pass rounds those values to INT8 steps, a technique called fake quantization. The ranges and the [batch normalization](https://www.ultralytics.com/glossary/batch-normalization) statistics stay fixed while the weights adapt to the rounding error.
 3. **Export.** The ranges are saved in the checkpoint. ONNX and TensorRT exports write them into the graph as quantize and dequantize (Q/DQ) nodes.
 
 The output layers of the head stay in floating point, because rounding them costs the most accuracy.
 
 ## Recipe Settings
 
-QAT adjusts a model that is already trained, so it needs a short run with a small learning rate. These settings differ from a normal training run:
+QAT adjusts a model that is already trained, so it needs a short run with a small learning rate:
 
-| Argument        | Value   | Why                                                                                                                                        |
-| --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `quantize`      | `8`     | Turns on QAT                                                                                                                               |
-| `epochs`        | `5`     | The weights only need to adapt to INT8. On a dataset as large as COCO, one epoch is enough                                                 |
-| `optimizer`     | `AdamW` | Must be set explicitly, because `optimizer=auto` ignores `lr0`                                                                             |
-| `lr0`           | `1e-6`  | Larger steps move a trained model away from its best weights. With `1e-5`, YOLO26m was 0.5 mAP below its starting accuracy after one epoch |
-| `warmup_epochs` | `0`     | Warmup starts the biases at `warmup_bias_lr=0.1`, which is far above `lr0`                                                                 |
-| `mosaic`        | `0.0`   | Trains and calibrates on images that look like deployment images                                                                           |
+- **Epochs:** 5 epochs suit most datasets, because the weights only need to adapt to INT8. On a dataset as large as COCO, one epoch is enough.
+- **Learning rate:** the default `optimizer=auto` selects AdamW with a learning rate of `1e-6` for QAT. Larger steps move a trained model away from its best weights: @lr@
+- **Your own optimizer:** if you set `optimizer` and `lr0` yourself, also set `warmup_bias_lr=0`. Its default of `0.1` starts the bias warmup far above a QAT learning rate and [costs accuracy on small datasets](https://github.com/ultralytics/ultralytics/pull/27748).
 
 Lower `batch` if you run out of GPU memory. See [Train settings](../modes/train.md#train-settings) for every argument.
 

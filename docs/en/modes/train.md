@@ -136,7 +136,7 @@ yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=mps
 If you will deploy in INT8 with ONNX or TensorRT and the exported model loses accuracy, fine-tune your trained checkpoint with `quantize=8`. The weights adapt to INT8 rounding, and the export needs no calibration data:
 
 ```bash
-yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5 optimizer=AdamW lr0=0.000001 warmup_epochs=0 mosaic=0.0
+yolo train model=path/to/best.pt data=path/to/data.yaml quantize=8 epochs=5
 ```
 
 See the [Quantization-Aware Training guide](../guides/quantization-aware-training.md) for the full recipe, COCO results, and supported export formats.
@@ -251,7 +251,7 @@ In YOLO26, **MuSGD** is a [hybrid optimizer](https://www.ultralytics.com/blog/ho
 
 Linear weights (2D) and convolutional filters (4D, reshaped to 2D) receive both updates. Other parameters, including biases and batch normalization weights, use SGD.
 
-[`BaseTrainer.build_optimizer`](../reference/engine/trainer.md#ultralytics.engine.trainer.BaseTrainer.build_optimizer) with `optimizer=auto` selects MuSGD above 10,000 estimated iterations and AdamW otherwise. To use MuSGD on a short run, set `optimizer=MuSGD`.
+[`BaseTrainer.build_optimizer`](../reference/engine/trainer.md#ultralytics.engine.trainer.BaseTrainer.build_optimizer) with `optimizer=auto` selects MuSGD above 10,000 estimated iterations and AdamW otherwise. [Quantization-aware training](../guides/quantization-aware-training.md) always gets AdamW. To use MuSGD on a short run, set `optimizer=MuSGD`.
 
 Since Ultralytics 8.4.251, MuSGD replays its orthogonalized update as a CUDA graph when it trains on a CUDA GPU with PyTorch 2.14 or newer. On an NVIDIA RTX PRO 6000 Blackwell with PyTorch 2.16 and CUDA 13.2, this cut the median warm optimizer step from 7.15 ms to 2.12 ms, at the cost of about 12 ms of setup on the first step and 50 MiB more reserved CUDA memory. Only the optimizer step gets faster, not the forward and backward passes.
 

@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import cv2
+
 from ultralytics.solutions.solutions import BaseSolution, SolutionAnnotator, SolutionResults
 from ultralytics.utils.plotting import colors
 
@@ -65,8 +67,8 @@ class QueueManager(BaseSolution):
             # Draw bounding box and label
             annotator.box_label(box, label=self.adjust_box_label(cls, conf, track_id), color=colors(track_id, True))
         if self.region_length >= 3 and len(self.track_ids):
-            centers = self._box_centers()[: len(self.track_ids)]
-            self.counts = int(self._shapely.contains_xy(self.r_s, centers[:, 0], centers[:, 1]).sum())
+            centers = self._box_centers()[: len(self.track_ids)].tolist()
+            self.counts = sum(cv2.pointPolygonTest(self.r_s, c, False) > 0 for c in centers)
 
         # Display queue counts
         annotator.queue_counts_display(

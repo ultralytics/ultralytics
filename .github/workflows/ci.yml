@@ -167,7 +167,7 @@ jobs:
           - os: ubuntu-latest
             python: "3.15"
             torch: latest
-            extras: solutions # onnxruntime and openvino have no cp315 wheels yet
+            package: . # onnxruntime and openvino have no cp315 wheels yet
     steps:
       - uses: actions/checkout@v7
       - uses: ultralytics/actions/setup-uv@main
@@ -180,8 +180,8 @@ jobs:
           if [ "${{ matrix.torch }}" != "latest" ]; then
               torch="torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }}"
           fi
-          uv pip install -e ".[${{ matrix.extras || 'export-base,export-openvino,solutions' }}]" \
-            $torch aiohttp pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
+          uv pip install -e "${{ matrix.package || '.[export-base,export-openvino]' }}" \
+            $torch pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
             ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.13' && 'faster-coco-eval' || '' }} \
             --torch-backend cpu
       - name: Check environment
@@ -197,7 +197,7 @@ jobs:
           # --max-worker-restart=0 fails fast on a worker crash: loadfile re-queues the crashed test onto replacement
           # workers (pytest-dev/pytest-xdist#1371), which crash-loop or hang instead of adding coverage
           workers=${{ (matrix.os == 'macos-latest' || endsWith(matrix.os, '-arm')) && '2' || 'auto' }}
-          # Python 3.15 skips ONNX Runtime and OpenVINO tests until cp315 wheels ship (then drop this and the 3.15 extras):
+          # Python 3.15 skips ONNX Runtime and OpenVINO tests until cp315 wheels ship (then drop this and the 3.15 package):
           # https://github.com/microsoft/onnxruntime/issues/33271, https://github.com/openvinotoolkit/openvino/issues/38721
           skip=""
           [[ "${{ matrix.python }}" == "3.15" ]] && skip="not (test_export_onnx or test_export_stedgeai or test_export_openvino or test_utils_benchmarks or test_multichannel or test_grayscale)"
@@ -353,8 +353,8 @@ jobs:
           if [ "${{ matrix.torch }}" != "latest" ]; then
             torch="torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }}"
           fi
-          uv pip install -e ".[export-base,export-openvino,solutions${legacy_extra}]" $torch \
-            aiohttp faster-coco-eval mlflow pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
+          uv pip install -e ".[export-base,export-openvino${legacy_extra}]" $torch \
+            faster-coco-eval mlflow pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
             --torch-backend cpu
       - name: Check environment
         run: |
@@ -688,7 +688,7 @@ jobs:
       - name: Install pip packages
         run: |
           VERSION=$(python -c "from importlib.metadata import version; print(version('ultralytics'))")
-          uv pip install pytest "ultralytics[export-base,export-openvino,solutions]==${VERSION}" "git+https://github.com/ultralytics/CLIP.git"
+          uv pip install pytest "ultralytics[export-base,export-openvino]==${VERSION}" "git+https://github.com/ultralytics/CLIP.git"
       - name: Check environment
         run: conda list
       - name: Test benchmark CLI

@@ -202,8 +202,7 @@ def _cosine_distance(tracks: list[TTSTrack], dets: list[TTSTrack]) -> np.ndarray
     dfeat = [d.curr_feat for d in dets]
     dim = next((f.shape[0] for f in (*tfeat, *dfeat) if f is not None), 128)
     zeros = np.zeros(dim, dtype=np.float32)
-    # Pin float32 as `matching.embedding_distance` does: an unpinned stack inherits the encoder's dtype, so a
-    # half-precision ReID backend (`quantize=16`, or a float16 ONNX model) would decide this cost matrix' precision.
+    # Pin float32 as `matching.embedding_distance` does, so `quantize=16` features do not set this matrix' precision.
     T = np.asarray([f if f is not None else zeros for f in tfeat], dtype=np.float32)
     D = np.asarray([f if f is not None else zeros for f in dfeat], dtype=np.float32)
     valid = np.array([f is not None for f in tfeat])[:, None] & np.array([f is not None for f in dfeat])[None, :]
@@ -444,7 +443,7 @@ class TRACKTRACK:
         Args:
             results (Any): NumPy-backed detections (e.g. `Boxes` or `OBB` after `.cpu().numpy()`) exposing `conf`,
                 `cls`, and `xywh` (or `xywhr`), and supporting boolean indexing.
-            img (np.ndarray | None): Current BGR frame, used for GMC and external ReID models.
+            img (np.ndarray | None): Current BGR frame, used for GMC.
             dets_del (tuple[np.ndarray, np.ndarray, np.ndarray] | None): Optional `(xywh, conf, cls)` detections
                 (`xywhr` for OBB) dropped by tight NMS and recovered with a looser NMS, used as extra
                 low-priority candidates.

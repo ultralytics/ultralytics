@@ -273,7 +273,7 @@ class BYTETracker:
         Args:
             results (Any): NumPy-backed detections (e.g. `Boxes` or `OBB` after `.cpu().numpy()`) exposing `conf`,
                 `cls`, and `xywh` (or `xywhr`), and supporting boolean indexing.
-            img (np.ndarray | None): Current BGR frame, used for GMC and external ReID models.
+            img (np.ndarray | None): Current BGR frame, used for GMC.
             feats (np.ndarray | None): Optional per-detection features of the detector, used when `with_reid` is on.
             **kwargs (Any): Additional tracker-specific inputs, ignored by BYTETracker.
 

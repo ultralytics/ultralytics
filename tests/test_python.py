@@ -788,7 +788,7 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
 def test_track_reid_auto_user_detections(tracker_type):
-    """Native ReID must track user-supplied detections cleanly without encoding raw frame rows."""
+    """ReID trackers must track user-supplied detections, which carry no appearance features."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
     from ultralytics.utils import ROOT, YAML, IterableSimpleNamespace

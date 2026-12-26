@@ -547,6 +547,7 @@ nav:
           - Apple Core ML: integrations/coreml.md
           - Baidu PaddlePaddle: integrations/paddlepaddle.md
           - ExecuTorch: integrations/executorch.md
+          - ExportedProgram: integrations/pt2.md
           - Google LiteRT: integrations/litert.md
           - Intel OpenVINO: integrations/openvino.md
           - NVIDIA TensorRT: integrations/tensorrt.md

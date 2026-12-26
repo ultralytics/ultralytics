@@ -330,9 +330,10 @@ class TaskAlignedAssigner(nn.Module):
     def widen_thin_boxes(self, wh, mask_gt):
         """Widen thin ground truth boxes in place and return the finest stride that may predict each one.
 
-        An anchor reaches reg_max - 1 strides to each side (the DFL range), so a long box needs a coarse level. The centers
-        of that level can all miss a thin box, which finer levels would then cut short. A DFL box also has to contain its
-        center, so boxes under a third of a cell thick stay on finer levels: the coarse one could more than double them.
+        An anchor reaches reg_max - 1 strides to each side (the DFL range), so a long box needs a coarse level. The
+        centers of that level can all miss a thin box, which finer levels would then cut short. A DFL box also has to
+        contain its center, so boxes under a third of a cell thick stay on finer levels: the coarse one could more than
+        double them.
 
         Args:
             wh (torch.Tensor): Ground truth box sides in pixels, shape (b, n_boxes, 2), modified in place.

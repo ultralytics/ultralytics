@@ -152,10 +152,10 @@ def check_tensorrt_11() -> bool:
     The version comes from the package metadata, because importing TensorRT before the ONNX export can crash it
     https://github.com/ultralytics/ultralytics/issues/7016
     """
-    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports, <11 on JetPack (unsupported)
+    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports
     # https://github.com/ultralytics/ultralytics/issues/22873
     if is_jetson(jetpack=7) or is_dgx():
-        check_tensorrt("10.15,<11" if IS_JETSON else "10.15")
+        check_tensorrt("10.15")
     elif not find_spec("tensorrt"):
         check_tensorrt()
     # NVIDIA containers still list their own `tensorrt` after check_tensorrt installs another version over it

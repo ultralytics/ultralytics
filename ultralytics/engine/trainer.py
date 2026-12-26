@@ -1266,7 +1266,7 @@ class BaseTrainer:
             g = [x.values() for x in g[:3]]  # convert to list of params
 
         if name in {"Adam", "Adamax", "AdamW", "NAdam", "RAdam"}:
-            optim_args = {"lr": lr, "betas": (momentum, 0.999), "weight_decay": 0.0}
+            optim_args = {"lr": lr, "betas": (float(momentum), 0.999), "weight_decay": 0.0}
         elif name == "RMSprop":
             optim_args = {"lr": lr, "momentum": momentum}
         elif name == "SGD" or name == "MuSGD":

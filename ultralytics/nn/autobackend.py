@@ -109,6 +109,7 @@ class AutoBackend(nn.Module):
             | --------------------- | ---------------------- |
             | PyTorch               | *.pt                   |
             | TorchScript           | *.torchscript          |
+            | ExportedProgram       | *.pt2                  |
             | ONNX Runtime          | *.onnx                 |
             | ONNX OpenCV DNN       | *.onnx (dnn=True)      |
             | OpenVINO              | *_openvino_model/      |
@@ -164,6 +165,7 @@ class AutoBackend(nn.Module):
     _BACKEND_MAP = {
         "pt": PyTorchBackend,
         "torchscript": TorchScriptBackend,
+        "pt2": TorchScriptBackend,
         "onnx": ONNXBackend,
         "dnn": ONNXBackend,  # Special case: ONNX with DNN
         "openvino": OpenVINOBackend,
@@ -241,7 +243,7 @@ class AutoBackend(nn.Module):
         if (
             isinstance(device, torch.device)
             and device.type == "cuda"
-            and format not in {"pt", "torchscript", "engine", "onnx", "paddle"}
+            and format not in {"pt", "pt2", "torchscript", "engine", "onnx", "paddle"}
             and torch.cuda.is_available()
         ):
             device = torch.device("cpu")
@@ -394,7 +396,7 @@ class AutoBackend(nn.Module):
         """
         from ultralytics.utils.nms import non_max_suppression
 
-        if self.format in {"pt", "torchscript", "onnx", "engine", "saved_model", "pb", "triton"} and (
+        if self.format in {"pt", "pt2", "torchscript", "onnx", "engine", "saved_model", "pb", "triton"} and (
             self.device.type != "cpu" or self.format in {"triton", "torchscript"}
         ):
             im = (
@@ -450,7 +452,7 @@ class AutoBackend(nn.Module):
 
     def eval(self) -> AutoBackend:
         """Set the backend model to evaluation mode if supported."""
-        if hasattr(self.backend, "model") and hasattr(self.backend.model, "eval"):
+        if self.format in {"pt", "torchscript"}:  # exported programs keep their traced mode and raise on eval()
             self.backend.model.eval()
         return super().eval()
 

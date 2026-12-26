@@ -11,6 +11,8 @@ from ultralytics.utils import LOGGER
 from ultralytics.utils.checks import check_version
 from ultralytics.utils.torch_utils import TORCH_2_9
 
+from .torchscript import torch2exported_program
+
 
 def torch2openvino(
     model: torch.nn.Module,
@@ -52,30 +54,7 @@ def torch2openvino(
     if TORCH_2_9 and check_version(ov.__version__, "2026.5.0") and type(model).__name__ != "NMSModel":
         from openvino.frontend.pytorch import ConversionExtension
 
-        Dim = torch.export.Dim
-        inputs = list(im) if isinstance(im, (list, tuple)) else [im]
-        stride = int(torch.as_tensor(getattr(model, "stride", 1)).max()) if dynamic is True else 1
-        specs = []
-        for j, t in enumerate(inputs):
-            if isinstance(dynamic, (list, tuple)):
-                dims = {i: Dim.AUTO for i, v in enumerate(dynamic[j]) if v == -1}
-            elif dynamic:
-                dims = {
-                    i: stride * Dim(f"d{j}_{i}", min=1)
-                    if t.ndim == 4 and i >= 2 and stride > 1 and t.shape[i] % stride == 0
-                    else Dim.AUTO
-                    for i in ((0, 2, 3) if t.ndim == 4 else (0,))
-                }
-            else:
-                dims = {}
-            # Expand size-1 dynamic dims (and size-stride spatial dims) to 2x so torch.export avoids 0/1 specialization
-            reps = [
-                2 if i in dims and s == (stride if t.ndim == 4 and i >= 2 else 1) else 1 for i, s in enumerate(t.shape)
-            ]
-            if any(r > 1 for r in reps):
-                inputs[j] = t.repeat(*reps)
-            specs.append(dims or None)
-        ep = torch.export.export(model, tuple(inputs), dynamic_shapes=tuple(specs) if any(specs) else None)
+        ep = torch2exported_program(model, im, dynamic=dynamic)
         # OpenVINO's FX frontend lacks built-in translators for torch.sym_min / torch.sym_max from dynamic min/max
         exts = [
             ConversionExtension(str(fn), lambda ctx, op=op: op(ctx.get_input(0), ctx.get_input(1)).outputs())

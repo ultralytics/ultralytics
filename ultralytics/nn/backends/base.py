@@ -154,8 +154,8 @@ class BaseBackend(ABC):
         """Read Ultralytics metadata from an export without loading it or importing its framework.
 
         Single-file formats embed metadata in a length-prefixed JSON header (``.engine``), a zip entry
-        (``.torchscript``, ``.tflite``) or protobuf string map entries (``.onnx``, ``.mlpackage``), and every other
-        format writes a ``metadata.yaml`` sidecar beside or inside the export. Core AI has its own
+        (``.torchscript``, ``.pt2``, ``.tflite``) or protobuf string map entries (``.onnx``, ``.mlpackage``), and every
+        other format writes a ``metadata.yaml`` sidecar beside or inside the export. Core AI has its own
         ``metadata.json`` inside the ``.aimodel`` asset and MNN its flatbuffer ``bizCode`` string. Triton serves it over
         HTTP, so it is not read here.
 
@@ -172,12 +172,12 @@ class BaseBackend(ABC):
         try:
             if suffix == ".engine":  # 4-byte little-endian length then that many bytes of JSON
                 return BaseBackend.engine_header(p)[1]
-            if suffix in {".tflite", ".torchscript"}:  # metadata appended to or saved inside the model zip
+            if suffix in {".tflite", ".torchscript", ".pt2"}:  # metadata appended to or saved inside the model zip
                 with zipfile.ZipFile(p) as z:
                     names = z.namelist()
                     if "metadata.json" in names:  # litert-torch and single-file tflite exports
                         return json.loads(z.read("metadata.json"))
-                    name = next((n for n in names if n.endswith("extra/config.txt")), None)  # torch.jit extra file
+                    name = next((n for n in names if n.endswith("extra/config.txt")), None)  # torch extra file
                     return json.loads(z.read(name)) if name else ast.literal_eval(z.read(names[0]).decode())
             if suffix == ".onnx" or p.name.lower().endswith(
                 ("_imx_model", "_xilinx_model")

@@ -47,9 +47,10 @@ def skip_rpi_semantic(task):
 
 
 @pytest.mark.parametrize("nms", [None, False])
-def test_export_torchscript(nms, isolated_model):
-    """Test YOLO model export to TorchScript format for compatibility and correctness."""
-    file = YOLO(isolated_model).export(format="torchscript", imgsz=32, nms=nms)
+@pytest.mark.parametrize("fmt", ["torchscript"] + ["pt2"] * TORCH_2_9)
+def test_export_torchscript(fmt, nms, isolated_model):
+    """Test YOLO model export to TorchScript and ExportedProgram formats for compatibility and correctness."""
+    file = YOLO(isolated_model).export(format=fmt, imgsz=32, nms=nms)
     model = YOLO(file)
     model(SOURCE, imgsz=32)  # exported model inference
     model(SOURCE, imgsz=64)  # predictor reuse must keep the fixed export imgsz
@@ -311,18 +312,20 @@ def test_export_onnx_semantic_dnn():
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    "task, dynamic, batch, nms",
+    "fmt, task, dynamic, batch, nms",
     [  # generate all combinations except for exclusion cases
-        (task, dynamic, batch, nms)
-        for task, dynamic, batch, nms in product(TASKS, [False, True], [1, 2], [None, True, False])
-        if not (task == "classify" and nms is True)
+        (fmt, task, dynamic, batch, nms)
+        for fmt, task, dynamic, batch, nms in product(
+            ["torchscript"] + ["pt2"] * TORCH_2_9, TASKS, [False, True], [1, 2], [None, True, False]
+        )
+        if not (nms is True and (task == "classify" or fmt == "pt2"))
     ],
 )
-def test_export_torchscript_matrix(task, dynamic, batch, nms, tmp_path):
-    """Test YOLO model export to TorchScript format under varied configurations."""
+def test_export_torchscript_matrix(fmt, task, dynamic, batch, nms, tmp_path):
+    """Test YOLO model export to TorchScript and ExportedProgram formats under varied configurations."""
     skip_rpi_semantic(task)
     file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])).export(
-        format="torchscript", imgsz=32, dynamic=dynamic, batch=batch, nms=nms
+        format=fmt, imgsz=32, dynamic=dynamic, batch=batch, nms=nms
     )
     YOLO(file)([SOURCE] * batch, imgsz=64 if dynamic else 32)  # exported model inference
     Path(file).unlink()  # cleanup

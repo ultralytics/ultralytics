@@ -94,7 +94,7 @@ jobs:
           run: |
             # Pin PNNX until 20260704 NCNN inference segfault is fixed: https://github.com/pnnx/pnnx/issues/293
             uv pip install -e ".[export,export-executorch,export-coreai]" \
-              ncnn pnnx==20260526 "coverage[toml]" \
+              MNN ncnn pnnx==20260526 "paddlepaddle>=3.0.0,<3.3.0" x2paddle six "coverage[toml]" \
               --torch-backend cpu
       - name: Check environment
         run: |

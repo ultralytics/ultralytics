@@ -64,6 +64,7 @@ def test_export(monkeypatch, tmp_path):
             None,
         ),
         (obb.OBBTrainer, obb.OBBValidator, obb.OBBPredictor, "dota8.yaml", "yolo26n-obb.yaml", None),
+        (obb.OBBTrainer, obb.OBBValidator, obb.OBBPredictor, "dota8.yaml", "yolo11n-obb.yaml", None),  # DFL head
         (pose.PoseTrainer, pose.PoseValidator, pose.PosePredictor, "coco8-pose.yaml", "yolo26n-pose.yaml", None),
         (
             semantic.SemanticSegmentationTrainer,

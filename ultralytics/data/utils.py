@@ -619,31 +619,35 @@ def polygons2masks_overlap(
     if not len(segments):
         return masks, np.empty(0, dtype=np.int64)
     areas = np.zeros(len(segments), dtype=np.int64)
-    ms = []
+    ms = [None] * len(segments)
+    if r != 1:
+        canvas = np.zeros(imgsz, dtype=np.uint8)
+        resized = np.empty((nh, nw), dtype=np.uint8)
     for k, seg in enumerate(segments):
+        pts = np.ascontiguousarray(seg, dtype=np.int32).reshape(-1, 2)
+        x, y, bw, bh = cv2.boundingRect(pts)
+        x0, y0 = max(0, x), max(0, y)
+        x1, y1 = min(w, x + bw), min(h, y + bh)
+        if x0 >= x1 or y0 >= y1:
+            continue
         if r == 1:
-            pts = np.asarray(seg, dtype=np.int32).reshape(-1, 2)
-            if not len(pts):
-                ms.append(None)
-                continue
-            x0, y0 = max(0, int(pts[:, 0].min())), max(0, int(pts[:, 1].min()))
-            x1, y1 = min(w, int(pts[:, 0].max()) + 1), min(h, int(pts[:, 1].max()) + 1)
-            if x0 >= x1 or y0 >= y1:
-                ms.append(None)
-                continue
             sub = np.zeros((y1 - y0, x1 - x0), dtype=np.uint8)
             cv2.fillPoly(sub, [pts], color=1, offset=(-x0, -y0))
-            ms.append((y0, y1, x0, x1, sub))
-            areas[k] = int(sub.sum())
         else:
-            mask = polygon2mask(imgsz, [seg.reshape(-1)], downsample_ratio=r, color=1)
-            ms.append((0, nh, 0, nw, mask))
-            areas[k] = int(mask.sum())
+            # Resize the full canvas to preserve platform-specific rounding, then retain and clear only the bbox.
+            cv2.fillPoly(canvas, [pts], color=1)
+            cv2.resize(canvas, (nw, nh), dst=resized)
+            canvas[y0:y1, x0:x1] = 0
+            x0, y0 = x0 * nw // w, y0 * nh // h
+            x1, y1 = (x1 * nw + w - 1) // w, (y1 * nh + h - 1) // h
+            sub = resized[y0:y1, x0:x1].copy()
+        ms[k] = (y0, y1, x0, x1, sub)
+        areas[k] = cv2.countNonZero(sub)
     index = np.argsort(-areas)
     for i, k in enumerate(index, 1):
-        if ms[k] is not None:
-            y0, y1, x0, x1, sub = ms[k]
-            masks[y0:y1, x0:x1][sub != 0] = i
+        if m := ms[k]:
+            y0, y1, x0, x1, sub = m
+            masks[y0:y1, x0:x1][sub.view(bool)] = i
     return masks, index
 
 

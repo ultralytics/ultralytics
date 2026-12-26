@@ -2232,6 +2232,9 @@ class NMSModel(torch.nn.Module):
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
                 mask, score = torch.logical_or(mask, top), score * mask
             mask = mask.nonzero()[:, 0]  # one shared index, as TensorRT fails on four separate boolean selections
+            if self.obb and self.args.format == "engine":  # TensorRT sorts at most 3840 boxes
+                top = score.topk(torch._shape_as_tensor(score)[0].clamp(max=3840)).indices
+                mask = top[score[top] > self.args.conf]
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
             nmsbox = box.float()
             # `8.0` is the minimum value for correct obb NMS; a float so OpenVINO on ARM CPUs adds the offset in float

@@ -338,6 +338,8 @@ def convert_coco(
             from faster_coco_eval.core.mask import decode, segmToRle
 
         dropped = False
+        created_dirs: set[Path] = set()
+        row_fmts: dict[int, str] = {}
         # Write labels file
         for img_id, anns in TQDM(annotations.items(), desc=f"Annotations {json_file}"):
             img = images[img_id]
@@ -383,10 +385,20 @@ def convert_coco(
 
             # Write inside fn, absolute and '..' file_names (e.g. Label Studio upload paths) keep only the file name
             label_file = (fn / (f.name if f.anchor or ".." in f.parts else f)).with_suffix(".txt")
-            label_file.parent.mkdir(parents=True, exist_ok=True)  # file_name may include subfolders
+            parent = label_file.parent
+            if parent not in created_dirs:
+                parent.mkdir(parents=True, exist_ok=True)  # file_name may include subfolders
+                created_dirs.add(parent)
             with open(label_file, "a" if lvis else "x", encoding="utf-8") as file:  # "x" rejects images sharing a label
                 rows = keypoints if use_keypoints else segments if use_segments else bboxes
-                file.writelines(("%g " * len(line)).rstrip() % line + "\n" for line in dict.fromkeys(map(tuple, rows)))
+                lines = []
+                for line in dict.fromkeys(map(tuple, rows)):
+                    n = len(line)
+                    fmt = row_fmts.get(n)
+                    if fmt is None:
+                        fmt = row_fmts[n] = ("%g " * n)[:-1] + "\n"
+                    lines.append(fmt % line)
+                file.writelines(lines)
 
         if dropped and not use_keypoints:  # segments are unused when keypoints own the output
             LOGGER.warning(

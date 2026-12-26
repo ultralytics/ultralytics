@@ -402,7 +402,7 @@ class BaseTrainer:
         freeze_layer_names = [f"model.{x}." for x in freeze_list] + always_freeze_names
         if isinstance(unwrap_model(self.model), DistillationModel):
             freeze_layer_names.append("teacher_model.")
-        self.freeze_layer_names = freeze_layer_names
+        self.freeze_layer_names = ["model."] if self.args.quantize == 8 else freeze_layer_names  # QAT fixes BN stats
         for k, v in self.model.named_parameters():
             # v.register_hook(lambda x: torch.nan_to_num(x))  # NaN to 0 (commented for erratic training results)
             if any(x in k for x in freeze_layer_names):
@@ -791,9 +791,8 @@ class BaseTrainer:
         """Set model in training mode."""
         self.model.train()
         # Freeze BN stat
-        freeze_all = self.args.quantize == 8  # QAT ranges are calibrated with fixed statistics
         for n, m in self.model.named_modules():
-            if isinstance(m, nn.BatchNorm2d) and (freeze_all or any(f in n for f in self.freeze_layer_names)):
+            if any(filter(lambda f: f in n, self.freeze_layer_names)) and isinstance(m, nn.BatchNorm2d):
                 m.eval()
 
     def save_model(self):
@@ -1140,6 +1139,8 @@ class BaseTrainer:
             for saved, group in zip(ckpt["optimizer"]["param_groups"], self.optimizer.param_groups):
                 saved["fused"] = group.get("fused")  # runtime device, not the checkpoint, picks the kernel
             self.optimizer.load_state_dict(ckpt["optimizer"])
+            for p, state in self.optimizer.state.items():  # fused Adam needs its averages in the weights' memory layout
+                state.update({k: torch.empty_like(p).copy_(v) for k, v in state.items() if k.startswith("exp_avg")})
         if ckpt.get("scaler"):
             self.scaler.load_state_dict(ckpt["scaler"])
         if self.ema and ckpt.get("ema"):

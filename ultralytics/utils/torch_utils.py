@@ -410,12 +410,9 @@ def fuse_deconv_and_bn(deconv, bn):
     return deconv.requires_grad_(False)
 
 
-def check_modelopt() -> None:
-    """Install ModelOpt for quantization-aware training if needed and make it importable on torch>=2.16."""
-    # ModelOpt imports huggingface_hub but declares it only in its [hf] extra. Pin torch so its torch cap can't replace it.
-    check_requirements(
-        ["nvidia-modelopt>=0.44", "huggingface_hub"], constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",)
-    )
+def check_modelopt(requirements=("nvidia-modelopt>=0.44", "huggingface_hub")) -> None:  # QAT needs its [hf] import
+    """Install ModelOpt if needed, pinning torch so that ModelOpt can't replace it, and let it import on torch>=2.16."""
+    check_requirements(requirements, constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",))
     torch.jit.script = torch.jit._script.script  # ModelOpt imports this alias, removed in torch 2.16
 
 

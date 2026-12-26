@@ -14,8 +14,8 @@ import numpy as np
 import torch
 
 from ultralytics.utils import ASSETS, IS_JETSON, LOGGER, TORCH_VERSION, ThreadingLocked, imread, is_dgx, is_jetson
-from ultralytics.utils.checks import check_requirements, check_tensorrt, check_version
-from ultralytics.utils.torch_utils import TORCH_2_4
+from ultralytics.utils.checks import check_tensorrt, check_version
+from ultralytics.utils.torch_utils import TORCH_2_4, check_modelopt
 
 
 @lru_cache
@@ -176,8 +176,7 @@ def modelopt_quantize_onnx(
     if quantize == 8 and dataset is None:
         raise ValueError("INT8 ModelOpt quantization requires a calibration dataset.")
 
-    # convert_to_f16 takes nodes_to_exclude from modelopt 0.48; pin torch so modelopt's torch>=2.8 can't replace it
-    check_requirements("nvidia-modelopt[onnx]>=0.48", constrain=(f"torch=={TORCH_VERSION.split('+')[0]}",))
+    check_modelopt("nvidia-modelopt[onnx]>=0.48")  # first version whose convert_to_f16 takes nodes_to_exclude
     import onnx
 
     graph = onnx.load(onnx_file, load_external_data=False).graph
@@ -234,11 +233,9 @@ def modelopt_quantize_onnx(
             from modelopt.onnx.autocast import convert_to_f16
 
             onnx.save(convert_to_f16(onnx.load(out_file), nodes_to_exclude=[NMS_SCOPE.pattern]), out_file)
-        # ModelOpt patches ONNX Runtime's quantizer in place, which breaks later INT8 exports that use it (ONNX, QNN,
-        # ST Edge AI), so unload both and let the next export import clean modules
-        patched = "onnxruntime.quantization", "modelopt.onnx.quantization"
-        for name in [m for m in sys.modules if m.startswith(patched)]:
-            del sys.modules[name]
+        # ModelOpt patches ONNX Runtime's quantizer in place, which breaks later INT8 exports, so unload both
+        for m in [m for m in sys.modules if m.startswith(("onnxruntime.quantization", "modelopt.onnx.quantization"))]:
+            del sys.modules[m]
         return out_file
 
     from modelopt.onnx import autocast

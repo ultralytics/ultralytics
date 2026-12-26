@@ -9,9 +9,10 @@ import math
 import os
 import random
 import shutil
+import ssl
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import AsyncExitStack
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -26,6 +27,7 @@ from ultralytics.utils import (
     LOGGER,
     NUM_THREADS,
     PLATFORM_URL,
+    REQUEST_HEADERS,
     SETTINGS,
     TQDM,
     WINDOWS,
@@ -1150,6 +1152,14 @@ async def _convert_ndjson_to_yolo(
             return None
         return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
+    def fetch(url):
+        """Return the complete response body of a URL, raising HTTPError for any error status."""
+        with session.get(url, headers=REQUEST_HEADERS, timeout=30, stream=True) as response:
+            if response.status_code >= 400:  # raise_for_status() passes non-standard 6xx codes
+                raise requests.HTTPError(response=response)
+            response.raw.enforce_content_length = True  # urllib3 1.x returns truncated bodies by default
+            return response.content
+
     async def ensure_file(path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
         if path.exists():
@@ -1173,9 +1183,7 @@ async def _convert_ndjson_to_yolo(
             error = None
             delay = 2**attempt
             try:
-                async with session.get(url) as response:
-                    response.raise_for_status()
-                    data = await response.read()
+                data = await asyncio.get_running_loop().run_in_executor(executor, fetch, url)
                 # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
                 tmp = path.with_name(f".{path.name}.{uuid4().hex}")
                 try:
@@ -1190,16 +1198,16 @@ async def _convert_ndjson_to_yolo(
                     except OSError:
                         pass
                 return True
-            except aiohttp.ClientResponseError as e:
+            except requests.RequestException as e:
                 error = e
-                retry_after = (e.headers or {}).get("Retry-After", "")
-                if retry_after.isdecimal():
-                    delay = max(delay, min(60, int(retry_after)))
-                if e.status not in {408, 429} and e.status < 500:
-                    LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")
-                    return False
-            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-                error = e
+                if e.response is not None:
+                    status = e.response.status_code
+                    retry_after = e.response.headers.get("Retry-After", "")
+                    if retry_after.isdecimal():
+                        delay = max(delay, min(60, int(retry_after)))
+                    if status not in {408, 429} and status < 500:
+                        LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {status}")
+                        return False
             except Exception as e:  # OSError, disk full, permissions — not transient, don't retry
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
@@ -1243,25 +1251,18 @@ async def _convert_ndjson_to_yolo(
             pbar.update(1)
             return ok
 
+    import requests  # scoped as slow import
+
     # Keep download concurrency high without creating one live coroutine per record for very large datasets.
     semaphore = asyncio.Semaphore(min(128, len(image_records)))
-    async with AsyncExitStack() as stack:
-        if not local_path:  # local manifests with a path copy all images from disk
-            check_requirements("aiohttp")
-            import ssl
-
-            import aiohttp
-            import certifi
-
-            context = ssl.create_default_context()
-            context.load_verify_locations(certifi.where())  # python.org macOS builds ship without root certificates
-            session = await stack.enter_async_context(
-                aiohttp.ClientSession(
-                    trust_env=True,
-                    timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30),
-                    connector=aiohttp.TCPConnector(ssl=context),
-                )
-            )
+    with requests.Session() as session, ThreadPoolExecutor(max_workers=100) as executor:
+        # Trust the system certificates on top of the bundle requests loads, directly and through proxies
+        context = ssl.create_default_context()
+        adapter = requests.adapters.HTTPAdapter()
+        adapter.init_poolmanager(10, 100, ssl_context=context)
+        adapter.proxy_manager_for = partial(adapter.proxy_manager_for, ssl_context=context)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "

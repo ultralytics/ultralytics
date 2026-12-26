@@ -14,7 +14,7 @@ import torch
 from ultralytics import YOLO
 from ultralytics.solutions.config import SolutionConfig
 from ultralytics.utils import ASSETS_URL, LOGGER, ops
-from ultralytics.utils.checks import check_imshow, check_requirements
+from ultralytics.utils.checks import check_imshow
 from ultralytics.utils.plotting import Annotator
 
 
@@ -26,10 +26,6 @@ class BaseSolution:
     object counting, pose estimation, and analytics.
 
     Attributes:
-        LineString: Class for creating line string geometries from shapely.
-        Polygon: Class for creating polygon geometries from shapely.
-        Point: Class for creating point geometries from shapely.
-        prep: Prepared geometry function from shapely for optimized spatial operations.
         CFG (dict[str, Any]): Configuration dictionary loaded from YAML file and updated with kwargs.
         LOGGER: Logger instance for solution-specific logging.
         annotator: Annotator instance for drawing on images.
@@ -41,7 +37,7 @@ class BaseSolution:
         confs (list[float]): Confidence scores from tracking results.
         track_line: Current track line for storing tracking history.
         masks: Segmentation masks from tracking results.
-        r_s: Region or line geometry object for spatial operations.
+        r_s (np.ndarray | None): Region or line points as a float32 contour for OpenCV point-in-polygon tests.
         frame_no (int): Current frame number for logging purposes.
         region (list[tuple[int, int]]): List of coordinate tuples defining region of interest.
         line_width (int): Width of lines used in visualizations.
@@ -86,16 +82,6 @@ class BaseSolution:
         self.CFG = vars(SolutionConfig().update(**kwargs))
         self.LOGGER = LOGGER  # Store logger object to be used in multiple solution classes
 
-        check_requirements("shapely>=2.0.0")
-        import shapely
-        from shapely.geometry import LineString, Point, Polygon
-        from shapely.prepared import prep
-
-        self.LineString = LineString
-        self.Polygon = Polygon
-        self.Point = Point
-        self.prep = prep
-        self._shapely = shapely
         self.annotator = None  # Initialize annotator
         self.tracks = None
         self.track_data = None
@@ -250,10 +236,7 @@ class BaseSolution:
         """Initialize the counting region and line segment based on configuration settings."""
         if self.region is None:
             self.region = [(10, 200), (540, 200), (540, 180), (10, 180)]
-        self.r_s = (
-            self.Polygon(self.region) if len(self.region) >= 3 else self.LineString(self.region)
-        )  # region or line
-        self._shapely.prepare(self.r_s)
+        self.r_s = np.array(self.region, dtype=np.float32)  # region or line
 
     def display_output(self, plot_im: np.ndarray) -> None:
         """Display the processed frame in an OpenCV window when `show=True` and the environment supports it.

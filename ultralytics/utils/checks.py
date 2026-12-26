@@ -105,12 +105,14 @@ def resolve_platform_uri(uri, hard=True):
     if not api_key:
         raise ValueError(f"ULTRALYTICS_API_KEY required for '{uri}'. Get a key at {PLATFORM_URL}/settings")
 
+    import httpx2
+
     dataset = parts[1] == "datasets"
     try:
         with Platform(
             api_key=api_key,
             base_url=PLATFORM_URL,
-            timeout=(10, 3600 if dataset else 90),  # connect, read
+            timeout=httpx2.Timeout(3600 if dataset else 90, connect=10),
             max_retries=4,
         ) as client:
             if dataset:

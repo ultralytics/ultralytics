@@ -6,7 +6,7 @@ from ultralytics.utils import LOGGER
 
 
 def simplify_onnx(model):
-    """Fold constants, drop Identity and unused nodes, and fuse linear layers to Gemm in an ONNX model.
+    """Fold constants and drop Identity and unused nodes in an ONNX model.
 
     Args:
         model (onnx.ModelProto): Model to simplify in place.
@@ -15,24 +15,19 @@ def simplify_onnx(model):
         (onnx.ModelProto): Equivalent model with inferred shapes.
     """
     import onnx
-    from onnx.helper import make_node
     from onnx.numpy_helper import from_array, to_array
     from onnx.reference import ReferenceEvaluator
 
-    def nested(node):
-        """Return a node and all nodes in its If and Loop subgraphs."""
-        return [node, *(m for a in node.attribute for g in (a.g, *a.graphs) for n in g.node for m in nested(n))]
+    def captured(node):
+        """Return the names that the If, Loop, and Scan subgraphs of a node read."""
+        return {x for a in node.attribute for g in (a.g, *a.graphs) for n in g.node for x in (*n.input, *captured(n))}
 
-    def add_const(name, value):
-        """Add a constant to the graph."""
-        const[name] = from_array(np.asarray(value), name)
-
-    graph, layout = model.graph, None
+    graph, count = model.graph, None
     opsets = {o.domain: o.version for o in model.opset_import}
-    outputs = {x.name for x in graph.output}
+    outputs = {x.name for x in graph.output}.union(*map(captured, graph.node))
     # Calibrated ranges, random values, and values that no initializer can store
     fixed = "Quantize", "Dequantize", "Random", "Bernoulli", "Multinomial", "Sequence", "Optional"
-    while layout != (layout := [n.name for n in graph.node]):  # folded shapes let the next pass infer and fold more
+    while count != (count := len(graph.node)):  # folded shapes let the next pass infer and fold more
         inferred = onnx.shape_inference.infer_shapes(model, data_prop=True).graph
         types = {x.name: x.type.tensor_type for x in (*inferred.input, *inferred.value_info)}
         shapes = {
@@ -40,45 +35,30 @@ def simplify_onnx(model):
             for k, t in types.items()
             if t.HasField("shape") and all(d.HasField("dim_value") for d in t.shape.dim)
         }
-        const, names, dense, nodes = {x.name: x for x in graph.initializer}, {}, {}, []
+        const, names, nodes = {x.name: x for x in graph.initializer}, {}, []
         for node in graph.node:
-            for n in nested(node):
-                n.input[:] = [names.get(x, x) for x in n.input]
+            node.input[:] = [names.get(x, x) for x in node.input]
             op, x, out = node.op_type, node.input, node.output[0]
-            bias, mm = sorted(x, key=dense.__contains__) if op == "Add" else ("", "")
-            if node.domain or op.startswith(fixed) or len(nested(node)) > 1 or not outputs.isdisjoint(node.output):
+            keep = node.domain or any(k in op for k in fixed) or captured(node)
+            if keep or not outputs.isdisjoint(node.output):
                 nodes.append(node)
             elif op == "Identity":
                 names[out] = x[0]
             elif op == "Shape" and x[0] in shapes and not node.attribute:
-                add_const(out, shapes[x[0]])
+                const[out] = from_array(shapes[x[0]], out)
             elif all(not i or i in const for i in x):
                 feeds = {i: to_array(const[i]) for i in x if i}
                 # A graph, because the evaluator ignores opsets for a bare node
                 io = [[onnx.ValueInfoProto(name=i) for i in v] for v in (feeds, node.output)]
                 evaluator = ReferenceEvaluator(onnx.GraphProto(node=[node], input=io[0], output=io[1]), opsets=opsets)
                 for name, value in zip(node.output, evaluator.run(None, feeds)):
-                    add_const(name, value)
-            elif mm in dense and bias in const and len(const[bias].dims) == 1:
-                # INT8 quantizers need Gemm to set the output range of a linear layer after its bias
-                data, weight = dense[mm].input
-                w = to_array(const[weight])
-                add_const(f"{weight}_T", w.T)
-                add_const(f"{out}_in", np.array([-1, len(w)], np.int64))
-                add_const(f"{out}_out", np.append(shapes[data][:-1], w.shape[1]))
-                nodes += [
-                    make_node("Reshape", [data, f"{out}_in"], [f"{out}_x"], f"{node.name}_in"),
-                    make_node("Gemm", [f"{out}_x", f"{weight}_T", bias], [f"{out}_y"], dense[mm].name, transB=1),
-                    make_node("Reshape", [f"{out}_y", f"{out}_out"], [out], f"{node.name}_out"),
-                ]
+                    const[name] = from_array(np.asarray(value), name)
             else:
-                if op == "MatMul" and x[0] in shapes and x[1] in const and len(const[x[1]].dims) == 2:
-                    dense[out] = node
                 nodes.append(node)
         used, live = set(outputs), []
         for node in reversed(nodes):
             if not used.isdisjoint(node.output):
-                used.update(x for n in nested(node) for x in n.input if x)
+                used.update(x for x in node.input if x)
                 live.append(node)
         new = onnx.GraphProto(node=live[::-1], initializer=[v for k, v in const.items() if k in used])
         new.input.extend(x for x in graph.input if x.name not in const)  # opset 8 and older also list initializers
@@ -155,6 +135,9 @@ def onnx_int8_quantize(
     # Per-channel weight scales keep small-magnitude output channels from rounding away under one per-tensor scale
     # (INT8 depth maps go near-constant). Per-axis DequantizeLinear needs opset>=13, so opset 12 stays per-tensor.
     per_channel = next(o.version for o in model.opset_import if o.domain in {"", "ai.onnx"}) >= 13
+    # Linear layers of RT-DETR export as MatMul and Add, and a range between the two would ignore the bias
+    weights = {x.name for x in model.graph.initializer}
+    linear = any(n.op_type == "MatMul" and n.input[1] in weights for n in model.graph.node)
     del model
 
     LOGGER.info(f"{prefix} quantizing INT8 with ONNX Runtime...")
@@ -164,6 +147,7 @@ def onnx_int8_quantize(
         onnx_calibration_reader(dataset, transform_fn, input_name),
         nodes_to_exclude=[] if whole_graph else exclude,
         per_channel=per_channel,
+        extra_options={"OpTypesToExcludeOutputQuantization": ["MatMul"]} if linear else {},
     )
     return str(output_file)
 

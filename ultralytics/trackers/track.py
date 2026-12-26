@@ -85,8 +85,9 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
             predictor._embed = None  # Older MPS runtimes lack device bilinear grid sampling.
         if not predictor._embed:
             if not spatial:
+                cfg.with_reid = False
                 LOGGER.warning(
-                    f"'with_reid=True' needs a PyTorch model with NMS, {cfg.tracker_type} tracks by motion only."
+                    f"'with_reid=True' needs a PyTorch YOLO model with NMS, {cfg.tracker_type} tracks by motion only."
                 )
         else:
 
@@ -197,7 +198,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
             feats = packed[:, width:]
         else:
             observations = src.cpu().numpy()
-        kwargs = {"feats": feats if is_ultralytics or feats is None else feats.cpu().numpy()}
+        kwargs = {"feats": feats}
         if dets_del_list is not None:
             kwargs["dets_del"] = dets_del_list[i]
         if is_ultralytics:

@@ -787,7 +787,7 @@ def test_kalman_update_keeps_covariance_symmetric():
 
 
 @pytest.mark.parametrize("tracker_type", ["botsort", "deepocsort", "tracktrack", "ultralytics-tracker"])
-def test_track_reid_auto_user_detections(tracker_type):
+def test_track_reid_user_detections(tracker_type):
     """ReID trackers must track user-supplied detections, which carry no appearance features."""
     from ultralytics.engine.results import Boxes
     from ultralytics.trackers.track import TRACKER_MAP
@@ -795,12 +795,12 @@ def test_track_reid_auto_user_detections(tracker_type):
 
     cfg = {**YAML.load(ROOT / f"cfg/trackers/{tracker_type}.yaml"), "with_reid": True}
     tracker = TRACKER_MAP[tracker_type](IterableSimpleNamespace(**cfg))
-    img = np.full((640, 640, 3), 128, dtype=np.uint8)  # nonzero so bogus frame-derived features would not be dropped
+    img = np.full((640, 640, 3), 128, dtype=np.uint8)
     data = torch.tensor([[10, 10, 50, 50, 0.9, 0], [200, 200, 260, 260, 0.9, 0]], dtype=torch.float32)
     boxes = Boxes(data, img.shape[:2])
-    for _ in range(3):  # frame 2 used to crash in embedding_distance after storing image rows as track features
+    for _ in range(3):
         tracks = tracker.update(boxes, img)
-    assert len(tracks) == 2, f"native-ReID tracker must keep tracking without feats:\n{tracks}"
+    assert len(tracks) == 2, f"ReID tracker must keep tracking without feats:\n{tracks}"
     if tracker_type == "ultralytics-tracker":
         ids = tracks[:, 4].astype(int).tolist()
         feats = np.eye(len(ids), 16, dtype=np.float32)

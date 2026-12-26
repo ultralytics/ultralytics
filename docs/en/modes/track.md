@@ -82,7 +82,7 @@ Ultralytics Tracker (`ultralytics-tracker.yaml`) is the default. To choose anoth
 2. **Handheld, drone, or moving-camera footage?** → **BoT-SORT** (adds camera-motion compensation and optional ReID).
 3. **Non-linear motion (sports, dancing, abrupt turns) and no ReID?** → **OC-SORT** (observation-centric corrections without appearance cost).
 4. **Crowded moving-camera scenes where ID swaps are the main problem?** → **Deep OC-SORT** or **TrackTrack** (both support optional appearance matching; TrackTrack also adds multi-cue association and duplicate-ID suppression).
-5. **Frequent partial overlap in real-time, no ReID budget?** → **FastTracker** (occlusion-aware ByteTrack variant with Kalman rollback).
+5. **Frequent partial overlap in real-time, no ReID?** → **FastTracker** (occlusion-aware ByteTrack variant with Kalman rollback).
 
 ## Switching Trackers
 
@@ -194,7 +194,7 @@ Each algorithm exposes additional knobs on top of the shared parameters. See the
 
 [ReID](https://www.ultralytics.com/glossary/object-re-identification-re-id) is enabled by default for Ultralytics Tracker using native YOLO features and image HSV color appearance. For BoT-SORT, Deep OC-SORT, and TrackTrack, enable it with `with_reid: True` in the tracker config file.
 
-These trackers compare the detector's own features, which adds little overhead. It works with PyTorch models that use NMS. With exported models or `nms=False`, they track by motion only and log a warning.
+These trackers compare the detector's own features, which adds little overhead. It works with PyTorch YOLO models that use NMS. With exported models or `nms=False`, they track by motion only and log a warning.
 
 ## Tracker Details
 
@@ -242,7 +242,7 @@ The sections below describe each tracker's design, specific parameters, and tuni
 - **Stage 1:** match high-score detections against active tracks.
 - **Stage 2:** retry unmatched tracks against low-score detections to recover through brief partial occlusion.
 
-There is no appearance model and no camera-motion compensation.
+There is no appearance matching and no camera-motion compensation.
 
 **Best for:** static or near-static cameras where detector cost dominates and you want minimum tracker overhead.
 
@@ -311,7 +311,7 @@ With OBB models, OCR uses the Kalman-predicted oriented box because an oriented 
 
 ### FastTracker
 
-[FastTracker](https://arxiv.org/abs/2508.14370) is an occlusion-aware ByteTrack variant with no appearance model:
+[FastTracker](https://arxiv.org/abs/2508.14370) is an occlusion-aware ByteTrack variant with no appearance matching:
 
 - **Occlusion detection:** flags tracks occluded when coverage by other active tracks exceeds `occ_cover_thresh`.
 - **Kalman rollback on occlusion:** rolls the Kalman state back to a pre-occlusion frame using ring-buffered history.
@@ -404,7 +404,7 @@ For a model dedicated to a NumPy or PIL frame loop, set the rate of the frames y
 - **Crowded pedestrians:** lower `tai_thr` (e.g. `0.45`) to suppress more duplicate spawns; raise `track_buffer` for longer occlusions.
 - **Fast camera motion:** keep `gmc_method: sparseOptFlow` enabled.
 - **Small/fast objects:** raise `angle_weight` slightly and lower `min_track_len`.
-- **Enable ReID only when needed:** it adds inference cost; for short occlusions, the default multi-cue cost is usually sufficient.
+- **Enable ReID only when needed:** for short occlusions, the default multi-cue cost is usually sufficient.
 
 With Segment and Pose models, TrackTrack skips loose-NMS detection recovery so masks and keypoints remain aligned with their detections.
 

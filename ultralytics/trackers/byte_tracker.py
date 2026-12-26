@@ -247,6 +247,7 @@ class BYTETracker:
     """
 
     track_class = STrack
+    with_reid = False
     use_byte = True
 
     def __init__(self, args):
@@ -274,7 +275,7 @@ class BYTETracker:
             results (Any): NumPy-backed detections (e.g. `Boxes` or `OBB` after `.cpu().numpy()`) exposing `conf`,
                 `cls`, and `xywh` (or `xywhr`), and supporting boolean indexing.
             img (np.ndarray | None): Current BGR frame, used for GMC.
-            feats (np.ndarray | None): Optional per-detection features of the detector, used when `with_reid` is on.
+            feats (torch.Tensor | np.ndarray | None): Optional per-detection features of the detector for ReID.
             **kwargs (Any): Additional tracker-specific inputs, ignored by BYTETracker.
 
         Returns:
@@ -288,8 +289,8 @@ class BYTETracker:
         removed_stracks = []
 
         results_high, results_low, mask_high, mask_low = self._split_detections(results)
-        use_feats = getattr(self.args, "with_reid", False) and feats is not None and len(feats)
-        detections = self.init_track(results_high, feats[mask_high] if use_feats else None)
+        feats = feats[mask_high] if self.with_reid and feats is not None and len(feats) else None
+        detections = self.init_track(results_high, feats.cpu().numpy() if hasattr(feats, "cpu") else feats)
         detections_second = self.init_track(results_low) if self.use_byte else []
         for tracks, mask in ((detections, mask_high), (detections_second, mask_low)):
             for track, i in zip(tracks, np.flatnonzero(mask)):

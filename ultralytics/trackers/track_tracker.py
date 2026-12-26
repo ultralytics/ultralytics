@@ -472,6 +472,7 @@ class TRACKTRACK:
         feats = kwargs.get("feats")
         if self.with_reid and feats is not None and len(feats):
             feats = feats[high_mask]
+            feats = feats.cpu().numpy() if hasattr(feats, "cpu") else feats
             dets_high = [_new_track(b, s, c, f) for b, s, c, f in zip(high_boxes, high_scores, high_cls, feats)]
         else:
             dets_high = [_new_track(b, s, c) for b, s, c in zip(high_boxes, high_scores, high_cls)]

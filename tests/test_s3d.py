@@ -1656,7 +1656,7 @@ def test_metrics_summary_feeds_the_export_helpers():
 
     # The mixin path itself, which is what actually broke.
     assert len(m.to_json()) > 2, "to_json must serialize the summary"
-    assert m.to_df().shape[0] == 2, "to_df must produce one row per class"
+    assert len(m.to_df()) == 2, "to_df must produce one row per class"
 
 
 def test_fitness_selects_on_iou_70_not_iou_50():

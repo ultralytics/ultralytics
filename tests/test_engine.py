@@ -18,6 +18,7 @@ from ultralytics.models.yolo import classify, depth, detect, obb, pose, segment,
 from ultralytics.nn.distill_model import DistillationModel
 from ultralytics.nn.tasks import DetectionModel, load_checkpoint
 from ultralytics.utils import ASSETS, DEFAULT_CFG, IS_RASPBERRYPI, WEIGHTS_DIR
+from ultralytics.utils.patches import torch_load
 from ultralytics.utils.torch_utils import unwrap_model
 
 
@@ -295,7 +296,7 @@ def test_best_checkpoint_is_a_validated_epoch(tmp_path):
 
     def weights(name):
         """Load a checkpoint's weight tensors, preferring the raw model over the EMA copy."""
-        ckpt = torch.load(trainer.wdir / name, map_location="cpu", weights_only=False)
+        ckpt = torch_load(trainer.wdir / name, map_location="cpu")
         return (ckpt.get("model") or ckpt["ema"]).state_dict()
 
     best = weights("best.pt")

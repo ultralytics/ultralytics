@@ -613,7 +613,7 @@ jobs:
             runner: jetson-jp62 # same wheels as docker/Dockerfile-jetson-jetpack6
             torch_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torch-2.10.0-cp310-cp310-linux_aarch64.whl"
             torchvision_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torchvision-0.25.0-cp310-cp310-linux_aarch64.whl"
-            onnxruntime_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.23.0-cp310-cp310-linux_aarch64.whl"
+            onnxruntime_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.24.0-cp310-cp310-linux_aarch64.whl"
           - name: JetPack5.1.2
             python: "3.8"
             runner: jetson-jp512
@@ -641,8 +641,7 @@ jobs:
           retry_delay_seconds: 60
           timeout_minutes: 60
           run: |
-            # the onnxruntime wheels of both boards were built for NumPy 1
-            uv pip install -e ".[export]" pytest "numpy<2" \
+            uv pip install -e ".[export]" pytest \
             "${{ matrix.torch_whl }}" "${{ matrix.torchvision_whl }}" "${{ matrix.onnxruntime_whl }}" \
             --index-strategy unsafe-best-match
             uv pip install "numpy${{ matrix.numpy }}"

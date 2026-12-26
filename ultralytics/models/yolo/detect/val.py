@@ -44,6 +44,9 @@ class DetectionValidator(BaseValidator):
         >>> validator()
     """
 
+    task = "detect"
+    metrics_cls = DetMetrics
+
     def __init__(self, dataloader=None, save_dir=None, args=None, _callbacks: dict | None = None) -> None:
         """Initialize detection validator with necessary variables and settings.
 
@@ -58,10 +61,8 @@ class DetectionValidator(BaseValidator):
         self.is_lvis = False
         self.class_map = None
         self._coco_cache = {}
-        self.args.task = "detect"
         self.iouv = torch.linspace(0.5, 0.95, 10)  # IoU vector for mAP50-95
         self.niou = self.iouv.numel()
-        self.metrics = DetMetrics()
 
     @staticmethod
     def _check_max_det(args, datasets: dict[str, torch.utils.data.Dataset]) -> None:
@@ -113,6 +114,12 @@ class DetectionValidator(BaseValidator):
         batch["img"] = (batch["img"].half() if self.args.quantize == 16 else batch["img"].float()).div_(255)
         return batch
 
+    @staticmethod
+    def _driveless(im_file: str) -> Path:
+        """Return the image path with any Windows drive as its top folder, so images on two drives share a root."""
+        drive, path = os.path.splitdrive(Path(im_file).absolute())  # C: or \\server\share, empty on Linux and macOS
+        return Path(drive.strip("\\:") + path)
+
     def init_metrics(self, model: torch.nn.Module) -> None:
         """Initialize evaluation metrics for YOLO detection validation.
 
@@ -124,7 +131,7 @@ class DetectionValidator(BaseValidator):
                 if LOCAL_RANK in {-1, 0}:
                     for f in (self.save_dir / "labels").glob("*.txt"):
                         f.unlink(missing_ok=True)
-        self.label_root = os.path.commonpath([Path(f).absolute().parent for f in self.dataloader.dataset.im_files])
+        self.label_root = os.path.commonpath([self._driveless(f).parent for f in self.dataloader.dataset.im_files])
         if not self.training:
             self._check_max_det(self.args, {self.args.split or "val": self.dataloader.dataset})
         val = self.data.get(self.args.split, "")  # validation path
@@ -142,7 +149,10 @@ class DetectionValidator(BaseValidator):
         native_model = model.model if getattr(model, "format", None) == "pt" else model
         if self.end2end and hasattr(native_model, "set_head_attr"):
             # Class filtering needs candidates before max_det truncation.
-            native_model.set_head_attr(max_det=max(self.args.max_det, 300), agnostic_nms=self.args.agnostic_nms)
+            native_model.set_head_attr(
+                max_det=max(self.args.max_det, 300),
+                agnostic_nms=self.args.agnostic_nms or (self.args.single_cls and self.args.classes is None),
+            )
         self.seen = 0
         self.jdict = []
         self.is_custom_json = self.args.save_json and self.args.task == "detect" and not (self.is_coco or self.is_lvis)
@@ -233,7 +243,7 @@ class DetectionValidator(BaseValidator):
         """
         imgsz = batch["img"].shape[2:]
         if "bboxes" not in targets:
-            targets["bboxes"] = ops.xywh2xyxy(batch["bboxes"]) * torch.tensor(imgsz, device=self.device)[[1, 0, 1, 0]]
+            targets["bboxes"] = ops.xywh2xyxy(batch["bboxes"]) * batch["bboxes"].new_tensor(imgsz)[[1, 0, 1, 0]]
         counts = torch.bincount(batch["batch_idx"].long(), minlength=len(batch["im_file"])).tolist()  # rows per image
         targets = {k: v.split(counts) for k, v in {"cls": batch["cls"].squeeze(-1), **targets}.items()}
         for si in range(len(counts)):
@@ -265,13 +275,20 @@ class DetectionValidator(BaseValidator):
             preds (list[dict[str, torch.Tensor]]): List of predictions from the model.
             batch (dict[str, Any]): Batch data containing ground truth.
         """
+        preds = [self._prepare_pred(pred) for pred in preds]
+        counts = [len(pred["cls"]) for pred in preds]
+        # Match on CPU after one copy per batch, except for dense images whose IoU is faster on GPU
+        device = "cpu" if len(batch["cls"]) * max(counts) < 5e4 * len(counts) else self.device
+        batch = {**batch, **{k: batch[k].to(device) for k in ("batch_idx", "bboxes", "cls")}}
+        fields = {k: torch.cat([p[k] for p in preds]).to(device).split(counts) for k in ("bboxes", "conf", "cls")}
         for si, (pred, pbatch) in enumerate(zip(preds, self._prepare_batch(batch))):
             self.seen += 1
             cls = pbatch["cls"].cpu().numpy()
             im_idx = self.eval_ids[self.seen - 1] if self.is_custom_json else None
             if self.build_gdict:
+                boxes = pbatch["bboxes"].to(self.device, copy=True)
                 boxes = ops.xyxy2ltwh(
-                    ops.scale_boxes(pbatch["imgsz"], pbatch["bboxes"].clone(), pbatch["ori_shape"], pbatch["ratio_pad"])
+                    ops.scale_boxes(pbatch["imgsz"], boxes, pbatch["ori_shape"], pbatch["ratio_pad"])
                 ).tolist()
                 self.gdict["images"].append({"id": im_idx})
                 self.gdict["annotations"].extend(
@@ -285,7 +302,7 @@ class DetectionValidator(BaseValidator):
                     }
                     for i, (b, c) in enumerate(zip(boxes, cls))
                 )
-            predn = self._prepare_pred(pred)
+            predn = {**pred, **{k: v[si] for k, v in fields.items()}}
             if self.is_custom_json:
                 self.pred_counts.append(len(predn["cls"]))
 
@@ -308,37 +325,26 @@ class DetectionValidator(BaseValidator):
                     "conf": predn["conf"].cpu().numpy(),
                     "pred_cls": predn["cls"].cpu().numpy(),
                 }
+            im_name = self._driveless(pbatch["im_file"]).relative_to(self.label_root)  # split-relative image path
             self.metrics.update_stats(
                 {
                     **stat,
                     "target_img": np.unique(stat["target_cls"]),
-                    "im_name": Path(pbatch["im_file"]).absolute().relative_to(self.label_root).as_posix(),
+                    "im_name": im_name.as_posix(),
                 }
             )
             if self.args.plots:
                 self.confusion_matrix.process_batch(predn, pbatch, conf=self.args.conf)
                 if self.args.visualize:
                     self.confusion_matrix.plot_matches(
-                        batch["img"][si],
-                        Path(pbatch["im_file"]).absolute().relative_to(self.label_root),
-                        self.save_dir,
-                        self.args.show_labels,
-                        self.args.show_conf,
+                        batch["img"][si], im_name, self.save_dir, self.args.show_labels, self.args.show_conf
                     )
 
             if self.args.save_txt and has_pred:  # flatten the split-relative path to avoid filename collisions
-                name = "_".join(Path(pbatch["im_file"]).absolute().relative_to(self.label_root).with_suffix("").parts)
+                name = "_".join(im_name.with_suffix("").parts)
                 self.save_one_txt(
                     predn_scaled, self.args.save_conf, pbatch["ori_shape"], self.save_dir / "labels" / f"{name}.txt"
                 )
-
-    def finalize_metrics(self) -> None:
-        """Set final values for metrics speed and confusion matrix."""
-        if self.args.plots:
-            self.confusion_matrix.plot(normalize=(True, False), save_dir=self.save_dir, on_plot=self.on_plot)
-        self.metrics.speed = self.speed
-        self.metrics.confusion_matrix = self.confusion_matrix
-        self.metrics.save_dir = self.save_dir
 
     def _gather_image_metrics(self, metric) -> None:
         """Gather per-image metrics from all GPUs for a single metric object."""
@@ -512,7 +518,8 @@ class DetectionValidator(BaseValidator):
         keys = preds[0].keys()
         max_det = max_det or self.args.max_det
         batched_preds = {k: torch.cat([x[k][:max_det] for x in preds], dim=0) for k in keys}
-        batched_preds["bboxes"] = ops.xyxy2xywh(batched_preds["bboxes"])  # convert to xywh format
+        if self.args.task != "obb":
+            batched_preds["bboxes"] = ops.xyxy2xywh(batched_preds["bboxes"])  # convert to xywh format
         self._plot_images(
             images=batch["img"],
             labels=batched_preds,
@@ -526,19 +533,23 @@ class DetectionValidator(BaseValidator):
         """Save YOLO detections to a txt file in normalized coordinates in a specific format.
 
         Args:
-            predn (dict[str, torch.Tensor]): Dictionary containing predictions with keys 'bboxes', 'conf', and 'cls'.
+            predn (dict[str, torch.Tensor]): Dictionary containing predictions with keys 'bboxes', 'conf', 'cls', and
+                optional task keys ('masks', 'keypoints').
             save_conf (bool): Whether to save confidence scores.
             shape (tuple[int, int]): Shape of the original image (height, width).
             file (Path): File path to save the detections.
         """
         from ultralytics.engine.results import Results
 
-        Results(
-            np.zeros((shape[0], shape[1]), dtype=np.uint8),
-            path=None,
-            names=self.names,
-            boxes=torch.cat([predn["bboxes"], predn["conf"].unsqueeze(-1), predn["cls"].unsqueeze(-1)], dim=1),
-        ).save_txt(file, save_conf=save_conf)
+        boxes = torch.cat([predn["bboxes"], predn["conf"].unsqueeze(-1), predn["cls"].unsqueeze(-1)], dim=1)
+        kwargs = {"obb": boxes} if self.args.task == "obb" else {"boxes": boxes}
+        if "masks" in predn:
+            kwargs["masks"] = torch.as_tensor(predn["masks"], dtype=torch.uint8)
+        if "keypoints" in predn:
+            kwargs["keypoints"] = predn["keypoints"]
+        Results(np.zeros((shape[0], shape[1]), dtype=np.uint8), path=None, names=self.names, **kwargs).save_txt(
+            file, save_conf=save_conf
+        )
 
     def pred_to_json(self, predn: dict[str, torch.Tensor], pbatch: dict[str, Any]) -> None:
         """Serialize YOLO predictions to COCO json format.
@@ -644,6 +655,7 @@ class DetectionValidator(BaseValidator):
                 predn["bboxes"].clone(),
                 pbatch["ori_shape"],
                 ratio_pad=pbatch["ratio_pad"],
+                xywh=self.args.task == "obb",
             ),
         }
 

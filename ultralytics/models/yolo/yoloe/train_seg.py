@@ -10,7 +10,7 @@ class YOLOESegTrainer(YOLOETrainer, SegmentationTrainer):
 
 
 class YOLOEPESegTrainer(SegmentationTrainer):
-    """Fine-tune YOLOE segmentation models in linear probing way."""
+    """Fine-tune YOLOE segmentation models using linear probing."""
 
     get_model = YOLOEPETrainer.get_model  # shared linear-probing builder; SegmentationTrainer stays the sole base
 
@@ -20,4 +20,4 @@ class YOLOESegTrainerFromScratch(YOLOETrainerFromScratch, YOLOESegTrainer):
 
 
 class YOLOESegVPTrainer(YOLOEVPTrainer, YOLOESegTrainerFromScratch):
-    """Trainer for YOLOE segmentation models with Vision Prompt (VP) capabilities."""
+    """Trainer for YOLOE segmentation models with Visual Prompt (VP) capabilities."""

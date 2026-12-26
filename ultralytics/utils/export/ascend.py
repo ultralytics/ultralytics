@@ -53,7 +53,7 @@ def onnx2ascend(
 
     cmd = [
         "atc",
-        f"--model={Path(onnx_file).resolve()}",  # absolute: ATC runs with cwd=output_dir
+        f"--model={Path(onnx_file).resolve()}",  # absolute: ATC runs with cwd=scratch
         "--framework=5",  # 5 = ONNX
         f"--output={output_dir / f'{Path(onnx_file).stem}_{name}'}",  # ATC appends the .om suffix
         "--input_format=NCHW",

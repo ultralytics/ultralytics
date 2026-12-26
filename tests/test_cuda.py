@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from tests import CUDA_DEVICE_COUNT, CUDA_IS_AVAILABLE, MODEL, SOURCE
+from tests.conftest import isolated_model_path
 from ultralytics import YOLO
 from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS
 from ultralytics.utils import ASSETS, IS_JETSON, WEIGHTS_DIR
@@ -23,7 +24,7 @@ if CUDA_IS_AVAILABLE:
     else:
         gpu_info = GPUInfo()
         gpu_info.print_status()
-        autodevice_fraction = float(__import__("os").environ.get("YOLO_AUTODEVICE_FRACTION_FREE", 0.3))
+        autodevice_fraction = float(os.environ.get("YOLO_AUTODEVICE_FRACTION_FREE", "0.3"))
         if idle_gpus := gpu_info.select_idle_gpu(
             count=2,
             min_memory_fraction=autodevice_fraction,
@@ -71,14 +72,14 @@ def test_onnx_dynamic_spatial_outputs(tmp_path):
     [  # generate all combinations except for exclusion cases
         (task, dynamic, batch, simplify, nms)
         for task, dynamic, batch, simplify, nms in product(
-            ["detect"] if IS_JETSON else sorted(TASKS), [True, False], [1, 2], [True, False], [None, True, False]
+            ["detect"] if IS_JETSON else TASKS, [True, False], [1, 2], [True, False], [None, True, False]
         )
-        if not ((task == "classify" and nms is True) or (task == "obb" and nms is True and not TORCH_1_13))
+        if not (nms is True and (task == "classify" or not TORCH_1_13))
     ],
 )
-def test_export_onnx_matrix(task, dynamic, batch, simplify, nms):
+def test_export_onnx_matrix(task, dynamic, batch, simplify, nms, tmp_path):
     """Test YOLO exports to ONNX format with various configurations and parameters."""
-    file = YOLO(TASK2MODEL[task]).export(
+    file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])).export(
         format="onnx",
         imgsz=32,
         dynamic=dynamic,
@@ -101,21 +102,21 @@ def test_export_onnx_matrix(task, dynamic, batch, simplify, nms):
         (task, dynamic, quantize, batch)
         # Limit Jetson task coverage for slow CI speed; full task coverage remains on GPU CI.
         # for task, dynamic, quantize, batch in product(TASKS, [True, False], [8, 16], [1, 2])
-        for task, dynamic, quantize, batch in product(["detect"] if IS_JETSON else sorted(TASKS), [True], [8, 16], [2])
+        for task, dynamic, quantize, batch in product(["detect"] if IS_JETSON else TASKS, [True], [8, 16], [2])
     ]
     + [("detect", False, 8, 2)],  # exercise TensorRT 7-10 implicit INT8 quantization on GPU CI
 )
-def test_export_engine_matrix(task, dynamic, quantize, batch):
+def test_export_engine_matrix(task, dynamic, quantize, batch, tmp_path):
     """Test YOLO model export to TensorRT format for various configurations and run inference."""
     check_tensorrt()
     import tensorrt as trt
 
     is_trt11 = int(trt.__version__.split(".", 1)[0]) >= 11
     if not is_trt11 and quantize == 8 and dynamic:
-        # TensorRT 7-10 calibrator path cannot quantize dynamic-shape models; TensorRT 11 uses ModelOpt explicit Q/DQ
+        # TensorRT 7-10 calibrator path cannot quantize dynamic-shape models; TensorRT 11 uses explicit Q/DQ
         pytest.skip("INT8 + dynamic export requires explicit quantization, available on TensorRT 11+")
 
-    file = YOLO(TASK2MODEL[task]).export(
+    file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL[task])).export(
         format="engine",
         imgsz=32,
         dynamic=dynamic,
@@ -130,10 +131,7 @@ def test_export_engine_matrix(task, dynamic, quantize, batch):
     model([SOURCE] * batch, imgsz=64 if dynamic else 32, device=DEVICES[0])  # exported model inference
     model.val(data=TASK2DATA[task], imgsz=32, device=DEVICES[0], batch=batch)  # exported model validation
     Path(file).unlink()  # cleanup
-    if quantize == 8:
-        Path(file).with_suffix(".int8.onnx").unlink(missing_ok=True)  # cleanup TensorRT 11 ModelOpt INT8 ONNX
-    if quantize == 16:
-        Path(file).with_suffix(".fp16.onnx").unlink(missing_ok=True)  # cleanup TensorRT 11 ModelOpt FP16 ONNX
+    Path(file).with_suffix(".fp16.onnx").unlink(missing_ok=True)  # cleanup TensorRT 11 FP16 ONNX
 
 
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
@@ -160,9 +158,9 @@ def test_train():
     """Test model training on a minimal dataset using available CUDA devices."""
     device = "-1,-1" if len(DEVICES) > 1 else DEVICES[0]  # DDP picks idle GPUs at launch; shared GPUs fill up later
     visible = os.environ.get("CUDA_VISIBLE_DEVICES")
-    results = YOLO(MODEL).train(data="coco8-grayscale.yaml", imgsz=64, epochs=1, device=DEVICES[0], batch=-1)
+    YOLO(MODEL).train(data="coco8-grayscale.yaml", imgsz=64, epochs=1, device=DEVICES[0], batch=-1)
     model = YOLO(MODEL)
-    results = model.train(data="coco8.yaml", imgsz=64, epochs=1, device=device, batch=15, compile=True, tile=320)
+    model.train(data="coco8.yaml", imgsz=64, epochs=1, device=device, batch=15, compile=True, tile=320)
     assert model.trainer.device.index == int(model.trainer.args.device.split(",")[0]), "trained on wrong GPU"
     assert os.environ.get("CUDA_VISIBLE_DEVICES") == visible, "CUDA_VISIBLE_DEVICES must never be mutated"
     results = YOLO(MODEL).train(data="coco128.yaml", imgsz=64, epochs=1, device=device, batch=15, val=False)
@@ -219,12 +217,11 @@ def test_predict_multiple_devices():
 
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")
 @pytest.mark.parametrize("tile", [False, 320])
-def test_track_exported_model(tile):
+def test_track_exported_model(tile, isolated_model):
     """Track with an exported model on GPU; exported backends return raw preds as a single Tensor."""
-    file = YOLO(MODEL).export(format="torchscript", imgsz=160, device=DEVICES[0])
+    file = YOLO(isolated_model).export(format="torchscript", imgsz=160, device=DEVICES[0])
     results = YOLO(file).track(SOURCE, imgsz=160, device=DEVICES[0], tile=tile, batch=3)
     assert len(results[0].boxes)
-    Path(file).unlink()  # cleanup
 
 
 @pytest.mark.skipif(not DEVICES, reason="No CUDA devices available")

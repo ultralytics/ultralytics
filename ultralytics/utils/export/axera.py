@@ -59,6 +59,7 @@ def onnx2axera(
                     (tmp / "exclude.txt").write_text("onnxcli")
                     cmds = f'--excludes "{tmp / "exclude.txt"}"'
                 check_requirements(f"axnn @ {wheel}", cmds=cmds)
+                compiler = shutil.which("pulsar2") or compiler
             if not Path(compiler).is_file():
                 raise FileNotFoundError(
                     "AXERA export requires Pulsar2 on PATH. See https://docs.ultralytics.com/integrations/axera"
@@ -97,7 +98,7 @@ def onnx2axera(
         }
         (tmp / "config.json").write_text(json.dumps(config))
         LOGGER.info(f"\n{prefix} starting export with Pulsar2 for {name}...")
-        subprocess.run([compiler, "build", "--config", str(tmp / "config.json")], check=True)
+        subprocess.run([str(compiler), "build", "--config", str(tmp / "config.json")], check=True)
         output_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy(tmp / "compiled.axmodel", output_dir / f"{onnx_file.stem}.axmodel")
         save_head_tail(onnx_file, output_dir, outputs, graph)

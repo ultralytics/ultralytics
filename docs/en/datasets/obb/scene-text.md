@@ -94,7 +94,7 @@ Train a YOLO26 OBB model at 640-pixel image size with the following commands. Ex
 
 ## Applications
 
-Use this dataset to train word-level text detectors for document processing, receipt understanding, sign translation, industrial inspection, and OCR pipelines. To read the words inside the boxes, load your trained detector into [Ultralytics YOLO-OCR](../../guides/ocr.md#read-text-inside-your-own-detections) with `solutions.OCR(model="best.pt", imgsz=640)`. PP-OCRv6 transcribes each word.
+Use this dataset to train word-level text detectors for document processing, receipt understanding, sign translation, industrial inspection, and OCR pipelines. For ready-to-use end-to-end text detection and 9-script recognition in a single model, see [Ultralytics YOLO-OCR](../../guides/ocr.md).
 
 ## Licensing
 

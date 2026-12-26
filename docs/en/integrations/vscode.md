@@ -179,7 +179,7 @@ However, since Ultralytics supports numerous [tasks](../tasks/index.md), when [w
   Once tabbed to the <code>boxes</code> field, a dropdown menu appears to allow selection of another attribute as required.
 </p>
 
-### Keywords Arguments
+### Keyword Arguments
 
 There are over 100 keyword arguments for all the various Ultralytics [tasks](../tasks/index.md) and [modes](../modes/index.md)! That's a lot to remember, and it can be easy to forget if the argument is `save_frame` or `save_frames` (it's `save_frames`). This is where the `ultra.kwargs` snippets can help out!
 
@@ -190,9 +190,9 @@ There are over 100 keyword arguments for all the various Ultralytics [tasks](../
     ```python
     model.predict(
         source=src,  # (str, optional) source directory for images or videos
-        imgsz=640,  # (int | list) input images size as int or list[h,w] for predict
+        imgsz=640,  # (int | list) input image size as int or list[h,w] for predict
         conf=0.25,  # (float) minimum confidence threshold
-        iou=0.7,  # (float) intersection over union (IoU) threshold for NMS
+        iou=0.5,  # (float) intersection over union (IoU) threshold for NMS
         vid_stride=1,  # (int) video frame-rate stride
         stream_buffer=False,  # (bool) buffer incoming frames in a queue (True) or only keep the most recent frame (False)
         visualize=False,  # (bool) save class activation heatmaps
@@ -200,9 +200,9 @@ There are over 100 keyword arguments for all the various Ultralytics [tasks](../
         agnostic_nms=False,  # (bool) class-agnostic NMS
         classes=None,  # (int | list[int], optional) filter results by class, i.e. classes=0, or classes=[0,2,3]
         retina_masks=True,  # (bool) return segmentation masks at the original image size
-        embed=None,  # (list[int], optional) return feature vectors/embeddings from given layers
+        embed=None,  # (list[int] | int, optional) return feature vectors/embeddings from given layers
         show=False,  # (bool) show predicted images and videos if environment allows
-        save=True,  # (bool) save prediction results
+        save=False,  # (bool) save prediction results
         save_frames=False,  # (bool) save predicted individual video frames
         save_txt=False,  # (bool) save results as .txt file
         save_conf=False,  # (bool) save results with confidence scores

@@ -1,0 +1,126 @@
+<!-- Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license -->
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ultralytics YOLO Live Inference</title>
+  </head>
+  <body style="display: flex; gap: 24px; margin: 24px; color: #111f68; font-family: system-ui, sans-serif">
+    <form autocomplete="off">
+      <fieldset id="settings" style="display: grid; gap: 12px; width: 240px; margin-bottom: 12px">
+        <span>Source</span>
+        <select name="source" aria-label="Source"></select>
+        <input name="file" type="file" aria-label="Upload files" />
+        <label>Confidence threshold <output></output><input name="conf" type="range" max="1" step="0.01" /></label>
+        <label>IoU threshold <output></output><input name="iou" type="range" max="1" step="0.01" /></label>
+        <span>Model</span>
+        <select name="model" aria-label="Model"></select>
+        <label id="tracking"><input name="track" type="checkbox" checked /> Enable tracking</label>
+        <label>Classes (<input name="all" type="checkbox" /> all)</label>
+        <select name="classes" aria-label="Classes" multiple size="10"></select>
+        <button>Start</button>
+      </fieldset>
+      <button name="stop" type="button" disabled>Stop</button>
+    </form>
+    <main style="flex: 1">
+      <h1>Ultralytics YOLO Live Inference</h1>
+      <p>Originals are shown on the left, predictions on the right.</p>
+      <div id="results" role="status"></div>
+    </main>
+    <script>
+      const config = { config }; // replaced by the server
+      const [settings, tracking, results] = document.querySelectorAll("#settings, #tracking, #results");
+      const { source, file, conf, iou, model, track, all, classes, stop } = document.forms[0].elements;
+      let controller, tracks;
+
+      // Post one request, pass each JSON line of the reply to a callback and return the error message, if any
+      async function post(params, body, callback) {
+        controller = new AbortController();
+        settings.disabled = true;
+        stop.disabled = !params.source;
+        try {
+          const options = { method: "POST", body, signal: controller.signal };
+          const reply = await fetch(`/?${new URLSearchParams(params)}`, options);
+          if (!reply.ok) throw new Error(reply.statusText);
+          const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+          for (let text = "", part; !(part = await reader.read()).done;) {
+            const lines = (text + part.value).split("\n");
+            text = lines.pop();
+            for (const message of lines.map((line) => JSON.parse(line))) {
+              if (message.error) throw new Error(message.error);
+              await callback(message);
+            }
+          }
+        } catch (error) {
+          return controller.signal.aborted ? "Stopped." : `Error: ${error.message}`;
+        } finally {
+          settings.disabled = false;
+          stop.disabled = true;
+        }
+      }
+
+      const show = (text) => results.appendChild(Object.assign(document.createElement("p"), { textContent: text }));
+
+      function update() {
+        file.hidden = source.value === "webcam";
+        tracking.hidden = source.value === "image" || !tracks;
+        for (const input of [conf, iou]) input.previousElementSibling.value = input.value;
+      }
+
+      async function load() {
+        results.replaceChildren();
+        classes.replaceChildren();
+        const line = show("Loading model...");
+        const error = await post({ model: model.value }, null, (message) => {
+          tracks = message.track;
+          for (const [id, name] of Object.entries(message.names)) {
+            classes.append(new Option(name, id, false, all.checked || id < 3));
+          }
+        });
+        line.textContent = error || "Model loaded successfully!";
+        update();
+      }
+
+      document.forms[0].onsubmit = async (event) => {
+        event.preventDefault();
+        results.replaceChildren();
+        const files = source.value === "webcam" ? [new File([], "webcam")] : file.files;
+        if (!files.length) show(`Please upload a file for the ${source.value} source.`);
+        const checked = [...classes.selectedOptions].map((option) => option.value);
+        const params = { source: source.value, model: model.value, conf: conf.value, iou: iou.value, classes: checked };
+        params.track = tracks && track.checked;
+        for (const upload of files) {
+          const line = show(`Processing ${upload.name}...`);
+          const image = results.appendChild(Object.assign(new Image(), { style: "width: 100%" }));
+          const render = (message) => {
+            image.src = `data:image/jpeg;base64,${message.image}`;
+            return image.decode(); // keep pace with the server
+          };
+          const large = upload.size > config.max_upload && `Error: over ${config.max_upload >> 20} MB.`;
+          const error = large || (await post({ ...params, name: upload.name }, upload, render));
+          line.textContent = `${upload.name}: ${error || "done"}`;
+          if (error === "Stopped.") break;
+        }
+      };
+
+      source.onchange = () => {
+        file.value = "";
+        file.multiple = source.value === "image";
+        file.accept = (config[source.value] || []).map((format) => `.${format}`).join();
+        update();
+      };
+      conf.oninput = iou.oninput = update;
+      all.onchange = () => [...classes.options].forEach((option) => (option.selected = all.checked));
+      model.onchange = load;
+      stop.onclick = () => controller.abort();
+
+      source.append(...["webcam", "video", "image"].map((name) => new Option(name)));
+      model.append(...config.models.map((name) => new Option(name)));
+      [conf.value, iou.value] = [config.conf, config.iou];
+      update();
+      load();
+    </script>
+  </body>
+</html>

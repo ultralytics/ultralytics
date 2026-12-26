@@ -10,7 +10,7 @@ title: Account Settings
 
 [Ultralytics Platform](https://platform.ultralytics.com) settings let you configure your profile, social links, and workspace preferences, and manage your data with GDPR-compliant export and deletion options.
 
-Settings is organized into nine tabs (in order): `Profile`, `API Keys`, `Plans`, `Billing`, `Usage`, `Referrals`, `Teams`, `Integrations`, and `Trash`.
+Settings is organized into nine tabs (in order): `Profile`, `API Keys`, `Plans`, `Billing`, `Usage`, `Referrals`, `Team`, `Integrations`, and `Trash`.
 
 Settings is workspace-aware. Switch workspaces in the sidebar and the profile, keys, billing, usage, members,
 integrations, and trash tabs show data for the workspace you're in; referrals stay tied to your personal account. On
@@ -223,7 +223,8 @@ Permanently delete your account:
     stored files are deleted.
 
 If you own any team workspaces, deletion is refused until you delete those teams or
-[transfer ownership](teams.md#roles-and-permissions) to someone else.
+[transfer ownership](teams.md#roles-and-permissions) to someone else. For a team where you are an owner but not the
+primary owner, ask another owner to change your role.
 
 ##### What's Deleted
 
@@ -235,15 +236,15 @@ If you own any team workspaces, deletion is refused until you delete those teams
 
 #### Team Deletion
 
-In a team workspace the same card reads **Delete Team** and is visible only to the team owner. Remove every non-owner
-member first — the confirmation refuses while other members hold seats — then type `DELETE` to confirm. Team resources
+In a team workspace the same card reads **Delete Team** and is visible only to owners, and only the primary owner
+can complete it. Remove every other member first — the confirmation refuses while other members hold seats — then type `DELETE` to confirm. Team resources
 are deleted automatically.
 
 ## API Keys Tab
 
 The `API Keys` tab lets you create and manage API keys for remote training and inference, and stores provider keys for
-Agents, class-prompted annotation, paid image generation, and Roboflow, Label Studio, CVAT, and W&B imports. Only the
-workspace owner can view Ultralytics API keys or add, replace, or revoke any key — a workspace key acts as the owner.
+Agents, class-prompted annotation, paid image generation, and Roboflow, Label Studio, CVAT, and W&B imports. Only
+workspace owners can view Ultralytics API keys or add, replace, or revoke any key — a workspace key acts as the owner.
 See [API Keys](api-keys.md) for full documentation.
 
 ## Plans Tab
@@ -270,7 +271,7 @@ See [Billing](billing.md) for detailed plan information, pricing, and upgrade in
 The `Billing` tab is where you manage credits, payment methods, and review transaction history. Credits pay for
 metered compute: cloud training, batch annotation, and custom-resource endpoint uptime.
 
-![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/13a13fe33434819e8a484f49030883a7.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Billing Tab Credit Balance And Plan Card](https://cdn.ul.run/i/b329827cf381e65fb5fbbc6bd9c3cd44.avif)<!-- screenshot -->
 
 From this tab you can:
 
@@ -291,8 +292,7 @@ From this tab you can:
     The estimate is a balance check, not a credit reservation; GPU usage is metered against your balance while the run
     is in progress and settled when it ends.
 
-In a team workspace, billing actions require the Admin role or higher. Other members can view the balance but see no
-top-up, card, or address controls.
+In a team workspace, plan changes require the Admin role or higher. Top-ups, payment methods, the billing address, and the transaction history require the Admin role or higher, or an [add-on](teams.md#roles-and-permissions) that grants them. Other members can view only the plan and balance.
 
 See [Billing](billing.md) for full documentation on credits, payment, and plan management.
 
@@ -319,7 +319,8 @@ Predict API spend appear up to ten minutes after they run. Model predictions you
 **Auto-Annotation** requests in your personal workspace's `Usage` tab, even on a team's dataset, and add no spend.
 
 In a team workspace, grouping by API key shows which automation sent requests; grouped by user, requests appear under
-**Not recorded**, and member rows show charges such as training.
+**Not recorded**, and member rows show charges such as training. Spend and usage require the Admin role or higher, or an
+[add-on](teams.md#roles-and-permissions) with access to invoices. Other members see only the storage card.
 
 ## Referrals Tab
 
@@ -339,36 +340,37 @@ Referral rewards apply to new users only, one code per person. You cannot refer 
 the rewards are Platform credits with no cash value that cannot be transferred. A refund that drops a friend's paid
 top-ups below $20 reverses both rewards, and that friend cannot earn another one.
 
-## Teams Tab
+## Team Tab {#teams-tab}
 
-The `Teams` tab lets you manage workspace members, roles, and invitations. Member seats are available on
-[Pro and Enterprise plans](billing.md#plans) — on the Free plan the tab shows the roles reference and an
-**Upgrade to Pro** button instead of an invite control.
+The `Team` tab lets you manage workspace members, roles, and invitations. Member seats are available on
+[Pro and Enterprise plans](billing.md#plans) — on the Free plan, **Invite** opens the
+**Upgrade to Pro** dialog.
 
-![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/ea2bf2f23ea18d16f7ca3bd79556572a.avif)<!-- screenshot -->
+![Ultralytics Platform Teams Member List With Roles](https://cdn.ul.run/i/3c19b396b09d123399c7bf7b493e3dd1.avif)<!-- screenshot -->
 
-The member card header shows the workspace name, plan badge, your own role, and a seat summary such as
+The member card header shows the workspace name, plan badge, username, and a seat summary such as
 `3 of 5 seats used · 2 available (includes 1 pending invite)`.
 
 ### Roles and Permissions
 
 {% include "macros/platform-team-roles.md" %}
 
-The tab also renders a full permission matrix covering resource access, member management, billing, and ownership
-transfer. See [Teams](teams.md#roles-and-permissions) for the same matrix.
+The **Roles** tab lists the permissions of every role and add-on, and **Compare** shows them side by side. See
+[Teams](teams.md#roles-and-permissions) for a summary.
 
 ### Manage Members
 
 Owners and admins can manage the team from the actions menu on each row:
 
 - **Invite members** via email (invites expire after 14 days; pending invites reserve a seat)
-- **Change roles**: **Set as Admin**, **Set as Editor**, or **Set as Viewer** — only the owner can assign or remove the
-  Admin role, and no one can act on a member at or above their own role
+- **Edit access**: change a member's access level and add-ons — only owners can assign or remove the Admin and Owner
+  roles, and no one can change the primary owner
 - **Remove from team**: removes the member immediately
-- **Leave team**: any member can leave their own team, which returns them to their personal workspace
-- **Cancel invite** / **Resend invite**: cancel a pending invitation to free its seat, or rotate its token and restart
+- **Leave team**: any member except an owner can leave the team, which returns them to their personal workspace
+- **Cancel invitation** / **Resend invitation**: cancel a pending invitation to free its seat, or rotate its token and restart
   the 14-day window
-- **Transfer Ownership**: transfer a team workspace to another member (Owner only; you become an Admin)
+- **Transfer ownership**: make another member the primary owner of a team workspace (primary owner only; you become an
+  Admin)
 
 ### Shared Resources
 
@@ -425,7 +427,7 @@ See [Integrations](../integrations/index.md) for the full list of supported serv
 
 The `Trash` tab shows all deleted items and lets you restore or permanently remove them. Deleted items follow a 30-day soft delete policy before automatic permanent deletion.
 
-![Ultralytics Platform Settings Trash Tab With Items And Storage Treemap](https://cdn.ul.run/i/63c5caae0d664afcbcfd9713453f37e5.avif)<!-- screenshot -->
+![Ultralytics Platform Settings Trash Tab With Items And Storage Treemap](https://cdn.ul.run/i/4064971de37d562219756e7b1131945c.avif)<!-- screenshot -->
 
 From this tab you can:
 

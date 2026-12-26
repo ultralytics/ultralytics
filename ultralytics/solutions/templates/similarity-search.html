@@ -68,6 +68,21 @@
         transform: translateY(-2px);
       }
 
+      .topk-btn {
+        background-color: #e2e8f0;
+        color: #111e68;
+      }
+
+      .topk-btn.active {
+        background-color: #111e68;
+        color: white;
+      }
+
+      .topk-btn:hover {
+        background-color: #1f2e9f;
+        color: white;
+      }
+
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -98,23 +113,22 @@
         display: block;
       }
     </style>
+    <script>
+      function filterResults(k, btn) {
+        const cards = document.querySelectorAll(".grid .card");
+        cards.forEach((card, idx) => {
+          card.style.display = idx < k ? "block" : "none";
+        });
+        if (btn) {
+          document.querySelectorAll(".topk-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+        }
+      }
+      document.addEventListener("DOMContentLoaded", () => {
+        filterResults(10);
+      });
+    </script>
   </head>
-  <script>
-    function filterResults(k) {
-      const cards = document.querySelectorAll(".grid .card");
-      cards.forEach((card, idx) => {
-        card.style.display = idx < k ? "block" : "none";
-      });
-      const buttons = document.querySelectorAll(".topk-btn");
-      buttons.forEach((btn) => {
-        btn.classList.remove("active");
-      });
-      event.target.classList.add("active");
-    }
-    document.addEventListener("DOMContentLoaded", () => {
-      filterResults(10);
-    });
-  </script>
   <body>
     <div style="text-align: center; margin-bottom: 1rem">
       <img
@@ -127,30 +141,16 @@
 
     <!-- Search box -->
     <form method="POST">
-      <input
-        type="text"
-        name="query"
-        placeholder="Describe the scene (e.g., man walking)"
-        value="{{ request.form.get('query', '') | e }}"
-        required
-      />
+      <input type="text" name="query" placeholder="Describe the scene (e.g., man walking)" value="$query" required />
       <button type="submit">Search</button>
-      {% if results %}
-      <div class="top-k-buttons">
-        <button type="button" class="topk-btn" onclick="filterResults(5)">Top 5</button>
-        <button type="button" class="topk-btn active" onclick="filterResults(10)">Top 10</button>
-        <button type="button" class="topk-btn" onclick="filterResults(30)">Top 30</button>
+      <div class="top-k-buttons" $hidden>
+        <button type="button" class="topk-btn" onclick="filterResults(5, this)">Top 5</button>
+        <button type="button" class="topk-btn active" onclick="filterResults(10, this)">Top 10</button>
+        <button type="button" class="topk-btn" onclick="filterResults(30, this)">Top 30</button>
       </div>
-      {% endif %}
     </form>
 
     <!-- Search results grid -->
-    <div class="grid">
-      {% for img in results %}
-      <div class="card">
-        <img src="{{ url_for('static', filename=img) }}" alt="Result Image" />
-      </div>
-      {% endfor %}
-    </div>
+    <div class="grid">$results</div>
   </body>
 </html>

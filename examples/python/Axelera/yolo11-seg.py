@@ -22,6 +22,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
+import cv2  # noqa: F401, before axelera.runtime, whose bundled libxcb crashes the OpenCV window of SDK 1.10.0
 from axelera.runtime import cv, display, op
 
 # Image-file suffixes that denote a single still frame (keep the window open afterward).
@@ -58,9 +59,9 @@ def build_pipeline(model_path: str, conf: float, iou: float):
 
 def main(args):
     """Run the YOLO11 segmentation pipeline over the source and render results via the display app."""
-    renderer = "none" if args.no_display else "auto"
     # --output saves rendered frames via save_output_video(), which reads the surface
     # frame sink — only the OpenCV renderer has one, so it can't run headless.
+    renderer = "none" if args.no_display else "opencv" if args.output else "auto"
     expose_surface = bool(args.output)
     with display.App(renderer=renderer) as visualizer:
         vis = visualizer.create_window("YOLO11 Segmentation", (800, 500), expose_surface=expose_surface)

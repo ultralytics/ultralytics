@@ -1,7 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,8 +9,9 @@ import pytest
 from PIL import Image
 
 from tests import CUDA_DEVICE_COUNT, CUDA_IS_AVAILABLE, MODELS, TASK_MODEL_DATA
+from tests.conftest import isolated_model_path
 from ultralytics.cfg import entrypoint
-from ultralytics.utils import ARM64, ASSETS, DATASETS_DIR, IS_RASPBERRYPI, LINUX, WEIGHTS_DIR, checks
+from ultralytics.utils import ARM64, ASSETS, IS_RASPBERRYPI, LINUX, WEIGHTS_DIR, checks
 from ultralytics.utils.torch_utils import TORCH_1_11, TORCH_VERSION
 
 
@@ -20,13 +20,22 @@ def run(cmd: str) -> None:
     entrypoint(cmd)
 
 
-def test_special_modes() -> None:
+def test_special_modes(monkeypatch, tmp_path: Path) -> None:
     """Test various special command-line modes for YOLO functionality."""
+    from ultralytics.utils import SettingsManager
+
     run("yolo help")
     run("yolo checks")
     run("yolo version")
+    subprocess.run([sys.executable, "-m", "ultralytics", "version"], check=True)
+    settings_file = tmp_path / "settings.json"
+    settings = SettingsManager(settings_file)
+    monkeypatch.setattr("ultralytics.cfg.SETTINGS_FILE", settings_file)
+    monkeypatch.setattr("ultralytics.cfg.SETTINGS", settings)
+    run("yolo settings sync=False")
+    assert settings["sync"] is False
     run("yolo settings reset")
-    run(f"yolo settings weights_dir={WEIGHTS_DIR} datasets_dir={DATASETS_DIR}")
+    assert settings["sync"] is True
     run("yolo cfg")
 
 
@@ -71,10 +80,7 @@ def test_cli_imports_defer_torchvision() -> None:
 @pytest.mark.parametrize("model", MODELS)
 def test_export(model: str, tmp_path: Path) -> None:
     """Test exporting a YOLO model to TorchScript format."""
-    from ultralytics.utils.downloads import attempt_download_asset
-
-    isolated = tmp_path / model
-    shutil.copy(Path(attempt_download_asset(model)), isolated)
+    isolated = isolated_model_path(tmp_path, WEIGHTS_DIR / model)
     for nms in (None, False):
         run(f"yolo export model={isolated} format=torchscript imgsz=32 nms={nms} max_det=100")
 
@@ -92,19 +98,19 @@ def test_rtdetr(task: str = "detect", model: Path = WEIGHTS_DIR / "rtdetr-l.pt",
 
 
 @pytest.mark.skipif(IS_RASPBERRYPI, reason="Edge devices not intended for heavy FastSAM tests")
-@pytest.mark.skipif(checks.IS_PYTHON_3_12, reason="MobileSAM with CLIP is not supported in Python 3.12")
+@pytest.mark.skipif(checks.IS_PYTHON_3_12, reason="FastSAM with CLIP is not supported in Python 3.12")
 @pytest.mark.skipif(
     checks.IS_PYTHON_3_8 and LINUX and ARM64,
-    reason="MobileSAM with CLIP is not supported in Python 3.8 and aarch64 Linux",
+    reason="FastSAM with CLIP is not supported in Python 3.8 and aarch64 Linux",
 )
 def test_fastsam(
-    task: str = "segment", model: str = WEIGHTS_DIR / "FastSAM-s.pt", data: str = "coco8-seg.yaml"
+    task: str = "segment", model: Path = WEIGHTS_DIR / "FastSAM-s.pt", data: str = "coco8-seg.yaml"
 ) -> None:
     """Test FastSAM model for segmenting objects in images using various prompts within Ultralytics."""
     source = ASSETS / "bus.jpg"
 
-    run(f"yolo segment val {task} model={model} data={data} imgsz=32")
-    run(f"yolo segment predict model={model} source={source} imgsz=32 save")
+    run(f"yolo {task} val model={model} data={data} imgsz=32")
+    run(f"yolo {task} predict model={model} source={source} imgsz=32 save")
 
     from ultralytics import FastSAM
     from ultralytics.models.sam import Predictor
@@ -113,17 +119,18 @@ def test_fastsam(
     sam_model = FastSAM(model)  # or FastSAM-x.pt
 
     # Run inference on an image
-    for s in (source, Image.open(source)):
-        everything_results = sam_model(s, device="cpu", retina_masks=True, imgsz=160, conf=0.4, iou=0.9)
+    with Image.open(source) as im:
+        for s in (source, im):
+            everything_results = sam_model(s, device="cpu", retina_masks=True, imgsz=160, conf=0.4, iou=0.9)
 
-        prompted = sam_model.predictor.prompt(everything_results, points=[[400, 500], [400, 400]], labels=[0, 1])[0]
-        assert not prompted.masks.data[:, 500, 400].any()  # negative points must exclude masks regardless of order
+            prompted = sam_model.predictor.prompt(everything_results, points=[[400, 500], [400, 400]], labels=[0, 1])[0]
+            assert not prompted.masks.data[:, 500, 400].any()  # negative points must exclude masks regardless of order
 
-        # Remove small regions
-        _new_masks, _ = Predictor.remove_small_regions(everything_results[0].masks.data, min_area=20)
+            # Remove small regions
+            _new_masks, _ = Predictor.remove_small_regions(everything_results[0].masks.data, min_area=20)
 
-        # Run inference with bboxes and points and texts prompt at the same time
-        sam_model(source, bboxes=[439, 437, 524, 709], points=[[200, 200]], labels=[1], texts="a photo of a dog")
+    # Run inference with bboxes and points and texts prompt at the same time
+    sam_model(source, bboxes=[439, 437, 524, 709], points=[[200, 200]], labels=[1], texts="a photo of a dog")
 
 
 def test_mobilesam() -> None:
@@ -155,20 +162,6 @@ def test_mobilesam() -> None:
     prepared = model.predictor._prepare_prompts((1024, 1024), (2, 2), masks=mask)[-1]
     assert prepared[0, 0, ::512, ::512].cpu().tolist() == mask.tolist()
 
-    # Predict all
-    # model(source)
-
-
-# Slow Tests -----------------------------------------------------------------------------------------------------------
-@pytest.mark.slow
-@pytest.mark.parametrize("task,model,data", TASK_MODEL_DATA)
-@pytest.mark.skipif(not CUDA_IS_AVAILABLE, reason="CUDA is not available")
-@pytest.mark.skipif(CUDA_DEVICE_COUNT < 2, reason="DDP is not available")
-def test_train_gpu(task: str, model: str, data: str) -> None:
-    """Test YOLO training on GPU(s) for various tasks and models."""
-    run(f"yolo train {task} model={model} data={data} imgsz=32 epochs=1 device=0")  # single GPU
-    run(f"yolo train {task} model={model} data={data} imgsz=32 epochs=1 device=0,1")  # multi GPU
-
 
 @pytest.mark.parametrize(
     "solution",
@@ -178,3 +171,14 @@ def test_solutions(solution: str, solution_assets) -> None:
     """Test yolo solutions command-line modes."""
     source = solution_assets("pose_video" if solution == "workout" else "demo_video")
     run(f"yolo solutions {solution} verbose=False source={source}")
+
+
+# Slow Tests -----------------------------------------------------------------------------------------------------------
+@pytest.mark.slow
+@pytest.mark.parametrize("task,model,data", TASK_MODEL_DATA)
+@pytest.mark.skipif(not CUDA_IS_AVAILABLE, reason="CUDA is not available")
+@pytest.mark.skipif(CUDA_DEVICE_COUNT < 2, reason="DDP is not available")
+def test_train_gpu(task: str, model: Path, data: str) -> None:
+    """Test YOLO training on GPU(s) for various tasks and models."""
+    run(f"yolo train {task} model={model} data={data} imgsz=32 epochs=1 device=0")  # single GPU
+    run(f"yolo train {task} model={model} data={data} imgsz=32 epochs=1 device=0,1")  # multi GPU

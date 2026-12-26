@@ -63,7 +63,7 @@ class ParkingPtsSelection:
                 "Darwin": "reinstall Python from https://www.python.org/downloads/macos/ or `brew install python-tk`",
             }.get(platform.system(), "Unknown OS. Check your Python installation.")
 
-            LOGGER.warning(f" Tkinter is not configured or supported. Potential fix: {install_cmd}")
+            LOGGER.warning(f"Tkinter is not configured or supported. Potential fix: {install_cmd}")
             return
 
         if not check_imshow(warn=True):
@@ -76,15 +76,6 @@ class ParkingPtsSelection:
 
         self.canvas = self.tk.Canvas(self.master, bg="white")  # Canvas widget for displaying images
         self.canvas.pack(side=self.tk.BOTTOM)
-
-        self.image = None  # Variable to store the loaded image
-        self.canvas_image = None  # Reference to the image displayed on the canvas
-        self.canvas_max_width = None  # Maximum allowed width for the canvas
-        self.canvas_max_height = None  # Maximum allowed height for the canvas
-        self.rg_data = None  # Data for region annotation management
-        self.current_box = None  # Stores the currently selected bounding box
-        self.imgh = None  # Height of the current image
-        self.imgw = None  # Width of the current image
 
         # Button frame with buttons
         button_frame = self.tk.Frame(self.master)
@@ -116,17 +107,19 @@ class ParkingPtsSelection:
             LOGGER.info("No image selected.")
             return
 
-        self.image = ImageOps.exif_transpose(Image.open(file))
+        with Image.open(file) as im:
+            self.image = ImageOps.exif_transpose(im)
+            self.image.load()
         self.imgw, self.imgh = self.image.size
         gain = min(self.canvas_max_width / self.imgw, self.canvas_max_height / self.imgh, 1)
         canvas_width, canvas_height = round(self.imgw * gain), round(self.imgh * gain)
 
         self.canvas.config(width=canvas_width, height=canvas_height)
         self.canvas_image = ImageTk.PhotoImage(self.image.resize((canvas_width, canvas_height)))
-        self.canvas.create_image(0, 0, anchor=self.tk.NW, image=self.canvas_image)
+        self.rg_data.clear()
+        self.current_box.clear()
+        self.redraw_canvas()
         self.canvas.bind("<Button-1>", self.on_canvas_click)
-
-        self.rg_data.clear(), self.current_box.clear()
 
     def on_canvas_click(self, event) -> None:
         """Handle mouse clicks to add points for bounding boxes on the canvas."""
@@ -148,6 +141,7 @@ class ParkingPtsSelection:
             self.messagebox.showwarning("Warning", "No bounding boxes to remove.")
             return
         self.rg_data.pop()
+        self.current_box.clear()
         self.redraw_canvas()
 
     def redraw_canvas(self) -> None:
@@ -162,12 +156,8 @@ class ParkingPtsSelection:
         scale_w, scale_h = self.imgw / self.canvas.winfo_width(), self.imgh / self.canvas.winfo_height()
         data = [{"points": [(int(x * scale_w), int(y * scale_h)) for x, y in box]} for box in self.rg_data]
 
-        from io import StringIO  # Function level import, as it's only required to store coordinates
-
-        write_buffer = StringIO()
-        json.dump(data, write_buffer, indent=4)
         with open("bounding_boxes.json", "w", encoding="utf-8") as f:
-            f.write(write_buffer.getvalue())
+            json.dump(data, f, indent=4)
         self.messagebox.showinfo("Success", "Bounding boxes saved to bounding_boxes.json")
 
 
@@ -214,6 +204,11 @@ class ParkingManagement(BaseSolution):
 
         with open(self.json_file, encoding="utf-8") as f:
             self.json = json.load(f)
+        self._slots = [
+            (p, *p[:, 0].min(0).tolist(), *p[:, 0].max(0).tolist())
+            for r in self.json
+            for p in (np.array(r["points"], dtype=np.int32).reshape((-1, 1, 2)),)
+        ]
 
         self.pr_info = {"Occupancy": 0, "Available": 0}  # Dictionary for parking information
 
@@ -244,16 +239,13 @@ class ParkingManagement(BaseSolution):
         available_slots, occupied_slots = len(self.json), 0
         annotator = SolutionAnnotator(im0, self.line_width)  # Initialize annotator
 
-        centers = [(int((b[0] + b[2]) / 2), int((b[1] + b[3]) / 2)) for b in map(self.get_enclosing_box, self.boxes)]
-        for region in self.json:
-            # Convert points to a NumPy array with the correct dtype and reshape properly
-            region_polygon = np.array(region["points"], dtype=np.int32).reshape((-1, 1, 2))
+        centers = self._box_centers().astype(int).tolist()
+        for region_polygon, x0, y0, x1, y1 in self._slots:
             region_occupied = False
             for (xc, yc), cls in zip(centers, self.clss):
-                inside_distance = cv2.pointPolygonTest(region_polygon, (xc, yc), False)
-                if inside_distance >= 0:
+                if x0 <= xc <= x1 and y0 <= yc <= y1 and cv2.pointPolygonTest(region_polygon, (xc, yc), False) >= 0:
                     annotator.display_objects_labels(
-                        im0, self.model.names[int(cls)], (104, 31, 17), (255, 255, 255), xc, yc, 10
+                        annotator.im, self.model.names[int(cls)], (104, 31, 17), (255, 255, 255), xc, yc, 10
                     )
                     region_occupied = True
                     break
@@ -262,12 +254,16 @@ class ParkingManagement(BaseSolution):
                 available_slots -= 1
             # Plot regions
             cv2.polylines(
-                im0, [region_polygon], isClosed=True, color=self.occ if region_occupied else self.arc, thickness=2
+                annotator.im,
+                [region_polygon],
+                isClosed=True,
+                color=self.occ if region_occupied else self.arc,
+                thickness=2,
             )
 
         self.pr_info["Occupancy"], self.pr_info["Available"] = occupied_slots, available_slots
 
-        annotator.display_analytics(im0, self.pr_info, (104, 31, 17), (255, 255, 255), 10)
+        annotator.display_analytics(annotator.im, self.pr_info, (104, 31, 17), (255, 255, 255), 10)
 
         plot_im = annotator.result()
         self.display_output(plot_im)  # Display output with base class function

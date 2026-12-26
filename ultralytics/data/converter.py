@@ -1183,7 +1183,7 @@ async def _convert_ndjson_to_yolo(
             if not location:
                 break
             url = urljoin(url, location)
-        if location or response.status >= 400:
+        if response.status >= 300:  # also redirects without or beyond a valid location
             return response
         # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
         tmp = path.with_name(f".{path.name}.{uuid4().hex}")

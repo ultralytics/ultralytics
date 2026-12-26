@@ -252,7 +252,9 @@ class UltralyticsTracker:
         spread = ((features - current) ** 2).mean(0)
         return mean + gain * delta, (1 - gain) * var + gain * (spread + (1 - gain) * delta**2)
 
-    def _association_geometry(self, boxes, state, size, conf, label, extent, visibility, pred, age, missed, obb=None):
+    def _association_geometry(
+        self, boxes, state, size, conf, label, extent, visibility, pred, age, missed, rest, dt, obb=None
+    ):
         """Return overlap, geometric scores that favor detections of the track's class, and motion gates."""
         d = self.data
         iou = (
@@ -288,7 +290,11 @@ class UltralyticsTracker:
                 iou[i, j] = np.maximum(iou[i, j], revised_iou)
                 distance[i, j] = np.minimum(distance[i, j], revised_distance)
         # Another class must strongly overlap: a flickering label stays on the same box without merging distinct objects.
-        gate = (((distance < 25) | (iou > 0.1)) & same_label) | (iou > 0.5)
+        # Widen the missed-track motion gate at >=3.3 fps in sparse scenes for fast occlusions without crossing crowds.
+        gate = (
+            ((distance < np.where(missed[:, None] & (dt <= 0.3), 49 - 24 * self.density, 25)) | (iou > 0.1))
+            & same_label
+        ) | (iou > 0.5)
         # A nearby center can support a fast target even when its boxes barely overlap.
         i, j = np.nonzero(gate)
         aligned = iou[i, j]
@@ -296,8 +302,14 @@ class UltralyticsTracker:
             overlap = np.maximum(0, np.minimum(pred[i, 3], boxes[j, 3]) - np.maximum(pred[i, 1], boxes[j, 1]))
             aligned = aligned * (0.5 + 0.5 * overlap / np.maximum(extent[i, 1] + size[j, 1] - overlap, 1))
         delta = np.abs(state[j, 2:] - d["state"][i, 2:])
+        step_sq = (dx[i, j] / extent[i, 0]) ** 2 + (dy[i, j] / extent[i, 1]) ** 2
+        rest_penalty = np.where(missed[i], 5.0 * step_sq, 2.2 * np.log1p(step_sq)) * rest[i] * min(1.0, dt) ** 2
         quality = (0.82 - 0.17 * self.density) * np.exp(
-            -delta[:, 0] - delta[:, 1] - missed[i] * age[i] - distance[i, j] / (20.0 - 6.0 * self.density)
+            -delta[:, 0]
+            - delta[:, 1]
+            - missed[i] * age[i]
+            - distance[i, j] / (20.0 - 6.0 * self.density)
+            - rest_penalty
         )
         decay = np.exp(-0.4 * np.abs(conf[j] - d["confidence"][i]) / (1 + age[i]))
         score = np.zeros_like(iou)
@@ -305,22 +317,28 @@ class UltralyticsTracker:
         score[i, j] = (aligned + (1 - aligned) * quality).astype(iou.dtype) * decay * np.where(same_label[i, j], 1, 0.5)
         return iou, score, gate
 
-    def _associate(self, geometry, conf, label, features, extent, visibility, quadrants, pred, obb=None, color=None):
+    def _associate(
+        self, geometry, conf, label, features, extent, visibility, quadrants, pred, dt, obb=None, color=None
+    ):
         d = self.data
         boxes, state, size = geometry
         age = (self.time - d["last"]).astype(np.float32)
         missed = d["missed"] > 0
+        # Undo _predict velocity damping so lost moving tracks are not mistaken for resting targets.
+        speed = np.sqrt((d["velocity"][:, 0] ** 2 + d["velocity"][:, 1] ** 2) / (extent[:, 0] * extent[:, 1]))
+        speed *= np.exp(np.minimum(60.0, age) / _VELOCITY_TIME)
+        rest = np.where(d["hits"] >= 3, 1.0 - np.minimum(1.0, speed / 0.3), 0.0)
         iou, score, gate = self._association_geometry(
-            boxes, state, size, conf, label, extent, visibility, pred, age, missed, obb=obb
+            boxes, state, size, conf, label, extent, visibility, pred, age, missed, rest, dt, obb=obb
         )
-        score *= np.exp(-age * (0.15 + 0.2 * self.density))[:, None]
+        score *= np.exp(-age * (0.15 - 0.12 * rest * min(1.0, dt) + 0.2 * self.density))[:, None]
         competitors = np.count_nonzero(gate, axis=0) > 1
         ambiguous = competitors | missed[:, None]
         has_p3 = features is not None and self.background is not None
         if has_p3:
             # Score channel likelihoods when tracks compete or a target returns after a gap.
             known = gate & d["has_feature"][:, None]
-            i, j = (known & ambiguous & (score >= 0.2)).nonzero()
+            i, j = (known & ambiguous).nonzero()
             if len(i):
                 scale, candidate = np.maximum(0.3, 1 - iou[i, j]), features[j]
                 appearance_age = (self.time - d["appearance_time"][i, None]).astype(np.float32)
@@ -336,7 +354,12 @@ class UltralyticsTracker:
                     evidence = np.einsum("ij,ij->i", evidence_by_quadrant, reliability) / reliability.sum(1)
                 else:
                     evidence = channel_evidence.mean(1)
-                score[i, j] += 0.4 * ((0.5 + evidence).clip(0, 1) - 0.3) * scale
+                delta_p3 = np.where(
+                    score[i, j] >= 0.2,
+                    (0.5 + evidence).clip(0, 1) - 0.3,
+                    evidence.clip(0, 0.7) * np.exp(-age[i] / 2.5),
+                )
+                score[i, j] += 0.4 * delta_p3 * scale
         if color is not None and self.color_bg is not None:
             cue = (d["color"], color, self.color_bg, self.color_var, d["has_color"], np.float32(0.35))
         elif has_p3:
@@ -728,7 +751,7 @@ class UltralyticsTracker:
                 if features is not None and features.shape[1] % 4 == 0 and not rotated:
                     quadrants = self._quadrant_visibility(*visibility)
                 match = self._associate(
-                    geometry, conf, label, features, extent, visibility, quadrants, pred, obb=obb, color=color
+                    geometry, conf, label, features, extent, visibility, quadrants, pred, dt, obb=obb, color=color
                 )
             d["missed"] += 1
         if background_features is not None and len(background_features):
@@ -747,7 +770,7 @@ class UltralyticsTracker:
         if len(obs):
             reliable = trusted[obs]
             gap = self.time - d["last"][k]
-            d["evidence"][k] = np.exp(-gap / 0.5) * d["evidence"][k] + evidence[obs] * reliable
+            d["evidence"][k] = np.exp((max(0.0, dt - 0.16) - gap) / 0.5) * d["evidence"][k] + evidence[obs] * reliable
             # Take the class of the most confident detection, or the current one after 2 s detected as another class.
             # Time without any detection does not count toward the 2 s.
             d["trusted"][k] += (gap - dt) * (label[obs] != d["label"][k])
@@ -820,7 +843,9 @@ class UltralyticsTracker:
             strong = (peak >= 0.75) & (confidence + score > 1.15 + 0.45 * cost)
             discrepancy = (state[seen, :2] - d["state"][k, :2]) / size[seen]
             noise = np.sqrt(np.einsum("ij,ij->i", discrepancy, discrepancy)) * (1.0 - 0.65 * elapsed)
-            ready = fast | (hits >= 2)
+            ready = (
+                fast | np.isfinite(d["reported"][k]) | (hits >= 3) | ((hits >= 2) & ((dt <= 0.3) | (confidence > 0.6)))
+            )
             minimum = np.minimum(seed, 0.4 + 0.5 * cost - 0.32 * pressure).astype(conf.dtype)
             eligible = (confidence >= minimum - 0.14 * recent + 0.32 * noise) | (steady & (noise < 0.25))
             supported = integral >= 0.055 * (1.0 - 0.8 * relief)

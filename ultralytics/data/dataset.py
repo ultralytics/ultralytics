@@ -1260,7 +1260,7 @@ class ClassificationDataset:
             kwargs = {"single_cls": args.single_cls, "classes": args.classes, "fraction": fraction}
             labels = YOLODataset(root, data=data, augment=False, prefix=self.prefix, **kwargs).labels
             nc = len(names or data["names"])
-            self.samples = [(x["im_file"], np.isin(range(nc), x["cls"])) for x in labels]
+            self.samples = [(x["im_file"], np.bincount(x["cls"][:, 0].astype(int), None, nc)[:nc] > 0) for x in labels]
             if not any(y.any() for _, y in self.samples):  # e.g. a YAML of class folders
                 raise ValueError(f"No labels found in {root}. See https://docs.ultralytics.com/datasets/classify")
             self.root = root
@@ -1362,9 +1362,10 @@ class ClassificationDataset:
             im = self._source_image[1]
         elif self.cache_disk:
             fn = Path(f).with_suffix(".npy")  # BaseDataset.npy_files naming, never rename existing caches
-            if not fn.exists() or fn.stat().st_mtime < Path(f).stat().st_mtime:
-                _replace_image(fn, lambda tmp: np.save(tmp, self.imread(f), allow_pickle=False))
-            im = np.load(fn)
+            im = np.load(fn) if fn.exists() and fn.stat().st_mtime >= Path(f).stat().st_mtime else np.empty(0)
+            if im.shape[2:] != (3,):  # missing, stale, or saved with other channels by another task
+                im = self.imread(f)
+                _replace_image(fn, lambda tmp: np.save(tmp, im, allow_pickle=False))
         else:
             im = self.imread(f)
         if self.tile:

@@ -823,7 +823,7 @@ class v8PoseLoss(v8DetectionLoss):
             kpts_loss = self.keypoint_loss(pred_kpt, gt_kpt, kpt_mask, area)  # pose loss
 
             if self.rle_loss is not None and pred_kpt.shape[-1] in {4, 5}:
-                rle_loss = self.calculate_rle_loss(pred_kpt, gt_kpt, kpt_mask).clamp(min=0)
+                rle_loss = self.calculate_rle_loss(pred_kpt, gt_kpt, kpt_mask)
             if pred_kpt.shape[-1] in {3, 5}:
                 kpts_obj_loss = self.bce_pose(pred_kpt[..., 2], kpt_mask.float())  # keypoint obj loss
 

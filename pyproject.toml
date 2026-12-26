@@ -90,9 +90,8 @@ dev = [
     "minijinja>=2.0.0", # render docs macros without mkdocs-macros-plugin
 ]
 export-base = [
-    "onnx>=1.12.0", # ONNX export
+    "onnx>=1.13.0", # ONNX export
     "onnx!=1.18.*,!=1.19.*,!=1.20.*,!=1.21.*; platform_system == 'Darwin'",  # these hang TensorFlow 2.19 inference in the same process
-    "onnxslim>=0.1.82",
     # ONNX export validation and inference. Jetson jobs provide custom aarch64 onnxruntime-gpu wheels.
     "onnxruntime>=1.19.0; python_version >= '3.11' or platform_machine != 'aarch64' or platform_system != 'Linux'",
 ]

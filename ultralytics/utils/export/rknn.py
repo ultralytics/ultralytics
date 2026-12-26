@@ -18,14 +18,14 @@ def _check_rknn_return(ret, name: str):
 
 def check_rknn_requirements():
     """Install the RKNN Toolkit requirements, before an ONNX export imports onnx and protobuf."""
-    from ultralytics.utils.checks import check_requirements
+    from ultralytics.utils.checks import ONNXRUNTIME_BUILDS, check_requirements
 
     # setuptools<82 retains pkg_resources, which rknn-toolkit2 depends on and setuptools 82 removed
     # <2.5: 2.5.0 fails YOLO11 and YOLO26 builds https://github.com/airockchip/rknn-toolkit2/issues/581
     # --no-deps: rknn-toolkit2 requires torch<=2.4.0 and opencv-python, which would replace the installed torch and cv2
     check_requirements("rknn-toolkit2>=2.3.2,<2.5", cmds="--no-deps")
     # numpy 2.2 removed the NumPy 1 type promotion that onnx2rknn() builds with, and protobuf>=7 fails those builds;
-    # onnx and onnxruntime come from the preceding ONNX export
+    # onnx comes from the preceding ONNX export
     check_requirements(
         [
             "setuptools<82",
@@ -36,6 +36,7 @@ def check_rknn_requirements():
             "tqdm>=4.64.1",
             "ruamel.yaml>=0.17.21",
             "fast-histogram>=0.11",
+            ONNXRUNTIME_BUILDS,
         ]
     )
 

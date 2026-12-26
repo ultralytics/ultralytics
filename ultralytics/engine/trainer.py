@@ -1267,6 +1267,8 @@ class BaseTrainer:
             g = [x.values() for x in g[:3]]  # convert to list of params
 
         if name in {"Adam", "Adamax", "AdamW", "NAdam", "RAdam"}:
+            if not 0 <= momentum < 1:
+                raise ValueError(f"{name} requires 0 <= momentum < 1 for beta1, got {momentum}")
             optim_args = {"lr": lr, "betas": (momentum, 0.999), "weight_decay": 0.0}
         elif name == "RMSprop":
             optim_args = {"lr": lr, "momentum": momentum}

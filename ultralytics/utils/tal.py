@@ -327,7 +327,8 @@ class TaskAlignedAssigner(nn.Module):
         """Widen thin ground truth boxes in place and return the finest stride that may predict each one.
 
         An anchor reaches about 15 strides to each side (the DFL range), so a long box needs a coarse level. The centers
-        of that level can all miss a thin box, which finer levels would then cut short.
+        of that level can all miss a thin box, which finer levels would then cut short. A DFL box also has to contain its
+        center, so boxes under a third of a cell thick stay on finer levels: the coarse one could more than double them.
 
         Args:
             wh (torch.Tensor): Ground truth box sides in pixels, shape (b, n_boxes, 2), modified in place.
@@ -336,11 +337,12 @@ class TaskAlignedAssigner(nn.Module):
         Returns:
             (torch.Tensor): Finest stride open to each box, shape (b, n_boxes, 1), or 0 for boxes that were not widened.
         """
-        stride = torch.full_like(wh[..., :1], self.stride[0])
+        short, long = wh.amin(-1, keepdim=True), wh.amax(-1, keepdim=True)
+        stride = torch.full_like(short, self.stride[0])
         for fine, coarse in zip(self.stride, self.stride[1:]):
-            stride.masked_fill_(wh.amax(-1, keepdim=True) > 30 * fine, coarse)  # 15 strides to each end
+            stride.masked_fill_((long > 30 * fine) & (short > coarse / 3), coarse)  # 15 strides to each end
         floor = (stride * 1.001).clamp(min=self.stride_val) * mask_gt  # over one cell, so a center is always inside
-        stride *= wh.amin(-1, keepdim=True) < floor
+        stride *= short < floor
         wh.copy_(torch.maximum(wh, floor))  # no masked_fill_ on this view: wrong on MPS with torch<2.5
         return stride
 

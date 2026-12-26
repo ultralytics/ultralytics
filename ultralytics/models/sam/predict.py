@@ -255,8 +255,8 @@ class Predictor(BasePredictor):
             features (torch.Tensor): Extracted image features with shape (B, C, H, W) from the SAM model image encoder.
             bboxes (torch.Tensor | None): Bounding boxes in XYXY format with shape (N, 4).
             points (torch.Tensor | None): Object location points with shape (N, num_points, 2), in pixels.
-            labels (torch.Tensor | None): Point prompt labels with shape (N, num_points). 1 = foreground,
-                0 = background.
+            labels (torch.Tensor | None): Point prompt labels with shape (N, num_points). 1 = foreground, 0 =
+                background.
             masks (torch.Tensor | None): Masks for the objects with shape (N, 1, H, W).
             multimask_output (bool): Flag to return multiple masks for ambiguous prompts.
 
@@ -846,8 +846,8 @@ class SAM2Predictor(Predictor):
                 model image encoder. Can also be a dict with 'image_embed' (torch.Tensor) of shape (B, C, H, W) and
                 'high_res_feats' (list[torch.Tensor]) high-resolution feature maps from the backbone.
             points (torch.Tensor | None): Object location points with shape (N, num_points, 2), in pixels.
-            labels (torch.Tensor | None): Point prompt labels with shape (N, num_points). 1 = foreground,
-                0 = background.
+            labels (torch.Tensor | None): Point prompt labels with shape (N, num_points). 1 = foreground, 0 =
+                background.
             masks (torch.Tensor | None): Masks for the objects with shape (N, 1, H, W).
             multimask_output (bool): Flag to return multiple masks for ambiguous prompts.
             img_idx (int): Index of the image in the batch to process.

@@ -187,8 +187,8 @@ def apply_rotary_enc(
     Args:
         xq (torch.Tensor): Query tensor to encode with positional information.
         xk (torch.Tensor): Key tensor to encode with positional information.
-        freqs_cis (torch.Tensor): Complex-valued frequency components for rotary encoding with shape
-            (seq_len, dim // 2).
+        freqs_cis (torch.Tensor): Complex-valued frequency components for rotary encoding with shape (seq_len, dim //
+            2).
         repeat_freqs_k (bool, optional): Whether to repeat frequency components along sequence length dimension to match
             key sequence length.
 

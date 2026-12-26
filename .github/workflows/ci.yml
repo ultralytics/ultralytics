@@ -616,6 +616,7 @@ jobs:
           - name: JetPack6.2
             python: "3.10"
             runner: jetson-jp62 # same wheels as docker/Dockerfile-jetson-jetpack6
+            numpy: "<2" # onnxruntime wheel built for NumPy 1
             torch_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torch-2.10.0-cp310-cp310-linux_aarch64.whl"
             torchvision_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torchvision-0.25.0-cp310-cp310-linux_aarch64.whl"
             onnxruntime_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.23.0-cp310-cp310-linux_aarch64.whl"

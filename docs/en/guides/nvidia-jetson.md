@@ -235,16 +235,16 @@ Use an ONNX Runtime GPU wheel matched to your JetPack, Python, and CUDA versions
 
 You can find all available `onnxruntime-gpu` packages—organized by JetPack version, Python version, and other compatibility details—in the [Jetson Zoo ONNX Runtime compatibility matrix](https://elinux.org/Jetson_Zoo#ONNX_Runtime).
 
-For **JetPack 6** with `Python 3.10` support, you can install `onnxruntime-gpu 1.23.0`:
+For **JetPack 6** with `Python 3.10` support, you can install `onnxruntime-gpu 1.23.0`. Its wheel was built for NumPy 1, so the command also installs `numpy<2`:
 
 ```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.23.0-cp310-cp310-linux_aarch64.whl
+pip install "numpy<2" https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.23.0-cp310-cp310-linux_aarch64.whl
 ```
 
 Alternatively, for `onnxruntime-gpu 1.20.0`:
 
 ```bash
-pip install https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.20.0-cp310-cp310-linux_aarch64.whl
+pip install "numpy<2" https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.20.0-cp310-cp310-linux_aarch64.whl
 ```
 
 ### Run on JetPack 5.1.2

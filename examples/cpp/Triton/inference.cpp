@@ -47,6 +47,7 @@ void Predictor::load_metadata() {
     Check(client_->ModelMetadata(&metadata, config_.model, config_.model_version), "failed to read model metadata");
 
     if (metadata.inputs_size() < 1) throw std::runtime_error("model has no inputs");
+    if (metadata.outputs_size() < 1) throw std::runtime_error("model has no outputs");
     const auto& input = metadata.inputs(0);
     input_name_ = input.name();
     input_fp16_ = input.datatype() == "FP16";
@@ -61,7 +62,7 @@ void Predictor::load_metadata() {
         output_types_.push_back(output.datatype());
         output_shapes.emplace_back(output.shape().begin(), output.shape().end());
     }
-    task_ = InferTask(output_shapes, static_cast<int>(CocoNames().size()), imgsz_);
+    task_ = InferTask(output_shapes, 0, imgsz_);  // label count unknown, so a grid head output defaults to detect
 }
 
 std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) {
@@ -101,8 +102,9 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
     tc::InferOptions options(config_.model);
     options.model_version_ = config_.model_version;
     tc::InferResult* result_ptr = nullptr;
-    Check(client_->Infer(&result_ptr, options, inputs, outputs), "inference failed");
+    const tc::Error infer_err = client_->Infer(&result_ptr, options, inputs, outputs);
     std::shared_ptr<tc::InferResult> result(result_ptr);
+    Check(infer_err, "inference failed");
     Check(result->RequestStatus(), "inference request failed");
 
     // Decode each output tensor to float, mirroring the other backends: the primary
@@ -120,17 +122,26 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
         Check(result->RawData(output_names_[i], &raw, &bytes), "failed to read output data");
         if (output_types_[i] == "FP16") {
             const size_t count = bytes / sizeof(uint16_t);
-            const uint16_t* half_out = reinterpret_cast<const uint16_t*>(raw);
             storage[i].resize(count);
-            for (size_t j = 0; j < count; ++j) storage[i][j] = HalfToFloat(half_out[j]);
+            for (size_t j = 0; j < count; ++j) {
+                uint16_t half_val;
+                std::memcpy(&half_val, raw + j * sizeof(uint16_t), sizeof(uint16_t));
+                storage[i][j] = HalfToFloat(half_val);
+            }
         } else if (output_types_[i] == "UINT8") {  // semantic class map
             storage[i].assign(raw, raw + bytes);
         } else if (output_types_[i] == "INT32") {
-            const int32_t* ids = reinterpret_cast<const int32_t*>(raw);
-            storage[i].assign(ids, ids + bytes / sizeof(int32_t));
+            const size_t count = bytes / sizeof(int32_t);
+            storage[i].resize(count);
+            for (size_t j = 0; j < count; ++j) {
+                int32_t id;
+                std::memcpy(&id, raw + j * sizeof(int32_t), sizeof(int32_t));
+                storage[i][j] = static_cast<float>(id);
+            }
         } else {
             const size_t count = bytes / sizeof(float);
-            storage[i].assign(reinterpret_cast<const float*>(raw), reinterpret_cast<const float*>(raw) + count);
+            storage[i].resize(count);
+            if (count > 0) std::memcpy(storage[i].data(), raw, count * sizeof(float));
         }
 
         if (out_shape.size() == 4) aux_idx = static_cast<int>(i);
@@ -141,7 +152,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
     // can be dynamic (e.g. [-1, 84, -1]), which is ambiguous between detect/pose/obb;
     // the real inference result carries fixed dimensions. Preprocessing is unaffected
     // (only Classify differs, and that is unambiguous from the 2D metadata shape).
-    if (config_.task == Task::Unknown) task_ = InferTask(shapes, static_cast<int>(names_.size()), imgsz_);
+    if (config_.task == Task::Unknown) task_ = InferTask(shapes, 0, imgsz_);
 
     const float* data = storage[main_idx].data();
     const std::vector<int64_t>& shp = shapes[main_idx];

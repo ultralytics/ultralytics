@@ -70,6 +70,10 @@ const float* OutputAsFloat(const Ort::Value& value, std::vector<float>& storage)
         storage.assign(value.GetTensorData<int32_t>(), value.GetTensorData<int32_t>() + count);
         return storage.data();
     }
+    if (info.GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64) {
+        storage.assign(value.GetTensorData<int64_t>(), value.GetTensorData<int64_t>() + count);
+        return storage.data();
+    }
     return value.GetTensorData<float>();
 }
 
@@ -99,9 +103,14 @@ Predictor::Predictor(const Config& config) : config_(config) {
     for (const auto& s : input_name_storage_) input_names_.push_back(s.c_str());
     for (const auto& s : output_name_storage_) output_names_.push_back(s.c_str());
 
-    // Detect a half-precision (FP16) model from its input element type.
-    input_fp16_ = session_->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType() ==
-                  ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
+    // Detect half-precision (FP16) and fallback input size from the model's input tensor info.
+    if (session_->GetInputCount() > 0) {
+        const Ort::TypeInfo input_type = session_->GetInputTypeInfo(0);
+        const auto input_info = input_type.GetTensorTypeAndShapeInfo();
+        input_fp16_ = input_info.GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
+        const std::vector<int64_t> input_shape = input_info.GetShape();
+        if (input_shape.size() == 4 && input_shape[2] > 0) imgsz_ = static_cast<int>(input_shape[2]);
+    }
 
     load_metadata(allocator);
 }
@@ -122,17 +131,15 @@ void Predictor::load_metadata(Ort::AllocatorWithDefaultOptions& allocator) {
     }
 
     auto names_meta = metadata.LookupCustomMetadataMapAllocated("names", allocator);  // "{0: 'person', ...}"
-    names_.clear();
-    if (names_meta) {
-        std::string s = names_meta.get();
-        std::regex item("(\\d+)\\s*:\\s*['\"]([^'\"]*)['\"]");
-        for (std::sregex_iterator it(s.begin(), s.end(), item), end; it != end; ++it) {
-            int idx = std::stoi((*it)[1].str());
-            if (static_cast<int>(names_.size()) <= idx) names_.resize(idx + 1);
-            names_[idx] = (*it)[2].str();
-        }
+    names_ = names_meta ? ParseNames(names_meta.get()) : CocoNames();
+
+    if (!task_meta) {
+        std::vector<std::vector<int64_t>> output_shapes;
+        for (size_t i = 0; i < session_->GetOutputCount(); ++i)
+            output_shapes.push_back(session_->GetOutputTypeInfo(i).GetTensorTypeAndShapeInfo().GetShape());
+        const Task inferred = InferTask(output_shapes, names_meta ? static_cast<int>(names_.size()) : 0, imgsz_);
+        if (inferred != Task::Unknown) task_ = inferred;
     }
-    if (names_.empty()) names_ = CocoNames();
 }
 
 std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) {
@@ -161,6 +168,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
                                  output_names_.data(), output_names_.size());
 
     // Primary output (2D/3D) plus the 4D proto/semantic tensor when present.
+    if (outputs.empty()) return {};
     int main_idx = 0, aux_idx = -1;
     for (size_t i = 0; i < outputs.size(); ++i) {
         if (outputs[i].GetTensorTypeAndShapeInfo().GetShape().size() == 4) aux_idx = static_cast<int>(i);

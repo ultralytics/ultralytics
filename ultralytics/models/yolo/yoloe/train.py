@@ -39,10 +39,7 @@ class YOLOETrainer(WorldTrainer):
             overrides (dict, optional): Dictionary of parameter overrides for the default configuration.
             _callbacks (dict, optional): Dictionary of callback functions to be applied during training.
         """
-        if overrides is None:
-            overrides = {}
-        overrides["overlap_mask"] = False
-        super().__init__(cfg, overrides, _callbacks)
+        super().__init__(cfg, {**(overrides or {}), "overlap_mask": False}, _callbacks)
 
     def get_model(self, cfg: dict | str | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
         """Return a task-appropriate YOLOE model initialized with the specified configuration and weights.
@@ -186,8 +183,7 @@ class YOLOEVPTrainer(YOLOETrainerFromScratch):
             batch (int, optional): Size of batches, used for rectangular training/validation.
 
         Returns:
-            (YOLOConcatDataset | Dataset): YOLO dataset configured for training or validation, with visual prompts for
-                training mode.
+            (YOLOConcatDataset | Dataset): YOLO dataset configured for training or validation with visual prompts.
         """
         dataset = super().build_dataset(img_path, mode, batch)
         for d in getattr(dataset, "datasets", [dataset]):

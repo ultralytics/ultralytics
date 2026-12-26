@@ -52,9 +52,9 @@ class HailoBackend(BaseBackend):
 
         LOGGER.info(f"Loading {hef_file} for Hailo inference...")
         self.apply_metadata(self.read_metadata(hef_file))
-        if self.task and self.task not in {"detect", "segment", "pose", "obb", "classify", "semantic", "depth"}:
+        if self.task and self.task not in {"detect", "segment", "semantic", "depth", "classify", "pose", "obb"}:
             raise ValueError(
-                f"Hailo inference only supports detect, segment, pose, obb, classify, semantic and depth tasks, "
+                f"Hailo inference only supports detect, segment, semantic, depth, classify, pose, and obb tasks, "
                 f"not task='{self.task}'."
             )
 
@@ -90,7 +90,7 @@ class HailoBackend(BaseBackend):
 
         Returns:
             (np.ndarray | torch.Tensor | list[torch.Tensor]): Decoded detections, dense outputs (plus prototypes for
-                segmentation), class probabilities, semantic logits or class map, or a depth map, depending on task.
+                segmentation), semantic logits or class map, depth map, or class probabilities, depending on task.
         """
         im = im.mul(255).clamp_(0, 255).to(torch.uint8).permute(0, 2, 3, 1).contiguous().cpu().numpy()
         results = self.model.infer({self.input_info.name: im})

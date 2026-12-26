@@ -186,6 +186,16 @@ Load a saved YAML to reuse a full set of arguments without passing them inline. 
 | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cfg`    | `None`  | Path to a YAML file whose values replace `default.yaml` entries. See [Overriding Default Config File](cli.md#overriding-default-config-file) for a worked CLI example. |
 
+## Tracker Settings
+
+Select the [multi-object tracker](../modes/track.md#supported-trackers) configuration used by `track` mode and tracking-enabled solutions:
+
+| Argument  | Default                      | Description                                                                                                                                                                    |
+| --------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tracker` | `'ultralytics-tracker.yaml'` | Path or name of the tracker YAML file: `ultralytics-tracker.yaml`, `botsort.yaml`, `bytetrack.yaml`, `ocsort.yaml`, `deepocsort.yaml`, `fasttrack.yaml`, or `tracktrack.yaml`. |
+
+[Track Guide](../modes/track.md){ .md-button }
+
 ## FAQ
 
 ### How do I improve my YOLO model's performance during training?

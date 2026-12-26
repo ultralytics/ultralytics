@@ -20,7 +20,7 @@ class ClassificationPredictor(BasePredictor):
     postprocessing predictions to generate classification results.
 
     Attributes:
-        args (dict): Configuration arguments for the predictor.
+        args (SimpleNamespace): Configuration arguments for the predictor.
 
     Methods:
         pre_transform: Resize and crop images on the host before the device-side conversion.
@@ -33,9 +33,6 @@ class ClassificationPredictor(BasePredictor):
         >>> args = dict(model="yolo26n-cls.pt", source=ASSETS)
         >>> predictor = ClassificationPredictor(overrides=args)
         >>> predictor.predict_cli()
-
-    Notes:
-        - Torchvision classification models can also be passed to the 'model' argument, e.g. model='resnet18'.
     """
 
     task = "classify"
@@ -91,7 +88,7 @@ class ClassificationPredictor(BasePredictor):
         """Process predictions to return Results objects with classification probabilities.
 
         Args:
-            preds (torch.Tensor): Raw predictions from the model.
+            preds (torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor]): Raw predictions from the model.
             img (torch.Tensor): Input images after preprocessing.
             orig_imgs (list[np.ndarray] | torch.Tensor): Original images before preprocessing.
 

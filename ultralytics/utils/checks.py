@@ -447,7 +447,7 @@ def check_pip_update_available():
             from ultralytics import __version__
 
             latest = check_latest_pypi_version()
-            if check_version(__version__, f"<{latest}"):  # check if current version is < latest version
+            if latest and check_version(__version__, f"<{latest}"):  # check if current version is < latest version
                 LOGGER.info(
                     f"New https://pypi.org/project/ultralytics/{latest} available 😃 "
                     f"Update with 'pip install -U ultralytics'"
@@ -1150,8 +1150,6 @@ def check_amp(model):
 
 def check_multiple_install():
     """Check if there are multiple Ultralytics installations."""
-    import sys
-
     try:
         result = subprocess.run(
             [sys.executable, "-m", "pip", "show", "ultralytics"], capture_output=True, text=True, check=False

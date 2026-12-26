@@ -1,6 +1,6 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 """
-Ultralytics Results, Boxes, Masks, SemanticMask, Keypoints, Probs, and OBB classes for handling inference results.
+Ultralytics Results, Boxes, Masks, SemanticMask, DepthMap, Probs, Keypoints, and OBB classes for inference results.
 
 Usage: See https://docs.ultralytics.com/modes/predict
 """
@@ -815,10 +815,11 @@ class Results(SimpleClass, DataExportMixin):
             - The function will create the output directory if it does not exist.
             - If save_conf is False, the confidence scores will be excluded from the output.
             - Existing contents of the file will not be overwritten; new results will be appended.
-            - This method does not support Semantic Segmentation tasks.
+            - This method does not support Semantic Segmentation or Depth tasks.
         """
-        if self.semantic_mask is not None:
-            LOGGER.warning("Semantic Segmentation task does not support `save_txt`.")
+        if self.semantic_mask is not None or self.depth is not None:
+            task = "Semantic Segmentation" if self.semantic_mask is not None else "Depth"
+            LOGGER.warning(f"{task} task does not support `save_txt`.")
             return str(txt_file)
         is_obb = self.obb is not None
         boxes = self.obb if is_obb else self.boxes
@@ -884,15 +885,14 @@ class Results(SimpleClass, DataExportMixin):
             - The method will create necessary subdirectories if they don't exist.
             - The original image is not modified.
         """
-        if self.probs is not None:
-            LOGGER.warning("Classify task does not support `save_crop`.")
-            return
-        if self.semantic_mask is not None:
-            LOGGER.warning("Semantic Segmentation task does not support `save_crop`.")
-            return
-        if self.depth is not None:
-            LOGGER.warning("Depth task does not support `save_crop`.")
-            return
+        for attr, task in (
+            (self.probs, "Classify"),
+            (self.semantic_mask, "Semantic Segmentation"),
+            (self.depth, "Depth"),
+        ):
+            if attr is not None:
+                LOGGER.warning(f"{task} task does not support `save_crop`.")
+                return
         boxes = self.obb if self.obb is not None else self.boxes
         for d in boxes.cpu() if boxes is not None else []:  # one host transfer avoids per-box GPU syncs
             save_one_box(

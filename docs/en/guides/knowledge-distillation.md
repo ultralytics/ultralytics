@@ -58,7 +58,7 @@ Knowledge distillation improves student [mAP](yolo-performance-metrics.md) acros
 | [YOLO26l-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 55.0                                          | **56.0**                                       | 54.4                                                   | **55.5**                                                |
 | [YOLO26x-distill](https://platform.ultralytics.com/ultralytics/yolo26) | 640                         | 57.5                                          | **57.9**                                       | 56.9                                                   | **57.4**                                                |
 
-- **mAP<sup>val</sup>** values are for single-model single-scale on the [COCO val2017](https://cocodataset.org/) dataset. <br>Reproduce a distilled row with `yolo val detect model=yolo26n-distill.pt data=coco.yaml device=0`; add `nms=False` for the e2e column.
+- **mAP<sup>val</sup>** values are for single-model single-scale on the [COCO val2017](https://cocodataset.org/) dataset. <br>Reproduce a distilled row with `yolo detect val model=yolo26n-distill.pt data=coco.yaml device=0`; add `nms=False` for the e2e column.
 - **e2e** values use the NMS-free inference path (`nms=False`); non-e2e values use default NMS post-processing (`nms=None`). See [End-to-End Detection](end2end-detection.md) for details.
 
 ## Prerequisites
@@ -112,7 +112,7 @@ flowchart TD
 
 The distillation implementation extracts features from the three neck layers that feed the model's Detect-family head. Because the **segment**, **pose**, and **obb** heads inherit from the same `Detect` architecture, distillation is technically compatible with those tasks as well.
 
-Classification, semantic segmentation, depth estimation, and RT-DETR do not use a compatible Detect-family head and are not supported.
+Semantic segmentation, depth estimation, classification, and RT-DETR do not use a compatible Detect-family head and are not supported.
 
 !!! warning
 
@@ -264,7 +264,7 @@ Yes. The teacher adds a forward pass for every batch, so the time and memory ove
 
 ### Which tasks and models are supported?
 
-Knowledge distillation works with **detect**, **segment**, **pose**, and **obb** tasks because it distills features from the three neck layers that feed the Detect-family head. **Classify**, **semantic**, **depth**, and RT-DETR are not supported.
+Knowledge distillation works with **detect**, **segment**, **pose**, and **obb** tasks because it distills features from the three neck layers that feed the Detect-family head. **Semantic**, **depth**, **classify**, and RT-DETR are not supported.
 
 Only **detect** has been experimentally verified for accuracy improvements. Segment, pose, and obb are technically compatible but not yet benchmarked.
 

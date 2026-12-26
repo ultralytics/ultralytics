@@ -23,7 +23,7 @@ GITHUB_ASSETS_NAMES = frozenset(
     [f"yolov8{k}{suffix}.pt" for k in "nsmlx" for suffix in ("", "-cls", "-seg", "-pose", "-obb", "-oiv7")]
     + [f"yolo11{k}{suffix}.pt" for k in "nsmlx" for suffix in ("", "-cls", "-seg", "-pose", "-obb")]
     + [f"yolo12{k}{suffix}.pt" for k in "nsmlx" for suffix in ("",)]  # detect models only currently
-    + [f"yolo26{k}{suffix}.pt" for k in "nsmlx" for suffix in ("", "-cls", "-seg", "-sem", "-pose", "-obb", "-depth")]
+    + [f"yolo26{k}{suffix}.pt" for k in "nsmlx" for suffix in ("", "-seg", "-sem", "-depth", "-cls", "-pose", "-obb")]
     + [f"yolo26{k}-objv1{suffix}.pt" for k in "nsmlx" for suffix in ("-150", "-seg")]
     + [f"yolo26{k}-{suffix}.pt" for k in "nsmlx" for suffix in ("distill", "sem-ade20k")]
     + [f"yolo26{k}-reid.onnx" for k in "nsmlx"]
@@ -139,10 +139,10 @@ def zip_directory(
     """
     from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-    delete_dsstore(directory)
     directory = Path(directory)
     if not directory.is_dir():
         raise FileNotFoundError(f"Directory '{directory}' does not exist.")
+    delete_dsstore(directory)
 
     # Zip with progress bar
     files = [f for f in directory.rglob("*") if f.is_file() and all(x not in f.name for x in exclude)]  # files to zip
@@ -424,7 +424,7 @@ def safe_download(
                                         raise ConnectionError("Encoded body ended before its end-of-stream marker")
                                     # A gzip encoding under a gzip name means the gzip is the file itself, e.g. a
                                     # .tar.gz object stored with a gzip Content-Encoding, so keep its verified bytes
-                                    if encoding != "gzip" or target.suffix not in {".gz", ".tgz"}:
+                                    if encoding != "gzip" or target.suffix.lower() not in {".gz", ".tgz"}:
                                         decoded.replace(f)
                                 finally:
                                     decoded.unlink(missing_ok=True)

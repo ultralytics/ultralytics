@@ -40,7 +40,7 @@ class RTDETRDataset(YOLODataset):
 
         Args:
             i (int): Index of the image to load.
-            rect_mode (bool, optional): Whether to use rectangular mode for batch inference.
+            rect_mode (bool, optional): Whether to use rectangular resizing (preserving aspect ratio).
 
         Returns:
             im (np.ndarray): Loaded image as a NumPy array.
@@ -62,7 +62,7 @@ class RTDETRValidator(DetectionValidator):
     post-processing, and updates evaluation metrics accordingly.
 
     Attributes:
-        args (Namespace): Configuration arguments for validation.
+        args (SimpleNamespace): Configuration arguments for validation.
         data (dict): Dataset configuration dictionary.
 
     Methods:
@@ -81,25 +81,24 @@ class RTDETRValidator(DetectionValidator):
     """
 
     def build_dataset(self, img_path, mode="val", batch=None):
-        """Build an RTDETR Dataset.
+        """Build an RT-DETR dataset for training or validation.
 
         Args:
             img_path (str): Path to the folder containing images.
-            mode (str, optional): `train` mode or `val` mode, users are able to customize different augmentations for
-                each mode.
-            batch (int, optional): Size of batches, this is for `rect`.
+            mode (str, optional): Dataset mode, either 'train' or 'val'.
+            batch (int, optional): Batch size.
 
         Returns:
-            (RTDETRDataset): Dataset configured for RT-DETR validation.
+            (RTDETRDataset): Dataset configured for the specified mode.
         """
         return RTDETRDataset(
             img_path=img_path,
             imgsz=self.args.imgsz,
             batch_size=batch,
-            augment=False,  # no augmentation
+            augment=mode == "train",
             hyp=self.args,
             tile=self.args.tile,
-            rect=False,  # no rect
+            rect=False,
             cache=self.args.cache or None,
             single_cls=self.args.single_cls or False,
             prefix=colorstr(f"{mode}: "),
@@ -107,11 +106,11 @@ class RTDETRValidator(DetectionValidator):
             data=self.data,
             fraction=1.0
             if self.data.get("complete")
-            else get_split_fraction(self.args.fraction, self.args.split or "val"),
+            else get_split_fraction(self.args.fraction, "train" if mode == "train" else self.args.split or "val"),
         )
 
     def postprocess(
-        self, preds: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor]
+        self, preds: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, ...]
     ) -> list[dict[str, torch.Tensor]]:
         """Apply post-processing to prediction outputs.
 

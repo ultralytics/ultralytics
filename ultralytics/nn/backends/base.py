@@ -28,35 +28,37 @@ def _read_proto_map(file: Path, path: tuple[int, ...]) -> dict:
     """
     import mmap
 
-    def fields(buf):
-        """Yield ``(number, payload)`` for each length-delimited field of a message, stepping over varint fields."""
-        i = 0
+    with open(file, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as buf:
 
-        def varint():
-            """Decode the base-128 varint at the current offset."""
-            nonlocal i
-            v = shift = 0
-            while buf[i] & 0x80:
-                v, i, shift = v | (buf[i] & 0x7F) << shift, i + 1, shift + 7
-            v, i = v | buf[i] << shift, i + 1
-            return v
+        def fields(start: int, end: int):
+            """Yield ``(number, (start, end))`` for each length-delimited field, stepping over varint fields."""
+            i = start
 
-        while i < len(buf):
-            tag = varint()
-            if tag & 7 == 0:  # varint field, i.e. ONNX ir_version
-                varint()
-            elif tag & 7 == 2:  # length-delimited field, i.e. a nested message, string or weights blob
-                n = varint()
-                yield tag >> 3, buf[i : i + n]  # a memoryview slice, so a large payload is never copied
-                i += n
-            else:
-                return  # these protos carry no fixed-width fields
+            def varint():
+                """Decode the base-128 varint at the current offset."""
+                nonlocal i
+                v = shift = 0
+                while buf[i] & 0x80:
+                    v, i, shift = v | (buf[i] & 0x7F) << shift, i + 1, shift + 7
+                v, i = v | buf[i] << shift, i + 1
+                return v
 
-    with open(file, "rb") as f:
-        messages = [memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ))]
-    for number in path:
-        messages = [payload for m in messages for n, payload in fields(m) if n == number]
-    return {bytes(e[1]).decode(): bytes(e.get(2, b"")).decode() for e in map(dict, map(fields, messages))}
+            while i < end:
+                tag = varint()
+                if tag & 7 == 0:  # varint field, i.e. ONNX ir_version
+                    varint()
+                elif tag & 7 == 2:  # length-delimited field, i.e. a nested message, string or weights blob
+                    n = varint()
+                    yield tag >> 3, (i, min(i + n, end))  # offset slice, so a large payload is never copied
+                    i += n
+                else:
+                    return  # these protos carry no fixed-width fields
+
+        spans = [(0, len(buf))]
+        for number in path:
+            spans = [span for s, e in spans for n, span in fields(s, e) if n == number]
+        entries = (dict(fields(*s)) for s in spans)
+        return {buf[slice(*e[1])].decode(): buf[slice(*e.get(2, (0, 0)))].decode() for e in entries}
 
 
 class BaseBackend(ABC):
@@ -196,7 +198,7 @@ class BaseBackend(ABC):
                     s = field + struct.unpack_from("<I", b, field)[0]
                     return json.loads(b[s + 4 : s + 4 + struct.unpack_from("<I", b, s)[0]])
             if suffix == ".aimodel":  # Core AI keeps it in the asset's own metadata.json
-                return json.loads((p / "metadata.json").read_text()).get("creatorDefinedMetadata", {})
+                return json.loads((p / "metadata.json").read_bytes()).get("creatorDefinedMetadata", {})
             sidecar = (p if p.is_dir() else p.parent) / "metadata.yaml"  # openvino, ncnn, paddle, saved_model, ...
             if suffix == ".pb":  # a frozen graph keeps its metadata in the sibling saved_model directory
                 sidecar = min(p.resolve().parent.glob(f"{p.stem}_saved_model*/metadata.yaml"), default=sidecar)

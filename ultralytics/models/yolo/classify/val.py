@@ -48,9 +48,6 @@ class ClassificationValidator(BaseValidator):
         >>> args = dict(model="yolo26n-cls.pt", data="imagenet10")
         >>> validator = ClassificationValidator(args=args)
         >>> validator()
-
-    Notes:
-        Torchvision classification models can also be passed to the 'model' argument, e.g. model='resnet18'.
     """
 
     task = "classify"
@@ -115,7 +112,7 @@ class ClassificationValidator(BaseValidator):
             self.confusion_matrix.process_cls_preds(self.pred, self.targets)
         super().finalize_metrics()
 
-    def postprocess(self, preds: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor]) -> torch.Tensor:
+    def postprocess(self, preds: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, ...]) -> torch.Tensor:
         """Extract the primary prediction from model output if it's in a list or tuple format."""
         return preds[0] if isinstance(preds, (list, tuple)) else preds
 

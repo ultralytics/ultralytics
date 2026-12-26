@@ -6,7 +6,6 @@ import copy
 import math
 from functools import partial
 
-import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
@@ -376,7 +375,7 @@ class RoPEAttention(Attention):
         v = self._separate_heads(v, self.num_heads)
 
         # Apply rotary position encoding
-        w = h = math.sqrt(q.shape[-2])
+        w = h = int(math.sqrt(q.shape[-2]))
         self.freqs_cis = self.freqs_cis.to(q.device)
         if self.freqs_cis.shape[0] != q.shape[-2]:
             self.freqs_cis = self.compute_cis(end_x=w, end_y=h).to(q.device)
@@ -531,7 +530,7 @@ class MultiScaleBlock(nn.Module):
         num_heads: int,
         mlp_ratio: float = 4.0,
         drop_path: float = 0.0,
-        norm_layer: nn.Module | str = "LayerNorm",
+        norm_layer: type[nn.Module] | str = "LayerNorm",
         q_stride: tuple[int, int] | None = None,
         act_layer: type[nn.Module] = nn.GELU,
         window_size: int = 0,
@@ -589,7 +588,7 @@ class MultiScaleBlock(nn.Module):
 
         # Window Attention + Q Pooling (if stage change)
         x = self.attn(x)
-        if self.q_stride:
+        if self.q_stride and self.window_size > 0:
             # Shapes have changed due to Q pooling
             window_size = self.window_size // self.q_stride[0]
             H, W = shortcut.shape[1:3]
@@ -737,7 +736,7 @@ class PositionEmbeddingRandom(nn.Module):
         # Assuming coords are in [0, 1]^2 square and have d_1 x ... x d_n x 2 shape
         coords = 2 * coords - 1
         coords = coords @ self.positional_encoding_gaussian_matrix
-        coords = 2 * np.pi * coords
+        coords = 2 * math.pi * coords
         # Outputs d_1 x ... x d_n x C shape
         return torch.cat([torch.sin(coords), torch.cos(coords)], dim=-1)
 

@@ -122,7 +122,7 @@ class Block(nn.Module):
             drop_path (float): Stochastic depth rate.
             norm_layer (Callable): Normalization layer constructor.
             act_layer (Callable): Activation layer constructor.
-            window_size (int): Window size for window attention blocks. If it equals 0, then not use window attention.
+            window_size (int): Window size for window attention blocks. If 0, window attention is not used.
             input_size (tuple[int, int] | None): Input resolution for calculating the rope size.
             rope_pt_size (tuple[int, int] | None): Size of rope in previous stage of training, needed for interpolation
                 or tiling.

@@ -316,6 +316,8 @@ When using NVIDIA DGX Spark, follow these best practices to get the best perform
     ```python
     from ultralytics import YOLO
 
+    # Export with batch=16 (or dynamic=True, batch=16) so TensorRT executes full batches
+    YOLO("yolo26n.pt").export(format="engine", quantize=16, batch=16)
     model = YOLO("yolo26n.engine")
     results = model.predict(source="path/to/images", batch=16)
     ```

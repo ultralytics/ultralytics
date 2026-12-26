@@ -261,7 +261,7 @@ class BaseValidator:
             self.args.plots = False  # final_eval plots best.pt into the same files once training ends
             model.eval()
         else:
-            if str(self.args.model).endswith(".yaml") and model is None:
+            if str(self.args.model).lower().endswith((".yaml", ".yml")) and model is None:
                 LOGGER.warning("validating an untrained model YAML will result in 0 mAP.")
             callbacks.add_integration_callbacks(self)
             device_type = str(self.args.device).split(":", 1)[0]
@@ -289,9 +289,10 @@ class BaseValidator:
             if fmt != "pt" and hasattr(model, "imgsz") and not getattr(model, "dynamic", False):
                 self.args.imgsz = imgsz = model.imgsz  # reuse the full input shape from export metadata
             if fmt not in {"pt", "torchscript", "imx"} and not getattr(model, "dynamic", False):
-                self.args.batch = model.metadata.get("batch", 1)  # export.py models default to batch-size 1
+                self.args.batch = model.metadata.get("batch", 1)  # exported models default to batch-size 1
                 LOGGER.info(
-                    f"Setting batch={self.args.batch} input of shape ({self.args.batch}, 3, {imgsz[0]}, {imgsz[1]})"
+                    f"Setting batch={self.args.batch} input of shape "
+                    f"({self.args.batch}, {getattr(model, 'channels', 3)}, {imgsz[0]}, {imgsz[1]})"
                 )
 
             self.data = (check_cls_dataset if self.args.task == "classify" else check_det_dataset)(

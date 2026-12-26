@@ -5,7 +5,7 @@ description: Ultralytics YOLO26 TensorFlow.js (TF.js) export is deprecated. Sinc
 keywords: YOLO26, TensorFlow.js, TF.js, TF.js export, format=tfjs, yolo26n_web_model, LiteRT, LiteRT.js, browser inference, model export, Ultralytics
 ---
 
-# Export to TF.js Model Format From a YOLO26 Model Format (Deprecated)
+# Export YOLO26 to TF.js Format (Deprecated)
 
 [TensorFlow.js](https://www.tensorflow.org/js) (TF.js) runs machine learning models in JavaScript, in the browser and in Node.js. Since Ultralytics 8.4.83, `format="tfjs"` is a deprecated name for `format="litert"`: an [Ultralytics YOLO26](../models/yolo26.md) export with `format="tfjs"` logs a warning and writes a single [LiteRT](litert.md) `.tflite` file, such as `yolo26n.tflite`, instead of a `yolo26n_web_model/` directory. In the browser, [LiteRT.js](https://developers.google.com/edge/litert/web) runs that file. To migrate, export with `format="litert"` and update the code that runs the model: at the default size, the FP32 file takes a channels-first `(1, 3, 640, 640)` input and returns raw predictions unless you pass `nms=False`. For a TF.js model, use Ultralytics 8.4.82 as the [FAQ](#can-i-still-export-a-yolo26-model-to-tensorflowjs) shows. The [LiteRT page](litert.md) documents the current export in full.
 
@@ -110,7 +110,7 @@ pip install "ultralytics[export-tensorflow]==8.4.82"
 yolo export model=yolo26n.pt format=tfjs
 ```
 
-The export writes the `yolo26n_web_model/` directory described in [What Changed](#what-changed). According to the 8.4.82 code, it stops on Linux ARM64 and with Python 3.13 or newer. A plain `pip install ultralytics==8.4.82` is not enough: its first TF.js export installed `tensorflowjs` and stopped with `ModuleNotFoundError: No module named 'pkg_resources'`, and the next one with a `Detected incompatible Protobuf Gencode/Runtime versions` error. A TF.js model converted with `tensorflowjs_converter` from the `yolo26n.pb` of the current [`format="pb"` export](tf-graphdef.md) did not run in TF.js 4.22.0: it stopped with `Error in conv2d: depth of input (128) must match input depth for filter 1.`
+The export writes the `yolo26n_web_model/` directory described in [What Changed](#what-changed). According to the 8.4.82 code, it stops on Linux ARM64 and with Python 3.13 or newer. A plain `pip install ultralytics==8.4.82` is not enough: its first TF.js export installed `tensorflowjs` and stopped with `ModuleNotFoundError: No module named 'pkg_resources'`, and the next one with a `Detected incompatible Protobuf Gencode/Runtime versions` error. You can also convert a current [TF GraphDef](tf-graphdef.md#convert-to-other-tensorflow-formats) (`format="pb"`) export with `tensorflowjs_converter --input_format=tf_frozen_model --output_node_names=Identity`, though TensorFlow.js marks frozen-model input as deprecated.
 
 ### Does LiteRT.js run Ultralytics YOLO26 models in Node.js?
 

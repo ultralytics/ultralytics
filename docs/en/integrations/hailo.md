@@ -234,14 +234,14 @@ Measured on a Hailo-8L with in-domain calibration (COCO128, 128 images), INT8 HE
 
 Retention compares both models at the same confidence threshold. YOLOv8 and YOLO11 HEFs bake the export-time `conf` (default 0.25) into the HailoRT NMS, so validating against a PyTorch baseline at its default low threshold integrates a larger part of the precision-recall curve and overstates the quantization gap.
 
-Beyond detection, the segmentation, pose, OBB, and classification exporter paths were validated on the same Hailo-8L (DFC 3.33, HailoRT 4.23). Each INT8 HEF was compared with its PyTorch checkpoint on the same validation split, using in-domain calibration:
+Beyond detection, the segmentation, classification, pose, and OBB exporter paths were validated on the same Hailo-8L (DFC 3.33, HailoRT 4.23). Each INT8 HEF was compared with its PyTorch checkpoint on the same validation split, using in-domain calibration:
 
 | Task                  | Metric (validation split)                     | YOLOv8n | YOLO11n |
 | :-------------------- | :-------------------------------------------- | :------ | :------ |
 | Instance segmentation | mask mAP<sub>50</sub> retention (COCO128-seg) | 98.0%   | 93.6%   |
+| Classification        | top-1 retention (ImageNet val)                | 92.6%   | 95.4%   |
 | Pose                  | box mAP<sub>50</sub> retention (COCO8-pose)   | 98.1%   | 90.8%   |
 | Oriented bounding box | mAP<sub>50</sub> retention (DOTA128)          | ~100%   | 96.9%   |
-| Classification        | top-1 retention (ImageNet val)                | 92.6%   | 95.4%   |
 
 Segmentation, pose, and OBB were calibrated with each task's default in-domain set (COCO128-seg, COCO8-pose, DOTA128); classification was calibrated with ImageNet100. Two caveats follow from those defaults: COCO8-pose is only 8 images, so treat pose as indicative and pass a larger `data=` for production, and DOTA8 saturates mAP<sub>50</sub> near 100% for both models, which is why OBB is read on DOTA128. Classification is also the one task where YOLO11 retains more than YOLOv8; for the others the YOLO11 attention backbone is more INT8-sensitive.
 
@@ -508,8 +508,6 @@ The Ultralytics team benchmarked [YOLO26](../models/yolo26.md) models on a Raspb
         | ----------- | ------- | ------ | --------- | ---------- | ---------- | ---------------------- |
         | YOLO26n-cls | PyTorch | ✅     | 5.5       | 0.431      | 0.716      | 33.8                   |
         | YOLO26n-cls | Hailo   | ✅     | 3.5       | 0.441      | 0.716      | 2.0                    |
-
-    === "More devices coming soon!"
 
     Benchmarked with Ultralytics 8.4.174
 

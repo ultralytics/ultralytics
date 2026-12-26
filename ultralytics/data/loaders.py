@@ -631,7 +631,7 @@ class LoadPilAndNumpy:
         if not im0:  # an empty batch otherwise fails unnamed inside np.stack in Predictor.preprocess
             raise FileNotFoundError("No images found in source, predict requires at least one image.")
         self.paths = [
-            str(im) if isinstance(im, Path) else getattr(im, "filename", "") or f"image{i}.jpg"
+            str(im) if isinstance(im, (str, Path)) else getattr(im, "filename", "") or f"image{i}.jpg"
             for i, im in enumerate(im0)
         ]
         self.im0 = [self._single_check(im, channels) for im in im0]
@@ -669,7 +669,7 @@ class LoadPilAndNumpy:
             im = (im >> 8).astype(np.uint8)
         elif im.dtype.kind == "f":  # 0-255 floats as uint8: cv2, PIL (classify) and MPS reject some float dtypes
             im = im.astype(np.uint8)
-        im = np.atleast_3d(im)
+        im = im[..., None] if im.ndim == 2 else im
         # Both routes validate here: a zero dimension divides by zero in LetterBox, and a batched array reads
         # shape[2] as a channel count it is not. Raised rather than asserted so `python -O` keeps the check, and
         # ahead of the cvtColor calls, which assert on an empty input instead of raising this message.
@@ -702,8 +702,8 @@ class LoadPilAndNumpy:
         if self.count >= len(self.im0):
             raise StopIteration
         i = self.count
-        self.count = self.frame = i + self.bs
-        return self.paths[i : self.count], self.im0[i : self.count], [""] * self.bs
+        self.count = self.frame = min(i + self.bs, len(self.im0))
+        return self.paths[i : self.count], self.im0[i : self.count], [""] * (self.count - i)
 
     def __iter__(self):
         """Iterate through PIL/numpy images, yielding paths, raw images, and metadata for processing."""

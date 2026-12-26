@@ -444,10 +444,6 @@ class ConfusionMatrix(DataExportMixin):
             batch (dict[str, Any]): Batch data containing detection results with keys like 'bboxes', 'cls', 'conf',
                 'keypoints', 'masks'.
             idx (int): Index of the specific detection to append from the batch.
-
-        Notes:
-            For masks, handles both overlap and non-overlap cases. When masks.max() > 1.0, it indicates
-            overlap_mask=True with shape (1, H, W), otherwise uses direct indexing.
         """
         if self.matches is None:
             return
@@ -458,8 +454,7 @@ class ConfusionMatrix(DataExportMixin):
                     x = torch.cat((x, (x != 0).any(-1, keepdim=True).to(x.dtype)), -1)
                 self.matches[mtype][k] += x
             elif k == "masks":
-                # NOTE: masks.max() > 1.0 means overlap_mask=True with (1, H, W) shape
-                self.matches[mtype][k] += [v[0] == idx + 1] if v.max() > 1.0 else [v[idx]]
+                self.matches[mtype][k] += [v[idx]]
 
     def process_cls_preds(self, preds: list[torch.Tensor], targets: list[torch.Tensor]) -> None:
         """Update confusion matrix for classification task.
@@ -733,7 +728,7 @@ class ConfusionMatrix(DataExportMixin):
 
 def smooth(y: np.ndarray, f: float = 0.05) -> np.ndarray:
     """Smooth a 1D array with a box filter whose width is fraction f of its length."""
-    nf = round(len(y) * f * 2) // 2 + 1  # number of filter elements (must be odd)
+    nf = round(len(y) * f) | 1  # number of filter elements (must be odd)
     p = np.ones(nf // 2)  # ones padding
     yp = np.concatenate((p * y[0], y, p * y[-1]), 0)  # y padded
     return np.convolve(yp, np.ones(nf) / nf, mode="valid")  # y-smoothed
@@ -1599,7 +1594,7 @@ class SemanticMetrics(SimpleClass, DataExportMixin):
 
         Args:
             save_dir (Path): Directory to save plots. Defaults to Path('.').
-            plot (bool): Whether to plot IoU bars and confusion matrix. Defaults to False.
+            plot (bool): Whether to plot the per-class IoU bar chart. Defaults to False.
             on_plot (callable, optional): Function to call after plots are generated. Defaults to None.
         """
         if self.matrix is None:

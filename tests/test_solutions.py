@@ -1,7 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
-# Tests Ultralytics Solutions: https://docs.ultralytics.com/solutions,
-# Includes all solutions except DistanceCalculation and the Security Alarm System.
+# Tests Ultralytics Solutions: https://docs.ultralytics.com/solutions
+# Includes all solutions except SecurityAlarm.
 
 import json
 import os
@@ -287,13 +287,9 @@ def test_right_click_reset():
 
 
 def test_parking_json_none():
-    """Test that ParkingManagement handles missing JSON gracefully."""
-    im0 = np.zeros((640, 480, 3), dtype=np.uint8)
-    try:
-        parkingmanager = solutions.ParkingManagement(json_path=None)
-        parkingmanager(im0)
-    except ValueError:
-        pytest.skip("Skipping test due to missing JSON.")
+    """Test that ParkingManagement raises ValueError when json_file is missing."""
+    with pytest.raises(ValueError, match="JSON file path cannot be empty"):
+        solutions.ParkingManagement(json_file=None)
 
 
 def test_analytics_graph_not_supported():
@@ -386,9 +382,10 @@ def test_distance_calculation_process_method():
     assert result.pixels_distance > 0, f"Expected positive distance, got {result.pixels_distance}"
 
 
-def test_object_crop_with_show_True():
-    """Test ObjectCropper init with show=True to cover display warning."""
-    solutions.ObjectCropper(show=True)
+def test_object_crop_with_show_True(tmp_path):
+    """Test ObjectCropper init with show=True disables display and warns."""
+    cropper = solutions.ObjectCropper(show=True, crop_dir=str(tmp_path / "cropped-detections"))
+    assert cropper.CFG["show"] is False
 
 
 def test_display_output_method():

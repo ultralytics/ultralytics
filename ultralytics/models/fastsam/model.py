@@ -18,7 +18,7 @@ class FastSAM(Model):
     Model) implementation, allowing for efficient and accurate image segmentation with optional prompting support.
 
     Attributes:
-        model (str): Path to the pre-trained FastSAM model file.
+        model (torch.nn.Module): The loaded FastSAM model.
         task (str): The task type, set to "segment" for FastSAM models.
 
     Methods:
@@ -43,7 +43,7 @@ class FastSAM(Model):
         """
         if str(model) == "FastSAM.pt":
             model = "FastSAM-x.pt"
-        assert Path(model).suffix not in {".yaml", ".yml"}, "FastSAM only supports pre-trained weights."
+        assert Path(model).suffix.lower() not in {".yaml", ".yml"}, "FastSAM only supports pre-trained weights."
         super().__init__(model=model, task="segment")
 
     def predict(
@@ -72,7 +72,7 @@ class FastSAM(Model):
             **kwargs (Any): Additional keyword arguments passed to the predictor.
 
         Returns:
-            (list): List of Results objects containing the prediction results.
+            (list[Results] | Iterator[Results]): List of Results objects, or a generator when `stream=True`.
         """
         prompts = {"bboxes": bboxes, "points": points, "labels": labels, "texts": texts}
         return super().predict(source, stream, prompts=prompts, **kwargs)

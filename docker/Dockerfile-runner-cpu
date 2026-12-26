@@ -45,7 +45,7 @@ RUN FILENAME=actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz && \
     rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-runner-update
 
 # JSON ENTRYPOINT command to configure and start runner with default TOKEN and NAME
-ENTRYPOINT ["sh", "-c", "./config.sh --url https://github.com/ultralytics --token ${GITHUB_RUNNER_TOKEN:-TOKEN} --name ${GITHUB_RUNNER_NAME:-NAME} --labels cpu-latest --replace && exec ./run.sh"]
+ENTRYPOINT ["sh", "-c", "./config.sh --url https://github.com/ultralytics --token \"${GITHUB_RUNNER_TOKEN:-TOKEN}\" --name \"${GITHUB_RUNNER_NAME:-NAME}\" --labels cpu-latest --replace && exec ./run.sh"]
 
 # Usage --------------------------------------------------------------------------------------------------------------
 

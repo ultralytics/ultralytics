@@ -25,7 +25,7 @@ RUN dpkg -i cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb && \
     apt-get install -y --no-install-recommends \
     libfribidi0 git python3-pip libopenmpi-dev libopenblas-base libomp-dev cudss && \
     apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /var/lib/apt/lists/* cudss-local-tegra-repo-ubuntu2204-0.7.1_0.7.1-1_arm64.deb
 
 # Upgrade TensorRT from 10.3.0 to 10.7.0 to fix INT8 + end2end build issues on JetPack 6
 # https://github.com/ultralytics/ultralytics/issues/23841

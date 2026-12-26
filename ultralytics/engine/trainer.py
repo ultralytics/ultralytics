@@ -1154,7 +1154,7 @@ class BaseTrainer:
         if not corrupted:
             return False
         if epoch == self.start_epoch:
-            LOGGER.warning(f"{reason} detected but can not recover from last.pt...")
+            LOGGER.warning(f"{reason} detected but cannot recover from last.pt...")
             return False  # Cannot recover on first epoch, let training continue
         if not self.last.exists():
             raise RuntimeError(f"{reason} detected but no valid last.pt is available for recovery")

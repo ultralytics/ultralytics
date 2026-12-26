@@ -2,7 +2,7 @@
 
 # Dogs dataset http://vision.stanford.edu/aditya86/ImageNetDogs/ by Stanford
 # Documentation: https://docs.ultralytics.com/datasets/pose/dog-pose
-# Example usage: yolo train data=dog-pose.yaml
+# Example usage: yolo pose train data=dog-pose.yaml model=yolo26n-pose.pt
 # parent
 # ├── ultralytics
 # └── datasets

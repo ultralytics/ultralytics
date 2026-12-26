@@ -316,7 +316,7 @@ To use a YOLOv7 ONNX model with Ultralytics:
 
 ### TensorRT Export
 
-1. Follow steps 1-2 in the [ONNX Export](#onnx-export) section.
+1. Follow steps 1-3 in the [ONNX Export](#onnx-export) section.
 
 2. Install the `TensorRT` Python package:
 

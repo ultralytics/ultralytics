@@ -28,6 +28,8 @@ class Predictor {
    public:
     explicit Predictor(const Config& config);
     ~Predictor();
+    Predictor(const Predictor&) = delete;
+    Predictor& operator=(const Predictor&) = delete;
 
     Task task() const { return task_; }
     const std::vector<std::string>& names() const { return names_; }
@@ -36,7 +38,7 @@ class Predictor {
     std::vector<Result> predict(const cv::Mat& image, cv::Mat& semantic);
 
    private:
-    void load_metadata(const std::string& biz_code, const std::vector<std::vector<int64_t>>& output_shapes);
+    void load_metadata(const std::string& biz_code);
 
     Config config_;
     int imgsz_ = 640;

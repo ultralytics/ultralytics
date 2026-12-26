@@ -208,13 +208,13 @@ with_reid: True
 model: yolo26n-reid.onnx # downloaded on first use; swap n→s/m/l/x for a larger encoder
 ```
 
-| Model                                                                                                 | size<br><sup>(pixels) | params<br><sup>(M) | FLOPs<br><sup>(B) |
-| ----------------------------------------------------------------------------------------------------- | --------------------- | ------------------ | ----------------- |
-| [YOLO26n-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-reid.onnx) | 448                   | 2.8                | 2.0               |
-| [YOLO26s-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-reid.onnx) | 448                   | 7.5                | 6.6               |
-| [YOLO26m-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26m-reid.onnx) | 448                   | 12.4               | 20.1              |
-| [YOLO26l-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26l-reid.onnx) | 448                   | 15.3               | 25.2              |
-| [YOLO26x-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x-reid.onnx) | 448                   | 32.7               | 55.9              |
+| Model                                                                                                 | size<br><sup>(pixels)</sup> | params<br><sup>(M)</sup> | FLOPs<br><sup>(B)</sup> |
+| ----------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------ | ----------------------- |
+| [YOLO26n-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-reid.onnx) | 448                         | 2.8                      | 2.0                     |
+| [YOLO26s-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-reid.onnx) | 448                         | 7.5                      | 6.6                     |
+| [YOLO26m-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26m-reid.onnx) | 448                         | 12.4                     | 20.1                    |
+| [YOLO26l-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26l-reid.onnx) | 448                         | 15.3                     | 25.2                    |
+| [YOLO26x-reid.onnx](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x-reid.onnx) | 448                         | 32.7                     | 55.9                    |
 
 !!! note "ReID is tracking-only"
 
@@ -442,7 +442,7 @@ For a model dedicated to a NumPy or PIL frame loop, set the rate of the frames y
 | `angle_weight`   | `0.0-1.0`                                     | Weight of corner-angle distance.                                                                               |
 | `penalty_p`      | `0.0-1.0`                                     | Cost penalty for low-confidence detections.                                                                    |
 | `penalty_q`      | `0.0-1.0`                                     | Cost penalty for detections recovered by secondary NMS.                                                        |
-| `reduce_step`    | `0.0-1.0`                                     | Match-threshold relaxation per iteration.                                                                      |
+| `reduce_step`    | `0.0-1.0`                                     | Match-threshold tightening step per iteration.                                                                 |
 | `tai_thr`        | `0.0-1.0`                                     | IoU threshold for Track-Aware Initialization NMS.                                                              |
 | `min_track_len`  | `>=0`                                         | Minimum history length before a new track is confirmed.                                                        |
 | `lost_match_thr` | `0.0-1.0`                                     | Looser cost gate for relaxed lost-rebind pass; `0` disables it.                                                |

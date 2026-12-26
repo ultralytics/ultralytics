@@ -16,7 +16,7 @@ class SegmentationPredictor(DetectionPredictor):
     prediction results.
 
     Attributes:
-        args (dict): Configuration arguments for the predictor.
+        args (SimpleNamespace): Configuration arguments for the predictor.
         model (torch.nn.Module): The loaded YOLO segmentation model.
         batch (list): Current batch of images being processed.
 

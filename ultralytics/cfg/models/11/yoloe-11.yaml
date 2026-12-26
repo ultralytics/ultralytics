@@ -8,11 +8,11 @@
 nc: 80 # number of classes
 scales: # model compound scaling constants, i.e. 'model=yoloe-11n.yaml' will call yoloe-11.yaml with scale 'n'
   # [depth, width, max_channels]
-  n: [0.50, 0.25, 1024] # summary: 319 layers, 2624080 parameters, 2624064 gradients, 6.6 GFLOPs
-  s: [0.50, 0.50, 1024] # summary: 319 layers, 9458752 parameters, 9458736 gradients, 21.7 GFLOPs
-  m: [0.50, 1.00, 512] # summary: 409 layers, 20114688 parameters, 20114672 gradients, 68.5 GFLOPs
-  l: [1.00, 1.00, 512] # summary: 631 layers, 25372160 parameters, 25372144 gradients, 87.6 GFLOPs
-  x: [1.00, 1.50, 512] # summary: 631 layers, 56966176 parameters, 56966160 gradients, 196.0 GFLOPs
+  n: [0.50, 0.25, 1024] # summary: 216 layers, 5,005,286 parameters, 5,005,270 gradients, 8.0 GFLOPs
+  s: [0.50, 0.50, 1024] # summary: 216 layers, 13,055,542 parameters, 13,055,526 gradients, 23.5 GFLOPs
+  m: [0.50, 1.00, 512] # summary: 266 layers, 27,588,598 parameters, 27,588,582 gradients, 71.2 GFLOPs
+  l: [1.00, 1.00, 512] # summary: 392 layers, 32,846,070 parameters, 32,846,054 gradients, 90.4 GFLOPs
+  x: [1.00, 1.50, 512] # summary: 392 layers, 71,168,022 parameters, 71,168,006 gradients, 199.8 GFLOPs
 
 # YOLO11n backbone
 backbone:

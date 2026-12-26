@@ -6,8 +6,8 @@
 # parent
 # ├── ultralytics
 # └── datasets
-#     └── cityscapes ← downloads here (11 GB)
-#         └── images
+#     └── cityscapes ← manual download (~11 GB): https://www.cityscapes-dataset.com/
+#         ├── images
 #         └── masks
 
 # Dataset root directory
@@ -84,9 +84,13 @@ download: |
   from shutil import copy2
 
   cityscapes_dir = Path(yaml["path"])  # dataset root dir
-  # Download and extract the official Cityscapes leftImg8bit and gtFine archives into cityscapes_dir first.
   leftimg8bit_dir = cityscapes_dir / "leftImg8bit"
   gtfine_dir = cityscapes_dir / "gtFine"
+  if not (leftimg8bit_dir.is_dir() and gtfine_dir.is_dir()):
+      raise FileNotFoundError(
+          f"Extract Cityscapes 'leftImg8bit' and 'gtFine' archives into '{cityscapes_dir}' first "
+          "(https://www.cityscapes-dataset.com/)."
+      )
 
   for split in ("train", "val", "test"):
       print(f"Processing {split} set")

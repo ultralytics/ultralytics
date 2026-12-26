@@ -161,7 +161,7 @@ class NMSWrapper(torch.nn.Module):
             score_threshold (float): Score threshold for non-maximum suppression.
             iou_threshold (float): Intersection over union threshold for non-maximum suppression.
             max_detections (int): The number of detections to return.
-            task (str): Task type, one of 'detect', 'pose', or 'segment'.
+            task (str): Task type, one of 'detect', 'segment', or 'pose'.
         """
         super().__init__()
         self.model = model
@@ -217,8 +217,8 @@ def torch2imx(
     """Export YOLO model to IMX format for deployment on Sony IMX500 devices.
 
     This function quantizes a YOLO model using Model Compression Toolkit (MCT) and exports it to IMX format compatible
-    with Sony IMX500 edge devices. It supports both YOLOv8n and YOLO11n models for detection, segmentation, pose
-    estimation, and classification tasks.
+    with Sony IMX500 edge devices. It supports both YOLOv8n and YOLO11n models for detection, segmentation,
+    classification, and pose estimation tasks.
 
     Args:
         model (torch.nn.Module): The YOLO model to export. Must be YOLOv8n or YOLO11n.
@@ -248,7 +248,7 @@ def torch2imx(
 
     Notes:
         - Auto-installs Java>=17, model-compression-toolkit, imx500-converter, and related packages if not present
-        - Only supports YOLOv8n and YOLO11n models (detection, segmentation, pose, and classification tasks)
+        - Only supports YOLOv8n and YOLO11n models (detection, segmentation, classification, and pose tasks)
         - Output includes quantized ONNX model, IMX binary, and labels.txt file
     """
     # Install Java>=17, checked again after the install so a missing Java fails before the packages and quantization

@@ -63,18 +63,18 @@ def build_env(env_id, root):
     )
 
     if recipe["env"]:
-        site_packages = next(venv.glob("lib/python*/site-packages"))
+        site_packages = venv / "Lib/site-packages" if os.name == "nt" else next(venv.glob("lib/python*/site-packages"))
         site_packages.joinpath("sitecustomize.py").write_text(
-            "\n".join(f'import os; os.environ.setdefault("{k}", "{v}")' for k, v in recipe["env"].items()) + "\n"
+            "\n".join(f"import os; os.environ.setdefault({k!r}, {v!r})" for k, v in recipe["env"].items()) + "\n"
         )
 
     env = {**os.environ, "YOLO_AUTOINSTALL": "false", **recipe["env"]}
     # Some vendor converters invoke bare `pip`; keep those subprocesses scoped to this isolated venv.
     env["PATH"] = f"{python.parent}{os.pathsep}{env['PATH']}"
-    yolo = venv / ("Scripts/yolo.exe" if os.name == "nt" else "bin/yolo")
+    yolo = python.parent / ("yolo.exe" if os.name == "nt" else "yolo")
     for command in recipe["smoke"]:
         cmd = command.split()
-        executable = yolo if cmd[0] == "yolo" else venv / "bin" / cmd[0]
+        executable = yolo if cmd[0] == "yolo" else python.parent / cmd[0]
         subprocess.run([str(executable), *cmd[1:]], check=True, cwd=venv, env=env)
 
 

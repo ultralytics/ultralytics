@@ -19,7 +19,7 @@ Ensure you have the following dependencies installed before proceeding:
 | OpenCV       | >=4.7.0  | [https://opencv.org/](https://opencv.org/)   |
 | C++ Standard | >=17     | [https://isocpp.org/](https://isocpp.org/)   |
 | CMake        | >=3.18   | [https://cmake.org/](https://cmake.org/)     |
-| Libtorch     | >=1.12.1 | [https://pytorch.org/](https://pytorch.org/) |
+| LibTorch     | >=1.12.1 | [https://pytorch.org/](https://pytorch.org/) |
 
 You can download the required version of LibTorch from the official [PyTorch](https://pytorch.org/) website. Make sure to select the correct version corresponding to your system and CUDA version (if using GPU).
 

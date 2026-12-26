@@ -78,7 +78,8 @@ class VisualAISearch:
 
     def extract_image_feature(self, path: Path) -> np.ndarray:
         """Extract CLIP image embedding with shape (1, D) from the given image path."""
-        return self.model.encode_image(ImageOps.exif_transpose(Image.open(path))).detach().cpu().numpy()
+        with Image.open(path) as img:
+            return self.model.encode_image(ImageOps.exif_transpose(img)).detach().cpu().numpy()
 
     def extract_text_feature(self, text: str) -> np.ndarray:
         """Extract CLIP text embedding with shape (1, D) from the given text query."""
@@ -149,7 +150,6 @@ class VisualAISearch:
         scores = self.index @ text_feat[0]  # cosine similarity (embeddings are L2-normalized)
         top_k = np.argsort(scores)[::-1][: max(k, 0)]
         results = [(self.image_paths[i], float(scores[i])) for i in top_k if scores[i] >= similarity_thresh]
-        results.sort(key=lambda x: x[1], reverse=True)
 
         LOGGER.info("\nRanked Results:")
         for name, score in results:

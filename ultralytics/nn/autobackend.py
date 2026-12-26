@@ -64,7 +64,7 @@ def check_class_names(names: list | dict) -> dict[int, str]:
         n = len(names)
         if not n:
             raise KeyError("0-class dataset, at least one class name is required in your dataset YAML.")
-        if max(names.keys()) >= n:
+        if min(names.keys()) < 0 or max(names.keys()) >= n:
             raise KeyError(
                 f"{n}-class dataset requires class indices 0-{n - 1}, but you have invalid class indices "
                 f"{min(names.keys())}-{max(names.keys())} defined in your dataset YAML."
@@ -411,7 +411,7 @@ class AutoBackend(nn.Module):
                 non_max_suppression(warmup_boxes)  # warmup NMS
 
     @staticmethod
-    def _model_type(p: str | Path = "path/to/model.pt", dnn: bool = False) -> str:
+    def _model_type(p: str | Path = "path/to/model.pt", dnn: bool = False) -> str | None:
         """Take a path to a model file and return the model format string.
 
         Args:
@@ -419,7 +419,7 @@ class AutoBackend(nn.Module):
             dnn (bool): Whether to use OpenCV DNN module for ONNX inference.
 
         Returns:
-            (str): Model format string (e.g., 'pt', 'onnx', 'engine', 'triton').
+            (str | None): Model format string (e.g., 'pt', 'onnx', 'engine', 'triton'), or None if unrecognized.
 
         Examples:
             >>> fmt = AutoBackend._model_type("path/to/model.onnx")
@@ -445,7 +445,7 @@ class AutoBackend(nn.Module):
         elif format is None:
             from urllib.parse import urlsplit
 
-            url = urlsplit(p)
+            url = urlsplit(str(p))
             if bool(url.netloc) and bool(url.path) and url.scheme in {"http", "grpc"}:
                 format = "triton"
         return format

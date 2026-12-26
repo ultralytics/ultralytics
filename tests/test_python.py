@@ -1006,6 +1006,18 @@ def test_normalize_platform_uri():
     assert normalize_platform_uri("coco8.yaml") == "coco8.yaml"  # non-Platform inputs unchanged
 
 
+def test_check_file_hugging_face(tmp_path):
+    """Test hf:// URIs and page URLs resolve to one local file per repository, as many share names like best.pt."""
+    file = tmp_path / "owner" / "repo" / "best.pt"
+    file.parent.mkdir(parents=True)
+    file.touch()
+    for uri in "hf://owner/repo/best.pt", "https://huggingface.co/owner/repo/blob/main/best.pt":
+        assert checks.check_file(uri, download_dir=tmp_path) == str(file)
+    for uri in "hf://owner/repo", "hf://owner/repo/", "hf://owner/repo/..", "hf://owner/repo/../../best.pt":
+        with pytest.raises(ValueError):
+            checks.check_file(uri, download_dir=tmp_path)
+
+
 def test_convert_signed_ndjson(monkeypatch):
     """Test signed NDJSON URLs are converted before dataset YAML validation."""
     from ultralytics.data import converter, utils

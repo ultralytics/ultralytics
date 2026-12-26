@@ -127,7 +127,7 @@ INT8 can shift confidence values, so choose the confidence threshold again on th
 - **`compile` must stay `False`.** ModelOpt's quantized layers do not support `torch.compile`.
 - **Loading the checkpoint needs ModelOpt.** Install `nvidia-modelopt` and `huggingface_hub` on any machine that loads the `.pt` file. The version may differ from the one used in training. The exported ONNX or TensorRT model does not need them.
 - **Loss is NaN from the first batch.** ModelOpt compiles a CUDA extension for the GPU architectures in `TORCH_CUDA_ARCH_LIST`, and a build that does not cover your GPU [can produce NaN losses](https://github.com/ultralytics/ultralytics/issues/26308). Unset that variable, delete `~/.cache/torch_extensions/*/modelopt_cuda_ext`, and train again. If the extension then fails to build, install the CUDA toolkit that matches your PyTorch build.
-- **Errors with older Ultralytics releases.** On PyTorch 2.16, training stops with `module 'torch.jit' has no attribute 'script'`. Loading a checkpoint fails with errors such as `validation errors for QuantizeConfig` if another ModelOpt version saved it. Both are fixed: update with `pip install -U ultralytics`, which also opens checkpoints you already have.
+- **Errors with older Ultralytics releases.** On PyTorch 2.16, training stops with `module 'torch.jit' has no attribute 'script'`. Loading a checkpoint that another ModelOpt version saved fails with errors such as `validation errors for MaxCalibConfig`. Both are fixed: update with `pip install -U ultralytics`, which also opens checkpoints you already have.
 
 ## FAQ
 

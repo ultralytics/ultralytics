@@ -337,7 +337,7 @@ The table compares the PyTorch checkpoint with the INT8 model that the Neutron c
 | Depth    | NYU Depth V2 val (654)    | delta1        | 78.3    | 76.7 / 77.1 / 77.4        | -1.6 to -0.9 |
 | Classify | ImageNet val (50,000)     | top-1         | 71.4    | 70.5 / 70.5               | -0.9         |
 | Pose     | COCO-Pose val2017 (2,346) | pose mAP50-95 | 56.7    | 55.6 / 55.6 / 55.6 / 54.9 | -1.8 to -1.1 |
-| OBB      | DOTAv1 val (458)          | mAP50-95      | 46.4    | 45.2 / 45.1               | -1.3 to -1.2 |
+| OBB      | DOTAv1 val (458)          | mAP50-95      | 34.2    | 32.8 / 32.5               | -1.7 to -1.4 |
 
 The INT8 model of every task scored 0.2 to 1.8 points below PyTorch.
 

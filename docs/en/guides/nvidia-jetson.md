@@ -174,6 +174,12 @@ On JetPack 7.2, install `onnxruntime-gpu` from PyPI. Its ARM64 CUDA 13 wheels in
 pip install onnxruntime-gpu
 ```
 
+The first [INT8 TensorRT export](../integrations/tensorrt.md#exporting-tensorrt-with-int8-quantization) on JetPack 7 installs NVIDIA ModelOpt, which replaces `onnxruntime-gpu` with a CPU-only `onnxruntime`. To run ONNX models on the GPU again, reinstall it:
+
+```bash
+pip install --force-reinstall --no-deps onnxruntime-gpu
+```
+
 !!! warning
 
     The `onnxruntime_gpu-1.24.0-cp312-cp312-linux_aarch64.whl` wheel previously listed here only contains kernels for `sm_90` and newer GPUs, so on Orin every CUDA kernel fails with `cudaErrorNoKernelImageForDevice: no kernel image is available for execution on the device`. Replace it with `pip install -U onnxruntime-gpu`.

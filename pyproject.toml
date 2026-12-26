@@ -90,22 +90,18 @@ dev = [
     "minijinja>=2.0.0", # render docs macros without mkdocs-macros-plugin
 ]
 export-base = [
-    "onnx>=1.12.0; platform_system != 'Darwin'", # ONNX export
-    "onnx>=1.12.0,<1.18.0; platform_system == 'Darwin' and python_version < '3.13'",  # TF inference hanging on MacOS (tested up to onnx==1.20.0)
-    "onnx>=1.20.0; platform_system == 'Darwin' and python_version >= '3.13'",
+    "onnx>=1.12.0", # ONNX export
+    "onnx!=1.18.*,!=1.19.*,!=1.20.*,!=1.21.*; platform_system == 'Darwin'",  # these hang TensorFlow 2.19 inference in the same process
     "onnxslim>=0.1.82",
     # ONNX export validation and inference. Jetson jobs provide custom aarch64 onnxruntime-gpu wheels.
     "onnxruntime>=1.19.0; python_version >= '3.11' or platform_machine != 'aarch64' or platform_system != 'Linux'",
 ]
 export-openvino = [
-    "nncf>=2.14.0; python_version >= '3.9'",  # OpenVINO INT8 export
     "openvino>=2024.0.0",  # OpenVINO export
-    "packaging>=26.0; platform_machine == 'aarch64' and platform_system == 'Linux' and python_version >= '3.9'", # NNCF on Linux ARM64
 ]
 export-legacy-torch = [
     "numpy<2; python_version < '3.13'",  # legacy torch wheels break with NumPy 2 and stop at Python 3.12
     "setuptools<81.0.0; python_version >= '3.9'",  # legacy torch's torch_version imports pkg_resources, removed in setuptools>=81
-    "nncf<3.0.0; python_version >= '3.9'",  # nncf>=3 reads torch.uint16, added in torch 2.3
 ]
 export-tensorflow = [
     # TensorFlow 2.20 and newer abort in the same macOS process as MNN and PaddlePaddle; 2.19 needs NumPy 1 and protobuf 5
@@ -143,8 +139,7 @@ export = [
 solutions = [
     "shapely>=2.0.0",    # shapely for point and polygon data matching
     # CLIP for similarity search auto-installs on first use via ultralytics.nn.text_model (https://github.com/ultralytics/CLIP)
-    "streamlit>=1.51.0; python_version >= '3.10'",    # for live inference in a web browser, e.g. `yolo solutions inference`
-    "streamlit>=1.29.0,<1.51.0; python_version < '3.10' and (platform_machine != 'aarch64' or platform_system != 'Linux')",
+    "streamlit>=1.29.0",    # for live inference in a web browser, e.g. `yolo solutions inference`
     "flask>=3.0.1",  # for similarity search solution
 ]
 llm = [
@@ -188,11 +183,10 @@ version = { attr = "ultralytics.__version__" }
 
 [tool.uv]  # extras pinning incompatible NumPy/Torch stacks, never resolved together; pip installs are unaffected
 conflicts = [
-    [{ extra = "export-legacy-torch" }, { extra = "export" }, { extra = "export-coreai" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export" }, { extra = "export-xilinx" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export-tensorflow" }, { extra = "export-coreai" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export-tensorflow" }, { extra = "export-xilinx" }],
-    [{ extra = "export-legacy-torch" }, { extra = "export-openvino" }],
+    [{ extra = "export-coreai" }, { extra = "export" }],
+    [{ extra = "export-coreai" }, { extra = "export-legacy-torch" }],
+    [{ extra = "export-coreai" }, { extra = "export-tensorflow" }],
+    [{ extra = "export-legacy-torch" }, { extra = "export-xilinx" }],
 ]
 
 [tool.pytest.ini_options]

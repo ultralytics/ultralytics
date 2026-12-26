@@ -89,7 +89,7 @@ def check_tf_requirements(cuda: bool = False):
     builds = [
         d.metadata["Name"] for d in metadata.distributions() if "tensorflow\n" in (d.read_text("top_level.txt") or "")
     ]
-    onnx = "onnx>=1.13.0,<2.0.0"
+    onnx = "onnx>=1.13.0,<2.0.0" + ",!=1.18.*,!=1.19.*,!=1.20.*,!=1.21.*" * MACOS  # these hang TensorFlow 2.19
     requirements = [
         onnx,
         "onnxslim>=0.1.82",

@@ -749,7 +749,7 @@ class Exporter:
 
             # Get the closest match if format is invalid
             matches = difflib.get_close_matches(fmt, fmts, n=1, cutoff=0.6)  # 60% similarity required to match
-            if fmt == "pt" or not matches:  # 'pt' would match 'pt2'
+            if fmt.startswith("pt") or not matches:  # 'pt', 'pth' and 'pte' are not misspellings of 'pt2'
                 msg = "Model is already in PyTorch format." if fmt == "pt" else f"Invalid export format='{fmt}'."
                 raise ValueError(f"{msg} Valid formats are {fmts}")
             LOGGER.warning(f"Invalid export format='{fmt}', updating to format='{matches[0]}'")

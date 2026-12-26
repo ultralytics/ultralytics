@@ -96,7 +96,7 @@ jobs:
               MNN ncnn pnnx x2paddle six "coverage[toml]" \
               "paddlepaddle==3.0.0; platform_machine != 'x86_64'" \
               "paddlepaddle>=3.0.0,<3.3.0; platform_machine == 'x86_64'" \
-              --torch-backend cpu
+              --excludes docker/export-excludes.txt --torch-backend cpu
       - name: Check environment
         run: |
           yolo checks

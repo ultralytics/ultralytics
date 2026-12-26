@@ -35,7 +35,8 @@ RUN sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml
 ADD https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt .
 
 # Install pip packages and remove build files
-RUN uv pip install --system --no-cache -e ".[export]" --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match && \
+RUN uv pip install --system --no-cache -e ".[export]" --excludes docker/export-excludes.txt \
+    --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match && \
     # Remove extra build files
     rm -rf /root/.config/Ultralytics/persistent_cache.json \
     /usr/local/lib/python*/site-packages/torch/test /usr/local/lib/python*/site-packages/torch/bin/test_*

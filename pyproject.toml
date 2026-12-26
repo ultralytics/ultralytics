@@ -127,7 +127,6 @@ export-xilinx = [  # AMD Xilinx Versal AI Edge Gen 2 export, AMD Quark quantizer
 ]
 export-litert = [  # LiteRT export, Linux x86 and macOS; litert-torch brings ai-edge-litert and litert-quantizer
     "litert-torch>=0.11.0; ((platform_system == 'Linux' and platform_machine == 'x86_64') or platform_system == 'Darwin') and python_version >= '3.10'",
-    "packaging", # imported by litert-torch without declaring it
 ]
 export = [
     "ultralytics[export-base]",
@@ -174,13 +173,7 @@ package-data = { "ultralytics" = ["**/*.yaml", "**/*.sh"], "ultralytics.assets" 
 [tool.setuptools.dynamic]
 version = { attr = "ultralytics.__version__" }
 
-[tool.uv]  # applies to uv in this repository, i.e. CI and Docker builds; pip installs are unaffected
-# Declared by litert-torch and tensorflow, never imported by our exports; an explicit `uv pip install` still installs them
-exclude-dependencies = [
-    "astunparse", "fire", "google-pasta", "grpcio", "huggingface-hub", "jaxtyping", "kagglehub", "lark", "libclang",
-    "litert-lm-builder", "multipledispatch", "sentencepiece", "transformers", "xdsl",
-]
-# extras pinning incompatible NumPy/Torch stacks, never resolved together
+[tool.uv]  # extras pinning incompatible NumPy/Torch stacks, never resolved together; pip installs are unaffected
 conflicts = [
     [{ extra = "export-coreai" }, { extra = "export" }],
     [{ extra = "export-coreai" }, { extra = "export-legacy-torch" }],

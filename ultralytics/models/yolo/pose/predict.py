@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ultralytics.models.yolo.detect.predict import DetectionPredictor
-from ultralytics.utils import DEFAULT_CFG, ops
+from ultralytics.utils import ops
 
 
 class PosePredictor(DetectionPredictor):
@@ -27,18 +27,7 @@ class PosePredictor(DetectionPredictor):
         >>> predictor.predict_cli()
     """
 
-    def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
-        """Initialize PosePredictor for pose estimation tasks.
-
-        Sets up a PosePredictor instance and configures it for pose estimation tasks.
-
-        Args:
-            cfg (Any): Configuration for the predictor.
-            overrides (dict, optional): Configuration overrides that take precedence over cfg.
-            _callbacks (dict, optional): Dictionary of callback functions to be invoked during prediction.
-        """
-        super().__init__(cfg, overrides, _callbacks)
-        self.args.task = "pose"
+    task = "pose"
 
     def construct_result(self, pred, img, orig_img, img_path):
         """Construct the result object from the prediction, including keypoints.

@@ -39,9 +39,12 @@ from ultralytics.utils.tqdm import TQDM  # noqa
 
 
 def __getattr__(name: str):
-    """Load utility modules on first access, after settings initialization."""
+    """Load utility modules and lazy constants on first access, after settings initialization."""
     if name in {"checks", "cpu", "downloads", "torch_utils"}:
         return importlib.import_module(f"{__name__}.{name}")
+    if name == "ONLINE":
+        globals()["ONLINE"] = is_online()
+        return globals()["ONLINE"]
     raise AttributeError(f"module {__name__} has no attribute {name}")
 
 
@@ -82,7 +85,7 @@ REQUEST_HEADERS = {"User-Agent": f"ultralytics/{__version__} (https://ultralytic
 # Configurable Platform URL for debugging (e.g. ULTRALYTICS_PLATFORM_URL=http://localhost:3000)
 PLATFORM_URL = os.getenv("ULTRALYTICS_PLATFORM_URL", "https://platform.ultralytics.com").rstrip("/")
 DEFAULT_CFG_PATH = ROOT / "cfg/default.yaml"
-NUM_THREADS = min(8, max(1, os.cpu_count() - 1))  # number of YOLO multiprocessing threads
+NUM_THREADS = min(8, max(1, (os.cpu_count() or 1) - 1))  # number of YOLO multiprocessing threads
 AUTOINSTALL = env_bool("YOLO_AUTOINSTALL", True)  # global auto-install mode
 VERBOSE = env_bool("YOLO_VERBOSE", True)  # global verbose mode
 SAFE_LOAD = env_bool("ULTRALYTICS_SAFE_LOAD")  # opt-in weights_only model loading
@@ -95,17 +98,14 @@ PYTHON_VERSION = platform.python_version()
 TORCH_VERSION = str(torch.__version__)  # Normalize torch.__version__ (PyTorch>1.9 returns TorchVersion objects)
 TORCHVISION_VERSION = importlib.metadata.version("torchvision")  # faster than importing torchvision
 IS_VSCODE = os.environ.get("TERM_PROGRAM") == "vscode"
-RKNN_CHIPS = frozenset(
+RKNN_INT8_CHIPS = frozenset({"rv1103", "rv1106", "rv1103b", "rv1106b"})  # INT8-only Rockchip processors
+RKNN_CHIPS = RKNN_INT8_CHIPS | frozenset(
     {
         "rk3588",
         "rk3576",
         "rk3566",
         "rk3568",
         "rk3562",
-        "rv1103",
-        "rv1106",
-        "rv1103b",
-        "rv1106b",
         "rk2118",
         "rv1126b",
     }
@@ -197,13 +197,11 @@ os.environ["TORCH_CPP_LOG_LEVEL"] = "ERROR"  # suppress "NNPACK.cpp could not in
 # Centralized warning suppression
 warnings.filterwarnings("ignore", message="torch.distributed.reduce_op is deprecated")  # PyTorch deprecation
 warnings.filterwarnings("ignore", message="TRITON_DEFAULT_FP_FUSION is unset")  # torch 2.15 eager bmm, Triton 3.9
-warnings.filterwarnings("ignore", category=FutureWarning, module="timm")  # mobileclip timm.layers deprecation
 warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)  # ONNX/TorchScript export tracer warnings
 warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit")  # TorchScript export/inference
 warnings.filterwarnings("ignore", category=UserWarning, message=".*prim::Constant.*")  # ONNX shape warning
 warnings.filterwarnings("ignore", category=DeprecationWarning, module="coremltools")  # CoreML np.bool deprecation
 warnings.filterwarnings("ignore", category=UserWarning, message="Output, .* has been renamed")  # CoreML output names
-warnings.filterwarnings("ignore", message="Number of distinct clusters")  # CoreML INT8 k-means palettization
 warnings.filterwarnings("ignore", category=UserWarning, message="No ccache found")  # PaddlePaddle import
 warnings.filterwarnings("ignore", category=UserWarning, message="Warning: Enabling `experimental")  # LiteRT calibration
 logging.getLogger("coremltools").setLevel(logging.ERROR)  # Suppress native binary load failures on non-macOS
@@ -582,7 +580,7 @@ class YAML:
     _FLOW = re.compile(  # flow token: quoted scalar | indicator | comment | plain scalar
         rf"\s*(?:({_QUOTED.pattern})|([\[\]{{}},:])|(#.*)|([^\s,\[\]{{}}#](?:[^,\[\]{{}}:#]|:(?=[^\s,\[\]{{}}])|(?<=\S)#)*))"
     )
-    _FOLD = r"[ \t]*\n((?:[ \t]*\n)*)[ \t]*"  # quoted line break: one folds to a space, n + 1 to n newlines
+    _FOLD = r"(?:(?:(?<![ \t])|(?<=\\[ \t]))[ \t]+)?\n((?:[ \t]*\n)*)[ \t]*"  # quoted line break: one folds to a space, n + 1 to n newlines
     _DQ = re.compile(rf"\\(x[0-9A-Fa-f]{{2}}|u[0-9A-Fa-f]{{4}}|U[0-9A-Fa-f]{{8}}|\n[ \t]*|[\s\S])|{_FOLD}")
     _PLAIN = re.compile(r"(?:\.\.?/|[^\s\d+.\-?:,\[\]{}#&*!|>'\"%@`<=])(?:[^\n\r\t:#]|:(?! |$)|(?<! )#)*(?<! )")
 
@@ -905,7 +903,7 @@ class YAML:
     def _flow_tokens(cls, text):
         """Tokenize the leading flow collection, returning its end index or -1 if incomplete."""
         depth, toks = 0, []
-        for m in cls._FLOW.finditer(text):
+        for m in cls._FLOW.finditer(text.rstrip()):
             if m[3]:  # comment
                 continue
             toks.append((m[1], m[2], m[4]))
@@ -972,7 +970,7 @@ def read_device_model() -> str:
     return platform.release().lower()
 
 
-def cpu_threads(n: int) -> int:
+def cpu_threads(n: int | None = None) -> int:
     """Cap an inference runtime's CPU thread count, on Linux, at the CPUs the process may use.
 
     Runtimes such as ONNX Runtime and NCNN size their default pools to the host's cores, ignoring the affinity mask
@@ -980,11 +978,15 @@ def cpu_threads(n: int) -> int:
     `CPUQuota`) on the process cgroup or any of its ancestors.
 
     Args:
-        n (int): Thread count the runtime would use.
+        n (int, optional): Thread count the runtime would use, by default the physical cores, at most 8.
 
     Returns:
         (int): Thread count, at least 1.
     """
+    if n is None:
+        import psutil  # scoped as slow import
+
+        n = min(8, psutil.cpu_count(logical=False) or os.cpu_count())
     if LINUX:
         n = min(n, len(os.sched_getaffinity(0)))
         proc = Path("/proc/self/cgroup")
@@ -1025,19 +1027,19 @@ def is_debian(codenames: list[str] | str | None = None) -> list[bool] | bool:
         (list[bool] | bool): List of booleans indicating if OS matches each Debian codename, or a single boolean if no
             codenames provided.
     """
+    if isinstance(codenames, str):
+        codenames = [codenames]
     try:
         with open("/etc/os-release") as f:
             content = f.read()
             if codenames is None:
                 return "ID=debian" in content
-            if isinstance(codenames, str):
-                codenames = [codenames]
             return [
                 f"VERSION_CODENAME={codename}" in content if codename else "ID=debian" in content
                 for codename in codenames
             ]
     except FileNotFoundError:
-        return [False] * len(codenames) if codenames else False
+        return [False] * len(codenames) if codenames is not None else False
 
 
 def is_colab():
@@ -1224,8 +1226,8 @@ def get_ubuntu_version():
     if is_ubuntu():
         try:
             with open("/etc/os-release") as f:
-                return re.search(r'VERSION_ID="(\d+\.\d+)"', f.read())[1]
-        except (FileNotFoundError, AttributeError):
+                return m[1] if (m := re.search(r'VERSION_ID="(\d+\.\d+)"', f.read())) else None
+        except FileNotFoundError:
             return None
 
 
@@ -1241,18 +1243,19 @@ def get_user_config_dir(sub_dir="Ultralytics"):
     Raises:
         ValueError: If the operating system is not supported and YOLO_CONFIG_DIR is not set.
     """
-    if env_dir := os.getenv("YOLO_CONFIG_DIR"):
-        p = Path(env_dir).expanduser() / sub_dir
-    elif LINUX:
-        p = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config")) / sub_dir
-    elif WINDOWS:
-        p = Path.home() / "AppData" / "Roaming" / sub_dir
-    elif MACOS:
-        p = Path.home() / "Library" / "Application Support" / sub_dir
-    else:
-        raise ValueError(f"Unsupported operating system: {platform.system()}")
-
-    with contextlib.suppress(OSError):  # create if possible
+    p = "~"
+    # Create if possible; Path.home() raises KeyError (3.8-3.9) or RuntimeError (3.10+) when HOME and passwd are absent
+    with contextlib.suppress(OSError, RuntimeError, KeyError):
+        if env_dir := os.getenv("YOLO_CONFIG_DIR"):
+            p = Path(env_dir).expanduser() / sub_dir
+        elif LINUX:
+            p = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / sub_dir
+        elif WINDOWS:
+            p = Path.home() / "AppData" / "Roaming" / sub_dir
+        elif MACOS:
+            p = Path.home() / "Library" / "Application Support" / sub_dir
+        else:
+            raise ValueError(f"Unsupported operating system: {platform.system()}")
         p.mkdir(parents=True, exist_ok=True)
         return p
 
@@ -1272,7 +1275,6 @@ def get_user_config_dir(sub_dir="Ultralytics"):
 
 # Define constants (required below)
 DEVICE_MODEL = read_device_model()  # is_jetson() and is_raspberrypi() depend on this constant
-ONLINE = is_online()
 IS_COLAB = is_colab()
 IS_KAGGLE = is_kaggle()
 IS_DOCKER = is_docker()
@@ -1397,7 +1399,7 @@ class TryExcept(contextlib.ContextDecorator):
         return True
 
 
-class Retry(contextlib.ContextDecorator):
+class Retry:
     """Retry class for function execution with exponential backoff.
 
     This decorator can be used to retry a function on exceptions, up to a specified number of times with an
@@ -1422,24 +1424,21 @@ class Retry(contextlib.ContextDecorator):
         self.times = times
         self.delay = delay
         self.verbose = verbose  # False when the caller's own logging would feed back into its retries
-        self._attempts = 0
 
     def __call__(self, func):
         """Decorator implementation for Retry with exponential backoff."""
 
         def wrapped_func(*args, **kwargs):
             """Apply retries to the decorated function or method."""
-            self._attempts = 0
-            while self._attempts < self.times:
+            for attempt in range(1, self.times + 1):
                 try:
                     return func(*args, **kwargs)
                 except Exception as e:
-                    self._attempts += 1
                     if self.verbose:
-                        LOGGER.warning(f"Retry {self._attempts}/{self.times} failed: {e}")
-                    if self._attempts >= self.times:
+                        LOGGER.warning(f"Retry {attempt}/{self.times} failed: {e}")
+                    if attempt >= self.times:
                         raise
-                    time.sleep(self.delay * (2**self._attempts))  # exponential backoff delay
+                    time.sleep(self.delay * (2**attempt))  # exponential backoff delay
 
         return wrapped_func
 
@@ -1502,9 +1501,9 @@ def set_sentry():
         or RANK not in {-1, 0}
         or Path(ARGV[0]).name != "yolo"
         or TESTS_RUNNING
-        or not ONLINE
         or not IS_PIP_PACKAGE
         or GIT.is_repo
+        or not is_online()
     ):
         return
     # If sentry_sdk package is not installed then return and do not use Sentry
@@ -1603,11 +1602,20 @@ class JSONDict(dict):
             LOGGER.error(f"Error reading from {self.file_path}: {e}")
 
     def _save(self):
-        """Save the current state of the dictionary to the JSON file."""
+        """Atomically save the current state of the dictionary to the JSON file."""
+        tmp = None
         try:
             self.file_path.parent.mkdir(parents=True, exist_ok=True)
-            self.file_path.write_text(json.dumps(self, indent=2, default=self._json_default), encoding="utf-8")
+            with tempfile.NamedTemporaryFile(
+                "w", dir=self.file_path.parent, prefix=f".{self.file_path.name}.", delete=False, encoding="utf-8"
+            ) as f:
+                tmp = f.name
+                json.dump(self, f, indent=2, default=self._json_default)
+            os.replace(tmp, self.file_path)
         except Exception as e:
+            if tmp:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
             LOGGER.error(f"Error writing to {self.file_path}: {e}")
 
     @staticmethod
@@ -1791,8 +1799,9 @@ class SettingsManager(JSONDict):
         self._replace(self.defaults)
 
 
+@lru_cache(maxsize=None)
 def deprecation_warn(arg, new_arg=None):
-    """Issue a deprecation warning when a deprecated argument is used, suggesting an updated argument."""
+    """Issue a deprecation warning once per process for a deprecated argument, suggesting an updated argument."""
     msg = f"'{arg}' is deprecated and will be removed in the future."
     if new_arg is not None:
         msg += f" Use '{new_arg}' instead."
@@ -1801,8 +1810,10 @@ def deprecation_warn(arg, new_arg=None):
 
 def clean_url(url):
     """Strip auth from URL, e.g. `https://example.com/path/file.txt?auth` -> `https://example.com/path/file.txt`."""
-    url = Path(url).as_posix().replace(":/", "://")  # Pathlib turns :// -> :/, as_posix() for Windows
-    return unquote(url).split("?", 1)[0]  # '%2F' to '/', split authentication query strings
+    url = (
+        Path(str(url).split("?", 1)[0]).as_posix().replace(":/", "://", 1)
+    )  # Pathlib turns :// -> :/, as_posix() for Windows
+    return unquote(url)  # '%2F' to '/'
 
 
 def url2file(url):
@@ -1812,7 +1823,7 @@ def url2file(url):
 
 def vscode_msg(ext="ultralytics.ultralytics-snippets") -> str:
     """Return a message to install Ultralytics-Snippets for VS Code, or an empty string if already installed."""
-    path = (USER_CONFIG_DIR.parents[2] if WINDOWS else USER_CONFIG_DIR.parents[1]) / ".vscode/extensions"
+    path = Path.home() / ".vscode/extensions"
     obs_file = path / ".obsolete"  # file tracks uninstalled extensions, while source directory remains
     installed = any(path.glob(f"{ext}*")) and ext not in (obs_file.read_text("utf-8") if obs_file.exists() else "")
     url = "https://docs.ultralytics.com/integrations/vscode"

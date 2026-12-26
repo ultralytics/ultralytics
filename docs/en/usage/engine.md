@@ -62,7 +62,7 @@ trainer = CustomTrainer(overrides={...})
 trainer.train()
 ```
 
-Further customize the trainer by modifying the [loss function](https://www.ultralytics.com/glossary/loss-function) or adding a [callback](callbacks.md) that runs at the end of every [epoch](https://www.ultralytics.com/glossary/epoch), for example to log or upload the latest weights. Here's an example:
+Further customize the trainer by modifying the [loss function](https://www.ultralytics.com/glossary/loss-function) or adding a [callback](callbacks.md) that runs after each checkpoint save, for example to log or upload the latest weights. Here's an example:
 
 ```python
 from ultralytics.models.yolo.detect import DetectionTrainer
@@ -82,13 +82,13 @@ class CustomTrainer(DetectionTrainer):
 
 # Callback to log model weights
 def log_model(trainer):
-    """Logs the path of the last model weight used by the trainer."""
+    """Logs the path of the last model weight saved by the trainer."""
     last_weight_path = trainer.last
     print(last_weight_path)
 
 
 trainer = CustomTrainer(overrides={...})
-trainer.add_callback("on_train_epoch_end", log_model)  # Adds to existing callbacks
+trainer.add_callback("on_model_save", log_model)  # Adds to existing callbacks
 trainer.train()
 ```
 

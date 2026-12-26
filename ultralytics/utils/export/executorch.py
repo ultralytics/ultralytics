@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import shutil
-from functools import partial
 from pathlib import Path
 
 import torch
 
-from ultralytics.nn.modules import Depth, Detect, Pose, Pose26
+from ultralytics.nn.modules import Depth, Detect, Pose
 from ultralytics.utils import LOGGER, YAML
 from ultralytics.utils.checks import check_executorch_requirements, check_version
 
@@ -20,11 +19,11 @@ def executorch_wrapper(model: torch.nn.Module) -> torch.nn.Module:
     for m in model.modules():
         if not isinstance(m, Pose):
             continue
-        m.kpts_decode = types.MethodType(partial(_executorch_kpts_decode, is_pose26=type(m) is Pose26), m)
+        m.kpts_decode = types.MethodType(_executorch_kpts_decode, m)
     return model
 
 
-def _executorch_kpts_decode(self, kpts: torch.Tensor, is_pose26: bool = False) -> torch.Tensor:
+def _executorch_kpts_decode(self, kpts: torch.Tensor) -> torch.Tensor:
     """Decode pose keypoints for ExecuTorch export with XNNPACK-safe broadcasting."""
     ndim = self.kpt_shape[1]
     bs = kpts.shape[0]
@@ -33,7 +32,8 @@ def _executorch_kpts_decode(self, kpts: torch.Tensor, is_pose26: bool = False) -
     # XNNPACK requires explicit dim matching for broadcasting, expand 2D tensors to 4D.
     anchors = self.anchors[None, None]
     strides = self.strides[None, None]
-    a = ((y[:, :, :2] + anchors) if is_pose26 else (y[:, :, :2] * 2.0 + (anchors - 0.5))) * strides
+    xy = y[:, :, :2] * 2.0 + (anchors - 0.5) if self._kpt_anchor_offset else y[:, :, :2] + anchors
+    a = xy * strides
     if ndim == 3:
         a = torch.cat((a, y[:, :, 2:3].sigmoid()), 2)
     return a.view(bs, self.nk, -1)
@@ -107,8 +107,9 @@ def torch2executorch(
         fp = {p for k, m in model.named_modules() if isinstance(m, Depth) for p in (k, f"{k}.head.{len(m.head) - 1}")}
         quantizer.set_filter_function(lambda n: [("",), *n.meta.get("nn_module_stack", {}).values()][-1][0] not in fp)
         model = prepare_pt2e(torch.export.export(model, (im,)).module(), quantizer)
-        for batch in calibration_dataset:
-            model(batch["img"].float() / 255)
+        with torch.no_grad():
+            for batch in calibration_dataset:
+                model(batch["img"].float() / 255)
         model = convert_pt2e(model)
     elif fp16:
         model = _FP16Model(model)

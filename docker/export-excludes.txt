@@ -1,0 +1,15 @@
+# Declared by litert-torch and tensorflow but never imported by exports or inference on Python>=3.9
+astunparse
+fire
+google-pasta
+grpcio
+huggingface-hub
+jaxtyping
+kagglehub
+lark
+libclang
+litert-lm-builder
+multipledispatch
+sentencepiece
+transformers
+xdsl

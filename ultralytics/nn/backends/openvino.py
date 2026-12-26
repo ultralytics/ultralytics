@@ -22,6 +22,18 @@ class OpenVINOBackend(BaseBackend):
     device targeting.
     """
 
+    def __init__(self, weight: str | Path, device: torch.device | str, fp16: bool = False, bf16: bool = False):
+        """Initialize the OpenVINO backend with an optional CPU BF16 precision hint.
+
+        Args:
+            weight (str | Path): Path to an .onnx file, .xml file, or OpenVINO model directory.
+            device (torch.device | str): Device to run inference on (e.g., 'cpu', 'xpu', 'npu').
+            fp16 (bool): Whether to use FP16 half-precision inference.
+            bf16 (bool): Whether to enable CPU BF16 inference precision hint on supported x86 CPUs.
+        """
+        self.bf16 = bf16
+        super().__init__(weight, device, fp16)
+
     def load_model(self, weight: str | Path) -> None:
         """Load an OpenVINO IR or ONNX model.
 
@@ -30,16 +42,16 @@ class OpenVINOBackend(BaseBackend):
         """
         LOGGER.info(f"Loading {weight} for OpenVINO inference...")
         w = Path(weight)
-        # Older ONNX frontends reject PP-OCRv6's dynamic Reshape.
-        check_requirements("openvino>=2025.4.0" if w.suffix == ".onnx" else "openvino>=2024.0.0")
+        check_requirements("openvino>=2024.0.0")
+        if WINDOWS:
+            # Windows VMs that report AMX as enabled can still fault on AMX INT8 kernels (0xc000001d), see
+            # https://github.com/openvinotoolkit/openvino/issues/37076, so cap oneDNN just below AMX before load
+            os.environ.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_FP16")
         import openvino as ov
 
         core = ov.Core()
         if WINDOWS:  # Avoid reduced-precision CPU kernel failures without restricting native FP32 instructions
             core.set_property("CPU", {"INFERENCE_PRECISION_HINT": ov.Type.f32})
-            # Windows VMs that report AMX as enabled can still fault on AMX INT8 kernels (0xc000001d), see
-            # https://github.com/openvinotoolkit/openvino/issues/37076, so cap oneDNN just below AMX
-            os.environ.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_FP16")
         fallback_device = "CPU" if core.available_devices == ["CPU"] else "AUTO"
         name, _, index = str(self.device).upper().partition(":")  # PyTorch device names, 'xpu' is the Intel GPU
         device_name = {"CPU": "CPU", "XPU": f"GPU.{index}" if index else "GPU", "NPU": "NPU"}.get(name, fallback_device)
@@ -64,6 +76,7 @@ class OpenVINOBackend(BaseBackend):
         self.read_model = (
             read_model
             if device_name in {"CPU", "AUTO"}
+            and len(ov_model.inputs) == 1
             and ov_model.input().get_partial_shape().is_dynamic
             and any(op.get_type_name() == "FakeQuantize" for op in ov_model.get_ops())
             and LINUX
@@ -83,6 +96,8 @@ class OpenVINOBackend(BaseBackend):
         ):
             config["EXECUTION_MODE_HINT"] = ov.properties.hint.ExecutionMode.ACCURACY
             config["INFERENCE_PRECISION_HINT"] = ov.Type.f32
+        elif self.bf16 and not WINDOWS and not ARM64 and device_name == "CPU":
+            config["INFERENCE_PRECISION_HINT"] = ov.Type.bf16
         if device_name.startswith("NPU"):  # NPU is wrong at batch>1, so compile batch 1 and AutoBackend splits batches
             shape = list(ov_model.input().partial_shape)
             if self.metadata.get("dynamic"):  # NPU needs static shapes, so pin dynamic exports to imgsz
@@ -112,17 +127,18 @@ class OpenVINOBackend(BaseBackend):
         self.prefetch = device_name == "CPU"
         self.ov = ov
 
-    def forward(self, im: torch.Tensor, *, share_outputs: bool = False) -> list[np.ndarray]:
+    def forward(self, *ims: torch.Tensor) -> list[np.ndarray]:
         """Run Intel OpenVINO inference.
 
         Args:
-            im (torch.Tensor): Model input tensor in BCHW format.
-            share_outputs (bool): Return views valid only until the next inference on this model.
+            *ims (torch.Tensor): Input tensor(s) in BCHW format.
 
         Returns:
             (list[np.ndarray]): Model predictions as a list of numpy arrays, one per output layer.
         """
-        im = im.cpu().numpy().astype(np.float32, copy=False)
+        if len(ims) > 1:
+            return list(self.ov_compiled_model([t.cpu().numpy().astype(np.float32, copy=False) for t in ims]).values())
+        im = ims[0].cpu().numpy().astype(np.float32, copy=False)
         if self.read_model is not None and self.ov_compiled_model.input().get_partial_shape() != self.ov.PartialShape(
             im.shape
         ):
@@ -130,4 +146,4 @@ class OpenVINOBackend(BaseBackend):
             ov_model.reshape(list(im.shape))
             self.ov_compiled_model = self.compile_model(ov_model)
 
-        return list(self.ov_compiled_model(im, share_outputs=share_outputs).values())
+        return list(self.ov_compiled_model(im).values())

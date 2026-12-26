@@ -470,9 +470,9 @@ class Plots:
                 if v:
                     color = Plots.palette[0] if mean else colors(i)
                     chart.rect(x - 0.38 * step, zero - max(v, 0) * scale, 0.76 * step, abs(v) * scale, color, radius)
-                    if n <= 20:
-                        label = f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}"
-                        chart.text(x, zero - v * scale - 14, label, min(19, int(1.6 * step / len(label))))
+                if n <= 20:
+                    label = f"{v:,.0f}" if isinstance(v, (int, np.integer)) else f"{v:.3f}"
+                    chart.text(x, zero - v * scale - 14, label, min(19, int(1.6 * step / len(label))))
                 if i % stride == 0:
                     label = Plots.shorten(names[i], (13, 9))
                     chart.text(x, 587, label, 18, "end" if angle else "middle", angle=angle)

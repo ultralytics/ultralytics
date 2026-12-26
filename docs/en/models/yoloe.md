@@ -56,11 +56,11 @@ YOLOE supports three prompting modes, and the choice decides which checkpoint yo
 
 ![YOLOE detecting and segmenting objects from text prompts, visual prompts, and its prompt-free vocabulary](https://cdn.ul.run/i/b144f94979e9ca2ae30bcbb41c69816d.avif)
 
-| Mode              | Checkpoint    | You supply                         | Class names in the results                    | Use it when                                                                 |
-| ----------------- | ------------- | ---------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------- |
-| **Text prompt**   | `*-seg.pt`    | Class names as strings             | Exactly the names you passed                  | You can describe the target in words — the usual choice                     |
-| **Visual prompt** | `*-seg.pt`    | Example boxes on a reference image | Generic `object0`, `object1`, …               | You cannot put the target into words: a specific part, logo, or defect      |
-| **Prompt-free**   | `*-seg-pf.pt` | Nothing                            | Names from the built-in 4,585-name vocabulary | You are cataloging or exploring and do not know what to look for in advance |
+| Mode              | Checkpoint    | You supply                          | Class names in the results                    | Use it when                                                                 |
+| ----------------- | ------------- | ----------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------- |
+| **Text prompt**   | `*-seg.pt`    | Class names as strings              | Exactly the names you passed                  | You can describe the target in words — the usual choice                     |
+| **Visual prompt** | `*-seg.pt`    | Example boxes on one or more images | Generic `object0`, `object1`, …               | You cannot put the target into words: a specific part, logo, or defect      |
+| **Prompt-free**   | `*-seg-pf.pt` | Nothing                             | Names from the built-in 4,585-name vocabulary | You are cataloging or exploring and do not know what to look for in advance |
 
 !!! warning "Two Common Surprises"
 
@@ -92,7 +92,7 @@ To skip the text-encoder download at inference time entirely, bake the prompts i
 ## Architecture Overview
 
 <p align="center">
-  <img src="https://github.com/THU-MIG/yoloe/raw/main/figures/pipeline.svg" alt="YOLOE architecture with RepRTA, SAVPE, and LRPC modules" width=90%>
+  <img src="https://github.com/THU-MIG/yoloe/raw/main/figures/pipeline.svg" alt="YOLOE architecture with RepRTA, SAVPE, and LRPC modules" width="90%">
 </p>
 
 YOLOE keeps the standard YOLO structure — a convolutional **backbone** for feature extraction, a **neck** for multi-scale fusion, and an **anchor-free, decoupled head** predicting classes and boxes — and adds three modules, one per prompting mode:
@@ -292,7 +292,37 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         results[0].show()
         ```
 
-        The model retains the classes for later calls in this session. To keep them for deployment, [export the prompted model](#export-usage).
+        To show a class from several angles, or classes that never appear together, pass a list of reference images with one `bboxes` array and one `cls` array **per reference image**. Class IDs are shared across the list, and each class averages the images that show it:
+
+        ```python
+        import numpy as np
+
+        from ultralytics import YOLOE
+
+        model = YOLOE("yoloe-26l-seg.pt")
+
+        visual_prompts = {
+            "bboxes": [
+                np.array([[221.52, 405.8, 344.98, 857.54]]),  # bus.jpg: person
+                np.array([[150, 200, 1150, 700], [437, 437, 524, 717]]),  # zidane.jpg: person, tie
+            ],
+            "cls": [np.array([0]), np.array([0, 1])],
+        }
+
+        results = model.predict(
+            "https://ultralytics.com/images/zidane.jpg",  # Target image
+            refer_image=["https://ultralytics.com/images/bus.jpg", "https://ultralytics.com/images/zidane.jpg"],
+            visual_prompts=visual_prompts,
+        )
+        results[0].show()
+
+        model.set_classes(["person", "tie"], model.model.pe)  # optional: replace object0 and object1 with your names
+        model.save_prompt_embeddings("person-tie.npz")  # optional: reuse the prompt later without the images
+        ```
+
+        More references usually help: with one random example box (32×32 pixels or larger) per COCO train2017 image, YOLOE-26s reaches 17.0 box mAP<sub>50-95</sub> on val2017 from one reference per class, 26.9 from four, and 31.2 from 16. Averaged prompts also score higher, so raise `conf` if you see more false positives.
+
+        The model retains the classes for later calls in this session, so pass the prompts once. To keep them for deployment, [export the prompted model](#export-usage).
 
         !!! note
 
@@ -319,7 +349,7 @@ The text-prompt call is the one shown in [Quick Start](#quick-start). Visual pro
         )
         ```
 
-        To predict on several images at once, nest the prompts one level deeper: one `bboxes` array and one `cls` array **per source image**, in the same order as the sources.
+        To give each source image its own prompts, leave out `refer_image` and pass one `bboxes` array and one `cls` array **per source image**, in the same order as the sources.
 
         ```python
         import numpy as np
@@ -372,16 +402,16 @@ Validation runs like any other model on a segmentation dataset:
     metrics = model.val(data="coco128-seg.yaml")
     ```
 
-`data` can also be an [NDJSON file](../datasets/detect/index.md#ultralytics-ndjson-format) or a Platform [`ul://` dataset URI](../platform/data/datasets.md#dataset-uri); it is converted to YOLO format before the text or visual prompts are built.
+`data` can also be an [NDJSON file](../datasets/detect/index.md#ultralytics-ndjson-format) or a Platform [`ul://` dataset URI](../platform/data/datasets.md#dataset-uri); it is converted to YOLO format before the text or visual prompts are built. A dataset with only boxes needs the detection model, `YOLOE("yoloe-26l.yaml").load("yoloe-26l-seg.pt")`.
 
 Two variants of the same call cover the other prompting modes:
 
-- **Visual prompts** — `model.val(data="coco128-seg.yaml", load_vp=True)` extracts a visual embedding per category from the dataset itself. Add `refer_data="coco.yaml"` to take the embeddings from a different dataset, which must carry exactly the same categories.
+- **Visual prompts** — `model.val(data="coco128-seg.yaml", load_vp=True)` averages one visual embedding per category from the labeled images it evaluates, so prompts and scores come from the same images. Add `refer_data="coco.yaml"` to take the embeddings from a different dataset, which must carry exactly the same categories. Its images are read from the split being evaluated, `val` by default. To prompt with your training images, pass a copy of your dataset YAML whose `val` entry points to them.
 - **Prompt-free** — load a `*-seg-pf.pt` checkpoint and pass `single_cls=True`.
 
 ### Export Usage
 
-Prompt embeddings can be saved once and reused when producing static exports such as ONNX, OpenVINO, TensorRT, CoreML, LiteRT, and RKNN. The NPZ profile is loaded by the original PyTorch model before export; it is not an additional runtime input, and the exported model does not require the NPZ file.
+Prompt embeddings can be saved once and reused when producing static exports such as ONNX, OpenVINO, TensorRT, CoreML, LiteRT, and RKNN. The NPZ profile is loaded by the original PyTorch model before export; it is not an additional runtime input, and the exported model does not require the NPZ file. It holds one embedding per class, so prompts from [several reference images](#predict-usage) save and export the same way.
 
 !!! warning "Exported models are static"
 
@@ -612,7 +642,7 @@ Ultralytics YOLOE adds two capabilities YOLO-World does not have: **visual promp
 
 ### What types of prompts can I use with YOLOE?
 
-Ultralytics YOLOE supports three prompting modes. A **text prompt** is class names as strings on a `*-seg.pt` checkpoint, and is the usual choice. A **visual prompt** is one or more example boxes on a reference image, for targets that are hard to put into words. **Prompt-free** inference uses a separate `*-seg-pf.pt` checkpoint that answers from a built-in 4,585-name vocabulary with nothing supplied. Text and visual prompts share the same checkpoints; prompt-free ones are different files and reject `set_classes()`. See [Choosing a Prompting Mode](#choosing-a-prompting-mode) for the full comparison.
+Ultralytics YOLOE supports three prompting modes. A **text prompt** is class names as strings on a `*-seg.pt` checkpoint, and is the usual choice. A **visual prompt** is one or more example boxes on one or more reference images, for targets that are hard to put into words. **Prompt-free** inference uses a separate `*-seg-pf.pt` checkpoint that answers from a built-in 4,585-name vocabulary with nothing supplied. Text and visual prompts share the same checkpoints; prompt-free ones are different files and reject `set_classes()`. See [Choosing a Prompting Mode](#choosing-a-prompting-mode) for the full comparison.
 
 ### Which YOLOE model should I use?
 
@@ -620,7 +650,7 @@ Start with `yoloe-26s-seg.pt`: the YOLOE-26 family leads YOLOE-11 and YOLOE-v8 a
 
 ### Why are my detections labeled object0 and object1 instead of my class names?
 
-Labels like `object0` and `object1` mean the prediction came from a visual prompt, which groups the example boxes into temporary numbered classes instead of carrying your names. The class IDs you pass in `visual_prompts["cls"]` only do that grouping. The model reports them as `object0`, `object1`, and so on, in the order of the IDs you assigned, so map them back to your own labels on the result. If you want your names in the output, use a text prompt instead.
+Labels like `object0` and `object1` mean the prediction came from a visual prompt, which groups the example boxes into temporary numbered classes instead of carrying your names. The class IDs you pass in `visual_prompts["cls"]` only do that grouping. The model reports them as `object0`, `object1`, and so on, in the order of the IDs you assigned, so map them back to your own labels on the result. If you want your names in the output, call `model.set_classes(names, model.model.pe)` after prompting with `refer_image`, or use a text prompt instead.
 
 ### Why does set_classes() fail on a prompt-free checkpoint?
 

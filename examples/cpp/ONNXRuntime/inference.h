@@ -27,6 +27,8 @@ class Predictor {
    public:
     explicit Predictor(const Config& config);
     ~Predictor();
+    Predictor(const Predictor&) = delete;
+    Predictor& operator=(const Predictor&) = delete;
 
     Task task() const { return task_; }
     const std::vector<std::string>& names() const { return names_; }

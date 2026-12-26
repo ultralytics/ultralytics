@@ -28,6 +28,10 @@ keywords: Ultralytics, TensorFlow, SavedModel, Protocol Buffer, Edge TPU, ONNX c
 
 <br><br><hr><br>
 
+## ::: ultralytics.utils.export.tensorflow.onnx2tf
+
+<br><br><hr><br>
+
 ## ::: ultralytics.utils.export.tensorflow.onnx2saved_model
 
 <br><br><hr><br>

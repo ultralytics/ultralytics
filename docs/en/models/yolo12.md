@@ -51,7 +51,7 @@ YOLO12 supports a variety of computer vision tasks. The table below shows task s
 
 !!! warning "Pretrained weights availability"
 
-    Only detection weights (`yolo12n.pt`, `yolo12s.pt`, `yolo12m.pt`, `yolo12l.pt`, `yolo12x.pt`) are released on [ultralytics/assets](https://github.com/ultralytics/assets/releases). Segmentation, classification, pose, and OBB architectures are defined in [ultralytics/cfg/models/12/](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/models/12), so those variants support training from scratch from the `.yaml` config, but no pretrained `.pt` files are currently available for them. For pretrained segmentation, pose, classification, or OBB checkpoints, Ultralytics recommends [YOLO11](https://platform.ultralytics.com/ultralytics/yolo11) or [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26).
+    Only detection weights (`yolo12n.pt`, `yolo12s.pt`, `yolo12m.pt`, `yolo12l.pt`, `yolo12x.pt`) are released on [ultralytics/assets](https://github.com/ultralytics/assets/releases). Segmentation, classification, pose, and OBB architectures are defined in [ultralytics/cfg/models/12/](https://github.com/ultralytics/ultralytics/tree/main/ultralytics/cfg/models/12), so those variants support training from scratch from the `.yaml` config, but no pretrained `.pt` files are currently available for them. For pretrained segmentation, classification, pose, or OBB checkpoints, Ultralytics recommends [YOLO11](https://platform.ultralytics.com/ultralytics/yolo11) or [YOLO26](https://platform.ultralytics.com/ultralytics/yolo26).
 
 | Model Type                                                                                                     | Task                                   | Pretrained Weights | Training | Validation | Inference | Export |
 | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------ | -------- | ---------- | --------- | ------ |
@@ -61,7 +61,7 @@ YOLO12 supports a variety of computer vision tasks. The table below shows task s
 | [YOLO12-pose](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/12/yolo12-pose.yaml) | [Pose](../tasks/pose.md)               | ❌                 | ✅       | ✅         | ✅        | ✅     |
 | [YOLO12-obb](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/models/12/yolo12-obb.yaml)   | [OBB](../tasks/obb.md)                 | ❌                 | ✅       | ✅         | ✅        | ✅     |
 
-All YOLO12 architectures support every mode once a trained checkpoint is available. The `Pretrained Weights` column indicates only whether Ultralytics publishes an official pretrained `.pt` on [ultralytics/assets](https://github.com/ultralytics/assets/releases): for segmentation, pose, classification, and OBB, you must train your own checkpoint from the corresponding `.yaml` before running inference, validation, or export.
+All YOLO12 architectures support every mode once a trained checkpoint is available. The `Pretrained Weights` column indicates only whether Ultralytics publishes an official pretrained `.pt` on [ultralytics/assets](https://github.com/ultralytics/assets/releases): for segmentation, classification, pose, and OBB, you must train your own checkpoint from the corresponding `.yaml` before running inference, validation, or export.
 
 ## Performance Metrics
 
@@ -184,7 +184,7 @@ YOLO12 incorporates several key innovations to balance speed and accuracy. The A
 
 ### What computer vision tasks does YOLO12 support?
 
-YOLO12 supports a wide range of core [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks: object [detection](../tasks/detect.md), instance [segmentation](../tasks/segment.md), image [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [oriented object detection (OBB)](../tasks/obb.md). This makes YOLO12 applicable to [diverse fields](https://www.ultralytics.com/blog/yolo12-explained-real-world-applications-and-use-cases), from [robotics](https://www.ultralytics.com/glossary/robotics) and autonomous driving to medical imaging and industrial inspection. Note that pretrained `.pt` weights are currently published for detection only; the segmentation, pose, classification, and OBB architectures are provided as `.yaml` configs for training from scratch.
+YOLO12 supports a wide range of core [computer vision](https://www.ultralytics.com/glossary/computer-vision-cv) tasks: object [detection](../tasks/detect.md), instance [segmentation](../tasks/segment.md), image [classification](../tasks/classify.md), [pose estimation](../tasks/pose.md), and [oriented object detection (OBB)](../tasks/obb.md). This makes YOLO12 applicable to [diverse fields](https://www.ultralytics.com/blog/yolo12-explained-real-world-applications-and-use-cases), from [robotics](https://www.ultralytics.com/glossary/robotics) and autonomous driving to medical imaging and industrial inspection. Note that pretrained `.pt` weights are currently published for detection only; the segmentation, classification, pose, and OBB architectures are provided as `.yaml` configs for training from scratch.
 
 ### How does YOLO12 compare to other YOLO models and competitors like RT-DETR?
 

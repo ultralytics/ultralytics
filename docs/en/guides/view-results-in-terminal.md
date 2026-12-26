@@ -25,11 +25,13 @@ The VSCode-compatible protocols for viewing images in the integrated terminal ar
 
 ## Process
 
-1. First, enable the settings `terminal.integrated.enableImages` and `terminal.integrated.gpuAcceleration` in VSCode.
+1. First, enable `terminal.integrated.enableImages` and `terminal.integrated.gpuAcceleration` (`"auto"` is the default; `"on"` also works) in your VSCode `settings.json`.
 
-    ```yaml
-    "terminal.integrated.gpuAcceleration": "auto" # "auto" is default, can also use "on"
-    "terminal.integrated.enableImages": true
+    ```json
+    {
+        "terminal.integrated.gpuAcceleration": "auto",
+        "terminal.integrated.enableImages": true
+    }
     ```
 
     <p align="center">
@@ -118,22 +120,22 @@ model = YOLO("yolo26n.pt")
 results = model.predict(source="https://ultralytics.com/images/bus.jpg")
 
 # Plot inference results
-plot = results[0].plot()  # (3)!
+plot = results[0].plot()  # (1)!
 
 # Results image as bytes
 im_bytes = cv2.imencode(
-    ".png",  # (1)!
+    ".png",  # (2)!
     plot,
-)[1].tobytes()  # (2)!
+)[1].tobytes()  # (3)!
 
 mem_file = io.BytesIO(im_bytes)
 w = SixelWriter()
 w.draw(mem_file)
 ```
 
-1. It's possible to use other image extensions as well.
-2. Only the object at index `1` that is returned is needed.
-3. The [plot method parameters](../modes/predict.md#plot-method-parameters) control what is drawn on the image.
+1. The [plot method parameters](../modes/predict.md#plot-method-parameters) control what is drawn on the image.
+2. It's possible to use other image extensions as well.
+3. Only the object at index `1` that is returned is needed.
 
 !!! tip "Clearing the image"
 
@@ -145,11 +147,13 @@ w.draw(mem_file)
 
 To view YOLO inference results in a VSCode terminal on macOS or Linux, follow these steps:
 
-1. Enable the necessary VSCode settings:
+1. Enable the necessary VSCode settings in `settings.json`:
 
-    ```yaml
-    "terminal.integrated.enableImages": true
-    "terminal.integrated.gpuAcceleration": "auto"
+    ```json
+    {
+        "terminal.integrated.enableImages": true,
+        "terminal.integrated.gpuAcceleration": "auto"
+    }
     ```
 
 2. Install the sixel library:

@@ -76,7 +76,7 @@ def on_predict_start(predictor: object, persist: bool = False) -> None:
     predictor._embed = None  # Detect feature maps for `BasePredictor.inference` to request from the model
     if (
         (spatial or cfg.tracker_type in {"botsort", "tracktrack", "deepocsort"})
-        and cfg.with_reid
+        and getattr(cfg, "with_reid", False)
         and (spatial or getattr(cfg, "model", "auto") == "auto")
     ):
         from ultralytics.nn.modules.head import Detect
@@ -159,7 +159,7 @@ def on_predict_postprocess_end(predictor: object, persist: bool = False) -> None
         return
     prepared_camera = getattr(predictor, "_prepared_tracker_motion", None)
     predictor._prepared_tracker_motion = None
-    is_obb = predictor.args.task == "obb"
+    is_obb = predictor.args.task in {"obb", "ocr"}
     is_stream = predictor.dataset.mode == "stream"
 
     tracker_cls = type(predictor.trackers[0])

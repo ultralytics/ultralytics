@@ -57,6 +57,6 @@ head:
 
   - [-1, 1, Conv, [768, 3, 2]]
   - [[-1, 12], 1, Concat, [1]] # cat head P6
-  - [-1, 1, C3k2, [1024, True, 0.5, True]] # 30 (P6/64-large)
+  - [-1, 1, C3k2, [1024, True, 0.5, True]] # 30 (P6/64-xlarge)
 
   - [[21, 24, 27, 30], 1, Detect, [nc]] # Detect(P3, P4, P5, P6)

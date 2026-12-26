@@ -37,7 +37,7 @@ git clone https://github.com/ultralytics/ultralytics
 cd ultralytics/examples/python/Region-Counter
 
 # Install required packages (if not already installed)
-pip install ultralytics shapely
+pip install ultralytics
 ```
 
 Once the video starts playing, you can dynamically reposition the counting regions within the video frame by clicking and dragging them with your left mouse button (requires `--view-img`). Press `q` to quit.
@@ -82,16 +82,16 @@ Explore different models and training options in the [Ultralytics documentation]
 
 ### Does the Region Counter Support Custom Region Shapes?
 
-Yes, the Region Counter allows defining regions using polygons (including rectangles). You can customize region properties like coordinates, names, and colors directly in the script. The `shapely` library is used for polygon definitions. See the [Shapely User Manual](https://shapely.readthedocs.io/en/stable/manual.html#polygons) for more details on polygon creation.
+Yes, the Region Counter allows defining regions using polygons (including rectangles). You can customize region properties like coordinates, names, and colors directly in the script. Each polygon is a NumPy array of `(x, y)` points.
 
 ```python
-from shapely.geometry import Polygon
+import numpy as np
 
 # Example definition of counting regions
 counting_regions = [
     {
         "name": "Region 1 (Pentagon)",
-        "polygon": Polygon([(50, 80), (250, 20), (450, 80), (400, 350), (100, 350)]),  # 5-point polygon
+        "polygon": np.array([(50, 80), (250, 20), (450, 80), (400, 350), (100, 350)], np.int32),  # 5-point polygon
         "counts": 0,
         "dragging": False,
         "region_color": (255, 42, 4),  # BGR color for region
@@ -99,7 +99,7 @@ counting_regions = [
     },
     {
         "name": "Region 2 (Rectangle)",
-        "polygon": Polygon([(200, 250), (440, 250), (440, 550), (200, 550)]),  # 4-point polygon (rectangle)
+        "polygon": np.array([(200, 250), (440, 250), (440, 550), (200, 550)], np.int32),  # 4-point polygon (rectangle)
         "counts": 0,
         "dragging": False,
         "region_color": (37, 255, 225),  # BGR color for region

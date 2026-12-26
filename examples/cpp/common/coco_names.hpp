@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,27 @@ inline const std::vector<std::string>& CocoNames() {
         "teddy bear", "hair drier", "toothbrush",
     };
     return names;
+}
+
+// Parse class names from a metadata dict ("{0: 'person', ...}") or JSON object ("...\"names\": {...}..."),
+// falling back to CocoNames() when empty.
+inline std::vector<std::string> ParseNames(const std::string& text, bool from_json = false) {
+    std::string block = text;
+    if (from_json) {
+        const size_t pos = text.find("\"names\"");
+        const size_t open = pos != std::string::npos ? text.find('{', pos) : std::string::npos;
+        const size_t close = open != std::string::npos ? text.find('}', open) : std::string::npos;
+        if (close == std::string::npos) return CocoNames();
+        block = text.substr(open + 1, close - open - 1);
+    }
+    std::vector<std::string> names;
+    const std::regex item("['\"]?(\\d+)['\"]?\\s*:\\s*(?:\"([^\"]*)\"|'([^']*)')");
+    for (std::sregex_iterator it(block.begin(), block.end(), item), end; it != end; ++it) {
+        const int idx = std::stoi((*it)[1].str());
+        if (static_cast<int>(names.size()) <= idx) names.resize(idx + 1);
+        names[idx] = (*it)[2].matched ? (*it)[2].str() : (*it)[3].str();
+    }
+    return names.empty() ? CocoNames() : names;
 }
 
 }  // namespace yolo

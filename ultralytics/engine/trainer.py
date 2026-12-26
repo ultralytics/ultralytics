@@ -374,6 +374,8 @@ class BaseTrainer:
                 calibration_loader = self.get_dataloader(self.data["train"], batch_size=batch, rank=-1, mode="train")
             prepare_qat(self.model, calibration_loader, self.preprocess_batch)
             del calibration_loader
+            for buffer in self.model.buffers() if self.world_size > 1 else ():  # all GPUs use the ranges of rank 0
+                dist.broadcast(buffer, src=0)
 
         # Compile model (knowledge distillation runs the wrapped model eagerly and relies on
         # find_unused_parameters under DDP for the frozen teacher, so disable compilation when distilling)

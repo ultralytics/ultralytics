@@ -2269,9 +2269,8 @@ class NMSModel(torch.nn.Module):
                 ],
                 dim=-1,
             )
-            # Zero-pad to max_det size to avoid reshape error. Padded on a flattened 1D view (rather than
-            # dim 0 of the 2D tensor) since CoreML's MIL conversion only supports dynamic padding on rank-1 tensors.
+            # Append zeros and cut to max_det rows to avoid reshape error, with fewer nodes than computing a pad size
             c = dets.shape[-1]
-            pad = (0, (self.args.max_det - dets.shape[0]) * c)
-            out[i] = torch.nn.functional.pad(dets.reshape(-1), pad).reshape(self.args.max_det, c)
+            n = self.args.max_det * c
+            out[i] = torch.cat([dets.reshape(-1), dets.new_zeros(n)])[:n].reshape(self.args.max_det, c)
         return (out[:bs], *preds[1:]) if isinstance(preds, tuple) else out[:bs]

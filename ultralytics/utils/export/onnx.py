@@ -6,7 +6,7 @@ from ultralytics.utils import LOGGER
 
 
 def simplify_onnx(model):
-    """Fold constants and drop Identity and unused nodes of an ONNX model.
+    """Fold constants, drop Identity and unused nodes, and fuse linear layers to Gemm in an ONNX model.
 
     Args:
         model (onnx.ModelProto): Model to simplify in place.
@@ -15,54 +15,74 @@ def simplify_onnx(model):
         (onnx.ModelProto): Equivalent model with inferred shapes.
     """
     import onnx
+    from onnx.helper import make_node
+    from onnx.numpy_helper import from_array, to_array
     from onnx.reference import ReferenceEvaluator
 
     def nested(node):
         """Return a node and all nodes in its If and Loop subgraphs."""
         return [node, *(m for a in node.attribute for g in (a.g, *a.graphs) for n in g.node for m in nested(n))]
 
-    graph, count = model.graph, None
+    def add_const(name, value):
+        """Add a constant to the graph."""
+        const[name] = from_array(np.asarray(value), name)
+
+    graph, layout = model.graph, None
     opsets = {o.domain: o.version for o in model.opset_import}
     outputs = {x.name for x in graph.output}
-    while count != (count := len(graph.node)):  # folded shapes let the next pass infer and fold more
+    # Calibrated ranges, random values, and values that no initializer can store
+    fixed = "Quantize", "Dequantize", "Random", "Bernoulli", "Multinomial", "Sequence", "Optional"
+    while layout != (layout := [n.name for n in graph.node]):  # folded shapes let the next pass infer and fold more
         inferred = onnx.shape_inference.infer_shapes(model, data_prop=True).graph
+        types = {x.name: x.type.tensor_type for x in (*inferred.input, *inferred.value_info)}
         shapes = {
-            x.name: [d.dim_value for d in x.type.tensor_type.shape.dim]
-            for x in (*inferred.input, *inferred.value_info)
-            if x.type.tensor_type.HasField("shape")
-            and all(d.HasField("dim_value") for d in x.type.tensor_type.shape.dim)
+            k: np.array([d.dim_value for d in t.shape.dim], np.int64)
+            for k, t in types.items()
+            if t.HasField("shape") and all(d.HasField("dim_value") for d in t.shape.dim)
         }
-        const, names, nodes = {x.name: x for x in graph.initializer}, {}, []
+        const, names, dense, nodes = {x.name: x for x in graph.initializer}, {}, {}, []
         for node in graph.node:
             for n in nested(node):
                 n.input[:] = [names.get(x, x) for x in n.input]
-            op, x = node.op_type, node.input
-            # Q/DQ nodes carry quantization ranges for the runtimes, and random nodes differ on every run
-            keep = (
-                node.domain
-                or op.startswith(("Quantize", "Dequantize", "Random", "Bernoulli", "Multinomial"))
-                or len(nested(node)) > 1
-            )
-            if keep or not outputs.isdisjoint(node.output):
+            op, x, out = node.op_type, node.input, node.output[0]
+            bias, mm = sorted(x, key=dense.__contains__) if op == "Add" else ("", "")
+            if node.domain or op.startswith(fixed) or len(nested(node)) > 1 or not outputs.isdisjoint(node.output):
                 nodes.append(node)
             elif op == "Identity":
-                names[node.output[0]] = x[0]
+                names[out] = x[0]
             elif op == "Shape" and x[0] in shapes and not node.attribute:
-                name = node.output[0]
-                const[name] = onnx.numpy_helper.from_array(np.array(shapes[x[0]], np.int64), name)
+                add_const(out, shapes[x[0]])
             elif all(not i or i in const for i in x):
-                feeds = {i: onnx.numpy_helper.to_array(const[i]) for i in x if i}
-                for name, y in zip(node.output, ReferenceEvaluator(node, opsets=opsets).run(None, feeds)):
-                    const[name] = onnx.numpy_helper.from_array(np.asarray(y), name)
+                feeds = {i: to_array(const[i]) for i in x if i}
+                # A graph, because the evaluator ignores opsets for a bare node
+                io = [[onnx.ValueInfoProto(name=i) for i in v] for v in (feeds, node.output)]
+                evaluator = ReferenceEvaluator(onnx.GraphProto(node=[node], input=io[0], output=io[1]), opsets=opsets)
+                for name, value in zip(node.output, evaluator.run(None, feeds)):
+                    add_const(name, value)
+            elif mm in dense and bias in const and len(const[bias].dims) == 1:
+                # INT8 quantizers need Gemm to set the output range of a linear layer after its bias
+                data, weight = dense[mm].input
+                w = to_array(const[weight])
+                add_const(f"{weight}_T", w.T)
+                add_const(f"{out}_in", np.array([-1, len(w)], np.int64))
+                add_const(f"{out}_out", np.append(shapes[data][:-1], w.shape[1]))
+                nodes += [
+                    make_node("Reshape", [data, f"{out}_in"], [f"{out}_x"], f"{node.name}_in"),
+                    make_node("Gemm", [f"{out}_x", f"{weight}_T", bias], [f"{out}_y"], dense[mm].name, transB=1),
+                    make_node("Reshape", [f"{out}_y", f"{out}_out"], [out], f"{node.name}_out"),
+                ]
             else:
+                if op == "MatMul" and x[0] in shapes and x[1] in const and len(const[x[1]].dims) == 2:
+                    dense[out] = node
                 nodes.append(node)
         used, live = set(outputs), []
         for node in reversed(nodes):
             if not used.isdisjoint(node.output):
-                used.update(x for n in nested(node) for x in n.input)
+                used.update(x for n in nested(node) for x in n.input if x)
                 live.append(node)
         new = onnx.GraphProto(node=live[::-1], initializer=[v for k, v in const.items() if k in used])
-        for field in ("node", "initializer", "value_info"):
+        new.input.extend(x for x in graph.input if x.name not in const)  # opset 8 and older also list initializers
+        for field in ("node", "initializer", "value_info", "input"):
             graph.ClearField(field)
         graph.MergeFrom(new)
     return onnx.shape_inference.infer_shapes(model)

@@ -16,6 +16,10 @@ keywords: Ultralytics, YOLO, live inference, real-time object detection, web pag
 
 <br><br><hr><br>
 
+## ::: ultralytics.solutions.inference.Server
+
+<br><br><hr><br>
+
 ## ::: ultralytics.solutions.inference.Handler
 
 <br><br>

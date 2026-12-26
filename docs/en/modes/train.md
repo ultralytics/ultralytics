@@ -208,7 +208,7 @@ Open the SVG charts in a browser to zoom in. Older releases use the same filenam
 
 For Arabic vowel marks and mixed Arabic and English labels in raster images, use Pillow with Raqm. On Debian or Ubuntu, install `libfribidi0`, restart Python, and check that `python -c "from PIL import features; print(features.check('raqm'))"` prints `True`.
 
-Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.svg`, semantic segmentation writes `iou_bar_chart.svg`, and classification writes no `labels.jpg` or curves. `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
+Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.svg`, semantic segmentation writes `iou_bar_chart.svg`, and classification writes no `labels.jpg` or curves, and no confusion matrix if it is [multi-label](../tasks/classify.md#multi-label-classification). `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
 
 To save somewhere else, set these [arguments](../usage/cfg.md#logging-checkpoints-and-plotting-settings):
 

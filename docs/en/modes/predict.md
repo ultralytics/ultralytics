@@ -613,7 +613,7 @@ IDs: `torch.uint8`, `torch.int16`, or `torch.int32`, depending on class count.
     | --------------------- | --------------- | --------- | ---------------------------------------- |
     | `result.obb`          | `OBB`           | `(N)`     | Oriented boxes.                          |
     | `result.obb.data`     | `torch.float32` | `(N,7/8)` | Raw rotated boxes with confidence/class. |
-    | `result.obb.xywhr`    | `torch.float32` | `(N,5)`   | `xywhr` rotated boxes.                   |
+    | `result.obb.xywhr`    | `torch.float32` | `(N,5)`   | Center, width, height, and angle (rad).  |
     | `result.obb.xyxyxyxy` | `torch.float32` | `(N,4,2)` | Four corner points.                      |
     | `result.obb.conf`     | `torch.float32` | `(N,)`    | Confidence scores.                       |
 
@@ -849,7 +849,7 @@ Here is a table for the `OBB` class methods and properties, including their name
 | `xyxyxyxy`  | Property (`torch.Tensor`) | Return the rotated boxes in xyxyxyxy format.                          |
 | `xyxyxyxyn` | Property (`torch.Tensor`) | Return the rotated boxes in xyxyxyxy format normalized by image size. |
 
-For more details see the [`OBB` class documentation](../reference/engine/results.md#ultralytics.engine.results.OBB).
+In `xywhr`, the width can be the shorter side, so [convert the boxes](../tasks/obb.md#results-output) before you compare their angles. For more details see the [`OBB` class documentation](../reference/engine/results.md#ultralytics.engine.results.OBB).
 
 ## Plotting Results
 

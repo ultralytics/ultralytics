@@ -48,6 +48,10 @@ keywords: Ultralytics, convolution modules, Conv, LightConv, GhostConv, YOLO, de
 
 <br><br><hr><br>
 
+## ::: ultralytics.nn.modules.conv.QuantConv2d
+
+<br><br><hr><br>
+
 ## ::: ultralytics.nn.modules.conv.ChannelAttention
 
 <br><br><hr><br>

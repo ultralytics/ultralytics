@@ -187,56 +187,13 @@ For INT8 and W8A16 exports that quantize activations, provide representative cal
 
 ### Quantization-Aware Training
 
-The calibrated INT8 exports above are [post-training quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ): ranges are observed in a single calibration pass over `data`. [Quantization-aware training (QAT)](https://www.ultralytics.com/glossary/quantization-aware-training-qat) instead learns weights that tolerate INT8 by fine-tuning with fake-quantization in the loop, which recovers accuracy that calibration alone loses. Pass `quantize=8` to `train` to fine-tune a pretrained checkpoint, then export it as usual:
+The calibrated INT8 exports above use [post-training quantization](https://www.ultralytics.com/glossary/model-quantization) (PTQ), which leaves the weights unchanged. [Quantization-aware training](https://www.ultralytics.com/glossary/quantization-aware-training-qat) (QAT) fine-tunes the weights to tolerate INT8, which can recover accuracy that calibration alone loses. Pass `quantize=8` to `train`, then export the resulting checkpoint:
 
-!!! example
+```bash
+yolo export model=path/to/qat/best.pt format=engine quantize=8 # or format=onnx
+```
 
-    === "Python"
-
-        ```python
-        from ultralytics import YOLO
-
-        model = YOLO("yolo26n.pt")
-        model.train(
-            data="coco.yaml",
-            quantize=8,
-            epochs=5,
-            batch=64,
-            optimizer="AdamW",
-            lr0=0.00001,
-            lrf=0.1,
-            warmup_epochs=0.5,
-            warmup_bias_lr=0.0,
-            cos_lr=True,
-            mosaic=0.0,
-        )
-        model.export(format="engine", quantize=8)  # ranges travel with the checkpoint, no calibration data needed
-        ```
-
-    === "CLI"
-
-        ```bash
-        yolo train model=yolo26n.pt data=coco.yaml quantize=8 epochs=5 batch=64 optimizer=AdamW lr0=0.00001 lrf=0.1 warmup_epochs=0.5 warmup_bias_lr=0.0 cos_lr=True mosaic=0
-        yolo export model=runs/detect/train/weights/best.pt format=engine quantize=8
-        ```
-
-Use a small learning rate when fine-tuning a pretrained checkpoint. QAT can initially reduce accuracy, and its benefit over post-training quantization depends on the model, dataset, and training budget. Validate the exported model against both the original checkpoint and a post-training quantized export; fake-quantization scores during training do not establish deployment accuracy.
-
-How much QAT is worth depends on how well the export backend's own calibration handles the model. The values below are mAP<sub>50-95</sub> on COCO val2017, measured with TensorRT 10.16 engines at `imgsz=640` and batch 1, where each QAT checkpoint was trained with `epochs=20 patience=3` and the default `warmup_bias_lr=0.1`:
-
-| Model     | FP32 engine | PTQ INT8 engine | QAT INT8 engine |
-| --------- | ----------- | --------------- | --------------- |
-| `yolo26n` | 0.4032      | 0.3934          | 0.3935          |
-| `yolo26s` | 0.4794      | 0.4412          | 0.4711          |
-| `yolo26m` | 0.5269      | 0.4696          | 0.5137          |
-| `yolo26l` | 0.5440      | 0.4889          | 0.5307          |
-| `yolo26x` | 0.5701      | 0.5138          | 0.5527          |
-
-QAT costs 0.008 to 0.017 mAP<sub>50-95</sub> against FP32 across the range, while post-training quantization costs 0.010 on `yolo26n` and 0.038 to 0.057 on the larger models. So QAT buys almost nothing on the smallest model, where calibration already works well, and 0.030 to 0.044 on the rest. Expect different figures on another dataset, export format, or TensorRT version, and measure your own.
-
-QAT models require `compile=False`; ModelOpt's quantized modules do not support `torch.compile`.
-
-The head's output layers, the bare convolutions and linears outside its `Conv` blocks, are deliberately left in float to limit INT8 accuracy loss; TensorRT enables FP16 mixed precision for its unquantized layers. QAT runs through [NVIDIA TensorRT Model Optimizer](https://github.com/NVIDIA/TensorRT-Model-Optimizer), installed automatically on first use, and the resulting checkpoint needs it installed to load. Those ranges travel with the checkpoint and `onnx` and `engine` exports emit them as Q/DQ nodes; other formats read calibration instead and reject a QAT checkpoint.
+The checkpoint carries its INT8 ranges, so the export needs no calibration data. Only `format=onnx` and `format=engine` (TensorRT) accept a QAT checkpoint, so keep the original checkpoint for other formats. The [Quantization-Aware Training guide](../guides/quantization-aware-training.md) has the training recipe, COCO results, and troubleshooting.
 
 ## What's Next
 
@@ -273,7 +230,7 @@ INT8 quantization compresses the model and speeds up inference, especially on ed
         yolo export model=yolo26n.pt format=onnx quantize=8 data=coco8.yaml # export ONNX model with INT8 quantization
         ```
 
-INT8 quantization can be applied to formats such as [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [OpenVINO](../integrations/openvino.md), [CoreML](../integrations/coreml.md), [Rockchip RKNN](../integrations/rockchip-rknn.md), [D-Robotics RDK](../integrations/rdk.md), and [AMD Xilinx](../integrations/xilinx.md). For optimal quantization results, provide a representative [dataset](../datasets/index.md) using the `data` parameter. See [Quantization Options](#quantization-options) for accepted `quantize` values and supported formats.
+INT8 quantization can be applied to formats such as [ONNX](../integrations/onnx.md), [TensorRT](../integrations/tensorrt.md), [OpenVINO](../integrations/openvino.md), [CoreML](../integrations/coreml.md), [Rockchip RKNN](../integrations/rockchip-rknn.md), [D-Robotics RDK](../integrations/rdk.md), and [AMD Xilinx](../integrations/xilinx.md). For optimal quantization results, provide a representative [dataset](../datasets/index.md) using the `data` parameter. If an ONNX or TensorRT export still loses too much accuracy, fine-tune with [quantization-aware training](../guides/quantization-aware-training.md). See [Quantization Options](#quantization-options) for accepted `quantize` values and supported formats.
 
 ### Why is dynamic input size important when exporting models?
 

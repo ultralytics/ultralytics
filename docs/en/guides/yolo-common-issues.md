@@ -287,6 +287,7 @@ for box in boxes:
 - Community Support: Check the library or framework's official repository for similar issues reported by other users. The maintainers or community might have provided solutions or workarounds in discussion threads.
 - Update Regularly: Ensure that you are using the latest version of the tool or library. Developers frequently release updates that fix known bugs or improve functionality.
 - Test Incrementally: Before performing a full conversion, test the process with a smaller model or dataset to identify potential issues early on.
+- INT8 Accuracy Loss: Calibrate with `data` set to images that represent your deployment. If an ONNX or TensorRT export still loses too much accuracy, fine-tune with [quantization-aware training](quantization-aware-training.md).
 
 ## Community and Support
 

@@ -7,8 +7,7 @@
 FROM nvcr.io/nvidia/l4t-cuda:10.2.460-runtime
 
 # Set environment variables
-ENV PYTHONUNBUFFERED=1 \
-    UV_BREAK_SYSTEM_PACKAGES=1
+ENV PYTHONUNBUFFERED=1
 
 # Share fonts across users and config directories
 ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \

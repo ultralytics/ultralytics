@@ -201,8 +201,8 @@ def kmeans_lut(weight: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         lut (np.ndarray): The 256 cluster centers.
         indices (np.ndarray): Flat uint8 index of the center of every weight value.
     """
-    # FP16 leaves at most 65,536 distinct values, so iterations run on their cumulative sums, not on the weight itself
-    x, inverse, n = np.unique(weight.astype(np.float16), return_inverse=True, return_counts=True)
+    # Iterations look up cluster sums in cumulative sums over the sorted values, so they never read the whole weight
+    x, inverse, n = np.unique(weight, return_inverse=True, return_counts=True)
     x, lut = x.astype(np.float64), np.zeros(256)
     if len(x) <= 256:
         lut[: len(x)] = x
@@ -211,11 +211,16 @@ def kmeans_lut(weight: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         width = np.gradient(x)
         density = np.cumsum(np.cbrt(n / width) * width)  # the optimal center density is the cube root of the values'
         lut = np.interp((np.arange(256) + 0.5) / 256 * density[-1], density, x)
-        count, total = (np.concatenate([[0], np.cumsum(v)]) for v in (n, n * x))
+        count, total, squares = (np.concatenate([[0], np.cumsum(v)]) for v in (n, n * x, n * x * x))
         for _ in range(300):
             edges = np.concatenate([[0], np.searchsorted(x, (lut[1:] + lut[:-1]) / 2), [len(x)]])
             size = np.diff(count[edges])
             new = np.where(size > 0, np.diff(total[edges]) / np.maximum(size, 1), lut)
+            if len(unused := np.flatnonzero(size == 0)):  # split the clusters with the largest errors
+                error = np.maximum(np.diff(squares[edges]) - size * new**2, 0)
+                split = np.argsort(error)[-len(unused) :]
+                new[unused] = new[split] + np.sqrt(error[split] / np.maximum(size[split], 1))
+                new.sort()
             if np.array_equal(new, lut):
                 break
             lut = new

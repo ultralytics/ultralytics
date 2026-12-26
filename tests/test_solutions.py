@@ -3,8 +3,14 @@
 # Tests Ultralytics Solutions: https://docs.ultralytics.com/solutions,
 # Includes all solutions except DistanceCalculation and the Security Alarm System.
 
+import json
 import os
+from base64 import b64decode
+from threading import Thread
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 import cv2
 import numpy as np
@@ -13,7 +19,7 @@ import torch
 
 from tests import MODEL
 from ultralytics import solutions
-from ultralytics.utils import IS_RASPBERRYPI, TORCH_VERSION
+from ultralytics.utils import ASSETS, IS_RASPBERRYPI, TORCH_VERSION
 from ultralytics.utils.downloads import safe_download
 from ultralytics.utils.torch_utils import TORCH_2_4
 
@@ -168,18 +174,11 @@ def process_video(solution, video_path: str, needs_frame_count: bool = False):
             "parking_video",
             {"model": "parking_model", "show": SHOW, "json_file": "parking_areas"},
         ),
-        (
-            "StreamlitInference",
-            solutions.Inference,
-            False,
-            None,  # streamlit application doesn't require video file
-            {},  # streamlit application doesn't accept arguments
-        ),
     ],
 )
 def test_solution(name, solution_class, needs_frame_count, video_key, kwargs_update, tmp_path, solution_assets):
     """Test individual Ultralytics solution with video processing and parameter validation."""
-    video_path = str(solution_assets(video_key)) if video_key else None
+    video_path = str(solution_assets(video_key))
 
     kwargs = {}
     for key, value in kwargs_update.items():
@@ -193,18 +192,30 @@ def test_solution(name, solution_class, needs_frame_count, video_key, kwargs_upd
             kwargs[key] = value
     kwargs.setdefault("imgsz", 320)
 
-    if name == "StreamlitInference":
-        AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
-
-        app = AppTest.from_string("from ultralytics import solutions\nsolutions.Inference().inference()")
-        assert not app.run(timeout=60).exception
-        return
-
     process_video(
         solution=solution_class(**kwargs),
         video_path=video_path,
         needs_frame_count=needs_frame_count,
     )
+
+
+def test_inference_page():
+    """Test the live inference page: serve it, then post an image and get annotated detections back."""
+    app = solutions.Inference(model=MODEL, imgsz=320, port=0)
+    Thread(target=app.inference, daemon=True).start()
+    url = "http://{}:{}".format(*app.server.server_address)
+    params = {"source": "image", "model": MODEL, "conf": 0.25, "iou": 0.5, "classes": 5, "name": "bus.jpg"}
+    data = (ASSETS / "bus.jpg").read_bytes()
+    try:
+        assert MODEL.name in urlopen(url).read().decode()
+        request = Request(f"{url}/?{urlencode(params)}", data=data, headers={"Origin": url})
+        frame = json.loads(urlopen(request).read())["image"]
+        original, annotated = np.hsplit(cv2.imdecode(np.frombuffer(b64decode(frame), np.uint8), cv2.IMREAD_COLOR), 2)
+        assert (cv2.absdiff(original, annotated) > 50).any(), "no detection drawn"
+        with pytest.raises(HTTPError, match="403"):
+            urlopen(Request(request.full_url, data=data, headers={"Origin": "http://example.com"}))
+    finally:
+        app.server.shutdown()
 
 
 def test_left_click_selection():

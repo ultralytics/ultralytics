@@ -138,7 +138,6 @@ export = [
 solutions = [
     "shapely>=2.0.0",    # shapely for point and polygon data matching
     # CLIP for similarity search auto-installs on first use via ultralytics.nn.text_model (https://github.com/ultralytics/CLIP)
-    "streamlit>=1.29.0",    # for live inference in a web browser, e.g. `yolo solutions inference`
     "flask>=3.0.1",  # for similarity search solution
 ]
 llm = [

@@ -45,7 +45,7 @@ python3 -m venv axelera-env && source axelera-env/bin/activate
 pip install ultralytics axelera-devkit==1.10.0 --extra-index-url https://software.axelera.ai/artifactory/api/pypi/axelera-pypi/simple
 ```
 
-The `pip` command installs Ultralytics from PyPI and `axelera-devkit` with its compiler packages from the package index of Axelera, and with them `onnx`, `onnxruntime`, and `onnxslim`. The compiler supports PyTorch up to 2.15, so pip installed PyTorch 2.15.0, or 2.14.1 on Python 3.10, which has no PyTorch 2.15 wheel; the export itself then installs nothing. The Voyager SDK packages are governed by the [Axelera AI End User License Agreement](https://www.axelera.ai/eula).
+The `pip` command installs Ultralytics from PyPI and `axelera-devkit` with its compiler packages from the package index of Axelera, and with them `onnx` and `onnxruntime`. The compiler supports PyTorch up to 2.15, so pip installed PyTorch 2.15.0, or 2.14.1 on Python 3.10, which has no PyTorch 2.15 wheel; the export itself then installs nothing. The Voyager SDK packages are governed by the [Axelera AI End User License Agreement](https://www.axelera.ai/eula).
 
 After a plain `pip install ultralytics`, the first export installs `axelera-devkit` itself, see [Limitations and Troubleshooting](#limitations-and-troubleshooting) for what happens when that replaces PyTorch. The export has these requirements:
 

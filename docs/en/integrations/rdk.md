@@ -34,7 +34,7 @@ export PATH="$PATH:$PWD/rdk-mapper/bin"
 hb_mapper --version # hb_mapper, version 1.24.3
 ```
 
-Install the Ultralytics package in your usual environment with `pip install ultralytics onnx onnxslim onnxruntime`; see the [installation guide](../quickstart.md) for other methods. Then export your model on the PC and copy the exported directory to the board.
+Install the Ultralytics package in your usual environment with `pip install ultralytics onnx onnxruntime`; see the [installation guide](../quickstart.md) for other methods. Then export your model on the PC and copy the exported directory to the board.
 
 !!! example "Export"
 

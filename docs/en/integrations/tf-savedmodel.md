@@ -33,7 +33,7 @@ python3 -m venv tf-env && source tf-env/bin/activate
 pip install ultralytics
 ```
 
-The first Ultralytics TF SavedModel export installs TensorFlow and the ONNX packages that the conversion uses (`onnx`, `onnxslim`, and `onnxruntime`), 32 packages with their dependencies in the Python 3.12 environment used for this page. On Python 3.10 to 3.12, the export installs TensorFlow 2.19.0, which requires NumPy below 2.2.0, and downgraded NumPy to 2.1.3 in every such environment of this page, from 2.5.5 on Python 3.12. It installs them together, so `protobuf` stays at the version that TensorFlow requires. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
+The first Ultralytics TF SavedModel export installs TensorFlow and `onnx`, which the conversion uses, with their dependencies. On Python 3.10 to 3.12, the export installs TensorFlow 2.19.0, which requires NumPy below 2.2.0, and downgraded NumPy to 2.1.3 in every such environment of this page, from 2.5.5 on Python 3.12. It installs them together, so `protobuf` stays at the version that TensorFlow requires. The export logs `Restart runtime or rerun command for updates to take effect` and still completes in the same run.
 
 To install all of this before the first Ultralytics export, for example in a container image that runs with `YOLO_AUTOINSTALL=false`, install the TensorFlow export extra, which holds the packages that the export checks for:
 
@@ -302,7 +302,7 @@ With `tensorflow/serving:2.21.0` on the export host, the client printed the same
 
 ## Limitations and Troubleshooting
 
-- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['tensorflow>=2.0.0,<=2.19.0', 'onnx>=1.13.0,<2.0.0', 'onnxslim>=0.1.82', 'onnxruntime'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` (on Python 3.12) and fails with `No module named 'onnx'`. Install the packages first with the commands in [Quickstart](#quickstart).
+- **Automatic installation turned off**: with `YOLO_AUTOINSTALL=false` and a plain `pip install ultralytics`, the export logs `Ultralytics requirements ['tensorflow>=2.0.0,<=2.19.0', 'onnx>=1.13.0,<2.0.0'] not found, AutoUpdate disabled by YOLO_AUTOINSTALL=False` (on Python 3.12) and fails with `No module named 'onnx'`. Install the packages first with the commands in [Quickstart](#quickstart).
 - **Python 3.13: `LLVM ERROR: inconsistency in registered CommandLine options`**: on Python 3.13, with TensorFlow 2.21.0 and PyTorch 2.15.0 from PyPI, importing `torchvision` after TensorFlow stopped the Python process with this error, because `torchvision` loads `triton`, whose LLVM options clash with those of TensorFlow. Ultralytics imports `torchvision` before TensorFlow when it exports or loads the model. If your own code imports TensorFlow before it uses Ultralytics, add `import torchvision` before `import tensorflow`. With TensorFlow 2.22.0 and PyTorch 2.16.0 from PyPI, both import orders ran.
 - **FP16 and INT8**: `quantize=16` fails with `quantize=16 (FP16) is not supported; format='saved_model' supports quantize=32 or None (FP32).`, and so do `8`, `'w8a16'`, and `'w8a32'`. Export [LiteRT](litert.md) for a quantized `.tflite` model.
 - **Dynamic shapes**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='saved_model'`. Export again to change the image size or the batch size.

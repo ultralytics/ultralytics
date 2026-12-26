@@ -55,7 +55,7 @@ Here we are using [marcoslucianops/DeepStream-Yolo](https://github.com/marcosluc
 1.  Install Ultralytics with necessary dependencies
 
     ```bash
-    pip install ultralytics onnx onnxslim
+    pip install ultralytics onnx
     ```
 
 2.  Clone the DeepStream-Yolo repository

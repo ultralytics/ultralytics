@@ -44,7 +44,7 @@ RUN ln -sf /usr/bin/python3 /usr/local/bin/python && \
     uv pip install --system --no-cache "onnxruntime-ep-migraphx==1.0.0+rocm10.2.0" \
       --extra-index-url https://stable.repo.amd.com/rocm/onnxruntime/whl-next/ \
       --extra-index-url https://stable.repo.amd.com/rocm/migraphx/whl-next/ --index-strategy unsafe-best-match && \
-    uv pip install --system --no-cache "onnx>=1.12.0,<2.0.0" "onnxslim>=0.1.82" && \
+    uv pip install --system --no-cache "onnx>=1.13.0,<2.0.0" && \
     rm -rf tmp /root/.config/Ultralytics/persistent_cache.json
 
 # Usage --------------------------------------------------------------------------------------------------------------

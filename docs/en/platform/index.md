@@ -85,7 +85,8 @@ Your data stays in your region. Ultralytics Platform operates infrastructure in 
 {% include "macros/platform-data-regions.md" %}
 
 You select your data region during onboarding. Datasets, models, and managed training data remain in that region.
-Dedicated endpoints are deployed separately to a region you choose from the global deployment map.
+Dedicated endpoints are deployed separately to a region you choose from the global deployment map, and deploying one also
+copies the model's weights to Google Cloud storage.
 
 !!! warning "Region is Permanent"
 

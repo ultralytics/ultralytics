@@ -13,7 +13,7 @@ For programmatic access to [Ultralytics Platform](https://platform.ultralytics.c
 
 For terminal commands, use the [Platform CLI](../../integrations/agent-skills.md#connect-the-platform-cli). For an AI assistant, [connect the MCP server](../mcp.md#connect) with OAuth.
 
-![Ultralytics Platform Interactive API Documentation](https://cdn.ul.run/i/f5f9cca7b03f36c62e176eb8795d7551.avif)<!-- screenshot -->
+![Ultralytics Platform Interactive API Documentation](https://cdn.ul.run/i/cfe5824143e3cb6a71b4dad22e070682.avif)<!-- screenshot -->
 
 !!! tip "Quick Start"
 

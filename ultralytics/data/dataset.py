@@ -1212,8 +1212,8 @@ class ClassificationDataset:
         base (torchvision.datasets.ImageFolder): The underlying ImageFolder dataset.
         cache_ram (bool): Indicates if caching in RAM is enabled.
         cache_disk (bool): Indicates if caching on disk is enabled.
-        samples (list): A list of samples, each holding the path to an image and its class index, plus its tile window
-            and source index when tiling.
+        samples (list): A list of samples, each holding the path to an image and its class index, or multi-hot class
+            vector if multi-label, plus its tile window and source index when tiling.
         img_cache (BaseDataset._ImageCache): Contiguous RAM cache of decoded images, set when caching in RAM.
         torch_transforms (callable): PyTorch transforms to be applied to the images.
         root (str): Root directory of the dataset.
@@ -1229,17 +1229,18 @@ class ClassificationDataset:
 
     def __init__(
         self,
-        root: str | Path,
+        root: str | Path | list[str],
         args: IterableSimpleNamespace,
         augment: bool = False,
         prefix: str = "",
         names: dict[int, str] | None = None,
+        data: dict[str, Any] | None = None,
     ):
         """Initialize YOLO classification dataset with root directory, arguments, augmentations, and cache settings.
 
         Args:
-            root (str | Path): Path to the dataset directory where images are stored in a class-specific folder
-                structure.
+            root (str | Path | list[str]): Path to the dataset directory where images are stored in a class-specific
+                folder structure, or the images of a multi-label `data` split.
             args (IterableSimpleNamespace): Configuration containing dataset-related settings such as image size,
                 augmentation parameters, and cache settings.
             augment (bool, optional): Whether to apply augmentations to the dataset.
@@ -1247,7 +1248,25 @@ class ClassificationDataset:
                 empty, 'train' is used when augment is True, otherwise 'val'.
             names (dict[int, str], optional): Model class names; class folders are aligned to this order by name and
                 folders the model lacks are dropped, since each split's ImageFolder scan is indexed on its own.
+            data (dict[str, Any], optional): Dataset dictionary. If its 'multi_label' is set, each image's classes come
+                from its detection label file and are returned as a multi-hot vector.
         """
+        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
+        self.cache_ram = args.cache is True or str(args.cache).lower() == "ram"  # cache images into RAM
+        self.cache_disk = str(args.cache).lower() == "disk"  # cache images on hard drive as uncompressed *.npy files
+        split = prefix or ("train" if augment else "val")
+        if (data or {}).get("multi_label"):  # the detection dataset verifies, caches and filters the labels
+            fraction = 1.0 if data.get("complete") else get_split_fraction(args.fraction, split)
+            kwargs = {"single_cls": args.single_cls, "classes": args.classes, "fraction": fraction}
+            labels = YOLODataset(root, data=data, augment=False, prefix=self.prefix, **kwargs).labels
+            nc = len(names or data["names"])
+            self.samples = [(x["im_file"], np.bincount(x["cls"][:, 0].astype(int), None, nc)[:nc] > 0) for x in labels]
+            if not any(y.any() for _, y in self.samples):  # e.g. a YAML of class folders
+                raise ValueError(f"No labels found in {root}. See https://docs.ultralytics.com/datasets/classify")
+            self.root = root
+            self._setup(args, augment)
+            return
+
         import torchvision  # scope for faster 'import ultralytics'
 
         # Base class assigned as attribute rather than used as base class to allow for scoping slow torchvision import
@@ -1260,16 +1279,13 @@ class ClassificationDataset:
         self.root = self.base.root
 
         # Initialize attributes
-        fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, prefix or ("train" if augment else "val"))
+        fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, split)
         count = fraction if isinstance(fraction, int) else max(int(fraction > 0), round(len(self.samples) * fraction))
         self.samples = (
             [self.samples[i] for i in np.linspace(0, len(self.samples) - 1, count, dtype=int)]
             if count < len(self.samples)
             else self.samples
         )
-        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
-        self.cache_ram = args.cache is True or str(args.cache).lower() == "ram"  # cache images into RAM
-        self.cache_disk = str(args.cache).lower() == "disk"  # cache images on hard drive as uncompressed *.npy files
         self.samples = self.verify_images()  # filter out bad images
         classes = list(check_class_names(self.base.classes).values())  # resolve ImageNet folder codes like model names
         names = check_class_names(names) if names else names
@@ -1291,6 +1307,10 @@ class ClassificationDataset:
             LOGGER.warning(
                 f"{self.prefix}Skipping {n - len(self.samples)} samples from classes the model lacks: {sorted(extra)}"
             )
+        self._setup(args, augment)
+
+    def _setup(self, args: IterableSimpleNamespace, augment: bool):
+        """Cache or tile the samples, then build the image transforms."""
         if self.cache_disk and not all(os.access(d, os.W_OK) for d in {os.path.dirname(s[0]) for s in self.samples}):
             self.cache_disk = False
             LOGGER.warning(f"{self.prefix}Skipping caching images to disk, directory not writable")
@@ -1342,9 +1362,10 @@ class ClassificationDataset:
             im = self._source_image[1]
         elif self.cache_disk:
             fn = Path(f).with_suffix(".npy")  # BaseDataset.npy_files naming, never rename existing caches
-            if not fn.exists() or fn.stat().st_mtime < Path(f).stat().st_mtime:
-                _replace_image(fn, lambda tmp: np.save(tmp, self.imread(f), allow_pickle=False))
-            im = np.load(fn)
+            im = np.load(fn) if fn.exists() and fn.stat().st_mtime >= Path(f).stat().st_mtime else np.empty(0)
+            if im.shape[2:] != (3,):  # missing, stale, or saved with other channels by another task
+                im = self.imread(f)
+                _replace_image(fn, lambda tmp: np.save(tmp, im, allow_pickle=False))
         else:
             im = self.imread(f)
         if self.tile:

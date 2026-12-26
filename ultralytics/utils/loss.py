@@ -905,9 +905,13 @@ class v8ClassificationLoss:
         self.class_weights = None if w is None else w.to(next(model.parameters()))  # match model device and dtype
 
     def __call__(self, preds: Any, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Compute the classification loss between predictions and true labels."""
+        """Compute cross-entropy between predictions and class labels, or binary cross-entropy for multi-hot labels."""
         preds = preds[1] if isinstance(preds, (list, tuple)) else preds
-        loss = F.cross_entropy(preds, batch["cls"], weight=self.class_weights, reduction="mean")
+        y = batch["cls"]  # class indices, or multi-hot class vectors for multi-label data
+        if y.ndim == 2:  # sum over classes and average over images, so gradients scale as in cross-entropy
+            loss = F.binary_cross_entropy_with_logits(preds, y.float(), self.class_weights, reduction="sum") / len(y)
+        else:
+            loss = F.cross_entropy(preds, y, weight=self.class_weights, reduction="mean")
         return loss, {"loss": loss.detach()}
 
 

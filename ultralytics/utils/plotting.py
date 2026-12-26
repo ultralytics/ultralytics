@@ -899,10 +899,12 @@ def plot_images(
     for k in ("cls", "bboxes", "conf", "masks", "keypoints", "batch_idx", "images", "semantic_mask", "depth"):
         if k not in labels:
             continue
-        if k == "cls" and labels[k].ndim == 2:
-            labels[k] = labels[k].squeeze(1)  # squeeze if shape is (n, 1)
         if isinstance(labels[k], torch.Tensor):
             labels[k] = labels[k].cpu().numpy()
+        if k == "cls" and labels[k].dtype == bool:  # multi-hot vectors to one row per label
+            labels["batch_idx"], labels[k] = labels[k].nonzero()
+        elif k == "cls" and labels[k].ndim == 2:
+            labels[k] = labels[k].squeeze(1)  # squeeze if shape is (n, 1)
 
     cls = labels.get("cls", np.zeros(0, dtype=np.int64))
     batch_idx = labels.get("batch_idx", np.zeros(cls.shape, dtype=np.int64))
@@ -984,11 +986,11 @@ def plot_images(
                         annotator.box_label(box, label, color=color)
 
             elif len(classes):
-                for c in classes:
+                for j, c in enumerate(classes[: h // fs or 1]):  # one line per class, as many as fit
                     color = colors(c, True, custom)
                     c = names.get(c, c) if names else c
-                    label = f"{c}" if labels else f"{c} {conf[0]:.1f}"
-                    annotator.text([x, y], label, txt_color=color, box_color=(64, 64, 64, 128))
+                    label = f"{c}" if labels else f"{c} {conf[j]:.1f}"
+                    annotator.text([x, y + j * fs], label, txt_color=color, box_color=(64, 64, 64, 128))
 
             # Plot keypoints
             if len(kpts):

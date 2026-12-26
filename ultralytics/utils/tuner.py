@@ -49,13 +49,13 @@ def _get_ray_search_alg_kind(search_alg):
     return None
 
 
-def _resolve_ray_search_alg(search_alg, task, space, iterations):
+def _resolve_ray_search_alg(search_alg, metric, space, iterations):
     """Resolve search algorithms and normalize Tune param_space for known Ray Tune searchers.
 
     Args:
         search_alg (str | object | None): The search algorithm to use. Can be a string name, a pre-instantiated Ray Tune
             searcher object, or None for default behavior.
-        task (str): The task type (e.g., 'detect', 'segment', 'classify').
+        metric (str): The metric to maximize, e.g. 'metrics/mAP50-95(B)'.
         space (dict): The hyperparameter search space.
         iterations (int): The maximum number of trials to run.
 
@@ -90,7 +90,6 @@ def _resolve_ray_search_alg(search_alg, task, space, iterations):
         if requirements := RAY_SEARCH_ALG_REQUIREMENTS.get(normalized):
             checks.check_requirements(requirements)
 
-        metric = TASK2METRIC[task]
         if normalized == "ax":
             from ray.tune.search.ax.ax_search import AxSearch
 
@@ -263,9 +262,10 @@ def run_ray_tune(
 
         results = model_to_train.train(**config)
         if isinstance(config.get("data"), (list, tuple)):
-            metric = TASK2METRIC[task]
+            runs = [m or {} for m in results.values()]  # None if training on a dataset failed
+            key = "metrics/mAP" if any("metrics/mAP" in m for m in runs) else metric  # multi-label classification
             return {
-                metric: sum((metrics or {}).get(metric, 0.0) for metrics in results.values()) / len(results),
+                key: sum(m.get(key, m.get("fitness", 0.0)) for m in runs) / len(runs),
                 "epoch": config.get("epochs") or DEFAULT_CFG_DICT["epochs"],
             }
         return {**results.results_dict, "epoch": model_to_train.trainer.epoch + 1}
@@ -283,9 +283,19 @@ def run_ray_tune(
     space = {**space, "data": data}  # copy so the caller's space dict is not mutated
     if "data" not in train_args:
         LOGGER.warning(f'Data not provided, using default "data={data}".')
+    cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
+    tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
+    restore = tune.Tuner.can_restore(tune_dir)
+    metric = TASK2METRIC[task]
+    if not restore:
+        # download once; trials keep the original data (e.g. ul:// for Platform) and find the converted copy on disk
+        for d in data if isinstance(data, (list, tuple)) else [data]:
+            d = convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split)
+            info = (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
+            metric = "metrics/mAP" if info.get("multi_label") else metric
 
     resolved_search_alg, tuner_param_space, resolved_search_alg_kind = _resolve_ray_search_alg(
-        search_alg, task, space, iterations
+        search_alg, metric, space, iterations
     )
 
     # Define the trainable function with allocated resources
@@ -293,25 +303,19 @@ def run_ray_tune(
 
     # Define the scheduler for hyperparameter search
     max_t = train_args.get("epochs") or DEFAULT_CFG_DICT["epochs"] or 100
-    kwargs = {"time_attr": "epoch", "metric": TASK2METRIC[task], "mode": "max", "max_t": max_t, "reduction_factor": 3}
+    kwargs = {"time_attr": "epoch", "metric": metric, "mode": "max", "max_t": max_t, "reduction_factor": 3}
     if resolved_search_alg_kind == "bohb":
         scheduler = HyperBandForBOHB(**kwargs)
     else:
         scheduler = ASHAScheduler(grace_period=min(grace_period, max_t), **kwargs)
 
     # Create the Ray Tune hyperparameter search tuner
-    cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
-    tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
     tune_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("RAY_CHDIR_TO_TRIAL_DIR", "0")  # trials resolve relative runs_dir and data as in the caller
-    if tune.Tuner.can_restore(tune_dir):
+    if restore:
         LOGGER.info(f"{colorstr('Tuner: ')} Resuming tuning run {tune_dir}...")
         tuner = tune.Tuner.restore(str(tune_dir), trainable=trainable_with_resources, resume_errored=True)
     else:
-        # download once; trials keep the original data (e.g. ul:// for Platform) and find the converted copy on disk
-        for d in data if isinstance(data, (list, tuple)) else [data]:
-            d = convert_ndjson_to_yolo_if_needed(d, cfg.fraction, split=cfg.split)
-            (check_cls_dataset if task == "classify" else check_det_dataset)(d, split=cfg.split)
         tuner = tune.Tuner(
             trainable_with_resources,
             param_space=tuner_param_space,

@@ -307,7 +307,7 @@ The HEF takes one `uint8` RGB image, channels last, of shape `(640, 640, 3)` at 
 - **Segmentation (YOLOv8 and YOLO11)**: three raw tensors per stride, the 64 box-distribution values, the class scores with the sigmoid compiled in, and the mask coefficients, plus the mask prototypes. Ultralytics decodes them on the host.
 - **Semantic segmentation**: by the export code, on Hailo-8 and Hailo-8L, and for single-class models on every target, the HEF returns the class scores at stride 8, `(128, 128, 19)` for the Cityscapes model at 1024, which Ultralytics upsamples and reduces on the host; on Hailo-10H and Hailo-15 a multi-class model compiles the upsampling and the argmax and returns the class map, `(1024, 1024, 1)`. Of these, the Cityscapes model was exported for Hailo-8L and Hailo-10H for this page.
 - **Depth estimation**: the depth logit at stride 4, `(192, 192, 1)` at 768, in 16-bit precision. Ultralytics applies the clamp, exponent, and log-affine calibration of the depth head from `cal_a` and `cal_b` in `metadata.yaml`.
-- **Classification**: the class probabilities, with the softmax compiled into the model.
+- **Classification**: the class probabilities, with the softmax compiled into the model. By the export code, a [multi-label](../tasks/classify.md#multi-label-classification) model compiles its sigmoid instead.
 - **Pose and OBB (YOLOv8 and YOLO11)**: three raw tensors per stride, the 64 box-distribution values, the class scores with the sigmoid compiled in, and the keypoints or angle. Ultralytics decodes them on the host.
 
 `YOLO("yolo26n_hailo_model")` reads the layout from `metadata.yaml`, so you only need these details when you run the HEF in your own HailoRT code.

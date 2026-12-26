@@ -1471,9 +1471,10 @@ class MultiTrainer:
         from ultralytics.utils.plotting import plot_multitrain_results
 
         key = TASK2METRIC.get(self.args.get("task"))
-        scores = {run: float(m.get(key, m.get("fitness", 0.0))) for run, m in self.metrics.items() if m}
+        key = key if all(key in m for m in self.metrics.values() if m) else "fitness"  # multi-label has no accuracy
+        scores = {run: float(m.get(key, 0.0)) for run, m in self.metrics.items() if m}
         if not scores:
             return None
-        fname = plot_multitrain_results(scores, key=key or "fitness", save_dir=self.save_dir)
+        fname = plot_multitrain_results(scores, key=key, save_dir=self.save_dir)
         LOGGER.info(f"MultiTrainer results saved to {colorstr('bold', fname)}")
         return fname

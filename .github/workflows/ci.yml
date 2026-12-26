@@ -477,8 +477,6 @@ jobs:
             slow="--slow"
           fi
           pytest $slow --cov=ultralytics/ --cov-report xml tests/test_cuda.py -sv
-        env:
-          PIP_BREAK_SYSTEM_PACKAGES: 1
       - name: Upload Coverage Reports to CodeCov
         continue-on-error: true
         uses: codecov/codecov-action@v7
@@ -506,12 +504,10 @@ jobs:
           python-version: "3.12"
       - name: Install requirements
         run: |
-          uv pip install pip && python -m pip install rocm-sdk-core --index-url https://stable.repo.amd.com/rocm/whl-next/
-          uv pip install "torch[device-all]" "torchvision[device-all]" --index-url https://stable.repo.amd.com/rocm/whl-next/ --index-strategy unsafe-best-match
+          # uv 0.14 rejects the amdclang++ entry point in rocm-sdk-core
+          uv tool run uv@0.13.17 pip install "torch[device-all]" "torchvision[device-all]" --index-url https://stable.repo.amd.com/rocm/whl-next/ --index-strategy unsafe-best-match
           uv pip install -e . pytest-cov "onnx>=1.12.0,<2.0.0" "onnxslim>=0.1.82"
           uv pip install "onnxruntime-ep-migraphx==1.0.0+rocm10.2.0" --extra-index-url https://stable.repo.amd.com/rocm/onnxruntime/whl-next/ --extra-index-url https://stable.repo.amd.com/rocm/migraphx/whl-next/ --index-strategy unsafe-best-match
-        env:
-          PIP_BREAK_SYSTEM_PACKAGES: 1
       - name: Check environment
         run: |
           yolo checks
@@ -520,7 +516,6 @@ jobs:
         run: |
           pytest --slow --cov=ultralytics/ --cov-report xml tests/test_rocm.py -sv
         env:
-          PIP_BREAK_SYSTEM_PACKAGES: 1
           ORT_MIGRAPHX_CACHE_DIR: ${{ runner.temp }}/migraphx_cache # emptied by the runner after every job
       - name: Upload Coverage Reports to CodeCov
         continue-on-error: true

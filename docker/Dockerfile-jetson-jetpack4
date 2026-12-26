@@ -7,7 +7,8 @@
 FROM nvcr.io/nvidia/l4t-cuda:10.2.460-runtime
 
 # Set environment variables
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    UV_BREAK_SYSTEM_PACKAGES=1
 
 # Share fonts across users and config directories
 ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
@@ -31,6 +32,7 @@ RUN apt-get update --error-on=any && \
 # Create symbolic links for python3.8 and pip3
 RUN ln -sf /usr/bin/python3.8 /usr/bin/python3 && \
     ln -sf /usr/bin/pip3 /usr/bin/pip
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # Create working directory
 WORKDIR /ultralytics
@@ -40,9 +42,6 @@ COPY . .
 RUN sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml
 ADD https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt .
 
-# Install pip packages (pip must be upgraded first before installing uv due to missing setuptools)
-RUN python3 -m pip install --upgrade pip && \
-    python3 -m pip install uv
 # Install pip packages and remove extra build files
 # Onnxruntime and TensorRT from https://elinux.org/Jetson_Zoo and https://forums.developer.nvidia.com/t/pytorch-for-jetson/72048
 RUN uv pip install --system --no-cache \

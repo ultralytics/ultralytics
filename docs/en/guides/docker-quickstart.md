@@ -242,7 +242,7 @@ Start a container that mounts the directory, installs those packages, and serves
 
 ```bash
 sudo docker run -d --name yolo-api --ipc=host -p 127.0.0.1:8000:8000 -v "$(pwd)":/w -w /w ultralytics/ultralytics:latest-cpu \
-  bash -c "pip install fastapi uvicorn python-multipart && uvicorn app:app --host 0.0.0.0 --port 8000"
+  bash -c "uv pip install --system fastapi uvicorn python-multipart && uvicorn app:app --host 0.0.0.0 --port 8000"
 ```
 
 The first start installs the packages and downloads `yolo26n.pt` into the mounted directory. Follow it with `sudo docker logs -f yolo-api`, and once it shows `Uvicorn running on http://0.0.0.0:8000`, send an image from the host:
@@ -314,7 +314,7 @@ Ultralytics images ship headless OpenCV, so first install the GUI build of OpenC
 
 ```bash
 apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libsm6
-pip uninstall -y opencv-python-headless && pip install opencv-python
+uv pip uninstall --system opencv-python-headless && uv pip install --system opencv-python
 ```
 
 Now you can display graphical applications inside your Docker container. For example, you can run the following [CLI command](../usage/cli.md) to visualize the [predictions](../modes/predict.md) from a [YOLO26 model](../models/yolo26.md):

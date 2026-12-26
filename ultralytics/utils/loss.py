@@ -234,8 +234,16 @@ class RotatedBboxLoss(BboxLoss):
         super().__init__(reg_max)
 
     def _iou_and_dist(self, pred, target, anchors):
-        """Return ProbIoU and the target distances in the rotated box frame."""
-        return probiou(pred, target, floor=self.floor), rbox2dist(target[..., :4], anchors, target[..., 4:5])
+        """Return ProbIoU and the target distances in the rotated box frame.
+
+        Turning a box by 90 degrees and swapping its sides gives the same rectangle. DFL pulls hard enough to shorten a
+        box predicted in the other form than its label, so its target takes the form nearest the predicted angle.
+        """
+        xy, wh, angle = target.split((2, 2, 1), -1)
+        if self.dfl_loss:
+            turns = ((pred[..., 4:].detach() - angle) / (math.pi / 2)).round()
+            wh, angle = torch.where(turns % 2 == 0, wh, wh.flip(-1)), angle + turns * (math.pi / 2)
+        return probiou(pred, target, floor=self.floor), rbox2dist(torch.cat((xy, wh), -1), anchors, angle)
 
 
 class MultiChannelDiceLoss(nn.Module):
@@ -431,6 +439,7 @@ class v8DetectionLoss:
             gt_labels,
             gt_bboxes,
             mask_gt,
+            stride_tensor.view(-1),
             **assign_kwargs,
         )
 
@@ -716,7 +725,6 @@ class v8PoseLoss(v8DetectionLoss):
             {
                 "pd_kpts": pred_kpts.detach()[..., :2] * stride_tensor[:, None],
                 "gt_kpts": gt_kpts,
-                "anc_strides": stride_tensor.view(-1),
             }
             if isinstance(self.assigner, PoseTaskAlignedAssigner)
             else {}
@@ -897,9 +905,13 @@ class v8ClassificationLoss:
         self.class_weights = None if w is None else w.to(next(model.parameters()))  # match model device and dtype
 
     def __call__(self, preds: Any, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Compute the classification loss between predictions and true labels."""
+        """Compute cross-entropy between predictions and class labels, or binary cross-entropy for multi-hot labels."""
         preds = preds[1] if isinstance(preds, (list, tuple)) else preds
-        loss = F.cross_entropy(preds, batch["cls"], weight=self.class_weights, reduction="mean")
+        y = batch["cls"]  # class indices, or multi-hot class vectors for multi-label data
+        if y.ndim == 2:  # sum over classes and average over images, so gradients scale as in cross-entropy
+            loss = F.binary_cross_entropy_with_logits(preds, y.float(), self.class_weights, reduction="sum") / len(y)
+        else:
+            loss = F.cross_entropy(preds, y, weight=self.class_weights, reduction="mean")
         return loss, {"loss": loss.detach()}
 
 
@@ -971,6 +983,7 @@ class v8OBBLoss(v8DetectionLoss):
             gt_labels,
             gt_bboxes,
             mask_gt,
+            stride_tensor.view(-1),
         )
 
         target_scores_sum = target_scores.sum().clamp_(min=1)

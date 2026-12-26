@@ -131,6 +131,10 @@ On Apple silicon, request the GPU explicitly through [Metal Performance Shaders 
 yolo train model=yolo26n.pt data=coco8.yaml epochs=1 device=mps
 ```
 
+On MPS, the [MuSGD optimizer](#musgd-optimizer) needs PyTorch 2.4 or newer and [RT-DETR](../models/rtdetr.md) training needs 2.13, because older releases lack operations they use. Train the original [YOLOv8-World](../models/yolo-world.md) models with PyTorch 2.14 or newer, because older releases compute wrong gradients for them. YOLOv8-Worldv2 is not affected.
+
+If training stops with `view size is not compatible with input tensor's size and stride`, run `pip install -U ultralytics`: earlier Ultralytics releases hit this error with PyTorch 2.5.
+
 ### Quantization-Aware Training
 
 If you will deploy in INT8 with ONNX or TensorRT and the exported model loses accuracy, fine-tune your trained checkpoint with `quantize=8`. The weights adapt to INT8 rounding, and the export needs no calibration data:
@@ -214,7 +218,7 @@ Open the SVG charts in a browser to zoom in. Older releases use the same filenam
 
 For Arabic vowel marks and mixed Arabic and English labels in raster images, use Pillow with Raqm. On Debian or Ubuntu, install `libfribidi0`, restart Python, and check that `python -c "from PIL import features; print(features.check('raqm'))"` prints `True`.
 
-Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.svg`, semantic segmentation writes `iou_bar_chart.svg`, and classification writes no `labels.jpg` or curves. `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
+Other tasks write the same weights, `args.yaml` and `results.csv`, with their own metric columns and plots: segmentation adds `Mask*_curve.svg`, semantic segmentation writes `iou_bar_chart.svg`, and classification writes no `labels.jpg` or curves, and no confusion matrix if it is [multi-label](../tasks/classify.md#multi-label-classification). `plots=False` skips the images and plots. Validation and prediction runs follow the same folder rule under their own names, such as `runs/detect/val` and `runs/detect/predict`.
 
 To save somewhere else, set these [arguments](../usage/cfg.md#logging-checkpoints-and-plotting-settings):
 

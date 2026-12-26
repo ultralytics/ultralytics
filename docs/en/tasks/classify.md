@@ -10,7 +10,7 @@ model_name: yolo26n-cls
 
 <img width="1024" src="https://cdn.ul.run/i/1ff17b7d9d07996856499011f44e8a54.avif" alt="Ultralytics YOLO image classification of leaves as healthy, rust, or powdery mildew">
 
-An [image classifier](https://academy.ultralytics.com/courses/beyond-detection/train-an-image-classifier) assigns probabilities to the whole image. Use it for a single leaf or a cropped product. To label several objects in one photo, [detect](detect.md) and crop them first.
+An [image classifier](https://academy.ultralytics.com/courses/beyond-detection/train-an-image-classifier) assigns probabilities to the whole image. Use it for a single leaf or a cropped product. To label several objects in one photo, [detect](detect.md) and crop them first, or train a [multi-label classifier](#multi-label-classification) if you only need to know what is present.
 
 ```bash
 yolo predict model=yolo26n-cls.pt source=https://ultralytics.com/images/bus.jpg
@@ -76,6 +76,45 @@ To [train from scratch](../modes/train.md#prepare-a-training-run), replace `yolo
 
 YOLO classification dataset format can be found in detail in the [Dataset Guide](../datasets/classify/index.md). Classification datasets can also be managed and labeled with [Ultralytics Platform annotation tools](../platform/data/annotation.md).
 
+### Multi-label classification
+
+A multi-label classifier scores every class on its own, so one image can have several labels, one, or none. Use it to check, for example, whether a worker wears a helmet, gloves, and a vest when you don't need to know where each item is.
+
+Pass a [detection dataset](../datasets/detect/index.md) YAML as `data` instead of a directory of class folders. An image's labels are the classes in its label file, and the box coordinates are ignored. If your images have tags but no boxes, see [multi-label datasets](../datasets/classify/index.md#multi-label-datasets).
+
+!!! example
+
+    === "Python"
+
+        ```python
+        from ultralytics import YOLO
+
+        model = YOLO("yolo26n-cls.pt")
+
+        # Train on a detection dataset YAML
+        model.train(data="construction-ppe.yaml", epochs=100, imgsz=224)
+
+        # Validate the model
+        metrics = model.val()
+        metrics.map  # mean of the average precision of each class
+
+        # List every class that scores above 0.5
+        result = model("https://ultralytics.com/images/bus.jpg")[0]
+        labels = [result.names[i] for i in (result.probs.data > 0.5).nonzero().flatten().tolist()]
+        ```
+
+    === "CLI"
+
+        ```bash
+        yolo classify train data=construction-ppe.yaml model=yolo26n-cls.pt epochs=100 imgsz=224
+        ```
+
+- `result.probs.data` holds one score from 0 to 1 for each class. The scores are independent and don't add up to 1, so choose the threshold on your own validation images.
+- `result.probs.top5`, printed results, `summary()`, `save_txt()`, and `plot()` cover only the five highest scores.
+- Validation reports [mAP](https://www.ultralytics.com/glossary/mean-average-precision-map) instead of top-1 and top-5 accuracy, and draws no confusion matrix, because a matrix counts one class per image.
+- The trained weights remember that they are multi-label, so prediction and [export](#export) need no extra argument, and exported models return the same independent scores.
+- Validation and prediction see the center square of each image, as for every classifier here. If labeled items sit near the edges of wide photos, pad the photos to a square first.
+
 ### Custom transforms
 
 Ultralytics YOLO classification uses [`torchvision.transforms.RandomResizedCrop`](https://docs.pytorch.org/vision/stable/generated/torchvision.transforms.RandomResizedCrop.html) for training and [`torchvision.transforms.CenterCrop`](https://docs.pytorch.org/vision/stable/generated/torchvision.transforms.CenterCrop.html) for validation and inference.
@@ -95,9 +134,9 @@ from ultralytics.models.yolo.classify import ClassificationTrainer, Classificati
 class CustomizedDataset(ClassificationDataset):
     """A customized dataset class for image classification with enhanced data augmentation transforms."""
 
-    def __init__(self, root: str, args, augment: bool = False, prefix: str = "", names=None):
+    def __init__(self, root: str, args, augment: bool = False, prefix: str = "", names=None, data=None):
         """Initialize a customized classification dataset with enhanced data augmentation transforms."""
-        super().__init__(root, args, augment, prefix, names)
+        super().__init__(root, args, augment, prefix, names, data)
         letterbox = T.Compose([np.asarray, ClassifyLetterBox(args.imgsz), T.ToPILImage()])
 
         # Add your custom training transforms here
@@ -136,6 +175,7 @@ class CustomizedTrainer(ClassificationTrainer):
             augment=mode == "train",
             prefix="train" if mode == "train" else self.args.split,
             names=self.data["names"],
+            data=self.data,
         )
 
 
@@ -144,7 +184,9 @@ class CustomizedValidator(ClassificationValidator):
 
     def build_dataset(self, img_path: str):
         """Build a customized dataset for classification standalone validation (no augmentation)."""
-        return CustomizedDataset(root=img_path, args=self.args, augment=False, prefix=self.args.split, names=self.names)
+        return CustomizedDataset(
+            root=img_path, args=self.args, prefix=self.args.split, names=self.names, data=self.data
+        )
 
 
 model = YOLO("yolo26n-cls.pt")
@@ -260,7 +302,7 @@ See full `export` details in the [Export](../modes/export.md) page.
 
 ### Can I assign several labels to one image?
 
-The standard classifier learns one class per image. If a photo contains several products, use [object detection](detect.md) to locate and classify each one. To distinguish similar variants, classify the individual crops.
+Yes. Train a [multi-label classifier](#multi-label-classification) by passing a detection dataset YAML as `data`, and it scores every class independently. If you need to locate or count several products in a photo, use [object detection](detect.md). To distinguish similar variants, classify the individual crops.
 
 ### How do I train a YOLO26 model for image classification?
 

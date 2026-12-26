@@ -166,15 +166,23 @@ class Detect(nn.Module):
             LOGGER.warning("The one-to-many head was removed by fusion; using the remaining one-to-one head.")
         self._end2end = value
 
+    def _cat_levels(self, head: nn.ModuleList, x: list[torch.Tensor], c: int, *args: torch.Tensor) -> torch.Tensor:
+        """Apply a head branch to each feature level and concatenate its outputs to shape (B, c, num_anchors)."""
+        bs = x[0].shape[0]  # batch size
+        outputs = [m(xi, *args) for m, xi in zip(head, x)]
+        for y in outputs:
+            if self.training and y.device.type == "mps" and y.requires_grad:  # strided grads slow or crash MPS convs
+                y.register_hook(torch.Tensor.contiguous)
+        return torch.cat([y.view(bs, c, -1) for y in outputs], dim=-1)
+
     def forward_head(
         self, x: list[torch.Tensor], box_head: nn.Module | None = None, cls_head: nn.Module | None = None
     ) -> dict[str, torch.Tensor]:
         """Concatenate and return predicted bounding boxes and class probabilities."""
         if box_head is None or cls_head is None:  # for fused inference
             return {}
-        bs = x[0].shape[0]  # batch size
-        boxes = torch.cat([box_head[i](x[i]).view(bs, 4 * self.reg_max, -1) for i in range(self.nl)], dim=-1)
-        scores = torch.cat([cls_head[i](x[i]).view(bs, self.nc, -1) for i in range(self.nl)], dim=-1)
+        boxes = self._cat_levels(box_head, x, 4 * self.reg_max)
+        scores = self._cat_levels(cls_head, x, self.nc)
         return {"boxes": boxes, "scores": scores, "feats": x}
 
     def forward(
@@ -392,8 +400,7 @@ class Segment(Detect):
         """Concatenate and return predicted bounding boxes, class probabilities, and mask coefficients."""
         preds = super().forward_head(x, box_head, cls_head)
         if mask_head is not None:
-            bs = x[0].shape[0]  # batch size
-            preds["mask_coefficient"] = torch.cat([mask_head[i](x[i]).view(bs, self.nm, -1) for i in range(self.nl)], 2)
+            preds["mask_coefficient"] = self._cat_levels(mask_head, x, self.nm)
         return preds
 
 
@@ -508,10 +515,7 @@ class OBB(Detect):
         """Concatenate and return predicted bounding boxes, class probabilities, and angles."""
         preds = super().forward_head(x, box_head, cls_head)
         if angle_head is not None:
-            bs = x[0].shape[0]  # batch size
-            angle = torch.cat(
-                [angle_head[i](x[i]).view(bs, self.ne, -1) for i in range(self.nl)], 2
-            )  # OBB theta logits
+            angle = self._cat_levels(angle_head, x, self.ne)  # OBB theta logits
             preds["angle"] = (angle.sigmoid() - 0.25) * math.pi if self._squash_angle else angle
         return preds
 
@@ -610,8 +614,7 @@ class Pose(Detect):
         """Concatenate and return predicted bounding boxes, class probabilities, and keypoints."""
         preds = super().forward_head(x, box_head, cls_head)
         if pose_head is not None:
-            bs = x[0].shape[0]  # batch size
-            preds["kpts"] = torch.cat([pose_head[i](x[i]).view(bs, self.nk, -1) for i in range(self.nl)], 2)
+            preds["kpts"] = self._cat_levels(pose_head, x, self.nk)
         return preds
 
     def kpts_decode(self, kpts: torch.Tensor) -> torch.Tensor:
@@ -713,13 +716,10 @@ class Pose26(Pose):
         """Concatenate and return predicted bounding boxes, class probabilities, and keypoints."""
         preds = Detect.forward_head(self, x, box_head, cls_head)
         if pose_head is not None:
-            bs = x[0].shape[0]  # batch size
             features = [pose_head[i](x[i]) for i in range(self.nl)]
-            preds["kpts"] = torch.cat([kpts_head[i](features[i]).view(bs, self.nk, -1) for i in range(self.nl)], 2)
+            preds["kpts"] = self._cat_levels(kpts_head, features, self.nk)
             if self.training:
-                preds["kpts_sigma"] = torch.cat(
-                    [kpts_sigma_head[i](features[i]).view(bs, self.nk_sigma, -1) for i in range(self.nl)], 2
-                )
+                preds["kpts_sigma"] = self._cat_levels(kpts_sigma_head, features, self.nk_sigma)
         return preds
 
     def fuse(self) -> None:
@@ -838,6 +838,7 @@ class Classify(nn.Module):
 
     Attributes:
         export (bool): Export mode flag.
+        multi_label (bool): Return independent sigmoid scores per class instead of softmax probabilities.
         conv (Conv): Convolutional layer for feature transformation.
         pool (nn.AdaptiveAvgPool2d): Global average pooling layer.
         drop (nn.Dropout): Dropout layer for regularization.
@@ -854,6 +855,7 @@ class Classify(nn.Module):
     """
 
     export = False  # export mode
+    multi_label = False  # set by training on multi-label data, saved with the model
 
     def __init__(self, c1: int, c2: int, k: int = 1, s: int = 1, p: int | None = None, g: int = 1):
         """Initialize YOLO classification head to transform input tensor from (b,c1,20,20) to (b,c2) shape.
@@ -881,15 +883,15 @@ class Classify(nn.Module):
                 channel dimension.
 
         Returns:
-            (torch.Tensor | tuple): Logits of shape (B, c2) in training; softmax probabilities in export mode; otherwise
-                a (probabilities, logits) tuple.
+            (torch.Tensor | tuple): Logits of shape (B, c2) in training; softmax probabilities (sigmoid scores if
+                multi_label) in export mode; otherwise a (probabilities, logits) tuple.
         """
         if isinstance(x, list):
             x = torch.cat(x, 1)
         x = self.linear(self.drop(self.pool(self.conv(x)).flatten(1)))
         if self.training:
             return x
-        y = x.softmax(1)  # get final output
+        y = x.sigmoid() if self.multi_label else x.softmax(1)  # get final output
         return y if self.export else (y, x)
 
 
@@ -950,10 +952,10 @@ class WorldDetect(Detect):
             (dict[str, torch.Tensor] | torch.Tensor | tuple): Raw prediction dict in training, decoded predictions of
                 shape (B, 4 + nc, num_anchors) in export mode, otherwise a (predictions, raw prediction dict) tuple.
         """
-        bs, self.nc = x[0].shape[0], int(text.shape[1])  # self.nc could be changed when inference with different texts
+        self.nc = int(text.shape[1])  # self.nc could be changed when inference with different texts
         self.no = self.nc + self.reg_max * 4
-        boxes = torch.cat([self.cv2[i](x[i]).view(bs, 4 * self.reg_max, -1) for i in range(self.nl)], dim=-1)
-        scores = torch.cat([self.cv4[i](self.cv3[i](x[i]), text).view(bs, self.nc, -1) for i in range(self.nl)], dim=-1)
+        boxes = self._cat_levels(self.cv2, x, 4 * self.reg_max)
+        scores = self._cat_levels(self.cv4, [self.cv3[i](x[i]) for i in range(self.nl)], self.nc, text)
         preds = {"boxes": boxes, "scores": scores, "feats": x}
         if self.training:
             return preds
@@ -1266,12 +1268,9 @@ class YOLOEDetect(Detect):
         assert len(x) == 4, f"Expected 4 features including 3 feature maps and 1 text embeddings, but got {len(x)}."
         if box_head is None or cls_head is None:  # for fused inference
             return {}
-        bs = x[0].shape[0]  # batch size
-        boxes = torch.cat([box_head[i](x[i]).view(bs, 4 * self.reg_max, -1) for i in range(self.nl)], dim=-1)
+        boxes = self._cat_levels(box_head, x, 4 * self.reg_max)
         self.nc = int(x[-1].shape[1])
-        scores = torch.cat(
-            [contrastive_head[i](cls_head[i](x[i]), x[-1]).reshape(bs, self.nc, -1) for i in range(self.nl)], dim=-1
-        )
+        scores = self._cat_levels(contrastive_head, [cls_head[i](x[i]) for i in range(self.nl)], self.nc, x[-1])
         self.no = self.nc + self.reg_max * 4  # self.nc could be changed when inference with different texts
         return {"boxes": boxes, "scores": scores, "feats": x[:3]}
 
@@ -1364,7 +1363,7 @@ class YOLOESegment(YOLOEDetect):
     def forward_mask(self, x: list[torch.Tensor], index: torch.Tensor | None) -> dict[str, torch.Tensor]:
         """Return the prompt-free mask coefficients of the anchors the proposal filter kept."""
         cv5 = self.one2one_cv5 if self.end2end else self.cv5
-        mc = torch.cat([cv5[i](x[i]).view(x[0].shape[0], self.nm, -1) for i in range(self.nl)], 2)
+        mc = self._cat_levels(cv5, x, self.nm)
         return {"mask_coefficient": mc if index is None else mc[..., index]}
 
     def forward(self, x: list[torch.Tensor]) -> tuple | dict[str, torch.Tensor]:
@@ -1387,8 +1386,7 @@ class YOLOESegment(YOLOEDetect):
         """Concatenate and return predicted bounding boxes, class probabilities, and mask coefficients."""
         preds = super().forward_head(x, box_head, cls_head, contrastive_head)
         if mask_head is not None:
-            bs = x[0].shape[0]  # batch size
-            preds["mask_coefficient"] = torch.cat([mask_head[i](x[i]).view(bs, self.nm, -1) for i in range(self.nl)], 2)
+            preds["mask_coefficient"] = self._cat_levels(mask_head, x, self.nm)
         return preds
 
 

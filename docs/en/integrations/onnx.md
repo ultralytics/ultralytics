@@ -168,7 +168,7 @@ The other tasks use the same input and these outputs. The shapes are for the off
 | Pose     | `640`           | `output0` `(1, 56, 8400)`                                       | `output0` `(1, 1000, 57)`: 6 box values, then 17 keypoints x 3                               |
 | OBB      | `1024`          | `output0` `(1, 20, 21504)`                                      | `output0` `(1, 1000, 7)`: `center x, center y, width, height, score, class, angle` (radians) |
 
-Segmentation rows carry 32 mask coefficients after the box values, and `output1` holds the mask prototypes. In FP32 and INT8 models all outputs are `float32` except the semantic class map.
+Segmentation rows carry 32 mask coefficients after the box values, and `output1` holds the mask prototypes. The OBB angle runs clockwise from the positive x-axis to the `width` side, which [can be the shorter side](../tasks/obb.md#results-output). In FP32 and INT8 models all outputs are `float32` except the semantic class map.
 
 With `nms=True`, the confidence threshold `conf` (default `0.25`), the IoU threshold `iou` (default `0.5`), `agnostic_nms`, and `max_det` (default `1000`) are fixed in the graph at export. A lower `conf` at prediction time cannot bring back detections the graph already removed, so export again to change these values. `max_det` and `agnostic_nms` also apply to `nms=False`: `max_det=100` gives `output0` shape `(1, 100, 6)`.
 

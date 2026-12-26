@@ -66,8 +66,9 @@ class ClassificationTrainer(BaseTrainer):
 
     def get_class_counts(self):
         """Return per-class image counts from the training dataset."""
-        classes = {s[0]: s[1] for s in self.train_loader.dataset.samples}  # count each tiled source once
-        return np.bincount(list(classes.values()), minlength=self.data["nc"]).astype(np.float32)
+        labels = list({s[0]: s[1] for s in self.train_loader.dataset.samples}.values())  # count tiled sources once
+        counts = np.sum(labels, 0) if self.data.get("multi_label") else np.bincount(labels, minlength=self.data["nc"])
+        return counts.astype(np.float32)
 
     def get_model(self, cfg: str | dict | None = None, weights: torch.nn.Module | None = None, verbose: bool = True):
         """Return a modified PyTorch model configured for training YOLO classification.
@@ -81,6 +82,7 @@ class ClassificationTrainer(BaseTrainer):
             (ClassificationModel): Configured PyTorch model for classification.
         """
         model = ClassificationModel(cfg, nc=self.data["nc"], ch=self.data["channels"], verbose=verbose and RANK == -1)
+        model.model[-1].multi_label = self.data.get("multi_label", False)  # sigmoid instead of softmax scores
         if weights:
             model.load(weights)
 
@@ -120,6 +122,7 @@ class ClassificationTrainer(BaseTrainer):
             augment=mode == "train",
             prefix="train" if mode == "train" else self.args.split,
             names=self.data["names"],
+            data=self.data,
         )
 
     def get_dataloader(self, dataset_path: str, batch_size: int = 16, rank: int = 0, mode: str = "train"):
@@ -161,6 +164,12 @@ class ClassificationTrainer(BaseTrainer):
         batch["img"] = batch["img"].to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         batch["cls"] = batch["cls"].to(self.device, non_blocking=self.device.type not in BLOCKING_TRANSFER_DEVICES)
         return batch
+
+    def get_validator(self):
+        """Return an instance of ClassificationValidator for validation."""
+        validator = super().get_validator()
+        validator.metrics.multi_label = self.data.get("multi_label", False)  # metric keys are read before validation
+        return validator
 
     def plot_training_samples(self, batch: dict[str, torch.Tensor], ni: int):
         """Plot training samples with their annotations.

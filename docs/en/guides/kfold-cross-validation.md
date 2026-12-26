@@ -233,7 +233,7 @@ K-Fold Cross Validation divides your data into `k` folds. Train a fresh model on
 
 ### How should I design folds for other YOLO tasks like segmentation, classification, pose, or OBB?
 
-The workflow in this guide targets the Ultralytics YOLO detection format. The same code splits instance segmentation, pose, and OBB datasets when you train matching weights such as `yolo26n-seg.pt`, while classification datasets are class folders that need a folder-based split. The task changes how you compose the folds, not whether cross-validation helps:
+The workflow in this guide targets the Ultralytics YOLO detection format. The same code splits instance segmentation, pose, and OBB datasets when you train matching weights such as `yolo26n-seg.pt`, while single-label classification datasets are class folders that need a folder-based split. The task changes how you compose the folds, not whether cross-validation helps:
 
 | Task       | Fold design                                                                                                                                                                |
 | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

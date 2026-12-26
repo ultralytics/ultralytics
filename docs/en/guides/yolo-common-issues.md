@@ -255,6 +255,12 @@ for box in boxes:
     print(f"Width of Box: {w}, Height of Box: {h}")
 ```
 
+#### Long Objects Cut Short
+
+**Issue**: The boxes of long objects, such as text lines or cables, end before the object does.
+
+**Solution**: Multiply the object's length by `imgsz` and divide by the longer image side to get its length at the network input size. YOLOv8 and YOLO11 [cannot predict boxes longer than 960 px](yolo-architecture.md#distribution-focal-loss-dfl) at that size. For example, a 3,000 px line in a 3,200 px image is 1,200 px long at `imgsz=1280` and gets cut, but only 900 px at `imgsz=960`, which fits. If the object is shorter than that and also thin, update Ultralytics and train your model again, because models trained with older releases can stop short of its ends.
+
 ### Deployment Challenges
 
 #### GPU Deployment Issues

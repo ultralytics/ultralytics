@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import functools
 import gc
 import math
@@ -27,6 +28,7 @@ from ultralytics.utils import (
     DEFAULT_CFG_DICT,
     DEFAULT_CFG_KEYS,
     IS_JUPYTER,
+    LINUX,
     LOGGER,
     MACOS,
     NUM_THREADS,
@@ -282,6 +284,10 @@ def select_device(device="", newline=False, verbose=True):
         torch.set_num_threads(cpu_threads(NUM_THREADS if TORCH_1_9 else min(NUM_THREADS, 7)))
         if device_type == "cpu" and MACOS and ARM64 and TORCH_2_3:
             torch.backends.nnpack.set_flags(False)  # NNPACK conv2d at batch>=16 is 6x slower on Apple silicon
+        # By default glibc returns freed activations to the system after each image and page-faults them in again
+        mallopt = getattr(ctypes.CDLL(None), "mallopt", None) if LINUX else None
+        if mallopt and mallopt(-3, 2**25):  # M_MMAP_THRESHOLD, the highest value all glibc versions accept
+            mallopt(-1, 2**29)  # M_TRIM_THRESHOLD
         if verbose:
             LOGGER.info(f"{s}{device_type.upper()} ({get_cpu_info()})" + ("\n" if newline else ""))
         return torch.device(device_type)

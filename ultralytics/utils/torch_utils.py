@@ -431,7 +431,7 @@ def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8) -> N
         x = args[0].abs().flatten()
         ranges.setdefault(m, []).append(x[:: x.numel() // 2**20 + 1].float().quantile(0.99995))
 
-    LOGGER.info(f"Preparing INT8 quantization-aware training from {batches} calibration batches...")
+    LOGGER.info(f"Calibrating INT8 input ranges on up to {batches} batches...")
     head = f"model.{len(getattr(model, 'model', [model])) - 1}."  # YOLO-NAS has no layer list
     hooks = [
         m.register_forward_pre_hook(observe)

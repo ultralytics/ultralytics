@@ -92,10 +92,11 @@ jobs:
           retry_delay_seconds: 20
           timeout_minutes: 20
           run: |
-            # Pin PNNX until 20260704 NCNN inference segfault is fixed: https://github.com/pnnx/pnnx/issues/293
             uv pip install -e ".[export,export-executorch,export-coreai]" \
-              ncnn pnnx==20260526 "coverage[toml]" \
-              --torch-backend cpu
+              MNN ncnn pnnx x2paddle six "coverage[toml]" \
+              "paddlepaddle==3.0.0; platform_machine != 'x86_64'" \
+              "paddlepaddle>=3.0.0,<3.3.0; platform_machine == 'x86_64'" \
+              --excludes docker/export-excludes.txt --torch-backend cpu
       - name: Check environment
         run: |
           yolo checks
@@ -166,7 +167,7 @@ jobs:
           - os: ubuntu-latest
             python: "3.15"
             torch: latest
-            extras: solutions # onnxruntime and openvino have no cp315 wheels yet
+            package: . # onnxruntime and openvino have no cp315 wheels yet
     steps:
       - uses: actions/checkout@v7
       - uses: ultralytics/actions/setup-uv@main
@@ -179,8 +180,8 @@ jobs:
           if [ "${{ matrix.torch }}" != "latest" ]; then
               torch="torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }}"
           fi
-          uv pip install -e ".[${{ matrix.extras || 'export-base,export-openvino,solutions' }}]" \
-            $torch aiohttp pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
+          uv pip install -e "${{ matrix.package || '.[export-base,export-openvino]' }}" \
+            $torch pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
             ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.13' && 'faster-coco-eval' || '' }} \
             --torch-backend cpu
       - name: Check environment
@@ -196,7 +197,7 @@ jobs:
           # --max-worker-restart=0 fails fast on a worker crash: loadfile re-queues the crashed test onto replacement
           # workers (pytest-dev/pytest-xdist#1371), which crash-loop or hang instead of adding coverage
           workers=${{ (matrix.os == 'macos-latest' || endsWith(matrix.os, '-arm')) && '2' || 'auto' }}
-          # Python 3.15 skips ONNX Runtime and OpenVINO tests until cp315 wheels ship (then drop this and the 3.15 extras):
+          # Python 3.15 skips ONNX Runtime and OpenVINO tests until cp315 wheels ship (then drop this and the 3.15 package):
           # https://github.com/microsoft/onnxruntime/issues/33271, https://github.com/openvinotoolkit/openvino/issues/38721
           skip=""
           [[ "${{ matrix.python }}" == "3.15" ]] && skip="not (test_export_onnx or test_export_stedgeai or test_export_openvino or test_utils_benchmarks or test_multichannel or test_grayscale)"
@@ -352,8 +353,8 @@ jobs:
           if [ "${{ matrix.torch }}" != "latest" ]; then
             torch="torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }}"
           fi
-          uv pip install -e ".[export-base,export-openvino,solutions${legacy_extra}]" $torch \
-            aiohttp faster-coco-eval mlflow pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
+          uv pip install -e ".[export-base,export-openvino${legacy_extra}]" $torch \
+            faster-coco-eval mlflow pytest-cov pytest-xdist "git+https://github.com/ultralytics/CLIP.git" \
             --torch-backend cpu
       - name: Check environment
         run: |
@@ -461,8 +462,7 @@ jobs:
       - name: Install requirements
         run: |
           sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml  # headless OpenCV
-          # Use the CUDA 13 ONNX Runtime wheel; ModelOpt still pins its CUDA 12 predecessor.
-          uv pip install --system -e ".[export-base]" pytest-cov timm "git+https://github.com/ultralytics/CLIP.git" onnxruntime-gpu tensorrt-cu13 "nvidia-modelopt[onnx]>=0.48" cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime) --overrides <(echo "onnxruntime-gpu[cuda]>=1.30.0")
+          uv pip install --system -e ".[export-base]" pytest-cov timm "git+https://github.com/ultralytics/CLIP.git" "onnxruntime-gpu[cuda]" tensorrt-cu13 cloudpickle --torch-backend cu132 --excludes <(echo onnxruntime)
       - name: Check environment
         run: |
           yolo checks
@@ -475,8 +475,6 @@ jobs:
             slow="--slow"
           fi
           pytest $slow --cov=ultralytics/ --cov-report xml tests/test_cuda.py -sv
-        env:
-          PIP_BREAK_SYSTEM_PACKAGES: 1
       - name: Upload Coverage Reports to CodeCov
         continue-on-error: true
         uses: codecov/codecov-action@v7
@@ -506,10 +504,8 @@ jobs:
         run: |
           uv pip install pip && python -m pip install rocm-sdk-core --index-url https://stable.repo.amd.com/rocm/whl-next/
           uv pip install "torch[device-all]" "torchvision[device-all]" --index-url https://stable.repo.amd.com/rocm/whl-next/ --index-strategy unsafe-best-match
-          uv pip install -e . pytest-cov "onnx>=1.12.0,<2.0.0" "onnxslim>=0.1.82"
+          uv pip install -e . pytest-cov "onnx>=1.13.0,<2.0.0"
           uv pip install "onnxruntime-ep-migraphx==1.0.0+rocm10.2.0" --extra-index-url https://stable.repo.amd.com/rocm/onnxruntime/whl-next/ --extra-index-url https://stable.repo.amd.com/rocm/migraphx/whl-next/ --index-strategy unsafe-best-match
-        env:
-          PIP_BREAK_SYSTEM_PACKAGES: 1
       - name: Check environment
         run: |
           yolo checks
@@ -518,7 +514,6 @@ jobs:
         run: |
           pytest --slow --cov=ultralytics/ --cov-report xml tests/test_rocm.py -sv
         env:
-          PIP_BREAK_SYSTEM_PACKAGES: 1
           ORT_MIGRAPHX_CACHE_DIR: ${{ runner.temp }}/migraphx_cache # emptied by the runner after every job
       - name: Upload Coverage Reports to CodeCov
         continue-on-error: true
@@ -615,15 +610,14 @@ jobs:
         include:
           - name: JetPack6.2
             python: "3.10"
-            runner: jetson-jp62
-            numpy: "1.26.4"
-            torch_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torch-2.5.0a0+872d972e41.nv24.08-cp310-cp310-linux_aarch64.whl"
-            torchvision_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torchvision-0.20.0a0+afc54f7-cp310-cp310-linux_aarch64.whl"
-            onnxruntime_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.20.0-cp310-cp310-linux_aarch64.whl"
+            runner: jetson-jp62 # same wheels as docker/Dockerfile-jetson-jetpack6
+            torch_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torch-2.10.0-cp310-cp310-linux_aarch64.whl"
+            torchvision_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torchvision-0.25.0-cp310-cp310-linux_aarch64.whl"
+            onnxruntime_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.24.0-cp310-cp310-linux_aarch64.whl"
           - name: JetPack5.1.2
             python: "3.8"
             runner: jetson-jp512
-            numpy: "1.23.5"
+            numpy: "==1.23.5" # TensorRT 8 uses np.bool
             torch_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torch-2.2.0-cp38-cp38-linux_aarch64.whl"
             torchvision_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/torchvision-0.17.2+c1d70fe-cp38-cp38-linux_aarch64.whl"
             onnxruntime_whl: "https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.16.3-cp38-cp38-linux_aarch64.whl"
@@ -650,7 +644,7 @@ jobs:
             uv pip install -e ".[export]" pytest \
             "${{ matrix.torch_whl }}" "${{ matrix.torchvision_whl }}" "${{ matrix.onnxruntime_whl }}" \
             --index-strategy unsafe-best-match
-            uv pip install "numpy==${{ matrix.numpy }}"
+            uv pip install "numpy${{ matrix.numpy }}"
       - name: Check environment
         run: |
           yolo checks
@@ -693,7 +687,7 @@ jobs:
       - name: Install pip packages
         run: |
           VERSION=$(python -c "from importlib.metadata import version; print(version('ultralytics'))")
-          uv pip install pytest "ultralytics[export-base,export-openvino,solutions]==${VERSION}" "git+https://github.com/ultralytics/CLIP.git"
+          uv pip install pytest "ultralytics[export-base,export-openvino]==${VERSION}" "git+https://github.com/ultralytics/CLIP.git"
       - name: Check environment
         run: conda list
       - name: Test benchmark CLI

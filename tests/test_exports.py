@@ -15,7 +15,7 @@ import pytest
 import torch
 
 from tests import SOURCE
-from tests.conftest import isolated_model_path
+from tests.conftest import isolated_model_path, skip_rpi_semantic
 from ultralytics import YOLO
 from ultralytics.cfg import TASK2DATA, TASK2MODEL, TASKS, _handle_deprecation, get_cfg
 from ultralytics.engine.exporter import EXPORT_ENVS, Exporter, export_formats, validate_args
@@ -29,7 +29,7 @@ from ultralytics.utils import (
     WINDOWS,
     checks,
 )
-from ultralytics.utils.export.engine import modelopt_quantize_onnx, torch2onnx
+from ultralytics.utils.export.engine import torch2onnx
 from ultralytics.utils.torch_utils import (
     TORCH_1_10,
     TORCH_1_11,
@@ -38,12 +38,6 @@ from ultralytics.utils.torch_utils import (
     TORCH_2_1,
     TORCH_2_9,
 )
-
-
-def skip_rpi_semantic(task):
-    """Skip semantic segmentation export tests on Raspberry Pi due to memory constraints."""
-    if IS_RASPBERRYPI and task == "semantic":
-        pytest.skip("Semantic segmentation export tests are skipped on Raspberry Pi due to memory constraints.")
 
 
 @pytest.mark.parametrize("nms", [None, False])
@@ -168,12 +162,6 @@ def test_qnn_quantize_precisions():
     validate_args("qnn", SimpleNamespace(quantize="w8a16"), valid_args)
     with pytest.raises(AssertionError, match=r"quantize=8 \(INT8\) is not supported"):
         validate_args("qnn", SimpleNamespace(quantize=8), valid_args)
-
-
-def test_modelopt_quantize_onnx_requires_int8_dataset():
-    """Check INT8 ModelOpt quantization fails early without calibration data."""
-    with pytest.raises(ValueError, match="requires a calibration dataset"):
-        modelopt_quantize_onnx("model.onnx", quantize=8)
 
 
 def test_int8_calibration_validates_split():
@@ -301,13 +289,12 @@ def test_export_onnx_matrix(task, dynamic, batch, simplify, nms):
     Path(file).unlink()  # cleanup
 
 
-def test_export_onnx_semantic_dnn():
+def test_export_onnx_semantic_dnn(tmp_path):
     """Test semantic ONNX class-map output with OpenCV DNN."""
     skip_rpi_semantic("semantic")
-    file = YOLO(TASK2MODEL["semantic"]).export(format="onnx", imgsz=32)
+    file = YOLO(isolated_model_path(tmp_path, WEIGHTS_DIR / TASK2MODEL["semantic"])).export(format="onnx", imgsz=32)
     r = YOLO(file).predict(SOURCE, imgsz=32, dnn=True)
     assert r[0].semantic_mask is not None
-    Path(file).unlink()
 
 
 @pytest.mark.slow
@@ -442,10 +429,6 @@ def test_export_paddle(isolated_model):
 
 
 @pytest.mark.skipif(not TORCH_1_10, reason="MNN export requires torch>=1.10")
-@pytest.mark.skipif(
-    LINUX and checks.IS_PYTHON_MINIMUM_3_13,
-    reason="MNN ONNX-parser protobuf conflicts with TensorFlow protobuf>=6.31.1 loaded earlier in the shared Python 3.13 test process",
-)
 def test_export_mnn(isolated_model):
     """Test YOLO export to MNN format (WARNING: MNN test must precede NCNN test or CI error on Windows)."""
     file = YOLO(isolated_model).export(format="mnn", imgsz=32)
@@ -475,12 +458,12 @@ def test_export_mnn_rejects_unsupported_nms(model, kwargs, error):
         ("yolo11n-pose.yaml", "pose", {"nms": True}),
     ],
 )
-def test_export_mnn_options(model, task, kwargs):
+def test_export_mnn_options(model, task, kwargs, monkeypatch, tmp_path):
     """Test MNN dynamic shapes and supported embedded NMS tasks through inference."""
+    monkeypatch.chdir(tmp_path)
     batch = kwargs.get("batch", 1)
     file = YOLO(model).export(format="mnn", imgsz=32, **kwargs)
     assert len(YOLO(file, task=task)([SOURCE] * batch, imgsz=64 if kwargs.get("dynamic") else 32)) == batch
-    Path(file).unlink()
 
 
 @pytest.mark.slow
@@ -553,7 +536,6 @@ def test_export_rknn(isolated_model, quantize, batch):
     shutil.rmtree(file, ignore_errors=True)
 
 
-# @pytest.mark.skipif(True, reason="Disabled for debugging ruamel.yaml installation required by executorch")
 @pytest.mark.skipif(not checks.IS_PYTHON_MINIMUM_3_10 or not TORCH_2_9, reason="Requires Python>=3.10 and Torch>=2.9.0")
 @pytest.mark.skipif(WINDOWS, reason="Skipping test on Windows")
 def test_export_executorch(isolated_model):

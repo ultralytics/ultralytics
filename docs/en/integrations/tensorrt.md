@@ -118,7 +118,7 @@ TensorRT export supports all seven Ultralytics tasks with [YOLOv8](../models/yol
 | `imgsz`     | `int` or `tuple`          | `640`      | Desired image size for the model input. Can be an integer for square images or a tuple `(height, width)` for specific dimensions.                                                                                                                                                                                                                                                                     |
 | `quantize`  | `int` or `str`            | `None`     | Quantization precision: `16` (FP16) or `8` (INT8/PTQ; needs calibration `data`/`fraction`); `32`/unset is FP32. A checkpoint trained with `quantize=8` exports INT8 from the ranges it carries, without calibration, also when `quantize` is unset; `quantize=16` or `quantize=32` raises an error. Replaces the deprecated `half`/`int8` flags.                                                      |
 | `dynamic`   | `bool`                    | `False`    | Builds an engine that accepts batch sizes from 1 to `batch` and image sizes from 32 pixels to twice `imgsz`; the minimum is higher for [dynamic INT8 engines on older GPUs](#limitations-and-troubleshooting). When `False`, the engine accepts only the export `batch` and `imgsz`.                                                                                                                  |
-| `simplify`  | `bool`                    | `True`     | Simplifies the model graph with `onnxslim`, potentially improving performance and compatibility.                                                                                                                                                                                                                                                                                                      |
+| `simplify`  | `bool`                    | `True`     | Simplifies the model graph, potentially improving performance and compatibility.                                                                                                                                                                                                                                                                                                                      |
 | `opset`     | `int`                     | `None`     | Specifies the ONNX opset version for the intermediate ONNX graph. If not set, uses opset `18` (lower on PyTorch < 2.4), capped at the installed `onnx` version.                                                                                                                                                                                                                                       |
 | `workspace` | `float` or `None`         | `None`     | Upper limit in GiB for the memory TensorRT uses while it builds the engine. Leave it at `None` to let TensorRT allocate memory automatically.                                                                                                                                                                                                                                                         |
 | `optimize`  | `bool`                    | `False`    | Builds at TensorRT's highest builder optimization level (`5`) instead of its default (`3`) on TensorRT 8.6+, searching more tactics for potentially lower inference latency at the cost of a longer build; the effect varies by GPU architecture and model. Ignored on TensorRT versions earlier than 8.6.                                                                                            |
@@ -137,15 +137,15 @@ For the arguments shared by all formats, see the [Export mode documentation](../
 
 The `quantize` and `data` arguments are the same on every TensorRT version, but the export of a checkpoint not trained with `quantize=8` works differently underneath:
 
-|                                  | TensorRT 7-10                                                | TensorRT 11                                                                                                                |
-| -------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| INT8 method                      | Implicit quantization with the `IInt8Calibrator` interface   | Explicit quantization: [NVIDIA ModelOpt](https://github.com/NVIDIA/Model-Optimizer) inserts Q/DQ nodes into the ONNX graph |
-| Calibration algorithm            | `MINMAX_CALIBRATION` on GPU, `ENTROPY_CALIBRATION_2` for DLA | ModelOpt `entropy`, run on the CPU                                                                                         |
-| Calibration images used          | Every full batch of the split                                | About 512 images in shuffled order, or every full batch of a smaller split                                                 |
-| `dynamic=True` with `quantize=8` | Not covered by tests; export without `dynamic=True`          | Supported                                                                                                                  |
-| FP16 (`quantize=16`)             | TensorRT builder flag                                        | ModelOpt AutoCast [mixed-precision](https://www.ultralytics.com/glossary/mixed-precision) conversion                       |
+|                                  | TensorRT 7-10                                                | TensorRT 11                                                                                          |
+| -------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| INT8 method                      | Implicit quantization with the `IInt8Calibrator` interface   | Explicit quantization: the exporter writes Q/DQ nodes into the ONNX graph                            |
+| Calibration algorithm            | `MINMAX_CALIBRATION` on GPU, `ENTROPY_CALIBRATION_2` for DLA | 99.995% range of each convolution's input, measured with PyTorch on the GPU                          |
+| Calibration images used          | Every full batch of the split                                | About 512 images in shuffled order, or every full batch of a smaller split                           |
+| `dynamic=True` with `quantize=8` | Not covered by tests; export without `dynamic=True`          | Supported                                                                                            |
+| FP16 (`quantize=16`)             | TensorRT builder flag                                        | [Mixed-precision](https://www.ultralytics.com/glossary/mixed-precision) conversion with ONNX Runtime |
 
-ModelOpt is installed on first use. Ultralytics does not reuse a calibration cache, so every export calibrates again. For details on both methods, see [Working with Quantized Types](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-quantized-types.html) in the TensorRT documentation.
+Since Ultralytics 8.4.261, TensorRT 11 exports no longer need NVIDIA ModelOpt. Ultralytics does not reuse a calibration cache, so every export calibrates again. For details on both methods, see [Working with Quantized Types](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/work-with-quantized-types.html) in the TensorRT documentation.
 
 For a checkpoint not trained with `quantize=8`, pass calibration images with `data`, for example `data="my_dataset.yaml"`. Calibration uses the `val` split of that dataset unless you set `split`, and `fraction` limits the number of images. NVIDIA recommends at least 500 images that represent your deployment data, and the export logs a warning below 300. Without `data`, the export logs a warning and uses the [small example dataset for the model task](../datasets/index.md), such as `coco8.yaml` for detection. Its validation split has 4 images, which is enough to test the export but not to calibrate a model for deployment.
 
@@ -176,7 +176,7 @@ For a checkpoint not trained with `quantize=8`, pass calibration images with `da
         yolo predict model=yolo26n.engine source='https://ultralytics.com/images/bus.jpg'
         ```
 
-On the benchmark GPU, INT8 engines ran 1.04 to 2.3 times faster than FP32 engines, but faster than FP16 engines for only three of ten models. INT8 lost 0.5 to 1.0 mAP on the YOLO26 detection models and 2.1 pose mAP on YOLO26n-pose. If INT8 costs too much accuracy on your model, [fine-tune it with `quantize=8`](../guides/quantization-aware-training.md) before exporting. The YOLO26n INT8 engine was larger than its FP32 engine (30 MB against 11 MB), while large models shrank (53 MB against 103 MB for YOLO26l). INT8 can also shift confidence values, so choose the confidence threshold from the INT8 engine's own [F1](https://www.ultralytics.com/glossary/f1-score) curve. See the [benchmarks](#fp32-fp16-and-int8-compared) for every model.
+On the benchmark GPU, INT8 engines ran 1.04 to 2.3 times faster than FP32 engines, but faster than FP16 engines for only three of ten models. INT8 lost 0.6 to 0.8 mAP on the YOLO26 detection models and 1.8 pose mAP on YOLO26n-pose. If INT8 costs too much accuracy on your model, [fine-tune it with `quantize=8`](../guides/quantization-aware-training.md) before exporting. The YOLO26n INT8 engine was larger than its FP32 engine (30 MB against 11 MB), while large models shrank (53 MB against 103 MB for YOLO26l). INT8 can also shift confidence values, so choose the confidence threshold from the INT8 engine's own [F1](https://www.ultralytics.com/glossary/f1-score) curve. See the [benchmarks](#fp32-fp16-and-int8-compared) for every model.
 
 ## Output Format
 
@@ -197,7 +197,7 @@ with open("yolo26n.engine", "rb") as f:
     engine = trt.Runtime(trt.Logger(trt.Logger.WARNING)).deserialize_cuda_engine(f.read())
 ```
 
-When another tool expects a plain TensorRT engine file, write the bytes after the header to a new file, or build the engine in that tool from the `yolo26n.onnx` file that the export leaves next to the engine. On TensorRT 11, FP16 and calibrated INT8 exports also leave `yolo26n.fp16.onnx` and `yolo26n.int8.onnx`; build an INT8 engine in another tool from the `.int8.onnx` file. For a checkpoint trained with `quantize=8`, `yolo26n.onnx` already holds the Q/DQ nodes, and no `.int8.onnx` file is written; on TensorRT 11 that export leaves `yolo26n.fp16.onnx`, the same Q/DQ graph with its other layers in FP16.
+When another tool expects a plain TensorRT engine file, write the bytes after the header to a new file, or build the engine in that tool from the `yolo26n.onnx` file that the export leaves next to the engine. On TensorRT 11, FP16 and INT8 exports also leave `yolo26n.fp16.onnx`; build a reduced-precision engine in another tool from that file. For INT8 it holds the Q/DQ nodes, with all other layers in FP16.
 
 ## Deploy
 
@@ -243,7 +243,7 @@ The [YOLO26 model page](../models/yolo26.md) reports TensorRT 11.5 FP16 latency 
 
 ### FP32, FP16, and INT8 Compared
 
-The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines of every YOLO26 detection model, and of the YOLO26n model for five other tasks. All values were measured on one **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU. The INT8 accuracy values and the YOLO26n-obb accuracy row were measured later, with Ultralytics 8.4.258 and TensorRT 11.5, because Ultralytics 8.4.217 made INT8 calibration more accurate and 8.4.227 changed [how OBB validation is scored](../tasks/obb.md#val).
+The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines of every YOLO26 detection model, and of the YOLO26n model for five other tasks, on an **NVIDIA RTX PRO 6000 Blackwell Server Edition** GPU. Two parts of the accuracy table were measured later with TensorRT 11.5: the INT8 column with Ultralytics 8.4.261, which changed INT8 calibration, and the other YOLO26n-obb values with 8.4.258, because 8.4.227 changed [how OBB validation is scored](../tasks/obb.md#val).
 
 === "Latency"
 
@@ -268,16 +268,16 @@ The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines
 
     | Model        | Metric                             | PyTorch | TensorRT FP32 | TensorRT FP16 | TensorRT INT8 |
     | ------------ | ---------------------------------- | ------- | ------------- | ------------- | ------------- |
-    | YOLO26n      | mAP<sup>val</sup> 50-95, COCO      | 40.8    | 40.9          | 40.9          | 39.9          |
-    | YOLO26s      | mAP<sup>val</sup> 50-95, COCO      | 48.6    | 48.5          | 48.5          | 47.6          |
-    | YOLO26m      | mAP<sup>val</sup> 50-95, COCO      | 53.1    | 53.2          | 53.2          | 52.5          |
-    | YOLO26l      | mAP<sup>val</sup> 50-95, COCO      | 55.0    | 54.9          | 54.8          | 54.2          |
-    | YOLO26x      | mAP<sup>val</sup> 50-95, COCO      | 57.5    | 57.5          | 57.5          | 57.0          |
-    | YOLO26n-seg  | Mask mAP<sup>val</sup> 50-95, COCO | 34.3    | 34.4          | 34.4          | 33.3          |
-    | YOLO26n-sem  | mIoU, Cityscapes                   | 72.2    | 71.3          | 71.3          | 70.7          |
-    | YOLO26n-cls  | Top-1 accuracy, ImageNet           | 71.4    | 71.4          | 71.4          | 70.6          |
-    | YOLO26n-pose | Pose mAP<sup>val</sup> 50-95, COCO | 57.0    | 56.7          | 56.7          | 54.6          |
-    | YOLO26n-obb  | mAP<sup>val</sup> 50-95, DOTAv1    | 34.5    | 34.3          | 34.2          | 33.4          |
+    | YOLO26n      | mAP<sup>val</sup> 50-95, COCO      | 40.8    | 40.9          | 40.9          | 40.3          |
+    | YOLO26s      | mAP<sup>val</sup> 50-95, COCO      | 48.6    | 48.5          | 48.5          | 47.7          |
+    | YOLO26m      | mAP<sup>val</sup> 50-95, COCO      | 53.1    | 53.2          | 53.2          | 52.6          |
+    | YOLO26l      | mAP<sup>val</sup> 50-95, COCO      | 55.0    | 54.9          | 54.8          | 54.3          |
+    | YOLO26x      | mAP<sup>val</sup> 50-95, COCO      | 57.5    | 57.5          | 57.5          | 56.9          |
+    | YOLO26n-seg  | Mask mAP<sup>val</sup> 50-95, COCO | 34.3    | 34.4          | 34.4          | 33.8          |
+    | YOLO26n-sem  | mIoU, Cityscapes                   | 72.2    | 71.3          | 71.3          | 71.0          |
+    | YOLO26n-cls  | Top-1 accuracy, ImageNet           | 71.4    | 71.4          | 71.4          | 70.7          |
+    | YOLO26n-pose | Pose mAP<sup>val</sup> 50-95, COCO | 57.0    | 56.7          | 56.7          | 54.9          |
+    | YOLO26n-obb  | mAP<sup>val</sup> 50-95, DOTAv1    | 34.5    | 34.3          | 34.2          | 33.8          |
 
 === "Size"
 
@@ -297,8 +297,8 @@ The tables below compare PyTorch with FP32, FP16, and INT8 TensorRT 11.4 engines
     | YOLO26n-obb  | 5.9     | 15.6          | **8.4**       | 67.8          |
 
 - **FP16** kept the FP32 accuracy within 0.1 points on every model. On the detection models it ran 1.4 to 2.2 times faster than the FP32 engine and 2.8 to 5.9 times faster than PyTorch.
-- **INT8** ran within 12% of the FP16 latency on the detection models and lost 0.5 to 1.0 mAP. On this GPU it was faster than FP16 only for YOLO26l, YOLO26x, and YOLO26n-cls.
-- **YOLO26n-pose INT8** lost the most accuracy, 2.1 pose mAP against FP32. Validate every INT8 engine on your own data before you deploy it.
+- **INT8** ran within 12% of the FP16 latency on the detection models and lost 0.6 to 0.8 mAP. On this GPU it was faster than FP16 only for YOLO26l, YOLO26x, and YOLO26n-cls.
+- **YOLO26n-pose INT8** lost the most accuracy, 1.8 pose mAP against FP32. Validate every INT8 engine on your own data before you deploy it.
 - **TensorRT 10.16** FP32 and FP16 engines of YOLO26n and YOLO26s matched the TensorRT 11.4 accuracy. Their FP16 engines were about 7% faster and their FP32 engines 4% to 9% slower than on TensorRT 11.4.
 
 For NVIDIA Jetson and DGX Spark, see the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) and the [DGX Spark guide](../guides/nvidia-dgx-spark.md).
@@ -307,12 +307,12 @@ Except for the INT8 accuracy and the YOLO26n-obb accuracy, measured with `ultral
 
 ### YOLO26s INT8 Accuracy on TensorRT 11.5
 
-Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **1.80 points**. Both engines used TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the one-to-one classification branch in floating point.
+Keeping the entire one-to-one classification branch in floating point during INT8 export raised YOLO26s mAP50-95 by **2.18 points**. Both engines used Ultralytics 8.4.261 and TensorRT 11.5.0.63 on an NVIDIA RTX PRO 6000 Blackwell Server Edition with 512 calibration images, `imgsz=640`, `batch=1`, and `nms=False`. We evaluated both with Ultralytics `val` on all 5,000 COCO val2017 images. Since `ultralytics` 8.4.245, end-to-end (`nms=False`) INT8 exports on TensorRT 11 keep the one-to-one classification branch in floating point.
 
 | One-to-one classification layers kept in floating point | mAP50-95 | mAP50 |
 | ------------------------------------------------------- | -------- | ----- |
-| Output convolution only                                 | 44.33    | 59.60 |
-| Entire branch                                           | 46.13    | 62.51 |
+| Output convolution only                                 | 44.95    | 60.99 |
+| Entire branch                                           | 47.13    | 63.84 |
 
 ## About TensorRT
 
@@ -330,7 +330,7 @@ Only on a GPU of the same model with the same TensorRT version. An engine is bui
 
 ### Should I export a TensorRT engine in FP16 or INT8?
 
-Start with FP16 (`quantize=16`). It needs no calibration data and keeps FP32 accuracy. In the [benchmarks](#fp32-fp16-and-int8-compared) on an NVIDIA RTX PRO 6000 Blackwell with TensorRT 11.4, FP16 reduced YOLO26s latency from 1.15 ms to 0.61 ms per image at the same 48.5 mAP<sup>val</sup> 50-95. INT8 (`quantize=8`) ran at 0.66 ms and scored 47.6 mAP<sup>val</sup> 50-95 with TensorRT 11.5, so it was not faster than FP16 on that GPU, and it needs representative [calibration data](#exporting-tensorrt-with-int8-quantization) unless the checkpoint was trained with `quantize=8`. That [quantization-aware training](../guides/quantization-aware-training.md) recovered 0.2 to 0.8 mAP<sup>val</sup> 50-95 over calibrated INT8. INT8 can pay off on other hardware: the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) list FP16 and INT8 results for embedded devices. Measure both precisions on your deployment device before you choose INT8.
+Start with FP16 (`quantize=16`). It needs no calibration data and keeps FP32 accuracy. In the [benchmarks](#fp32-fp16-and-int8-compared) on an NVIDIA RTX PRO 6000 Blackwell with TensorRT 11.4, FP16 reduced YOLO26s latency from 1.15 ms to 0.61 ms per image at the same 48.5 mAP<sup>val</sup> 50-95. INT8 (`quantize=8`) ran at 0.66 ms and scored 47.7 mAP<sup>val</sup> 50-95 with TensorRT 11.5, so it was not faster than FP16 on that GPU, and it needs representative [calibration data](#exporting-tensorrt-with-int8-quantization) unless the checkpoint was trained with `quantize=8`. That [quantization-aware training](../guides/quantization-aware-training.md) recovered 0.2 to 0.4 mAP<sup>val</sup> 50-95 over calibrated INT8. INT8 can pay off on other hardware: the [Jetson benchmarks](../guides/nvidia-jetson.md#nvidia-jetson-yolo26-benchmarks) list FP16 and INT8 results for embedded devices. Measure both precisions on your deployment device before you choose INT8.
 
 ### How do I run batches or different image sizes with a TensorRT engine?
 

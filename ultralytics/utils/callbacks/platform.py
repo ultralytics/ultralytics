@@ -47,7 +47,7 @@ def slugify(text):
     """Convert text to URL-safe slug (e.g., 'My Project 1' -> 'my-project-1')."""
     if not text:
         return text
-    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9\s-]", "", str(text).lower()).replace(" ", "-")).strip("-")[:128]
+    return re.sub(r"[\s-]+", "-", re.sub(r"[^a-z0-9\s-]", "", str(text).lower())).strip("-")[:128].rstrip("-")
 
 
 def _compact_plot(plot, n=101):
@@ -531,7 +531,7 @@ def on_train_end(trainer):
     # Upload best.pt, or last.pt when save=False never wrote best.pt (blocking with progress bar to ensure it completes)
     artifact = None
     model_path = trainer.best if trainer.best and Path(trainer.best).exists() else trainer.last
-    if Path(model_path).exists():
+    if model_path and Path(model_path).exists():
         if ctx["checkpoint_upload"]:
             ctx["checkpoint_upload"].result()
         artifact = _upload_file(

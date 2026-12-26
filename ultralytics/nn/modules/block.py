@@ -27,6 +27,7 @@ __all__ = (
     "SPP",
     "SPPELAN",
     "SPPF",
+    "A2C2f",
     "AConv",
     "ADown",
     "Attention",
@@ -47,6 +48,7 @@ __all__ = (
     "HGBlock",
     "HGStem",
     "ImagePoolingAttn",
+    "MaxSigmoidAttnBlock",
     "Proto",
     "RepC3",
     "RepNCSPELAN4",
@@ -129,11 +131,9 @@ class HGStem(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass of a PPHGNetV2 backbone layer."""
         x = self.stem1(x)
-        x = F.pad(x, [0, 1, 0, 1])
-        x2 = self.stem2a(x)
-        x2 = F.pad(x2, [0, 1, 0, 1])
-        x2 = self.stem2b(x2)
-        x1 = self.pool(x)
+        x2 = self.stem2a(F.pad(x, [0, 1, 0, 1]))
+        x2 = self.stem2b(F.pad(x2, [0, 1, 0, 1]))
+        x1 = self.pool(F.pad(x, [0, 1, 0, 1]))  # own pad, as TensorRT INT8 fails if a conv and a pool share one
         x = torch.cat([x1, x2], dim=1)
         x = self.stem3(x)
         x = self.stem4(x)
@@ -1618,7 +1618,7 @@ class TorchVision(nn.Module):
             self.split = False
             self.m.head = self.m.heads = nn.Identity()
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor) -> torch.Tensor | list[torch.Tensor]:
         """Forward pass through the model.
 
         Args:

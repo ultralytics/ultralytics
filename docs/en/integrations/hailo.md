@@ -37,7 +37,7 @@ pip install torch==2.9.1 torchvision==0.24.1 ultralytics
 pip install hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl # Hailo-8/8L; for Hailo-10H/15 install the 5.x wheel instead
 ```
 
-Installing the DFC wheel replaces some packages that Ultralytics installed: `numpy` with 1.26.4 and `typing-extensions` with 4.12.2 (DFC 3.34.0) or 4.13.0 (DFC 5.5.0); DFC 5.5.0 also pins PyTorch 2.9.1 and torchvision 0.24.1, which the install above already uses. It adds `scipy` 1.12.0, `protobuf` 3.20.3, `onnxruntime` 1.18.0, `keras` 3.5.0, `onnx` 1.16.0 or 1.17.0, and TensorFlow 2.18.0 or 2.19.1. pip then reports that the installed `opencv-python` requires `numpy>=2`, which did not stop any export for this page. The first export installs `onnxslim` and its dependency `colorama` and changes none of these versions.
+Installing the DFC wheel replaces some packages that Ultralytics installed: `numpy` with 1.26.4 and `typing-extensions` with 4.12.2 (DFC 3.34.0) or 4.13.0 (DFC 5.5.0); DFC 5.5.0 also pins PyTorch 2.9.1 and torchvision 0.24.1, which the install above already uses. It adds `scipy` 1.12.0, `protobuf` 3.20.3, `onnxruntime` 1.18.0, `keras` 3.5.0, `onnx` 1.16.0 or 1.17.0, and TensorFlow 2.18.0 or 2.19.1. pip then reports that the installed `opencv-python` requires `numpy>=2`, which did not stop any export for this page. The first export then installs nothing.
 
 | Requirement      | Version                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -147,7 +147,7 @@ By the export code, custom-trained models of these families export the same way,
 | `nms`      | `bool`, optional          | `None`          | YOLO26 detection: raw one-to-many output (`None`, default) or the NMS-free one-to-one head (`False`). `True` is not available, see [Output Format](#output-format).                                                                                                                                                                                                                 |
 | `conf`     | `float`                   | `None`          | Score threshold that YOLOv8 and YOLO11 detection exports compile into the HailoRT NMS; uses `0.25` when unset. Other models ignore it.                                                                                                                                                                                                                                              |
 | `iou`      | `float`                   | `0.5`           | IoU threshold of the same HailoRT NMS.                                                                                                                                                                                                                                                                                                                                              |
-| `simplify` | `bool`                    | `True`          | Simplifies the intermediate ONNX graph with `onnxslim`.                                                                                                                                                                                                                                                                                                                             |
+| `simplify` | `bool`                    | `True`          | Simplifies the intermediate ONNX graph.                                                                                                                                                                                                                                                                                                                                             |
 | `device`   | `str`                     | `None`          | Device that traces the intermediate ONNX graph, `cpu` by default. The DFC chooses its own device through TensorFlow, whatever `device` is, see [Limitations and Troubleshooting](#limitations-and-troubleshooting).                                                                                                                                                                 |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
@@ -234,14 +234,14 @@ Measured on a Hailo-8L with in-domain calibration (COCO128, 128 images), INT8 HE
 
 Retention compares both models at the same confidence threshold. YOLOv8 and YOLO11 HEFs bake the export-time `conf` (default 0.25) into the HailoRT NMS, so validating against a PyTorch baseline at its default low threshold integrates a larger part of the precision-recall curve and overstates the quantization gap.
 
-Beyond detection, the segmentation, pose, OBB, and classification exporter paths were validated on the same Hailo-8L (DFC 3.33, HailoRT 4.23). Each INT8 HEF was compared with its PyTorch checkpoint on the same validation split, using in-domain calibration:
+Beyond detection, the segmentation, classification, pose, and OBB exporter paths were validated on the same Hailo-8L (DFC 3.33, HailoRT 4.23). Each INT8 HEF was compared with its PyTorch checkpoint on the same validation split, using in-domain calibration:
 
 | Task                  | Metric (validation split)                     | YOLOv8n | YOLO11n |
 | :-------------------- | :-------------------------------------------- | :------ | :------ |
 | Instance segmentation | mask mAP<sub>50</sub> retention (COCO128-seg) | 98.0%   | 93.6%   |
+| Classification        | top-1 retention (ImageNet val)                | 92.6%   | 95.4%   |
 | Pose                  | box mAP<sub>50</sub> retention (COCO8-pose)   | 98.1%   | 90.8%   |
 | Oriented bounding box | mAP<sub>50</sub> retention (DOTA128)          | ~100%   | 96.9%   |
-| Classification        | top-1 retention (ImageNet val)                | 92.6%   | 95.4%   |
 
 Segmentation, pose, and OBB were calibrated with each task's default in-domain set (COCO128-seg, COCO8-pose, DOTA128); classification was calibrated with ImageNet100. Two caveats follow from those defaults: COCO8-pose is only 8 images, so treat pose as indicative and pass a larger `data=` for production, and DOTA8 saturates mAP<sub>50</sub> near 100% for both models, which is why OBB is read on DOTA128. Classification is also the one task where YOLO11 retains more than YOLOv8; for the others the YOLO11 attention backbone is more INT8-sensitive.
 
@@ -508,8 +508,6 @@ The Ultralytics team benchmarked [YOLO26](../models/yolo26.md) models on a Raspb
         | ----------- | ------- | ------ | --------- | ---------- | ---------- | ---------------------- |
         | YOLO26n-cls | PyTorch | ✅     | 5.5       | 0.431      | 0.716      | 33.8                   |
         | YOLO26n-cls | Hailo   | ✅     | 3.5       | 0.441      | 0.716      | 2.0                    |
-
-    === "More devices coming soon!"
 
     Benchmarked with Ultralytics 8.4.174
 

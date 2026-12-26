@@ -20,6 +20,7 @@ ADD --chmod=u=rwX,go=rX https://github.com/ultralytics/assets/releases/download/
 RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends libfribidi0 && \
     rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # Create working directory
 WORKDIR /ultralytics
@@ -29,11 +30,10 @@ COPY . .
 RUN sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml
 ADD https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt .
 
-# Install pip packages
-RUN python -m pip install --no-cache-dir uv && \
-    uv pip install --system --no-cache -e ".[export]" onnxruntime-gpu && \
-    # Remove extra build files
-    rm -rf *.whl /root/.config/Ultralytics/persistent_cache.json
+# Install pip packages (exclude CPU onnxruntime so it cannot overwrite onnxruntime-gpu)
+RUN printf 'onnxruntime\n' > /tmp/excludes.txt && \
+    uv pip install --system --no-cache -e ".[export]" --excludes /tmp/excludes.txt onnxruntime-gpu && \
+    rm -rf /root/.config/Ultralytics/persistent_cache.json /tmp/excludes.txt
 
 # Usage --------------------------------------------------------------------------------------------------------------
 

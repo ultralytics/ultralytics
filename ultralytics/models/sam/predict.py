@@ -253,10 +253,11 @@ class Predictor(BasePredictor):
 
         Args:
             features (torch.Tensor): Extracted image features with shape (B, C, H, W) from the SAM model image encoder.
-            bboxes (np.ndarray | list[list[float]] | None): Bounding boxes in XYXY format with shape (N, 4).
-            points (np.ndarray | list[list[float]] | None): Object location points with shape (N, 2), in pixels.
-            labels (np.ndarray | list[int] | None): Point prompt labels with shape (N,). 1 = foreground, 0 = background.
-            masks (list[np.ndarray] | np.ndarray | None): Masks for the objects, where each mask is a 2D array.
+            bboxes (torch.Tensor | None): Bounding boxes in XYXY format with shape (N, 4).
+            points (torch.Tensor | None): Object location points with shape (N, num_points, 2), in pixels.
+            labels (torch.Tensor | None): Point prompt labels with shape (N, num_points). 1 = foreground, 0 =
+                background.
+            masks (torch.Tensor | None): Masks for the objects with shape (N, 1, H, W).
             multimask_output (bool): Flag to return multiple masks for ambiguous prompts.
 
         Returns:
@@ -301,7 +302,7 @@ class Predictor(BasePredictor):
             masks (torch.Tensor | None): Transformed masks.
 
         Raises:
-            AssertionError: If the number of points don't match the number of labels, in case labels were passed.
+            AssertionError: If the number of points doesn't match the number of labels, in case labels were passed.
         """
         r = min(dst_shape[0] / src_shape[0], dst_shape[1] / src_shape[1])
         # Transform input prompts
@@ -797,7 +798,7 @@ class SAM2Predictor(Predictor):
             masks (torch.Tensor | None): Transformed masks.
 
         Raises:
-            AssertionError: If the number of points don't match the number of labels, in case labels were passed.
+            AssertionError: If the number of points doesn't match the number of labels, in case labels were passed.
         """
         bboxes, points, labels, masks = super()._prepare_prompts(dst_shape, src_shape, bboxes, points, labels, masks)
         if bboxes is not None:
@@ -844,9 +845,10 @@ class SAM2Predictor(Predictor):
             features (torch.Tensor | dict[str, Any]): Extracted image features with shape (B, C, H, W) from the SAM2
                 model image encoder. Can also be a dict with 'image_embed' (torch.Tensor) of shape (B, C, H, W) and
                 'high_res_feats' (list[torch.Tensor]) high-resolution feature maps from the backbone.
-            points (np.ndarray | list[list[float]] | None): Object location points with shape (N, 2), in pixels.
-            labels (np.ndarray | list[int] | None): Point prompt labels with shape (N,). 1 = foreground, 0 = background.
-            masks (list[np.ndarray] | np.ndarray | None): Masks for the objects, where each mask is a 2D array.
+            points (torch.Tensor | None): Object location points with shape (N, num_points, 2), in pixels.
+            labels (torch.Tensor | None): Point prompt labels with shape (N, num_points). 1 = foreground, 0 =
+                background.
+            masks (torch.Tensor | None): Masks for the objects with shape (N, 1, H, W).
             multimask_output (bool): Flag to return multiple masks for ambiguous prompts.
             img_idx (int): Index of the image in the batch to process.
 
@@ -1074,7 +1076,7 @@ class SAM2VideoPredictor(SAM2Predictor):
         Notes:
             - Only one type of prompt (either points or masks) can be added per call.
             - If the frame is being tracked for the first time, it is treated as an initial conditioning frame.
-            - The method handles the consolidation of outputs and resizing of masks to the original video resolution.
+            - The method consolidates per-object temporary outputs into low-resolution mask logits.
         """
         inference_state = inference_state or self.inference_state
         assert (masks is None) ^ (points is None), "'masks' and 'points' prompts are not compatible with each other."
@@ -1137,7 +1139,7 @@ class SAM2VideoPredictor(SAM2Predictor):
         # Add the output to the output dict (to be used as future memory)
         obj_temp_output_dict[storage_key][frame_idx] = current_out
 
-        # Resize the output mask to the original video resolution
+        # Consolidate temporary outputs across all objects on this frame
         consolidated_out = self._consolidate_temp_output_across_obj(
             frame_idx,
             is_cond=is_cond,
@@ -1292,8 +1294,8 @@ class SAM2VideoPredictor(SAM2Predictor):
             batch (int, optional): The batch size for expanding features if there are multiple prompts.
 
         Returns:
-            vis_feats (torch.Tensor): The visual features extracted from the image.
-            vis_pos_embed (torch.Tensor): The positional embeddings for the visual features.
+            vis_feats (list[torch.Tensor]): The visual features extracted from the image.
+            vis_pos_embed (list[torch.Tensor]): The positional embeddings for the visual features.
             feat_sizes (list[tuple]): A list containing the sizes of the extracted features.
 
         Notes:
@@ -1982,7 +1984,7 @@ class SAM2DynamicInteractivePredictor(SAM2Predictor):
         masks: torch.Tensor | np.ndarray | None = None,
         points: list[list[float]] | None = None,
         labels: list[int] | None = None,
-        obj_ids: list[int] | None = None,
+        obj_ids: list[int] | int | None = None,
         update_memory: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Perform inference on a single image with optional bounding boxes, masks, points and object IDs.
@@ -2031,10 +2033,10 @@ class SAM2DynamicInteractivePredictor(SAM2Predictor):
             assert len(points) == len(obj_ids), "points and obj_ids must have the same length."
             self.update_memory(obj_ids, points, labels, masks)
 
-        current_out = self.track_step()
-        pred_masks, pred_scores = current_out["pred_masks"], current_out["object_score_logits"]
         if len(self.obj_idx_set) == 0:
             raise RuntimeError("No objects have been added to the state. Please add objects before inference.")
+        current_out = self.track_step()
+        pred_masks, pred_scores = current_out["pred_masks"], current_out["object_score_logits"]
         idx = list(self.obj_idx_set)  # cls id; slots without an object keep score 0
         # The original scores are in [-32, 32]. An object score larger than 0 means the object is present.
         # Map scores to [0, 1] so that the object score logits are non-negative and can be used as a mask.
@@ -2072,7 +2074,8 @@ class SAM2DynamicInteractivePredictor(SAM2Predictor):
             obj_ids (list[int]): List of object IDs corresponding to the prompts.
             points (torch.Tensor | None): Tensor of shape (N, P, 2) with P input points for each of the N objects.
             labels (torch.Tensor | None): Tensor of shape (N, P) with the labels for the input points.
-            masks (torch.Tensor | None): Optional tensor of shape (N, H, W) representing the input masks for N objects.
+            masks (torch.Tensor | None): Optional tensor of shape (N, 1, H, W) representing the input masks for N
+                objects.
         """
         consolidated_out = {
             "maskmem_features": None,
@@ -2325,7 +2328,7 @@ class SAM3SemanticPredictor(SAM3Predictor):
                 labels = np.ones(bboxes.shape[:-1])
             labels = torch.as_tensor(labels, dtype=torch.int32, device=self.device)
             assert bboxes.shape[-2] == labels.shape[-1], (
-                f"Number of points {bboxes.shape[-2]} should match number of labels {labels.shape[-1]}."
+                f"Number of boxes {bboxes.shape[-2]} should match number of labels {labels.shape[-1]}."
             )
             bboxes = bboxes.view(-1, 1, 4)  # (N, 1, 4)
             labels = labels.view(-1, 1)  # (N, 1)
@@ -2451,6 +2454,7 @@ class SAM3SemanticPredictor(SAM3Predictor):
         """Reset the prompts for the predictor."""
         self.prompts = {}
         self.model.text_embeddings = {}
+        self.model.names = []
 
     def _get_dummy_prompt(self, num_prompts=1):
         """Get a dummy geometric prompt with zero boxes."""
@@ -2578,7 +2582,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         super().setup_source(source)
         self.tracker.imgsz = self.imgsz
         self.tracker.model.set_imgsz(self.imgsz)
-        self.tracker._bb_feat_sizes = [[int(x / (self.stride * i)) for x in self.imgsz] for i in [1 / 4, 1 / 2, 1]]
+        self.tracker._bb_feat_sizes = self._bb_feat_sizes
         self.interpol_size = self.tracker.model.memory_encoder.mask_downsampler.interpol_size
         if self.dataset is not None:
             self.init_state(self)
@@ -2588,8 +2592,8 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         """Initialize an inference state for the predictor.
 
         This function sets up the initial state required for performing inference on video data. It includes
-        initializing various dictionaries and ordered dictionaries that will store inputs, outputs, and other metadata
-        relevant to the tracking process.
+        initializing the dictionaries and lists that will store inputs, outputs, and other metadata relevant to the
+        tracking process.
 
         Args:
             predictor (SAM3VideoSemanticPredictor): The predictor object for which to initialize the state.
@@ -2956,7 +2960,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         # `low_res_masks_local` of the existing masklets on this GPU
         # - obj_ids_local: list[int] -- list of object IDs
         # - low_res_masks_local: Tensor -- (num_local_obj, H_mask, W_mask)
-        obj_ids_local, low_res_masks_local, obj_scores_local = self._propogate_tracker_one_frame_local_gpu(
+        obj_ids_local, low_res_masks_local, obj_scores_local = self._propagate_tracker_one_frame_local_gpu(
             tracker_states_local, frame_idx=frame_idx
         )
 
@@ -2986,7 +2990,6 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
             new_mask_binary = (
                 F.interpolate(new_mask.unsqueeze(1), size=self.interpol_size, mode="bilinear", align_corners=False) > 0
             )
-            HIGH_CONF_THRESH = 0.8
             reconditioned_states_idx = set()
             obj_idx = np.where(tracker_metadata["obj_ids"] == trk_obj_id)[0].item()
             obj_score = tracker_obj_scores_global[obj_idx]
@@ -2995,7 +2998,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
                     trk_obj_id in inference_state["obj_ids"]
                     # NOTE: Goal of this condition is to avoid reconditioning masks that are occluded/low quality.
                     # Unfortunately, these can get reconditioned anyway due to batching. We should consider removing these heuristics.
-                    and obj_score > HIGH_CONF_THRESH
+                    and obj_score > self.HIGH_CONF_THRESH
                 ):
                     LOGGER.debug(
                         f"Adding new mask for track {trk_obj_id} at frame {frame_idx}. Objects {inference_state['obj_ids']} are all reconditioned."
@@ -3433,7 +3436,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
 
         return to_suppress
 
-    def _propogate_tracker_one_frame_local_gpu(self, inference_states: list[Any], frame_idx: int):
+    def _propagate_tracker_one_frame_local_gpu(self, inference_states: list[Any], frame_idx: int):
         """Propagate each local tracker inference state to `frame_idx` and concatenate the per-object outputs."""
         obj_ids_local = []
         low_res_masks_list = []
@@ -3621,7 +3624,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
                 # NOTE: trk_keep_alive is floored at min_trk_keep_alive
                 trk_keep_alive[obj_id] = max(self.min_trk_keep_alive, trk_keep_alive[obj_id] - 1)
 
-        # Step 2: removed tracks that has not matched with detections for `hotstart_unmatch_thresh` frames with hotstart period
+        # Step 2: remove tracks that have not matched with detections for `hotstart_unmatch_thresh` frames within hotstart period
         # a) add unmatched frame indices for each existing object ID
         # note that `unmatched_trk_obj_ids` contains those frames where the SAM2 output mask
         # doesn't match any detection; it excludes those frames where SAM2 gives an empty mask
@@ -3649,7 +3652,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
                 # directly removed the object instead of suppressing it
                 obj_ids_newly_removed.add(obj_id)
 
-        # Step 3: removed tracks that overlaps with another track for `hotstart_dup_thresh` frames
+        # Step 3: remove tracks that overlap with another track for `hotstart_dup_thresh` frames
         # a) find overlaps tracks -- we consider overlap if they match to the same detection
         for matched_trk_obj_ids in det_to_matched_trk_obj_ids.values():
             if len(matched_trk_obj_ids) < 2:
@@ -3732,7 +3735,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
                 output_dict[storage_key][frame_idx]["maskmem_features"] = local_maskmem_features
                 output_dict[storage_key][frame_idx]["maskmem_pos_enc"] = [pos for pos in local_maskmem_pos_enc]
                 # for batched inference state, we also need to add per-object
-                # memory slides to support instance interactivity
+                # memory slices to support instance interactivity
                 self.tracker._add_output_per_object(
                     inference_state=tracker_state,
                     frame_idx=frame_idx,

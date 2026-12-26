@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ultralytics.utils import IS_JUPYTER, LOGGER, YAML
+from ultralytics.utils import IS_JUPYTER, LOGGER, RKNN_INT8_CHIPS, YAML
 
 
 def _check_rknn_return(ret, name: str):
@@ -18,14 +18,14 @@ def _check_rknn_return(ret, name: str):
 
 def check_rknn_requirements():
     """Install the RKNN Toolkit requirements, before an ONNX export imports onnx and protobuf."""
-    from ultralytics.utils.checks import check_requirements
+    from ultralytics.utils.checks import ONNXRUNTIME_BUILDS, check_requirements
 
     # setuptools<82 retains pkg_resources, which rknn-toolkit2 depends on and setuptools 82 removed
     # <2.5: 2.5.0 fails YOLO11 and YOLO26 builds https://github.com/airockchip/rknn-toolkit2/issues/581
     # --no-deps: rknn-toolkit2 requires torch<=2.4.0 and opencv-python, which would replace the installed torch and cv2
     check_requirements("rknn-toolkit2>=2.3.2,<2.5", cmds="--no-deps")
     # numpy 2.2 removed the NumPy 1 type promotion that onnx2rknn() builds with, and protobuf>=7 fails those builds;
-    # onnx and onnxruntime come from the preceding ONNX export
+    # onnx comes from the preceding ONNX export
     check_requirements(
         [
             "setuptools<82",
@@ -36,6 +36,7 @@ def check_rknn_requirements():
             "tqdm>=4.64.1",
             "ruamel.yaml>=0.17.21",
             "fast-histogram>=0.11",
+            ONNXRUNTIME_BUILDS,
         ]
     )
 
@@ -77,7 +78,7 @@ def onnx2rknn(
         RuntimeError: If an RKNN Toolkit API call fails.
     """
     use_int8 = quantize == 8
-    int8_only = name in {"rv1103", "rv1106", "rv1103b", "rv1106b"}
+    int8_only = name in RKNN_INT8_CHIPS
     if int8_only and not use_int8:
         raise ValueError(
             f"Rockchip target '{name}' requires quantize=8. Use a target that supports floating-point builds "
@@ -101,8 +102,6 @@ def onnx2rknn(
 
     from rknn.api import RKNN
 
-    rknn = RKNN(verbose=False)
-    config = {"mean_values": [[0, 0, 0]], "std_values": [[255, 255, 255]], "target_platform": name}
     outputs = None
     if use_int8 and head:
         import onnx
@@ -111,21 +110,26 @@ def onnx2rknn(
 
         graph = onnx.load(onnx_file).graph
         outputs = head_outputs(graph, head)
-    _check_rknn_return(rknn.config(**config), "config")
-    _check_rknn_return(rknn.load_onnx(model=onnx_file, outputs=outputs or None), "load_onnx")
-    build_kwargs = {"do_quantization": use_int8}
-    if use_int8:
-        build_kwargs.update(dataset=str(dataset), auto_hybrid=not int8_only)  # INT8-only NPUs have no FP16 layers
-    promotion = np._get_promotion_state()
-    np._set_promotion_state("legacy")  # with NumPy 2 type promotion, auto_hybrid keeps no layer in floating point
+    rknn = RKNN(verbose=False)
     try:
-        _check_rknn_return(rknn.build(**build_kwargs, rknn_batch_size=batch), "build")
+        config = {"mean_values": [[0, 0, 0]], "std_values": [[255, 255, 255]], "target_platform": name}
+        _check_rknn_return(rknn.config(**config), "config")
+        _check_rknn_return(rknn.load_onnx(model=onnx_file, outputs=outputs or None), "load_onnx")
+        build_kwargs = {"do_quantization": use_int8}
+        if use_int8:
+            build_kwargs.update(dataset=str(dataset), auto_hybrid=not int8_only)  # INT8-only NPUs have no FP16 layers
+        promotion = np._get_promotion_state()
+        np._set_promotion_state("legacy")  # with NumPy 2 type promotion, auto_hybrid keeps no layer in floating point
+        try:
+            _check_rknn_return(rknn.build(**build_kwargs, rknn_batch_size=batch), "build")
+        finally:
+            np._set_promotion_state(promotion)
+        output_dir = Path(output_dir).resolve()  # rmtree refuses a symlinked directory
+        shutil.rmtree(output_dir, ignore_errors=True)  # a re-export would keep another chip's model and INT8 tail
+        output_dir.mkdir(parents=True)
+        _check_rknn_return(rknn.export_rknn(str(output_dir / f"{Path(onnx_file).stem}-{name}.rknn")), "export_rknn")
     finally:
-        np._set_promotion_state(promotion)
-    output_dir = Path(output_dir).resolve()  # rmtree refuses a symlinked directory
-    shutil.rmtree(output_dir, ignore_errors=True)  # a re-export would keep another chip's model and INT8 tail
-    output_dir.mkdir(parents=True)
-    _check_rknn_return(rknn.export_rknn(str(output_dir / f"{Path(onnx_file).stem}-{name}.rknn")), "export_rknn")
+        rknn.release()
     if outputs:
         save_head_tail(onnx_file, output_dir, outputs, graph)
     if metadata:

@@ -47,7 +47,7 @@ class TensorFlowBackend(BaseBackend):
 
         if self.format == "saved_model":
             LOGGER.info(f"Loading {weight} for TensorFlow SavedModel inference...")
-            self.model = tf.saved_model.load(weight)
+            self.model = tf.saved_model.load(str(weight))
         else:  # pb
             LOGGER.info(f"Loading {weight} for TensorFlow GraphDef inference...")
             from ultralytics.utils.export.tensorflow import gd_outputs

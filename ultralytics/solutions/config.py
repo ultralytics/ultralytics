@@ -29,12 +29,12 @@ class SolutionConfig:
         colormap (int, optional): OpenCV colormap constant for visual overlays (e.g., cv2.COLORMAP_DEEPGREEN).
         show_in (bool): Whether to display count number for objects entering the region.
         show_out (bool): Whether to display count number for objects leaving the region.
-        up_angle (float): Upper angle threshold used in pose-based workouts monitoring.
-        down_angle (float): Lower angle threshold used in pose-based workouts monitoring.
+        up_angle (float): Upper angle threshold used in pose-based workout monitoring.
+        down_angle (float): Lower angle threshold used in pose-based workout monitoring.
         kpts (list[int]): Keypoint indices to monitor, e.g., for pose analytics.
         analytics_type (str): Type of analytics chart to generate ("line", "bar", "pie", or "area").
         figsize (tuple[float, float], optional): Chart width and height in inches at 100 pixels per inch.
-        blur_ratio (float): Ratio used to blur objects in the video frames (0.0 to 1.0).
+        blur_ratio (float): Ratio used to blur objects in the video frames (0.1 to 1.0).
         vision_point (tuple[int, int]): Reference point for directional tracking or perspective drawing.
         crop_dir (str): Directory path to save cropped detection images.
         json_file (str, optional): Path to a JSON file containing data for parking areas.
@@ -42,7 +42,7 @@ class SolutionConfig:
         records (int): Number of detection records to send email alerts.
         fps (float): Frame rate (Frames Per Second) for speed estimation calculation.
         max_hist (int): Maximum number of historical points or states stored per tracked object for speed estimation.
-        meter_per_pixel (float): Scale for real-world measurement, used in speed or distance calculations.
+        meter_per_pixel (float): Scale for real-world measurement, used in speed estimation.
         max_speed (int): Maximum speed in km/h; speed estimates above this value are capped.
         show (bool): Whether to display the visual output on screen.
         iou (float, optional): NMS IoU threshold; None uses the predict default.
@@ -51,8 +51,7 @@ class SolutionConfig:
         max_det (int, optional): Maximum detections per image. None uses the predict default, including higher
             checkpoint limits.
         quantize (int | str | None): Inference precision, e.g. 16 (FP16). Only PyTorch and TorchScript models compute in
-            it, and only off CPU; elsewhere the artifact and runtime decide, though 16 rounds OpenVINO inputs. Replaces
-            the deprecated half flag.
+            it, and only off CPU; elsewhere the artifact and runtime decide. Replaces the deprecated half flag.
         imgsz (int): Input image size for inference.
         tracker (str | None): Path to tracking configuration YAML file, or None to predict without tracking, the default
             for solutions that read no track IDs.
@@ -60,7 +59,7 @@ class SolutionConfig:
         data (str): Path to image directory used for similarity search.
 
     Methods:
-        update: Update the configuration with user-defined keyword arguments and raise error on invalid keys.
+        update: Update the configuration with user-defined keyword arguments and raise an error on invalid keys.
 
     Examples:
         >>> from ultralytics.solutions.config import SolutionConfig
@@ -121,7 +120,7 @@ class SolutionConfig:
             from ultralytics.utils import deprecation_warn
 
             deprecation_warn("half", "quantize")
-            kwargs["quantize"] = 16 if kwargs.pop("half") else None
+            kwargs.setdefault("quantize", 16 if kwargs.pop("half") else None)
         for key, value in kwargs.items():
             if hasattr(self, key):
                 setattr(self, key, value)

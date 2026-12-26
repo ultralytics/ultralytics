@@ -125,7 +125,7 @@ Any app that supports remote MCP servers with OAuth can connect: add the server 
 
 ## Verify the Connection
 
-Ask “Which Ultralytics account am I connected to, and how many datasets do I have?” The assistant can answer with `account_summary` using only **View**. Check the username before asking it to make changes. For a team project, include the project URL.
+Ask "Which Ultralytics account am I connected to, and how many datasets do I have?" The assistant can answer with `account_summary` using only **View**. Check the username before asking it to make changes. For a team project, include the project URL.
 
 ## What the Assistant Can Do
 

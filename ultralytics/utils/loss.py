@@ -557,7 +557,9 @@ class v8SegmentationLoss(v8DetectionLoss):
                 if not self.overlap:
                     # Count covered pixels per image with integers for deterministic index_add_ on MPS.
                     counts = torch.zeros(batch_size, 1, *size, dtype=torch.int32, device=self.device)
-                    present = counts.index_add_(0, batch["batch_idx"].view(-1).long(), (present != 0).int())
+                    present = counts.index_add_(
+                        0, batch["batch_idx"].view(-1).long().to(self.device), (present != 0).int()
+                    )
                 sem_masks = masks.new_zeros(batch_size, self.nc, *size)
                 sem_masks.scatter_(1, sem_idx.long(), (present != 0).float())  # zero at uncovered pixels
 
@@ -767,10 +769,10 @@ class v8PoseLoss(v8DetectionLoss):
 
     def _batch_keypoints(self, batch: dict[str, Any], batch_size: int, imgsz: torch.Tensor) -> torch.Tensor:
         """Pad ground-truth keypoints into per-image pixel slots (batch_size, max_objects, K, 3) in batch order."""
-        keypoints = batch["keypoints"].to(self.device).float()
+        keypoints = batch["keypoints"].float().to(self.device)
         if keypoints.shape[-1] == 2:  # no visibility flag: every keypoint counts
             keypoints = torch.cat((keypoints, torch.ones_like(keypoints[..., :1])), -1)
-        batch_idx = batch["batch_idx"].flatten().long()
+        batch_idx = batch["batch_idx"].flatten().long().to(self.device)
         counts = torch.bincount(batch_idx, minlength=batch_size)
         batched = keypoints.new_zeros((batch_size, int(counts.max()), *keypoints.shape[1:]))
         within_idx = torch.arange(len(batch_idx), device=keypoints.device) - (counts.cumsum(0) - counts)[batch_idx]
@@ -957,8 +959,8 @@ class v8OBBLoss(v8DetectionLoss):
             mask_gt = gt_bboxes.sum(2, keepdim=True).gt_(0.0)
         except RuntimeError as e:
             raise TypeError(
-                "ERROR ❌ OBB dataset incorrectly formatted or not a OBB dataset.\n"
-                "This error can occur when incorrectly training a 'OBB' model on a 'detect' dataset, "
+                "ERROR ❌ OBB dataset incorrectly formatted or not an OBB dataset.\n"
+                "This error can occur when incorrectly training an 'OBB' model on a 'detect' dataset, "
                 "i.e. 'yolo train model=yolo26n-obb.pt data=coco8.yaml'.\nVerify your dataset is a "
                 "correctly formatted 'OBB' dataset using 'data=dota8.yaml' "
                 "as an example.\nSee https://docs.ultralytics.com/datasets/obb for help."

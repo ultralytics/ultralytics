@@ -8,7 +8,6 @@ import gc
 import os
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -138,7 +137,7 @@ SOLUTIONS_HELP_MSG = f"""
     9. Monitor parking occupancy (create JSON annotations first via Python ParkingPtsSelection)
         yolo solutions parking source="path/to/video.mp4" json_file="bounding_boxes.json"
 
-    10. Streamlit real-time webcam inference GUI
+    10. Run live inference on a webcam, videos or images from a local web page
         yolo solutions inference
     """
 CLI_HELP_MSG = f"""
@@ -405,8 +404,8 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
 
     This function validates the types and values of configuration arguments, ensuring correctness and converting them if
     necessary. It checks for specific key types defined in global variables such as `CFG_FLOAT_KEYS`,
-    `CFG_FRACTION_KEYS`, `CFG_INT_KEYS`, `CFG_BOOL_KEYS`, and `CFG_STR_KEYS`, plus the `scale`, `compile`, `amp`, and
-    `quantize` arguments.
+    `CFG_FRACTION_KEYS`, `CFG_INT_KEYS`, `CFG_BOOL_KEYS`, and `CFG_STR_KEYS`, plus the `scale`, `tile`, `compile`,
+    `amp`, and `quantize` arguments.
 
     Args:
         cfg (dict): Configuration dictionary to validate.
@@ -455,13 +454,11 @@ def check_cfg(cfg: dict, hard: bool = True) -> None:
                 cfg[k] = float(v)
             elif k == "scale":
                 if isinstance(v, (list, tuple)):
-                    if len(v) != 2 or not all(isinstance(x, (int, float)) for x in v):
-                        if hard:
-                            raise TypeError(
-                                f"'{k}={v}' is of invalid type {type(v).__name__}. "
-                                f"Valid '{k}' types are int, float, or a tuple/list of two floats (i.e. '{k}=(0.5, 2.0)')"
-                            )
-                        continue
+                    if hard and (len(v) != 2 or not all(isinstance(x, FLOAT_OR_INT) for x in v)):
+                        raise TypeError(
+                            f"'{k}={v}' is of invalid type {type(v).__name__}. "
+                            f"Valid '{k}' types are int, float, or a tuple/list of two floats (i.e. '{k}=(0.5, 2.0)')"
+                        )
                     continue
                 elif not isinstance(v, FLOAT_OR_INT):
                     if hard:
@@ -851,7 +848,7 @@ def handle_yolo_solutions(args: list[str]) -> None:
         Run analytics with custom configuration:
         >>> handle_yolo_solutions(["analytics", "conf=0.25", "source=path/to/video.mp4"])
 
-        Run inference with custom configuration, requires Streamlit version 1.29.0 or higher.
+        Serve the live inference web page with a custom model:
         >>> handle_yolo_solutions(["inference", "model=yolo26n.pt"])
 
     Notes:
@@ -863,8 +860,7 @@ def handle_yolo_solutions(args: list[str]) -> None:
         - Video processing can be interrupted by pressing 'q'
         - Processes video frames sequentially and saves output in .avi format
         - If no source is specified, downloads and uses a default sample video
-        - The inference solution will be launched using the 'streamlit run' command.
-        - The Streamlit app file is located in the Ultralytics package directory.
+        - The inference solution serves a local web page until interrupted with CTRL+C
     """
     from ultralytics.solutions.config import SolutionConfig
 
@@ -901,21 +897,12 @@ def handle_yolo_solutions(args: list[str]) -> None:
         solution_name = "count"  # Default for invalid solution
 
     if solution_name == "inference":
-        checks.check_requirements("streamlit>=1.29.0")
-        if ignored := sorted(set(overrides) - {"model", "imgsz", "conf", "iou"}):
+        from ultralytics import solutions
+
+        supported = {"model", "imgsz", "conf", "iou"}
+        if ignored := sorted(set(overrides) - supported):
             LOGGER.warning(f"'yolo solutions inference' only supports model, imgsz, conf and iou; ignoring {ignored}.")
-        LOGGER.info("💡 Loading Ultralytics live inference app...")
-        subprocess.run(
-            [  # Run subprocess with Streamlit custom argument
-                "streamlit",
-                "run",
-                str(ROOT / "solutions/streamlit_inference.py"),
-                "--server.headless",
-                "true",
-                *(f"{k}={v}" for k, v in overrides.items() if k in {"model", "imgsz", "conf", "iou"}),
-            ],
-            check=False,
-        )
+        solutions.Inference(**{k: v for k, v in overrides.items() if k in supported}).inference()
     else:
         import cv2  # Only needed for cap and vw functionality
 

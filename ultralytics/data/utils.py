@@ -60,12 +60,20 @@ DATASET_KEY_TYPES = {  # dataset YAML keys and their permitted types
     "train": (str, list),
     "val": (str, list),
     "test": (str, list),
+    "minival": (str, list),
     "names": (list, dict),
     "kpt_shape": (list,),
     "flip_idx": (list,),
 }
 
 DEPTH_PNG_SCALE = 1000  # uint16 millimeters by default; zero is invalid
+
+
+def check_depth_scale(scale: float) -> float:
+    """Validate that a depth scale factor is a positive finite number."""
+    if not isinstance(scale, (int, float)) or isinstance(scale, bool) or not np.isfinite(scale) or scale <= 0:
+        raise ValueError("Depth scale must be a positive finite number")
+    return scale
 
 
 def tile_windows(
@@ -93,8 +101,7 @@ def save_depth_png(path: str | Path, depth: np.ndarray, scale: float = DEPTH_PNG
         ValueError: If scale is not a positive finite number, depth is not 2D, or scaled depth exceeds the uint16 range.
         OSError: If the PNG cannot be written.
     """
-    if not isinstance(scale, (int, float)) or isinstance(scale, bool) or not np.isfinite(scale) or scale <= 0:
-        raise ValueError("Depth scale must be a positive finite number")
+    check_depth_scale(scale)
     depth = np.asarray(depth, dtype=np.float32)
     while depth.ndim > 2 and 1 in depth.shape:  # preserve both spatial dimensions, including one-pixel axes
         depth = depth.squeeze(axis=depth.shape.index(1))
@@ -134,8 +141,7 @@ def load_depth(path: str | Path, scale: float = DEPTH_PNG_SCALE) -> np.ndarray:
         if depth.ndim != 2 or depth.dtype.kind != "f":
             raise ValueError(f"Depth map {path} must be a 2D floating-point NPY array")
         return np.nan_to_num(depth.astype(np.float32, copy=False), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
-    if not isinstance(scale, (int, float)) or isinstance(scale, bool) or not np.isfinite(scale) or scale <= 0:
-        raise ValueError("Depth scale must be a positive finite number")
+    check_depth_scale(scale)
     with Image.open(path) as image:
         if image.format != "PNG" or image.mode not in {"I", "I;16"}:
             raise ValueError(f"Depth PNG {path} must be a 2D uint16 map")
@@ -281,9 +287,9 @@ def check_image(im_file: str) -> tuple[int, int]:
         AssertionError: If the image size is less than 10 pixels in any dimension or the format is invalid.
         OSError: If a JPEG without an end-of-image marker is truncated.
     """
-    im = Image.open(im_file)
-    im.verify()  # PIL verify
-    shape = exif_size(im)  # image size
+    with Image.open(im_file) as im:
+        im.verify()  # PIL verify
+        shape = exif_size(im)  # image size
     shape = (shape[1], shape[0])  # hw
     assert (shape[0] > 9) & (shape[1] > 9), f"image size {shape} <10 pixels"
     assert im.format.lower() in IMG_FORMATS | {"jpeg2000"}, f"Invalid image format {im.format}. {FORMATS_HELP_MSG}"
@@ -358,9 +364,7 @@ def verify_image_depth(args: tuple) -> tuple:
             assert depth.ndim == 2 and depth.dtype.kind == "f", "depth NPY must be 2D and floating-point"
             depth_shape = depth.shape
         else:
-            assert (
-                isinstance(scale, (int, float)) and not isinstance(scale, bool) and np.isfinite(scale) and scale > 0
-            ), "depth_scale must be a positive finite number"
+            check_depth_scale(scale)
             with Image.open(depth_file) as depth:
                 assert depth.format == "PNG" and depth.mode in {"I", "I;16"}, (
                     f"depth map {depth_file} must be an integer grayscale PNG"
@@ -539,14 +543,14 @@ def visualize_image_annotations(image_path: str, txt_path: str, label_map: dict[
     """
     from ultralytics.utils.plotting import Annotator, colors
 
-    with Image.open(image_path) as image:
-        img = ImageOps.exif_transpose(image)
-        annotator = Annotator(img, line_width=2, example=str(label_map))
+    img = _exif_jpeg(image_path)
+    annotator = Annotator(img, line_width=2, example=str(label_map))
     with open(txt_path, encoding="utf-8") as file:
         for line in file:
-            class_id, x, y, w, h = map(float, line.split())
-            box = xywhn2xyxy(np.array([x, y, w, h]), *img.size)
-            annotator.box_label(box, label_map[int(class_id)], colors(int(class_id), True))
+            if parts := line.split():
+                class_id, x, y, w, h = map(float, parts)
+                box = xywhn2xyxy(np.array([x, y, w, h]), *img.size)
+                annotator.box_label(box, label_map[int(class_id)], colors(int(class_id), True))
     annotator.show()
 
 
@@ -567,9 +571,8 @@ def polygon2mask(
             `color`.
     """
     mask = np.zeros(imgsz, dtype=np.uint8)
-    polygons = np.asarray(polygons, dtype=np.int32)
-    polygons = polygons.reshape((polygons.shape[0], -1, 2))
-    cv2.fillPoly(mask, polygons, color=color)
+    if polygons := [np.asarray(p, dtype=np.int32).reshape(-1, 2) for p in polygons if len(p)]:
+        cv2.fillPoly(mask, polygons, color=color)
     nh, nw = (imgsz[0] // downsample_ratio, imgsz[1] // downsample_ratio)
     # Note: fillPoly first then resize is trying to keep the same loss calculation method when mask-ratio=1
     return cv2.resize(mask, (nw, nh)) if downsample_ratio != 1 else mask
@@ -709,7 +712,9 @@ def convert_ndjson_to_yolo_if_needed(
     """
     data = normalize_platform_uri(data)  # accept Platform web URLs (https://platform.ultralytics.com/.../datasets/...)
     data_str = str(data)
-    if clean_url(data_str).endswith(".ndjson") or (data_str.lower().startswith("ul://") and "/datasets/" in data_str):
+    if clean_url(data_str).lower().endswith(".ndjson") or (
+        data_str.lower().startswith("ul://") and "/datasets/" in data_str
+    ):
         import asyncio
 
         from ultralytics.data.converter import convert_ndjson_to_yolo
@@ -734,7 +739,7 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
         (dict[str, Any]): Parsed dataset information and paths.
     """
     dataset = str(dataset)
-    if "://" not in dataset and not Path(dataset).exists() and Path(dataset).suffix not in {".yaml", ".yml"}:
+    if "://" not in dataset and not Path(dataset).exists() and Path(dataset).suffix.lower() not in {".yaml", ".yml"}:
         # allow bare dataset names, e.g. 'coco8' -> 'coco8.yaml', 'DOTAv1.5' -> 'DOTAv1.5.yaml'
         dataset = next((f"{dataset}{x}" for x in (".yaml", ".yml") if check_file(f"{dataset}{x}", hard=False)), dataset)
     file = Path(check_file(dataset))
@@ -753,11 +758,6 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
     data = YAML.load(file, append_filename=True)  # dictionary
 
     # Checks
-    for key, valid_types in DATASET_KEY_TYPES.items():
-        if data.get(key) is not None and not isinstance(data[key], valid_types):
-            expected = " or ".join(t.__name__ for t in valid_types)
-            raise TypeError(f"{dataset} '{key}' must be {expected}, not {type(data[key]).__name__}")
-
     for k in "train", "val":
         if k not in data:
             if k != "val" or "validation" not in data:
@@ -766,6 +766,10 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
                 )
             LOGGER.warning("renaming data YAML 'validation' key to 'val' to match YOLO format.")
             data["val"] = data.pop("validation")  # replace 'validation' key with 'val' key
+    for key, valid_types in DATASET_KEY_TYPES.items():
+        if data.get(key) is not None and not isinstance(data[key], valid_types):
+            expected = " or ".join(t.__name__ for t in valid_types)
+            raise TypeError(f"{dataset} '{key}' must be {expected}, not {type(data[key]).__name__}")
     if split and not data.get(split):
         raise FileNotFoundError(f"{dataset} '{split}:' images not found ❌")
     # `names` compared to None, not membership: a bare `names:` parses to None and len(None) below
@@ -790,7 +794,7 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
     data["names"] = check_class_names(data["names"])
     if not Colors.parse(data.get("colors")):  # a malformed list warns once here and never reaches model or plots
         data.pop("colors", None)
-    data["channels"] = data.get("channels", 3)  # get image channels, default to 3
+    data["channels"] = data.get("channels") or 3  # get image channels, default to 3
 
     # Resolve paths
     path = Path(extract_dir or data.get("path") or Path(data.get("yaml_file", "")).parent)  # dataset root
@@ -826,16 +830,15 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
                     m += f"\nNote dataset download directory is '{datasets_dir}'. You can update this in '{SETTINGS_FILE}'"
                 raise FileNotFoundError(m)
             t = time.time()
-            r = None  # success
             if s.lower().startswith("http") and clean_url(s).lower().endswith(
                 (".zip", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".txz", ".tbz2")
             ):  # URL
                 safe_download(url=s, dir=datasets_dir, delete=True)
             else:  # python script
                 exec(s, {"yaml": data})  # noqa: S102
-            dt = f"({round(time.time() - t, 1)}s)"
-            s = f"success ✅ {dt}, saved to {colorstr('bold', datasets_dir)}" if r in {0, None} else f"failure {dt} ❌"
-            LOGGER.info(f"Dataset download {s}\n")
+            LOGGER.info(
+                f"Dataset download success ✅ ({time.time() - t:.1f}s), saved to {colorstr('bold', datasets_dir)}\n"
+            )
     if data.get("masks_dir") is None and (path / "masks").is_dir():  # after download so scripts can create it
         data["masks_dir"] = "masks"  # PNG semantic masks in the default folder select SemanticDataset
 
@@ -843,7 +846,7 @@ def check_det_dataset(dataset: str | Path, autodownload: bool = True, split: str
 
 
 def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
-    """Check a classification dataset such as Imagenet.
+    """Check a classification dataset such as ImageNet.
 
     This function accepts a `dataset` name and attempts to retrieve the corresponding dataset information. If the
     dataset is not found locally, it attempts to download the dataset from the internet and save it locally. A detection
@@ -911,16 +914,8 @@ def check_cls_dataset(dataset: str | Path, split: str = "") -> dict[str, Any]:
 
         data_dir = split_classify_dataset(data_dir, train_ratio=0.8)
     train_set = data_dir / "train"
-    val_set = (
-        data_dir / "val"
-        if (data_dir / "val").exists()
-        else data_dir / "validation"
-        if (data_dir / "validation").exists()
-        else data_dir / "valid"
-        if (data_dir / "valid").exists()
-        else None
-    )  # data/test or data/val
-    test_set = data_dir / "test" if (data_dir / "test").exists() else None  # data/val or data/test
+    val_set = next((p for d in ("val", "validation", "valid") if (p := data_dir / d).is_dir()), None)
+    test_set = data_dir / "test" if (data_dir / "test").is_dir() else None
     if split in {"val", "test"} and not (val_set or test_set):
         raise FileNotFoundError(
             f"No 'val' or 'test' split in {data_dir} ❌. Add a 'val' directory of class directories."
@@ -985,7 +980,7 @@ def compress_one_image(f: str | Path, f_new: str | Path | None = None, max_dim: 
     try:  # use PIL
         Image.MAX_IMAGE_PIXELS = None  # Fix DecompressionBombError, allow optimization of image > ~178.9 million pixels
         im = _exif_jpeg(f)  # JPEG save drops EXIF, so bake the orientation into the pixels
-        if im.mode in {"RGBA", "LA"}:  # Convert to RGB if needed (for JPEG)
+        if im.mode in {"RGBA", "LA", "P", "PA"}:  # Convert to RGB if needed (for JPEG)
             im = im.convert("RGB")
         r = max_dim / max(im.height, im.width)  # ratio
         if r < 1.0:  # image too large

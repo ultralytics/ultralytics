@@ -30,7 +30,6 @@ from ultralytics.utils import (
     AUTOINSTALL,
     GIT,
     IS_COLAB,
-    IS_DOCKER,
     IS_JUPYTER,
     IS_PIP_PACKAGE,
     LINUX,
@@ -306,14 +305,14 @@ def check_imgsz(imgsz, stride=32, min_dim=1, max_dim=2, floor=0):
 
 @functools.lru_cache
 def check_uv():
-    """Return True if the uv package manager is installed and can run successfully."""
+    """Return the path to a working uv executable, or None if uv is unavailable."""
+    uv = shutil.which("uv") or str(Path(sys.executable).with_name("uv.exe" if WINDOWS else "uv"))
     try:
-        return subprocess.run(["uv", "-V"], capture_output=True, check=False).returncode == 0
-    except FileNotFoundError:
-        return False
+        return uv if subprocess.run([uv, "-V"], capture_output=True, check=False).returncode == 0 else None
+    except OSError:
+        return None
 
 
-@functools.lru_cache
 def check_version(
     current: str = "0.0.0",
     required: str = "0.0.0",
@@ -347,6 +346,10 @@ def check_version(
 
         Check if current version is between 20.04 and 22.04 (both exclusive)
         >>> check_version(current="21.10", required=">20.04,<22.04")
+
+    Notes:
+        Never cache this function, e.g. with `functools.lru_cache`. Packages can be installed or updated while Python
+        runs, such as from a notebook, and a cached result would keep reporting the old state.
     """
     if not current:  # if current is '' or None
         LOGGER.warning(f"invalid check_version({current}, {required}) requested, please check values.")
@@ -444,7 +447,7 @@ def check_pip_update_available():
             from ultralytics import __version__
 
             latest = check_latest_pypi_version()
-            if check_version(__version__, f"<{latest}"):  # check if current version is < latest version
+            if latest and check_version(__version__, f"<{latest}"):  # check if current version is < latest version
                 LOGGER.info(
                     f"New https://pypi.org/project/ultralytics/{latest} available 😃 "
                     f"Update with 'pip install -U ultralytics'"
@@ -657,14 +660,14 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             pkgs.append(pkg)
 
     @Retry(times=2, delay=1)
-    def attempt_install(packages, commands, use_uv):
+    def attempt_install(packages, commands, uv):
         """Attempt package installation with uv if available, falling back to pip."""
-        if use_uv:
+        if uv:
             # Use --python to explicitly target current interpreter (venv or system)
             # This ensures correct installation when VIRTUAL_ENV env var isn't set
             return subprocess.check_output(
                 [
-                    "uv",
+                    uv,
                     "pip",
                     "install",
                     "--no-cache-dir",
@@ -692,8 +695,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
             try:
                 t = time.time()
                 assert is_online(), "AutoUpdate skipped (offline)"
-                use_uv = check_uv()
-                LOGGER.info(attempt_install(packages, cmds, use_uv=use_uv))
+                LOGGER.info(attempt_install(packages, cmds, uv=check_uv()))
                 dt = time.time() - t
                 LOGGER.info(f"{prefix} AutoUpdate success ✅ {dt:.1f}s")
                 LOGGER.warning(
@@ -716,11 +718,7 @@ def check_requirements(requirements=ROOT.parent / "requirements.txt", exclude=()
 
 
 def check_executorch_requirements():
-    """Check and install ExecuTorch requirements including platform-specific dependencies."""
-    # BUG executorch build on arm64 Docker requires packaging>=22.0 https://github.com/pypa/setuptools/issues/4483
-    if LINUX and ARM64 and IS_DOCKER:
-        check_requirements("packaging>=22.0")
-
+    """Check and install ExecuTorch requirements."""
     # executorch>=1.5 no longer declares its torch floor and its runtime fails below torch 2.13 with "tensor does not
     # have a device", so cap it where pip can no longer pair the two itself
     executorch = "executorch" if check_version(TORCH_VERSION, "2.13.0") else "executorch<1.5"
@@ -1152,8 +1150,6 @@ def check_amp(model):
 
 def check_multiple_install():
     """Check if there are multiple Ultralytics installations."""
-    import sys
-
     try:
         result = subprocess.run(
             [sys.executable, "-m", "pip", "show", "ultralytics"], capture_output=True, text=True, check=False

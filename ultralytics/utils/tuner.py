@@ -12,7 +12,7 @@ from ultralytics.utils import DEFAULT_CFG, DEFAULT_CFG_DICT, LOGGER, NUM_THREADS
 RAY_SEARCH_ALG_REQUIREMENTS = {
     "random": None,
     "ax": "ax-platform<1.3",  # Ray Tune reads Objective.metric, removed in ax-platform 1.3
-    "bayesopt": "bayesian-optimization==1.4.3",
+    "bayesopt": "bayesian-optimization<2",
     "bohb": ["hpbandster", "ConfigSpace"],
     "hyperopt": "hyperopt",
     "nevergrad": "nevergrad",
@@ -143,7 +143,7 @@ def _resolve_ray_search_alg(search_alg, metric, space, iterations):
                     else:
                         raise TypeError(
                             f"TuneBOHB does not support parameters of type {type(domain).__name__} "
-                            f"with sampler type {type(domain.sampler).__name__}."
+                            f"with sampler type {type(sampler).__name__}."
                         )
                 if is_str:
                     from ray.tune.search.bohb.bohb_search import TuneBOHB
@@ -225,7 +225,7 @@ def run_ray_tune(
         raise ValueError(f"Ray Tune trains each trial on one GPU, not device={train_args['device']}")
     LOGGER.info("💡 Learn about RayTune at https://docs.ultralytics.com/integrations/ray-tune")
     try:
-        checks.check_requirements(["ray>=2.41.0", "ray[tune]"], constrain=["pydantic>=2.0,<2.12"])
+        checks.check_requirements(["ray>=2.41.0", "ray[tune]", "pydantic>=2.0"])
 
         import ray
         from ray import tune
@@ -242,7 +242,7 @@ def run_ray_tune(
     # Put the model in ray store
     task = model.task
     model_in_store = ray.put(model)
-    base_name = train_args.get("name", "tune")
+    base_name = train_args.pop("name", None) or "tune"
 
     def _tune(config):
         """Train the YOLO model with the specified hyperparameters and return results."""
@@ -284,7 +284,7 @@ def run_ray_tune(
     if "data" not in train_args:
         LOGGER.warning(f'Data not provided, using default "data={data}".')
     cfg = get_cfg(DEFAULT_CFG, {**train_args, "task": task, "exist_ok": train_args.pop("resume", False)})
-    tune_dir = get_save_dir(cfg, name=train_args.pop("name", "tune"))  # runs/{task}/{name}, resume w/ same dir
+    tune_dir = get_save_dir(cfg, name=base_name)  # runs/{task}/{name}, resume w/ same dir
     restore = tune.Tuner.can_restore(tune_dir)
     metric = TASK2METRIC[task]
     if not restore:

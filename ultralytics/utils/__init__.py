@@ -85,7 +85,7 @@ REQUEST_HEADERS = {"User-Agent": f"ultralytics/{__version__} (https://ultralytic
 # Configurable Platform URL for debugging (e.g. ULTRALYTICS_PLATFORM_URL=http://localhost:3000)
 PLATFORM_URL = os.getenv("ULTRALYTICS_PLATFORM_URL", "https://platform.ultralytics.com").rstrip("/")
 DEFAULT_CFG_PATH = ROOT / "cfg/default.yaml"
-NUM_THREADS = min(8, max(1, os.cpu_count() - 1))  # number of YOLO multiprocessing threads
+NUM_THREADS = min(8, max(1, (os.cpu_count() or 1) - 1))  # number of YOLO multiprocessing threads
 AUTOINSTALL = env_bool("YOLO_AUTOINSTALL", True)  # global auto-install mode
 VERBOSE = env_bool("YOLO_VERBOSE", True)  # global verbose mode
 SAFE_LOAD = env_bool("ULTRALYTICS_SAFE_LOAD")  # opt-in weights_only model loading
@@ -98,17 +98,14 @@ PYTHON_VERSION = platform.python_version()
 TORCH_VERSION = str(torch.__version__)  # Normalize torch.__version__ (PyTorch>1.9 returns TorchVersion objects)
 TORCHVISION_VERSION = importlib.metadata.version("torchvision")  # faster than importing torchvision
 IS_VSCODE = os.environ.get("TERM_PROGRAM") == "vscode"
-RKNN_CHIPS = frozenset(
+RKNN_INT8_CHIPS = frozenset({"rv1103", "rv1106", "rv1103b", "rv1106b"})  # INT8-only Rockchip processors
+RKNN_CHIPS = RKNN_INT8_CHIPS | frozenset(
     {
         "rk3588",
         "rk3576",
         "rk3566",
         "rk3568",
         "rk3562",
-        "rv1103",
-        "rv1106",
-        "rv1103b",
-        "rv1106b",
         "rk2118",
         "rv1126b",
     }
@@ -200,13 +197,11 @@ os.environ["TORCH_CPP_LOG_LEVEL"] = "ERROR"  # suppress "NNPACK.cpp could not in
 # Centralized warning suppression
 warnings.filterwarnings("ignore", message="torch.distributed.reduce_op is deprecated")  # PyTorch deprecation
 warnings.filterwarnings("ignore", message="TRITON_DEFAULT_FP_FUSION is unset")  # torch 2.15 eager bmm, Triton 3.9
-warnings.filterwarnings("ignore", category=FutureWarning, module="timm")  # mobileclip timm.layers deprecation
 warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)  # ONNX/TorchScript export tracer warnings
 warnings.filterwarnings("ignore", category=FutureWarning, message="`torch.jit")  # TorchScript export/inference
 warnings.filterwarnings("ignore", category=UserWarning, message=".*prim::Constant.*")  # ONNX shape warning
 warnings.filterwarnings("ignore", category=DeprecationWarning, module="coremltools")  # CoreML np.bool deprecation
 warnings.filterwarnings("ignore", category=UserWarning, message="Output, .* has been renamed")  # CoreML output names
-warnings.filterwarnings("ignore", message="Number of distinct clusters")  # CoreML INT8 k-means palettization
 warnings.filterwarnings("ignore", category=UserWarning, message="No ccache found")  # PaddlePaddle import
 warnings.filterwarnings("ignore", category=UserWarning, message="Warning: Enabling `experimental")  # LiteRT calibration
 logging.getLogger("coremltools").setLevel(logging.ERROR)  # Suppress native binary load failures on non-macOS
@@ -1044,7 +1039,7 @@ def is_debian(codenames: list[str] | str | None = None) -> list[bool] | bool:
                 for codename in codenames
             ]
     except FileNotFoundError:
-        return [False] * len(codenames) if codenames else False
+        return [False] * len(codenames) if codenames is not None else False
 
 
 def is_colab():
@@ -1231,8 +1226,8 @@ def get_ubuntu_version():
     if is_ubuntu():
         try:
             with open("/etc/os-release") as f:
-                return re.search(r'VERSION_ID="(\d+\.\d+)"', f.read())[1]
-        except (FileNotFoundError, AttributeError):
+                return m[1] if (m := re.search(r'VERSION_ID="(\d+\.\d+)"', f.read())) else None
+        except FileNotFoundError:
             return None
 
 

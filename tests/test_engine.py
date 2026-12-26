@@ -21,18 +21,24 @@ from ultralytics.utils import ASSETS, DEFAULT_CFG, IS_RASPBERRYPI, WEIGHTS_DIR
 from ultralytics.utils.torch_utils import unwrap_model
 
 
-def test_func(*args, **kwargs):
-    """Test function used as a callback stub to verify callback registration."""
+def _callback(*args, **kwargs):
+    """Callback stub to verify callback registration."""
     print("callback test passed")
 
 
 def test_export(monkeypatch, tmp_path):
     """Test model exporting functionality by adding a callback and verifying its execution."""
     monkeypatch.chdir(tmp_path)
+    called = []
+
+    def on_export_start(*args, **kwargs):
+        called.append(True)
+
     exporter = Exporter()
-    exporter.add_callback("on_export_start", test_func)
-    assert test_func in exporter.callbacks["on_export_start"], "on_export_start callback not registered"
+    exporter.add_callback("on_export_start", on_export_start)
+    assert on_export_start in exporter.callbacks["on_export_start"], "on_export_start callback not registered"
     f = exporter(model=YOLO("yolo26n.yaml").model)
+    assert called, "on_export_start callback was not executed"
     YOLO(f)(SOURCE)  # exported model inference
 
 
@@ -56,17 +62,6 @@ def test_export(monkeypatch, tmp_path):
             WEIGHTS_DIR / "yolo26n-seg.pt",
         ),
         (
-            classify.ClassificationTrainer,
-            classify.ClassificationValidator,
-            classify.ClassificationPredictor,
-            "imagenet10",
-            "yolo26n-cls.yaml",
-            None,
-        ),
-        (obb.OBBTrainer, obb.OBBValidator, obb.OBBPredictor, "dota8.yaml", "yolo26n-obb.yaml", None),
-        (obb.OBBTrainer, obb.OBBValidator, obb.OBBPredictor, "dota8.yaml", "yolo11n-obb.yaml", None),  # DFL head
-        (pose.PoseTrainer, pose.PoseValidator, pose.PosePredictor, "coco8-pose.yaml", "yolo26n-pose.yaml", None),
-        (
             semantic.SemanticSegmentationTrainer,
             semantic.SemanticSegmentationValidator,
             semantic.SemanticSegmentationPredictor,
@@ -75,6 +70,17 @@ def test_export(monkeypatch, tmp_path):
             None,
         ),
         (depth.DepthTrainer, depth.DepthValidator, depth.DepthPredictor, "depth8.yaml", "yolo26-depth.yaml", None),
+        (
+            classify.ClassificationTrainer,
+            classify.ClassificationValidator,
+            classify.ClassificationPredictor,
+            "imagenet10",
+            "yolo26n-cls.yaml",
+            None,
+        ),
+        (pose.PoseTrainer, pose.PoseValidator, pose.PosePredictor, "coco8-pose.yaml", "yolo26n-pose.yaml", None),
+        (obb.OBBTrainer, obb.OBBValidator, obb.OBBPredictor, "dota8.yaml", "yolo26n-obb.yaml", None),
+        (obb.OBBTrainer, obb.OBBValidator, obb.OBBPredictor, "dota8.yaml", "yolo11n-obb.yaml", None),  # DFL head
     ],
 )
 @pytest.mark.skipif(IS_RASPBERRYPI, reason="Edge devices not intended for training")
@@ -93,8 +99,8 @@ def test_task(trainer_cls, validator_cls, predictor_cls, data, model, weights, t
 
     # Trainer, interrupted after the first epoch to leave a resumable checkpoint
     trainer = trainer_cls(overrides=overrides)
-    trainer.add_callback("on_train_start", test_func)
-    assert test_func in trainer.callbacks["on_train_start"], "on_train_start callback not registered"
+    trainer.add_callback("on_train_start", _callback)
+    assert _callback in trainer.callbacks["on_train_start"], "on_train_start callback not registered"
     trainer.add_callback("on_train_epoch_end", lambda t: setattr(t, "stop", True))
     trainer.final_eval = lambda: None
     trainer.train()
@@ -111,14 +117,14 @@ def test_task(trainer_cls, validator_cls, predictor_cls, data, model, weights, t
     cfg.data = data
     cfg.imgsz = 32
     val = validator_cls(args=cfg)
-    val.add_callback("on_val_start", test_func)
-    assert test_func in val.callbacks["on_val_start"], "on_val_start callback not registered"
+    val.add_callback("on_val_start", _callback)
+    assert _callback in val.callbacks["on_val_start"], "on_val_start callback not registered"
     val(model=trainer.best)
 
     # Predictor
     pred = predictor_cls(overrides={"imgsz": [64, 64]})
-    pred.add_callback("on_predict_start", test_func)
-    assert test_func in pred.callbacks["on_predict_start"], "on_predict_start callback not registered"
+    pred.add_callback("on_predict_start", _callback)
+    assert _callback in pred.callbacks["on_predict_start"], "on_predict_start callback not registered"
 
     # Determine model path for prediction
     model_path = weights if weights else trainer.best
@@ -232,24 +238,24 @@ def test_load_checkpoint_state_dict_rejected(ckpt, tmp_path):
         load_checkpoint(weight)
 
 
-def test_nan_recovery():
+def test_nan_recovery(tmp_path):
     """Test NaN loss detection and recovery during training."""
-    nan_injected = [False]
+    epochs = []
 
     def inject_nan(trainer):
         """Inject NaN into loss during batch processing to test recovery mechanism."""
-        if trainer.epoch == 1 and trainer.tloss is not None and not nan_injected[0]:
+        if trainer.epoch == 1 and trainer.tloss is not None and epochs.count(1) == 1:
             trainer.loss = torch.tensor(float("nan"))  # the loss _handle_nan_recovery checks at epoch end
-            nan_injected[0] = True
 
-    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 3}
+    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 3, "project": tmp_path}
     trainer = detect.DetectionTrainer(overrides=overrides)
+    trainer.add_callback("on_train_epoch_start", lambda t: epochs.append(t.epoch))
     trainer.add_callback("on_train_batch_end", inject_nan)
     trainer.train()
-    assert nan_injected[0], "NaN injection failed"
+    assert epochs == [0, 1, 1, 2], f"Expected epoch 1 NaN recovery retry, got epochs {epochs}"
 
 
-def test_checkpoint_fp16_overflow():
+def test_checkpoint_fp16_overflow(tmp_path):
     """Test a finite model whose weights overflow fp16 is still checkpointed (clamped) instead of skipped."""
 
     def inflate_ema(trainer):
@@ -257,7 +263,7 @@ def test_checkpoint_fp16_overflow():
         if trainer.ema is not None:
             next(iter(trainer.ema.ema.parameters())).data[0] = 1.0e5
 
-    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 2}
+    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 2, "project": tmp_path}
     trainer = detect.DetectionTrainer(overrides=overrides)
     trainer.add_callback("on_train_epoch_end", inflate_ema)
     trainer.train()
@@ -273,7 +279,7 @@ def test_checkpoint_fp16_overflow():
     )
 
 
-def test_checkpoint_nonfinite_ema_resync():
+def test_checkpoint_nonfinite_ema_resync(tmp_path):
     """Test a non-finite EMA on a finite model is resynced (not skipped) so the run still produces a checkpoint."""
 
     def poison_ema(trainer):
@@ -281,18 +287,19 @@ def test_checkpoint_nonfinite_ema_resync():
         if trainer.ema is not None:
             next(iter(trainer.ema.ema.parameters())).data[0] = float("inf")
 
-    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 2}
+    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 2, "project": tmp_path}
     trainer = detect.DetectionTrainer(overrides=overrides)
     trainer.add_callback("on_train_epoch_end", poison_ema)
     trainer.train()
     assert trainer.last.exists(), "no checkpoint saved when the EMA went non-finite on a finite model"
+    assert torch.isfinite(next(iter(trainer.ema.ema.parameters()))).all(), "live EMA was not resynced from model"
     model, _ = load_checkpoint(trainer.last)
     assert all(torch.isfinite(v).all() for v in model.state_dict().values() if isinstance(v, torch.Tensor)), (
         "saved checkpoint contains NaN/Inf"
     )
 
 
-def test_checkpoint_nonfinite_ema_and_model_sanitized():
+def test_checkpoint_nonfinite_ema_and_model_sanitized(tmp_path):
     """Test a tensor non-finite in both EMA and model is sanitized (not skipped) so the run still produces a checkpoint."""
 
     def poison_ema_and_model(trainer):
@@ -301,7 +308,7 @@ def test_checkpoint_nonfinite_ema_and_model_sanitized():
             next(iter(trainer.ema.ema.parameters())).data[0] = float("inf")
             next(iter(unwrap_model(trainer.model).parameters())).data[0] = float("nan")
 
-    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 1}
+    overrides = {"data": "coco8.yaml", "model": "yolo26n.yaml", "imgsz": 32, "epochs": 1, "project": tmp_path}
     trainer = detect.DetectionTrainer(overrides=overrides)
     trainer.add_callback("on_train_epoch_end", poison_ema_and_model)
     trainer.train()
@@ -344,11 +351,12 @@ def test_train_multi_custom_trainer_metrics_and_failure_keys(monkeypatch, tmp_pa
     assert results == {"coco8": {"fitness": 1.0}, "coco8-2": None}
 
 
-@pytest.mark.parametrize("pretrained,uses_weights", [(True, True), (False, False), (MODEL, True)])
-def test_setup_model_respects_pretrained_arg_for_pt_models(monkeypatch, pretrained, uses_weights):
+@pytest.mark.parametrize("pretrained", [True, False, MODEL])
+def test_setup_model_respects_pretrained_arg_for_pt_models(monkeypatch, pretrained):
     """Test .pt models use checkpoint config while respecting the pretrained argument."""
     captured = {}
     checkpoint_model = SimpleNamespace(yaml={"nc": 80})
+    pretrained_model = SimpleNamespace(yaml={"nc": 10})
     trainer = object.__new__(BaseTrainer)
     trainer.model = "yolo26n.pt"
     trainer.args = SimpleNamespace(pretrained=pretrained)
@@ -361,10 +369,12 @@ def test_setup_model_respects_pretrained_arg_for_pt_models(monkeypatch, pretrain
 
     trainer.get_model = fake_get_model
     monkeypatch.setattr(
-        "ultralytics.engine.trainer.load_checkpoint", lambda path: (checkpoint_model, {"checkpoint": True})
+        "ultralytics.engine.trainer.load_checkpoint",
+        lambda path: (pretrained_model if path == MODEL else checkpoint_model, {"checkpoint": True}),
     )
 
     trainer.setup_model()
 
+    expected = pretrained_model if pretrained == MODEL else (checkpoint_model if pretrained else None)
     assert captured["cfg"] == checkpoint_model.yaml, "Checkpoint config was not used"
-    assert captured["weights"] is (checkpoint_model if uses_weights else None), "Unexpected weights loaded"
+    assert captured["weights"] is expected, "Unexpected weights loaded"

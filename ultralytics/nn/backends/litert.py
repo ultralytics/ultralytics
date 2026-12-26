@@ -103,7 +103,7 @@ class LiteRTBackend(BaseBackend):
             self.input_details = self.interpreter.get_input_details()
             self.output_details = self.interpreter.get_output_details()
         # Legacy onnx2tf TFLite exports are NHWC; litert-torch exports are NCHW. Detect from the input tensor so both
-        # load through this backend (the detection/proto outputs share the same layout for either export path).
+        # load through this backend (legacy 4D outputs are transposed back to NCHW in forward).
         metadata = self.read_metadata(tflite_file)
         self.nhwc = self.input_details[0]["shape"][-1] == int(metadata.get("channels", self.channels))
 
@@ -113,7 +113,7 @@ class LiteRTBackend(BaseBackend):
         """Run inference using the LiteRT interpreter.
 
         Box and pose keypoint coordinates are exported normalized to [0, 1] (so INT8 quantization preserves class
-        score resolution) and denormalized here by the input image size, mirroring the TensorFlow Lite backend.
+        score resolution) and denormalized here by the input image size.
 
         Args:
             im (torch.Tensor): Input image tensor in BCHW format, normalized to [0, 1].
@@ -128,7 +128,7 @@ class LiteRTBackend(BaseBackend):
         details = self.input_details[0]
         # Ultralytics exports keep float I/O, but quantize here too for full-integer .tflite (legacy onnx2tf or
         # third-party) whose graph input is int8/int16.
-        if details["dtype"] in {np.int8, np.int16}:
+        if details["dtype"] in (np.int8, np.int16):
             scale, zero_point = details["quantization"]
             limits = np.iinfo(details["dtype"])
             im = im / scale + zero_point
@@ -151,7 +151,7 @@ class LiteRTBackend(BaseBackend):
                 # corrupt and overflow the indices.
                 y.append(x)
                 continue
-            if output["dtype"] in {np.int8, np.int16}:  # dequantize full-integer .tflite outputs (see input note)
+            if output["dtype"] in (np.int8, np.int16):  # dequantize full-integer .tflite outputs (see input note)
                 scale, zero_point = output["quantization"]
                 x = (x.astype(np.float32) - zero_point) * scale
             # Denormalize xywh (and pose keypoints) by image size. litert-torch end2end output is already post-NMS
@@ -164,7 +164,7 @@ class LiteRTBackend(BaseBackend):
             y.append(x)
 
         if self.task == "segment" and y[0].ndim == 4:  # order as (detections, protos)
-            y = [y[1], y[0]]
+            y[0], y[1] = y[1], y[0]
         # litert-torch exports are NCHW; legacy onnx2tf masks/logits are NHWC and need a channels-last→first transpose.
         if self.nhwc:
             y = [np.transpose(x, (0, 3, 1, 2)) if x.ndim == 4 else x for x in y]

@@ -78,7 +78,7 @@ Predict reads images only from `source`; `data` and `split` choose images for [v
 | screenshot ✅                                         | `'screen'`                                 | `str`           | Capture the screen continuously until stopped.                                                 |
 | PIL                                                   | `Image.open('image.jpg')`                  | `PIL.Image`     | HWC format with RGB channels. Open raw image bytes with `Image.open(io.BytesIO(data))`.        |
 | [OpenCV](https://www.ultralytics.com/glossary/opencv) | `cv2.imread('image.jpg')`                  | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
-| NumPy                                                 | `np.zeros((640,1280,3))`                   | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
+| NumPy                                                 | `np.zeros((640, 1280, 3), dtype=np.uint8)` | `np.ndarray`    | HWC format with BGR channels `uint8 (0-255)`.                                                  |
 | torch                                                 | `torch.zeros(16,3,320,640)`                | `torch.Tensor`  | BCHW format with RGB channels `float32 (0.0-1.0)`.                                             |
 | list                                                  | `['image1.jpg', 'image2.jpg']`             | `list`          | Images run as one batch: paths, URLs, PIL, or arrays. PDFs, videos, and directories fail.      |
 | CSV                                                   | `'sources.csv'`                            | `str` or `Path` | CSV or TXT file with local paths, not links, to images, PDFs, videos, or directories.          |
@@ -888,7 +888,7 @@ The `plot()` method supports various arguments to customize the output:
 | Argument     | Type                         | Description                                                                | Default           |
 | ------------ | ---------------------------- | -------------------------------------------------------------------------- | ----------------- |
 | `conf`       | `bool`                       | Include detection confidence scores.                                       | `True`            |
-| `line_width` | `float`                      | Line width of bounding boxes. Scales with image size if `None`.            | `None`            |
+| `line_width` | `int`                        | Line width of bounding boxes. Scales with image size if `None`.            | `None`            |
 | `font_size`  | `float`                      | Text font size. Scales with image size if `None`.                          | `None`            |
 | `font`       | `str`                        | Font name for text annotations.                                            | `'Arial.ttf'`     |
 | `pil`        | `bool`                       | Return image as a PIL Image object.                                        | `False`           |

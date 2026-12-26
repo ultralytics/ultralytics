@@ -149,7 +149,7 @@ class ONNXBackend(BaseBackend):
 
     Loads and runs inference with ONNX models (.onnx files) using either Microsoft ONNX Runtime with CUDA,
     ROCm/MIGraphX, CoreML, or Windows ML execution providers, or OpenCV DNN for lightweight CPU inference. Supports IO
-    binding for optimized GPU inference with static input shapes.
+    binding for optimized GPU inference with static output shapes.
     """
 
     def __init__(
@@ -182,7 +182,7 @@ class ONNXBackend(BaseBackend):
         """
         if not isinstance(self.device, torch.device):  # 'tpu' or 'vulkan' device strings run on CPU
             self.device = torch.device("cpu")
-        cuda = torch.cuda.is_available() and self.device.type != "cpu"
+        cuda = torch.cuda.is_available() and self.device.type == "cuda"
 
         self.apply_metadata(self.read_metadata(weight))
         w = Path(weight)
@@ -194,7 +194,7 @@ class ONNXBackend(BaseBackend):
             LOGGER.info(f"Loading {weight} for ONNX OpenCV DNN inference...")
             import cv2
 
-            self.net = cv2.dnn.readNetFromONNX(weight)
+            self.net = cv2.dnn.readNetFromONNX(str(weight))
         else:
             # ONNX Runtime
             LOGGER.info(f"Loading {weight} for ONNX Runtime inference...")
@@ -406,7 +406,7 @@ class ONNXIMXBackend(ONNXBackend):
         self.apply_metadata(self.read_metadata(w))
 
     def forward(self, im: torch.Tensor) -> np.ndarray | list[np.ndarray] | tuple[np.ndarray, ...]:
-        """Run IMX inference with task-specific output concatenation for detect, pose, and segment tasks.
+        """Run IMX inference with task-specific output concatenation for detect, segment, and pose tasks.
 
         Args:
             im (torch.Tensor): Input image tensor in BCHW format, normalized to [0, 1].

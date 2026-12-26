@@ -21,7 +21,7 @@ keywords: DOTA128 dataset, Ultralytics, YOLO26, object detection, debugging, tra
 
 - **Images**: 128 aerial tiles (all in train folder, used for both train and val) sourced from DOTAv1.
 - **Classes**: Inherits the 15 DOTAv1 categories such as plane, ship, and large vehicle.
-- **Labels**: YOLO-format oriented bounding boxes saved as `.txt` files beside each image.
+- **Labels**: YOLO-format oriented bounding boxes saved as `.txt` files in the matching `labels/train/` directory.
 - **Download**: 34 MB, fetched automatically from Ultralytics GitHub assets the first time you train.
 
 This dataset is intended for use with [Ultralytics Platform](https://platform.ultralytics.com/ultralytics/datasets/dota128) and [YOLO26](../../models/yolo26.md).

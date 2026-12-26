@@ -28,7 +28,7 @@ class RTDETR(Model):
     selection, and adaptable inference speed.
 
     Attributes:
-        model (str): Path to the pre-trained model.
+        model (torch.nn.Module): The loaded RT-DETR model.
 
     Methods:
         task_map: Return a task map for RT-DETR, associating tasks with corresponding Ultralytics classes.

@@ -139,7 +139,7 @@ class TorchScriptBackend(BaseBackend):
         self.apply_metadata(self.read_metadata(weight))
 
     def forward(self, im: torch.Tensor) -> torch.Tensor | list[torch.Tensor]:
-        """Run TorchScript inference.
+        """Run TorchScript or ExportedProgram inference.
 
         Args:
             im (torch.Tensor): Input image tensor in BCHW format, normalized to [0, 1].

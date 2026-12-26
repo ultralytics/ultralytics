@@ -61,7 +61,7 @@ def on_pretrain_routine_end(trainer):
         return  # do not log during unrelated pytest tests
 
     # Set experiment and run names
-    experiment_name = os.environ.get("MLFLOW_EXPERIMENT_NAME") or trainer.args.project or "/Shared/Ultralytics"
+    experiment_name = str(os.environ.get("MLFLOW_EXPERIMENT_NAME") or trainer.args.project or "/Shared/Ultralytics")
     run_name = os.environ.get("MLFLOW_RUN") or trainer.args.name
 
     trainer._mlflow_active = False

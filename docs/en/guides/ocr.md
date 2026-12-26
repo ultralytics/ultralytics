@@ -138,6 +138,10 @@ To print lines and save high-confidence words as JSON, filter by recognition con
 import json
 from itertools import groupby
 
+from ultralytics import YOLO
+
+model = YOLO("yolo26m-ocr.pt")
+
 # Keep the words read with a confidence of at least 80%
 result = model("page.jpg")[0]
 words = [text for text in result.texts if text["confidence"] >= 0.8]

@@ -287,7 +287,7 @@ class OCSORT(BYTETracker):
         window = range(self.frame_id - self.delta_t, self.frame_id)  # velocity span, so box jitter can't flip direction
         valid_idx, prev_boxes, vels = [], [], []
         for i, track in enumerate(tracks):
-            if track.velocity is not None and track.last_observation[0] >= 0:
+            if track.velocity is not None and track.observations:
                 valid_idx.append(i)
                 prev_boxes.append(
                     next((track.observations[f] for f in window if f in track.observations), track.last_observation)
@@ -332,6 +332,6 @@ class OCSORT(BYTETracker):
             atlbrs = [t.xywha for t in tracks]
             btlbrs = [d.xywha for d in detections]
         else:
-            atlbrs = [t.last_observation if t.last_observation[0] >= 0 else t.xyxy for t in tracks]
+            atlbrs = [t.last_observation if t.observations else t.xyxy for t in tracks]
             btlbrs = [d.xyxy for d in detections]
         return matching.iou_distance(atlbrs, btlbrs)

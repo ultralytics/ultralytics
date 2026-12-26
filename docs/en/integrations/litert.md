@@ -34,14 +34,14 @@ pip install "ultralytics[export-litert]"
 
 This installs `litert-torch`, which brings the `ai-edge-litert` and `litert-quantizer` versions it is built for. With a plain `pip install ultralytics`, the first export installs the missing packages, and can stop with an error [if that replaces PyTorch](#limitations-and-troubleshooting). The export has these version requirements:
 
-| Package            | Required version                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Python             | 3.10 or newer                                                                                                                                          |
-| `litert-torch`     | 0.11.0 or newer                                                                                                                                        |
-| `torch`            | 2.9.0 or newer and below 2.15.0 with `litert-torch` 0.11.1, whose `xdsl` 0.28.0 dependency needs a `typing-extensions` older than PyTorch 2.15 accepts |
-| `torchao`          | The version `litert-torch` requires; on PyTorch 2.9 the export installs a version below 0.18.0                                                         |
-| `ai-edge-litert`   | The version `litert-torch` requires to export; 2.1.4 or newer, on Python 3.10 or newer, to run                                                         |
-| `litert-quantizer` | The version `litert-torch` requires, for `quantize="w8a32"`, `quantize=8`, and `"w8a16"`                                                               |
+| Package            | Required version                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Python             | 3.10 or newer                                                                                                               |
+| `litert-torch`     | 0.11.0 or newer                                                                                                             |
+| `torch`            | 2.9.0 or newer and below 2.17.0 with `litert-torch` 0.12.0, or below 2.15.0 with 0.11.1, the newest version for Python 3.10 |
+| `torchao`          | The version `litert-torch` requires; on PyTorch 2.9 the export installs a version below 0.18.0                              |
+| `ai-edge-litert`   | The version `litert-torch` requires to export; 2.1.4 or newer, on Python 3.10 or newer, to run                              |
+| `litert-quantizer` | The version `litert-torch` requires, for `quantize="w8a32"`, `quantize=8`, and `"w8a16"`                                    |
 
 For other installation methods, see the [installation guide](../quickstart.md). Then export your model and load the exported file to run inference or validate its accuracy.
 

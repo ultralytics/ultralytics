@@ -5,27 +5,30 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import math
 import os
 import random
 import shutil
+import ssl
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import AsyncExitStack
+from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
 import cv2
 import numpy as np
 from PIL import Image
 
-from ultralytics.data.utils import get_split_fraction, read_mask
+from ultralytics.data.utils import DEPTH_PNG_SCALE, check_depth_scale, get_split_fraction, read_mask
 from ultralytics.utils import (
     ASSETS_URL,
     LOGGER,
     NUM_THREADS,
     PLATFORM_URL,
+    REQUEST_HEADERS,
     SETTINGS,
     TQDM,
     WINDOWS,
@@ -548,7 +551,7 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
         orig_label_path = orig_label_dir / f"{image_name}.txt"
         save_path = save_dir / f"{image_name}.txt"
 
-        with orig_label_path.open("r") as f, save_path.open("w") as g:
+        with orig_label_path.open("r", encoding="utf-8") as f, save_path.open("w", encoding="utf-8") as g:
             lines = f.readlines()
             for line in lines:
                 parts = line.strip().split()
@@ -579,7 +582,7 @@ def convert_dota_to_yolo_obb(dota_root_path: str):
             if len(hdr) == 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
                 w, h = int.from_bytes(hdr[16:20], "big"), int.from_bytes(hdr[20:24], "big")
             else:
-                h, w = cv2.imread(str(image_path)).shape[:2]
+                h, w = imread(image_path).shape[:2]
             convert_label(image_path.stem, w, h, orig_label_dir, save_dir)
 
 
@@ -987,14 +990,9 @@ async def _convert_ndjson_to_yolo(
     task = dataset_record.get("task", "detect")
     is_classification = task == "classify"
     is_depth = task == "depth"
-    depth_scale = dataset_record.get("depth_scale", 1000)
-    if is_depth and (
-        not isinstance(depth_scale, (int, float))
-        or isinstance(depth_scale, bool)
-        or not math.isfinite(depth_scale)
-        or depth_scale <= 0
-    ):
-        raise ValueError("Depth datasets require a positive finite depth_scale")
+    depth_scale = dataset_record.get("depth_scale", DEPTH_PNG_SCALE)
+    if is_depth:
+        check_depth_scale(depth_scale)
     class_names = {int(k): v for k, v in dataset_record.get("class_names", {}).items()}
     if is_classification:
         image_records = [r for r in image_records if r.get("annotations", {}).get("classification")]
@@ -1028,7 +1026,7 @@ async def _convert_ndjson_to_yolo(
                 r["url"] = (ndjson_path.parent / local_path / "images" / split / source_name).resolve()
             # Preserve safe content hashes already present in the filename or URL while indexes prevent collisions.
             # Depth targets use the same stem, so image and target URLs follow the same output mechanics.
-            suffix = source_name.rsplit(".", 1)[-1]
+            suffix = Path(source_name).suffix[1:]
             stems = (Path(clean_url(r.get("url") or "")).stem, Path(source_name).stem)
             content_hash = next(
                 (s.lower() for s in stems if len(s) == 32 and all(c in "0123456789abcdef" for c in s)), None
@@ -1150,6 +1148,51 @@ async def _convert_ndjson_to_yolo(
             return None
         return pool / f"{hashlib.sha256(str(source).encode()).hexdigest()}{source.suffix}"
 
+    @lru_cache(maxsize=1024)
+    def route(origin):
+        """Return the connections and headers for a scheme and host, with proxies and credentials from the environment."""
+        proxy = requests.utils.select_proxy(origin, requests.utils.get_environ_proxies(origin))
+        if proxy:
+            proxy = requests.utils.prepend_scheme_if_needed(proxy, "http")
+        request = requests.Request("GET", origin, headers=REQUEST_HEADERS)
+        return (
+            adapter.proxy_manager_for(proxy, ssl_context=context) if proxy else adapter.poolmanager,
+            dict(requests.Session().prepare_request(request).headers),
+        )
+
+    def fetch(url, path, pooled):
+        """Download a URL to a path and link it into the pool, or return the error response."""
+        for _ in range(11):  # up to 10 redirects
+            connections, headers = route("{0.scheme}://{0.netloc}".format(urlsplit(url)))
+            response = connections.request(
+                "GET",
+                requests.utils.urldefragauth(url),  # logins are sent in the headers only
+                headers=headers,
+                timeout=30,
+                retries=False,
+                redirect=False,
+                enforce_content_length=True,
+            )
+            location = response.get_redirect_location()
+            if not location:
+                break
+            url = urljoin(url, location)
+        if response.status >= 300:  # also redirects without or beyond a valid location
+            return response
+        # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
+        tmp = path.with_name(f".{path.name}.{uuid4().hex}")
+        try:
+            tmp.write_bytes(response.data)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+        if pooled:  # an existing entry wins, and a failed link just skips pooling
+            try:
+                pool.mkdir(parents=True, exist_ok=True)
+                os.link(path, pooled)
+            except OSError:
+                pass
+
     async def ensure_file(path, url):
         """Return True when the file exists locally, otherwise link it from the pool or download it with retries."""
         if path.exists():
@@ -1170,45 +1213,27 @@ async def _convert_ndjson_to_yolo(
             except OSError:
                 pass  # not pooled yet, or links unsupported here: download it
         for attempt in range(3):
-            error = None
             delay = 2**attempt
             try:
-                async with session.get(url) as response:
-                    response.raise_for_status()
-                    data = await response.read()
-                # Publish complete files only: a failed or concurrent write never leaves partial bytes at `path`
-                tmp = path.with_name(f".{path.name}.{uuid4().hex}")
-                try:
-                    tmp.write_bytes(data)
-                    os.replace(tmp, path)
-                finally:
-                    tmp.unlink(missing_ok=True)
-                if pooled:  # an existing entry wins, and a failed link just skips pooling
-                    try:
-                        pool.mkdir(parents=True, exist_ok=True)
-                        os.link(path, pooled)
-                    except OSError:
-                        pass
-                return True
-            except aiohttp.ClientResponseError as e:
-                error = e
-                retry_after = (e.headers or {}).get("Retry-After", "")
+                response = await asyncio.get_running_loop().run_in_executor(executor, fetch, url, path, pooled)
+                if not response:
+                    return True
+                error = f"HTTP {response.status}"
+                retry_after = response.headers.get("Retry-After", "")
                 if retry_after.isdecimal():
                     delay = max(delay, min(60, int(retry_after)))
-                if e.status not in {408, 429} and e.status < 500:
-                    LOGGER.warning(f"Failed to download {clean_url(url)}: HTTP {e.status}")
+                if response.status not in {408, 429} and response.status < 500:
+                    LOGGER.warning(f"Failed to download {clean_url(url)}: {error}")
                     return False
-            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
-                error = e
+            except HTTPError as e:
+                error = type(e).__name__
             except Exception as e:  # OSError, disk full, permissions — not transient, don't retry
                 LOGGER.warning(f"Failed to save {clean_url(url)}: {e}")
                 return False
             if attempt < 2:
                 await asyncio.sleep(delay)
             else:
-                LOGGER.warning(
-                    f"Failed to download {clean_url(url)} after 3 attempts: {type(error).__name__ if error else 'unknown'}"
-                )
+                LOGGER.warning(f"Failed to download {clean_url(url)} after 3 attempts: {error}")
         return False
 
     async def process_record(record):
@@ -1243,25 +1268,17 @@ async def _convert_ndjson_to_yolo(
             pbar.update(1)
             return ok
 
+    import requests  # scoped as slow import
+    from urllib3.exceptions import HTTPError
+
     # Keep download concurrency high without creating one live coroutine per record for very large datasets.
     semaphore = asyncio.Semaphore(min(128, len(image_records)))
-    async with AsyncExitStack() as stack:
-        if not local_path:  # local manifests with a path copy all images from disk
-            check_requirements("aiohttp")
-            import ssl
-
-            import aiohttp
-            import certifi
-
-            context = ssl.create_default_context()
-            context.load_verify_locations(certifi.where())  # python.org macOS builds ship without root certificates
-            session = await stack.enter_async_context(
-                aiohttp.ClientSession(
-                    trust_env=True,
-                    timeout=aiohttp.ClientTimeout(sock_connect=30, sock_read=30),
-                    connector=aiohttp.TCPConnector(ssl=context),
-                )
-            )
+    # Trust the system certificates and the bundle of requests, whose adapter provides the connection pools and proxies.
+    # Its own sessions are slower than urllib3 and store cookies, which threads cannot share.
+    context = ssl.create_default_context()
+    context.load_verify_locations(requests.certs.where())
+    with closing(requests.adapters.HTTPAdapter()) as adapter, ThreadPoolExecutor(max_workers=100) as executor:
+        adapter.init_poolmanager(100, 100, ssl_context=context)  # hosts, connections per host
         pbar = TQDM(
             total=len(image_records),
             desc=f"Converting {ndjson_path.name} fraction={fraction} → {dataset_dir} "

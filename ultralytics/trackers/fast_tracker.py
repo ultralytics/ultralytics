@@ -13,7 +13,6 @@ from ultralytics.utils.ops import xywhr2xyxyxyxy
 from .basetrack import TrackState
 from .byte_tracker import BYTETracker, STrack
 from .utils import matching
-from .utils.stracks import parse_bboxes
 
 
 class FastSTrack(STrack):
@@ -177,24 +176,9 @@ class FASTTracker(BYTETracker):
         # Cap history to the max rollback we'll need + small slack.
         self._history_len = max(self.reset_velocity_offset_occ, self.reset_pos_offset_occ) + 4
 
-    def init_track(self, results, img: np.ndarray | None = None) -> list[FastSTrack]:
-        """Build `FastSTrack` instances from a ``Results``-like object.
-
-        Args:
-            results (Any): Object exposing ``xywh`` (or ``xywhr``), ``conf``, and ``cls``.
-            img (np.ndarray | None): Current BGR frame. Unused by FastTracker; accepted for signature parity with other
-                trackers.
-
-        Returns:
-            (list[FastSTrack]): One `FastSTrack` per detection, empty if no detections.
-        """
-        if len(results) == 0:
-            return []
-        bboxes = parse_bboxes(results)
-        return [
-            FastSTrack(xywh, s, c, history_len=self._history_len)
-            for (xywh, s, c) in zip(bboxes, results.conf, results.cls)
-        ]
+    def _track_kwargs(self) -> dict[str, Any]:
+        """Return extra keyword arguments forwarded to `FastSTrack` in `init_track`."""
+        return {"history_len": self._history_len}
 
     def _apply_match(self, track: STrack, det: STrack, activated: list[STrack], refind: list[STrack]) -> None:
         """Update or re-activate a track and clear any occlusion bookkeeping on a successful match."""
@@ -202,25 +186,6 @@ class FASTTracker(BYTETracker):
         track.is_occluded = False
         track.not_matched = 0
         track.occluded_len = 0
-
-    def _second_association(
-        self,
-        strack_pool: list[STrack],
-        u_track: list[int],
-        detections_second: list[STrack],
-        activated: list[STrack],
-        refind: list[STrack],
-        lost: list[STrack],
-    ) -> None:
-        """Second-stage association + occlusion handling (replaces base mark-lost loop)."""
-        r_tracked_stracks = [strack_pool[i] for i in u_track if strack_pool[i].state == TrackState.Tracked]
-        if r_tracked_stracks and detections_second:
-            dists = matching.iou_distance(r_tracked_stracks, detections_second)
-            matches, u_track, _ = matching.linear_assignment(dists, thresh=0.5)
-            self._apply_matches(matches, r_tracked_stracks, detections_second, activated, refind)
-        else:
-            u_track = list(range(len(r_tracked_stracks)))
-        self._handle_occlusions(r_tracked_stracks, u_track, activated, lost)
 
     def _init_new_tracks(
         self,
@@ -272,7 +237,7 @@ class FASTTracker(BYTETracker):
             dtype=np.float32,
         )
 
-    def _handle_occlusions(self, r_tracked, u_track, activated_stracks, lost_stracks):
+    def _handle_unmatched(self, r_tracked, u_track, activated_stracks, lost_stracks):
         """Flag unmatched tracked tracks as occluded when covered by an active neighbor.
 
         For each unmatched track, computes the fraction of its area covered by any currently-active
@@ -323,10 +288,10 @@ class FASTTracker(BYTETracker):
 
                 hist = track.mean_history
                 if track.mean is not None and hist:
-                    if len(hist) >= self.reset_velocity_offset_occ:
+                    if 0 < self.reset_velocity_offset_occ <= len(hist):
                         prev_mean, _ = hist[-self.reset_velocity_offset_occ]
                         track.mean[4:8] = prev_mean[4:8]
-                    if len(hist) >= self.reset_pos_offset_occ:
+                    if 0 < self.reset_pos_offset_occ <= len(hist):
                         prev_mean, prev_cov = hist[-self.reset_pos_offset_occ]
                         track.mean[0:4] = prev_mean[0:4]
                         track.covariance = prev_cov.copy()

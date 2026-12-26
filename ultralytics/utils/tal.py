@@ -422,15 +422,11 @@ class PoseTaskAlignedAssigner(TaskAlignedAssigner):
     so the score ranks detections by pose quality. OKS carries no scale prior, so each ground truth is only a candidate
     for anchors whose stride s satisfies ``lo * s <= sqrt(box area) <= hi * s`` (the finest and coarsest levels stay
     open below and above). Call it with ``pd_kpts`` (b, h*w, K, 2) and ``gt_kpts`` (b, max_num_obj, K, 3) in pixels and
-    ``anc_strides`` (h*w,); ground truths without visible keypoints keep the box IoU.
+    ``anc_strides`` (h*w,), and with the per-keypoint OKS ``sigmas`` (K,) set as an attribute; ground truths without
+    visible keypoints keep the box IoU.
     """
 
     level_range = (2.0, 12.0)  # (lo, hi) ground-truth size range per stride, in strides
-
-    def __init__(self, sigmas: torch.Tensor, **kwargs):
-        """Initialize with the per-keypoint OKS sigmas (K,) and the TaskAlignedAssigner arguments."""
-        super().__init__(**kwargs)
-        self.sigmas = sigmas
 
     def select_candidates_in_gts(self, xy_centers, gt_bboxes, mask_gt, eps=1e-9):
         """Select anchors inside each ground-truth box on the pyramid levels that fit its size.

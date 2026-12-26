@@ -34,7 +34,7 @@ def _quantize(ov_model, dataset, ignored: set[str], symmetric: bool = False) -> 
 
     op = ov.opset13 if hasattr(ov, "opset13") else ov.runtime.opset13  # openvino<2025.0
 
-    values, groups, layers = {}, {}, []  # values to quantize, values that share one range, ops with weights
+    values, groups, layers = {}, {}, []  # values to quantize, values sharing a range, (op, bias)
 
     def trace(target):
         """Register the values that reach an op input through ops that only move them, and return their keys."""
@@ -48,9 +48,9 @@ def _quantize(ov_model, dataset, ignored: set[str], symmetric: bool = False) -> 
                 keys = set().union(*(groups[k] for k in keys))
                 groups.update(dict.fromkeys(keys, keys))
             return keys
-        key = node.get_friendly_name(), source.get_index()
+        key = node.get_name(), source.get_index()  # friendly names can repeat
         # A value read by several ops is quantized once, for all of them
-        values.setdefault(key, (source, {}))[1][target.get_node().get_friendly_name(), target.get_index()] = target
+        values.setdefault(key, (source, {}))[1][target.get_node().get_name(), target.get_index()] = target
         groups.setdefault(key, {key})
         return {key}
 
@@ -61,26 +61,36 @@ def _quantize(ov_model, dataset, ignored: set[str], symmetric: bool = False) -> 
             if kind in ELEMENTWISE and any(constant):  # biases and fixed factors
                 continue
             trace(node.input(0))
-            if constant[1]:
-                layers.append(node)
-            else:
+            if not constant[1]:
                 trace(node.input(1))
+                continue
+            target = next(iter(node.output(0).get_target_inputs()))
+            bias = None
+            if kind in {"Convolution", "GroupConvolution"} and target.get_node().get_type_name() == "Add":
+                bias = target.get_node().input(1 - target.get_index())
+                if bias.get_source_output().get_node().get_type_name() != "Constant":
+                    bias = None
+            layers.append((node, bias))
 
-    # Average the smallest and largest of each value, and the channel means of each layer input, over the batches
+    # Average over the batches: the smallest and largest of each value, and the channel means of inputs to biased layers
     results = []
-    for x, functions in [(v[0], (op.reduce_min, op.reduce_max)) for v in values.values()] + [
-        (n.input_value(0), (op.reduce_mean,)) for n in layers
-    ]:
-        rank = x.get_partial_shape().rank.get_length()
-        axes = np.array([i for i in range(rank) if i != 1 or len(functions) == 2])
-        results += [op.result(f(x, axes, True)) for f in functions]
+    for source, _ in values.values():
+        axes = np.arange(source.get_partial_shape().rank.get_length())
+        results += [op.result(reduce(source, axes)) for reduce in (op.reduce_min, op.reduce_max)]
+    for node, bias in layers:
+        if bias is not None:
+            axes = np.array([0, *range(2, node.input_value(0).get_partial_shape().rank.get_length())])
+            results.append(op.result(op.reduce_mean(node.input_value(0), axes, True)))
     stats_model = ov.Model(results, ov_model.get_parameters())
     request = ov.compile_model(stats_model, "CPU", {"INFERENCE_PRECISION_HINT": "f32"}).create_infer_request()
-    batches = [[y.copy() for y in request.infer(batch).values()] for batch in dataset]
-    stats = [np.mean(x, axis=0) for x in zip(*batches)]
+    count, stats = 0, [0.0] * len(results)
+    for count, batch in enumerate(dataset, 1):
+        stats = [total + y for total, y in zip(stats, request.infer(batch).values())]
+    stats = [total / count for total in stats]
     ranges = {k: (stats[2 * i].item(), stats[2 * i + 1].item()) for i, k in enumerate(values)}
+    means = iter(stats[2 * len(values) :])
 
-    for node, mean in zip(layers, stats[2 * len(values) :]):
+    for node, bias in layers:
         weight, kind = node.input_value(1).get_node().data, node.get_type_name()
         if kind == "MatMul":
             channels = {weight.ndim - 1 - node.get_attributes()["transpose_b"]}
@@ -91,16 +101,12 @@ def _quantize(ov_model, dataset, ignored: set[str], symmetric: bool = False) -> 
         weight_int8 = np.round(weight / scale).astype(np.int8)
         quantized = op.multiply(op.convert(op.constant(weight_int8), "f32"), op.constant(scale))
         node.input(1).replace_source_output(quantized.output(0))
-        # Rounding the weights shifts the mean of every output channel, so move the bias back by that shift
-        target = next(iter(node.output(0).get_target_inputs()))
-        add = target.get_node()
-        if kind in {"Convolution", "GroupConvolution"} and add.get_type_name() == "Add":
-            bias = add.input(1 - target.get_index())
-            if bias.get_source_output().get_node().get_type_name() == "Constant":
-                error = (weight - weight_int8 * scale).sum(tuple(range(weight.ndim - mean.ndim + 2, weight.ndim)))
-                shift = np.einsum("...oi,...i->...o", error, mean.reshape(*error.shape[:-2], -1))
-                shift = shift.reshape(-1, *mean.shape[2:]) + bias.get_source_output().get_node().data
-                bias.replace_source_output(op.constant(shift.astype(np.float32)).output(0))
+        if bias is not None:  # rounding the weights shifts the mean of every output channel, so take that shift back
+            mean = next(means)
+            error = (weight - weight_int8 * scale).sum(tuple(range(weight.ndim - mean.ndim + 2, weight.ndim)))
+            shift = np.einsum("...oi,...i->...o", error, mean.reshape(*error.shape[:-2], -1))
+            shift = shift.reshape(-1, *mean.shape[2:]) + bias.get_source_output().get_node().data
+            bias.replace_source_output(op.constant(shift.astype(np.float32)).output(0))
 
     for key, (source, targets) in values.items():
         low = min(0.0, *(ranges[k][0] for k in groups[key]))

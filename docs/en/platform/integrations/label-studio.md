@@ -1,7 +1,7 @@
 ---
 plans: [free, pro, enterprise]
 comments: true
-description: Import hosted Label Studio projects into Ultralytics Platform with an access token as YOLO detect, OBB, segment, or classify datasets, or upload a self-hosted export.
+description: Import hosted Label Studio projects into Ultralytics Platform with an access token as YOLO detect, segment, classify, or OBB datasets, or upload a self-hosted export.
 keywords: Ultralytics Platform, Label Studio, Label Studio import, Label Studio to YOLO, HumanSignal, access token, Label Studio export, YOLO export, dataset import, annotation, integrations, YOLO, computer vision
 title: Label Studio Dataset Import - Ultralytics Platform
 ---

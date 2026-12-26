@@ -21,7 +21,7 @@ class OBBValidator(DetectionValidator):
     satellite imagery where objects can appear at various orientations.
 
     Attributes:
-        args (dict): Configuration arguments for the validator.
+        args (SimpleNamespace): Configuration arguments for the validator.
         metrics (OBBMetrics): Metrics object for evaluating OBB model performance.
         is_dota (bool): Flag indicating whether the validation dataset is in DOTA format.
 
@@ -29,10 +29,7 @@ class OBBValidator(DetectionValidator):
         init_metrics: Initialize evaluation metrics for YOLO.
         postprocess: Postprocess OBB predictions by concatenating angles to bounding boxes.
         _prepare_batch: Prepare batch data for OBB validation.
-        plot_predictions: Plot predicted bounding boxes on input images.
         pred_to_json: Serialize YOLO predictions to COCO json format.
-        save_one_txt: Save YOLO detections to a txt file in normalized coordinates.
-        scale_preds: Scale predictions to the original image size.
         eval_json: Evaluate YOLO output in JSON format and return performance statistics.
 
     Examples:

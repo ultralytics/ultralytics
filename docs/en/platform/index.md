@@ -443,7 +443,7 @@ See [Cloud Training](train/cloud-training.md#remote-training) for more details o
 
 The Platform includes a full-featured annotation editor supporting:
 
-- **Manual Tools**: Bounding boxes, polygons, keypoints with skeleton templates, oriented boxes, classification
+- **Manual Tools**: Bounding boxes, polygons, classification, keypoints with skeleton templates, oriented boxes
 - **Skeleton Templates**: Place all keypoints at once using built-in (Person, Hand, Dog, Face, Box) or custom templates
 - **Smart Annotation**: Use [SAM 2.1](../models/sam-2.md), [SAM 3](../models/sam-3.md), or [SAM 3.1](../models/sam-3.md#sam-31) (default on semantic datasets and on datasets with more than 200 classes) for click-based annotation on detect, segment, semantic, and OBB datasets, run pretrained Ultralytics YOLO models and your own fine-tuned YOLO models from the toolbar for those tasks and pose, or run class-prompted models on datasets with 1–200 classes: [Ultralytics VLM1](data/annotation.md#ultralytics-vlm1) in two sizes on detect, segment, and OBB datasets (Ultralytics VLM1 2B by default), and on detection datasets other hosted models, including text-prompted SAM 3 and SAM 3.1, or [models that use a provider key](data/annotation.md#class-prompted-smart-annotation)
 - **Keyboard Shortcuts**: Efficient workflows with hotkeys, listed in the editor's shortcuts popover

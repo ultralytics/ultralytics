@@ -52,6 +52,11 @@ class RKNNBackend(BaseBackend):
         self.load_tail(w)
         self.apply_metadata(self.read_metadata(w))
 
+    def __del__(self):
+        """Release the Rockchip NPU runtime resources held by the model."""
+        if model := getattr(self, "model", None):
+            model.release()
+
     def forward(self, im: torch.Tensor) -> list:
         """Run inference on the Rockchip NPU.
 

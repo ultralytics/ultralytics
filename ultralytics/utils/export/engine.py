@@ -129,7 +129,7 @@ def torch2onnx(
     torch.onnx.export(
         model,
         im,
-        output_file,
+        str(output_file),
         opset_version=opset,
         input_names=input_names,
         output_names=output_names,
@@ -152,10 +152,10 @@ def check_tensorrt_11() -> bool:
     The version comes from the package metadata, because importing TensorRT before the ONNX export can crash it
     https://github.com/ultralytics/ultralytics/issues/7016
     """
-    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports, <11 on JetPack (unsupported)
+    # Force re-install TensorRT on CUDA 13 ARM devices to >=10.15 for RT-DETR exports
     # https://github.com/ultralytics/ultralytics/issues/22873
     if is_jetson(jetpack=7) or is_dgx():
-        check_tensorrt("10.15,<11" if IS_JETSON else "10.15")
+        check_tensorrt("10.15")
     elif not find_spec("tensorrt"):
         check_tensorrt()
     # NVIDIA containers still list their own `tensorrt` after check_tensorrt installs another version over it
@@ -219,8 +219,14 @@ def onnx2engine(
     check_tensorrt_11()
     import tensorrt as trt
 
-    check_version(trt.__version__, ">=7.0.0", hard=True)
-    check_version(trt.__version__, "!=10.2.0", msg="https://github.com/ultralytics/ultralytics/pull/24367")
+    check_version(trt.__version__, ">=7.0.0", name="tensorrt", hard=True)
+    check_version(
+        trt.__version__,
+        "!=10.2.0",
+        name="tensorrt",
+        verbose=True,
+        msg="https://github.com/ultralytics/ultralytics/pull/24367",
+    )
 
     LOGGER.info(f"\n{prefix} starting export with TensorRT {trt.__version__}...")
     output_file = output_file or Path(onnx_file).with_suffix(".engine")
@@ -405,15 +411,12 @@ def onnx2engine(
         # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"
         indices = [int(m.group(1)) for n in names if (m := re.search(r"/model\.(\d+)/", n))]
         head = f"/model.{max(indices)}/" if indices else "/"
-        thor = torch.cuda.get_device_capability() == (11, 0)
         count = 0
         for i in range(network.num_layers):
             layer = network.get_layer(i)
             float_out = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype == trt.float32]
             # FP32 as on TRT 11, with the NMS layer itself (LayerType.NMS since TRT 8.5, a plugin before)
-            keep = nms and NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2")))
-            # On Thor, TensorRT miscomputes HGBlock's `sc` and, in INT8, sums that it folds into a convolution
-            if keep or (thor and float_out and re.search(r"/sc/|/Add(_\d+)?$" if qdq else "/sc/", layer.name)):
+            if nms and NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2"))):
                 dtype = trt.float32
             elif not calibrate or head not in layer.name:
                 continue

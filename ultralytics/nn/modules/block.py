@@ -27,6 +27,7 @@ __all__ = (
     "SPP",
     "SPPELAN",
     "SPPF",
+    "A2C2f",
     "AConv",
     "ADown",
     "Attention",
@@ -47,6 +48,7 @@ __all__ = (
     "HGBlock",
     "HGStem",
     "ImagePoolingAttn",
+    "MaxSigmoidAttnBlock",
     "Proto",
     "RepC3",
     "RepNCSPELAN4",
@@ -1616,7 +1618,7 @@ class TorchVision(nn.Module):
             self.split = False
             self.m.head = self.m.heads = nn.Identity()
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor) -> torch.Tensor | list[torch.Tensor]:
         """Forward pass through the model.
 
         Args:

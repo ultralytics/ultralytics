@@ -1,7 +1,7 @@
 ---
 plans: [free, pro, enterprise]
 comments: true
-description: Import CVAT Online projects and tasks into Ultralytics Platform with an access token as YOLO detect, OBB, segment, pose, or classify datasets, or upload a self-hosted CVAT export.
+description: Import CVAT Online projects and tasks into Ultralytics Platform with an access token as YOLO detect, segment, classify, pose, or OBB datasets, or upload a self-hosted CVAT export.
 keywords: Ultralytics Platform, CVAT, CVAT import, CVAT Online, CVAT to YOLO, CVAT access token, CVAT for images 1.1, CVAT export, Ultralytics YOLO format, dataset import, annotation, integrations, YOLO, computer vision
 title: CVAT Dataset Import - Ultralytics Platform
 ---
@@ -37,8 +37,8 @@ Platform reads the label types of each project or standalone task and maps them 
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `rectangle` (or `any`)                                     | [Detect](../../datasets/detect/index.md), or [OBB](../../datasets/obb/index.md) when any box in the export is rotated |
 | Any `polygon`, `ellipse`, or `mask`, with or without boxes | [Segment](../../datasets/segment/index.md)                                                                            |
-| Only `skeleton`                                            | [Pose](../../datasets/pose/index.md)                                                                                  |
 | Only `tag` (or `tag` with `any`)                           | [Classify](../../datasets/classify/index.md)                                                                          |
+| Only `skeleton`                                            | [Pose](../../datasets/pose/index.md)                                                                                  |
 
 Tags beside shapes, skeletons beside other label types, and projects with only `points`, `polyline`, or `cuboid` labels, or no labels, are left out of the preview and counted as unsupported.
 
@@ -130,7 +130,7 @@ No. When your CVAT plan can't export images, Platform exports the annotations on
 
 ### Which CVAT annotations import?
 
-Boxes import as a detect dataset, or OBB once any box is rotated. Polygons, ellipses, and masks import as segment, skeletons as pose, and tags as classify. Polylines, points, and cuboids are skipped, and a project mixing tags with shapes can't be imported.
+Boxes import as a detect dataset, or OBB once any box is rotated. Polygons, ellipses, and masks import as segment, tags as classify, and skeletons as pose. Polylines, points, and cuboids are skipped, and a project mixing tags with shapes can't be imported.
 
 ### Do changes in CVAT sync to Platform?
 

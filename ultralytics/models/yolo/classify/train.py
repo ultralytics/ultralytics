@@ -12,7 +12,7 @@ from ultralytics.engine.trainer import BaseTrainer
 from ultralytics.nn.tasks import ClassificationModel
 from ultralytics.utils import DEFAULT_CFG, RANK
 from ultralytics.utils.plotting import plot_images
-from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, is_parallel, torch_distributed_zero_first
+from ultralytics.utils.torch_utils import BLOCKING_TRANSFER_DEVICES, torch_distributed_zero_first, unwrap_model
 
 from .val import ClassificationValidator
 
@@ -153,10 +153,7 @@ class ClassificationTrainer(BaseTrainer):
         )
         # Attach inference transforms
         if mode != "train":
-            if is_parallel(self.model):
-                self.model.module.transforms = loader.dataset.torch_transforms
-            else:
-                self.model.transforms = loader.dataset.torch_transforms
+            unwrap_model(self.model).transforms = loader.dataset.torch_transforms
         return loader
 
     def preprocess_batch(self, batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:

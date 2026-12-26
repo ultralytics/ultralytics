@@ -369,8 +369,8 @@ class MemoryEncoder(nn.Module):
         Args:
             out_dim (int): Output dimension of the encoded features.
             in_dim (int): Input dimension of the pixel features.
-            interpol_size (tuple[int, int] | None): Size to interpolate masks to. If None, uses the size of pixel
-                features.
+            interpol_size (tuple[int, int] | None): Size to interpolate masks to before downsampling. If None, masks are
+                not resized.
         """
         super().__init__()
 
@@ -536,7 +536,7 @@ class FpnNeck(nn.Module):
         super().__init__()
         self.position_encoding = PositionEmbeddingSine(num_pos_feats=256)
         self.convs = nn.ModuleList()
-        self.backbone_channel_list = backbone_channel_list
+        self.backbone_channel_list = list(backbone_channel_list)
         for dim in backbone_channel_list:
             current = nn.Sequential()
             current.add_module(

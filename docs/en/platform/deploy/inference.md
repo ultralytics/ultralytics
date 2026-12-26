@@ -97,8 +97,8 @@ On your own deployment's `Predict` tab, the webcam runs inference continuously i
 
 ### View Results
 
-Inference results display the output appropriate to the model task: boxes, masks, keypoints, oriented boxes,
-classification scores, semantic coverage, or a depth map. Object results use the dataset class colors when available.
+Inference results display the output appropriate to the model task: boxes, masks, semantic coverage, a depth map,
+classification scores, keypoints, or oriented boxes. Object results use the dataset class colors when available.
 The panel also shows preprocess, inference, postprocess, and network timing.
 
 ![Ultralytics Platform Model Predict Tab With Detections Overlay](https://cdn.ul.run/i/f23a7d7816ed5d941f9124a93177e4b8.avif)<!-- screenshot -->
@@ -478,6 +478,19 @@ Response format varies by task:
     meters = pixels * depth["max"] / (255.0 if depth["bits"] == 8 else 65535.0)  # 0 = no depth
     ```
 
+=== "Classification"
+
+    ```json
+    {
+        "results": [
+            { "class": 0, "name": "cat", "confidence": 0.95 },
+            { "class": 1, "name": "dog", "confidence": 0.03 }
+        ]
+    }
+    ```
+
+    [Classification](../../tasks/classify.md) returns the top 5 classes by confidence, without boxes.
+
 === "Pose"
 
     ```json
@@ -495,19 +508,6 @@ Response format varies by task:
     ```
 
     The `visible` array contains per-keypoint confidence scores (0-1 floats), not COCO-style 0-2 visibility flags.
-
-=== "Classification"
-
-    ```json
-    {
-        "results": [
-            { "class": 0, "name": "cat", "confidence": 0.95 },
-            { "class": 1, "name": "dog", "confidence": 0.03 }
-        ]
-    }
-    ```
-
-    [Classification](../../tasks/classify.md) returns the top 5 classes by confidence, without boxes.
 
 === "OBB"
 

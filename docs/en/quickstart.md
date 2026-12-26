@@ -131,7 +131,7 @@ Persistent settings such as the datasets, weights, and runs directories, the [Ul
 
 ## What's Next
 
-Choose a [task](tasks/index.md), compare [YOLO26 sizes](models/yolo26.md), and try the [pretrained models on Platform](https://platform.ultralytics.com/ultralytics/yolo26). For custom training, [format your dataset](datasets/index.md) and follow [Train mode](modes/train.md). The [Modes guide](modes/index.md) covers validation, prediction, tracking, export, and benchmarking. On [NVIDIA Jetson](guides/nvidia-jetson.md), match the PyTorch build to your JetPack version.
+Choose a [task](tasks/index.md), compare [YOLO26 sizes](models/yolo26.md), and try the [pretrained models on Platform](https://platform.ultralytics.com/ultralytics/yolo26). For custom training, [format your dataset](datasets/index.md) and follow [Train mode](modes/train.md). The [Modes guide](modes/index.md) covers validation, prediction, export, tracking, and benchmarking. On [NVIDIA Jetson](guides/nvidia-jetson.md), match the PyTorch build to your JetPack version.
 
 Using a coding assistant? [Install Agent Skills](integrations/agent-skills.md#installation) and ask it to adapt the prediction example above to your own images. To work with datasets and models in your Platform account, [connect the MCP server](platform/mcp.md#connect).
 

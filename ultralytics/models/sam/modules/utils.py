@@ -140,12 +140,11 @@ def compute_axial_cis(dim: int, end_x: int, end_y: int, theta: float = 10000.0, 
         >>> freqs_cis.shape
         torch.Size([64, 64])
     """
-    freqs_x = 1.0 / (theta ** (torch.arange(0, dim, 4)[: (dim // 4)].float() / dim))
-    freqs_y = 1.0 / (theta ** (torch.arange(0, dim, 4)[: (dim // 4)].float() / dim))
+    freqs = 1.0 / (theta ** (torch.arange(0, dim, 4)[: (dim // 4)].float() / dim))
 
     t_x, t_y = init_t_xy(end_x, end_y, scale=scale_pos)
-    freqs_x = torch.outer(t_x, freqs_x)
-    freqs_y = torch.outer(t_y, freqs_y)
+    freqs_x = torch.outer(t_x, freqs)
+    freqs_y = torch.outer(t_y, freqs)
     freqs_cis_x = torch.polar(torch.ones_like(freqs_x), freqs_x)
     freqs_cis_y = torch.polar(torch.ones_like(freqs_y), freqs_y)
     return torch.cat([freqs_cis_x, freqs_cis_y], dim=-1)
@@ -188,8 +187,8 @@ def apply_rotary_enc(
     Args:
         xq (torch.Tensor): Query tensor to encode with positional information.
         xk (torch.Tensor): Key tensor to encode with positional information.
-        freqs_cis (torch.Tensor): Complex-valued frequency components for rotary encoding with shape matching the last
-            two dimensions of xq.
+        freqs_cis (torch.Tensor): Complex-valued frequency components for rotary encoding with shape (seq_len, dim //
+            2).
         repeat_freqs_k (bool, optional): Whether to repeat frequency components along sequence length dimension to match
             key sequence length.
 

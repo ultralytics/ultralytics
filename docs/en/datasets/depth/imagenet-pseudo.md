@@ -81,7 +81,7 @@ Pretrained YOLO26-Depth models auto-download from the Ultralytics [v8.4.0 assets
 
 ## Citations and Acknowledgments
 
-If you use the ImageNet dataset in your research or development work, please cite the following paper:
+If you use the ImageNet dataset or Depth Anything 3 pseudo labels in your research or development work, please cite the following papers:
 
 !!! quote "Citation"
 

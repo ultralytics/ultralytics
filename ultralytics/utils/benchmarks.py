@@ -42,7 +42,6 @@ AXERA                   | `axera`                   | yolo26n_axera_model/
 from __future__ import annotations
 
 import glob
-import platform
 import shutil
 import time
 from copy import deepcopy
@@ -70,7 +69,7 @@ from ultralytics.utils import (
     Polars,
     is_github_action_running,
 )
-from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, check_imgsz, check_yolo, is_rockchip
+from ultralytics.utils.checks import IS_PYTHON_MINIMUM_3_13, check_imgsz, check_yolo
 from ultralytics.utils.files import file_size
 from ultralytics.utils.torch_utils import get_cpu_info, select_device
 
@@ -171,14 +170,13 @@ def benchmark(
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 NCNN exports not supported yet"
             if export_format == "imx":
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 IMX exports not supported"
-                assert model.task in {"detect", "classify", "pose", "segment"}, (
-                    "IMX export is only supported for detection, classification, pose estimation and segmentation tasks"
+                assert model.task in {"detect", "segment", "classify", "pose"}, (
+                    "IMX export is only supported for detection, segmentation, classification, and pose estimation tasks"
                 )
                 assert "C2f" in model.__str__(), "IMX only supported for YOLOv8n and YOLO11n"
             if export_format == "rknn":
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 RKNN exports not supported yet"
                 assert LINUX, "RKNN only supported on Linux"
-                assert not is_rockchip(), "RKNN Inference only supported on Rockchip devices"
             if export_format == "executorch":
                 assert not isinstance(model, YOLOWorld), "YOLOWorldv2 ExecuTorch exports not supported yet"
             if export_format == "axelera":
@@ -222,7 +220,7 @@ def benchmark(
 
             # Predict
             assert export_format != "edgetpu", "inference not supported"
-            assert export_format != "coreml" or platform.system() == "Darwin", "inference requires macOS>=10.13"
+            assert export_format != "coreml" or MACOS, "inference requires macOS>=10.13"
             assert export_format != "coreai" or MACOS, "inference requires macOS"
             assert export_format != "axelera", "inference only supported on Axelera hardware"
             exported_model.predict(
@@ -342,7 +340,7 @@ class ProfileModels:
         self.num_timed_runs = num_timed_runs
         self.num_warmup_runs = num_warmup_runs
         self.min_time = min_time
-        self.imgsz = check_imgsz(imgsz)
+        self.imgsz = check_imgsz(imgsz, max_dim=1)
         self.quantize = quantize
         self.trt = trt  # run TensorRT profiling
         self.device = select_device(device, verbose=False)
@@ -373,7 +371,7 @@ class ProfileModels:
                 model = YOLO(str(file))
                 model.fuse(verbose=False)
                 model_info = model.info(imgsz=self.imgsz)
-                if self.trt and self.device.type != "cpu":
+                if self.trt and self.device.type == "cuda":
                     engine_file = model.export(
                         format="engine",
                         quantize=self.quantize,
@@ -477,7 +475,7 @@ class ProfileModels:
         for _ in range(3):
             start_time = time.perf_counter()
             for _ in range(self.num_warmup_runs):
-                model(input_data, imgsz=self.imgsz, verbose=False)
+                model(input_data, imgsz=self.imgsz, device=self.device, verbose=False)
             elapsed = time.perf_counter() - start_time
 
         # Compute number of runs as higher of min_time or num_timed_runs * 50
@@ -486,7 +484,7 @@ class ProfileModels:
         # Timed runs
         run_times = []
         for _ in TQDM(range(num_runs), desc=engine_file):
-            results = model(input_data, imgsz=self.imgsz, verbose=False)
+            results = model(input_data, imgsz=self.imgsz, device=self.device, verbose=False)
             run_times.append(results[0].speed["inference"])  # already in milliseconds
 
         run_times = self.iterative_sigma_clipping(np.array(run_times), sigma=2, max_iters=3)  # sigma clipping

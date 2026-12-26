@@ -23,7 +23,14 @@ class OpenVINOBackend(BaseBackend):
     """
 
     def __init__(self, weight: str | Path, device: torch.device | str, fp16: bool = False, bf16: bool = False):
-        """Initialize OpenVINO backend with optional CPU BF16 precision hint."""
+        """Initialize the OpenVINO backend with an optional CPU BF16 precision hint.
+
+        Args:
+            weight (str | Path): Path to an .onnx file, .xml file, or OpenVINO model directory.
+            device (torch.device | str): Device to run inference on (e.g., 'cpu', 'xpu', 'npu').
+            fp16 (bool): Whether to use FP16 half-precision inference.
+            bf16 (bool): Whether to enable CPU BF16 inference precision hint on supported x86 CPUs.
+        """
         self.bf16 = bf16
         super().__init__(weight, device, fp16)
 
@@ -36,14 +43,15 @@ class OpenVINOBackend(BaseBackend):
         LOGGER.info(f"Loading {weight} for OpenVINO inference...")
         w = Path(weight)
         check_requirements("openvino>=2024.0.0")
+        if WINDOWS:
+            # Windows VMs that report AMX as enabled can still fault on AMX INT8 kernels (0xc000001d), see
+            # https://github.com/openvinotoolkit/openvino/issues/37076, so cap oneDNN just below AMX before load
+            os.environ.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_FP16")
         import openvino as ov
 
         core = ov.Core()
         if WINDOWS:  # Avoid reduced-precision CPU kernel failures without restricting native FP32 instructions
             core.set_property("CPU", {"INFERENCE_PRECISION_HINT": ov.Type.f32})
-            # Windows VMs that report AMX as enabled can still fault on AMX INT8 kernels (0xc000001d), see
-            # https://github.com/openvinotoolkit/openvino/issues/37076, so cap oneDNN just below AMX
-            os.environ.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_FP16")
         fallback_device = "CPU" if core.available_devices == ["CPU"] else "AUTO"
         name, _, index = str(self.device).upper().partition(":")  # PyTorch device names, 'xpu' is the Intel GPU
         device_name = {"CPU": "CPU", "XPU": f"GPU.{index}" if index else "GPU", "NPU": "NPU"}.get(name, fallback_device)

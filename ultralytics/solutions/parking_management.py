@@ -63,7 +63,7 @@ class ParkingPtsSelection:
                 "Darwin": "reinstall Python from https://www.python.org/downloads/macos/ or `brew install python-tk`",
             }.get(platform.system(), "Unknown OS. Check your Python installation.")
 
-            LOGGER.warning(f" Tkinter is not configured or supported. Potential fix: {install_cmd}")
+            LOGGER.warning(f"Tkinter is not configured or supported. Potential fix: {install_cmd}")
             return
 
         if not check_imshow(warn=True):
@@ -107,17 +107,19 @@ class ParkingPtsSelection:
             LOGGER.info("No image selected.")
             return
 
-        self.image = ImageOps.exif_transpose(Image.open(file))
+        with Image.open(file) as im:
+            self.image = ImageOps.exif_transpose(im)
+            self.image.load()
         self.imgw, self.imgh = self.image.size
         gain = min(self.canvas_max_width / self.imgw, self.canvas_max_height / self.imgh, 1)
         canvas_width, canvas_height = round(self.imgw * gain), round(self.imgh * gain)
 
         self.canvas.config(width=canvas_width, height=canvas_height)
         self.canvas_image = ImageTk.PhotoImage(self.image.resize((canvas_width, canvas_height)))
-        self.canvas.create_image(0, 0, anchor=self.tk.NW, image=self.canvas_image)
+        self.rg_data.clear()
+        self.current_box.clear()
+        self.redraw_canvas()
         self.canvas.bind("<Button-1>", self.on_canvas_click)
-
-        self.rg_data.clear(), self.current_box.clear()
 
     def on_canvas_click(self, event) -> None:
         """Handle mouse clicks to add points for bounding boxes on the canvas."""
@@ -139,6 +141,7 @@ class ParkingPtsSelection:
             self.messagebox.showwarning("Warning", "No bounding boxes to remove.")
             return
         self.rg_data.pop()
+        self.current_box.clear()
         self.redraw_canvas()
 
     def redraw_canvas(self) -> None:
@@ -153,12 +156,8 @@ class ParkingPtsSelection:
         scale_w, scale_h = self.imgw / self.canvas.winfo_width(), self.imgh / self.canvas.winfo_height()
         data = [{"points": [(int(x * scale_w), int(y * scale_h)) for x, y in box]} for box in self.rg_data]
 
-        from io import StringIO  # Function level import, as it's only required to store coordinates
-
-        write_buffer = StringIO()
-        json.dump(data, write_buffer, indent=4)
         with open("bounding_boxes.json", "w", encoding="utf-8") as f:
-            f.write(write_buffer.getvalue())
+            json.dump(data, f, indent=4)
         self.messagebox.showinfo("Success", "Bounding boxes saved to bounding_boxes.json")
 
 

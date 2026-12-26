@@ -17,7 +17,8 @@ class InstanceSegmentation(BaseSolution):
         names (dict[int, str]): Dictionary mapping class indices to class names.
         clss (list[int]): List of detected class indices.
         track_ids (list[int]): List of track IDs for detected instances.
-        masks (list[np.ndarray]): List of segmentation masks for detected instances.
+        masks (ultralytics.engine.results.Masks | None): Segmentation masks for detected instances, or None if
+            unavailable.
         show_conf (bool): Whether to display confidence scores.
         show_labels (bool): Whether to display class labels.
         show_boxes (bool): Whether to display bounding boxes.
@@ -65,7 +66,6 @@ class InstanceSegmentation(BaseSolution):
         self.extract_tracks(im0)  # Extract tracks (bounding boxes, classes, and masks)
         self.masks = getattr(self.tracks, "masks", None)
 
-        # Iterate over detected classes, track IDs, and segmentation masks
         if self.masks is None:
             self.LOGGER.warning("No masks detected! Ensure you're using a supported Ultralytics segmentation model.")
             plot_im = im0

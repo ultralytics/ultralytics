@@ -8,7 +8,7 @@ keywords: Ultralytics Platform, annotation, labeling, image annotation tool, YOL
 
 # Image Annotation Editor
 
-[Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, keypoints, oriented boxes, and classifications. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): Ultralytics VLM1 on detect, segment, and OBB datasets, and other hosted models or provider models on detection datasets.
+[Ultralytics Platform](https://platform.ultralytics.com) includes an annotation editor for [labeling images](https://www.ultralytics.com/glossary/data-labeling) with bounding boxes, polygons, classifications, keypoints, and oriented boxes. The editor supports manual drawing, [SAM-powered smart annotation](https://www.ultralytics.com/annotate), and predictions from compatible YOLO models or, on datasets with 1–200 classes, [class-prompted models](https://platform.ultralytics.com/models): Ultralytics VLM1 on detect, segment, and OBB datasets, and other hosted models or provider models on detection datasets.
 
 ![Ultralytics Platform Annotate Editor Toolbar With Canvas](https://cdn.ul.run/i/4723218e25791c7b4fe708c5a5a52760.avif)<!-- screenshot -->
 
@@ -65,6 +65,16 @@ The annotation editor provides annotation tools for 6 YOLO task types:
     **Example:** `0 0.1 0.1 0.9 0.1 0.9 0.9 0.1 0.9` — Quadrilateral mask
 
     **Use cases:** Medical imaging, autonomous vehicles, photo editing, agricultural analysis
+
+??? info "Semantic Segmentation"
+
+    **What it does:** Assigns a class label to every pixel belonging to a region, without separating individual instances.
+
+    **Label format:** [`class_id x1 y1 x2 y2 x3 y3 ...`](../../datasets/semantic/index.md#yolo-polygon-label-format) (polygon vertices, normalized 0-1) or [PNG masks](../../datasets/semantic/index.md#png-mask-format)
+
+    **Example:** `0 0.1 0.1 0.9 0.1 0.9 0.9 0.1 0.9` — Class 0 region polygon
+
+    **Use cases:** Road and lane parsing, satellite land-cover mapping, medical tissue segmentation, scene understanding
 
 ??? info "Image Classification"
 
@@ -172,6 +182,15 @@ While drawing, press `Z` to remove the last vertex, or `Delete` to discard the p
     - Click or drag an edge of the selected polygon to insert a vertex
     - Right-click a vertex and choose **Remove Point** (polygons keep at least 3 vertices), or right-click an edge and choose **Add Point**
 
+### Classification (Classify)
+
+Assign image-level class labels:
+
+1. Click an image to open the fullscreen editor
+2. Select a class in the class sidebar, or press a number key from `1-9`
+
+![Ultralytics Platform Annotate Classify Side Panel](https://cdn.ul.run/i/d408f0440a059a9e2139d8aa41f85e45.avif)<!-- screenshot -->
+
 ### Keypoint (Pose)
 
 Annotate poses using skeleton templates. Select a template from the toolbar, click once to place all keypoints, then drag individual keypoints to adjust positions.
@@ -275,15 +294,6 @@ Draw rotated boxes for angled objects:
 4. Drag corner handles to resize
 
 ![Ultralytics Platform Annotate Obb Rotated Box](https://cdn.ul.run/i/e6873fbf7a2504d748062cf4192cc4ae.avif)<!-- screenshot -->
-
-### Classification (Classify)
-
-Assign image-level class labels:
-
-1. Click an image to open the fullscreen editor
-2. Select a class in the class sidebar, or press a number key from `1-9`
-
-![Ultralytics Platform Annotate Classify Side Panel](https://cdn.ul.run/i/d408f0440a059a9e2139d8aa41f85e45.avif)<!-- screenshot -->
 
 ## Smart Annotation
 
@@ -755,7 +765,7 @@ Ultralytics VLM1 4B is the more accurate size, and Ultralytics VLM1 2B is the fa
 
 ### Can Ultralytics VLM1 label polygons, segmentation, or OBB datasets?
 
-Yes. On a segment dataset Ultralytics VLM1 adds a polygon for each object it finds, and on an OBB dataset a rotated box: it finds the boxes from your class names, and SAM 3.1 outlines each object, in the editor and in [Batch Annotation](#batch-annotation). It doesn't annotate semantic, pose, or classification datasets; label those with [SAM smart annotation](#sam-smart-annotation) or a pretrained or your own model with [YOLO Smart Annotation](#yolo-smart-annotation).
+Yes. On a segment dataset Ultralytics VLM1 adds a polygon for each object it finds, and on an OBB dataset a rotated box: it finds the boxes from your class names, and SAM 3.1 outlines each object, in the editor and in [Batch Annotation](#batch-annotation). It doesn't annotate semantic, classification, or pose datasets; label those with [SAM smart annotation](#sam-smart-annotation) or a pretrained or your own model with [YOLO Smart Annotation](#yolo-smart-annotation).
 
 ### How do I change the class of many annotations at once?
 

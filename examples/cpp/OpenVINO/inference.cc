@@ -3,6 +3,7 @@
 #include "inference.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <iostream>
 #include <sstream>
 
@@ -14,22 +15,29 @@ namespace yolo {
 Predictor::Predictor(const Config& config) : config_(config) {
     std::shared_ptr<ov::Model> model = core_.read_model(config_.model_path);
 
-    // Input size from the model's input shape [1, 3, H, W].
-    const ov::Shape input_shape = model->input().get_shape();
-    if (input_shape.size() == 4) imgsz_ = static_cast<int>(input_shape[2]);
+    // Input size from the model's input shape [1, 3, H, W] (falls back to 640 if dynamic).
+    const ov::PartialShape input_shape = model->input().get_partial_shape();
+    if (input_shape.rank().is_static() && input_shape.rank().get_length() == 4 && input_shape[2].is_static()) {
+        imgsz_ = static_cast<int>(input_shape[2].get_length());
+    }
 
-    load_names(model);
+    num_labels_ = load_names(model) ? static_cast<int>(names_.size()) : 0;
 
     // Infer the task from the output shapes + label count (the IR has no task field).
     std::vector<std::vector<int64_t>> output_shapes;
     for (const auto& output : model->outputs()) {
-        const ov::Shape s = output.get_shape();
-        output_shapes.emplace_back(s.begin(), s.end());
+        const ov::PartialShape ps = output.get_partial_shape();
+        std::vector<int64_t> s;
+        if (ps.rank().is_static()) {
+            for (const auto& d : ps) s.push_back(d.is_static() ? d.get_length() : -1);
+        }
+        output_shapes.push_back(std::move(s));
     }
-    task_ = InferTask(output_shapes, static_cast<int>(names_.size()), imgsz_);
+    task_ = InferTask(output_shapes, num_labels_, imgsz_);
 
-    // Return every output as f32, including the uint8 semantic class map.
+    // Accept f32 inputs (e.g. for FP16 ONNX models) and return every output as f32 (including uint8 semantic maps).
     ov::preprocess::PrePostProcessor ppp(model);
+    ppp.input().tensor().set_element_type(ov::element::f32);
     for (size_t i = 0; i < model->outputs().size(); ++i) ppp.output(i).tensor().set_element_type(ov::element::f32);
     model = ppp.build();
 
@@ -37,7 +45,7 @@ Predictor::Predictor(const Config& config) : config_(config) {
     request_ = compiled_model_.create_infer_request();
 }
 
-void Predictor::load_names(const std::shared_ptr<ov::Model>& model) {
+bool Predictor::load_names(const std::shared_ptr<ov::Model>& model) {
     names_.clear();
     try {
         if (model->has_rt_info("model_info", "labels")) {
@@ -54,7 +62,9 @@ void Predictor::load_names(const std::shared_ptr<ov::Model>& model) {
     } catch (const std::exception&) {
         names_.clear();
     }
-    if (names_.empty()) names_ = CocoNames();
+    if (!names_.empty()) return true;
+    names_ = CocoNames();
+    return false;
 }
 
 std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) {
@@ -69,6 +79,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
 
     // Primary output (2D/3D) plus the 4D proto/semantic tensor when present.
     const size_t num_outputs = compiled_model_.outputs().size();
+    if (num_outputs == 0) return {};
     int main_idx = 0, aux_idx = -1;
     std::vector<ov::Tensor> tensors(num_outputs);
     std::vector<std::vector<int64_t>> shapes(num_outputs);
@@ -79,6 +90,7 @@ std::vector<Result> Predictor::predict(const cv::Mat& image, cv::Mat& semantic) 
         if (s.size() == 4) aux_idx = static_cast<int>(i);
         else main_idx = static_cast<int>(i);
     }
+    task_ = InferTask(shapes, num_labels_, imgsz_);  // refine with concrete shapes (handles dynamic models)
     const float* data = tensors[main_idx].data<const float>();
     const std::vector<int64_t>& shp = shapes[main_idx];
 

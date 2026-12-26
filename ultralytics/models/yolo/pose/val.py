@@ -23,22 +23,17 @@ class PoseValidator(DetectionValidator):
         sigma (np.ndarray): Sigma values for OKS calculation: dataset `kpt_oks_sigmas` if provided, else OKS_SIGMA for
             COCO keypoints or ones divided by number of keypoints.
         kpt_shape (list[int]): Shape of the keypoints, typically [17, 3] for COCO format.
-        args (dict): Arguments for the validator including task set to "pose".
+        args (SimpleNamespace): Arguments for the validator including task set to "pose".
         metrics (PoseMetrics): Metrics object for pose evaluation.
 
     Methods:
-        preprocess: Preprocess batch by converting keypoints data to float and moving it to the device.
-        get_desc: Return description of evaluation metrics in string format.
+        preprocess_targets: Preprocess batch by converting keypoints data to float and moving it to the device.
         init_metrics: Initialize pose estimation metrics for YOLO model.
         postprocess: Postprocess YOLO predictions to extract and reshape keypoints for pose estimation.
         _prepare_batch: Prepare a batch for processing by scaling normalized keypoints to model input image dimensions.
         _process_batch: Return correct prediction matrices from box IoU and keypoint OKS between detections and ground
             truth.
-        gather_stats: Gather stats from all GPUs.
         scale_preds: Scale predictions to the original image size.
-        save_one_txt: Save YOLO pose detections to a text file in normalized coordinates.
-        pred_to_json: Convert YOLO predictions to COCO JSON format.
-        eval_json: Evaluate pose estimation model using COCO JSON format.
 
     Examples:
         >>> from ultralytics.models.yolo.pose import PoseValidator

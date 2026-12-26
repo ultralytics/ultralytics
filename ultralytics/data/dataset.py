@@ -39,6 +39,7 @@ from .augment import (
 from .base import BaseDataset
 from .converter import _convert_coco_polygon_to_yolo
 from .utils import (
+    DEPTH_PNG_SCALE,
     HELP_URL,
     IMG_FORMATS,
     _replace_image,
@@ -525,7 +526,7 @@ class DepthDataset(YOLODataset):
         Returns:
             (str): Dataset cache hash.
         """
-        return get_hash(self.depth_files + self.im_files + [str(self.data.get("depth_scale", 1000))])
+        return get_hash(self.depth_files + self.im_files + [str(self.data.get("depth_scale", DEPTH_PNG_SCALE))])
 
     def scan_summary(self, nf: int, nm: int, ne: int, nc: int) -> str:
         """Return a one-line summary of image-depth scan counters."""
@@ -534,7 +535,7 @@ class DepthDataset(YOLODataset):
     def verify_args(self) -> tuple:
         """Return the depth verification function and its argument iterable."""
         return verify_image_depth, zip(
-            self.im_files, self.depth_files, repeat(self.prefix), repeat(self.data.get("depth_scale", 1000))
+            self.im_files, self.depth_files, repeat(self.prefix), repeat(self.data.get("depth_scale", DEPTH_PNG_SCALE))
         )
 
     def result_to_label(self, result: tuple) -> tuple[dict | None, int, int, int, int, str]:
@@ -567,7 +568,7 @@ class DepthDataset(YOLODataset):
         if self.tile and self._source_depth[0] == path:
             depth = self._source_depth[1]
         else:
-            depth = load_depth(path, self.data.get("depth_scale", 1000))
+            depth = load_depth(path, self.data.get("depth_scale", DEPTH_PNG_SCALE))
             if self.tile:
                 h, w = self.labels[index]["source_shape"]
                 if depth.shape[:2] != (h, w):
@@ -652,7 +653,7 @@ class YOLOMultiModalDataset(YOLODataset):
         Returns:
             (Compose): Composed transforms including text augmentation if applicable.
         """
-        return self.build_text_transforms(super().build_transforms(hyp), self.data["nc"])
+        return self.build_text_transforms(super().build_transforms(hyp), len(self.data["names"]))
 
     @property
     def category_names(self):

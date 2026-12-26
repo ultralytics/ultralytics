@@ -44,10 +44,10 @@ class SAMModel(nn.Module):
         >>> prompt_encoder = PromptEncoder(...)
         >>> mask_decoder = MaskDecoder(...)
         >>> sam_model = SAMModel(image_encoder, prompt_encoder, mask_decoder)
-        >>> # Further usage depends on SAMPredictor class
+        >>> # Further usage depends on Predictor class
 
     Notes:
-        All forward() operations are implemented in the SAMPredictor class.
+        All forward() operations are implemented in the Predictor class.
     """
 
     mask_threshold: float = 0.0
@@ -71,7 +71,7 @@ class SAMModel(nn.Module):
                 image.
 
         Notes:
-            All forward() operations moved to SAMPredictor.
+            All forward() operations moved to Predictor.
         """
         super().__init__()
         self.image_encoder = image_encoder
@@ -472,7 +472,7 @@ class SAM2Model(torch.nn.Module):
             sam_point_labels = point_inputs["point_labels"]
             assert sam_point_coords.shape[0] == B and sam_point_labels.shape[0] == B
         else:
-            # If no points are provide, pad with an empty point (with label -1)
+            # If no points are provided, pad with an empty point (with label -1)
             sam_point_coords = torch.zeros(B, 1, 2, device=device, dtype=backbone_features.dtype)
             sam_point_labels = -torch.ones(B, 1, dtype=torch.int32, device=device)
 
@@ -743,7 +743,7 @@ class SAM2Model(torch.nn.Module):
                     out = output_dict["non_cond_frame_outputs"].get(t, unselected_cond_outputs.get(t, None))
                     if out is not None:
                         pos_and_ptrs.append((t_diff, out["obj_ptr"]))
-                # If we have at least one object pointer, add them to the across attention
+                # If we have at least one object pointer, add them to the cross-attention
                 if pos_and_ptrs:
                     pos_list, ptrs_list = zip(*pos_and_ptrs)
                     # stack object pointers along dim=0 into [ptr_seq_len, B, C] shape
@@ -1077,7 +1077,7 @@ class SAM3Model(SAM2Model):
     def set_imgsz(self, imgsz: tuple[int, int]):
         """Set the image size for the model and mask downsampler."""
         super().set_imgsz(imgsz)
-        self.memory_encoder.mask_downsampler.interpol_size = [size // 14 * 16 for size in imgsz]
+        self.memory_encoder.mask_downsampler.interpol_size = [size // self.backbone_stride * 16 for size in imgsz]
 
     @staticmethod
     def _suppress_shrinked_masks(pred_masks, new_pred_masks, shrink_threshold=0.3):

@@ -17,7 +17,7 @@ from ultralytics.utils.torch_utils import interpolate_bilinear
 class DepthValidator(DetectionValidator):
     """Validator for YOLO depth estimation models.
 
-    Computes standard depth metrics: delta1, abs_rel, rmse, silog. Uses validation loss as the primary training signal.
+    Computes standard depth metrics: delta1, abs_rel, rmse, silog.
     """
 
     task = "depth"
@@ -25,7 +25,7 @@ class DepthValidator(DetectionValidator):
 
     def init_metrics(self, model: torch.nn.Module) -> None:
         """Initialize the DepthMetrics accumulator with the dataset's depth range."""
-        self.metrics = DepthMetrics(max_depth=self.data.get("max_depth") or 100.0)
+        self.metrics.max_depth = self.data.get("max_depth") or 100.0
         self.metrics.clear_stats()
 
     def preprocess_targets(self, batch: dict[str, Any]) -> dict[str, Any]:

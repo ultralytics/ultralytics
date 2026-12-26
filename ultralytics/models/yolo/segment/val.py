@@ -163,11 +163,14 @@ class SegmentationValidator(DetectionValidator):
         super().plot_predictions(batch, preds, ni, max_det=max_det)  # plot bboxes
 
     def _coco_predictions(self, predn, pbatch):
-        """Save one JSON result for COCO evaluation.
+        """Attach RLE-encoded original-image masks to the box records used for COCO JSON export.
 
         Args:
             predn (dict[str, torch.Tensor]): Predictions containing bboxes, masks, confidence scores, and classes.
             pbatch (dict[str, Any]): Batch dictionary containing 'imgsz', 'ori_shape', 'ratio_pad', and 'im_file'.
+
+        Returns:
+            (list[dict[str, Any]]): COCO prediction records with RLE-encoded 'segmentation' masks.
         """
         masks = predn["masks"]
         n, h, w = masks.shape
@@ -177,7 +180,7 @@ class SegmentationValidator(DetectionValidator):
         i, y, x = torch.where(masks[:, 1:] != masks[:, :-1])
         j, k = torch.where(F.pad(masks[:, -1, :-1], (1, 0)) != masks[:, 0])
         positions = torch.cat((i * area + x * h + y + 1, j * area + k * h)).sort().values.cpu().numpy()
-        edges = np.arange(n + 1) * area
+        edges = np.arange(n + 1, dtype=np.int64) * area
         first = np.searchsorted(positions, edges)
         size = np.diff(first) + 1  # runs per mask
         runs = np.diff(np.insert(positions, first, edges))

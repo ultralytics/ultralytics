@@ -66,7 +66,7 @@ mAP<sup>val</sup> 50-95 on COCO val2017 at `imgsz=640` and batch 1. The PTQ expo
 
 QAT recovered 1.1 to 1.7 mAP of what calibration lost on ONNX and 0.2 to 0.4 mAP on TensorRT. The QAT models ended 0.2 to 0.4 mAP below FP32.
 
-Except on Jetson Thor, TensorRT 10 calibrates INT8 less precisely than TensorRT 11, so QAT recovers more there. On YOLO26s to YOLO26x with TensorRT 10.16, PTQ lost 3.8 to 5.7 mAP, and QAT with an earlier recipe recovered 3.0 to 4.4 of it.
+TensorRT 10 calibrates INT8 less precisely than TensorRT 11, so QAT recovers more there. On YOLO26s to YOLO26x with TensorRT 10.16, PTQ lost 3.8 to 5.7 mAP, and QAT with an earlier recipe recovered 3.0 to 4.4 of it.
 
 Results differ with the dataset, export format, and hardware, so [measure your own](#check-the-result).
 

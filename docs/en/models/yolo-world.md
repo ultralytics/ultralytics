@@ -348,10 +348,10 @@ This approach customizes [object detection](../tasks/detect.md) models for speci
         #   yolo_data:
         #     - Objects365.yaml
         #   grounding_data:
-        #     - img_path: flickr/full_images/
-        #       json_file: flickr/annotations/final_flickr_separateGT_train_segm.json
-        #     - img_path: mixed_grounding/gqa/images
-        #       json_file: mixed_grounding/annotations/final_mixed_train_no_coco_segm.json
+        #     - img_path: flickr30k/images
+        #       json_file: flickr30k/final_flickr_separateGT_train.json
+        #     - img_path: GQA/images
+        #       json_file: GQA/final_mixed_train_no_coco.json
         # val:
         #   yolo_data:
         #     - lvis.yaml

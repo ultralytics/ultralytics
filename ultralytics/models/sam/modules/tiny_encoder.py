@@ -104,7 +104,7 @@ class PatchEmbed(nn.Module):
             in_chans (int): Number of input channels.
             embed_dim (int): Dimension of the embedding.
             resolution (int): Input image resolution.
-            activation (nn.Module): Activation function to use between convolutions.
+            activation (type[nn.Module]): Activation function to use between convolutions.
         """
         super().__init__()
         img_size: tuple[int, int] = to_2tuple(resolution)
@@ -158,7 +158,7 @@ class MBConv(nn.Module):
             in_chans (int): Number of input channels.
             out_chans (int): Number of output channels.
             expand_ratio (float): Channel expansion ratio for the hidden layer.
-            activation (nn.Module): Activation function to use.
+            activation (type[nn.Module]): Activation function to use.
             drop_path (float): Drop path rate for stochastic depth.
         """
         super().__init__()
@@ -224,7 +224,7 @@ class PatchMerging(nn.Module):
             input_resolution (tuple[int, int]): The input resolution (height, width) of the feature map.
             dim (int): The input dimension of the feature map.
             out_dim (int): The output dimension after merging and projection.
-            activation (nn.Module): The activation function used between convolutions.
+            activation (type[nn.Module]): The activation function used between convolutions.
         """
         super().__init__()
 
@@ -297,7 +297,7 @@ class ConvLayer(nn.Module):
             dim (int): The dimensionality of the input and output.
             input_resolution (tuple[int, int]): The resolution of the input image.
             depth (int): The number of MBConv layers in the block.
-            activation (nn.Module): Activation function applied after each convolution.
+            activation (type[nn.Module]): Activation function applied after each convolution.
             drop_path (float | list[float], optional): Drop path rate. Single float or a list of floats for each MBConv.
             downsample (type[nn.Module] | None, optional): Downsampling layer class applied to the output. None to skip
                 downsampling.
@@ -376,7 +376,7 @@ class MLP(nn.Module):
             in_features (int): Number of input features.
             hidden_features (int | None, optional): Number of hidden features.
             out_features (int | None, optional): Number of output features.
-            activation (nn.Module): Activation function applied after the first fully-connected layer.
+            activation (type[nn.Module]): Activation function applied after the first fully-connected layer.
             drop (float, optional): Dropout probability.
         """
         super().__init__()
@@ -482,8 +482,9 @@ class Attention(torch.nn.Module):
     def train(self, mode: bool = True):
         """Set the module in training mode and handle the 'ab' attribute for cached attention biases."""
         super().train(mode)
-        if mode and hasattr(self, "ab"):
-            del self.ab
+        if mode:
+            if hasattr(self, "ab"):
+                del self.ab
         else:
             self.ab = self.attention_biases[:, self.attention_bias_idxs]
         return self
@@ -503,7 +504,7 @@ class Attention(torch.nn.Module):
         k = k.permute(0, 2, 1, 3)
         v = v.permute(0, 2, 1, 3)
         if not self.training:
-            self.ab = self.ab.to(self.attention_biases.device)
+            self.ab = self.ab.to(self.attention_biases)
 
         attn = (q @ k.transpose(-2, -1)) * self.scale + (
             self.attention_biases[:, self.attention_bias_idxs] if self.training else self.ab
@@ -565,7 +566,7 @@ class TinyViTBlock(nn.Module):
             drop (float, optional): Dropout rate.
             drop_path (float, optional): Stochastic depth rate.
             local_conv_size (int, optional): Kernel size of the local convolution.
-            activation (nn.Module): Activation function for MLP.
+            activation (type[nn.Module]): Activation function for MLP.
         """
         super().__init__()
         self.dim = dim
@@ -690,7 +691,7 @@ class BasicLayer(nn.Module):
                 downsampling.
             use_checkpoint (bool, optional): Whether to use gradient checkpointing to save memory.
             local_conv_size (int, optional): Kernel size for the local convolution in each TinyViT block.
-            activation (nn.Module): Activation function used in the MLP.
+            activation (type[nn.Module]): Activation function used in the MLP.
             out_dim (int | None, optional): Output dimension after downsampling. None means it will be the same as dim.
         """
         super().__init__()

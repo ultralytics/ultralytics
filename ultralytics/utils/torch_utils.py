@@ -407,7 +407,7 @@ def fuse_deconv_and_bn(deconv, bn):
 
 
 def prepare_qat(model: nn.Module, dataloader, preprocess, batches: int = 8, exclude: tuple[str, ...] = ()) -> None:
-    """Prepare a model in place for INT8 quantization-aware training (QAT) or TensorRT export.
+    """Prepare a model in place for INT8 quantization-aware training (QAT) or TensorRT 11 export.
 
     Measures the input range of each convolution on a few batches and makes it round its input and weight to INT8, so
     that training adapts the weights to the rounding and export writes it as Q/DQ nodes. The input ranges then stay
@@ -1170,7 +1170,7 @@ def attempt_compile(
         t1 = time.perf_counter()
         with torch.inference_mode():
             if use_autocast and device.type in {"cuda", "mps"}:
-                with torch.autocast(device.type):
+                with autocast(True, device.type):
                     _ = model(dummy)
             else:
                 _ = model(dummy)

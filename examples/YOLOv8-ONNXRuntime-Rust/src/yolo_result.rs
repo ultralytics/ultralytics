@@ -224,7 +224,7 @@ impl Bbox {
         let r = (self.xmin + self.width).min(another.xmin + another.width);
         let t = self.ymin.max(another.ymin);
         let b = (self.ymin + self.height).min(another.ymin + another.height);
-        (r - l + 1.).max(0.) * (b - t + 1.).max(0.)
+        (r - l).max(0.) * (b - t).max(0.)
     }
 
     pub fn union(&self, another: &Bbox) -> f32 {

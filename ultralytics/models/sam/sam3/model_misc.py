@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 import torch
 from torch import nn
 
@@ -31,7 +30,7 @@ class DotProductScoring(torch.nn.Module):
         self.prompt_mlp = prompt_mlp  # an optional MLP projection for prompt
         self.prompt_proj = torch.nn.Linear(d_model, d_proj)
         self.hs_proj = torch.nn.Linear(d_model, d_proj)
-        self.scale = float(1.0 / np.sqrt(d_proj))
+        self.scale = 1.0 / math.sqrt(d_proj)
         self.clamp_logits = clamp_logits
         if self.clamp_logits:
             self.clamp_max_val = clamp_max_val
@@ -125,8 +124,6 @@ def gen_sineembed_for_position(pos_tensor: torch.Tensor, num_feats: int = 256):
     """
     assert num_feats % 2 == 0
     num_feats = num_feats // 2
-    # n_query, bs, _ = pos_tensor.size()
-    # sineembed_tensor = torch.zeros(n_query, bs, 256)
     scale = 2 * math.pi
     dim_t = torch.arange(num_feats, dtype=pos_tensor.dtype, device=pos_tensor.device)
     dim_t = 10000 ** (2 * (torch.div(dim_t, 2, rounding_mode="floor")) / num_feats)

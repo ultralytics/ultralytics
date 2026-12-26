@@ -92,7 +92,7 @@ class YOLOEDetectValidator(DetectionValidator):
         """
         dataset = build_yolo_dataset(
             self.args,
-            data.get(self.args.split, data.get("val")),
+            data.get(self.args.split) or data.get("val"),
             self.args.batch,
             data,
             mode="val",
@@ -104,7 +104,7 @@ class YOLOEDetectValidator(DetectionValidator):
         return build_dataloader(
             dataset,
             self.args.batch,
-            self.args.workers,
+            0 if getattr(self.device, "type", self.device) in {"cpu", "mps"} else self.args.workers,
             shuffle=False,
             rank=-1,
             device=self.device,
@@ -143,11 +143,11 @@ class YOLOEDetectValidator(DetectionValidator):
 
                 model, _ = load_checkpoint(model or self.args.model, device=self.device)  # model, ckpt
             model.eval().to(self.device)
-            data = check_det_dataset(refer_data or self.args.data)
+            data = check_det_dataset(refer_data or self.args.data, split="" if refer_data else self.args.split)
             names = [name.split("/", 1)[0] for name in list(data["names"].values())]
 
             if refer_data is not None:
-                eval_data = check_det_dataset(self.args.data)
+                eval_data = check_det_dataset(self.args.data, split=self.args.split)
                 eval_names = [name.split("/", 1)[0] for name in list(eval_data["names"].values())]
                 if names != eval_names:
                     LOGGER.warning(

@@ -23,8 +23,8 @@ def onnx2deepx(
     Args:
         onnx_file (str | Path): Input ONNX model path.
         imgsz (tuple[int, int]): Export image size as ``(height, width)``.
-        channels (int): Input channel count, matching the traced ONNX graph.
         dataset (str | Path): Directory of calibration images that DX-COM reads.
+        channels (int, optional): Input channel count, matching the traced ONNX graph. Defaults to 3.
         metadata (dict | None, optional): Optional metadata to save as YAML. Defaults to None.
         optimize (bool, optional): If True, enables higher compiler optimization which reduces inference latency and
             increases compilation time. Defaults to False.

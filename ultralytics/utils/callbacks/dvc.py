@@ -65,7 +65,7 @@ def _log_plots(plots: dict, prefix: str = "") -> None:
         plots (dict): Dictionary mapping plot image paths to plot information with a 'timestamp' key.
         prefix (str, optional): Optional prefix to add to the logged image paths.
     """
-    for name, params in plots.items():
+    for name, params in plots.copy().items():  # shallow copy to prevent plots dict changing during iteration
         timestamp = params["timestamp"]
         if name.suffix != ".svg" and _processed_plots.get(name) != timestamp:
             _log_images(name, prefix)

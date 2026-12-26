@@ -17,7 +17,7 @@ AMD Versal AI Edge Series Gen 2 adaptive SoCs run neural networks on an NPU, whi
 | Runs on           | The NPU of an AMD Versal AI Edge Series Gen 2 device, such as the VEK385 evaluation kit, after [compilation to `.rai`](#deploy). The same directory runs with stock ONNX Runtime |
 | Runtime           | ONNX Runtime with AMD's `VitisAIExecutionProvider` on the device, or stock ONNX Runtime elsewhere (CPU or CUDA)                                                                  |
 | Precision         | INT8 only, with the model head kept in floating point. YOLO26n is 3.6 MB                                                                                                         |
-| Export host       | Linux with Python 3.11 to 3.13 and a C++ compiler, tested on x86-64 Ubuntu 24.04. The export needs no AMD hardware, account, or license                                          |
+| Export host       | Linux with Python 3.11 to 3.14 and a C++ compiler, tested on x86-64 Ubuntu 24.04. The export needs no AMD hardware, account, or license                                          |
 
 !!! tip "Export in the cloud"
 
@@ -31,12 +31,12 @@ Install the Ultralytics package with the AMD Xilinx export dependencies on a Lin
 pip install "ultralytics[export-xilinx]"
 ```
 
-This installs AMD Quark. With a plain `pip install ultralytics`, the first export installs AMD Quark, `onnx`, `onnxruntime`, and `onnxslim` and continues in the same run. The export has these requirements:
+This installs AMD Quark. With a plain `pip install ultralytics`, the first export installs AMD Quark, `onnx`, and `onnxruntime` and continues in the same run. The export has these requirements:
 
 | Requirement   | Version                                                                                                                                                    |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python        | 3.11 to 3.13, the versions AMD Quark supports                                                                                                              |
-| `amd-quark`   | 0.13 (`>=0.13.0,<0.14.0`). It installs `onnx` 1.21 or 1.22 with it                                                                                         |
+| Python        | 3.11 to 3.14, the versions AMD Quark supports; Python 3.14 needs AMD Quark 0.14                                                                            |
+| `amd-quark`   | 0.13 or newer. It installs `onnx` 1.21 or 1.22 with it                                                                                                     |
 | `onnxruntime` | Any build, installed by the first export if no ONNX Runtime package is present. Quark uses it to run the calibration images                                |
 | C++ compiler  | `g++` or another `c++` on `PATH`. AMD Quark compiles its custom operators with it on the first export, see [Limitations](#limitations-and-troubleshooting) |
 
@@ -123,7 +123,7 @@ AMD Xilinx export supports all seven Ultralytics tasks: [detection](../tasks/det
 | `fraction` | `float`, `int`, or `list` | `1.0`      | Calibration subset: a ratio, an image count (integers above `1`), or a `[train, val, test]` list, from which the entry of the calibration split is used.                                                                                                                                                                                                                                       |
 | `nms`      | `bool`, optional          | `None`     | Select raw output (`None`, default) or the NMS-free head (`False`). Embedded NMS (`True`) is not supported: the export logs a warning and writes the raw output.                                                                                                                                                                                                                               |
 | `opset`    | `int`                     | `None`     | ONNX opset version of the exported model. Uses `17` when unset; other values are passed through.                                                                                                                                                                                                                                                                                               |
-| `simplify` | `bool`                    | `True`     | Simplifies the ONNX graph with `onnxslim` before quantization.                                                                                                                                                                                                                                                                                                                                 |
+| `simplify` | `bool`                    | `True`     | Simplifies the ONNX graph before quantization.                                                                                                                                                                                                                                                                                                                                                 |
 | `device`   | `str`                     | `None`     | Device that traces the ONNX graph, `cpu` by default. Every export on this page ran on the CPU.                                                                                                                                                                                                                                                                                                 |
 
 For the arguments shared by all formats, see the [Export mode documentation](../modes/export.md).
@@ -260,13 +260,13 @@ Activations have no weights, so all 708 pretrained weight tensors transfer, and 
 ## Limitations and Troubleshooting
 
 - **Linux only**: on macOS and Windows the export fails with `AMD Xilinx export is only supported on Linux.` before it builds the ONNX graph. Export on Linux or with [Ultralytics Platform](../platform/train/models.md#export-model). The exported directory also runs with stock ONNX Runtime, see [Quickstart](#quickstart).
-- **Python version**: with Python 3.10 or 3.14 the export fails before it builds the ONNX graph, for example with `Python>=3.11,<3.14 is required, but Python==3.14.10 is currently installed`. Exports ran with Python 3.11, 3.12, and 3.13.
+- **Python version**: with Python 3.10 the export fails before it builds the ONNX graph, with `Python>=3.11,<3.15 is required, but Python==3.10.20 is currently installed`. Exports ran with Python 3.11, 3.12, 3.13, and 3.14.
 - **C++ compiler**: AMD Quark compiles its custom operators with the `c++` compiler on `PATH` on the first export. On Ubuntu and Debian, when no compiler is found, the export installs the `g++` package with `apt` and continues, which needs root or `sudo`, and logs `apt requirements: Ultralytics requirement ['g++'] not found, attempting AutoUpdate...`. With automatic installation turned off (`YOLO_AUTOINSTALL=False`), or on other distributions, install `g++` yourself; without it the export fails with `Stable-ABI ONNX custom_ops extension could not be loaded and JIT compilation failed.` and leaves an empty `yolo26n_xilinx_model/` directory.
 - **No other precision**: `quantize=16` fails with `quantize=16 (FP16) is not supported; format='xilinx' supports quantize=8 (INT8).`, and `quantize=32` with the same message for FP32.
 - **Fixed input shape**: `dynamic=True` fails with `argument 'dynamic' is not supported for format='xilinx'`, and `batch` above `1` with the same message for `batch`. Export again to change the image size.
 - **Embedded NMS**: `nms=True` logs `format=xilinx does not support embedded NMS; using nms=None.` and writes the raw output, also for classification models. Export YOLO26 models with `nms=False` for final detections from the NMS-free head, or keep the default raw output and apply NMS in your code.
 - **NMS-free head on other models**: `nms=False` needs a model with an NMS-free head, such as YOLO26. For other models, for example YOLO11, the export warns `This model has no one-to-one head; using one-to-many outputs.` and writes the raw output, `(1, 84, 8400)` for YOLO11n detection.
-- **Invalid `name`**: a device that is not in the [list](#target-device) fails with `Invalid AMD Xilinx device 'vek385'. Valid devices are (...)`, which lists the six device names. Use the device name, not the name of the board.
+- **Invalid `name`**: a device that is not in the [list](#target-device) fails with `Invalid name='vek385' for format='xilinx'. Valid names are (...)`, which lists the six device names. Use the device name, not the name of the board.
 - **Few calibration images**: the default datasets of the tasks hold 4 to 128 images, and the export warns below 300, for example `AMD Xilinx: >300 images recommended for INT8 calibration, found 128 images.` Pass `data` with images from your deployment, see [INT8 Quantization](#int8-quantization-with-amd-quark).
 - **INT8 accuracy**: the accuracy loss depends on the model and task. On the 458 images of DOTAv1 val at `imgsz=1024`, YOLO26n-obb calibrated on the default `dota128.yaml` scored 38.0 mAP<sup>val</sup> 50-95 against 46.4 for the PyTorch model (on the 4 images of DOTA8 val, 33.7 against 89.4). Validate the exported model on your own data before you deploy it.
 - **Output directory**: every export of one checkpoint writes the same `yolo26n_xilinx_model/` directory, whatever its `name` or `imgsz`, and deletes the previous contents first, including a compiled model. Rename the directory to keep an export, and keep `_xilinx_model` at the end of its name, because Ultralytics recognizes the format by it: a copy named `yolo26n_vek385` failed with `is not a supported model format`, while `yolo26n_vek385_xilinx_model` loaded.
@@ -313,7 +313,7 @@ AMD Xilinx adaptive SoCs combine Arm processors, programmable logic, and, on Ver
 
 ### Do I need an AMD board or license to export a model?
 
-No. The export runs on a Linux machine with Python 3.11 to 3.13 and needs no AMD hardware, account, or license, and the exported directory runs with stock ONNX Runtime to check its accuracy. Compiling the `.rai` model needs AMD's Vitis AI Docker image and an AI Engine compiler license, and running it on the NPU needs a Versal AI Edge Series Gen 2 board, see [Deploy](#deploy).
+No. The export runs on a Linux machine with Python 3.11 to 3.14 and needs no AMD hardware, account, or license, and the exported directory runs with stock ONNX Runtime to check its accuracy. Compiling the `.rai` model needs AMD's Vitis AI Docker image and an AI Engine compiler license, and running it on the NPU needs a Versal AI Edge Series Gen 2 board, see [Deploy](#deploy).
 
 ### Which `name` should I use for my device?
 

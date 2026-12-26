@@ -9,6 +9,8 @@ import numpy as np
 import torch
 from torch import nn
 
+from ultralytics.utils.torch_utils import TORCH_2_3
+
 __all__ = (
     "CBAM",
     "ChannelAttention",
@@ -22,6 +24,7 @@ __all__ = (
     "GhostConv",
     "Index",
     "LightConv",
+    "QuantConv2d",
     "RepConv",
     "SpatialAttention",
 )
@@ -97,7 +100,12 @@ class Conv(nn.Module):
         Returns:
             (torch.Tensor): Output tensor.
         """
-        return self.act(self.conv(x))
+        conv, act = self.conv, self.act
+        if TORCH_2_3 and not torch.compiler.is_compiling() and torch.is_inference_mode_enabled():
+            hooks = conv._forward_hooks or conv._forward_pre_hooks or act._forward_hooks or act._forward_pre_hooks
+            if not hooks and not torch.jit.is_tracing():  # hooks and traces need the module calls
+                return act.forward(conv.forward(x))
+        return act(conv(x))
 
 
 class Conv2(Conv):
@@ -475,7 +483,7 @@ class RepConv(nn.Module):
                 kernel_value = np.zeros((self.c1, input_dim, 3, 3), dtype=np.float32)
                 for i in range(self.c1):
                     kernel_value[i, i % input_dim, 1, 1] = 1
-                self.id_tensor = torch.from_numpy(kernel_value).to(branch.weight.device)
+                self.id_tensor = torch.from_numpy(kernel_value).to(branch.weight)
             kernel = self.id_tensor
             running_mean = branch.running_mean
             running_var = branch.running_var
@@ -511,6 +519,20 @@ class RepConv(nn.Module):
             self.__delattr__("bn")
         if hasattr(self, "id_tensor"):
             self.__delattr__("id_tensor")
+
+
+class QuantConv2d(nn.Conv2d):
+    """Conv2d that rounds its input and weight to INT8 in every pass, for quantization-aware training."""
+
+    def forward(self, x):
+        """Convolve the input, rounded within its calibrated range, with the weight, rounded per channel."""
+        scale = self.weight.detach().abs().flatten(1).amax(1).float().clamp(min=1e-6) / 127  # valid for zeros too
+        if torch.jit.is_tracing():  # constants in the ONNX graph, as TensorRT needs
+            scale = torch.tensor(scale.tolist(), device=x.device)
+        zero = torch.zeros_like(scale, dtype=torch.int32)
+        x = torch.fake_quantize_per_tensor_affine(x, self.amax.float() / 127, zero[0], -128, 127)
+        weight = torch.fake_quantize_per_channel_affine(self.weight, scale, zero, 0, -128, 127)
+        return self._conv_forward(x, weight, self.bias)
 
 
 class ChannelAttention(nn.Module):

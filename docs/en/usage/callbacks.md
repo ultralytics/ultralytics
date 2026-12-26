@@ -93,7 +93,7 @@ not reach the cached predictor. Register runtime hooks again after loading a che
 
 ### Access Model metrics using the `on_model_save` callback
 
-This example shows how to retrieve training details, such as the best_fitness score, total_loss, and other metrics after a checkpoint is saved using the `on_model_save` callback.
+This example shows how to retrieve training details, such as the `best_fitness` score, running mean training losses (`tloss`), and other metrics after a checkpoint is saved using the `on_model_save` callback.
 
 ```python
 from ultralytics import YOLO
@@ -107,9 +107,9 @@ def print_checkpoint_metrics(trainer):
     print(
         f"Model details\n"
         f"Best fitness: {trainer.best_fitness}, "
-        f"Loss names: {trainer.loss_names}, "  # List of loss names
+        f"Loss names: {trainer.loss_names}, "  # Tuple of loss names
         f"Metrics: {trainer.metrics}, "
-        f"Total loss: {trainer.tloss}"  # Total loss value
+        f"Training losses: {trainer.tloss}"  # Running mean training losses
     )
 
 

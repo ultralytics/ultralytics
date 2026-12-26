@@ -1,7 +1,7 @@
 ---
 plans: [free, pro, enterprise]
 comments: true
-description: Import hosted Label Studio projects into Ultralytics Platform with an access token as YOLO detect, OBB, segment, or classify datasets, or upload a self-hosted export.
+description: Import hosted Label Studio projects into Ultralytics Platform with an access token as YOLO detect, segment, classify, or OBB datasets, or upload a self-hosted export.
 keywords: Ultralytics Platform, Label Studio, Label Studio import, Label Studio to YOLO, HumanSignal, access token, Label Studio export, YOLO export, dataset import, annotation, integrations, YOLO, computer vision
 title: Label Studio Dataset Import - Ultralytics Platform
 ---
@@ -13,7 +13,7 @@ The Label Studio integration imports the projects you select from hosted [Label 
 ## Import from Label Studio
 
 1. Go to **Settings > [Integrations](index.md)** and select **Label Studio** from the integration list.
-2. Paste a Label Studio [personal access token or legacy token](https://docs.humansignal.com/guide/access_tokens) into **Label Studio API Key** and click **Connect**. Only the workspace owner can enter a token. If the workspace has a [saved Label Studio token](../account/api-keys.md#provider-keys-for-agents-and-annotation), the preview opens with it automatically.
+2. Paste a Label Studio [personal access token or legacy token](https://docs.humansignal.com/guide/access_tokens) into **Label Studio API Key** and click **Connect**. Only a workspace owner can enter a token. If the workspace has a [saved Label Studio token](../account/api-keys.md#provider-keys-for-agents-and-annotation), the preview opens with it automatically.
 3. Review the **Import from Label Studio** preview:
     - A table of the supported projects (name, task, images), with nothing selected by default; select the new projects you want to import, or click a name to open the project in Label Studio
     - Already-imported projects shown as dimmed, unselectable rows with an **Already imported** tooltip

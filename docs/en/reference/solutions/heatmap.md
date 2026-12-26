@@ -1,7 +1,7 @@
 ---
 title: solutions.heatmap API Reference
 description: Learn how to use the Ultralytics Heatmap module for real-time video analysis with object tracking and heatmap generation.
-keywords: Ultralytics, Heatmap, Python, Real-time Video, Object Tracking, cv2, Shapely, Computer Vision, AI
+keywords: Ultralytics, Heatmap, Python, Real-time Video, Object Tracking, cv2, Computer Vision, AI
 ---
 
 # Reference for `ultralytics/solutions/heatmap.py`

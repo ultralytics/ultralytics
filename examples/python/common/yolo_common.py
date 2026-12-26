@@ -73,12 +73,12 @@ def _nms(boxes: np.ndarray, conf: np.ndarray, cls: np.ndarray, iou: float, rotat
     """Class-aware NMS on xyxy boxes, or on xywh + radians for rotated boxes."""
     if not rotated:
         xywh = np.c_[boxes[:, :2], boxes[:, 2:] - boxes[:, :2]]
-        return list(np.ravel(cv2.dnn.NMSBoxesBatched(xywh.tolist(), conf.tolist(), cls.tolist(), 0.0, iou)))
+        return list(np.ravel(cv2.dnn.NMSBoxesBatched(xywh.tolist(), conf.tolist(), cls.tolist(), 0.0, iou)).astype(int))
     keep = []
     for c in np.unique(cls):
         idx = np.flatnonzero(cls == c)
         rects = [((b[0], b[1]), (b[2], b[3]), float(np.degrees(b[4]))) for b in boxes[idx]]
-        keep += list(idx[np.ravel(cv2.dnn.NMSBoxesRotated(rects, conf[idx].tolist(), 0.0, iou))])
+        keep += list(idx[np.ravel(cv2.dnn.NMSBoxesRotated(rects, conf[idx].tolist(), 0.0, iou)).astype(int)])
     return keep
 
 
@@ -87,11 +87,12 @@ def _masks(
 ) -> np.ndarray:
     """Decode instance masks at original-image size, cropped to their boxes."""
     h, w = shape
-    m = 1 / (1 + np.exp(-coefs @ protos.reshape(len(protos), -1)))
+    m = 1 / (1 + np.exp(-np.clip(coefs @ protos.reshape(len(protos), -1), -80, 80)))
     out = np.zeros((len(coefs), h, w), bool)
     for i, (mask, (x1, y1, x2, y2)) in enumerate(zip(m.reshape(-1, *protos.shape[1:]), boxes.astype(int))):
+        x1, y1, x2, y2 = max(x1, 0), max(y1, 0), max(x2, 0), max(y2, 0)
         mask = cv2.resize(mask, imgsz[::-1])[crop]
-        out[i, max(y1, 0) : y2, max(x1, 0) : x2] = (cv2.resize(mask, (w, h)) > 0.5)[max(y1, 0) : y2, max(x1, 0) : x2]
+        out[i, y1:y2, x1:x2] = (cv2.resize(mask, (w, h)) > 0.5)[y1:y2, x1:x2]
     return out
 
 
@@ -118,20 +119,21 @@ def postprocess(outputs: list[np.ndarray], img: np.ndarray, imgsz: tuple[int, in
         xywh = x[:, :4] * np.tile(img.shape[1::-1], 2)
         boxes = np.c_[xywh[:, :2] - xywh[:, 2:] / 2, xywh[:, :2] + xywh[:, 2:] / 2]
         return {**r, "boxes": boxes, "conf": x[:, 4], "cls": x[:, 5].astype(int)}
-    if out.shape[0] > out.shape[1]:  # end-to-end rows: xyxy (xywh for obb), conf, cls, extra
+    end2end = out.shape[0] > out.shape[1]
+    if end2end:  # end-to-end rows: xyxy (xywh for obb), conf, cls, extra
         x = out[out[:, 4] > conf]
         boxes, scores, cls, extra = x[:, :4], x[:, 4], x[:, 5].astype(int), x[:, 6:]
     else:  # grid rows: xywh, class scores, extra
         x = out.T
         s = x[:, 4 : 4 + nc]
-        x = x[s.max(1) > conf]
-        s = s[s.max(1) > conf]
+        keep_mask = s.max(1) > conf
+        x, s = x[keep_mask], s[keep_mask]
         boxes, scores, cls, extra = x[:, :4], s.max(1), s.argmax(1), x[:, 4 + nc :]
         if not rotated:
             boxes = np.c_[boxes[:, :2] - boxes[:, 2:] / 2, boxes[:, :2] + boxes[:, 2:] / 2]
     if rotated:
         boxes = np.c_[boxes, extra[:, 0]]  # xywh + angle in radians
-    if out.shape[0] < out.shape[1] and len(boxes):  # grid models need NMS
+    if not end2end and len(boxes):  # grid models need NMS
         keep = _nms(boxes, scores, cls, iou, rotated)
         boxes, scores, cls, extra = boxes[keep], scores[keep], cls[keep], extra[keep]
     if rotated:
@@ -179,7 +181,7 @@ def draw(img: np.ndarray, r: dict) -> np.ndarray:
         if "masks" in r:
             img[r["masks"][i]] = (0.5 * img[r["masks"][i]] + 0.5 * np.array(color)).astype(np.uint8)
         if r["task"] == "obb":
-            pts = cv2.boxPoints(((box[0], box[1]), (box[2], box[3]), np.degrees(box[4]))).astype(int)
+            pts = cv2.boxPoints(((box[0], box[1]), (box[2], box[3]), float(np.degrees(box[4])))).astype(int)
             cv2.polylines(img, [pts], True, color, 2)
             x, y = pts[pts[:, 1].argmin()]
         else:
@@ -188,10 +190,12 @@ def draw(img: np.ndarray, r: dict) -> np.ndarray:
         cv2.putText(img, label, (x, max(y - 5, 12)), 0, 0.6, color, 2)
         if "kpts" in r:
             kp = r["kpts"][i]
+            vis = kp[:, 2] > 0.5 if kp.shape[1] == 3 else np.ones(len(kp), bool)
             if len(kp) == 17:
                 for a, b in SKELETON:
-                    cv2.line(img, tuple(kp[a, :2].astype(int)), tuple(kp[b, :2].astype(int)), color, 2)
-            for px, py in kp[:, :2]:
+                    if vis[a] and vis[b]:
+                        cv2.line(img, tuple(kp[a, :2].astype(int)), tuple(kp[b, :2].astype(int)), color, 2)
+            for px, py in kp[vis, :2]:
                 cv2.circle(img, (int(px), int(py)), 3, (0, 255, 255), -1)
     return img
 

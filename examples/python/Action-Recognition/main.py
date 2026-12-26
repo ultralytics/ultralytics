@@ -37,7 +37,7 @@ class TorchVisionVideoClassifier:
 
     Examples:
         >>> classifier = TorchVisionVideoClassifier("s3d", device="cpu")
-        >>> crops = [np.random.randint(0, 255, (224, 224, 3), dtype=np.uint8) for _ in range(8)]
+        >>> crops = [np.random.randint(0, 255, (224, 224, 3), dtype=np.uint8) for _ in range(16)]
         >>> tensor = classifier.preprocess_crops_for_video_cls(crops)
         >>> outputs = classifier(tensor)
         >>> labels, confidences = classifier.postprocess(outputs)
@@ -132,23 +132,22 @@ class TorchVisionVideoClassifier:
         with torch.inference_mode():
             return self.model(sequences)
 
-    def postprocess(self, outputs: torch.Tensor) -> tuple[list[str], list[float]]:
+    def postprocess(self, outputs: torch.Tensor) -> tuple[list[list[str]], list[list[float]]]:
         """Postprocess the model's batch output.
 
         Args:
             outputs (torch.Tensor): The model's output logits.
 
         Returns:
-            (tuple[list[str], list[float]]): Predicted labels and their confidence scores.
+            (tuple[list[list[str]], list[list[float]]]): Predicted top-2 labels and confidence scores for each sample.
         """
         pred_labels = []
         pred_confs = []
         for output in outputs:
-            pred_class = output.argmax(0).item()
-            pred_label = self.weights.meta["categories"][pred_class]
-            pred_labels.append(pred_label)
-            pred_conf = output.softmax(0)[pred_class].item()
-            pred_confs.append(pred_conf)
+            probs = output.softmax(0)
+            top2_confs, top2_indices = probs.topk(min(2, probs.numel()))
+            pred_labels.append([self.weights.meta["categories"][idx] for idx in top2_indices.tolist()])
+            pred_confs.append(top2_confs.tolist())
 
         return pred_labels, pred_confs
 
@@ -302,7 +301,7 @@ def crop_and_pad(frame: np.ndarray, box: list[float], margin_percent: int) -> np
     # Take square crop from frame
     size = max(y2 - y1, x2 - x1)
     center_y, center_x = (y1 + y2) // 2, (x1 + x2) // 2
-    half_size = size // 2
+    half_size = max(size // 2, 1)
     square_crop = frame[
         max(0, center_y - half_size) : min(frame.shape[0], center_y + half_size),
         max(0, center_x - half_size) : min(frame.shape[1], center_x + half_size),
@@ -357,6 +356,11 @@ def run(
         print(
             "'labels' is not used for TorchVisionVideoClassifier. Ignoring the provided labels and using Kinetics-400 labels."
         )
+        if (video_classifier_model in {"mvit_v1_b", "mvit_v2_s"} and num_video_sequence_samples != 16) or (
+            video_classifier_model == "s3d" and num_video_sequence_samples < 16
+        ):
+            print(f"'{video_classifier_model}' requires 16 frames; setting num_video_sequence_samples to 16.")
+            num_video_sequence_samples = 16
         video_classifier = TorchVisionVideoClassifier(video_classifier_model, device=device)
     else:
         video_classifier = HuggingFaceVideoClassifier(
@@ -366,28 +370,30 @@ def run(
     # Initialize video capture
     if source.startswith("http") and urlparse(source).hostname in {"www.youtube.com", "youtube.com", "youtu.be"}:
         source = get_best_youtube_url(source)
-    elif not source.endswith(".mp4"):
+        if not source:
+            raise RuntimeError("Failed to retrieve a playable stream URL from YouTube.")
+    elif not source.lower().endswith(".mp4"):
         raise ValueError("Invalid source. Supported sources are YouTube URLs and MP4 files.")
     cap = cv2.VideoCapture(source)
+    if not cap.isOpened():
+        raise RuntimeError(f"Failed to open video source: {source}")
 
     # Get video properties
     frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    fps = cap.get(cv2.CAP_PROP_FPS)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
 
     # Initialize VideoWriter
     if output_path is not None:
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")
         out = cv2.VideoWriter(output_path, fourcc, fps, (frame_width, frame_height))
 
-    # Initialize track history
+    # Initialize track history and per-track predictions
     track_history = defaultdict(list)
+    track_preds: dict[int, tuple[list[str], list[float]]] = {}
     frame_counter = 0
-
-    track_ids_to_infer = []
-    crops_to_infer = []
-    pred_labels = []
-    pred_confs = []
+    skip_frame = max(1, skip_frame)
+    step = max(1, int(num_video_sequence_samples * (1 - video_cls_overlap_ratio)))
 
     while cap.isOpened():
         success, frame = cap.read()
@@ -401,7 +407,7 @@ def run(
 
         if results[0].boxes.is_track:
             boxes = results[0].boxes.xyxy.cpu().numpy()
-            track_ids = results[0].boxes.id.cpu().numpy()
+            track_ids = results[0].boxes.id.int().cpu().tolist()
 
             # Visualize prediction
             annotator = Annotator(frame, line_width=3, font_size=10, pil=False)
@@ -410,39 +416,41 @@ def run(
                 crops_to_infer = []
                 track_ids_to_infer = []
 
-            for box, track_id in zip(boxes, track_ids):
-                if frame_counter % skip_frame == 0:
-                    crop = crop_and_pad(frame, box, crop_margin_percentage)
+                for box, track_id in zip(boxes, track_ids):
+                    crop = cv2.cvtColor(crop_and_pad(frame, box, crop_margin_percentage), cv2.COLOR_BGR2RGB)
                     track_history[track_id].append(crop)
 
-                if len(track_history[track_id]) > num_video_sequence_samples:
-                    track_history[track_id].pop(0)
+                    if len(track_history[track_id]) > num_video_sequence_samples:
+                        track_history[track_id].pop(0)
 
-                if len(track_history[track_id]) == num_video_sequence_samples and frame_counter % skip_frame == 0:
-                    start_time = time.time()
-                    crops = video_classifier.preprocess_crops_for_video_cls(track_history[track_id])
-                    end_time = time.time()
-                    preprocess_time = end_time - start_time
-                    print(f"video cls preprocess time: {preprocess_time:.4f} seconds")
-                    crops_to_infer.append(crops)
-                    track_ids_to_infer.append(track_id)
+                    if len(track_history[track_id]) == num_video_sequence_samples:
+                        start_time = time.time()
+                        crops = video_classifier.preprocess_crops_for_video_cls(track_history[track_id])
+                        end_time = time.time()
+                        preprocess_time = end_time - start_time
+                        print(f"video cls preprocess time: {preprocess_time:.4f} seconds")
+                        crops_to_infer.append(crops)
+                        track_ids_to_infer.append(track_id)
 
-            if crops_to_infer and (
-                not pred_labels
-                or frame_counter % int(num_video_sequence_samples * skip_frame * (1 - video_cls_overlap_ratio)) == 0
-            ):
-                crops_batch = torch.cat(crops_to_infer, dim=0)
+                if crops_to_infer and (
+                    any(tid not in track_preds for tid in track_ids_to_infer)
+                    or (frame_counter // skip_frame) % step == 0
+                ):
+                    crops_batch = torch.cat(crops_to_infer, dim=0)
 
-                start_inference_time = time.time()
-                output_batch = video_classifier(crops_batch)
-                end_inference_time = time.time()
-                inference_time = end_inference_time - start_inference_time
-                print(f"video cls inference time: {inference_time:.4f} seconds")
+                    start_inference_time = time.time()
+                    output_batch = video_classifier(crops_batch)
+                    end_inference_time = time.time()
+                    inference_time = end_inference_time - start_inference_time
+                    print(f"video cls inference time: {inference_time:.4f} seconds")
 
-                pred_labels, pred_confs = video_classifier.postprocess(output_batch)
+                    pred_labels, pred_confs = video_classifier.postprocess(output_batch)
+                    for tid, labels_i, confs_i in zip(track_ids_to_infer, pred_labels, pred_confs):
+                        track_preds[tid] = (labels_i, confs_i)
 
-            if track_ids_to_infer and crops_to_infer:
-                for box, track_id, pred_label, pred_conf in zip(boxes, track_ids_to_infer, pred_labels, pred_confs):
+            for box, track_id in zip(boxes, track_ids):
+                if track_id in track_preds:
+                    pred_label, pred_conf = track_preds[track_id]
                     top2_preds = sorted(zip(pred_label, pred_conf), key=lambda x: x[1], reverse=True)
                     label_text = " | ".join([f"{label} ({conf:.2f})" for label, conf in top2_preds])
                     annotator.box_label(box, label_text, color=(0, 0, 255))

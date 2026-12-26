@@ -175,27 +175,6 @@ class AIFI(TransformerEncoderLayer):
     embeddings and handling the spatial dimensions appropriately.
     """
 
-    def __init__(
-        self,
-        c1: int,
-        cm: int = 2048,
-        num_heads: int = 8,
-        dropout: float = 0,
-        act: nn.Module | None = None,
-        normalize_before: bool = False,
-    ):
-        """Initialize the AIFI instance with specified parameters.
-
-        Args:
-            c1 (int): Input dimension.
-            cm (int): Hidden dimension in the feedforward network.
-            num_heads (int): Number of attention heads.
-            dropout (float): Dropout probability.
-            act (nn.Module, optional): Activation function. Defaults to nn.GELU() if None.
-            normalize_before (bool): Whether to apply normalization before attention and feedforward.
-        """
-        super().__init__(c1, cm, num_heads, dropout, act, normalize_before)
-
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass for the AIFI transformer layer.
 
@@ -230,12 +209,13 @@ class AIFI(TransformerEncoderLayer):
         assert embed_dim % 4 == 0, "Embed dimension must be divisible by 4 for 2D sin-cos position embedding"
         # type_as inherits the runtime device in traces, unlike a device= literal; fp32 seed keeps sin/cos exact
         like = like.new_zeros(1, dtype=torch.float32)
-        grid_w = torch.arange(w).type_as(like)
-        grid_h = torch.arange(h).type_as(like)
+        device = None if torch.jit.is_tracing() else like.device  # avoid CPU to GPU copies outside of traces
+        grid_w = torch.arange(w, device=device).type_as(like)
+        grid_h = torch.arange(h, device=device).type_as(like)
         # Tokens are flattened row-major from [B, C, H, W], so the grid must be (h, w)
         grid_h, grid_w = torch.meshgrid(grid_h, grid_w, indexing="ij") if TORCH_1_11 else torch.meshgrid(grid_h, grid_w)
         pos_dim = embed_dim // 4
-        omega = torch.arange(pos_dim).type_as(like) / pos_dim
+        omega = torch.arange(pos_dim, device=device).type_as(like) / pos_dim
         omega = 1.0 / (temperature**omega)
 
         # Pin matmul to fp32 for CoreML export: fp16 sin/cos on integer-derived positions accumulates visible error.

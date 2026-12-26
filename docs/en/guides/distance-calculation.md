@@ -149,7 +149,7 @@ Yes, you can perform distance calculation in real-time video streams with Ultral
 
 ### How do I delete points drawn during distance calculation using Ultralytics YOLO26?
 
-To delete points drawn during distance calculation with Ultralytics YOLO26, you can use a right mouse click. This action will clear all the points you have drawn. For more details, refer to the note section under the [distance calculation example](#calculate-distances-with-yolo26).
+To delete points drawn during distance calculation with Ultralytics YOLO26, you can use a right mouse click. This action will clear all the points you have drawn. For more details, see the [distance calculation instructions](#calculate-distances-with-yolo26).
 
 ### What are the key arguments for initializing the DistanceCalculation class in Ultralytics YOLO26?
 

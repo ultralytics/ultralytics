@@ -1,7 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
 # Tsinghua-Tencent 100K (TT100K) dataset https://cg.cs.tsinghua.edu.cn/traffic-sign/ by Tsinghua University
-# Documentation: https://cg.cs.tsinghua.edu.cn/traffic-sign/tutorial.html
+# Documentation: https://docs.ultralytics.com/datasets/detect/tt100k
 # Paper: Traffic-Sign Detection and Classification in the Wild (CVPR 2016)
 # License: CC BY-NC 2.0 license for non-commercial use only
 # Example usage: yolo train data=TT100K.yaml

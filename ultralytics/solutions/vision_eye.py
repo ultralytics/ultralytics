@@ -52,7 +52,7 @@ class VisionEye(BaseSolution):
             >>> results = vision_eye.process(frame)
             >>> print(f"Detected {results.total_tracks} objects")
         """
-        self.extract_tracks(im0)  # Extract tracks (bounding boxes, classes, and masks)
+        self.extract_tracks(im0)  # Extract tracks (bounding boxes and classes)
         annotator = SolutionAnnotator(im0, self.line_width)
 
         for cls, t_id, box, conf in zip(self.clss, self.track_ids, self.boxes, self.confs):

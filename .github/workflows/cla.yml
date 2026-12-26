@@ -1,7 +1,7 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 
 # Ultralytics Contributor License Agreement (CLA) action https://docs.ultralytics.com/help/CLA
-# This workflow automatically requests Pull Requests (PR) authors to sign the Ultralytics CLA before PRs can be merged
+# This workflow automatically requests Pull Request (PR) authors to sign the Ultralytics CLA before PRs can be merged
 
 name: CLA
 on:

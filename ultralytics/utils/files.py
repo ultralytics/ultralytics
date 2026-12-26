@@ -144,11 +144,9 @@ def increment_path(path: str | Path, exist_ok: bool = False, sep: str = "-", mkd
     if path.exists() and not exist_ok:
         path, suffix = (path.with_suffix(""), path.suffix) if path.is_file() else (path, "")
 
-        # Method 1
-        for n in range(2, 9999):
-            p = f"{path}{sep}{n}{suffix}"  # increment path
-            if not os.path.exists(p):
-                break
+        n = 2
+        while os.path.exists(p := f"{path}{sep}{n}{suffix}"):  # increment path
+            n += 1
         path = Path(p)
 
     if mkdir:

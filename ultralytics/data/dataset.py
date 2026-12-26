@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections import defaultdict
+from functools import cached_property
 from itertools import repeat
 from multiprocessing.pool import ThreadPool
 from pathlib import Path
@@ -36,8 +37,9 @@ from .augment import (
     v8_transforms,
 )
 from .base import BaseDataset
-from .converter import merge_multi_segment
+from .converter import _convert_coco_polygon_to_yolo
 from .utils import (
+    DEPTH_PNG_SCALE,
     HELP_URL,
     IMG_FORMATS,
     _replace_image,
@@ -346,6 +348,8 @@ class YOLODataset(BaseDataset):
             hyp.mosaic = hyp.mosaic if self.augment and not self.rect else 0.0
             hyp.mixup = hyp.mixup if self.augment and not self.rect else 0.0
             hyp.cutmix = hyp.cutmix if self.augment and not self.rect else 0.0
+            if self.rect and hyp.copy_paste_mode == "mixup":
+                hyp.copy_paste = 0.0
             transforms = v8_transforms(self, self.imgsz, hyp)
             if self.format_class is SemanticFormat:  # masks rasterize from self.labels; only these read polygons
                 self.use_segments = bool(hyp.copy_paste or hyp.cutmix or getattr(hyp, "augmentations", None))
@@ -502,16 +506,6 @@ class DepthDataset(YOLODataset):
 
     format_class = DepthFormat
 
-    def _depth_path_for(self, im_file: str) -> str:
-        """Map an image path to its companion PNG or NPY depth target."""
-        parts = list(Path(im_file).parts)
-        for i in range(len(parts) - 1, -1, -1):
-            if parts[i] == "images":
-                parts[i] = "depth"
-                break
-        path = Path(*parts).with_suffix(".png")
-        return str(path if path.is_file() else path.with_suffix(".npy"))
-
     def get_label_files(self) -> list[str]:
         """Return the depth paths paired with the dataset's images.
 
@@ -519,8 +513,11 @@ class DepthDataset(YOLODataset):
             (list[str]): List of depth file paths.
         """
         self._source_depth = (None, None)
-        self.depth_files_by_image = {f: self._depth_path_for(f) for f in self.im_files}
-        self.depth_files = list(self.depth_files_by_image.values())
+        self.depth_files = [
+            p if Path(p).is_file() else str(Path(p).with_suffix(".npy"))
+            for p in img2label_paths(self.im_files, label_dir="depth", suffix=".png")
+        ]
+        self.depth_files_by_image = dict(zip(self.im_files, self.depth_files))
         return self.depth_files
 
     def get_cache_hash(self) -> str:
@@ -529,7 +526,7 @@ class DepthDataset(YOLODataset):
         Returns:
             (str): Dataset cache hash.
         """
-        return get_hash(self.depth_files + self.im_files + [str(self.data.get("depth_scale", 1000))])
+        return get_hash(self.depth_files + self.im_files + [str(self.data.get("depth_scale", DEPTH_PNG_SCALE))])
 
     def scan_summary(self, nf: int, nm: int, ne: int, nc: int) -> str:
         """Return a one-line summary of image-depth scan counters."""
@@ -538,7 +535,7 @@ class DepthDataset(YOLODataset):
     def verify_args(self) -> tuple:
         """Return the depth verification function and its argument iterable."""
         return verify_image_depth, zip(
-            self.im_files, self.depth_files, repeat(self.prefix), repeat(self.data.get("depth_scale", 1000))
+            self.im_files, self.depth_files, repeat(self.prefix), repeat(self.data.get("depth_scale", DEPTH_PNG_SCALE))
         )
 
     def result_to_label(self, result: tuple) -> tuple[dict | None, int, int, int, int, str]:
@@ -571,7 +568,7 @@ class DepthDataset(YOLODataset):
         if self.tile and self._source_depth[0] == path:
             depth = self._source_depth[1]
         else:
-            depth = load_depth(path, self.data.get("depth_scale", 1000))
+            depth = load_depth(path, self.data.get("depth_scale", DEPTH_PNG_SCALE))
             if self.tile:
                 h, w = self.labels[index]["source_shape"]
                 if depth.shape[:2] != (h, w):
@@ -626,6 +623,11 @@ class YOLOMultiModalDataset(YOLODataset):
         >>> print(sample.keys())  # Should include 'texts'
     """
 
+    @cached_property
+    def _texts(self) -> list[list[str]]:
+        """Return class synonym lists split on `/` with surrounding whitespace stripped."""
+        return [[t.strip() for t in v.split("/")] for v in self.data["names"].values()]
+
     def update_labels_info(self, label: dict) -> dict:
         """Add text information for multi-modal model training.
 
@@ -638,7 +640,7 @@ class YOLOMultiModalDataset(YOLODataset):
         labels = super().update_labels_info(label)
         # NOTE: some categories are concatenated with its synonyms by `/`.
         # NOTE: and `RandomLoadText` would randomly select one of them if there are multiple words.
-        labels["texts"] = [v.split("/") for _, v in self.data["names"].items()]
+        labels["texts"] = list(self._texts)
 
         return labels
 
@@ -651,7 +653,7 @@ class YOLOMultiModalDataset(YOLODataset):
         Returns:
             (Compose): Composed transforms including text augmentation if applicable.
         """
-        return self.build_text_transforms(super().build_transforms(hyp), self.data["nc"])
+        return self.build_text_transforms(super().build_transforms(hyp), len(self.data["names"]))
 
     @property
     def category_names(self):
@@ -660,22 +662,18 @@ class YOLOMultiModalDataset(YOLODataset):
         Returns:
             (set[str]): Set of class names.
         """
-        names = self.data["names"].values()
-        return {n.strip() for name in names for n in name.split("/")}  # category names
+        return {t for text in self._texts for t in text}
 
     @property
     def category_freq(self):
         """Return frequency of each category in the dataset."""
-        texts = [v.split("/") for v in self.data["names"].values()]
         category_freq = defaultdict(int)
         for label in self.labels:
             for c in label["cls"].squeeze(-1):  # to check
-                text = texts[int(c)]
-                for t in text:
-                    t = t.strip()
+                for t in self._texts[int(c)]:
                     category_freq[t] += 1
         # a background-only dataset sees no class, leaving every class an equally valid negative
-        return category_freq or dict.fromkeys((t.strip() for text in texts for t in text), 0)
+        return category_freq or dict.fromkeys((t for text in self._texts for t in text), 0)
 
 
 class GroundingDataset(YOLODataset):
@@ -793,31 +791,8 @@ class GroundingDataset(YOLODataset):
                     bboxes.append(box)
                     raw_seg = ann.get("segmentation")
                     segmented |= raw_seg is not None
-                    seg = raw_seg if isinstance(raw_seg, list) else []
-                    polygons = [
-                        p
-                        for p in seg
-                        if isinstance(p, list)
-                        and len(p) >= 6
-                        and not len(p) % 2
-                        and all(isinstance(c, (int, float)) for c in p)
-                    ]
-                    dropped |= bool(raw_seg) and (not isinstance(raw_seg, list) or len(polygons) < len(seg))
-                    if not polygons:  # keep one segment per box so an image mixing the two kinds stays aligned
-                        cx, cy, bw, bh = box[1:]
-                        x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
-                        segments.append([cls, x1, y1, x2, y1, x2, y2, x1, y2])  # segments2boxes returns the box
-                        continue
-                    elif len(polygons) > 1:
-                        s = merge_multi_segment(polygons)
-                        s = (np.concatenate(s, axis=0) / np.array([w, h], dtype=np.float32)).reshape(-1).tolist()
-                    else:
-                        s = [j for i in polygons for j in i]  # all segments concatenated
-                        s = (
-                            (np.array(s, dtype=np.float32).reshape(-1, 2) / np.array([w, h], dtype=np.float32))
-                            .reshape(-1)
-                            .tolist()
-                        )
+                    s, _, partial = _convert_coco_polygon_to_yolo(raw_seg, box, w, h, dtype=np.float32)
+                    dropped |= bool(raw_seg) and partial
                     segments.append([cls, *s])
             lb = np.array(bboxes, dtype=np.float32) if len(bboxes) else np.zeros((0, 5), dtype=np.float32)
 
@@ -1238,8 +1213,8 @@ class ClassificationDataset:
         base (torchvision.datasets.ImageFolder): The underlying ImageFolder dataset.
         cache_ram (bool): Indicates if caching in RAM is enabled.
         cache_disk (bool): Indicates if caching on disk is enabled.
-        samples (list): A list of samples, each holding the path to an image and its class index, plus its tile window
-            and source index when tiling.
+        samples (list): A list of samples, each holding the path to an image and its class index, or multi-hot class
+            vector if multi-label, plus its tile window and source index when tiling.
         img_cache (BaseDataset._ImageCache): Contiguous RAM cache of decoded images, set when caching in RAM.
         torch_transforms (callable): PyTorch transforms to be applied to the images.
         root (str): Root directory of the dataset.
@@ -1255,17 +1230,18 @@ class ClassificationDataset:
 
     def __init__(
         self,
-        root: str | Path,
+        root: str | Path | list[str],
         args: IterableSimpleNamespace,
         augment: bool = False,
         prefix: str = "",
         names: dict[int, str] | None = None,
+        data: dict[str, Any] | None = None,
     ):
         """Initialize YOLO classification dataset with root directory, arguments, augmentations, and cache settings.
 
         Args:
-            root (str | Path): Path to the dataset directory where images are stored in a class-specific folder
-                structure.
+            root (str | Path | list[str]): Path to the dataset directory where images are stored in a class-specific
+                folder structure, or the images of a multi-label `data` split.
             args (IterableSimpleNamespace): Configuration containing dataset-related settings such as image size,
                 augmentation parameters, and cache settings.
             augment (bool, optional): Whether to apply augmentations to the dataset.
@@ -1273,7 +1249,25 @@ class ClassificationDataset:
                 empty, 'train' is used when augment is True, otherwise 'val'.
             names (dict[int, str], optional): Model class names; class folders are aligned to this order by name and
                 folders the model lacks are dropped, since each split's ImageFolder scan is indexed on its own.
+            data (dict[str, Any], optional): Dataset dictionary. If its 'multi_label' is set, each image's classes come
+                from its detection label file and are returned as a multi-hot vector.
         """
+        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
+        self.cache_ram = args.cache is True or str(args.cache).lower() == "ram"  # cache images into RAM
+        self.cache_disk = str(args.cache).lower() == "disk"  # cache images on hard drive as uncompressed *.npy files
+        split = prefix or ("train" if augment else "val")
+        if (data or {}).get("multi_label"):  # the detection dataset verifies, caches and filters the labels
+            fraction = 1.0 if data.get("complete") else get_split_fraction(args.fraction, split)
+            kwargs = {"single_cls": args.single_cls, "classes": args.classes, "fraction": fraction}
+            labels = YOLODataset(root, data=data, augment=False, prefix=self.prefix, **kwargs).labels
+            nc = len(names or data["names"])
+            self.samples = [(x["im_file"], np.bincount(x["cls"][:, 0].astype(int), None, nc)[:nc] > 0) for x in labels]
+            if not any(y.any() for _, y in self.samples):  # e.g. a YAML of class folders
+                raise ValueError(f"No labels found in {root}. See https://docs.ultralytics.com/datasets/classify")
+            self.root = root
+            self._setup(args, augment)
+            return
+
         import torchvision  # scope for faster 'import ultralytics'
 
         # Base class assigned as attribute rather than used as base class to allow for scoping slow torchvision import
@@ -1286,16 +1280,13 @@ class ClassificationDataset:
         self.root = self.base.root
 
         # Initialize attributes
-        fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, prefix or ("train" if augment else "val"))
+        fraction = 1.0 if is_ndjson else get_split_fraction(args.fraction, split)
         count = fraction if isinstance(fraction, int) else max(int(fraction > 0), round(len(self.samples) * fraction))
         self.samples = (
             [self.samples[i] for i in np.linspace(0, len(self.samples) - 1, count, dtype=int)]
             if count < len(self.samples)
             else self.samples
         )
-        self.prefix = colorstr(f"{prefix}: ") if prefix else ""
-        self.cache_ram = args.cache is True or str(args.cache).lower() == "ram"  # cache images into RAM
-        self.cache_disk = str(args.cache).lower() == "disk"  # cache images on hard drive as uncompressed *.npy files
         self.samples = self.verify_images()  # filter out bad images
         classes = list(check_class_names(self.base.classes).values())  # resolve ImageNet folder codes like model names
         names = check_class_names(names) if names else names
@@ -1317,6 +1308,10 @@ class ClassificationDataset:
             LOGGER.warning(
                 f"{self.prefix}Skipping {n - len(self.samples)} samples from classes the model lacks: {sorted(extra)}"
             )
+        self._setup(args, augment)
+
+    def _setup(self, args: IterableSimpleNamespace, augment: bool):
+        """Cache or tile the samples, then build the image transforms."""
         if self.cache_disk and not all(os.access(d, os.W_OK) for d in {os.path.dirname(s[0]) for s in self.samples}):
             self.cache_disk = False
             LOGGER.warning(f"{self.prefix}Skipping caching images to disk, directory not writable")
@@ -1368,9 +1363,10 @@ class ClassificationDataset:
             im = self._source_image[1]
         elif self.cache_disk:
             fn = Path(f).with_suffix(".npy")  # BaseDataset.npy_files naming, never rename existing caches
-            if not fn.exists() or fn.stat().st_mtime < Path(f).stat().st_mtime:
-                _replace_image(fn, lambda tmp: np.save(tmp, self.imread(f), allow_pickle=False))
-            im = np.load(fn)
+            im = np.load(fn) if fn.exists() and fn.stat().st_mtime >= Path(f).stat().st_mtime else np.empty(0)
+            if im.shape[2:] != (3,):  # missing, stale, or saved with other channels by another task
+                im = self.imread(f)
+                _replace_image(fn, lambda tmp: np.save(tmp, im, allow_pickle=False))
         else:
             im = self.imread(f)
         if self.tile:

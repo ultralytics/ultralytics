@@ -363,7 +363,7 @@ SAM 3 maintains full backward compatibility with SAM 2's visual prompting for si
         results[0].show()
 
         # Multiple points - segments single object with multiple point hints
-        results = model.predict(source="path/to/image.jpg", points=[[400, 370], [900, 370]], labels=[1, 1])
+        results = model.predict(source="path/to/image.jpg", points=[[[400, 370], [900, 370]]], labels=[[1, 1]])
 
         # Box prompt - segments object within bounding box
         results = model.predict(source="path/to/image.jpg", bboxes=[100, 150, 300, 400])

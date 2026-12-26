@@ -290,11 +290,11 @@ jobs:
             tests="-n auto --dist=loadfile --max-worker-restart=0 tests" # parallel like ci.yml's ubuntu Tests
           fi
           for image in "${test_images[@]}"; do
-            test_extras="solutions"
+            package=""
             if [[ "$image" == "latest-python" ]]; then
-              test_extras="export-base,export-openvino,solutions"
+              package="-e '.[export-base,export-openvino]'"
             fi
-            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" "ultralytics/ultralytics:$image" /bin/bash -c "uv pip install --system --break-system-packages -e '.[$test_extras]' aiohttp $pytest_package 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
+            docker run --rm -v "$PWD/weights:/ultralytics/weights" -v "$PWD/datasets:/datasets" "ultralytics/ultralytics:$image" /bin/bash -c "uv pip install --system --break-system-packages $package $pytest_package 'git+https://github.com/ultralytics/CLIP.git' && YOLO_AUTOINSTALL=false pytest $tests --export-env base"
           done
 
       - name: Run Benchmarks

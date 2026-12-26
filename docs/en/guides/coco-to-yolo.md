@@ -170,9 +170,10 @@ for src in converted_dir.iterdir():
     if not src.is_dir():
         continue
     dst = dataset_dir / "labels" / src.name
-    dst.mkdir(parents=True, exist_ok=True)
-    for f in src.glob("*.txt"):
-        shutil.move(str(f), str(dst / f.name))
+    for f in src.rglob("*.txt"):
+        target = dst / f.relative_to(src)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(f), str(target))
 ```
 
 Your final dataset structure should look like:

@@ -71,7 +71,7 @@ The example shows the variety and complexity of the images in the ImageNette dat
 
 ## ImageNette160 and ImageNette320
 
-For faster prototyping and training, ImageNette is also available in two reduced sizes: [ImageNette160](https://github.com/fastai/imagenette) and [ImageNette320](https://github.com/fastai/imagenette). These datasets keep the same classes and structure as full ImageNette, but the images are resized to a smaller maximum edge length. They are particularly useful for preliminary model testing or when computational resources are limited.
+For faster prototyping and training, ImageNette is also available in two reduced sizes: [ImageNette160](https://github.com/fastai/imagenette) and [ImageNette320](https://github.com/fastai/imagenette). These datasets keep the same classes and structure as full ImageNette, but the images have their shortest side resized to 160 or 320 pixels while maintaining aspect ratio. They are particularly useful for preliminary model testing or when computational resources are limited.
 
 To use these datasets, simply replace `imagenette` with `imagenette160` or `imagenette320` in the training command. The following code snippets illustrate this:
 
@@ -174,7 +174,7 @@ For more details on model training and dataset management, explore the [Dataset 
 
 ### Can the ImageNette dataset be used with different image sizes?
 
-Yes, ImageNette is also available in two resized versions, ImageNette160 and ImageNette320, whose images are resized to smaller maximum edge lengths. These versions help with faster prototyping and are especially useful when computational resources are limited.
+Yes, ImageNette is also available in two resized versions, ImageNette160 and ImageNette320, whose images have their shortest side resized to 160 or 320 pixels while maintaining aspect ratio. These versions help with faster prototyping and are especially useful when computational resources are limited.
 
 !!! example "Train Example with ImageNette160"
 

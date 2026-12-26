@@ -106,9 +106,11 @@ from ultralytics.nn.modules import (
     Classify,
     Depth,
     Detect,
+    HGBlock,
     Pose,
     Pose26,
     RTDETRDecoder,
+    SCDown,
     Segment,
     Segment26,
     SemanticSegment,
@@ -1622,11 +1624,13 @@ class Exporter:
                 exclude=(".one2one_cv3.",),  # in INT8 it lets duplicate boxes through
             )
             self.qat = True
-        # In INT8, TensorRT miscomputes HGBlock's `sc` on GB10 (SM 12.1) and C3k2's Bottleneck before attention on Thor
-        if wrong := {(12, 1): ".sc.", (11, 0): ".m.0.0.cv"}.get(sm):
-            for n, m in self.model.named_modules():
-                if wrong in n and type(m).__name__ == "QuantConv2d":
-                    m.__class__ = torch.nn.Conv2d
+        # In INT8, TensorRT miscomputes HGBlock's `sc` on Thor and GB10 (SM 12.1), and SCDown's `cv2` on Thor
+        if sm in {(11, 0), (12, 1)}:
+            for m in self.model.modules():
+                if isinstance(m, HGBlock):
+                    m.sc.conv.__class__ = torch.nn.Conv2d
+                elif isinstance(m, SCDown) and sm == (11, 0):
+                    m.cv2.conv.__class__ = torch.nn.Conv2d
         f_onnx = self.export_onnx()  # run before TRT import https://github.com/ultralytics/ultralytics/issues/7016
         assert Path(f_onnx).exists(), f"failed to export ONNX file: {f_onnx}"
         f = self.file.with_suffix(".engine")  # TensorRT engine file

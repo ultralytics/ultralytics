@@ -405,12 +405,15 @@ def onnx2engine(
         # search, not match: nms=True exports wrap the model in NMSModel, prefixing every name with "/model"
         indices = [int(m.group(1)) for n in names if (m := re.search(r"/model\.(\d+)/", n))]
         head = f"/model.{max(indices)}/" if indices else "/"
+        thor = torch.cuda.get_device_capability() == (11, 0)
         count = 0
         for i in range(network.num_layers):
             layer = network.get_layer(i)
             float_out = [j for j in range(layer.num_outputs) if layer.get_output(j).dtype == trt.float32]
             # FP32 as on TRT 11, with the NMS layer itself (LayerType.NMS since TRT 8.5, a plugin before)
-            if nms and NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2"))):
+            keep = nms and NMS_SCOPE.match(layer.name) and (float_out or str(layer.type).endswith(("NMS", "PLUGIN_V2")))
+            # On Thor, TensorRT miscomputes HGBlock's `sc` and, in INT8, sums that it folds into a convolution
+            if keep or (thor and float_out and re.search(r"/sc/|/Add(_\d+)?$" if qdq else "/sc/", layer.name)):
                 dtype = trt.float32
             elif not calibrate or head not in layer.name:
                 continue

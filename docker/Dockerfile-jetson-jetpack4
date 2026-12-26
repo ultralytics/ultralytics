@@ -31,6 +31,7 @@ RUN apt-get update --error-on=any && \
 # Create symbolic links for python3.8 and pip3
 RUN ln -sf /usr/bin/python3.8 /usr/bin/python3 && \
     ln -sf /usr/bin/pip3 /usr/bin/pip
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # Create working directory
 WORKDIR /ultralytics
@@ -40,12 +41,10 @@ COPY . .
 RUN sed -i'' -e 's/"opencv-python/"opencv-python-headless/' pyproject.toml
 ADD https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt .
 
-# Install pip packages (pip must be upgraded first before installing uv due to missing setuptools)
-RUN python3 -m pip install --upgrade pip && \
-    python3 -m pip install uv
 # Install pip packages and remove extra build files
 # Onnxruntime and TensorRT from https://elinux.org/Jetson_Zoo and https://forums.developer.nvidia.com/t/pytorch-for-jetson/72048
-RUN uv pip install --system --no-cache \
+RUN uv pip install --system --no-cache --upgrade pip && \
+    uv pip install --system --no-cache \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/onnxruntime_gpu-1.8.0-cp38-cp38-linux_aarch64.whl \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/tensorrt-8.2.0.6-cp38-none-linux_aarch64.whl \
     https://github.com/ultralytics/assets/releases/download/v0.0.0/torch-1.11.0a0+gitbc2c6ed-cp38-cp38-linux_aarch64.whl \

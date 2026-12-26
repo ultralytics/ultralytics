@@ -17,7 +17,6 @@ import warnings
 from contextlib import nullcontext
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
-from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -1267,11 +1266,11 @@ class BaseTrainer:
             g = [x.values() for x in g[:3]]  # convert to list of params
 
         if name in {"Adam", "Adamax", "AdamW", "NAdam", "RAdam"}:
-            optim_args = {"lr": lr, "betas": (momentum, 0.999), "weight_decay": 0.0}
+            optim_args = {"lr": lr, "betas": (float(momentum), 0.999), "weight_decay": 0.0}
         elif name == "RMSprop":
             optim_args = {"lr": lr, "momentum": momentum}
         elif name == "SGD" or name == "MuSGD":
-            optim_args = {"lr": lr, "momentum": momentum, "nesterov": True}
+            optim_args = {"lr": lr, "momentum": momentum, "nesterov": momentum > 0}
         else:
             raise NotImplementedError(
                 f"Optimizer '{name}' not found in list of available optimizers {optimizers}. "
@@ -1279,13 +1278,13 @@ class BaseTrainer:
             )
 
         num_params = [len(g[0]), len(g[1]), len(g[2])]  # number of param groups
-        g[2] = {"params": g[2], **optim_args, "param_group": "bias"}
-        g[0] = {"params": g[0], **optim_args, "weight_decay": decay, "param_group": "weight"}
-        g[1] = {"params": g[1], **optim_args, "weight_decay": 0.0, "param_group": "bn"}
-        muon, sgd = (0.2, 1.0)
+        g[2] = {"params": g[2], "param_group": "bias"}
+        g[0] = {"params": g[0], "weight_decay": decay, "param_group": "weight"}
+        g[1] = {"params": g[1], "weight_decay": 0.0, "param_group": "bn"}
         if use_muon:
             num_params[0] = len(g[3])  # update number of params
-            g[3] = {"params": g[3], **optim_args, "weight_decay": decay, "use_muon": True, "param_group": "muon"}
+            optim_args.update(muon=0.2, sgd=1.0)
+            g[3] = {"params": g[3], "weight_decay": decay, "use_muon": True, "param_group": "muon"}
             # higher lr for certain parameters in MuSGD when finetuning
             target = unwrap_model(model)
             head = getattr(target, "student_model", target).model[-1]
@@ -1303,7 +1302,7 @@ class BaseTrainer:
         # GradScaler pass found_inf to the kernel instead of reading it back on the host. torch<2.5 fused kernels reject
         # grads whose strides differ from the param on size-1 dims, e.g. channels_last (C, 1, k, k) conv weights
         fused = {"fused": True} if name in {"Adam", "AdamW"} and TORCH_2_5 and next(model.parameters()).is_cuda else {}
-        optimizer = (partial(MuSGD, muon=muon, sgd=sgd) if use_muon else getattr(optim, name))(params=g, **fused)
+        optimizer = (MuSGD if use_muon else getattr(optim, name))(params=g, **optim_args, **fused)
 
         LOGGER.info(
             f"{colorstr('optimizer:')} {type(optimizer).__name__}(lr={lr}, momentum={momentum}) with parameter groups "
